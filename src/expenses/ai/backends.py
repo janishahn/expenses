@@ -125,8 +125,13 @@ def _reads_images(backend: AIBackend, model_name: str) -> bool | None:
     # list them the same way.
     with _openai_client(backend, timeout=5, max_retries=0) as client:
         for model in client.models.list():
-            if model.id == model_name:
-                architecture = (model.model_extra or {}).get("architecture") or {}
-                modalities = architecture.get("input_modalities")
-                return None if modalities is None else "image" in modalities
+            if model.id != model_name:
+                continue
+            architecture = (model.model_extra or {}).get("architecture")
+            modalities = (
+                architecture.get("input_modalities")
+                if isinstance(architecture, dict)
+                else None
+            )
+            return "image" in modalities if isinstance(modalities, list) else None
     return None

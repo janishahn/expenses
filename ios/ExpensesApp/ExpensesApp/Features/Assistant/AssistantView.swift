@@ -1,3 +1,4 @@
+import ImageIO
 import SwiftUI
 
 /// Opens the app page an answer links as [Budgets](page:budgets), and says whether
@@ -548,9 +549,10 @@ private struct AssistantQuestion: View {
         VStack(alignment: .trailing, spacing: 6) {
             if !images.isEmpty {
                 HStack(spacing: 6) {
-                    Spacer(minLength: 48)
+                    Spacer(minLength: 0)
                     ForEach(Array(images.enumerated()), id: \.offset) { _, image in
-                        AssistantQuestionImage(image: image)
+                        // Four full-size previews would be wider than a phone.
+                        AssistantQuestionImage(image: image, size: images.count > 3 ? 72 : 96)
                     }
                 }
             }
@@ -583,7 +585,10 @@ private struct AssistantQuestionImage: View {
     @Environment(\.colorScheme) private var scheme
     @Namespace private var zoom
     let image: AssistantImage
-    @State private var loaded: UIImage?
+    let size: CGFloat
+    // The JPEG for the viewer, and a small decode for the preview, so a chat full of
+    // photos doesn't hold each one decoded at full size.
+    @State private var loaded: (data: Data, preview: UIImage)?
     @State private var viewing = false
 
     var body: some View {
@@ -592,14 +597,14 @@ private struct AssistantQuestionImage: View {
         } label: {
             Group {
                 if let loaded {
-                    Image(uiImage: loaded)
+                    Image(uiImage: loaded.preview)
                         .resizable()
                         .scaledToFill()
                 } else {
                     Color.primary.opacity(scheme == .dark ? 0.08 : 0.07)
                 }
             }
-            .frame(width: 96, height: 96)
+            .frame(width: size, height: size)
             .clipShape(.rect(cornerRadius: 16))
             .matchedTransitionSource(id: "image", in: zoom)
         }
@@ -609,7 +614,7 @@ private struct AssistantQuestionImage: View {
         .accessibilityAddTraits(.isImage)
         .fullScreenCover(isPresented: $viewing) {
             if let loaded {
-                AssistantPhotoView(image: loaded)
+                AssistantPhotoView(data: loaded.data, preview: loaded.preview)
                     .navigationTransition(.zoom(sourceID: "image", in: zoom))
             }
         }
@@ -618,20 +623,38 @@ private struct AssistantQuestionImage: View {
             case let .attached(data): data
             case let .saved(id): await model.assistantImage(id)
             }
-            guard let data else { return }
-            loaded = await Task.detached(priority: .userInitiated) { UIImage(data: data)?.preparingForDisplay() }.value
+            guard let data, let preview = await previewImage(data) else { return }
+            loaded = (data, preview)
         }
+    }
+
+    private func previewImage(_ data: Data) async -> UIImage? {
+        await Task.detached(priority: .userInitiated) {
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+                return nil
+            }
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceShouldCacheImmediately: true,
+                kCGImageSourceThumbnailMaxPixelSize: 480,
+            ]
+            return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map(UIImage.init(cgImage:))
+        }.value
     }
 }
 
 /// An image sent with a question, on its own; pinch or double-tap to zoom, swipe down to close.
+/// It opens on the preview and sharpens once the full image is decoded.
 private struct AssistantPhotoView: View {
     @Environment(\.dismiss) private var dismiss
-    let image: UIImage
+    let data: Data
+    let preview: UIImage
+    @State private var full: UIImage?
 
     var body: some View {
         NavigationStack {
-            ZoomableImage(image: image)
+            ZoomableImage(image: full ?? preview)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(.black)
                 .ignoresSafeArea()
@@ -647,6 +670,10 @@ private struct AssistantPhotoView: View {
                 }
         }
         .preferredColorScheme(.dark)
+        .task {
+            let data = data
+            full = await Task.detached(priority: .userInitiated) { UIImage(data: data)?.preparingForDisplay() }.value
+        }
     }
 }
 

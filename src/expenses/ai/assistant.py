@@ -98,6 +98,8 @@ logger = get_logger("expenses.ai.assistant")
 # Text that grows past this or breaks a line is the answer, not a note about the next step.
 PROMOTE_AT = 160
 HISTORY_TURNS = 20
+# The latest images history sends again; older questions keep only their text.
+HISTORY_IMAGES = 8
 # Turns an opened chat shows, newest last, so a long-running chat stays light.
 CHAT_TURNS = 100
 # Lines a turn holds for a slow client before the run waits for it to catch up.
@@ -930,13 +932,18 @@ def _with_images(
     return messages
 
 
-def _turn_images(session: Session, turn_ids: list[int]) -> dict[int, list[bytes]]:
-    images: dict[int, list[bytes]] = {}
-    for turn_id, data in session.execute(
+def _turn_images(
+    session: Session, turn_ids: list[int], limit: int | None = None
+) -> dict[int, list[bytes]]:
+    """The turns' images in the order sent, only the latest `limit` of them."""
+    rows = session.execute(
         select(AssistantTurnImage.turn_id, AssistantTurnImage.data)
         .where(AssistantTurnImage.turn_id.in_(turn_ids))
-        .order_by(AssistantTurnImage.id)
-    ):
+        .order_by(AssistantTurnImage.id.desc())
+        .limit(limit)
+    ).all()
+    images: dict[int, list[bytes]] = {}
+    for turn_id, data in reversed(rows):
         images.setdefault(turn_id, []).append(data)
     return images
 
@@ -954,7 +961,11 @@ def _history(
     rows = session.execute(
         query.order_by(AssistantTurn.seq.desc()).limit(HISTORY_TURNS)
     ).all()
-    turn_images = _turn_images(session, [row.id for row in rows]) if images else {}
+    turn_images = (
+        _turn_images(session, [row.id for row in rows], HISTORY_IMAGES)
+        if images
+        else {}
+    )
     messages: list[ModelMessage] = []
     for turn_id, messages_json in reversed(rows):
         turn = ModelMessagesTypeAdapter.validate_json(messages_json)
@@ -1258,13 +1269,21 @@ def _save_turn(
             turn.status = status
             turn.error_message = failure
         else:
+            replaced: AssistantTurn | None = None
             if request.replace_seq is not None:
                 session.execute(
                     delete(AssistantTurn).where(
                         AssistantTurn.chat_id == chat.id,
-                        AssistantTurn.seq >= request.replace_seq,
+                        AssistantTurn.seq > request.replace_seq,
                     )
                 )
+                # The retried turn is rewritten in place, so its images keep their ids.
+                replaced = session.scalars(
+                    select(AssistantTurn).where(
+                        AssistantTurn.chat_id == chat.id,
+                        AssistantTurn.seq == request.replace_seq,
+                    )
+                ).one_or_none()
                 session.execute(
                     update(AssistantAction)
                     .where(
@@ -1281,25 +1300,24 @@ def _save_turn(
                     )
                 )
                 seq = (last_seq or 0) + 1
-            turn = AssistantTurn(
-                chat_id=chat.id,
-                seq=seq,
-                user_text=request.user_text,
-                items_json=ITEMS.dump_json(items).decode(),
-                messages_json=ModelMessagesTypeAdapter.dump_json(
-                    _without_images(messages)
-                ).decode(),
-                status=status,
-                error_message=failure,
-                created_at=now,
+            turn = replaced or AssistantTurn(
+                chat_id=chat.id, seq=seq, user_text=request.user_text
             )
-            session.add(turn)
-            if request.images:
-                session.flush()
-                session.add_all(
-                    AssistantTurnImage(turn_id=turn.id, data=data)
-                    for data in request.images
-                )
+            turn.items_json = ITEMS.dump_json(items).decode()
+            turn.messages_json = ModelMessagesTypeAdapter.dump_json(
+                _without_images(messages)
+            ).decode()
+            turn.status = status
+            turn.error_message = failure
+            turn.created_at = now
+            if replaced is None:
+                session.add(turn)
+                if request.images:
+                    session.flush()
+                    session.add_all(
+                        AssistantTurnImage(turn_id=turn.id, data=data)
+                        for data in request.images
+                    )
         pending = {
             item.id: item
             for item in items

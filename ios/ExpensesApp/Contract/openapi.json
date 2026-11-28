@@ -12598,9 +12598,7 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
-              }
+              "image/jpeg": {}
             },
             "description": "Successful Response"
           },
@@ -12623,7 +12621,7 @@
         "operationId": "send_message_api_assistant_messages_stream_post",
         "requestBody": {
           "content": {
-            "application/x-www-form-urlencoded": {
+            "multipart/form-data": {
               "schema": {
                 "$ref": "#/components/schemas/AssistantMessageIn"
               }

@@ -558,7 +558,10 @@ function Conversation({
                 sources: attachments.map((image) => image.src),
                 full: attachments.length >= MAX_IMAGES,
                 onAdd: addImages,
-                onRemove: (index) => setAttachments((prev) => prev.filter((_, at) => at !== index)),
+                onRemove: (index) => {
+                  URL.revokeObjectURL(attachments[index].src)
+                  setAttachments((prev) => prev.filter((_, at) => at !== index))
+                },
               }
             : undefined
         }

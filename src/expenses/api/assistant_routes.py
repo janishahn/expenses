@@ -139,18 +139,32 @@ def delete_chat(chat_id: str, request: Request, db: Session = Depends(get_db)):
     return Response(status_code=204)
 
 
-@router.get("/images/{image_id}")
+@router.get(
+    "/images/{image_id}",
+    response_class=Response,
+    responses={200: {"content": {"image/jpeg": {}}}},
+)
 def image(image_id: int, request: Request, db: Session = Depends(get_db)):
     try:
         data = _service(request, db).image(image_id)
     except AssistantNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return Response(data, media_type="image/jpeg")
+    # A returned response skips the router's no_store header.
+    return Response(
+        data, media_type="image/jpeg", headers={"Cache-Control": "no-store"}
+    )
+
+
+def _refuse_images(model: AssistantModel) -> None:
+    if model.reads_images is False:
+        raise HTTPException(
+            status_code=400, detail="The Assistant's model doesn't accept images."
+        )
 
 
 @router.post("/messages/stream", response_class=StreamingResponse)
 def send_message(
-    data: Annotated[AssistantMessageIn, Form()],
+    data: Annotated[AssistantMessageIn, Form(media_type="multipart/form-data")],
     request: Request,
     db: Session = Depends(get_db),
     model: AssistantModel = Depends(get_assistant_model),
@@ -158,10 +172,8 @@ def send_message(
 ):
     service = _service(request, db)
     _require_csrf(request, db)
-    if data.images and model.reads_images is False:
-        raise HTTPException(
-            status_code=400, detail="The Assistant's model doesn't accept images."
-        )
+    if data.images:
+        _refuse_images(model)
     try:
         images = tuple(model_image(image.file) for image in data.images)
     except ValueError as exc:
@@ -198,6 +210,8 @@ def retry(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except AssistantConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if turn.images:
+        _refuse_images(model)
     # The stream opens its own sessions; this one would hold a connection until it ends.
     db.close()
     return _stream(

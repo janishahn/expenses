@@ -672,6 +672,7 @@ def test_assistant_keeps_images_for_retries_and_later_turns(
         files=images,
     )
     chat_id = events[0]["chat_id"]
+    sent = api_client.get(f"/api/assistant/chats/{chat_id}").json()["turns"][0]
     run(f"/api/assistant/chats/{chat_id}/retry/stream")
     run(
         "/api/assistant/messages/stream",
@@ -681,6 +682,8 @@ def test_assistant_keeps_images_for_retries_and_later_turns(
     # The question, its retry, and the next turn's history each carry both images.
     assert seen == [[2], [2], [2]]
     first, second = api_client.get(f"/api/assistant/chats/{chat_id}").json()["turns"]
+    # The retry kept the images, so the links shown before it still work.
+    assert first["images"] == sent["images"]
     assert len(first["images"]) == 2
     assert second["images"] == []
     image = api_client.get(f"/api/assistant/images/{first['images'][0]}")
@@ -690,6 +693,18 @@ def test_assistant_keeps_images_for_retries_and_later_turns(
     with factory() as session:
         stored = session.scalars(select(AssistantTurn.messages_json)).all()
     assert not any("image/jpeg" in messages for messages in stored)
+
+    # A model switched to one that takes no images won't answer the question without them.
+    app_main.app.dependency_overrides[assistant_routes.get_assistant_model] = (
+        lambda: replace(_test_model(stream), reads_images=False)
+    )
+    with factory() as session:
+        session.query(AssistantTurn).filter(AssistantTurn.seq == 2).delete()
+        session.commit()
+    refused = api_client.post(
+        f"/api/assistant/chats/{chat_id}/retry/stream", headers=csrf_headers
+    )
+    assert refused.status_code == 400
 
 
 def test_assistant_reports_a_model_that_doesnt_accept_images(

@@ -660,6 +660,8 @@ export function ChatRecentMenu({
 }
 
 const MAX_COMPOSER_HEIGHT = 160
+// Raster types only: a full-size preview opens on this origin, where an SVG could run script.
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"]
 
 // Enter sends and Shift+Enter starts a new line. While an answer streams, the send button stops it.
 export const ChatComposer = forwardRef<
@@ -730,11 +732,11 @@ export const ChatComposer = forwardRef<
             <input
               ref={fileRef}
               type="file"
-              accept="image/jpeg,image/png,image/webp"
+              accept={IMAGE_TYPES.join(",")}
               multiple
               hidden
               onChange={(event: ChangeEvent<HTMLInputElement>) => {
-                images.onAdd(Array.from(event.target.files ?? []))
+                images.onAdd(Array.from(event.target.files ?? []).filter((file) => IMAGE_TYPES.includes(file.type)))
                 // Choosing the same file again still adds it.
                 event.target.value = ""
               }}
@@ -750,7 +752,7 @@ export const ChatComposer = forwardRef<
           value={value}
           onChange={(event: ChangeEvent<HTMLTextAreaElement>) => onChange(event.target.value)}
           onPaste={(event: ClipboardEvent<HTMLTextAreaElement>) => {
-            const pasted = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith("image/"))
+            const pasted = Array.from(event.clipboardData.files).filter((file) => IMAGE_TYPES.includes(file.type))
             if (!images || images.full || disabled || pasted.length === 0) return
             event.preventDefault()
             images.onAdd(pasted)
