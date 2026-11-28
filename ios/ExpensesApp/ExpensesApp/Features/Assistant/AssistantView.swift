@@ -401,7 +401,7 @@ private struct AssistantComposer: View {
             field
         }
         .sensoryFeedback(.impact(weight: .light), trigger: stopTick)
-        .padding(.leading, model.assistantAcceptsImages ? 7 : 18)
+        .padding(.leading, model.assistantAcceptsImages == true ? 7 : 18)
         // 7 points around the button keep it concentric with the bar's rounded end.
         .padding(.trailing, 7)
         .padding(.vertical, 7)
@@ -461,7 +461,7 @@ private struct AssistantComposer: View {
 
     private var field: some View {
         HStack(alignment: .bottom, spacing: 8) {
-            if model.assistantAcceptsImages {
+            if model.assistantAcceptsImages == true {
                 Menu {
                     Button("Photo Library", systemImage: "photo.on.rectangle") {
                         source = .photos
@@ -781,7 +781,7 @@ private struct AssistantAnswer: View {
     // An answer that changed data can't run again; undoing goes through the Assistant.
     // A question with images can't run on a model that takes none.
     private var canRetry: Bool {
-        isLast && !turn.changedData && (turn.images.isEmpty || model.assistantAcceptsImages)
+        isLast && !turn.changedData && (turn.images.isEmpty || model.assistantAcceptsImages != false)
     }
 
     // A failed turn without answer text leads with the labeled Retry, which already lines up.

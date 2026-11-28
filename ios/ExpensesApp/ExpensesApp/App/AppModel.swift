@@ -89,8 +89,8 @@ final class AppModel {
     var assistantChatState: AssistantChatState = .ready
     var assistantChats: [AssistantChatSummary] = []
     var assistantSettings: AssistantSettings?
-    /// False until the server says its model may accept images.
-    var assistantAcceptsImages = false
+    /// Whether the server's model may accept images; nil until the server says.
+    var assistantAcceptsImages: Bool?
     var isAssistantStreaming = false
     private var assistantStreamTask: Task<Void, Never>?
     // Each stream's number; a stream that is no longer the latest leaves the screen alone.

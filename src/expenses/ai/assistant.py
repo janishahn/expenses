@@ -510,17 +510,18 @@ def _failure_message(
         return "The AI backend rejected the server's credentials."
     if isinstance(error, ModelHTTPError) and error.status_code == 429:
         return "The AI backend is busy or over its limit. Try again in a moment."
-    # Providers answer an image a model can't read with differing client errors,
-    # each naming the image.
+    # Providers answer an image a model can't read with differing client errors.
     if (
-        images_from is not None
-        and isinstance(error, ModelHTTPError)
+        isinstance(error, ModelHTTPError)
         and 400 <= error.status_code < 500
-        and "image" in str(error).lower()
+        and error.status_code != 402
     ):
         if images_from == "question":
             return "The Assistant's model doesn't accept images. Send the question without them."
-        return "The Assistant's model doesn't accept the images earlier in this chat. Ask in a new chat."
+        # A question without images fails for other reasons too, so the error must
+        # name them.
+        if images_from == "history" and "image" in str(error.body).lower():
+            return "The Assistant's model doesn't accept the images earlier in this chat. Ask in a new chat."
     return "The Assistant couldn't finish this answer. Try again."
 
 
