@@ -89,6 +89,7 @@ export type BankStatementPreviewResponse = Schemas["BankStatementPreviewResponse
 export type AssistantChatSummary = Schemas["AssistantChatSummaryOut"]
 export type AssistantTurn = Schemas["AssistantTurnOut"]
 export type AssistantChat = Schemas["AssistantChatOut"]
+export type AssistantCapabilities = Schemas["AssistantCapabilitiesOut"]
 export type AssistantTurnStatus = AssistantTurn["status"]
 export type AssistantItem = AssistantTurn["items"][number]
 // The approve button, such as Add, is verb, and done is the state after it, such as Added.

@@ -45,18 +45,21 @@ struct ReceiptSourceButtons: View {
 }
 
 extension View {
-    /// Presents the picker for `source` and passes on the receipt chosen there.
+    /// Presents the picker for `source` and passes on the receipt chosen there. `onStart` runs when
+    /// a photo starts being prepared, before its `onPick` or `onFailure`.
     func receiptPicker(
         _ source: Binding<ReceiptSource?>,
+        onStart: @escaping () -> Void = {},
         onPick: @escaping (ReceiptUpload) -> Void,
         onFailure: @escaping (String) -> Void
     ) -> some View {
-        modifier(ReceiptPicker(source: source, onPick: onPick, onFailure: onFailure))
+        modifier(ReceiptPicker(source: source, onStart: onStart, onPick: onPick, onFailure: onFailure))
     }
 }
 
 private struct ReceiptPicker: ViewModifier {
     @Binding var source: ReceiptSource?
+    let onStart: () -> Void
     let onPick: (ReceiptUpload) -> Void
     let onFailure: (String) -> Void
     @State private var photoItem: PhotosPickerItem?
@@ -77,6 +80,7 @@ private struct ReceiptPicker: ViewModifier {
             .photosPicker(isPresented: presented(.photos), selection: $photoItem, matching: .images)
             .sheet(isPresented: presented(.camera)) {
                 CameraCaptureView { image in
+                    onStart()
                     Task {
                         if let data = await ReceiptImageProcessor.jpegData(from: image) {
                             onPick(.photo(data))
@@ -92,6 +96,7 @@ private struct ReceiptPicker: ViewModifier {
                     return
                 }
                 photoItem = nil
+                onStart()
                 Task {
                     if let data = try? await item.loadTransferable(type: Data.self),
                        let image = UIImage(data: data),

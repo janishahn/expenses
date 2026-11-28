@@ -326,7 +326,39 @@ struct ExpensesAPIClient {
         _ body: AssistantMessageRequest,
         token: String
     ) -> AsyncThrowingStream<AssistantStreamEvent, Error> {
-        assistantStream(path: "/api/assistant/messages/stream", body: try? encoder.encode(body), token: token)
+        let boundary = "Boundary-\(UUID().uuidString)"
+        var form = Data()
+        func field(_ name: String, _ value: String) {
+            form.append("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".data(using: .utf8)!)
+        }
+        if let chatID = body.chatID {
+            field("chat_id", chatID)
+        }
+        field("message", body.message)
+        for (index, image) in body.images.enumerated() {
+            form.append(
+                "--\(boundary)\r\nContent-Disposition: form-data; name=\"images\"; filename=\"image-\(index + 1).jpg\"\r\nContent-Type: image/jpeg\r\n\r\n"
+                    .data(using: .utf8)!
+            )
+            form.append(image)
+            form.append("\r\n".data(using: .utf8)!)
+        }
+        form.append("--\(boundary)--\r\n".data(using: .utf8)!)
+        return assistantStream(
+            path: "/api/assistant/messages/stream",
+            body: form,
+            contentType: "multipart/form-data; boundary=\(boundary)",
+            token: token
+        )
+    }
+
+    func assistantCapabilities(token: String) async throws -> AssistantCapabilities {
+        try await request(path: "/api/assistant/capabilities", bearerToken: token)
+    }
+
+    /// A JPEG sent with a question.
+    func assistantImage(id: Int, token: String) async throws -> Data {
+        try await dataRequest(path: "/api/assistant/images/\(id)", bearerToken: token).0
     }
 
     /// Answers the chat's last message again, replacing its last turn.
@@ -346,6 +378,7 @@ struct ExpensesAPIClient {
     private func assistantStream(
         path: String,
         body: Data?,
+        contentType: String = "application/json",
         token: String
     ) -> AsyncThrowingStream<AssistantStreamEvent, Error> {
         AsyncThrowingStream { continuation in
@@ -360,7 +393,7 @@ struct ExpensesAPIClient {
                     request.setValue("application/x-ndjson", forHTTPHeaderField: "Accept")
                     request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
                     if let body {
-                        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                        request.setValue(contentType, forHTTPHeaderField: "Content-Type")
                         request.httpBody = body
                     }
 

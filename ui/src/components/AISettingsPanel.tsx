@@ -84,6 +84,8 @@ function FeatureSettings({ settings }: { settings: AISettings }) {
       apiFetch<AISettings>("/api/admin/ai/settings", { method: "PUT", body: JSON.stringify({ features }) }),
     onSuccess: (value) => {
       queryClient.setQueryData(settingsKey, value)
+      // Another model may take images or not.
+      void queryClient.invalidateQueries({ queryKey: ["assistant", "capabilities"] })
       void refreshAuthState()
     },
   })

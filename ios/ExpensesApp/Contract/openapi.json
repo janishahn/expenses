@@ -1278,6 +1278,19 @@
         "title": "ApprovalRow",
         "type": "object"
       },
+      "AssistantCapabilitiesOut": {
+        "properties": {
+          "images": {
+            "title": "Images",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "images"
+        ],
+        "title": "AssistantCapabilitiesOut",
+        "type": "object"
+      },
       "AssistantChatOut": {
         "properties": {
           "id": {
@@ -1357,6 +1370,7 @@
       },
       "AssistantMessageIn": {
         "additionalProperties": false,
+        "description": "A question, sent as a form so it can carry images.",
         "properties": {
           "chat_id": {
             "anyOf": [
@@ -1369,6 +1383,16 @@
               }
             ],
             "title": "Chat Id"
+          },
+          "images": {
+            "default": [],
+            "items": {
+              "contentMediaType": "application/octet-stream",
+              "type": "string"
+            },
+            "maxItems": 4,
+            "title": "Images",
+            "type": "array"
           },
           "message": {
             "maxLength": 8000,
@@ -1438,6 +1462,13 @@
             "title": "Id",
             "type": "integer"
           },
+          "images": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Images",
+            "type": "array"
+          },
           "items": {
             "items": {
               "discriminator": {
@@ -1488,6 +1519,7 @@
         "required": [
           "id",
           "user_text",
+          "images",
           "items",
           "status",
           "error",
@@ -12366,6 +12398,24 @@
         "summary": "Api Ai Triage Transaction"
       }
     },
+    "/api/assistant/capabilities": {
+      "get": {
+        "operationId": "capabilities_api_assistant_capabilities_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantCapabilitiesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Capabilities"
+      }
+    },
     "/api/assistant/chats": {
       "get": {
         "operationId": "chats_api_assistant_chats_get",
@@ -12531,12 +12581,47 @@
         "summary": "Retry"
       }
     },
+    "/api/assistant/images/{image_id}": {
+      "get": {
+        "operationId": "image_api_assistant_images__image_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "image_id",
+            "required": true,
+            "schema": {
+              "title": "Image Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Image"
+      }
+    },
     "/api/assistant/messages/stream": {
       "post": {
         "operationId": "send_message_api_assistant_messages_stream_post",
         "requestBody": {
           "content": {
-            "application/json": {
+            "multipart/form-data": {
               "schema": {
                 "$ref": "#/components/schemas/AssistantMessageIn"
               }

@@ -929,7 +929,7 @@ async def test_receipt_total_mismatch_is_retried_once_then_kept(monkeypatch) -> 
 async def test_receipt_products_follow_known_labels_and_merges(
     monkeypatch, tmp_path
 ) -> None:
-    monkeypatch.setattr(ai_service, "_receipt_image", lambda path: b"jpeg")
+    monkeypatch.setattr(ai_service, "model_image", lambda path: b"jpeg")
     engine = create_engine(f"sqlite:///{tmp_path / 'receipts.db'}")
     Base.metadata.create_all(engine)
     nightly = ai_service.merge_products_for_users_with_new_readings
@@ -1073,7 +1073,69 @@ def test_receipt_image_limit_counts_progressive_jpegs_at_full_size(
         Image.new("RGB", (4000, 4000), color="white").save(
             tmp_path / name, format="JPEG", progressive=progressive
         )
-    assert ai_service._receipt_image(tmp_path / "baseline.jpg")
+    assert ai_service.model_image(tmp_path / "baseline.jpg")
     with pytest.raises(ValueError, match="too large"):
-        ai_service._receipt_image(tmp_path / "progressive.jpg")
+        ai_service.model_image(tmp_path / "progressive.jpg")
     get_settings.cache_clear()
+
+
+def test_model_image_turns_transparent_areas_white(tmp_path) -> None:
+    from io import BytesIO
+
+    from PIL import Image
+
+    # A black mark on a transparent background, like an exported chart.
+    image = Image.new("RGBA", (40, 20), (0, 0, 0, 0))
+    image.paste((0, 0, 0, 255), (0, 0, 20, 20))
+    image.save(tmp_path / "chart.png")
+    jpeg = Image.open(BytesIO(ai_service.model_image(tmp_path / "chart.png")))
+    assert max(jpeg.getpixel((5, 10))) < 40
+    assert min(jpeg.getpixel((35, 10))) > 215
+
+
+@pytest.mark.parametrize(
+    ("body", "content_type", "reads"),
+    [
+        (
+            b'{"data": [{"id": "m", "architecture": '
+            b'{"input_modalities": ["text", "image"]}}]}',
+            "application/json",
+            True,
+        ),
+        (
+            b'{"data": [{"id": "m", "architecture": {"input_modalities": ["text"]}}]}',
+            "application/json",
+            False,
+        ),
+        (b'{"data": [{"id": "m"}]}', "application/json", None),
+        # A server that answers with a web page leaves it unknown.
+        (b"<html>Welcome</html>", "text/html", None),
+    ],
+)
+def test_reads_images_from_the_model_list(
+    monkeypatch, body: bytes, content_type: str, reads: bool | None
+) -> None:
+    import httpx
+    from openai import OpenAI
+
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(
+            200, content=body, headers={"content-type": content_type}
+        )
+    )
+    monkeypatch.setattr(
+        backends,
+        "_openai_client",
+        lambda backend, **options: OpenAI(
+            base_url="http://llm.local/v1",
+            api_key="key",
+            http_client=httpx.Client(transport=transport),
+        ),
+    )
+    backend = AIBackend(
+        name=f"local-{reads}-{content_type}",
+        kind="openai-compatible",
+        base_url="http://llm.local/v1",
+        api_key="",
+    )
+    assert backends.reads_images(backend, "m") is reads
