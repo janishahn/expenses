@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- A question to the Assistant can carry up to four images, on the web (attach or paste) and on iOS (Photo Library or camera). The attach button shows unless the model's backend says the model accepts no images: Anthropic and OpenRouter report this for each model, and an OpenAI-compatible server can list `architecture.input_modalities` the same way. OpenAI does not report it, so its models always show the button. A model that turns an image down ends the turn with a message that it doesn't accept images. Images are stored once with their chat, as JPEGs no longer than 1600 px, and are sent again with the chat's history; they are deleted with the chat. `POST /api/assistant/messages/stream` now takes a form (`chat_id`, `message`, `images`) instead of JSON, `GET /api/assistant/capabilities` says whether to offer images, `GET /api/assistant/images/{id}` returns one, and turns add `images`. An iOS app from before this release can't send Assistant messages to this server.
+
 ### Changed
 - The Full tests workflow no longer repeats the fast gate, which Fast tests already run on every pull request. It splits the Playwright suite across four parallel jobs and caches the browsers, so a run takes about a third of the time. Backend and browser tests hash passwords with 1000 iterations instead of 600 000, and `fast-tests` gives pytest one worker per logical CPU.
 

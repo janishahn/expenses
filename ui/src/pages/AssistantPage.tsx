@@ -9,6 +9,8 @@ import { MinusCircleIcon } from "@phosphor-icons/react/MinusCircle"
 import { NotePencilIcon } from "@phosphor-icons/react/NotePencil"
 import { WarningCircleIcon } from "@phosphor-icons/react/WarningCircle"
 import {
+  assistantImageUrl,
+  fetchAssistantCapabilities,
   fetchAssistantChat,
   fetchAssistantChats,
   getApiErrorMessage,
@@ -28,6 +30,7 @@ import {
   ChatApproval,
   ChatBubble,
   ChatComposer,
+  ChatImages,
   ChatLoadError,
   ChatMarkdown,
   ChatRecent,
@@ -42,9 +45,14 @@ import { useIsDesktop } from "../components/ui/layout-state"
 import { LoadingBody, Panel } from "../components/ui/Panel"
 import { PeekLayout } from "../components/ui/Peek"
 
+// An image shown with a question. One attached on this page keeps its file, so a
+// message the server never received can be sent again.
+type Attachment = { src: string; file?: File }
+
 type Turn = {
   key: string
   userText: string
+  images: Attachment[]
   items: AssistantItem[]
   status: AssistantTurnStatus | "streaming"
   error: string | null
@@ -63,6 +71,8 @@ type Segment =
   | { kind: "approval"; key: string; item: ApprovalItem }
 
 const CHATS_KEY = ["assistant", "chats"]
+// The most images one question carries, as the server allows.
+const MAX_IMAGES = 4
 const SAVED_FAILURE = "This answer didn't finish."
 const LOST_CONNECTION = "The connection to the server was lost. Try again."
 
@@ -76,6 +86,7 @@ function savedTurns(chat: AssistantChat): Turn[] {
   return chat.turns.map((turn) => ({
     key: `turn-${turn.id}`,
     userText: turn.user_text,
+    images: turn.images.map((id) => ({ src: assistantImageUrl(id) })),
     items: turn.items,
     status: turn.status,
     error: turn.status === "failed" ? (turn.error ?? SAVED_FAILURE) : null,
@@ -206,6 +217,7 @@ function Conversation({
   // A missing chat, such as one past its retention, can't come back with Retry.
   const [loadError, setLoadError] = useState<{ message: string; missing: boolean } | null>(null)
   const [input, setInput] = useState("")
+  const [attachments, setAttachments] = useState<Attachment[]>([])
   const [busy, setBusy] = useState(false)
   const [showScrollToBottom, setShowScrollToBottom] = useState(false)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
@@ -220,6 +232,9 @@ function Conversation({
   const copyTimerRef = useRef<number | null>(null)
   const queueRef = useRef<AssistantStreamEvent[]>([])
   const frameRef = useRef<number | null>(null)
+  // Previews of attached files, released when the chat closes.
+  const objectUrlsRef = useRef<string[]>([])
+  const capabilities = useQuery({ queryKey: ["assistant", "capabilities"], queryFn: fetchAssistantCapabilities })
   // Privacy mode masks amounts in the conversation; copying keeps the exact text.
   const privacy = usePrivacy()
   const isDesktop = useIsDesktop()
@@ -228,10 +243,13 @@ function Conversation({
 
   // Leaving the chat stops its answer; the server keeps what was written so far.
   useEffect(() => {
+    // The list grows in place as images are attached.
+    const objectUrls = objectUrlsRef.current
     return () => {
       abortRef.current?.abort()
       if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current)
       if (frameRef.current !== null) window.cancelAnimationFrame(frameRef.current)
+      for (const url of objectUrls) URL.revokeObjectURL(url)
     }
   }, [])
 
@@ -325,7 +343,7 @@ function Conversation({
       setBusy(true)
       setAnnouncement("Thinking")
       // A copy of the turn's events, for the announcement once it ends.
-      let local: Turn = { key: "", userText: "", items: [], status: "streaming", error: null, live: true, received: true }
+      let local: Turn = { key: "", userText: "", images: [], items: [], status: "streaming", error: null, live: true, received: true }
       let failure: string | null = null
       try {
         for await (const event of stream(controller.signal)) {
@@ -372,19 +390,32 @@ function Conversation({
   )
 
   const sendMessage = useCallback(
-    (raw: string) => {
+    (raw: string, images: Attachment[]) => {
       const text = raw.trim()
       if (!text || abortRef.current || blocked) return
       const key = nextTurnKey()
       pendingScrollRef.current = key
-      setTurns((prev) => [...prev.map(dismissPending), { key, userText: text, items: [], status: "streaming", error: null, live: true, received: false }])
+      setTurns((prev) => [
+        ...prev.map(dismissPending),
+        { key, userText: text, images, items: [], status: "streaming", error: null, live: true, received: false },
+      ])
       setInput("")
+      setAttachments([])
       if (isDesktop) window.requestAnimationFrame(() => inputRef.current?.focus())
       const id = chatIdRef.current
-      void runStream((signal) => streamAssistantMessage(id, text, signal))
+      const files = images.flatMap((image) => (image.file ? [image.file] : []))
+      void runStream((signal) => streamAssistantMessage(id, text, files, signal))
     },
     [blocked, isDesktop, runStream]
   )
+
+  const addImages = useCallback((files: File[]) => {
+    setAttachments((prev) => {
+      const added = files.slice(0, MAX_IMAGES - prev.length).map((file) => ({ src: URL.createObjectURL(file), file }))
+      objectUrlsRef.current.push(...added.map((image) => image.src))
+      return [...prev, ...added]
+    })
+  }, [])
 
   // Answers the last question again, replacing its answer.
   const retryLast = useCallback(() => {
@@ -394,7 +425,7 @@ function Conversation({
     // A message the server never received has no turn to retry, so it is sent again.
     if (!id || !last.received) {
       setTurns((prev) => prev.slice(0, -1))
-      sendMessage(last.userText)
+      sendMessage(last.userText, last.images)
       return
     }
     pendingScrollRef.current = last.key
@@ -456,6 +487,7 @@ function Conversation({
       return [
         <ChatTurn key={`${turn.key}-q`} id={`${turn.key}-q`} from="user">
           <ChatBubble enter={turn.live}>
+            {turn.images.length > 0 ? <ChatImages sources={turn.images.map((image) => image.src)} /> : null}
             <PrivateText text={turn.userText} />
           </ChatBubble>
           <ChatActions>
@@ -513,13 +545,23 @@ function Conversation({
         ref={inputRef}
         value={input}
         onChange={setInput}
-        onSend={() => sendMessage(input)}
+        onSend={() => sendMessage(input, attachments)}
         onStop={() => abortRef.current?.abort()}
         busy={busy}
         disabled={blocked}
         label="Message the Assistant"
         placeholder="Ask anything"
         onScrollToLatest={showScrollToBottom ? scrollToBottom : undefined}
+        images={
+          capabilities.data?.images
+            ? {
+                sources: attachments.map((image) => image.src),
+                full: attachments.length >= MAX_IMAGES,
+                onAdd: addImages,
+                onRemove: (index) => setAttachments((prev) => prev.filter((_, at) => at !== index)),
+              }
+            : undefined
+        }
       />
     </>
   )

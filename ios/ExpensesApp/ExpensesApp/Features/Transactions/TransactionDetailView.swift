@@ -1245,7 +1245,7 @@ private func downsampledImage(at url: URL, maxPixels: Int) async -> UIImage? {
 }
 
 /// An image fitted to the view that zooms with a pinch or a double tap.
-private struct ZoomableImage: UIViewRepresentable {
+struct ZoomableImage: UIViewRepresentable {
     let image: UIImage
 
     func makeUIView(context: Context) -> UIScrollView {

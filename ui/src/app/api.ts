@@ -1,4 +1,5 @@
 import type {
+  AssistantCapabilities,
   AssistantChat,
   AssistantChatSummary,
   AssistantStreamEvent,
@@ -257,16 +258,25 @@ export function fetchAssistantChat(chatId: string): Promise<AssistantChat> {
   return apiFetch<AssistantChat>(`/api/assistant/chats/${chatId}`)
 }
 
-async function openAssistantStream(path: string, body: unknown, signal: AbortSignal): Promise<Response> {
+export function fetchAssistantCapabilities(): Promise<AssistantCapabilities> {
+  return apiFetch<AssistantCapabilities>("/api/assistant/capabilities")
+}
+
+export function assistantImageUrl(imageId: number): string {
+  return `/api/assistant/images/${imageId}`
+}
+
+async function openAssistantStream(path: string, body: FormData | object | undefined, signal: AbortSignal): Promise<Response> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const response = await fetch(path, {
       method: "POST",
       headers: {
-        "Content-Type": "application/json",
+        // The browser sets a form's content type with its boundary.
+        ...(body instanceof FormData ? {} : { "Content-Type": "application/json" }),
         Accept: "application/x-ndjson",
         "X-CSRF-Token": await getCsrfToken(attempt === 1),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined || body instanceof FormData ? body : JSON.stringify(body),
       signal,
     })
     if (response.ok) {
@@ -319,9 +329,14 @@ async function* readAssistantStream(response: Response): AsyncGenerator<Assistan
 export async function* streamAssistantMessage(
   chatId: string | null,
   message: string,
+  images: File[],
   signal: AbortSignal
 ): AsyncGenerator<AssistantStreamEvent> {
-  const response = await openAssistantStream("/api/assistant/messages/stream", { chat_id: chatId, message }, signal)
+  const form = new FormData()
+  if (chatId) form.append("chat_id", chatId)
+  form.append("message", message)
+  for (const image of images) form.append("images", image)
+  const response = await openAssistantStream("/api/assistant/messages/stream", form, signal)
   yield* readAssistantStream(response)
 }
 

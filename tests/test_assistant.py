@@ -2,7 +2,9 @@ import asyncio
 import json
 import tempfile
 import threading
+from dataclasses import replace
 from datetime import date, datetime, timedelta
+from io import BytesIO
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -10,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.messages import (
+    BinaryContent,
     ModelMessage,
     ModelMessagesTypeAdapter,
     TextPart,
@@ -108,6 +111,8 @@ def _configure_backend(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _enable_chat(monkeypatch: pytest.MonkeyPatch) -> None:
     _configure_backend(monkeypatch)
+    # The backend doesn't say whether the model accepts images.
+    monkeypatch.setattr(assistant_routes, "reads_images", lambda backend, model: None)
     sessions = app_main.app.dependency_overrides[app_main.get_db]()
     session = next(sessions)
     session.add(
@@ -577,7 +582,7 @@ def test_assistant_route_streams_and_saves_a_turn(
         "POST",
         "/api/assistant/messages/stream",
         headers=csrf_headers,
-        json={"message": "What did I spend most on?"},
+        data={"message": "What did I spend most on?"},
     ) as response:
         assert response.status_code == 200
         # GZipMiddleware would withhold every line until the turn ends.
@@ -611,6 +616,129 @@ def test_assistant_route_streams_and_saves_a_turn(
         job.chat_id,
     ) == ("spending_chat", "completed", 1, "test", events[0]["chat_id"])
     assert "What did I spend most on?" not in (job.input_json or "")
+
+
+def _png() -> bytes:
+    from PIL import Image
+
+    out = BytesIO()
+    Image.new("RGB", (8, 4), "red").save(out, format="PNG")
+    return out.getvalue()
+
+
+def _image_counts(messages: list[ModelMessage]) -> list[int]:
+    """How many images each question with images carries."""
+    return [
+        sum(isinstance(content, BinaryContent) for content in part.content)
+        for message in messages
+        for part in message.parts
+        if isinstance(part, UserPromptPart) and not isinstance(part.content, str)
+    ]
+
+
+def test_assistant_keeps_images_for_retries_and_later_turns(
+    api_client: TestClient,
+    csrf_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _enable_chat(monkeypatch)
+    seen: list[list[int]] = []
+
+    async def stream(messages, info):
+        seen.append(_image_counts(messages))
+        yield "A receipt."
+
+    sessions = app_main.app.dependency_overrides[app_main.get_db]
+    db_engine = next(sessions()).get_bind()
+    factory = sessionmaker(bind=db_engine, autoflush=False, expire_on_commit=False)
+    app_main.app.dependency_overrides[assistant_routes.get_assistant_model] = (
+        lambda: _test_model(stream)
+    )
+    app_main.app.dependency_overrides[assistant_routes.get_stream_session_factory] = (
+        lambda: factory
+    )
+
+    def run(path: str, **request) -> list[dict]:
+        with api_client.stream(
+            "POST", path, headers=csrf_headers, **request
+        ) as response:
+            assert response.status_code == 200
+            return [json.loads(line) for line in response.iter_lines() if line.strip()]
+
+    images = [("images", (f"{name}.png", _png(), "image/png")) for name in "ab"]
+    events = run(
+        "/api/assistant/messages/stream",
+        data={"message": "What is this?"},
+        files=images,
+    )
+    chat_id = events[0]["chat_id"]
+    run(f"/api/assistant/chats/{chat_id}/retry/stream")
+    run(
+        "/api/assistant/messages/stream",
+        data={"chat_id": chat_id, "message": "And the total?"},
+    )
+
+    # The question, its retry, and the next turn's history each carry both images.
+    assert seen == [[2], [2], [2]]
+    first, second = api_client.get(f"/api/assistant/chats/{chat_id}").json()["turns"]
+    assert len(first["images"]) == 2
+    assert second["images"] == []
+    image = api_client.get(f"/api/assistant/images/{first['images'][0]}")
+    assert image.headers["content-type"] == "image/jpeg"
+    assert image.content.startswith(b"\xff\xd8")
+    # Each image is stored once, beside the messages.
+    with factory() as session:
+        stored = session.scalars(select(AssistantTurn.messages_json)).all()
+    assert not any("image/jpeg" in messages for messages in stored)
+
+
+def test_assistant_reports_a_model_that_doesnt_accept_images(
+    api_client: TestClient,
+    csrf_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _enable_chat(monkeypatch)
+    assert api_client.get("/api/assistant/capabilities").json() == {"images": True}
+    monkeypatch.setattr(assistant_routes, "reads_images", lambda backend, model: False)
+    assert api_client.get("/api/assistant/capabilities").json() == {"images": False}
+
+    async def stream(messages, info):
+        raise ModelHTTPError(status_code=400, model_name="test-model")
+        yield
+
+    sessions = app_main.app.dependency_overrides[app_main.get_db]
+    db_engine = next(sessions()).get_bind()
+    app_main.app.dependency_overrides[assistant_routes.get_stream_session_factory] = (
+        lambda: sessionmaker(bind=db_engine, expire_on_commit=False)
+    )
+    question = {
+        "data": {"message": "What is this?"},
+        "files": [("images", ("a.png", _png(), "image/png"))],
+    }
+    # A model known not to accept images refuses them before the turn starts.
+    app_main.app.dependency_overrides[assistant_routes.get_assistant_model] = (
+        lambda: replace(_test_model(stream), reads_images=False)
+    )
+    refused = api_client.post(
+        "/api/assistant/messages/stream", headers=csrf_headers, **question
+    )
+    assert refused.status_code == 400
+    assert refused.json()["detail"] == "The Assistant's model doesn't accept images."
+
+    # A model whose backend doesn't say fails the turn when it rejects them.
+    app_main.app.dependency_overrides[assistant_routes.get_assistant_model] = (
+        lambda: _test_model(stream)
+    )
+    with api_client.stream(
+        "POST", "/api/assistant/messages/stream", headers=csrf_headers, **question
+    ) as response:
+        events = [json.loads(line) for line in response.iter_lines() if line.strip()]
+    assert events[-1] == {
+        "type": "end",
+        "status": "failed",
+        "message": "The Assistant's model doesn't accept images. "
+        "Send the question without them.",
+    }
 
 
 def test_assistant_allows_mobile_bearer_without_csrf(
@@ -648,7 +776,7 @@ def test_assistant_allows_mobile_bearer_without_csrf(
         "POST",
         "/api/assistant/messages/stream",
         headers={"Authorization": f"Bearer {token}"},
-        json={"message": "How does my spending look?"},
+        data={"message": "How does my spending look?"},
     ) as response:
         assert response.status_code == 200
         events = [json.loads(line) for line in response.iter_lines() if line.strip()]
@@ -686,7 +814,7 @@ def test_assistant_chats_belong_to_their_user(
     other = api_client.post(
         "/api/assistant/messages/stream",
         headers=csrf_headers,
-        json={"chat_id": "b" * 32, "message": "Hi"},
+        data={"chat_id": "b" * 32, "message": "Hi"},
     )
     assert other.status_code == 404
     assert (

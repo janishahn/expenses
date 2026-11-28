@@ -20,6 +20,7 @@ struct AssistantView: View {
     @Environment(\.openAppPage) private var openAppPage
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var input = ""
+    @State private var attachments: [AssistantAttachment] = []
     @State private var sendTick = 0
     // Bumped to bring the newest question to the top of the screen.
     @State private var scrollRequest = 0
@@ -70,6 +71,9 @@ struct AssistantView: View {
         }
         .task {
             await model.loadAssistantChats()
+        }
+        .task {
+            await model.loadAssistantCapabilities()
         }
         .sensoryFeedback(.error, trigger: liveFailureID) { _, failed in failed != nil }
         .onChange(of: model.isAssistantStreaming) { _, streaming in
@@ -144,7 +148,7 @@ struct AssistantView: View {
                 .animation(.easeOut(duration: 0.15), value: latestBelow)
             }
             .safeAreaBar(edge: .bottom) {
-                AssistantComposer(input: $input, send: send)
+                AssistantComposer(input: $input, attachments: $attachments, send: send)
                     .sensoryFeedback(.impact(flexibility: .soft), trigger: sendTick)
             }
             .background(ExpensesBackground())
@@ -272,7 +276,7 @@ struct AssistantView: View {
         ForEach(model.assistantTurns) { turn in
             let isLast = turn.id == model.assistantTurns.last?.id
             VStack(alignment: .leading, spacing: 22) {
-                AssistantQuestion(text: turn.userText)
+                AssistantQuestion(text: turn.userText, images: turn.images)
                     .id("\(turn.id)-q")
                 AssistantAnswer(turn: turn, isLast: isLast) {
                     model.retryLastAssistantTurn()
@@ -347,9 +351,10 @@ struct AssistantView: View {
         guard !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !model.isAssistantStreaming else { return }
         sendTick += 1
         withAnimation(.easeOut(duration: 0.2)) {
-            model.sendAssistantMessage(input)
+            model.sendAssistantMessage(input, images: attachments.map(\.data))
         }
         input = ""
+        attachments = []
         followsDecision = false
         scrollRequest += 1
     }
@@ -359,17 +364,111 @@ struct AssistantView: View {
     }
 }
 
+/// A photo attached to the next question, with a preview made once rather than on every keystroke.
+private struct AssistantAttachment: Identifiable {
+    let id = UUID()
+    let data: Data
+    let preview: UIImage
+}
+
+/// The most images one question carries, as the server allows.
+private let maxAttachments = 4
+
 /// The message field, in its own view so typing does not re-render the transcript.
 private struct AssistantComposer: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
     @ScaledMetric(relativeTo: .body) private var sendSize = 34.0
     @Binding var input: String
+    @Binding var attachments: [AssistantAttachment]
     let send: () -> Void
     @State private var stopTick = 0
+    @State private var source: ReceiptSource?
+    @State private var pickError: String?
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !attachments.isEmpty {
+                attachedImages
+            }
+            if let pickError {
+                FieldError(pickError)
+                    .padding(.horizontal, 8)
+            }
+            field
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: stopTick)
+        .padding(.leading, model.assistantAcceptsImages ? 7 : 18)
+        // 7 points around the button keep it concentric with the bar's rounded end.
+        .padding(.trailing, 7)
+        .padding(.vertical, 7)
+        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .padding(.horizontal, 14)
+        .padding(.bottom, 8)
+        .receiptPicker($source) { upload in
+            guard case let .photo(data) = upload, attachments.count < maxAttachments,
+                  let preview = UIImage(data: data)?.preparingThumbnail(of: CGSize(width: 160, height: 160))
+            else { return }
+            pickError = nil
+            attachments.append(AssistantAttachment(data: data, preview: preview))
+        } onFailure: { message in
+            pickError = message
+        }
+    }
+
+    private var attachedImages: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 10) {
+                ForEach(attachments) { attachment in
+                    Image(uiImage: attachment.preview)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 52, height: 52)
+                        .clipShape(.rect(cornerRadius: 12))
+                        .overlay(alignment: .topTrailing) {
+                            Button("Remove Attachment", systemImage: "xmark.circle.fill") {
+                                attachments.removeAll { $0.id == attachment.id }
+                            }
+                            .labelStyle(.iconOnly)
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(.white, .black.opacity(0.6))
+                            .font(.body)
+                            .offset(x: 6, y: -6)
+                        }
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel("Attachment")
+                }
+            }
+            // Room for the remove buttons, which reach past the previews.
+            .padding(.top, 8)
+            .padding(.horizontal, 8)
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private var field: some View {
         HStack(alignment: .bottom, spacing: 8) {
+            if model.assistantAcceptsImages {
+                Menu {
+                    Button("Photo Library", systemImage: "photo.on.rectangle") {
+                        source = .photos
+                    }
+                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                        Button("Take Photo", systemImage: "camera") {
+                            source = .camera
+                        }
+                    }
+                } label: {
+                    Image(systemName: "photo")
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .frame(width: sendSize, height: sendSize)
+                        .contentShape(.circle)
+                }
+                .disabled(attachments.count >= maxAttachments || model.assistantChatState != .ready)
+                .accessibilityLabel("Attach Photo")
+                .accessibilityIdentifier("assistant.attach")
+            }
             TextField("Ask anything", text: $input, axis: .vertical)
                 .lineLimit(1...6)
                 // One line and its padding are as tall as the button, so the button centers on it
@@ -388,6 +487,7 @@ private struct AssistantComposer: View {
                     // in a safe area bar, so the keyboard is dismissed directly. It goes first: a
                     // field cleared while it still has focus keeps the height of the sent text.
                     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    pickError = nil
                     send()
                 }
             } label: {
@@ -407,14 +507,6 @@ private struct AssistantComposer: View {
             .accessibilityLabel(model.isAssistantStreaming ? "Stop" : "Send")
             .accessibilityIdentifier(model.isAssistantStreaming ? "assistant.stop" : "assistant.send")
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: stopTick)
-        .padding(.leading, 18)
-        // 7 points around the button keep it concentric with the bar's rounded end.
-        .padding(.trailing, 7)
-        .padding(.vertical, 7)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
-        .padding(.horizontal, 14)
-        .padding(.bottom, 8)
     }
 
     // A chat that is loading or failed to load has no transcript to answer into.
@@ -450,8 +542,25 @@ private struct AssistantQuestion: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
     let text: String
+    let images: [AssistantImage]
 
     var body: some View {
+        VStack(alignment: .trailing, spacing: 6) {
+            if !images.isEmpty {
+                HStack(spacing: 6) {
+                    Spacer(minLength: 48)
+                    ForEach(Array(images.enumerated()), id: \.offset) { _, image in
+                        AssistantQuestionImage(image: image)
+                    }
+                }
+            }
+            bubble
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("You")
+    }
+
+    private var bubble: some View {
         HStack {
             Spacer(minLength: 48)
             Text(shown(text, amountsHidden: model.amountsHidden))
@@ -465,8 +574,79 @@ private struct AssistantQuestion: View {
                     }
                 }
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("You")
+    }
+}
+
+/// An image sent with a question. Tapping opens it like a photo.
+private struct AssistantQuestionImage: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var scheme
+    @Namespace private var zoom
+    let image: AssistantImage
+    @State private var loaded: UIImage?
+    @State private var viewing = false
+
+    var body: some View {
+        Button {
+            viewing = true
+        } label: {
+            Group {
+                if let loaded {
+                    Image(uiImage: loaded)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    Color.primary.opacity(scheme == .dark ? 0.08 : 0.07)
+                }
+            }
+            .frame(width: 96, height: 96)
+            .clipShape(.rect(cornerRadius: 16))
+            .matchedTransitionSource(id: "image", in: zoom)
+        }
+        .buttonStyle(.plain)
+        .disabled(loaded == nil)
+        .accessibilityLabel("Attachment")
+        .accessibilityAddTraits(.isImage)
+        .fullScreenCover(isPresented: $viewing) {
+            if let loaded {
+                AssistantPhotoView(image: loaded)
+                    .navigationTransition(.zoom(sourceID: "image", in: zoom))
+            }
+        }
+        .task {
+            let data: Data? = switch image {
+            case let .attached(data): data
+            case let .saved(id): await model.assistantImage(id)
+            }
+            guard let data else { return }
+            loaded = await Task.detached(priority: .userInitiated) { UIImage(data: data)?.preparingForDisplay() }.value
+        }
+    }
+}
+
+/// An image sent with a question, on its own; pinch or double-tap to zoom, swipe down to close.
+private struct AssistantPhotoView: View {
+    @Environment(\.dismiss) private var dismiss
+    let image: UIImage
+
+    var body: some View {
+        NavigationStack {
+            ZoomableImage(image: image)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(.black)
+                .ignoresSafeArea()
+                .accessibilityElement()
+                .accessibilityLabel("Attachment")
+                .accessibilityAddTraits(.isImage)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button(role: .close) {
+                            dismiss()
+                        }
+                    }
+                }
+        }
+        .preferredColorScheme(.dark)
     }
 }
 

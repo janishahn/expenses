@@ -89,6 +89,8 @@ final class AppModel {
     var assistantChatState: AssistantChatState = .ready
     var assistantChats: [AssistantChatSummary] = []
     var assistantSettings: AssistantSettings?
+    /// False until the server says its model may accept images.
+    var assistantAcceptsImages = false
     var isAssistantStreaming = false
     private var assistantStreamTask: Task<Void, Never>?
     // Each stream's number; a stream that is no longer the latest leaves the screen alone.
@@ -702,6 +704,24 @@ final class AppModel {
         }
     }
 
+    func loadAssistantCapabilities() async {
+        guard let token else {
+            return
+        }
+        // Without an answer the composer stays as it was, without attachments.
+        if let capabilities = try? await apiClient.assistantCapabilities(token: token) {
+            assistantAcceptsImages = capabilities.images
+        }
+    }
+
+    /// A JPEG sent with a question, or nil when it can't be loaded.
+    func assistantImage(_ id: Int) async -> Data? {
+        guard let token else {
+            return nil
+        }
+        return try? await apiClient.assistantImage(id: id, token: token)
+    }
+
     func loadAssistantSettings() async {
         guard let token else {
             return
@@ -763,7 +783,7 @@ final class AppModel {
         assistantChatState = .ready
     }
 
-    func sendAssistantMessage(_ text: String) {
+    func sendAssistantMessage(_ text: String, images: [Data] = []) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !isAssistantStreaming, let token else {
             return
@@ -777,8 +797,18 @@ final class AppModel {
                 assistantTurns[turnIndex].items[itemIndex].state = .dismissed
             }
         }
-        assistantTurns.append(AssistantTurn(id: turnID, userText: trimmed, items: [], status: .streaming, live: true, received: false))
-        let body = AssistantMessageRequest(chatID: assistantChatID, message: trimmed)
+        assistantTurns.append(
+            AssistantTurn(
+                id: turnID,
+                userText: trimmed,
+                images: images.map(AssistantImage.attached),
+                items: [],
+                status: .streaming,
+                live: true,
+                received: false
+            )
+        )
+        let body = AssistantMessageRequest(chatID: assistantChatID, message: trimmed, images: images)
         streamAssistantTurn(turnID) { $0.assistantMessageStream(body, token: token) }
     }
 
@@ -790,7 +820,10 @@ final class AppModel {
         // A message the server never received has no turn to retry, so it is sent again.
         guard let chatID = assistantChatID, last.received else {
             assistantTurns.removeLast()
-            sendAssistantMessage(last.userText)
+            let images = last.images.compactMap { image -> Data? in
+                if case let .attached(data) = image { data } else { nil }
+            }
+            sendAssistantMessage(last.userText, images: images)
             return
         }
         assistantTurns[assistantTurns.count - 1].items = []
@@ -829,6 +862,7 @@ final class AppModel {
             AssistantTurn(
                 id: "turn-\(turn.id)",
                 userText: turn.userText,
+                images: turn.images.map(AssistantImage.saved),
                 items: turn.items,
                 status: assistantStatus(turn.status, message: turn.error),
                 live: false,

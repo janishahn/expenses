@@ -416,6 +416,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assistant/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Capabilities */
+        get: operations["capabilities_api_assistant_capabilities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assistant/chats": {
         parameters: {
             query?: never;
@@ -479,6 +496,23 @@ export interface paths {
         put?: never;
         /** Retry */
         post: operations["retry_api_assistant_chats__chat_id__retry_stream_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/images/{image_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Image */
+        get: operations["image_api_assistant_images__image_id__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2898,6 +2932,11 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** AssistantCapabilitiesOut */
+        AssistantCapabilitiesOut: {
+            /** Images */
+            images: boolean;
+        };
         /** AssistantChatOut */
         AssistantChatOut: {
             /** Id */
@@ -2931,10 +2970,18 @@ export interface components {
             /** Item Id */
             item_id: string;
         };
-        /** AssistantMessageIn */
+        /**
+         * AssistantMessageIn
+         * @description A question, sent as a form so it can carry images.
+         */
         AssistantMessageIn: {
             /** Chat Id */
             chat_id?: string | null;
+            /**
+             * Images
+             * @default []
+             */
+            images?: string[];
             /** Message */
             message: string;
         };
@@ -2962,6 +3009,8 @@ export interface components {
             error: string | null;
             /** Id */
             id: number;
+            /** Images */
+            images: number[];
             /** Items */
             items: (components["schemas"]["ThinkingItem"] | components["schemas"]["NoteItem"] | components["schemas"]["ToolItem"] | components["schemas"]["TextItem"] | components["schemas"]["ApprovalItem"])[];
             /**
@@ -6982,6 +7031,26 @@ export interface operations {
             };
         };
     };
+    capabilities_api_assistant_capabilities_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantCapabilitiesOut"];
+                };
+            };
+        };
+    };
     chats_api_assistant_chats_get: {
         parameters: {
             query?: never;
@@ -7124,6 +7193,37 @@ export interface operations {
             };
         };
     };
+    image_api_assistant_images__image_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                image_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     send_message_api_assistant_messages_stream_post: {
         parameters: {
             query?: never;
@@ -7133,7 +7233,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AssistantMessageIn"];
+                "application/x-www-form-urlencoded": components["schemas"]["AssistantMessageIn"];
             };
         };
         responses: {

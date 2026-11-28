@@ -13,6 +13,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     Numeric,
     String,
     Table,
@@ -121,6 +122,21 @@ class AssistantTurn(Base):
     # What a failed turn told the user; null for other turns.
     error_message: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+class AssistantTurnImage(Base):
+    """An image sent with a turn's question, stored once as the JPEG the model reads.
+
+    The turn's messages_json leaves it out; history puts it back after the question.
+    """
+
+    __tablename__ = "assistant_turn_images"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    turn_id: Mapped[int] = mapped_column(
+        ForeignKey("assistant_turns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
 
 
 class AssistantAction(Base):

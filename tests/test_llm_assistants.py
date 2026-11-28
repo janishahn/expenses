@@ -929,7 +929,7 @@ async def test_receipt_total_mismatch_is_retried_once_then_kept(monkeypatch) -> 
 async def test_receipt_products_follow_known_labels_and_merges(
     monkeypatch, tmp_path
 ) -> None:
-    monkeypatch.setattr(ai_service, "_receipt_image", lambda path: b"jpeg")
+    monkeypatch.setattr(ai_service, "model_image", lambda path: b"jpeg")
     engine = create_engine(f"sqlite:///{tmp_path / 'receipts.db'}")
     Base.metadata.create_all(engine)
     nightly = ai_service.merge_products_for_users_with_new_readings
@@ -1073,7 +1073,7 @@ def test_receipt_image_limit_counts_progressive_jpegs_at_full_size(
         Image.new("RGB", (4000, 4000), color="white").save(
             tmp_path / name, format="JPEG", progressive=progressive
         )
-    assert ai_service._receipt_image(tmp_path / "baseline.jpg")
+    assert ai_service.model_image(tmp_path / "baseline.jpg")
     with pytest.raises(ValueError, match="too large"):
-        ai_service._receipt_image(tmp_path / "progressive.jpg")
+        ai_service.model_image(tmp_path / "progressive.jpg")
     get_settings.cache_clear()

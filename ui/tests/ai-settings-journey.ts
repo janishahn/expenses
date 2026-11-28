@@ -36,6 +36,14 @@ export async function aiSettingsJourney(page: Page) {
   await expect(assistant.getByLabel("Thinking")).toHaveValue("high")
   await expect(triage.getByRole("switch")).not.toBeChecked()
 
+  // The backend lists e2e-small as taking no images, so the Assistant offers no attach button.
+  const capabilities = page.waitForResponse("**/api/assistant/capabilities")
+  await page.goto("/assistant")
+  await capabilities
+  await expect(page.getByRole("textbox", { name: "Message the Assistant" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Attach images" })).toHaveCount(0)
+  await page.goto("/admin/ai")
+
   // A model the backend does not list can still be typed in.
   await assistant.getByLabel("Model", { exact: true }).selectOption({ label: "Enter model ID…" })
   await assistant.getByLabel("Model ID", { exact: true }).fill("custom-model")
@@ -67,4 +75,5 @@ export async function aiSettingsJourney(page: Page) {
     .toBe(true)
   await page.goto("/assistant")
   await expect(page).toHaveURL("/assistant")
+  await expect(page.getByRole("button", { name: "Attach images" })).toBeVisible()
 }
