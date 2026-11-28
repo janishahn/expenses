@@ -35,6 +35,9 @@ unnecessary background work.
   and code changes prepared for a pull request.
 - When web behavior or layout changes, also run focused Playwright specs for
   each affected web layout.
+- Run device builds with `-allowProvisioningUpdates` only while the Mac is
+  unlocked. On a locked Mac, Xcode drops the signed-in Apple ID, so build from
+  a cached profile instead.
 - Shut down iOS simulators once you no longer need them
   (`xcrun simctl shutdown <udid>`), so none keep running in the background.
 - Use `uv run full-tests` for release candidates, shared browser or startup
