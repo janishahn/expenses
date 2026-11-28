@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-11-28
+
 ### Added
 - A question to the Assistant can carry up to four images, on the web (attach or paste) and on iOS (Photo Library or camera). The attach button shows unless the model's backend says the model accepts no images: Anthropic and OpenRouter report this for each model, and an OpenAI-compatible server can list `architecture.input_modalities` the same way. OpenAI does not report it, so its models always show the button. A model that turns an image down ends the turn with a message that it doesn't accept images. Images are stored once with their chat, as JPEGs no longer than 1600 px, and the latest eight are sent again with the chat's history; they are deleted with the chat. `POST /api/assistant/messages/stream` now takes a form (`chat_id`, `message`, `images`) instead of JSON, `GET /api/assistant/capabilities` says whether to offer images, `GET /api/assistant/images/{id}` returns one, and turns add `images`. An iOS app from before this release can't send Assistant messages to this server.
 
@@ -724,7 +726,8 @@ Initial public source-available release.
 - Optional, disabled-by-default LLM assistance through an OpenAI-compatible endpoint.
 - Docker and bare-metal deployment paths, with a recommended Tailscale tailnet serving model.
 
-[Unreleased]: https://github.com/janishahn/expenses/compare/v0.9.1...HEAD
+[Unreleased]: https://github.com/janishahn/expenses/compare/v0.9.2...HEAD
+[0.9.2]: https://github.com/janishahn/expenses/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/janishahn/expenses/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/janishahn/expenses/compare/v0.8.12...v0.9.0
 [0.8.12]: https://github.com/janishahn/expenses/compare/v0.8.11...v0.8.12
