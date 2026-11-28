@@ -386,10 +386,12 @@ private struct AssistantComposer: View {
     @State private var stopTick = 0
     @State private var source: ReceiptSource?
     @State private var pickError: String?
+    // Photos picked but still being prepared; the question waits for them.
+    @State private var preparing = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if !attachments.isEmpty {
+            if !attachments.isEmpty || preparing > 0 {
                 attachedImages
             }
             if let pickError {
@@ -406,13 +408,17 @@ private struct AssistantComposer: View {
         .glassEffect(.regular, in: .rect(cornerRadius: 24))
         .padding(.horizontal, 14)
         .padding(.bottom, 8)
-        .receiptPicker($source) { upload in
+        .receiptPicker($source) {
+            preparing += 1
+        } onPick: { upload in
+            preparing -= 1
             guard case let .photo(data) = upload, attachments.count < maxAttachments,
                   let preview = UIImage(data: data)?.preparingThumbnail(of: CGSize(width: 160, height: 160))
             else { return }
             pickError = nil
             attachments.append(AssistantAttachment(data: data, preview: preview))
         } onFailure: { message in
+            preparing -= 1
             pickError = message
         }
     }
@@ -438,6 +444,12 @@ private struct AssistantComposer: View {
                         }
                         .accessibilityElement(children: .contain)
                         .accessibilityLabel("Attachment")
+                }
+                ForEach(0..<preparing, id: \.self) { _ in
+                    ProgressView()
+                        .frame(width: 52, height: 52)
+                        .background(.quaternary, in: .rect(cornerRadius: 12))
+                        .accessibilityLabel("Preparing Photo")
                 }
             }
             // Room for the remove buttons, which reach past the previews.
@@ -466,7 +478,7 @@ private struct AssistantComposer: View {
                         .frame(width: sendSize, height: sendSize)
                         .contentShape(.circle)
                 }
-                .disabled(attachments.count >= maxAttachments || model.assistantChatState != .ready)
+                .disabled(attachments.count + preparing >= maxAttachments || model.assistantChatState != .ready)
                 .accessibilityLabel("Attach Photo")
                 .accessibilityIdentifier("assistant.attach")
             }
@@ -513,7 +525,7 @@ private struct AssistantComposer: View {
     // A chat that is loading or failed to load has no transcript to answer into.
     private var canSend: Bool {
         !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !model.isAssistantStreaming
-            && model.assistantChatState == .ready
+            && model.assistantChatState == .ready && preparing == 0
     }
 }
 
@@ -767,8 +779,9 @@ private struct AssistantAnswer: View {
     }
 
     // An answer that changed data can't run again; undoing goes through the Assistant.
+    // A question with images can't run on a model that takes none.
     private var canRetry: Bool {
-        isLast && !turn.changedData
+        isLast && !turn.changedData && (turn.images.isEmpty || model.assistantAcceptsImages)
     }
 
     // A failed turn without answer text leads with the labeled Retry, which already lines up.

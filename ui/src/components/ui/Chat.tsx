@@ -94,7 +94,7 @@ export function ChatImages({ sources }: { sources: string[] }) {
     <div className={s.chatImages}>
       {sources.map((src, index) => (
         <a key={src} href={src} target="_blank" rel="noreferrer">
-          <img src={src} alt={`Attachment ${index + 1}`} />
+          <img src={src} alt={`Attachment ${index + 1}`} loading="lazy" />
         </a>
       ))}
     </div>

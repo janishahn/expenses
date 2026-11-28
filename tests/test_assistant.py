@@ -686,9 +686,20 @@ def test_assistant_keeps_images_for_retries_and_later_turns(
     assert first["images"] == sent["images"]
     assert len(first["images"]) == 2
     assert second["images"] == []
-    image = api_client.get(f"/api/assistant/images/{first['images'][0]}")
+    image_path = f"/api/assistant/images/{first['images'][0]}"
+    image = api_client.get(image_path)
     assert image.headers["content-type"] == "image/jpeg"
     assert image.content.startswith(b"\xff\xd8")
+    with factory() as session:
+        session.add(User(id=2, username="other", password_hash="unused"))
+        session.flush()
+        session.query(AssistantChat).update({AssistantChat.user_id: 2})
+        session.commit()
+    # Another user's chat images stay hidden.
+    assert api_client.get(image_path).status_code == 404
+    with factory() as session:
+        session.query(AssistantChat).update({AssistantChat.user_id: 1})
+        session.commit()
     # Each image is stored once, beside the messages.
     with factory() as session:
         stored = session.scalars(select(AssistantTurn.messages_json)).all()
@@ -705,6 +716,54 @@ def test_assistant_keeps_images_for_retries_and_later_turns(
         f"/api/assistant/chats/{chat_id}/retry/stream", headers=csrf_headers
     )
     assert refused.status_code == 400
+    api_client.delete(f"/api/assistant/chats/{chat_id}", headers=csrf_headers)
+    assert api_client.get(image_path).status_code == 404
+
+
+def test_assistant_history_skips_images_of_failed_turns(
+    api_client: TestClient,
+    csrf_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _enable_chat(monkeypatch)
+    seen: list[list[int]] = []
+
+    async def stream(messages, info):
+        seen.append(_image_counts(messages))
+        if seen[-1][-1:] == [4]:
+            raise ModelHTTPError(status_code=500, model_name="test-model")
+        yield "A receipt."
+
+    sessions = app_main.app.dependency_overrides[app_main.get_db]
+    db_engine = next(sessions()).get_bind()
+    app_main.app.dependency_overrides[assistant_routes.get_assistant_model] = (
+        lambda: _test_model(stream)
+    )
+    app_main.app.dependency_overrides[assistant_routes.get_stream_session_factory] = (
+        lambda: sessionmaker(bind=db_engine, expire_on_commit=False)
+    )
+
+    def ask(chat_id: str | None, count: int) -> str:
+        with api_client.stream(
+            "POST",
+            "/api/assistant/messages/stream",
+            headers=csrf_headers,
+            data={
+                "message": "What is this?",
+                **({"chat_id": chat_id} if chat_id else {}),
+            },
+            files=[("images", (f"{n}.png", _png(), "image/png")) for n in range(count)],
+        ) as response:
+            lines = [json.loads(line) for line in response.iter_lines() if line.strip()]
+        return lines[0]["chat_id"]
+
+    chat_id = ask(None, 1)
+    ask(chat_id, 4)
+    ask(chat_id, 4)
+    ask(chat_id, 0)
+
+    # The failed turns' eight images don't push out the answered turn's image.
+    assert seen[-1] == [1]
 
 
 def test_assistant_reports_a_model_that_doesnt_accept_images(
@@ -717,8 +776,14 @@ def test_assistant_reports_a_model_that_doesnt_accept_images(
     monkeypatch.setattr(assistant_routes, "reads_images", lambda backend, model: False)
     assert api_client.get("/api/assistant/capabilities").json() == {"images": False}
 
+    error = ModelHTTPError(
+        status_code=400,
+        model_name="test-model",
+        body={"error": {"message": "This model does not support image input."}},
+    )
+
     async def stream(messages, info):
-        raise ModelHTTPError(status_code=400, model_name="test-model")
+        raise error
         yield
 
     sessions = app_main.app.dependency_overrides[app_main.get_db]
@@ -754,6 +819,14 @@ def test_assistant_reports_a_model_that_doesnt_accept_images(
         "message": "The Assistant's model doesn't accept images. "
         "Send the question without them.",
     }
+    error = ModelHTTPError(status_code=402, model_name="test-model", body="No credits")
+    with api_client.stream(
+        "POST", "/api/assistant/messages/stream", headers=csrf_headers, **question
+    ) as response:
+        events = [json.loads(line) for line in response.iter_lines() if line.strip()]
+    assert (
+        events[-1]["message"] == "The Assistant couldn't finish this answer. Try again."
+    )
 
 
 def test_assistant_allows_mobile_bearer_without_csrf(
@@ -995,6 +1068,33 @@ async def test_assistant_follow_up_and_retry_use_earlier_turns() -> None:
         ("First question", "Answer 1."),
         ("Second question", "Answer 3."),
     ]
+
+
+@pytest.mark.anyio
+async def test_assistant_drops_a_retry_whose_turn_was_saved_again() -> None:
+    factory = _session_factory()
+    answers = 0
+
+    async def stream(messages, info):
+        nonlocal answers
+        answers += 1
+        yield f"Answer {answers}."
+
+    first = await _collect(factory, stream, "Question")
+    chat_id = first[0]["chat_id"]
+    with factory() as session:
+        stale = AssistantService(session, user_id=1).retry_turn(chat_id)
+        newer = AssistantService(session, user_id=1).retry_turn(chat_id)
+    for retry in (newer, stale):
+        async for _ in stream_turn(
+            retry, model=_test_model(stream), session_factory=factory, client="web"
+        ):
+            pass
+
+    with factory() as session:
+        [turn] = AssistantService(session, user_id=1).chat_out(chat_id).turns
+    # The retry that started before the other one saved doesn't overwrite it.
+    assert turn.items[0].text == "Answer 2."
 
 
 @pytest.mark.anyio

@@ -99,7 +99,8 @@ def reads_images(backend: AIBackend, model_name: str) -> bool | None:
 
     try:
         return _reads_images(backend, model_name)
-    except (anthropic.APIError, openai.APIError):
+    # The SDKs don't validate responses, so an unexpected body raises AttributeError.
+    except (anthropic.APIError, openai.APIError, AttributeError):
         return None
 
 

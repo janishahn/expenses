@@ -501,20 +501,26 @@ class _ReleasingToolset(WrapperToolset[AssistantReader]):
             ctx.deps.session.rollback()
 
 
-def _failure_message(error: Exception, *, sent_images: bool) -> str:
+def _failure_message(
+    error: Exception, *, images_from: Literal["question", "history"] | None
+) -> str:
     if isinstance(error, UsageLimitExceeded):
         return "This question needed too many steps. Try asking for less at once."
     if isinstance(error, ModelHTTPError) and error.status_code in (401, 403):
         return "The AI backend rejected the server's credentials."
     if isinstance(error, ModelHTTPError) and error.status_code == 429:
         return "The AI backend is busy or over its limit. Try again in a moment."
-    # Providers answer an image a model can't read with differing client errors.
+    # Providers answer an image a model can't read with differing client errors,
+    # each naming the image.
     if (
-        sent_images
+        images_from is not None
         and isinstance(error, ModelHTTPError)
         and 400 <= error.status_code < 500
+        and "image" in str(error).lower()
     ):
-        return "The Assistant's model doesn't accept images. Send the question without them."
+        if images_from == "question":
+            return "The Assistant's model doesn't accept images. Send the question without them."
+        return "The Assistant's model doesn't accept the images earlier in this chat. Ask in a new chat."
     return "The Assistant couldn't finish this answer. Try again."
 
 
@@ -533,6 +539,8 @@ class TurnRequest:
     images: tuple[bytes, ...] = ()
     # Retry replaces this turn and every later one.
     replace_seq: int | None = None
+    # When the retried turn was saved; a different time means another save replaced it.
+    replace_saved_at: datetime | None = None
     # Continues this turn after the user decided its approval cards.
     continue_seq: int | None = None
     # Starts the chat. Any other turn whose chat is gone was deleted while it ran.
@@ -763,6 +771,7 @@ class AssistantService:
                 )
             ),
             replace_seq=last.seq,
+            replace_saved_at=last.created_at,
         )
 
     def decide(self, chat_id: str, item_id: str, *, approve: bool) -> TurnRequest:
@@ -961,14 +970,20 @@ def _history(
     rows = session.execute(
         query.order_by(AssistantTurn.seq.desc()).limit(HISTORY_TURNS)
     ).all()
+    turns = [
+        (turn_id, ModelMessagesTypeAdapter.validate_json(messages_json))
+        for turn_id, messages_json in reversed(rows)
+    ]
+    # A failed turn keeps its images for a retry, but has no question to carry them.
     turn_images = (
-        _turn_images(session, [row.id for row in rows], HISTORY_IMAGES)
+        _turn_images(
+            session, [turn_id for turn_id, turn in turns if turn], HISTORY_IMAGES
+        )
         if images
         else {}
     )
     messages: list[ModelMessage] = []
-    for turn_id, messages_json in reversed(rows):
-        turn = ModelMessagesTypeAdapter.validate_json(messages_json)
+    for turn_id, turn in turns:
         if turn_id in turn_images:
             turn = _with_images(turn, turn_images[turn_id])
         messages.extend(turn)
@@ -1105,13 +1120,17 @@ async def _run_turn(
                     if with_images
                 ),
             ]
-        sent_images = bool(request.images and with_images) or any(
+        images_from: Literal["question", "history"] | None = None
+        if request.images and with_images:
+            images_from = "question"
+        elif any(
             isinstance(part, UserPromptPart)
             and not isinstance(part.content, str)
             and any(isinstance(content, BinaryContent) for content in part.content)
             for message in history
             for part in message.parts
-        )
+        ):
+            images_from = "history"
         # Returns the connection to the pool while the model runs; tools and the
         # save take one again.
         session.commit()
@@ -1153,7 +1172,7 @@ async def _run_turn(
         for event in stream.finish(status):
             await put(event)
         failure = (
-            _failure_message(stream.error, sent_images=sent_images)
+            _failure_message(stream.error, images_from=images_from)
             if stream.error is not None
             else None
         )
@@ -1242,20 +1261,30 @@ def _save_turn(
         # Writing the chat first takes the write lock, so the reads below stay
         # current until this commits, even when another turn on it finishes now.
         session.flush()
-        # A change approved while a retry ran keeps the turn that shows it.
-        if request.replace_seq is not None and any(
-            isinstance(item, ApprovalItem) and item.state == "applied"
-            for items_json in session.scalars(
-                select(AssistantTurn.items_json).where(
+        # A change approved while a retry ran keeps the turn that shows it, and a
+        # turn saved again since the retry began keeps that save.
+        if request.replace_seq is not None and (
+            session.scalar(
+                select(AssistantTurn.created_at).where(
                     AssistantTurn.chat_id == chat.id,
-                    AssistantTurn.seq >= request.replace_seq,
+                    AssistantTurn.seq == request.replace_seq,
                 )
-            ).all()
-            for item in ITEMS.validate_json(items_json)
+            )
+            != request.replace_saved_at
+            or any(
+                isinstance(item, ApprovalItem) and item.state == "applied"
+                for items_json in session.scalars(
+                    select(AssistantTurn.items_json).where(
+                        AssistantTurn.chat_id == chat.id,
+                        AssistantTurn.seq >= request.replace_seq,
+                    )
+                ).all()
+                for item in ITEMS.validate_json(items_json)
+            )
         ):
             chat = None
     # A chat deleted while the turn ran stays deleted, and a retry that lost to an
-    # approval replaces nothing; only the usage is kept.
+    # approval or another save replaces nothing; only the usage is kept.
     if chat is not None:
         if request.continue_seq is not None:
             turn = _turn(session, chat.id, request.continue_seq)

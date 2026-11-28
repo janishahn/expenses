@@ -58,7 +58,12 @@ def _resolved(db: Session) -> ResolvedFeature:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
-def get_assistant_model(db: Session = Depends(get_db)) -> AssistantModel:
+def get_assistant_model(
+    request: Request, db: Session = Depends(get_db)
+) -> AssistantModel:
+    # Checked before the model lookup, which may call the AI backend.
+    _require_current_user_id(request, db)
+    _require_csrf(request, db)
     resolved = _resolved(db)
     return AssistantModel(
         model=build_model(resolved.backend, resolved.model),

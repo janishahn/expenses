@@ -1217,8 +1217,11 @@ def model_image(source: Path | IO[bytes]) -> bytes:
                 pixels = image.width * image.height
             if pixels > get_settings().receipt_thumbnail_max_pixels:
                 raise ValueError("The image is too large to read.")
-            rgb = ImageOps.exif_transpose(image).convert("RGB")
-            rgb.thumbnail((MODEL_IMAGE_EDGE, MODEL_IMAGE_EDGE))
+            rgba = ImageOps.exif_transpose(image).convert("RGBA")
+            rgba.thumbnail((MODEL_IMAGE_EDGE, MODEL_IMAGE_EDGE))
+            # JPEG has no transparency, so transparent areas turn white, like paper.
+            rgb = Image.new("RGB", rgba.size, "white")
+            rgb.paste(rgba, mask=rgba)
             out = BytesIO()
             rgb.save(out, format="JPEG", quality=85)
     except Image.DecompressionBombError as exc:

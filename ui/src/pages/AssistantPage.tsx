@@ -483,7 +483,9 @@ function Conversation({
       const answer = answerText(turn.items)
       const isLast = index === lastIndex
       // An answer that changed data can't run again; undoing goes through the Assistant.
-      const canRetry = isLast && !changedData(turn.items)
+      // A question with images can't run on a model that takes none.
+      const canRetry =
+        isLast && !changedData(turn.items) && !(turn.images.length > 0 && capabilities.data?.images === false)
       return [
         <ChatTurn key={`${turn.key}-q`} id={`${turn.key}-q`} from="user">
           <ChatBubble enter={turn.live}>
