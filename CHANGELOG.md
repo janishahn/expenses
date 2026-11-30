@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The Assistant fits more of a request into one approval card. Transactions it adds can carry notes, and one edit card can give each transaction its own title, notes, category, or tags. Before, it added transactions and then proposed their notes on a second card, and it proposed one card for each distinct title or note. Rows on approval cards wrap on desktop web and iOS instead of cutting off, so a whole note shows before you approve.
+
 ## [0.9.3] - 2026-11-30
 
 ### Security

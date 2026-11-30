@@ -184,7 +184,10 @@ def _write_script(messages: list[dict], question: str) -> list[dict] | None:
         ids = [row[0] for row in results[0]["rows"]]
         return _propose(
             messages,
-            {"kind": "edit_transactions", "transaction_ids": ids, "add_tags": ["work"]},
+            {
+                "kind": "edit_transactions",
+                "edits": [{"transaction_ids": ids, "add_tags": ["work"]}],
+            },
         )
     if words[0] == "pay":
         if not results:

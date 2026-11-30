@@ -42,6 +42,7 @@ from expenses.ai.assistant_actions import (
     InvalidProposal,
     NewCategory,
     NewTransaction,
+    TransactionEdit,
     apply_action,
     propose_allocate,
     propose_archive,
@@ -1689,8 +1690,12 @@ async def test_assistant_does_not_apply_a_change_the_data_outgrew() -> None:
             "propose_change",
             {
                 "kind": "edit_transactions",
-                "transaction_ids": [supermarket.id],
-                "category_id": ids["leisure_id"],
+                "edits": [
+                    {
+                        "transaction_ids": [supermarket.id],
+                        "category_id": ids["leisure_id"],
+                    }
+                ],
             },
             "call-1",
         )
@@ -1754,12 +1759,12 @@ def test_assistant_proposals_refuse_what_they_cannot_do_exactly() -> None:
             refused(
                 lambda: propose_edit(
                     reader,
-                    transaction_ids=[supermarket.id],
-                    category_id=salary.id,
-                    add_tags=[],
-                    remove_tags=[],
-                    title=None,
-                    notes=None,
+                    [
+                        TransactionEdit(
+                            transaction_ids=[supermarket.id],
+                            category_id=salary.id,
+                        )
+                    ],
                 )
             )
             == "category_type"
@@ -1769,15 +1774,27 @@ def test_assistant_proposals_refuse_what_they_cannot_do_exactly() -> None:
             refused(
                 lambda: propose_edit(
                     reader,
-                    transaction_ids=[supermarket.id],
-                    category_id=None,
-                    add_tags=["food"],
-                    remove_tags=[],
-                    title=None,
-                    notes=None,
+                    [
+                        TransactionEdit(
+                            transaction_ids=[supermarket.id],
+                            add_tags=["food"],
+                        )
+                    ],
                 )
             )
             == "no_change"
+        )
+        assert (
+            refused(
+                lambda: propose_edit(
+                    reader,
+                    [
+                        TransactionEdit(transaction_ids=[supermarket.id], title="A"),
+                        TransactionEdit(transaction_ids=[supermarket.id], notes="B"),
+                    ],
+                )
+            )
+            == "repeated"
         )
 
 
@@ -1824,41 +1841,64 @@ def test_assistant_undo_restores_the_exact_earlier_state() -> None:
                 for row in budgets.effective_budgets_for_month(2026, 7)
             }
 
-        created = _apply_proposal(
-            session,
-            propose_create(
-                reader,
-                [
-                    NewTransaction(
-                        date=date(2026, 6, 26),
-                        kind="expense",
-                        amount_cents=4_200,
-                        title="Taxi",
-                        tags=["Trip"],
-                    )
-                ],
-            ),
+        create = propose_create(
+            reader,
+            [
+                NewTransaction(
+                    date=date(2026, 6, 26),
+                    kind="expense",
+                    amount_cents=4_200,
+                    title="Taxi",
+                    tags=["Trip"],
+                    notes=" Late flight ",
+                )
+            ],
         )
+        assert create.card.rows[0].detail == "Uncategorized · Trip · Notes: Late flight"
+        created = _apply_proposal(session, create)
+        assert classification("Taxi")[2] == "Late flight"
         supermarket = session.scalars(
             select(Transaction).where(Transaction.title == "Weekly supermarket")
         ).one()
+        big_run = session.scalars(
+            select(Transaction).where(Transaction.title == "Big grocery run")
+        ).one()
+        # One card gives each transaction its own changes.
         edit = propose_edit(
             reader,
-            transaction_ids=[supermarket.id],
-            category_id=ids["leisure_id"],
-            add_tags=["trip"],
-            remove_tags=["Food"],
-            title=None,
-            notes=" Split with Anna ",
+            [
+                TransactionEdit(
+                    transaction_ids=[supermarket.id],
+                    category_id=ids["leisure_id"],
+                    add_tags=["trip", "Festival"],
+                    remove_tags=["Food"],
+                    notes=" Split with Anna ",
+                ),
+                TransactionEdit(
+                    transaction_ids=[big_run.id],
+                    add_tags=["festival"],
+                    title="Costco",
+                    notes="Stock-up",
+                ),
+            ],
         )
-        assert edit.card.rows[0].detail == (
-            "Groceries → Free time · +Trip · −Food · Notes: Split with Anna"
-        )
+        assert edit.card.meta is None
+        assert {row.title: row.detail for row in edit.card.rows} == {
+            "Weekly supermarket": (
+                "Groceries → Free time · +Festival · +Trip · −Food · Notes: Split with Anna"
+            ),
+            "Big grocery run": "+Festival · Renamed to Costco · Notes: Stock-up",
+        }
         edited = _apply_proposal(session, edit)
         assert classification("Weekly supermarket") == (
             ids["leisure_id"],
-            ["Trip"],
+            ["Festival", "Trip"],
             "Split with Anna",
+        )
+        assert classification("Costco") == (
+            ids["groceries_id"],
+            ["Festival", "Food"],
+            "Stock-up",
         )
         # An amount edited after the change doesn't block undoing it.
         supermarket.amount_cents += 100
@@ -1909,20 +1949,22 @@ def test_assistant_undo_restores_the_exact_earlier_state() -> None:
         for action in (edited, created):
             _apply_proposal(session, propose_undo(reader, action.id))
 
+        assert classification("Big grocery run") == (
+            ids["groceries_id"],
+            ["Food"],
+            None,
+        )
         # An edit saved before notes could change still undoes.
-        big_run = session.scalars(
-            select(Transaction).where(Transaction.title == "Big grocery run")
-        ).one()
         tagged = _apply_proposal(
             session,
             propose_edit(
                 reader,
-                transaction_ids=[big_run.id],
-                category_id=None,
-                add_tags=["Bulk"],
-                remove_tags=[],
-                title=None,
-                notes=None,
+                [
+                    TransactionEdit(
+                        transaction_ids=[big_run.id],
+                        add_tags=["Bulk"],
+                    )
+                ],
             ),
         )
         tagged.undo_json = tagged.undo_json.replace(',"notes":null', "")
@@ -2081,12 +2123,12 @@ def test_assistant_changes_untitled_transactions_and_keeps_them_untitled() -> No
 
         edit = propose_edit(
             reader,
-            transaction_ids=[untitled.id],
-            category_id=ids["leisure_id"],
-            add_tags=[],
-            remove_tags=[],
-            title=None,
-            notes=None,
+            [
+                TransactionEdit(
+                    transaction_ids=[untitled.id],
+                    category_id=ids["leisure_id"],
+                )
+            ],
         )
         assert edit.card.rows[0].title == "Groceries"
         edited = _apply_proposal(session, edit)
@@ -2340,12 +2382,12 @@ def test_assistant_approvals_refuse_amounts_changed_since_the_card() -> None:
         ids = _seed_trip(session)
         proposal = propose_edit(
             _reader(session),
-            transaction_ids=[ids["hotel_id"]],
-            category_id=None,
-            add_tags=["Trip"],
-            remove_tags=[],
-            title=None,
-            notes=None,
+            [
+                TransactionEdit(
+                    transaction_ids=[ids["hotel_id"]],
+                    add_tags=["Trip"],
+                )
+            ],
         )
         # The card showed 116,80 €.
         session.get(Transaction, ids["hotel_id"]).amount_cents = 12_000
@@ -2391,12 +2433,12 @@ def test_assistant_approvals_refuse_amounts_changed_since_the_card() -> None:
         )
         proposal = propose_edit(
             _reader(session),
-            transaction_ids=[ids["hotel_id"]],
-            category_id=lodging.id,
-            add_tags=[],
-            remove_tags=[],
-            title=None,
-            notes=None,
+            [
+                TransactionEdit(
+                    transaction_ids=[ids["hotel_id"]],
+                    category_id=lodging.id,
+                )
+            ],
         )
         categories.archive(lodging.id)
 
