@@ -446,6 +446,8 @@ def _unique(values: list[int]) -> list[int]:
 
 def _tag_names(session: Session, user_id: int, names: list[str]) -> list[str]:
     """Unique names, spelled like the existing tag when there is one."""
+    if not names:
+        return []
     existing = {
         name.lower(): name
         for name in session.scalars(select(Tag.name).where(Tag.user_id == user_id))
@@ -651,7 +653,9 @@ def propose_edit(reader: AssistantReader, edits: list[TransactionEdit]) -> Propo
             "too_many", f"Edit at most {MAX_EDITED} transactions at once."
         )
     categories = _categories(reader.session, reader.user_id)
-    transactions: list[Transaction] = []
+    transactions = {
+        txn.id: txn for txn in _existing(reader.session, reader.user_id, ids)
+    }
     rows: list[EditRow] = []
     changes: list[str] = []
     for edit in edits:
@@ -673,11 +677,7 @@ def propose_edit(reader: AssistantReader, edits: list[TransactionEdit]) -> Propo
             raise InvalidProposal(
                 "no_change", "Say what to change: category, tags, title, or notes."
             )
-        edited = _existing(
-            reader.session, reader.user_id, _unique(edit.transaction_ids)
-        )
-        transactions += edited
-        for txn in edited:
+        for txn in (transactions[txn_id] for txn_id in _unique(edit.transaction_ids)):
             before = _classification(txn)
             target = before.category_id
             if edit.category_id is not None:
@@ -727,7 +727,7 @@ def propose_edit(reader: AssistantReader, edits: list[TransactionEdit]) -> Propo
             meta=" · ".join(changes) if len(edits) == 1 else None,
             verb="Update",
             done="Updated",
-            rows=_edit_rows(categories, {txn.id: txn for txn in transactions}, rows),
+            rows=_edit_rows(categories, transactions, rows),
         ),
         plan=EditPlan(rows=rows),
     )
@@ -1731,8 +1731,8 @@ class CreateTransactions(_Change):
 
 class EditTransactions(_Change):
     """Change the category, tags, title, or notes of up to 200 transactions. Each
-    edit sets its fields on its transactions; fields left out or null stay as they
-    are. Use one edit per set of values, so one change can give each transaction its
+    edit sets its fields on its transactions; leave out the fields that stay as
+    they are. Use one edit per set of values, so one change can give each transaction its
     own title or notes. notes replaces all of the notes, so read long notes in full
     first, and "" removes them. New tag names become new tags."""
 

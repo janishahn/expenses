@@ -957,7 +957,8 @@ button.actHead { cursor: pointer; }
 .approvalRows { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto auto; column-gap: 10px; padding: 2px 14px 4px; }
 .approval:is([data-state="dismissed"], [data-state="failed"]) .approvalRows { opacity: 0.55; transition: opacity 200ms var(--ease-out); }
 .approvalRow { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; min-height: 36px; }
-.approvalText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Rows wrap, so the user sees all of a change before approving it. */
+.approvalText { min-width: 0; overflow-wrap: anywhere; }
 .approvalText b { font-weight: 500; }
 .approvalText > span { margin-left: 6px; color: var(--ink-3); }
 .approvalSubDate { display: none; }

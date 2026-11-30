@@ -959,7 +959,9 @@ private struct AssistantApprovalCardView: View {
                     Text([detail, day].compactMap { $0 }.joined(separator: " · "))
                     VStack(alignment: .leading, spacing: 1) {
                         if let detail {
+                            // The detail can hold a note; the user reads it before approving.
                             Text(detail)
+                                .lineLimit(3)
                         }
                         if let day {
                             Text(day)
