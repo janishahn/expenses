@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-11-30
+
 ### Security
 - Assistant answers on the web and iOS show links to other sites as plain text; links to pages and transactions in Expenses still open. Answers can quote imported bank text, which a payer controls. Transaction notes on the web no longer load images, for the same reason.
 
@@ -729,7 +731,8 @@ Initial public source-available release.
 - Optional, disabled-by-default LLM assistance through an OpenAI-compatible endpoint.
 - Docker and bare-metal deployment paths, with a recommended Tailscale tailnet serving model.
 
-[Unreleased]: https://github.com/janishahn/expenses/compare/v0.9.2...HEAD
+[Unreleased]: https://github.com/janishahn/expenses/compare/v0.9.3...HEAD
+[0.9.3]: https://github.com/janishahn/expenses/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/janishahn/expenses/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/janishahn/expenses/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/janishahn/expenses/compare/v0.8.12...v0.9.0
