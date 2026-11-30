@@ -16,7 +16,7 @@ import {
 // A 1×1 PNG to attach to a question.
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64")
 
-const ANSWER = "You spent **1 234,56 €** in May.\n\n- Groceries: 800,00 €\n- Rent: 434,56 €\n\nThat is less than in April. See [Budgets](page:budgets).\n\n![Chart](https://example.invalid/chart.png)"
+const ANSWER = "You spent **1 234,56 €** in May.\n\n- Groceries: 800,00 €\n- Rent: 434,56 €\n\nThat is less than in April. See [Budgets](page:budgets) or [this offer](https://example.invalid/offer).\n\n![Chart](https://example.invalid/chart.png)"
 
 // The ledger footer shows "1–50 of 120" across pages, or only "3 transactions" on one page.
 const ledgerFooter = (page: Page) => page.getByText(/^(\d+–\d+ of \d+|\d+ transactions?)$/)
@@ -41,6 +41,10 @@ test.describe("Assistant", () => {
     await expect(userTurns(page).last()).toContainText(question)
     await expect(assistant).toContainText("You spent 1 234,56 € in May.")
     await expect(assistant.locator("strong")).toHaveText("1 234,56 €")
+    // In-app links stay links; links to other sites show as plain text.
+    await expect(assistant.getByRole("link", { name: "Budgets" })).toHaveAttribute("href", "/budgets")
+    await expect(assistant.getByText("this offer")).toBeVisible()
+    await expect(assistant.getByRole("link", { name: "this offer" })).toHaveCount(0)
     await expect(page.getByRole("button", { name: "Send" })).toBeVisible()
     await expect(page).toHaveURL(/\?chat=[0-9a-f]{32}$/)
 
@@ -53,7 +57,9 @@ test.describe("Assistant", () => {
     await expect(assistant.getByRole("img", { name: "Done" })).toHaveCount(2)
     const reasoning = assistant.getByRole("button", { name: /^Thought for \d+s$/ })
     await reasoning.click()
-    await expect(assistant.getByText("Checking May by category.")).toBeVisible()
+    await expect(assistant.getByText("Checking May by category")).toBeVisible()
+    await expect(assistant.getByText("the statement page")).toBeVisible()
+    await expect(assistant.getByRole("link", { name: "the statement page" })).toHaveCount(0)
 
     // Copy keeps the answer's Markdown source.
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"])

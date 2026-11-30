@@ -49,7 +49,7 @@ ANSWER = (
     "You spent **1 234,56 €** in May.\n\n"
     "- Groceries: 800,00 €\n"
     "- Rent: 434,56 €\n\n"
-    "That is less than in April. See [Budgets](page:budgets).\n\n"
+    "That is less than in April. See [Budgets](page:budgets) or [this offer](https://example.invalid/offer).\n\n"
     "![Chart](https://example.invalid/chart.png)"
 )
 SLOW_ANSWER = " ".join(f"Word{index}" for index in range(400))
@@ -315,7 +315,15 @@ def _script(messages: list[dict]) -> tuple[list[dict], float]:
     if last["role"] == "tool":
         return _text(ANSWER), 0.01
     return [
-        _chunk({"role": "assistant", "reasoning_content": "Checking May by category."}),
+        _chunk(
+            {
+                "role": "assistant",
+                "reasoning_content": (
+                    "Checking May by category, as on "
+                    "[the statement page](https://example.invalid/statement)."
+                ),
+            }
+        ),
         *(_chunk({"content": word}) for word in _words("I'll check May's spending.")),
         _chunk(
             {

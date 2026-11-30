@@ -63,9 +63,20 @@ test.describe("Transaction peek and full view", () => {
     page,
     request,
   }) => {
-    const { title, id } = await seedExpense(request, "Inline Edit")
+    // Notes can quote imported bank text, so an image they name is never loaded.
+    const image = "https://example.invalid/tracker.png"
+    const { title, id } = await seedExpense(request, "Inline Edit", {
+      description: `Paid **in cash**.\n\n![tracker](${image})`,
+    })
+    const requested: string[] = []
+    page.on("request", (req) => {
+      if (req.url().startsWith("https://example.invalid/")) requested.push(req.url())
+    })
     await page.goto(peekUrl(title, id))
     const peek = page.getByRole("complementary", { name: title })
+    await expect(peek.locator("strong", { hasText: "in cash" })).toBeVisible()
+    await expect(peek.locator(`img[src="${image}"]`)).toHaveCount(0)
+    expect(requested).toEqual([])
 
     const newTitle = `${title} renamed`
     await peek.getByRole("button", { name: "Edit Title" }).click()

@@ -8,6 +8,9 @@ import { PeekSection } from "./Peek"
 import s from "./kit.module.css"
 
 const NotesEditor = lazy(() => import("./NotesEditor"))
+// Notes can hold imported bank text, so they never load images: an image URL would
+// reach another server as soon as the note renders.
+const NO_IMAGES = ["img"]
 
 // The Notes section of a peek or full view: Markdown, edited in place. Blur or ⌘/Ctrl+Enter
 // saves, Esc cancels. A failed save keeps the editor open with the entered text.
@@ -85,6 +88,7 @@ export function Notes({
         <div className={clsx(s.notes, s.md, s.notesText)} onClick={onTextClick}>
           <Markdown
             remarkPlugins={[remarkGfm]}
+            disallowedElements={NO_IMAGES}
             components={{
               a: ({ node, ...props }) => {
                 void node

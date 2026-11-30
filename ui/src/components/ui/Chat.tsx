@@ -253,8 +253,11 @@ const MARKDOWN_COMPONENTS: Components = {
       const path = PAGE_PATHS.get(href.slice(PAGE_PREFIX.length))
       return path ? <Link to={path}>{props.children}</Link> : props.children
     }
+    // Footnote references and their way back stay within the answer.
     // oxlint-disable-next-line jsx-a11y/anchor-has-content -- Markdown passes the link text in props.
-    return <a href={href} {...props} target="_blank" rel="noreferrer" />
+    if (href?.startsWith("#")) return <a href={href} {...props} />
+    // Answers can quote imported transaction text, so links to other sites stay plain text.
+    return props.children
   },
   // Answer headings rank below the page title and section headings.
   h1: heading("h3"),
@@ -397,7 +400,13 @@ function ActivityStep({ item, enter, working }: { item: ActivityItem; enter: boo
         ) : null}
         {item.kind === "thinking" && item.text && summaryOpen ? (
           <div className={clsx(s.md, s.stepDetail, s.stepSummary)}>
-            <Markdown remarkPlugins={REMARK_PLUGINS} rehypePlugins={privacy ? MASK_PLUGINS : undefined} disallowedElements={NO_IMAGES}>
+            <Markdown
+              remarkPlugins={REMARK_PLUGINS}
+              rehypePlugins={privacy ? MASK_PLUGINS : undefined}
+              components={MARKDOWN_COMPONENTS}
+              urlTransform={urlTransform}
+              disallowedElements={NO_IMAGES}
+            >
               {item.text}
             </Markdown>
           </div>

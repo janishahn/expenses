@@ -159,7 +159,7 @@ struct AssistantView: View {
                 }
                 guard url.scheme == "transaction",
                       let id = Int(url.absoluteString.dropFirst("transaction:".count))
-                else { return .systemAction }
+                else { return .discarded }
                 linkedTransactionID = id
                 return .handled
             })
@@ -1662,8 +1662,14 @@ private enum MarkdownBlock {
             failurePolicy: .returnPartiallyParsedIfPossible
         )
         var attributed = (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
-        // Links take the app's tint, which matches the text, so they carry an underline as on the web.
-        for range in attributed.runs.filter({ $0.link != nil }).map(\.range) {
+        let links = attributed.runs.compactMap { run in run.link.map { (run.range, $0.scheme) } }
+        for (range, scheme) in links {
+            // Answers can quote imported transaction text, so links to other sites stay plain text.
+            guard scheme == "page" || scheme == "transaction" else {
+                attributed[range].link = nil
+                continue
+            }
+            // Links take the app's tint, which matches the text, so they carry an underline as on the web.
             attributed[range].underlineStyle = Text.LineStyle(pattern: .solid, color: Color(uiColor: .tertiaryLabel))
         }
         return attributed
