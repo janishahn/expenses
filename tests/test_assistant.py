@@ -1870,29 +1870,36 @@ def test_assistant_undo_restores_the_exact_earlier_state() -> None:
                 TransactionEdit(
                     transaction_ids=[supermarket.id],
                     category_id=ids["leisure_id"],
-                    add_tags=["trip"],
+                    add_tags=["trip", "Festival"],
                     remove_tags=["Food"],
                     notes=" Split with Anna ",
                 ),
                 TransactionEdit(
-                    transaction_ids=[big_run.id], title="Costco", notes="Stock-up"
+                    transaction_ids=[big_run.id],
+                    add_tags=["festival"],
+                    title="Costco",
+                    notes="Stock-up",
                 ),
             ],
         )
         assert edit.card.meta is None
         assert {row.title: row.detail for row in edit.card.rows} == {
             "Weekly supermarket": (
-                "Groceries → Free time · +Trip · −Food · Notes: Split with Anna"
+                "Groceries → Free time · +Festival · +Trip · −Food · Notes: Split with Anna"
             ),
-            "Big grocery run": "Renamed to Costco · Notes: Stock-up",
+            "Big grocery run": "+Festival · Renamed to Costco · Notes: Stock-up",
         }
         edited = _apply_proposal(session, edit)
         assert classification("Weekly supermarket") == (
             ids["leisure_id"],
-            ["Trip"],
+            ["Festival", "Trip"],
             "Split with Anna",
         )
-        assert (big_run.title, big_run.description) == ("Costco", "Stock-up")
+        assert classification("Costco") == (
+            ids["groceries_id"],
+            ["Festival", "Food"],
+            "Stock-up",
+        )
         # An amount edited after the change doesn't block undoing it.
         supermarket.amount_cents += 100
         # The onward budget below deletes this July budget; undo brings it back.
@@ -1942,7 +1949,11 @@ def test_assistant_undo_restores_the_exact_earlier_state() -> None:
         for action in (edited, created):
             _apply_proposal(session, propose_undo(reader, action.id))
 
-        assert (big_run.title, big_run.description) == ("Big grocery run", None)
+        assert classification("Big grocery run") == (
+            ids["groceries_id"],
+            ["Food"],
+            None,
+        )
         # An edit saved before notes could change still undoes.
         tagged = _apply_proposal(
             session,

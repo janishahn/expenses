@@ -658,13 +658,18 @@ def propose_edit(reader: AssistantReader, edits: list[TransactionEdit]) -> Propo
     }
     rows: list[EditRow] = []
     changes: list[str] = []
+    # A new tag named in two edits gets one spelling, as approval creates one tag.
+    spelled: dict[str, str] = {}
     for edit in edits:
         new_title = edit.title.strip() if edit.title is not None else None
         if new_title is not None and not 1 <= len(new_title) <= 200:
             raise InvalidProposal("invalid_title", "A title needs 1 to 200 characters.")
         # Empty notes remove them, as an empty Notes field does in the app.
         new_notes = (edit.notes.strip() or None) if edit.notes is not None else None
-        added = _tag_names(reader.session, reader.user_id, edit.add_tags)
+        added = [
+            spelled.setdefault(tag.lower(), tag)
+            for tag in _tag_names(reader.session, reader.user_id, edit.add_tags)
+        ]
         removing = _tag_names(reader.session, reader.user_id, edit.remove_tags)
         removed = {tag.lower() for tag in removing}
         if (
@@ -707,14 +712,16 @@ def propose_edit(reader: AssistantReader, edits: list[TransactionEdit]) -> Propo
                         notes=notes_change,
                     )
                 )
-        if edit.category_id is not None:
-            changes.append(f"Category {categories[edit.category_id].name}")
-        changes += [f"Add {tag}" for tag in added]
-        changes += [f"Remove {tag}" for tag in removing]
-        if new_title is not None:
-            changes.append(f"Title {new_title}")
-        if edit.notes is not None:
-            changes.append(f"Notes {new_notes}" if new_notes else "Remove notes")
+        # Each row shows its own changes when the edits differ.
+        if len(edits) == 1:
+            if edit.category_id is not None:
+                changes.append(f"Category {categories[edit.category_id].name}")
+            changes += [f"Add {tag}" for tag in added]
+            changes += [f"Remove {tag}" for tag in removing]
+            if new_title is not None:
+                changes.append(f"Title {new_title}")
+            if edit.notes is not None:
+                changes.append(f"Notes {new_notes}" if new_notes else "Remove notes")
     if not rows:
         raise InvalidProposal("no_change", "These transactions already look like that.")
     rows.sort(key=lambda row: (row.date, row.transaction_id), reverse=True)
@@ -723,8 +730,7 @@ def propose_edit(reader: AssistantReader, edits: list[TransactionEdit]) -> Propo
         summary=f"Updated {_plural(count, 'transaction')}",
         card=ApprovalCard(
             title=f"Update {_plural(count, 'transaction')}",
-            # Each row shows its own changes when the edits differ.
-            meta=" · ".join(changes) if len(edits) == 1 else None,
+            meta=" · ".join(changes) or None,
             verb="Update",
             done="Updated",
             rows=_edit_rows(categories, transactions, rows),

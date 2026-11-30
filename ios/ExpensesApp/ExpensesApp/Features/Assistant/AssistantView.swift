@@ -949,19 +949,18 @@ private struct AssistantApprovalCardView: View {
                 .fontWeight(.medium)
                 .lineLimit(wraps ? 3 : 1)
             if wraps, detail != nil || day != nil {
+                // The detail can hold a note; the user reads all of it before approving.
                 Text([detail, day].compactMap { $0 }.joined(separator: " · "))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .lineLimit(3)
             } else if detail != nil || day != nil {
                 // The detail and date share a line when they fit, or take one line each.
                 ViewThatFits(in: .horizontal) {
                     Text([detail, day].compactMap { $0 }.joined(separator: " · "))
                     VStack(alignment: .leading, spacing: 1) {
                         if let detail {
-                            // The detail can hold a note; the user reads it before approving.
                             Text(detail)
-                                .lineLimit(3)
+                                .lineLimit(nil)
                         }
                         if let day {
                             Text(day)
