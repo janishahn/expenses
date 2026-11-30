@@ -257,4 +257,21 @@ test.describe("Transaction peek and full view", () => {
     await expect.poll(async () => (await fetchTransaction(request, id)).amount_cents).toBe(1500)
     expect(puts).toBe(2)
   })
+
+  test("shows notes without loading the images they name", async ({ page, request }) => {
+    const image = "https://example.invalid/tracker.png"
+    const { title, id } = await seedExpense(request, "Note Image", {
+      description: `Paid **in cash**.\n\n![tracker](${image})`,
+    })
+    const requested: string[] = []
+    page.on("request", (req) => {
+      if (req.url().startsWith("https://example.invalid/")) requested.push(req.url())
+    })
+
+    await page.goto(peekUrl(title, id))
+    const peek = page.getByRole("complementary", { name: title })
+    await expect(peek.locator("strong", { hasText: "in cash" })).toBeVisible()
+    await expect(peek.locator(`img[src="${image}"]`)).toHaveCount(0)
+    expect(requested).toEqual([])
+  })
 })

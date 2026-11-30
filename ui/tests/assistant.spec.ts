@@ -57,7 +57,9 @@ test.describe("Assistant", () => {
     await expect(assistant.getByRole("img", { name: "Done" })).toHaveCount(2)
     const reasoning = assistant.getByRole("button", { name: /^Thought for \d+s$/ })
     await reasoning.click()
-    await expect(assistant.getByText("Checking May by category.")).toBeVisible()
+    await expect(assistant.getByText("Checking May by category")).toBeVisible()
+    await expect(assistant.getByText("the statement page")).toBeVisible()
+    await expect(assistant.getByRole("link", { name: "the statement page" })).toHaveCount(0)
 
     // Copy keeps the answer's Markdown source.
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"])

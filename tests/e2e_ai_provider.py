@@ -315,7 +315,15 @@ def _script(messages: list[dict]) -> tuple[list[dict], float]:
     if last["role"] == "tool":
         return _text(ANSWER), 0.01
     return [
-        _chunk({"role": "assistant", "reasoning_content": "Checking May by category."}),
+        _chunk(
+            {
+                "role": "assistant",
+                "reasoning_content": (
+                    "Checking May by category, as on "
+                    "[the statement page](https://example.invalid/statement)."
+                ),
+            }
+        ),
         *(_chunk({"content": word}) for word in _words("I'll check May's spending.")),
         _chunk(
             {

@@ -253,6 +253,9 @@ const MARKDOWN_COMPONENTS: Components = {
       const path = PAGE_PATHS.get(href.slice(PAGE_PREFIX.length))
       return path ? <Link to={path}>{props.children}</Link> : props.children
     }
+    // Footnote references and their way back stay within the answer.
+    // oxlint-disable-next-line jsx-a11y/anchor-has-content -- Markdown passes the link text in props.
+    if (href?.startsWith("#")) return <a href={href} {...props} />
     // Answers can quote imported transaction text, so links to other sites stay plain text.
     return props.children
   },
