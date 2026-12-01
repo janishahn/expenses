@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.5] - 2026-12-01
+
 ### Added
 - The web app can be installed as an app: it serves a web app manifest and home-screen icons. The server returns `manifest.webmanifest`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, and `expenses-mark.svg` from the built UI without a sign-in.
 - On desktop, rows can open a right-click menu. `↑`/`↓` move through the list, `Enter` opens the peek, `F6` switches between list and peek, `/` focuses search, Shift-click selects a range, and `⌘Z`/`Ctrl+Z` undoes while an Undo toast shows.
@@ -748,7 +750,8 @@ Initial public source-available release.
 - Optional, disabled-by-default LLM assistance through an OpenAI-compatible endpoint.
 - Docker and bare-metal deployment paths, with a recommended Tailscale tailnet serving model.
 
-[Unreleased]: https://github.com/janishahn/expenses/compare/v0.9.4...HEAD
+[Unreleased]: https://github.com/janishahn/expenses/compare/v0.9.5...HEAD
+[0.9.5]: https://github.com/janishahn/expenses/compare/v0.9.4...v0.9.5
 [0.9.4]: https://github.com/janishahn/expenses/compare/v0.9.3...v0.9.4
 [0.9.3]: https://github.com/janishahn/expenses/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/janishahn/expenses/compare/v0.9.1...v0.9.2
