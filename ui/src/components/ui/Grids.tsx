@@ -1,28 +1,13 @@
-import { useCallback, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type RefObject } from "react"
+import { useMemo, type CSSProperties, type ReactNode, type RefObject } from "react"
 import clsx from "clsx"
-import { pointerAt, useInlineSize, type PointerAt } from "./chart-pointer"
+import { useChartTip, useInlineSize } from "./chart-pointer"
 import { PointerTip } from "./Charts"
 import s from "./kit.module.css"
 
 // Month-by-row grids and the day calendar, drawn inside a ChartCard whose table holds
 // the exact values. Cells under the pointer show a tooltip; selectable cells open
-// the records behind them.
-
-type Hover<T> = { item: T; at: PointerAt } | null
-
-// `track` stays the same function, so a grid can keep its cells while only the
-// tooltip follows the pointer.
-function useHover<T>() {
-  const root = useRef<HTMLDivElement>(null)
-  const [hover, setHover] = useState<Hover<T>>(null)
-  const track = useCallback(
-    (item: T) => (event: PointerEvent<HTMLElement>) => {
-      if (root.current) setHover({ item, at: pointerAt(event, root.current) })
-    },
-    []
-  )
-  return { root, hover, track, clear: () => setHover(null) }
-}
+// the records behind them. The tooltip's `move` and `tap` stay the same functions, so a
+// grid keeps its cells while only the tooltip follows the pointer.
 
 // Short month labels once the full ones (such as "Nov 2025") would run into each other.
 function useShortMonths(root: RefObject<HTMLDivElement | null>, months: string[], shortMonths?: string[]) {
@@ -50,6 +35,8 @@ export type MonthGridRow = {
   total: ReactNode
   // The latest full month against the row's average, or a dash for irregular rows.
   change?: ReactNode
+  // False for rows with no records to open, such as uncategorized spending.
+  selectable?: boolean
 }
 
 // One row per category or tag, one cell per month, shaded from the row's lowest to its
@@ -71,7 +58,7 @@ export function MonthGrid({
   tooltip: (row: MonthGridRow, index: number) => ReactNode
   onSelect?: (row: MonthGridRow, index: number) => void
 }) {
-  const { root, hover, track, clear } = useHover<{ row: MonthGridRow; index: number }>()
+  const { root, tip, down, move, leave, tap, open } = useChartTip<{ row: MonthGridRow; index: number }>()
   const short = useShortMonths(root, months, shortMonths)
   const cells = useMemo(() => {
     const last = months.length - 1
@@ -91,6 +78,7 @@ export function MonthGrid({
           const hi = Math.max(...full)
           const shade = (value: number) =>
             hi > lo ? Math.round(10 + 65 * Math.min(1, Math.max(0, (value - lo) / (hi - lo)))) : 16
+          const select = row.selectable === false ? undefined : onSelect
           return (
             <div key={row.key} className={s.hmRow}>
               <span className={s.hmName}>{row.label}</span>
@@ -99,9 +87,9 @@ export function MonthGrid({
                   key={index}
                   className={clsx(s.hmCell, !value && s.hmZero, index === last && s.hmNow)}
                   style={value ? { background: `color-mix(in srgb, ${row.color} ${shade(value)}%, var(--sheet))` } : undefined}
-                  data-clickable={onSelect ? "" : undefined}
-                  onPointerMove={track({ row, index })}
-                  onClick={onSelect ? () => onSelect(row, index) : undefined}
+                  data-clickable={select ? "" : undefined}
+                  onPointerMove={(event) => move(`${row.key}:${index}`, { row, index }, event)}
+                  onClick={(event) => tap(`${row.key}:${index}`, { row, index }, event, select && (() => select(row, index)))}
                 />
               ))}
               <span className={s.hmTotal}>{row.total}</span>
@@ -111,9 +99,9 @@ export function MonthGrid({
         })}
       </div>
     )
-  }, [months, shortMonths, short, rows, totalLabel, changeLabel, onSelect, track])
+  }, [months, shortMonths, short, rows, totalLabel, changeLabel, onSelect, move, tap])
   return (
-    <div ref={root} className={s.chartWrap} onPointerLeave={clear}>
+    <div ref={root} className={s.chartWrap} onPointerDown={down} onPointerLeave={leave}>
       {cells}
       <div className={s.scale} aria-hidden="true">
         <span>Lowest</span>
@@ -124,7 +112,11 @@ export function MonthGrid({
         <i className={s.hmNow} />
         <span>In progress</span>
       </div>
-      {hover ? <PointerTip at={hover.at}>{tooltip(hover.item.row, hover.item.index)}</PointerTip> : null}
+      {tip ? (
+        <PointerTip at={tip.at} open={open}>
+          {tooltip(tip.item.row, tip.item.index)}
+        </PointerTip>
+      ) : null}
     </div>
   )
 }
@@ -148,7 +140,7 @@ export function BudgetGrid({
   tooltip: (row: BudgetGridRow, index: number) => ReactNode
   onSelect?: (row: BudgetGridRow, index: number) => void
 }) {
-  const { root, hover, track, clear } = useHover<{ row: BudgetGridRow; index: number }>()
+  const { root, tip, down, move, leave, tap, open } = useChartTip<{ row: BudgetGridRow; index: number }>()
   const short = useShortMonths(root, months, shortMonths)
   const cells = useMemo(
     () => (
@@ -164,8 +156,15 @@ export function BudgetGrid({
                 key={index}
                 className={clsx(s.bc, cell.state === "over" && s.bcOver, cell.state === "none" && s.bcNone, cell.current && s.hmNow)}
                 data-clickable={onSelect && cell.state !== "none" ? "" : undefined}
-                onPointerMove={track({ row, index })}
-                onClick={onSelect && cell.state !== "none" ? () => onSelect(row, index) : undefined}
+                onPointerMove={(event) => move(`${row.key}:${index}`, { row, index }, event)}
+                onClick={(event) =>
+                  tap(
+                    `${row.key}:${index}`,
+                    { row, index },
+                    event,
+                    onSelect && cell.state !== "none" ? () => onSelect(row, index) : undefined
+                  )
+                }
               />
             ))}
             <span className={s.hmTotal}>{row.total}</span>
@@ -173,10 +172,10 @@ export function BudgetGrid({
         ))}
       </div>
     ),
-    [months, shortMonths, short, rows, totalLabel, onSelect, track]
+    [months, shortMonths, short, rows, totalLabel, onSelect, move, tap]
   )
   return (
-    <div ref={root} className={s.chartWrap} onPointerLeave={clear}>
+    <div ref={root} className={s.chartWrap} onPointerDown={down} onPointerLeave={leave}>
       {cells}
       <div className={s.scale} aria-hidden="true">
         <i className={s.bc} />
@@ -188,7 +187,11 @@ export function BudgetGrid({
         <i className={clsx(s.bc, s.bcNone)} />
         <span>No budget</span>
       </div>
-      {hover ? <PointerTip at={hover.at}>{tooltip(hover.item.row, hover.item.index)}</PointerTip> : null}
+      {tip ? (
+        <PointerTip at={tip.at} open={open}>
+          {tooltip(tip.item.row, tip.item.index)}
+        </PointerTip>
+      ) : null}
     </div>
   )
 }
@@ -234,7 +237,7 @@ export function DayCalendar({
   tooltip?: (index: number) => ReactNode
   onSelect?: (index: number) => void
 }) {
-  const { root, hover, track, clear } = useHover<number>()
+  const { root, tip, down, move, leave, tap, open } = useChartTip<number>()
   const hasTooltip = Boolean(tooltip)
   const cells = useMemo(() => {
     const weeks = { "--weeks": Math.ceil(days.length / 7) } as CSSProperties
@@ -271,8 +274,12 @@ export function DayCalendar({
                     )}
                     style={entrance && level > 0 ? entranceDelay(index) : undefined}
                     data-clickable={onSelect ? "" : undefined}
-                    onPointerMove={hasTooltip ? track(index) : undefined}
-                    onClick={onSelect ? () => onSelect(index) : undefined}
+                    onPointerMove={hasTooltip ? (event) => move(String(index), index, event) : undefined}
+                    onClick={
+                      hasTooltip
+                        ? (event) => tap(String(index), index, event, onSelect && (() => onSelect(index)))
+                        : onSelect && (() => onSelect(index))
+                    }
                   />
                 )
               )}
@@ -281,9 +288,9 @@ export function DayCalendar({
         </div>
       </div>
     )
-  }, [days, months, today, entrance, twinkle, hasTooltip, onSelect, track])
+  }, [days, months, today, entrance, twinkle, hasTooltip, onSelect, move, tap])
   return (
-    <div ref={root} className={s.chartWrap} onPointerLeave={clear}>
+    <div ref={root} className={s.chartWrap} onPointerDown={down} onPointerLeave={leave}>
       {cells}
       {legend ? (
         <div className={s.calLegend} aria-hidden="true">
@@ -304,7 +311,11 @@ export function DayCalendar({
           ))}
         </div>
       ) : null}
-      {hover && tooltip ? <PointerTip at={hover.at}>{tooltip(hover.item)}</PointerTip> : null}
+      {tip && tooltip ? (
+        <PointerTip at={tip.at} open={open}>
+          {tooltip(tip.item)}
+        </PointerTip>
+      ) : null}
     </div>
   )
 }

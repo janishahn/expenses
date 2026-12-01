@@ -105,7 +105,8 @@ export function Combobox<T extends string | number>({
             <div className={s.comboQuery}>
               <MagnifyingGlassIcon aria-hidden="true" />
               <input
-                autoFocus
+                // On touch, the keyboard would cover half the list; tapping the field opens it.
+                autoFocus={!window.matchMedia("(pointer: coarse)").matches}
                 role="combobox"
                 aria-expanded="true"
                 aria-controls={listId}

@@ -344,7 +344,11 @@ def _seed(session: Session) -> None:  # noqa: C901
         latitude: Decimal | None = None,
         longitude: Decimal | None = None,
         is_reimbursement: bool = False,
-    ) -> Transaction:
+    ) -> Transaction | None:
+        # The current month only holds what has happened so far; piling the
+        # rest of its schedule onto today would distort the budget pace.
+        if month_start == current_month and day > today.day:
+            return None
         actual_date = txn_date(month_start, day)
         txn = txn_svc.create(
             TransactionIn(
@@ -483,9 +487,13 @@ def _seed(session: Session) -> None:  # noqa: C901
                 title=title,
                 tags=["Essential"],
             )
-            if month_start == current_month and title == "Rewe weekly shop":
+            if txn is not None and title == "Rewe weekly shop":
                 suggested_grocery_txn = txn
-            if offset in {2, 7, 11} and title == "Edeka household restock":
+            if (
+                txn is not None
+                and offset in {2, 7, 11}
+                and title == "Edeka household restock"
+            ):
                 receipt_examples.append(
                     (
                         txn,
@@ -629,7 +637,7 @@ def _seed(session: Session) -> None:  # noqa: C901
             title=travel_title,
             tags=travel_tags,
         )
-        if offset in {6, 10}:
+        if travel_txn is not None and offset in {6, 10}:
             receipt_examples.append(
                 (
                     travel_txn,

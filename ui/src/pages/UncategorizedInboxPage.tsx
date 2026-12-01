@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { lazy, Suspense, useMemo, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { CaretLeftIcon } from "@phosphor-icons/react/CaretLeft"
 import { CaretRightIcon } from "@phosphor-icons/react/CaretRight"
@@ -42,10 +42,11 @@ import { Confidence, SuggestionBox } from "../components/ui/SuggestionBox"
 import { TextField } from "../components/ui/TextField"
 import { showToast } from "../components/ui/toast-store"
 import { buildSearchParams } from "../lib/searchParams"
-import { TransactionPeek } from "./TransactionRecord"
 import type { components } from "../app/api-schema"
 
 type Suggestion = { category_id: number; confidence: number }
+
+const TransactionPeek = lazy(() => import("./TransactionRecord").then((module) => ({ default: module.TransactionPeek })))
 
 type InboxItem = TransactionListItem & { suggestion: Suggestion | null }
 
@@ -62,11 +63,11 @@ type Selection = { mode: "ids"; ids: number[] } | { mode: "query" }
 const LIST_KEYS = ["period", "start", "end", "q", "page"]
 const DEFAULT_PERIOD: PeriodSelection = { slug: "all" }
 
-// Suggestions add the Confidence and accept/reject columns. A narrow list, usually beside the peek,
-// keeps only the glyph, title, confidence and amount; the peek holds the suggestion and its actions.
+// Suggestions add the Confidence and accept/reject columns. A narrow list, such as on a laptop or
+// beside the peek, drops the date and suggestion but keeps accept/reject usable.
 const SUGGESTION_COLUMNS: Columns = {
   columns: "14px 18px minmax(160px, 1fr) 80px 170px 76px 60px 110px",
-  narrowColumns: "14px 18px minmax(0, 1fr) 72px 110px",
+  narrowColumns: "14px 18px minmax(0, 1fr) 72px 60px 110px",
   mobileColumns: "18px minmax(0, 1fr) 72px auto",
 }
 const CATEGORY_COLUMNS: Columns = {
@@ -92,6 +93,8 @@ function UncategorizedInboxPage() {
   const peekId = Number(searchParams.get("peek")) || null
   const searchQuery = searchParams.get("q") ?? ""
   const [bulkPending, setBulkPending] = useState(false)
+  // Rows with an accept or reject on its way; only their buttons wait.
+  const [pendingIds, setPendingIds] = useState<ReadonlySet<number>>(new Set())
 
   // The server sees only the list's own parameters, never the open peek.
   const settledSearch = useSettledSearch(searchQuery)
@@ -190,6 +193,27 @@ function UncategorizedInboxPage() {
   listSearch.delete("peek")
   const listHref = `${location.pathname}${listSearch.toString() ? `?${listSearch.toString()}` : ""}`
 
+  const setRowPending = (id: number, pending: boolean) =>
+    setPendingIds((current) => {
+      const next = new Set(current)
+      if (pending) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  const updateCachedList = (change: (data: InboxResponse) => InboxResponse) =>
+    queryClient.setQueryData<InboxResponse>(["transactions", "uncategorized", queryString], (data) => data && change(data))
+  // A triaged row in the peek hands the peek to the next row, or the previous one at the end.
+  const advancePeek = (row: InboxItem) => {
+    // The URL as it is now: the peek may have moved while the change saved.
+    const current = new URLSearchParams(window.location.search)
+    if (current.get("peek") !== String(row.id)) return
+    const index = items.findIndex((entry) => entry.id === row.id)
+    const next = items[index + 1] ?? items[index - 1]
+    if (next) current.set("peek", String(next.id))
+    else current.delete("peek")
+    setSearchParams(current, { replace: true })
+  }
+
   // Undo passes the category it set, so a newer change elsewhere is left alone.
   const applyCategory = (ids: number[], categoryId: number, expectedCategoryId: number | null) =>
     apiFetch<BulkResponse>("/api/transactions/bulk/apply", {
@@ -208,13 +232,17 @@ function UncategorizedInboxPage() {
   // Files one row under a category; Undo puts it back under Uncategorized unless it changed since.
   const categorize = async (row: InboxItem, category: CategorySummary) => {
     const previousId = row.category?.id
+    setRowPending(row.id, true)
     try {
       await applyCategory([row.id], category.id, null)
     } catch (failure) {
       showToast({ message: getApiErrorMessage(failure, "Unable to categorize the transaction.") })
       return
+    } finally {
+      setRowPending(row.id, false)
     }
-    if (peekId === row.id) closePeek()
+    advancePeek(row)
+    updateCachedList((data) => ({ ...data, items: data.items.filter((entry) => entry.id !== row.id), total: data.total - 1 }))
     invalidateTransactionData(queryClient)
     showToast({
       message: `Moved to ${category.name}.`,
@@ -241,6 +269,7 @@ function UncategorizedInboxPage() {
   }
   // Keeps the row here and stops suggesting that category for it.
   const reject = async (row: InboxItem, category: CategorySummary) => {
+    setRowPending(row.id, true)
     try {
       await apiFetch(`/api/transactions/${row.id}/category-suggestion/dismiss`, {
         method: "POST",
@@ -249,8 +278,16 @@ function UncategorizedInboxPage() {
     } catch (failure) {
       showToast({ message: getApiErrorMessage(failure, "Unable to reject the suggestion.") })
       return
+    } finally {
+      setRowPending(row.id, false)
     }
+    advancePeek(row)
+    updateCachedList((data) => ({
+      ...data,
+      items: data.items.map((entry) => (entry.id === row.id ? { ...entry, suggestion: null } : entry)),
+    }))
     void queryClient.invalidateQueries({ queryKey: ["transactions", "uncategorized"] })
+    showToast({ message: `Stopped suggesting ${category.name}.` })
   }
 
   // Selection. Rows that left the list since they were checked drop out of it.
@@ -366,7 +403,7 @@ function UncategorizedInboxPage() {
       }
       viewRow={
         <ViewRow>
-          <PeriodControl value={period} onChange={setPeriod} />
+          <PeriodControl value={period} onChange={setPeriod} loading={isPlaceholderData} />
           <TextField
             type="search"
             icon={MagnifyingGlassIcon}
@@ -382,6 +419,7 @@ function UncategorizedInboxPage() {
         main={
           <List
             label="Uncategorized transactions"
+            restoreScroll
             hasSelection={selectionCount > 0 || selecting}
             footer={
               items.length ? (
@@ -428,7 +466,7 @@ function UncategorizedInboxPage() {
                 {suggestionsOn ? (
                   <>
                     <Cell align="right">Confidence</Cell>
-                    <Cell hide="narrow" />
+                    <Cell hide="mobile" />
                   </>
                 ) : null}
                 <Cell align="right">Amount</Cell>
@@ -470,11 +508,21 @@ function UncategorizedInboxPage() {
                   {suggestionsOn ? (
                     <>
                       <Confidence value={suggestion?.confidence ?? null} />
-                      <Cell hide="narrow">
+                      <Cell hide="mobile">
                         {suggestion ? (
                           <RowActions>
-                            <IconButton icon={CheckIcon} label="Accept" onClick={() => void categorize(row, suggestion.category)} />
-                            <IconButton icon={XIcon} label="Reject" onClick={() => void reject(row, suggestion.category)} />
+                            <IconButton
+                              icon={CheckIcon}
+                              label="Accept"
+                              disabled={pendingIds.has(row.id)}
+                              onClick={() => void categorize(row, suggestion.category)}
+                            />
+                            <IconButton
+                              icon={XIcon}
+                              label="Reject"
+                              disabled={pendingIds.has(row.id)}
+                              onClick={() => void reject(row, suggestion.category)}
+                            />
                           </RowActions>
                         ) : null}
                       </Cell>
@@ -490,37 +538,49 @@ function UncategorizedInboxPage() {
         }
         peek={
           peekId ? (
-            <TransactionPeek
-              key={peekId}
-              id={peekId}
-              parent="Uncategorized"
-              onClose={closePeek}
-              linkTo={peekLink}
-              fullViewTo={`/transactions/${peekId}`}
-              fullViewState={{ returnTo: listHref, returnLabel: "Uncategorized" }}
-              lead={
-                peekRow && peekSuggestion ? (
-                  <SuggestionBox
-                    leading={
-                      <CategoryGlyph
-                        categoryId={peekSuggestion.category.id}
-                        icon={peekSuggestion.category.icon}
-                        name={peekSuggestion.category.name}
-                      />
-                    }
-                    name={peekSuggestion.category.name}
-                    confidence={peekSuggestion.confidence}
-                  >
-                    <Button variant="primary" icon={CheckIcon} onClick={() => void categorize(peekRow, peekSuggestion.category)}>
-                      Accept
-                    </Button>
-                    <Button variant="quiet" onClick={() => void reject(peekRow, peekSuggestion.category)}>
-                      Reject
-                    </Button>
-                  </SuggestionBox>
-                ) : null
-              }
-            />
+            <Suspense fallback={null}>
+              <TransactionPeek
+                key={peekId}
+                id={peekId}
+                seed={peekRow ? { title: rowTitle(peekRow), amount_cents: peekRow.amount_cents, type: peekRow.type } : undefined}
+                parent="Uncategorized"
+                onClose={closePeek}
+                linkTo={peekLink}
+                fullViewTo={`/transactions/${peekId}`}
+                fullViewState={{ returnTo: listHref, returnLabel: "Uncategorized" }}
+                lead={
+                  peekRow && peekSuggestion ? (
+                    <SuggestionBox
+                      leading={
+                        <CategoryGlyph
+                          categoryId={peekSuggestion.category.id}
+                          icon={peekSuggestion.category.icon}
+                          name={peekSuggestion.category.name}
+                        />
+                      }
+                      name={peekSuggestion.category.name}
+                      confidence={peekSuggestion.confidence}
+                    >
+                      <Button
+                        variant="primary"
+                        icon={CheckIcon}
+                        disabled={pendingIds.has(peekRow.id)}
+                        onClick={() => void categorize(peekRow, peekSuggestion.category)}
+                      >
+                        Accept
+                      </Button>
+                      <Button
+                        variant="quiet"
+                        disabled={pendingIds.has(peekRow.id)}
+                        onClick={() => void reject(peekRow, peekSuggestion.category)}
+                      >
+                        Reject
+                      </Button>
+                    </SuggestionBox>
+                  ) : null
+                }
+              />
+            </Suspense>
           ) : null
         }
       />

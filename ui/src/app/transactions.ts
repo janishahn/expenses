@@ -19,24 +19,51 @@ export type TransactionChanges = {
   tags?: string[]
 }
 
-// Every view that shows transaction-derived figures.
-export function invalidateTransactionData(queryClient: QueryClient) {
-  for (const key of [
-    "transactions",
-    "transaction",
-    "dashboard",
-    "insights",
-    "budgets",
-    "forecast",
-    "categories",
-    "tags",
-    "tag",
-    "digest",
-    "reconciliation",
-    "recurring",
-  ]) {
-    void queryClient.invalidateQueries({ queryKey: [key] })
-  }
+// Every view that shows transaction-derived figures. Category options never are; tag
+// options only change when a save adds a new tag.
+const TRANSACTION_QUERY_ROOTS = new Set([
+  "transactions",
+  "transaction",
+  "dashboard",
+  "insights",
+  "budgets",
+  "forecast",
+  "categories",
+  "tags",
+  "tag",
+  "digest",
+  "reconciliation",
+  "recurring",
+])
+
+type TransactionInvalidation = { tagsChanged: boolean }
+
+function invalidateLocalTransactionData(queryClient: QueryClient, { tagsChanged }: TransactionInvalidation) {
+  void queryClient.invalidateQueries({
+    predicate: ({ queryKey: [root, scope] }) =>
+      typeof root === "string" &&
+      TRANSACTION_QUERY_ROOTS.has(root) &&
+      (scope !== "options" || (root === "tags" && tagsChanged)),
+    // A hidden tab only marks its data stale; it refetches once it is shown again.
+    refetchType: document.visibilityState === "hidden" ? "none" : "active",
+  })
+}
+
+// Other open tabs of the app hear about each change, so their figures do not go stale.
+const syncChannel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("expenses-sync")
+
+export function invalidateTransactionData(queryClient: QueryClient, { tagsChanged = true }: { tagsChanged?: boolean } = {}) {
+  invalidateLocalTransactionData(queryClient, { tagsChanged })
+  syncChannel?.postMessage({ kind: "transactions", tagsChanged } satisfies TransactionInvalidation & { kind: "transactions" })
+}
+
+// A channel does not hear its own messages, so a received change is never sent back.
+export function syncTransactionDataAcrossTabs(queryClient: QueryClient) {
+  syncChannel?.addEventListener("message", (event: MessageEvent<{ kind?: string; tagsChanged?: boolean }>) => {
+    if (event.data.kind === "transactions") {
+      invalidateLocalTransactionData(queryClient, { tagsChanged: event.data.tagsChanged !== false })
+    }
+  })
 }
 
 // A list search as the server sees it: typing reaches it once input pauses, and clearing applies at once.
@@ -83,19 +110,82 @@ export function applyTransactionChanges(detail: TransactionDetail, changes: Tran
   }
 }
 
-// Accepts "12,34", "12.34", and "1 234,56"; null for anything else.
+// One written number: "12,34", "12.34", ".5", "1.234,56", "1,234.56" or "1.234.567".
+// A lone separator followed by three digits, as in "1.234", could be either, so it is refused.
+function parseNumber(token: string): number | null {
+  const lastDot = token.lastIndexOf(".")
+  const lastComma = token.lastIndexOf(",")
+  let decimal: "." | "," | null = null
+  let grouping: "." | "," | null = null
+  if (lastDot >= 0 && lastComma >= 0) {
+    decimal = lastDot > lastComma ? "." : ","
+    grouping = decimal === "." ? "," : "."
+  } else if (lastDot >= 0 || lastComma >= 0) {
+    const separator = lastDot >= 0 ? "." : ","
+    // One separator marks decimals; several can only group thousands.
+    if (token.split(separator).length === 2) decimal = separator
+    else grouping = separator
+  }
+  const [whole, fraction = "", ...extra] = decimal ? token.split(decimal) : [token]
+  if (extra.length || !/^\d{0,2}$/.test(fraction)) return null
+  const groups = grouping ? whole.split(grouping) : [whole]
+  if (groups.length > 1 && !(/^\d{1,3}$/.test(groups[0]) && groups.slice(1).every((group) => /^\d{3}$/.test(group)))) {
+    return null
+  }
+  const digits = groups.join("")
+  if (!/^\d*$/.test(digits) || (!digits && !fraction)) return null
+  return Number(`${digits || "0"}.${fraction || "0"}`)
+}
+
+// Sums like "12,50+4,20", "84/3" or "3*(4,50+1)", evaluated without eval. Null when malformed.
+function evaluateAmount(input: string): number | null {
+  const tokens = input.match(/[\d.,]+|[-+*/()]|./g) ?? []
+  let position = 0
+
+  const expression = (): number | null => {
+    let value = term()
+    while (value !== null && (tokens[position] === "+" || tokens[position] === "-")) {
+      const operator = tokens[position++]
+      const right = term()
+      value = right === null ? null : operator === "+" ? value + right : value - right
+    }
+    return value
+  }
+  const term = (): number | null => {
+    let value = factor()
+    while (value !== null && (tokens[position] === "*" || tokens[position] === "/")) {
+      const operator = tokens[position++]
+      const right = factor()
+      value = right === null ? null : operator === "*" ? value * right : value / right
+    }
+    return value
+  }
+  const factor = (): number | null => {
+    const token = tokens[position++]
+    if (token === "(") {
+      const value = expression()
+      return tokens[position++] === ")" ? value : null
+    }
+    return token === undefined ? null : parseNumber(token)
+  }
+
+  const value = expression()
+  return position === tokens.length ? value : null
+}
+
+// Accepts typed and pasted amounts such as "12,34", "1 234,56 €", "EUR 1,234.56" and simple
+// sums like "12,50+4,20", rounded to the cent; null for anything else, negatives included.
 export function parseAmountCents(raw: string): number | null {
-  // The euro sign may lead or trail the amount, never split its digits.
+  // A currency may lead or trail the amount, never split its digits.
   const normalized = raw
     .replace(/\s/g, "")
-    .replace(/^€|€$/g, "")
-    .replace(",", ".")
-  if (!normalized || normalized === ".") return null
-  // A third decimal, as in "12,345", is no cent amount to round.
-  if (!/^\d*\.?\d{0,2}$/.test(normalized)) return null
-  const value = Number(normalized)
-  if (!Number.isFinite(value) || value < 0) return null
-  return Math.round(value * 100)
+    .replace(/^(?:€|\$|EUR|USD)|(?:€|\$|EUR|USD)$/gi, "")
+    .replace(/−/g, "-")
+  if (!normalized) return null
+  const value = evaluateAmount(normalized)
+  if (value === null || !Number.isFinite(value) || value < 0) return null
+  // Six places absorb float error, so an exact half cent such as 2,01/2 rounds up.
+  return Math.round(Number((value * 100).toFixed(6)))
 }
 
 export function amountInput(cents: number): string {

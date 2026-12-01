@@ -1,5 +1,5 @@
-import { useRef, useState } from "react"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useEffect, useRef, useState } from "react"
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { apiFetch, apiFetchFormData, getApiErrorMessage, isApiErrorStatus } from "../app/api"
 import type {
   CategoriesResponse,
@@ -7,6 +7,7 @@ import type {
   ReceiptAttachment,
   TagsResponse,
   TransactionDetail,
+  TransactionListItem,
   TransactionReimbursements,
 } from "../app/api-types"
 import {
@@ -28,20 +29,81 @@ export type DurableInput = components["schemas"]["DurablePurchaseIn"]
 // their own draft instead, so the stored value stays what the draft is compared with.
 const PICKER_FIELDS: ReadonlySet<RecordField> = new Set(["type", "date", "category", "tags", "reimbursement"])
 
+const FIELD_LABELS: Record<RecordField, string> = {
+  title: "Title",
+  amount: "Amount",
+  type: "Type",
+  date: "Date",
+  category: "Category",
+  tags: "Tags",
+  notes: "Notes",
+  reimbursement: "Reimbursement",
+  durable: "Durable",
+}
+
+// What a list row already knows, shown while the full record loads. It is never edited or saved.
+export type TransactionSeed = Pick<TransactionListItem, "title" | "amount_cents" | "type">
+
+// Shared by the record and by lists that load it ahead of a click.
+export function transactionDetailQuery(id: number) {
+  return {
+    queryKey: ["transaction", String(id)],
+    queryFn: () => apiFetch<TransactionDetail>(`/api/transactions/${id}`),
+  }
+}
+
+// Drops transactions from every cached list at once, ahead of the lists' refetch.
+function dropFromTransactionLists(queryClient: QueryClient, ids: number[]) {
+  queryClient.setQueriesData({ queryKey: ["transactions"] }, (data: unknown) => {
+    if (!data || typeof data !== "object" || !("items" in data) || !Array.isArray(data.items)) return data
+    const list = data as { items: Array<{ id: number }>; total?: number }
+    const items = list.items.filter((item) => !ids.includes(item.id))
+    if (items.length === list.items.length) return data
+    const removed = list.items.length - items.length
+    return { ...list, items, ...(typeof list.total === "number" ? { total: list.total - removed } : {}) }
+  })
+}
+
+// Moves a transaction to Trash; the toast offers Undo. Throws when the delete fails.
+export async function trashTransaction(queryClient: QueryClient, id: number): Promise<void> {
+  await apiFetch(`/api/transactions/${id}`, { method: "DELETE" })
+  dropFromTransactionLists(queryClient, [id])
+  queryClient.removeQueries({ queryKey: ["transaction", String(id)] })
+  invalidateTransactionData(queryClient)
+  showToast({
+    message: "Moved to Trash.",
+    action: {
+      label: "Undo",
+      onClick: () => {
+        void apiFetch("/api/transactions/deleted/restore", { method: "POST", body: JSON.stringify({ ids: [id] }) })
+          .then(() => invalidateTransactionData(queryClient))
+          .catch((error) => showToast({ message: getApiErrorMessage(error, "Unable to restore the transaction.") }))
+      },
+    },
+  })
+}
+
 // One transaction as a peek or full view edits it. Each change saves at once with the
 // full PUT body; saves run one after another so each builds on the last.
-export function useTransactionRecord(id: number) {
+export function useTransactionRecord(id: number, seed?: TransactionSeed) {
   const queryClient = useQueryClient()
   const key = ["transaction", String(id)]
   const detailQuery = useQuery({
-    queryKey: key,
-    queryFn: () => apiFetch<TransactionDetail>(`/api/transactions/${id}`),
+    ...transactionDetailQuery(id),
     // Never show another record while this one loads.
     placeholderData: undefined,
     // The server reads receipts in the background; check back until each one is done.
     refetchInterval: (query) =>
       query.state.data?.attachments.some((attachment) => attachment.items_status === "reading") ? 2000 : false,
   })
+  // A save that fails after the record closed, such as a blur save when another row opened, reports in a toast.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   const categoriesQuery = useQuery({
     queryKey: ["categories", "options"],
     queryFn: () => apiFetch<CategoriesResponse>("/api/categories/options"),
@@ -52,7 +114,7 @@ export function useTransactionRecord(id: number) {
   })
   const stored = detailQuery.data?.id === id ? detailQuery.data : undefined
   const reimbursementsQuery = useQuery({
-    queryKey: ["transaction", id, "reimbursements"],
+    queryKey: ["transaction", String(id), "reimbursements"],
     queryFn: () => apiFetch<TransactionReimbursements>(`/api/transactions/${id}/reimbursements`),
     enabled: Boolean(stored && (stored.type === "expense" ? stored.reimbursed_total_cents > 0 : stored.is_reimbursement)),
     placeholderData: undefined,
@@ -84,7 +146,9 @@ export function useTransactionRecord(id: number) {
           body: JSON.stringify({ ...transactionPayload(current, changes), expected_updated_at: current.updated_at }),
         })
       } catch (error) {
-        setError(field, getApiErrorMessage(error, "Unable to save the change."))
+        const message = getApiErrorMessage(error, "Unable to save the change.")
+        if (!mounted.current) showToast({ message: `${FIELD_LABELS[field]} not saved: ${message}` })
+        setError(field, message)
         // Load the newer version under the kept entry, so saving it again applies to that version.
         if (isApiErrorStatus(error, 409)) await queryClient.refetchQueries({ queryKey: key, exact: true })
         return false
@@ -99,7 +163,7 @@ export function useTransactionRecord(id: number) {
         delete next[field]
         return next
       })
-      invalidateTransactionData(queryClient)
+      invalidateTransactionData(queryClient, { tagsChanged: changes.tags !== undefined })
       return true
     }
     const result = queue.current.then(run)
@@ -231,25 +295,11 @@ export function useTransactionRecord(id: number) {
     if (!(await confirmDialog({ title: "Delete this transaction?", description: "It moves to Trash." }))) return false
     setActionError(null)
     try {
-      await apiFetch(`/api/transactions/${id}`, { method: "DELETE" })
+      await trashTransaction(queryClient, id)
     } catch (error) {
       setActionError(getApiErrorMessage(error, "Unable to delete transaction."))
       return false
     }
-    queryClient.removeQueries({ queryKey: key })
-    invalidateTransactionData(queryClient)
-    void queryClient.invalidateQueries({ queryKey: ["transactions", "deleted"] })
-    showToast({
-      message: "Moved to Trash.",
-      action: {
-        label: "Undo",
-        onClick: () => {
-          void apiFetch("/api/transactions/deleted/restore", { method: "POST", body: JSON.stringify({ ids: [id] }) })
-            .then(() => invalidateTransactionData(queryClient))
-            .catch((error) => showToast({ message: getApiErrorMessage(error, "Unable to restore the transaction.") }))
-        },
-      },
-    })
     return true
   }
 
@@ -266,6 +316,8 @@ export function useTransactionRecord(id: number) {
     id,
     query: detailQuery,
     view,
+    // Only while the record loads; editing waits for `view`.
+    seed: stored ? undefined : seed,
     category,
     categories,
     tagOptions: (tagsQuery.data?.tags ?? []).map((tag) => tag.name),

@@ -1,4 +1,4 @@
-import { createContext, forwardRef, useContext, useId, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react"
+import { createContext, forwardRef, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react"
 import type { Icon } from "@phosphor-icons/react"
 import { Link } from "react-router-dom"
 import clsx from "clsx"
@@ -6,6 +6,9 @@ import s from "./kit.module.css"
 
 // The property's label id, so a value button reads as "Type Expense".
 const PropertyLabelContext = createContext<string | undefined>(undefined)
+
+// A save that takes longer than a moment dims the field it came from.
+const SAVING_STYLE = { opacity: 0.6, transition: "opacity 150ms var(--ease-out) 150ms" } as const
 
 export function PropertyList({ wide = false, children }: { wide?: boolean; children: ReactNode }) {
   return <div className={clsx(s.props, wide && s.propsWide)}>{children}</div>
@@ -140,7 +143,20 @@ export function InlineText({
   onCancel?: () => void
 }) {
   const [draft, setDraft] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
   const submitting = useRef<string | null>(null)
+  // Enter and Esc return focus to the value; leaving the field keeps focus where it went.
+  const editButton = useRef<HTMLButtonElement>(null)
+  const editor = useRef<HTMLDivElement>(null)
+  const refocus = useRef(false)
+  const showsButton = draft === null && !error
+  useEffect(() => {
+    if (!showsButton || !refocus.current) return
+    refocus.current = false
+    editButton.current?.focus()
+  }, [showsButton])
+  // A save that finishes after focus moved on leaves focus there.
+  const focusInEditor = () => document.activeElement === document.body || Boolean(editor.current?.contains(document.activeElement))
   // The text the last save refused. Leaving the field sends it again only after the field
   // was entered again or the text changed; Enter sends it.
   const refused = useRef<string | null>(null)
@@ -153,6 +169,7 @@ export function InlineText({
   const commit = async (leaving = false) => {
     if (draft === null) return
     if (draft === value) {
+      refocus.current = !leaving
       setDraft(null)
       return
     }
@@ -161,20 +178,26 @@ export function InlineText({
     const submitted = draft
     submitting.current = submitted
     let result: boolean | void
+    setSaving(true)
     try {
       result = await onSave(submitted)
     } finally {
       if (submitting.current === submitted) submitting.current = null
+      setSaving(false)
     }
     refused.current = result === false ? submitted : null
     // Text typed while the save ran stays open for its own save.
-    if (result !== false) setDraft((current) => (current === submitted ? null : current))
+    if (result !== false) {
+      refocus.current = !leaving && focusInEditor()
+      setDraft((current) => (current === submitted ? null : current))
+    }
   }
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     if (event.key === "Escape") {
       event.preventDefault()
       event.stopPropagation()
       refused.current = null
+      refocus.current = true
       setDraft(null)
       onCancel?.()
     } else if (event.key === "Enter" && (!multiline || event.metaKey || event.ctrlKey)) {
@@ -183,9 +206,10 @@ export function InlineText({
     }
   }
 
-  if (draft === null && !error) {
+  if (showsButton) {
     return (
       <button
+        ref={editButton}
         type="button"
         aria-label={`Edit ${label}`}
         className={clsx(className, s.ed, !value && s.faint)}
@@ -200,6 +224,8 @@ export function InlineText({
     autoFocus: true,
     "aria-label": label,
     "aria-invalid": error ? true : undefined,
+    "aria-busy": saving || undefined,
+    style: saving ? SAVING_STYLE : undefined,
     value: draft ?? value,
     placeholder,
     onFocus: () => {
@@ -209,7 +235,7 @@ export function InlineText({
     onKeyDown,
   }
   return (
-    <div>
+    <div ref={editor}>
       {multiline ? (
         <textarea
           {...shared}

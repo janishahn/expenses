@@ -29,6 +29,19 @@ type DialogProps = {
 
 const sizeClass = { narrow: s.dialogNarrow, default: undefined, wide: s.dialogWide }
 
+// The grabber's row joins the top row as one grab area on mobile.
+const GRAB_AREA = { touchAction: "none", margin: "-12px -12px 0", padding: "8px 12px 4px" } as const
+const TOP_GRAB = { touchAction: "none" } as const
+
+// Where focus returns when a dialog closes. A menu item is gone once its menu closes, so focus returns
+// to the button that opened the menu. Read while the menu is still open: its trigger names it only then.
+function focusReturnTarget() {
+  const active = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  const menu = active?.matches("[role^='menuitem']") ? active.closest("[role='menu'], [role='dialog']") : null
+  const opener = menu?.id ? document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(menu.id)}"]`) : null
+  return opener ?? active
+}
+
 // Centered on desktop, a bottom sheet on mobile (kit CSS handles the placement).
 export function Dialog({
   open,
@@ -45,15 +58,15 @@ export function Dialog({
 }: DialogProps) {
   const isDesktop = useIsDesktop()
   useBottomLayer(open && !isDesktop)
-  const { ref: dragRef, handleProps: dragHandleProps } = useSheetDrag(!isDesktop, () => onOpenChange(false))
+  const { ref: dragRef, overlayRef, handleProps: dragHandleProps } = useSheetDrag(!isDesktop, () => onOpenChange(false))
   // Dialogs open without a Radix trigger, so focus returns to whatever had it as the dialog opened.
   // It is read while rendering the open state, before an autofocused field inside takes focus.
-  const [opener, setOpener] = useState(() => ({ open, element: open ? document.activeElement : null }))
-  if (opener.open !== open) setOpener({ open, element: open ? document.activeElement : opener.element })
+  const [opener, setOpener] = useState(() => ({ open, element: open ? focusReturnTarget() : null }))
+  if (opener.open !== open) setOpener({ open, element: open ? focusReturnTarget() : opener.element })
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className={s.scrim} />
+        <DialogPrimitive.Overlay ref={overlayRef} className={s.scrim} />
         <DialogPrimitive.Content
           ref={dragRef}
           {...(warning ? {} : { "aria-describedby": undefined })}
@@ -62,10 +75,15 @@ export function Dialog({
             onCloseAutoFocus?.(event)
             if (event.defaultPrevented) return
             event.preventDefault()
-            if (opener.element instanceof HTMLElement) opener.element.focus()
+            if (opener.element?.isConnected) opener.element.focus()
           }}
         >
-          <div className={s.dgTop} {...dragHandleProps}>
+          {isDesktop ? null : (
+            <div {...dragHandleProps} style={GRAB_AREA}>
+              <div className={s.grabber} />
+            </div>
+          )}
+          <div className={s.dgTop} {...dragHandleProps} style={isDesktop ? undefined : TOP_GRAB}>
             {header ?? <DialogPrimitive.Title className={s.dgTitle}>{title}</DialogPrimitive.Title>}
             {header ? <DialogPrimitive.Title className="sr-only">{title}</DialogPrimitive.Title> : null}
             <span className={s.sp} />
@@ -103,11 +121,7 @@ export function ConfirmDialogHost() {
 
   useEffect(() => {
     registerConfirmHost((next) => {
-      const active = document.activeElement instanceof HTMLElement ? document.activeElement : null
-      // A menu item is gone once its menu closes, so focus returns to the button that opened the menu.
-      const menu = active?.matches("[role^='menuitem']") ? active.closest("[role='menu'], [role='dialog']") : null
-      const opener = menu?.id ? document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(menu.id)}"]`) : null
-      returnFocusRef.current = opener ?? active
+      returnFocusRef.current = focusReturnTarget()
       setRequest(next)
       setOpen(true)
     })

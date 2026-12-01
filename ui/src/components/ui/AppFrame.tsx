@@ -13,6 +13,7 @@ import { ConfirmDialogHost } from "./Dialog"
 import { FrameSidebarContext } from "./frame-context"
 import { useBottomLayerActive } from "./layout-state"
 import type { AIFeature } from "../../app/auth-context"
+import { preloadRoute } from "../../app/route-preload"
 import { GROUPS, PRIMARY, TABS, UNCATEGORIZED, isActive, type NavItem } from "./nav"
 import { Menu, MenuItem, MenuLink, MenuSeparator } from "./Menu"
 import { ToastHost } from "./Toast"
@@ -91,6 +92,11 @@ export function AppFrame({
     return query ? `?${query}` : ""
   }, [search])
   const href = (to: string) => `${to}${periodSearch}`
+  // Hover, focus, or touch starts the page download, so it is often ready by the time the click lands.
+  const preload = (to: string) => {
+    const start = () => preloadRoute(to)
+    return { onPointerEnter: start, onFocus: start, onTouchStart: start }
+  }
 
   const groups = GROUPS.map((group) => ({
     ...group,
@@ -110,6 +116,7 @@ export function AppFrame({
       to={href(item.to)}
       className={s.nav}
       aria-current={isActive(item.to, pathname) ? "page" : undefined}
+      {...preload(item.to)}
     >
       <item.icon aria-hidden="true" />
       {item.label}
@@ -164,6 +171,7 @@ export function AppFrame({
                               to={href(UNCATEGORIZED)}
                               className={clsx(s.nav, s.navSub)}
                               aria-current={pathname.startsWith(UNCATEGORIZED) ? "page" : undefined}
+                              {...preload(UNCATEGORIZED)}
                             >
                               Uncategorized
                               <span className={s.count}>{uncategorizedCount}</span>
@@ -204,6 +212,7 @@ export function AppFrame({
                 to={href(item.to)}
                 className={s.tabItem}
                 aria-current={isActive(item.to, pathname) ? "page" : undefined}
+                {...preload(item.to)}
               >
                 <item.icon aria-hidden="true" />
                 {item.label}

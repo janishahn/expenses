@@ -20,6 +20,9 @@
   --focus: #3b5bdb;
   --primary-bg: #1c1c1a;
   --primary-fg: #ffffff;
+  /* Text and glyphs on --over and --focus fills. */
+  --on-over: #ffffff;
+  --on-focus: #ffffff;
   --float-edge: rgb(20 20 18 / 0.08);
   --float-shadow: 0 8px 24px rgb(20 20 18 / 0.1), 0 1px 3px rgb(20 20 18 / 0.08);
   --scrim: rgb(20 20 18 / 0.24);
@@ -60,13 +63,13 @@ html[data-theme="dark"] {
   --canvas: #11100e;
   --panel: #181715;
   --sheet: #1f1d1a;
-  --day: #1b1a17;
+  --day: #292723;
   --float: #262420;
   --edge: 0 0 0 1px rgb(255 255 255 / 0.06);
   --line-soft: rgb(255 255 255 / 0.05);
   --ink: #eeebe6;
   --ink-2: #bdb8af;
-  --ink-3: #969087;
+  --ink-3: #a09a91;
   --control-edge: #77726a;
   --hover: rgb(255 255 255 / 0.04);
   --selected: rgb(255 255 255 / 0.08);
@@ -77,6 +80,8 @@ html[data-theme="dark"] {
   --focus: #7c95ff;
   --primary-bg: #eeebe6;
   --primary-fg: #121212;
+  --on-over: #181715;
+  --on-focus: #181715;
   --float-edge: rgb(255 255 255 / 0.08);
   --float-shadow: 0 10px 30px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.4);
   --scrim: rgb(0 0 0 / 0.5);

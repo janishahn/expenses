@@ -15,7 +15,7 @@ import { TagFilterOptions, type TagMode } from "../components/TagFilterOptions"
 import { Amount } from "../components/ui/Amount"
 import { IconButton } from "../components/ui/Button"
 import { CategoryGlyph } from "../components/ui/CategoryGlyph"
-import { ChartCard, ChartTable, ChartTooltip, type LegendEntry } from "../components/ui/ChartCard"
+import { ChartCard, ChartTable, ChartTooltip, TableLink, type LegendEntry } from "../components/ui/ChartCard"
 import { BudgetBar, CardRow, Donut, LineChart, StackedBands, type StackedRow } from "../components/ui/Charts"
 import { EmptyState } from "../components/ui/EmptyState"
 import { useIsDesktop } from "../components/ui/layout-state"
@@ -203,7 +203,7 @@ function DashboardPage() {
   }
   const categoriesById = new Map(data.categories.map((category) => [category.id, category]))
   // Chart marks open the ledger scoped to their slice, with Dashboard as the way back.
-  const openLedger = (categoryId: number | null, range: { start: string; end: string } | null) => {
+  const ledgerUrl = (categoryId: number | null, range: { start: string; end: string } | null) => {
     const params = new URLSearchParams()
     if (categoryId !== null) params.set("category", String(categoryId))
     if (range) {
@@ -221,8 +221,10 @@ function DashboardPage() {
       if (key === "tags" || key === "exclude_tags") params.set(key, value)
     }
     params.set("from", "dashboard")
-    navigate(`/transactions?${params.toString()}`)
+    return `/transactions?${params.toString()}`
   }
+  const openLedger = (categoryId: number | null, range: { start: string; end: string } | null) =>
+    navigate(ledgerUrl(categoryId, range))
 
   // Strip
   const { kpis, deltas } = data
@@ -540,7 +542,14 @@ function DashboardPage() {
               MONTH_YEAR.format(monthDate(month.month)),
               ...bandLegend.map((entry) => {
                 const segment = month.segments.find((item) => String(item.category_id) === entry.key)
-                return segment ? <Amount cents={segment.amount_cents} /> : "–"
+                if (!segment) return "–"
+                return segment.category_id === null ? (
+                  <Amount cents={segment.amount_cents} />
+                ) : (
+                  <TableLink to={ledgerUrl(segment.category_id, monthBounds(month.month))}>
+                    <Amount cents={segment.amount_cents} />
+                  </TableLink>
+                )
               }),
               <Amount cents={month.total_cents} />,
             ],
@@ -591,7 +600,17 @@ function DashboardPage() {
           columns={["Category", "Amount", "Share"]}
           rows={shareItems.map((item) => ({
             key: String(item.category_id),
-            cells: [item.name, <Amount cents={item.amount_cents} />, `${Math.round(item.percent)} %`],
+            cells: [
+              item.name,
+              item.category_id === null ? (
+                <Amount cents={item.amount_cents} />
+              ) : (
+                <TableLink to={ledgerUrl(item.category_id, null)}>
+                  <Amount cents={item.amount_cents} />
+                </TableLink>
+              ),
+              `${Math.round(item.percent)} %`,
+            ],
           }))}
         />
       }

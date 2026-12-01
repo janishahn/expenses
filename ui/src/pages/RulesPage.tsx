@@ -882,7 +882,7 @@ function RulesPage() {
 
   const main =
     data.rules.length || suggestions.length ? (
-      <List label="Rules">
+      <List label="Rules" restoreScroll>
         {suggestions.length ? <SuggestionRows suggestions={suggestions} categories={data.categories} /> : null}
         {suggestions.length ? <DayBand label="Rules" end={data.rules.length} /> : null}
         <ListHead {...RULE_COLUMNS}>

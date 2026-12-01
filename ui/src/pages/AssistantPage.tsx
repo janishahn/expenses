@@ -77,6 +77,10 @@ const SAVED_FAILURE = "This answer didn't finish."
 const LOST_CONNECTION = "The connection to the server was lost. Try again."
 
 let turnCounter = 0
+function scrollBehavior(): ScrollBehavior {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"
+}
+
 function nextTurnKey(): string {
   turnCounter += 1
   return `live-${turnCounter}`
@@ -293,7 +297,7 @@ function Conversation({
     setAnswerReserve({ key, px: Math.max(0, thread.clientHeight - userEl.offsetHeight - 60) })
     window.requestAnimationFrame(() => {
       const top = userEl.getBoundingClientRect().top - thread.getBoundingClientRect().top + thread.scrollTop - 20
-      thread.scrollTo({ top: Math.max(0, top), behavior: "smooth" })
+      thread.scrollTo({ top: Math.max(0, top), behavior: scrollBehavior() })
     })
   }, [turns])
 
@@ -320,7 +324,7 @@ function Conversation({
     const thread = threadRef.current
     const overflow = latestContentOverflow()
     if (!thread || overflow === null) return
-    thread.scrollTo({ top: thread.scrollTop + overflow + 24, behavior: "smooth" })
+    thread.scrollTo({ top: thread.scrollTop + overflow + 24, behavior: scrollBehavior() })
     setShowScrollToBottom(false)
   }, [latestContentOverflow])
 

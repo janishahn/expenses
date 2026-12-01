@@ -1,7 +1,7 @@
-import { Fragment, useCallback, useState, useSyncExternalStore, type ReactNode } from "react"
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { CaretRightIcon } from "@phosphor-icons/react/CaretRight"
 import { useQueryClient } from "@tanstack/react-query"
-import { Link } from "react-router-dom"
+import { Link, useLocation, useNavigationType } from "react-router-dom"
 import clsx from "clsx"
 import { isServerUnreachable, subscribeServerReachability } from "../../app/api"
 import { Button, LinkButton } from "./Button"
@@ -11,6 +11,9 @@ import { ServerReceipt } from "./ServerReceipt"
 import s from "./kit.module.css"
 
 export type Crumb = { label: string; to: string }
+
+// Scroll offsets of page content by history entry, so Back returns to the same place.
+const savedScrolls = new Map<string, number>()
 
 // A page: the 44px header bar (title or breadcrumb, contextual actions), an optional
 // view row, then content. "scroll" content is a padded grid of cards; "fill" content
@@ -34,6 +37,37 @@ export function Panel({
   peekOpen?: boolean
   children: ReactNode
 }) {
+  useEffect(() => {
+    if (typeof title !== "string") return
+    document.title = `${title} · Expenses`
+    return () => {
+      document.title = "Expenses"
+    }
+  }, [title])
+
+  const contentRef = useRef<HTMLDivElement>(null)
+  const location = useLocation()
+  const navigationType = useNavigationType()
+  const historyKey = useRef(location.key)
+  useLayoutEffect(() => {
+    historyKey.current = location.key
+  })
+  const restoreOnMount = useRef(navigationType === "POP")
+  useLayoutEffect(() => {
+    const content = contentRef.current
+    if (!content) return
+    let offset = restoreOnMount.current ? (savedScrolls.get(historyKey.current) ?? 0) : 0
+    content.scrollTop = offset
+    const track = () => {
+      offset = content.scrollTop
+    }
+    content.addEventListener("scroll", track, { passive: true })
+    return () => {
+      content.removeEventListener("scroll", track)
+      savedScrolls.set(historyKey.current, offset)
+    }
+  }, [layout])
+
   return (
     <div className={clsx(s.page, peekOpen && s.peekOpen)}>
       <header className={s.bar}>
@@ -54,7 +88,13 @@ export function Panel({
         {actions ? <div className={s.barActions}>{actions}</div> : null}
       </header>
       {viewRow}
-      {layout === "scroll" ? <div className={s.content}>{children}</div> : children}
+      {layout === "scroll" ? (
+        <div ref={contentRef} className={s.content}>
+          {children}
+        </div>
+      ) : (
+        children
+      )}
     </div>
   )
 }

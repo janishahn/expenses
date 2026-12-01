@@ -22,7 +22,14 @@ const THEME_CHROME_DEFAULTS: Record<
   },
 }
 
+// On mobile the panel reaches the screen edges, so the browser chrome takes the panel's color.
+const PANEL_THEME_COLORS: Record<EffectiveTheme, string> = {
+  light: "#f5f5f3",
+  dark: "#181715",
+}
+
 const SYSTEM_DARK_QUERY = "(prefers-color-scheme: dark)"
+const MOBILE_QUERY = "(max-width: 860px)"
 const THEME_META_KEY = "data-ew-theme-color"
 const THEME_BACKGROUND_META_KEY = "data-ew-theme-background"
 
@@ -72,7 +79,9 @@ function getThemeChrome(theme: EffectiveTheme): {
     `meta[name="theme-color"][${THEME_META_KEY}="${theme}"]`
   )
   return {
-    themeColor: existing?.getAttribute("content") || fallback.themeColor,
+    themeColor: window.matchMedia(MOBILE_QUERY).matches
+      ? PANEL_THEME_COLORS[theme]
+      : fallback.themeColor,
     backgroundColor:
       existing?.getAttribute(THEME_BACKGROUND_META_KEY) || fallback.backgroundColor,
   }
@@ -226,6 +235,9 @@ export function initThemeRuntime(): void {
 
   applyThemeToDocument(state.effectiveTheme)
   syncSystemListener()
+  window
+    .matchMedia(MOBILE_QUERY)
+    .addEventListener("change", () => syncThemeColorMetas(state.effectiveTheme))
 
   window.addEventListener("storage", (event) => {
     if (event.key !== THEME_PREFERENCE_STORAGE_KEY) {

@@ -26,6 +26,13 @@ export function setPrivacy(next: boolean) {
   subscribers.forEach((notify) => notify())
 }
 
+// Another tab switching privacy mode applies here too.
+window.addEventListener("storage", (event) => {
+  if (event.key !== STORAGE_KEY) return
+  privacyOn = event.newValue === "on"
+  subscribers.forEach((notify) => notify())
+})
+
 function subscribe(notify: () => void) {
   subscribers.add(notify)
   return () => subscribers.delete(notify)
