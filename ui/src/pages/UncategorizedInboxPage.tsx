@@ -55,7 +55,7 @@ type InboxResponse = Omit<TransactionsResponse, "items"> & {
   definition: { category_name: string; matched_category_ids: number[] }
 }
 
-type BulkResponse = { eligible_count: number; skipped_count: number }
+type BulkResponse = { eligible_count: number; skipped_count: number; changes?: { category_changed?: number } }
 
 // Every selected row, or every row matching the search and period across pages.
 type Selection = { mode: "ids"; ids: number[] } | { mode: "query" }
@@ -240,14 +240,14 @@ function UncategorizedInboxPage() {
     setRowPending(row.id, true)
     let applied: BulkResponse
     try {
-      applied = await applyCategory([row.id], category.id, null)
+      applied = await applyCategory([row.id], category.id, previousId ?? null)
     } catch (failure) {
       showToast({ message: getApiErrorMessage(failure, "Unable to categorize the transaction.") })
       return
     } finally {
       setRowPending(row.id, false)
     }
-    if (applied.eligible_count === 0) {
+    if (applied.eligible_count === 0 || applied.changes?.category_changed === 0) {
       invalidateTransactionData(queryClient)
       showToast({ message: "The transaction changed since, so it was left as it is." })
       return

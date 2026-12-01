@@ -185,12 +185,14 @@ function stripCurrencyMarker(text: string, currency: string): string | null {
     const found = text.match(pattern)
     return found ? found[1].toUpperCase() : null
   }
-  const lead = matchToken(/^([€$]|[A-Za-z]{3})/)
+  const signedLead = text.match(/^([+-])([€$]|[A-Za-z]{3})/)
+  const lead = signedLead ? signedLead[2].toUpperCase() : matchToken(/^([€$]|[A-Za-z]{3})/)
   const trail = matchToken(/([€$]|[A-Za-z]{3})$/)
   if (lead && trail) return null
   const marker = lead ?? trail
   if (!marker) return text
   if (!symbols.includes(marker)) return null
+  if (signedLead) return signedLead[1] + text.slice(signedLead[0].length)
   return lead ? text.slice(marker.length) : text.slice(0, -marker.length)
 }
 
@@ -202,8 +204,9 @@ export function parseSignedAmountCents(raw: string, currency = "EUR"): number | 
   if (!normalized) return null
   const value = evaluateAmount(normalized)
   if (value === null || !Number.isFinite(value)) return null
-  // Six places absorb float error, so an exact half cent such as 2,01/2 rounds up.
-  return Math.round(Number((value * 100).toFixed(6)))
+  // Six places absorb float error, so exact half cents round away from zero symmetrically.
+  const magnitude = Math.round(Number((Math.abs(value) * 100).toFixed(6)))
+  return value < 0 ? -magnitude : magnitude
 }
 
 export function parseAmountCents(raw: string, currency = "EUR"): number | null {

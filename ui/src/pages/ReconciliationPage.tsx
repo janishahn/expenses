@@ -457,6 +457,21 @@ function ReconciliationPage() {
     })
   }
 
+  // Serializes reconciliation mutations (including Undo) so two requests cannot race on one transaction.
+  const enqueue = async <T,>(task: () => Promise<T>): Promise<T> => {
+    const previous = actionQueue.current
+    let release!: () => void
+    actionQueue.current = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    try {
+      await previous
+      return await task()
+    } finally {
+      release()
+    }
+  }
+
   // Runs one row action, then confirms it in a toast whose Undo runs `undo`. `rows` wait while it
   // runs; `resolved` names the rows it took off this list, by default `rows`.
   // Returns the error message when the action fails.
@@ -478,19 +493,11 @@ function ReconciliationPage() {
     const ids = acting.map((row) => row.id)
     setPendingIds((current) => new Set([...current, ...ids]))
     let finalMessage = message
-    // Serialize server mutations so two rows cannot race to match the same transaction.
-    const previous = actionQueue.current
-    let release!: () => void
-    actionQueue.current = new Promise<void>((resolve) => {
-      release = resolve
-    })
     try {
-      await previous
-      finalMessage = (await run()) || message
+      finalMessage = (await enqueue(run)) || message
     } catch (failure) {
       return getApiErrorMessage(failure, "Unable to update this bank row.")
     } finally {
-      release()
       setPendingIds((current) => new Set([...current].filter((id) => !ids.includes(id))))
     }
     settleRows(resolved ? resolved() : ids)
@@ -502,7 +509,7 @@ function ReconciliationPage() {
             label: "Undo",
             onClick: async () => {
               try {
-                await undo()
+                await enqueue(undo)
               } catch (failure) {
                 showToast({ message: getApiErrorMessage(failure, "Unable to undo the change.") })
               }

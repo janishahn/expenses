@@ -281,7 +281,7 @@ function TransactionsPage() {
 
   // The header and period control stay, so a period that fails to load can be left.
   const addButton = (
-    <Button variant="primary" icon={PlusIcon} aria-label="Add transaction" onClick={openAddTransaction}>
+    <Button key="add" variant="primary" icon={PlusIcon} aria-label="Add transaction" onClick={openAddTransaction}>
       {isDesktop ? "Add transaction" : "Add"}
     </Button>
   )
@@ -296,14 +296,14 @@ function TransactionsPage() {
   )
   if (isLoading) {
     return (
-      <Panel title="Transactions" actions={addButton} viewRow={loadingViewRow}>
+      <Panel title="Transactions" actions={<>{null}{addButton}{null}</>} viewRow={loadingViewRow}>
         <LoadingBody label="Loading transactions…" />
       </Panel>
     )
   }
   if (error || !data) {
     return (
-      <Panel title="Transactions" actions={addButton} viewRow={loadingViewRow}>
+      <Panel title="Transactions" actions={<>{null}{addButton}{null}</>} viewRow={loadingViewRow}>
         <ErrorBody message="Unable to load transactions." />
       </Panel>
     )
