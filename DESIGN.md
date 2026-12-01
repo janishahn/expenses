@@ -63,16 +63,18 @@ overspent, failed, destructive.
 | `canvas` | `#eaeae7` | `#11100e` | Window, sidebar |
 | `panel` | `#f5f5f3` | `#181715` | Page panel |
 | `sheet` | `#ffffff` | `#1f1d1a` | Cards, lists, peek |
-| `day` | `#f2f2f0` | `#1b1a17` | Day bands, receipt preview, map placeholder |
+| `day` | `#f2f2f0` | `#292723` | Day bands, receipt preview, map placeholder |
 | `float` | `#ffffff` | `#262420` | Floating layers |
 | `seg-bg` | `#ececea` | white at 6% | Segmented control track, the Assistant's question bubble |
 | `ink` | `#1c1c1a` | `#eeebe6` | Primary text, primary button fill |
 | `ink-2` | `#55554f` | `#bdb8af` | Secondary text, labels, all text on canvas |
-| `ink-3` | `#6b6b65` | `#969087` | Tertiary text and icons. Never on canvas. |
+| `ink-3` | `#6b6b65` | `#a09a91` | Tertiary text and icons. Never on canvas. |
 | `control-edge` | `#86867f` | `#77726a` | Checkbox, switch, and field boundaries |
 | `income` | `#18704a` | `#4cc38a` | Income amounts |
 | `over` | `#b83a26` | `#f07a63` | Over budget, errors, destructive |
 | `focus` | `#3b5bdb` | `#7c95ff` | Focus ring, checked state, links |
+| `on-over` | `#ffffff` | `#181715` | Text and icons on an `over` fill, such as a destructive button |
+| `on-focus` | `#ffffff` | `#181715` | Text and icons on a `focus` fill, such as a checked checkbox |
 | `hover` | ink at 3.5% | white at 4% | Hover fill |
 | `selected` | ink at 7% | white at 8% | Selected row, active nav, active segment |
 | `band` | ink at 7% | white at 8% | Forecast and scenario ranges in charts |
@@ -457,8 +459,9 @@ decorative exceptions.
 | Hover, list navigation, page navigation, drill-in | None |
 | Menus and popovers | 150–180ms opacity and scale from 0.97, from the trigger, `cubic-bezier(0.23, 1, 0.32, 1)`; exit faster than enter |
 | Tooltips | Delay the first one; later ones open instantly |
-| Peek, sheets, bulk bar | 200–260ms, `cubic-bezier(0.32, 0.72, 0, 1)`; sheets dismiss on a flick |
-| Charts | Re-animate only when the range changes (about 220ms); dimming 120ms; nothing on load |
+| Peek, mobile bulk bar | None; the peek opens many times a day, and the mobile bulk bar swaps with the tab bar |
+| Sheets, desktop bulk bar | 200–260ms (bulk bar 220ms), `cubic-bezier(0.32, 0.72, 0, 1)`; sheets dismiss on a flick and can be caught mid-motion |
+| Charts | Hover dimming 120ms; nothing on load or range change |
 | Press | `scale(0.98)` |
 | 404 calendar | Cells fill in week by week once (about 2s, opacity and scale from 0.3); a few light cells then fade in and out slowly |
 | Server receipt | Feeds up from the slot in line steps once (about 1.3s); each dot fades and scales in; on an answer, feeds out, tears off with a slight tilt, and fades |
@@ -483,8 +486,11 @@ movement; the working highlight becomes a slow fade.
 
 - Text meets 4.5:1; component boundaries and meaningful graphics meet 3:1.
 - Keep focus visible and restore it after dialogs, sheets, and popovers close.
-- Support the keyboard (standard browser behavior plus Esc and Enter), screen
-  readers, reduced motion, increased contrast, and forced colors.
+- Support the keyboard, screen readers, reduced motion, increased contrast, and
+  forced colors. Beyond standard browser behavior and Esc: `↑`/`↓` move through
+  list rows, `Enter` opens the peek, `F6` switches focus between list and peek,
+  `/` focuses search, Shift-click selects a range, and `⌘Z`/`Ctrl+Z` triggers
+  the Undo of a visible toast.
 - Touch targets are at least 44 by 44px. A compact control may use a larger
   non-overlapping hit area.
 - Keep content in the viewport at supported widths and at 200% zoom.
@@ -501,7 +507,7 @@ movement; the working highlight becomes a slow fade.
 `ChartCard` with the charts `LineChart`, `ColumnChart`, `StackedBands`, `Donut`,
 `BudgetBar`, and `WeekdayBars` and the grids `MonthGrid`, `BudgetGrid`, and
 `DayCalendar`, `LedgerRow`, `DayBand`, `MetricStrip` with its mobile `SummaryCard`, `ViewRow`, `PeriodControl`,
-`MonthPicker`, `Menu`, `Popover`, `Tooltip`, `Dialog`, `EntryDialog`,
+`MonthPicker`, `Menu` with its right-click `ContextMenu`, `Popover`, `Tooltip`, `Dialog`, `EntryDialog`,
 `BottomSheet`, `BulkBar`, `Peek` with its `PeekLayout` and `AsideLayout`,
 `PropertyList`, `SettingsShell`, `Notes`, `ReceiptSection`, `ReceiptViewer`,
 `LocationMap`, `PrintLedger`, `Amount`,

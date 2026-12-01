@@ -280,12 +280,12 @@ function TagsPage() {
   queryParams.set("include_archived", "1")
   const queryString = queryParams.toString()
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, isPlaceholderData, error } = useQuery({
     queryKey: ["tags", queryString],
     queryFn: () => apiFetch<TagsResponse>(`/api/tags?${queryString}`),
   })
 
-  const periodControl = <PeriodControl value={period} onChange={(next) => setSearchParams(writePeriodToSearch(searchParams, next))} />
+  const periodControl = <PeriodControl value={period} onChange={(next) => setSearchParams(writePeriodToSearch(searchParams, next))} loading={isPlaceholderData} />
   // The period control stays, so a period that fails to load can be left.
   if (isLoading) {
     return (
@@ -324,7 +324,7 @@ function TagsPage() {
   ) : null
 
   const main = bands.length ? (
-    <List label="Tags">
+    <List label="Tags" restoreScroll>
       {bands.map((band) => [
         <DayBand key={`band-${band.label}`} label={band.label} end={band.rows.length} />,
         ...band.rows.map((tag) => (

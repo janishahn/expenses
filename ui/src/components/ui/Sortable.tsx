@@ -57,11 +57,12 @@ export function SortableRow({
   ...props
 }: Omit<RowProps, "dim"> & { id: number; label: string; disabled?: boolean }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id, disabled })
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
   return (
     <div
       ref={setNodeRef}
       className={clsx(s.row, isDragging && s.rowDragging)}
-      style={{ ...columnStyle(props), transform: CSS.Transform.toString(transform), transition }}
+      style={{ ...columnStyle(props), transform: CSS.Transform.toString(transform), transition: reducedMotion ? undefined : transition }}
       {...rowProps(props)}
     >
       <button

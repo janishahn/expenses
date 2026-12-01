@@ -80,7 +80,17 @@ function BreakdownCard({ title, items, centerLabel, empty }: { title: string; it
   )
 }
 
-function TagDetail({ data, period, onPeriodChange }: { data: TagDetailResponse; period: PeriodSelection; onPeriodChange: (next: PeriodSelection) => void }) {
+function TagDetail({
+  data,
+  period,
+  loading,
+  onPeriodChange,
+}: {
+  data: TagDetailResponse
+  period: PeriodSelection
+  loading: boolean
+  onPeriodChange: (next: PeriodSelection) => void
+}) {
   const navigate = useNavigate()
   const { tag, kpis, donut, transactions } = data
   const [merging, setMerging] = useState(false)
@@ -111,7 +121,7 @@ function TagDetail({ data, period, onPeriodChange }: { data: TagDetailResponse; 
       }
       viewRow={
         <ViewRow>
-          <PeriodControl value={period} onChange={onPeriodChange} />
+          <PeriodControl value={period} onChange={onPeriodChange} loading={loading} />
         </ViewRow>
       }
     >
@@ -197,10 +207,12 @@ function TagDetailPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const period = periodFromSearch(searchParams, DEFAULT_PERIOD)
   const queryString = writePeriodToSearch(new URLSearchParams(), period).toString()
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, isPlaceholderData, error } = useQuery({
     queryKey: ["tag", Number(tagId), queryString],
     queryFn: () => apiFetch<TagDetailResponse>(`/api/tags/${tagId}?${queryString}`),
     enabled: Boolean(tagId),
+    // Keep the shown tag while its period changes, never another tag's data (e.g. after a merge).
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === Number(tagId) ? previous : undefined),
   })
 
   if (!tagId || isApiErrorStatus(error, 404)) {
@@ -214,6 +226,7 @@ function TagDetailPage() {
       key={data.tag.id}
       data={data}
       period={period}
+      loading={isPlaceholderData}
       onPeriodChange={(next) => setSearchParams(writePeriodToSearch(searchParams, next))}
     />
   )

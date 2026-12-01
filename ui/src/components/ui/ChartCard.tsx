@@ -1,7 +1,8 @@
-import { useId, useState, type ReactNode } from "react"
+import { useContext, useId, useState, type ReactNode } from "react"
 import { DotsThreeIcon } from "@phosphor-icons/react/DotsThree"
 import clsx from "clsx"
-import { IconButton } from "./Button"
+import { Button, IconButton } from "./Button"
+import { TipOpen } from "./chart-pointer"
 import { EmptyState } from "./EmptyState"
 import { Menu, MenuItem } from "./Menu"
 import s from "./kit.module.css"
@@ -153,15 +154,19 @@ export function ChartTable({
   )
 }
 
-// The floating box with a chart's exact values. Chart internals pass it as the
-// Recharts tooltip content, with position animation off.
+// The floating box with a chart's exact values. Pinned by a tap, it links to the
+// records behind the mark.
 export function ChartTooltip({
   title,
   rows,
+  actionLabel = "Transactions",
 }: {
   title?: ReactNode
   rows: Array<{ key: string; label: ReactNode; value: ReactNode; color?: string; mark?: LegendEntry["mark"] }>
+  // What the pinned tooltip's link opens.
+  actionLabel?: string
 }) {
+  const open = useContext(TipOpen)
   return (
     <div className={clsx(s.floatLayer, s.tip, s.chartTip)}>
       {title != null ? <div className={s.chartTipTitle}>{title}</div> : null}
@@ -172,6 +177,11 @@ export function ChartTooltip({
           <b>{row.value}</b>
         </div>
       ))}
+      {open ? (
+        <Button size="small" style={{ pointerEvents: "auto", justifySelf: "start", marginTop: 4 }} onClick={open}>
+          {actionLabel}
+        </Button>
+      ) : null}
     </div>
   )
 }

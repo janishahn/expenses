@@ -105,6 +105,7 @@ test.describe("Transactions Page", () => {
     })
 
     await page.goto(`/transactions?q=${marker}`)
+    await expect(page).toHaveTitle("Transactions · Expenses")
     const screenTitle = await page.title()
     await page.getByRole("button", { name: "More actions" }).click()
     await page.getByRole("menuitem", { name: "Print…" }).click()

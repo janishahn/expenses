@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- The web app can be installed as an app: it serves a web app manifest and home-screen icons. The server returns `manifest.webmanifest`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, and `expenses-mark.svg` from the built UI without a sign-in.
+- On desktop, rows can open a right-click menu. `↑`/`↓` move through the list, `Enter` opens the peek, `F6` switches between list and peek, `/` focuses search, Shift-click selects a range, and `⌘Z`/`Ctrl+Z` undoes while an Undo toast shows.
+- Amount fields accept pasted amounts with a currency, such as `1 234,56 €`, and simple arithmetic, such as `12,50+4,20` or `3*(4,50+1)`, rounded to the cent.
+- A transaction change made in one browser tab updates the app's other open tabs.
+
+### Changed
+- Dark mode raises contrast: tertiary text is lighter, day bands stand apart from the list, and text on red and blue buttons and checked checkboxes is dark.
+- On touch screens, charts show their tooltip while you drag a finger across them. A sheet being dragged or settling can be caught and moved again.
+- Pages and the transaction peek load their code ahead of use, so they open faster.
+
 ## [0.9.4] - 2026-12-01
 
 ### Changed

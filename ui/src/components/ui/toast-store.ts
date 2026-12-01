@@ -4,7 +4,7 @@ export type ToastRequest = {
   action?: { label: string; onClick: () => void }
 }
 
-type ActiveToast = ToastRequest & { id: number }
+export type ActiveToast = ToastRequest & { id: number }
 
 let active: ActiveToast | null = null
 let nextId = 1

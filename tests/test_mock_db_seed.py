@@ -99,3 +99,23 @@ def test_mock_db_seed_does_not_create_future_transactions(
         )
 
     assert future_transaction is None
+
+
+def test_mock_db_seed_leaves_later_current_month_schedule_unposted(
+    tmp_path, monkeypatch
+) -> None:
+    today = mock_db.date(2026, 12, 1)
+    monkeypatch.setattr("expenses.services.main.local_today", lambda: today)
+
+    with seeded_session(tmp_path, monkeypatch) as session:
+        titles_today = {
+            title
+            for (title,) in session.query(Transaction.title).filter(
+                Transaction.date == today, Transaction.deleted_at.is_(None)
+            )
+        }
+
+    # Rent is scheduled for the 2nd and the farmers market for the 27th.
+    assert "Salary transfer - ACME GmbH" in titles_today
+    assert "Rent - Sonnenallee apartment" not in titles_today
+    assert "Farmers market" not in titles_today

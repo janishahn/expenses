@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { useEffect, type ReactNode } from "react"
 import { CaretDownIcon } from "@phosphor-icons/react/CaretDown"
 import { XIcon } from "@phosphor-icons/react/X"
 import clsx from "clsx"
@@ -25,6 +25,14 @@ export function BulkBar({
 }) {
   const shown = active || count > 0
   useBottomLayer(shown)
+  // The desktop toast lifts above the bar while it shows.
+  useEffect(() => {
+    if (!shown) return
+    document.documentElement.dataset.bulkOpen = "true"
+    return () => {
+      delete document.documentElement.dataset.bulkOpen
+    }
+  }, [shown])
   if (!shown) return null
   return (
     <div role="toolbar" aria-label="Selected rows" className={clsx(s.floatLayer, s.bulk)}>

@@ -14,6 +14,7 @@
   letter-spacing: normal;
   font-feature-settings: normal;
   -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
 }
 .frame :focus-visible,
 .floatLayer :focus-visible {
@@ -72,7 +73,7 @@
 }
 .viewrowEnd { margin-left: auto; display: flex; align-items: center; gap: 6px; }
 .content {
-  flex: 1; min-height: 0; overflow: auto; padding: 4px 8px 8px;
+  flex: 1; min-height: 0; overflow: auto; padding: 4px 8px 8px; scrollbar-gutter: stable;
   display: grid; gap: 8px; align-content: start;
 }
 .contentFill { display: flex; flex-direction: column; }
@@ -81,6 +82,9 @@
 .btn, .ib, .pill, .segItem, .mi, .tabItem {
   font: inherit; border: 0; background: transparent; color: inherit; margin: 0;
 }
+.btn, .ib, .pill, .pillStep, .segItem, .tabItem { touch-action: manipulation; }
+/* A long press on a control acts on it rather than selecting its label. */
+.tabItem, .pill, .btn, .segItem, .bulk { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .btn {
   position: relative; height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px;
   border-radius: var(--r-ctl); color: var(--ink); font-size: 12.5px; font-weight: 500; white-space: nowrap;
@@ -93,11 +97,11 @@
 .btnQuiet { background: var(--sheet); box-shadow: var(--edge); }
 .btnGhost { color: var(--ink-2); }
 .btnDanger { color: var(--over); }
-.btnDangerFill { background: var(--over); color: #fff; }
+.btnDangerFill { background: var(--over); color: var(--on-over); }
 .btnSmall { height: 22px; font-size: 12px; padding: 0 8px; }
 .ib {
   position: relative; width: 28px; height: 28px; flex: none; display: inline-grid; place-items: center;
-  border-radius: var(--r-ctl); color: var(--ink-2); cursor: pointer;
+  border-radius: var(--r-ctl); color: var(--ink-2); cursor: pointer; transition: transform 120ms var(--ease-out);
 }
 .ib svg { width: 16px; height: 16px; }
 .ib::before { content: ""; position: absolute; inset: -8px; }
@@ -107,6 +111,7 @@
   position: relative; height: 26px; display: inline-flex; align-items: center; gap: 5px; padding: 0 8px;
   border-radius: var(--r-ctl); background: var(--sheet); box-shadow: var(--edge); color: var(--ink);
   font-size: 12.5px; white-space: nowrap; cursor: pointer; flex: none; max-width: 100%;
+  transition: transform 120ms var(--ease-out);
 }
 .pill > svg { width: 14px; height: 14px; color: var(--ink-3); flex: none; }
 .pillSet { background: var(--selected); box-shadow: none; }
@@ -187,7 +192,7 @@
 .sw:disabled { opacity: 0.45; cursor: default; }
 .cbx {
   position: relative; flex: none; width: 14px; height: 14px; padding: 0; display: inline-grid; place-items: center;
-  border: 1px solid var(--control-edge); border-radius: 3px; background: transparent; color: #fff; cursor: pointer;
+  border: 1px solid var(--control-edge); border-radius: 3px; background: transparent; color: var(--on-focus); cursor: pointer;
 }
 /* The hit area starts inside the 1px border: 12 + 2 × 16 = 44px. */
 .cbx::before { content: ""; position: absolute; inset: -16px; }
@@ -202,7 +207,9 @@
 .chk { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
 .checks { display: flex; flex-wrap: wrap; gap: 10px 18px; padding: 4px 0; }
 .link { color: var(--focus); cursor: pointer; text-decoration: none; background: none; border: 0; padding: 0; font: inherit; }
-.link:hover { text-decoration: underline; }
+@media (hover: hover) and (pointer: fine) {
+  .link:hover { text-decoration: underline; }
+}
 
 @media (hover: hover) and (pointer: fine) {
   .nav:hover, .brand:hover, .ib:hover, .btnGhost:hover, .btnDanger:hover, .btnPlain:hover,
@@ -221,6 +228,7 @@
   z-index: 50; background: var(--float); color: var(--ink); border-radius: var(--r-float);
   box-shadow: 0 0 0 1px var(--float-edge), var(--float-shadow); font: 13px/1.4 var(--font-ui); letter-spacing: normal;
   -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
 }
 .menu {
   min-width: 200px; max-height: var(--radix-dropdown-menu-content-available-height, 70vh); overflow: auto; padding: 4px;
@@ -231,7 +239,7 @@
 @keyframes floatIn { from { opacity: 0; transform: scale(0.97); } }
 @keyframes floatOut { to { opacity: 0; transform: scale(0.97); } }
 .mi {
-  width: 100%; height: 28px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: var(--r-ctl);
+  width: 100%; height: 28px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: calc(var(--r-float) - 4px);
   color: var(--ink); font-size: 13px; text-align: left; white-space: nowrap; cursor: pointer; outline: 0; text-decoration: none;
 }
 .mi > svg:first-child { width: 15px; height: 15px; color: var(--ink-2); flex: none; }
@@ -265,7 +273,9 @@
   display: grid; place-items: center; height: 30px; padding: 0; border: 0; border-radius: 6px;
   background: none; color: var(--ink-2); cursor: pointer;
 }
-.iconChoice:hover { background: var(--hover); color: var(--ink); }
+@media (hover: hover) and (pointer: fine) {
+  .iconChoice:hover { background: var(--hover); color: var(--ink); }
+}
 .iconChoice[aria-pressed="true"] { background: var(--selected); color: var(--ink); }
 .iconChoice svg { width: 16px; height: 16px; }
 .popover[data-state="open"] { animation: floatIn 160ms var(--ease-out); }
@@ -281,6 +291,8 @@
   animation: toastIn 220ms var(--ease-drawer);
 }
 @keyframes toastIn { from { opacity: 0; transform: translate(-50%, 8px); } }
+/* The toast clears the bulk bar (36px tall, 20px up) while that shows. */
+:global(html[data-bulk-open="true"]) .toast { bottom: 64px; }
 .toastText { overflow: hidden; text-overflow: ellipsis; }
 
 .scrim {
@@ -311,6 +323,8 @@
 .sheetMenu { padding: 2px 0 6px; }
 .sheetForm { display: grid; gap: 12px; padding: 4px 4px 16px; }
 .sheetMenu .mi { height: 44px; font-size: 14px; }
+/* Drag handles of mobile sheets: the page does not scroll or zoom under the finger. */
+.dragHandle { touch-action: none; }
 .grabber { width: 36px; height: 4px; margin: 0 auto 8px; border-radius: 2px; background: var(--chip-edge); }
 
 /* Surfaces */
@@ -395,7 +409,7 @@
 
 /* Lists */
 .list {
-  flex: 1; min-width: 0; min-height: 0; overflow: auto; background: var(--sheet); border-radius: var(--r-card);
+  flex: 1; min-width: 0; min-height: 0; overflow: auto; scrollbar-gutter: stable; background: var(--sheet); border-radius: var(--r-card);
   box-shadow: var(--edge); container-type: inline-size;
 }
 .listStatic { flex: none; overflow: visible; }
@@ -408,7 +422,7 @@
   position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   height: 28px; padding: 0 16px; background: var(--day); color: var(--ink-2); font-size: 12px; font-weight: 500;
 }
-.dayLedger { padding-left: 44px; }
+.dayLedger { padding-left: 72px; }
 .day:first-child { border-radius: var(--r-card) var(--r-card) 0 0; }
 .dayCount { color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .dayEnd { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
@@ -436,12 +450,13 @@
   display: grid; place-items: center; width: 16px; height: 24px; padding: 0; border: 0; border-radius: 4px;
   background: none; color: var(--ink-3); cursor: grab; touch-action: none;
 }
-.grip:hover { color: var(--ink-2); }
+@media (hover: hover) and (pointer: fine) {
+  .grip:hover { color: var(--ink-2); }
+}
 .grip[aria-disabled="true"] { cursor: default; opacity: 0.4; }
 .grip svg { width: 14px; height: 14px; }
 .rowDragging .grip { cursor: grabbing; }
 .cardFlat .row { padding: 0 8px; min-height: 32px; }
-.ledgerRow { padding: 0 16px 0 12px; height: 36px; }
 @container (max-width: 780px) {
   .row[data-cols-narrow], .lhead[data-cols-narrow] { grid-template-columns: var(--cols-narrow); }
   .hideNarrow { display: none !important; }
@@ -501,6 +516,7 @@
   animation: bulkIn 220ms var(--ease-drawer);
 }
 @keyframes bulkIn { from { opacity: 0; transform: translate(-50%, 8px); } }
+.bulk .btn { border-radius: calc(var(--r-float) - 4px); }
 .bulkN { margin-right: 8px; font-weight: 500; }
 .btn.bulkN { margin-left: -8px; margin-right: 4px; color: var(--ink); }
 .btn.bulkN svg { width: 12px; height: 12px; color: var(--ink-3); }
@@ -514,7 +530,7 @@
 .splitAside { overflow: auto; align-items: flex-start; }
 .aside { width: 340px; flex: none; }
 .peek {
-  width: 440px; flex: none; display: flex; flex-direction: column; overflow: auto;
+  width: clamp(340px, 34vw, 440px); flex: none; display: flex; flex-direction: column; overflow: auto; scrollbar-gutter: stable;
   background: var(--sheet); border-radius: var(--r-card); box-shadow: var(--edge);
 }
 .pkBar {
@@ -637,7 +653,9 @@
 .tableScroll { overflow-x: auto; }
 .dataTable tbody th { padding: 4px 8px 4px 0; font-weight: 400; color: inherit; font-size: inherit; text-align: left; }
 .tableLink { color: inherit; text-decoration: none; }
-.tableLink:hover { text-decoration: underline; text-underline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .tableLink:hover { text-decoration: underline; text-underline-offset: 2px; }
+}
 .chartTip { display: grid; gap: 2px; }
 .chartTipTitle { color: var(--ink); font-weight: 500; }
 .chartTipRow { display: flex; align-items: center; gap: 6px; }
@@ -809,11 +827,12 @@
   display: flex; flex-direction: column; overflow: hidden; outline: 0;
 }
 .viewer[data-state="open"] { animation: dialogIn 180ms var(--ease-out); }
+.viewer[data-state="closed"] { animation: dialogOut 120ms var(--ease-out); }
 .vwBar { height: 44px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 14px; font-size: 12.5px; white-space: nowrap; }
 .vwBar > svg { width: 16px; height: 16px; flex: none; }
 .vwName { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
 .vwDiv { width: 1px; height: 16px; margin: 0 4px; background: var(--chip-edge); }
-.vwStage { position: relative; flex: 1; min-height: 0; margin: 0 8px 8px; overflow: auto; border-radius: var(--r-ctl); background: var(--day); }
+.vwStage { position: relative; flex: 1; min-height: 0; margin: 0 8px 8px; overflow: auto; border-radius: var(--r-ctl); background: var(--panel); }
 .vwStage iframe { width: 100%; height: 100%; border: 0; }
 .vwZoom { position: relative; min-width: 100%; min-height: 100%; }
 .vwZoom img { position: static; display: block; margin: 12px auto; width: auto; height: auto; max-width: none; }
@@ -972,6 +991,7 @@ button.actHead { cursor: pointer; }
 .approvalTotal { flex: 1 0 auto; white-space: nowrap; }
 .approvalTotal b { font-weight: 500; }
 .approvalChoices { display: flex; gap: 8px; margin-left: auto; }
+.approvalChoices .btn { border-radius: calc(var(--r-card) - 8px); }
 .approvalStatus { min-width: 0; padding-right: 4px; }
 .approvalStatusEnter { animation: fadeIn 200ms var(--ease-out) both; }
 @keyframes approvalIn { from { opacity: 0; transform: translateY(6px) scale(0.985); } }
@@ -1012,7 +1032,7 @@ button.actHead { cursor: pointer; }
 .cmp textarea::placeholder { color: var(--ink-3); }
 .send {
   position: relative; width: 28px; height: 28px; flex: none; display: grid; place-items: center; padding: 0; border: 0;
-  border-radius: var(--r-ctl); background: var(--primary-bg); color: var(--primary-fg); cursor: pointer;
+  border-radius: calc(var(--r-card) - 8px); background: var(--primary-bg); color: var(--primary-fg); cursor: pointer;
   transition: transform 120ms var(--ease-out);
 }
 .send svg { grid-area: 1 / 1; width: 15px; height: 15px; transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out); }
@@ -1089,18 +1109,19 @@ button.actHead { cursor: pointer; }
   .num { font-size: min(19px, 12cqi); }
   .row { min-height: 44px; padding: 0 16px; }
   /* A flat row that edits in place keeps a full touch target. */
-  .listFlat .row:has(.ed) { min-height: 44px; }
+  .listFlat .row:has(.ed), .listFlat .row[data-clickable] { min-height: 44px; }
   .row.rowControls { row-gap: 6px; padding-block: 8px; }
   .rowControls + .rowControls { box-shadow: 0 -1px 0 var(--line-soft); }
   .row[data-cols-mobile], .lhead[data-cols-mobile] { grid-template-columns: var(--cols-mobile); }
   .rowEndControl { grid-row: 1; grid-column: -2; justify-self: end; }
   .hideMobile { display: none !important; }
   .amtMarkMobile { display: inline-block; }
-  .ledgerRow { height: 44px; }
   .day { padding: 0 16px; }
   .dayLedger { padding-left: 46px; }
-  .bulk { left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right)); bottom: 8px; transform: none; justify-content: space-between; animation: none; }
-  .toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
+  .bulk { left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right)); bottom: calc(8px + env(safe-area-inset-bottom)); transform: none; justify-content: space-between; animation: none; }
+  .list.hasSel { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+  .toast { bottom: calc(72px + env(safe-area-inset-bottom)); max-width: calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)); }
+  :global(html[data-bulk-open="true"]) .toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
   .split { position: relative; margin-bottom: 0; }
   /* The peek covers the list, which stays laid out so Back returns to the same scroll position. */
   .peekOpen .splitMain { visibility: hidden; }
@@ -1111,7 +1132,8 @@ button.actHead { cursor: pointer; }
   .splitAside { display: block; }
   .aside { width: auto; margin-top: 8px; }
   .pkCrumb { display: none; }
-  .pkBack { display: flex; }
+  .pkBack { display: flex; position: relative; min-height: 44px; }
+  .pkBack::before { content: ""; position: absolute; inset: 0 -8px; }
   .settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .snav { position: relative; display: flex; gap: 2px; overflow: auto; padding: 0 0 4px; scrollbar-width: none; }
   .snavGroup { display: none; }
@@ -1128,9 +1150,9 @@ button.actHead { cursor: pointer; }
     left: env(safe-area-inset-left); right: env(safe-area-inset-right); top: auto; bottom: var(--kb, 0px); width: auto; max-height: calc(var(--vvh, 100vh) * 0.88); transform: none;
     border-radius: var(--r-card) var(--r-card) 0 0; padding-bottom: env(safe-area-inset-bottom);
   }
-  .viewer { height: 88vh; }
+  .viewer { height: calc(var(--vvh, 100dvh) * 0.88); }
   .dialog[data-state="open"], .viewer[data-state="open"] { animation: sheetIn 240ms var(--ease-drawer); }
-  .dialog[data-state="closed"] { animation: sheetOut 200ms var(--ease-drawer); }
+  .dialog[data-state="closed"], .viewer[data-state="closed"] { animation: sheetOut 200ms var(--ease-drawer); }
   .dgFoot { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
   /* Compact controls keep their look and reach 44px touch targets through hit areas.
      The view row is 44px tall because it scrolls sideways and clips anything beyond it. */
@@ -1157,9 +1179,13 @@ button.actHead { cursor: pointer; }
   .props { row-gap: 0; }
   .pl, .pv { min-height: 44px; }
   .recentRow { height: 44px; font-size: 14px; }
+  .dlRow > span { min-height: 44px; display: flex; align-items: center; }
+  .dlAmount, .dlShare { justify-content: flex-end; }
+  .dlName button { min-height: 44px; }
   /* The composer takes the conversation's insets, so cards and bubbles span its width. */
   .composer { padding: 0 16px 8px; }
-  .frame[data-bottom-layer] .composer { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+  /* An open keyboard covers the home indicator, so the safe-area gap shrinks by its height. */
+  .frame[data-bottom-layer] .composer { padding-bottom: calc(8px + max(0px, env(safe-area-inset-bottom) - (100dvh - var(--vvh, 100dvh)))); }
   .send::before, .toLatest::before { content: ""; position: absolute; inset: -8px; }
   /* The activity line reaches 44px; a reasoning step's toggle takes the gaps to its neighbours. */
   .actHead::before { content: ""; position: absolute; inset: -10px 0; }
@@ -1183,7 +1209,8 @@ button.actHead { cursor: pointer; }
   .menu[data-state], .popover[data-state], .toast, .bulk { animation-name: fadeIn; }
   .menu[data-state="closed"], .popover[data-state="closed"] { animation-name: fadeOut; }
   .dialog[data-state="open"], .viewer[data-state="open"] { animation: fadeIn 180ms ease; }
-  .dialog[data-state="closed"] { animation: fadeOut 120ms ease; }
+  .dialog[data-state="closed"], .viewer[data-state="closed"] { animation: fadeOut 120ms ease; }
+  .navGroup svg, .sw::after { transition: none; }
   .btn:active, .ib:active, .pill:active, .send:active { transform: none !important; }
   .calEnter::after, .calTwinkle::after { animation: fadeIn 480ms both; animation-delay: var(--d); }
   .receiptDots span { animation-name: fadeIn; }
@@ -1193,6 +1220,17 @@ button.actHead { cursor: pointer; }
   .actCaret { transition: none; }
   .send svg { transition-property: opacity; }
   .sendStop, .send[data-busy="true"] .sendGo, .send[data-busy="true"] .sendStop { transform: none; }
+}
+
+/* Selection and in-place editing must stay visible when the system replaces or strengthens colors. */
+@media (forced-colors: active) {
+  .row[aria-selected="true"], .row[data-selected] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .inlineInput, .notesEditing, .input:focus-within, .textarea:focus-within, .cmp:focus-within { outline: 2px solid Highlight; outline-offset: -1px; }
+  .cbx[data-state="checked"], .cbx[data-state="indeterminate"] { background: Highlight; border-color: Highlight; color: HighlightText; }
+}
+@media (prefers-contrast: more) {
+  .row[aria-selected="true"], .row[data-selected] { box-shadow: inset 0 0 0 1px var(--ink); }
+  .inlineInput, .notesEditing { box-shadow: inset 0 0 0 2px var(--focus); }
 }
 
 /* Printing Transactions. The ledger shows only in print, and while it is mounted printing

@@ -3,6 +3,7 @@ import { PencilSimpleIcon } from "@phosphor-icons/react/PencilSimple"
 import Markdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import clsx from "clsx"
+import { confirmDialog } from "../confirm"
 import { IconButton } from "./Button"
 import { PeekSection } from "./Peek"
 import s from "./kit.module.css"
@@ -13,7 +14,8 @@ const NotesEditor = lazy(() => import("./NotesEditor"))
 const NO_IMAGES = ["img"]
 
 // The Notes section of a peek or full view: Markdown, edited in place. Blur or ⌘/Ctrl+Enter
-// saves, Esc cancels. A failed save keeps the editor open with the entered text.
+// saves, Esc cancels and asks first when the text changed. A failed save keeps the editor open
+// with the entered text.
 export function Notes({
   value,
   onSave,
@@ -55,7 +57,20 @@ export function Notes({
     if (event.key === "Escape") {
       event.preventDefault()
       event.stopPropagation()
-      close()
+      if (draft === null || draft.trim() === value.trim()) {
+        close()
+        return
+      }
+      // The editor blurs as the confirmation opens; holding the edit keeps that blur from saving.
+      open.current = false
+      void confirmDialog({
+        title: "Discard changes to notes?",
+        confirmLabel: "Discard",
+        cancelLabel: "Keep editing",
+      }).then((discard) => {
+        if (discard) close()
+        else open.current = true
+      })
     } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault()
       void commit()

@@ -165,7 +165,7 @@ function AdjustmentForm({
   const submit = () => {
     if (full) return setError(`A scenario can have up to ${MAX_ADJUSTMENTS} adjustments.`)
     if (currency !== "EUR" && amount.includes("€")) return setError(`Enter the amount in ${currency}.`)
-    const cents = parseAmountCents(amount)
+    const cents = parseAmountCents(amount, currency)
     if (type === "remove_rule") {
       if (!ruleId) return setError("Select a rule to remove.")
       return onAdd({ id: newId(), type, rule_id: Number(ruleId) })

@@ -11,16 +11,21 @@ const CURRENCY_FORMAT_NO_CENTS = new Intl.NumberFormat("de-DE", {
 
 const COUNT_FORMAT = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 })
 
-// Whole counts group thousands with a space, like amounts.
+// Thousands are grouped with a narrow no-break space, so a figure never wraps inside.
+const GROUP = "\u202f"
+// A no-break space keeps a sign or currency symbol on the line of its figure.
+const NBSP = "\u00a0"
+
+// Whole counts group thousands like amounts.
 export function formatCount(value: number): string {
-  return COUNT_FORMAT.format(value).replace(/\./g, " ")
+  return COUNT_FORMAT.format(value).replace(/\./g, GROUP)
 }
 
 export function formatCurrency(cents: number, includeCents = true): string {
   const formatter = includeCents
     ? CURRENCY_FORMAT_WITH_CENTS
     : CURRENCY_FORMAT_NO_CENTS
-  return formatter.format(cents / 100).replace(/\./g, " ")
+  return formatter.format(cents / 100).replace(/\./g, GROUP)
 }
 
 export function formatEuroDate(isoDate: string): string {
@@ -62,15 +67,16 @@ export type AmountKind = "expense" | "income" | "signed" | "balance"
 
 export function formatAmount(cents: number, kind: AmountKind = "balance", decimals = true, symbol = "€"): string {
   const value = formatCurrency(Math.abs(cents), decimals)
-  if (kind === "income") return `+ ${value} ${symbol}`
-  if (kind === "signed") return cents === 0 ? `${value} ${symbol}` : `${cents < 0 ? "−" : "+"} ${value} ${symbol}`
-  if (kind === "balance" && cents < 0) return `− ${value} ${symbol}`
-  return `${value} ${symbol}`
+  const amount = `${value}${NBSP}${symbol}`
+  if (kind === "income") return `+${NBSP}${amount}`
+  if (kind === "signed") return cents === 0 ? amount : `${cents < 0 ? "−" : "+"}${NBSP}${amount}`
+  if (kind === "balance" && cents < 0) return `−${NBSP}${amount}`
+  return amount
 }
 
 // For tooltips, table cells and accessible names: masked while privacy mode is on.
 export function formatAmountPrivate(cents: number, kind: AmountKind = "balance", decimals = true, symbol = "€"): string {
-  return isPrivacyOn() ? `•••• ${symbol}` : formatAmount(cents, kind, decimals, symbol)
+  return isPrivacyOn() ? `••••${NBSP}${symbol}` : formatAmount(cents, kind, decimals, symbol)
 }
 
 // en-US, because en-GB writes September as "Sept".

@@ -31,6 +31,7 @@ function RecurringOccurrencesPage() {
     queryKey: ["recurring", Number(ruleId), "occurrences"],
     queryFn: () => apiFetch<OccurrencesResponse>(`/api/recurring/${ruleId}/occurrences`),
     enabled: Boolean(ruleId),
+    placeholderData: undefined,
   })
   const remove = useMutation({
     mutationFn: () => apiFetch(`/api/recurring/${ruleId}`, { method: "DELETE" }),

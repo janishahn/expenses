@@ -282,6 +282,7 @@ function InsightsPage() {
       color: gridKind === "tag" ? "var(--ink-2)" : gridColors[index],
       total: <Amount cents={sum(row.values_cents)} decimals={false} />,
       change: regular && average ? percentChange((full[full.length - 1] - average) / average) : "–",
+      selectable: row.id != null,
     }
   })
   const gridNames = new Map((grid.data?.rows ?? []).map((row) => [String(row.id), row]))
@@ -672,6 +673,7 @@ function InsightsPage() {
               return (
                 <ChartTooltip
                   title={title}
+                  actionLabel="Budgets"
                   rows={
                     cell?.budget_cents == null
                       ? [{ key: "none", label: "No budget", value: "" }]

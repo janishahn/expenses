@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, type PointerEvent, type ReactElement, type ReactNode } from "react"
-import { DropdownMenu } from "radix-ui"
+import { ContextMenu as ContextMenuPrimitive, DropdownMenu } from "radix-ui"
 import type { Icon } from "@phosphor-icons/react"
 import { CheckIcon } from "@phosphor-icons/react/Check"
 import { Link } from "react-router-dom"
@@ -8,8 +8,8 @@ import { BottomSheet } from "./BottomSheet"
 import { useIsDesktop } from "./layout-state"
 import s from "./kit.module.css"
 
-type MenuMode = { sheet: boolean; close: () => void }
-const MenuModeContext = createContext<MenuMode>({ sheet: false, close: () => {} })
+type MenuMode = { sheet: boolean; context: boolean; close: () => void }
+const MenuModeContext = createContext<MenuMode>({ sheet: false, context: false, close: () => {} })
 
 // Desktop: a dropdown from the trigger. Mobile: the same items in a bottom sheet.
 export function Menu({
@@ -29,7 +29,7 @@ export function Menu({
   if (!isDesktop) {
     return (
       <BottomSheet open={open} onOpenChange={setOpen} title={label} trigger={trigger} onCloseAutoFocus={keepItemFocus}>
-        <MenuModeContext.Provider value={{ sheet: true, close: () => setOpen(false) }}>
+        <MenuModeContext.Provider value={{ sheet: true, context: false, close: () => setOpen(false) }}>
           {children}
         </MenuModeContext.Provider>
       </BottomSheet>
@@ -53,12 +53,37 @@ export function Menu({
             setOpen(false)
           }}
         >
-          <MenuModeContext.Provider value={{ sheet: false, close: () => setOpen(false) }}>
+          <MenuModeContext.Provider value={{ sheet: false, context: false, close: () => setOpen(false) }}>
             {children}
           </MenuModeContext.Provider>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
+  )
+}
+
+// Right-click on desktop opens the same items as a menu at the pointer. Touch layouts keep their
+// visible menu buttons, so the trigger is passed through unchanged there.
+export function ContextMenu({ items, children }: { items: ReactNode; children: ReactElement }) {
+  const isDesktop = useIsDesktop()
+  if (!isDesktop) return children
+  return (
+    <ContextMenuPrimitive.Root modal={false}>
+      <ContextMenuPrimitive.Trigger asChild>{children}</ContextMenuPrimitive.Trigger>
+      <ContextMenuPrimitive.Portal>
+        <ContextMenuPrimitive.Content
+          collisionPadding={8}
+          className={clsx(s.floatLayer, s.menu)}
+          onCloseAutoFocus={keepItemFocus}
+          // Keys bubble through the portal to the row; Esc closing this menu must not also close a peek.
+          onKeyDown={(event) => {
+            if (event.key === "Escape") event.stopPropagation()
+          }}
+        >
+          <MenuModeContext.Provider value={{ sheet: false, context: true, close: () => {} }}>{items}</MenuModeContext.Provider>
+        </ContextMenuPrimitive.Content>
+      </ContextMenuPrimitive.Portal>
+    </ContextMenuPrimitive.Root>
   )
 }
 
@@ -99,7 +124,8 @@ function ItemContent({ icon: IconComponent, children, end, checked }: MenuItemPr
 }
 
 export function MenuItem(props: MenuItemProps) {
-  const { sheet, close } = useContext(MenuModeContext)
+  const { sheet, context, close } = useContext(MenuModeContext)
+  const Primitive = context ? ContextMenuPrimitive : DropdownMenu
   const className = clsx(s.mi, props.danger && s.miDanger)
   if (sheet) {
     return (
@@ -120,7 +146,7 @@ export function MenuItem(props: MenuItemProps) {
   }
   if (props.checked !== undefined) {
     return (
-      <DropdownMenu.CheckboxItem
+      <Primitive.CheckboxItem
         className={className}
         checked={props.checked}
         disabled={props.disabled}
@@ -128,18 +154,19 @@ export function MenuItem(props: MenuItemProps) {
         onPointerLeave={keepDialogFocus}
       >
         <ItemContent {...props} />
-      </DropdownMenu.CheckboxItem>
+      </Primitive.CheckboxItem>
     )
   }
   return (
-    <DropdownMenu.Item className={className} disabled={props.disabled} onSelect={() => props.onSelect?.()} onPointerLeave={keepDialogFocus}>
+    <Primitive.Item className={className} disabled={props.disabled} onSelect={() => props.onSelect?.()} onPointerLeave={keepDialogFocus}>
       <ItemContent {...props} />
-    </DropdownMenu.Item>
+    </Primitive.Item>
   )
 }
 
 export function MenuLink({ to, icon, children }: { to: string; icon?: Icon; children: ReactNode }) {
-  const { sheet, close } = useContext(MenuModeContext)
+  const { sheet, context, close } = useContext(MenuModeContext)
+  const Primitive = context ? ContextMenuPrimitive : DropdownMenu
   if (sheet) {
     return (
       <Link to={to} className={s.mi} onClick={close}>
@@ -148,21 +175,23 @@ export function MenuLink({ to, icon, children }: { to: string; icon?: Icon; chil
     )
   }
   return (
-    <DropdownMenu.Item asChild className={s.mi}>
+    <Primitive.Item asChild className={s.mi}>
       <Link to={to}>
         <ItemContent icon={icon}>{children}</ItemContent>
       </Link>
-    </DropdownMenu.Item>
+    </Primitive.Item>
   )
 }
 
 export function MenuSeparator() {
-  const { sheet } = useContext(MenuModeContext)
+  const { sheet, context } = useContext(MenuModeContext)
+  const Primitive = context ? ContextMenuPrimitive : DropdownMenu
   // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- A separator has no label.
-  return sheet ? <div role="separator" className={s.msep} /> : <DropdownMenu.Separator className={s.msep} />
+  return sheet ? <div role="separator" className={s.msep} /> : <Primitive.Separator className={s.msep} />
 }
 
 export function MenuLabel({ children }: { children: ReactNode }) {
-  const { sheet } = useContext(MenuModeContext)
-  return sheet ? <div className={s.mhead}>{children}</div> : <DropdownMenu.Label className={s.mhead}>{children}</DropdownMenu.Label>
+  const { sheet, context } = useContext(MenuModeContext)
+  const Primitive = context ? ContextMenuPrimitive : DropdownMenu
+  return sheet ? <div className={s.mhead}>{children}</div> : <Primitive.Label className={s.mhead}>{children}</Primitive.Label>
 }

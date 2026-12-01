@@ -375,12 +375,12 @@ function CategoriesPage() {
   const peekId = Number(searchParams.get("peek")) || null
   const queryString = writePeriodToSearch(new URLSearchParams(), period).toString()
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, isPlaceholderData, error } = useQuery({
     queryKey: ["categories", queryString],
     queryFn: () => apiFetch<CategoriesPageResponse>(`/api/categories?${queryString}`),
   })
 
-  const periodControl = <PeriodControl value={period} onChange={(next) => setSearchParams(writePeriodToSearch(searchParams, next))} />
+  const periodControl = <PeriodControl value={period} onChange={(next) => setSearchParams(writePeriodToSearch(searchParams, next))} loading={isPlaceholderData} />
   // The period control stays, so a period that fails to load can be left.
   if (isLoading) {
     return (
@@ -421,7 +421,7 @@ function CategoriesPage() {
   ) : null
 
   const main = bands.length ? (
-    <List label="Categories">
+    <List label="Categories" restoreScroll>
       {bands.map((band) => [
         <DayBand key={`band-${band.label}`} label={band.label} end={band.rows.length} />,
         ...band.rows.map((category) => (
