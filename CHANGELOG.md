@@ -7,8 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-01
+
 ### Changed
 - The Assistant fits more of a request into one approval card. Transactions it adds can carry notes, and one edit card can give each transaction its own title, notes, category, or tags. Before, it added transactions and then proposed their notes on a second card, and it proposed one card for each distinct title or note. Rows on approval cards wrap on desktop web and iOS instead of cutting off, so a whole note shows before you approve.
+- The web app's routing library, React Router, moves from 7.18.2 to 7.18.7. The update adds URL checks on client-side navigation and redirects.
 
 ## [0.9.3] - 2026-11-30
 
@@ -734,7 +737,8 @@ Initial public source-available release.
 - Optional, disabled-by-default LLM assistance through an OpenAI-compatible endpoint.
 - Docker and bare-metal deployment paths, with a recommended Tailscale tailnet serving model.
 
-[Unreleased]: https://github.com/janishahn/expenses/compare/v0.9.3...HEAD
+[Unreleased]: https://github.com/janishahn/expenses/compare/v0.9.4...HEAD
+[0.9.4]: https://github.com/janishahn/expenses/compare/v0.9.3...v0.9.4
 [0.9.3]: https://github.com/janishahn/expenses/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/janishahn/expenses/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/janishahn/expenses/compare/v0.9.0...v0.9.1
