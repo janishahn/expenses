@@ -58,7 +58,7 @@ export function MonthGrid({
   tooltip: (row: MonthGridRow, index: number) => ReactNode
   onSelect?: (row: MonthGridRow, index: number) => void
 }) {
-  const { root, tip, down, move, leave, tap, open } = useChartTip<{ row: MonthGridRow; index: number }>()
+  const { root, tip, down, move, leave, tap, open } = useChartTip<{ row: MonthGridRow; index: number }>(undefined, rows)
   const short = useShortMonths(root, months, shortMonths)
   const cells = useMemo(() => {
     const last = months.length - 1
@@ -140,7 +140,7 @@ export function BudgetGrid({
   tooltip: (row: BudgetGridRow, index: number) => ReactNode
   onSelect?: (row: BudgetGridRow, index: number) => void
 }) {
-  const { root, tip, down, move, leave, tap, open } = useChartTip<{ row: BudgetGridRow; index: number }>()
+  const { root, tip, down, move, leave, tap, open } = useChartTip<{ row: BudgetGridRow; index: number }>(undefined, rows)
   const short = useShortMonths(root, months, shortMonths)
   const cells = useMemo(
     () => (
@@ -237,7 +237,7 @@ export function DayCalendar({
   tooltip?: (index: number) => ReactNode
   onSelect?: (index: number) => void
 }) {
-  const { root, tip, down, move, leave, tap, open } = useChartTip<number>()
+  const { root, tip, down, move, leave, tap, open } = useChartTip<number>(undefined, days)
   const hasTooltip = Boolean(tooltip)
   const cells = useMemo(() => {
     const weeks = { "--weeks": Math.ceil(days.length / 7) } as CSSProperties

@@ -36,6 +36,8 @@ export function clearRowFocusRestorer(restore: () => void) {
   if (restoreLastList === restore) restoreLastList = null
 }
 
-export function restoreRowFocus() {
-  restoreLastList?.()
+export function restoreRowFocus(): boolean {
+  if (!restoreLastList) return false
+  restoreLastList()
+  return true
 }

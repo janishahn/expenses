@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { Fragment, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowsDownUpIcon } from "@phosphor-icons/react/ArrowsDownUp"
 import { ArrowsOutSimpleIcon } from "@phosphor-icons/react/ArrowsOutSimple"
@@ -42,7 +42,7 @@ import { useIsDesktop } from "../components/ui/layout-state"
 import { LedgerRow, List, ListFooter, TransactionAmount } from "../components/ui/LedgerRow"
 import { Menu, MenuItem, MenuLink, MenuSeparator } from "../components/ui/Menu"
 import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
-import { PeekLayout } from "../components/ui/Peek"
+import { PeekLayout, PeekLoader } from "../components/ui/Peek"
 import { PeriodControl } from "../components/ui/PeriodControl"
 import {
   DEFAULT_PERIOD_PRESETS,
@@ -459,16 +459,17 @@ function TransactionsPage() {
           operation.lifecycle === "soft_delete"
             ? `Moved ${countLabel(result.eligible_count)} to Trash.`
             : `Updated ${countLabel(result.eligible_count)}.`,
-        action: trashedIds
-          ? {
-              label: "Undo",
-              onClick: () => {
-                void apiFetch("/api/transactions/deleted/restore", { method: "POST", body: JSON.stringify({ ids: trashedIds }) })
-                  .then(() => invalidateTransactionData(queryClient))
-                  .catch((failure) => showToast({ message: getApiErrorMessage(failure, "Unable to restore the transactions.") }))
-              },
-            }
-          : undefined,
+        action:
+          trashedIds && result.skipped_count === 0 && result.eligible_count === trashedIds.length
+            ? {
+                label: "Undo",
+                onClick: () => {
+                  void apiFetch("/api/transactions/deleted/restore", { method: "POST", body: JSON.stringify({ ids: trashedIds }) })
+                    .then(() => invalidateTransactionData(queryClient))
+                    .catch((failure) => showToast({ message: getApiErrorMessage(failure, "Unable to restore the transactions.") }))
+                },
+              }
+            : undefined,
       })
       return true
     } catch (failure) {
@@ -813,7 +814,7 @@ function TransactionsPage() {
         }
         peek={
           peekId ? (
-            <Suspense fallback={null}>
+            <PeekLoader parent="Transactions" title={peekRow ? rowTitle(peekRow) : "Transaction"} onClose={closePeek}>
               <TransactionPeek
                 key={peekId}
                 id={peekId}
@@ -825,7 +826,7 @@ function TransactionsPage() {
                   peekRow ? { title: rowTitle(peekRow), amount_cents: peekRow.amount_cents, type: peekRow.type } : undefined
                 }
               />
-            </Suspense>
+            </PeekLoader>
           ) : null
         }
       />

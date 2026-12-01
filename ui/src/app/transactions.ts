@@ -173,14 +173,27 @@ function evaluateAmount(input: string): number | null {
   return position === tokens.length ? value : null
 }
 
+function stripCurrencyMarker(text: string, currency: string): string | null {
+  const code = currency.trim().toUpperCase()
+  const symbols = code === "EUR" ? ["€", "EUR"] : code === "USD" ? ["$", "USD"] : [code]
+  const matchToken = (pattern: RegExp): string | null => {
+    const found = text.match(pattern)
+    return found ? found[1].toUpperCase() : null
+  }
+  const lead = matchToken(/^([€$]|[A-Za-z]{3})/)
+  const trail = matchToken(/([€$]|[A-Za-z]{3})$/)
+  if (lead && trail) return null
+  const marker = lead ?? trail
+  if (!marker) return text
+  if (!symbols.includes(marker)) return null
+  return lead ? text.slice(marker.length) : text.slice(0, -marker.length)
+}
+
 // Accepts typed and pasted amounts such as "12,34", "1 234,56 €", "EUR 1,234.56" and simple
 // sums like "12,50+4,20", rounded to the cent; null for anything else, negatives included.
-export function parseAmountCents(raw: string): number | null {
-  // A currency may lead or trail the amount, never split its digits.
-  const normalized = raw
-    .replace(/\s/g, "")
-    .replace(/^(?:€|\$|EUR|USD)|(?:€|\$|EUR|USD)$/gi, "")
-    .replace(/−/g, "-")
+export function parseAmountCents(raw: string, currency = "EUR"): number | null {
+  const compact = raw.replace(/\s/g, "").replace(/−/g, "-")
+  const normalized = stripCurrencyMarker(compact, currency)
   if (!normalized) return null
   const value = evaluateAmount(normalized)
   if (value === null || !Number.isFinite(value) || value < 0) return null

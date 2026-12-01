@@ -44,7 +44,7 @@ export type ChartTip<T> = { key: string; item: T; at: PointerAt; pinned: boolean
 // pins it with the first tap, drills in with a second tap on the same mark or the
 // tooltip's link, and dismisses it with a tap outside the chart or Escape.
 // `onShow` follows the shown item, such as to focus its category.
-export function useChartTip<T>(onShow?: (item: T | null) => void) {
+export function useChartTip<T>(onShow?: (item: T | null) => void, resetKey?: unknown) {
   const root = useRef<HTMLDivElement>(null)
   const [tip, setTip] = useState<ChartTip<T> | null>(null)
   const current = useRef<ChartTip<T> | null>(null)
@@ -57,6 +57,9 @@ export function useChartTip<T>(onShow?: (item: T | null) => void) {
     },
     [onShow]
   )
+  useEffect(() => {
+    if (current.current?.pinned) show(null)
+  }, [resetKey, show])
   const pinned = tip?.pinned ?? false
   useEffect(() => {
     if (!pinned) return

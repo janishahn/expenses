@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react"
+import { Component, Suspense, useEffect, useRef, type ReactNode } from "react"
 import { ArrowsOutSimpleIcon } from "@phosphor-icons/react/ArrowsOutSimple"
 import { CaretLeftIcon } from "@phosphor-icons/react/CaretLeft"
 import { CaretRightIcon } from "@phosphor-icons/react/CaretRight"
@@ -9,6 +9,7 @@ import clsx from "clsx"
 import { IconButton } from "./Button"
 import { Menu } from "./Menu"
 import { restoreRowFocus } from "./row-focus"
+import { Status } from "./EmptyState"
 import s from "./kit.module.css"
 
 // The list and its docked peek, side by side. On mobile the peek replaces the list.
@@ -89,8 +90,13 @@ export function Peek({
         const peek = peekRef.current
         if (!peek) return
         event.preventDefault()
-        if (peek.contains(document.activeElement)) restoreRowFocus()
-        else (peek.querySelector<HTMLElement>(`.${s.pkBody} :is(${FOCUSABLE})`) ?? peek.querySelector<HTMLElement>(FOCUSABLE))?.focus()
+        if (peek.contains(document.activeElement)) {
+          if (!restoreRowFocus()) {
+            document.querySelector<HTMLElement>('[role="listitem"][data-selected], [role="listitem"][tabindex="0"]')?.focus()
+          }
+        } else {
+          ;(peek.querySelector<HTMLElement>(`.${s.pkBody} :is(${FOCUSABLE})`) ?? peek.querySelector<HTMLElement>(FOCUSABLE))?.focus()
+        }
         return
       }
       // Esc first closes menus, pickers, and dialogs; only then the peek.
@@ -220,5 +226,52 @@ export function FullView({
       <div className={clsx(s.card, s.fullMain)}>{main}</div>
       {side ? <div className={clsx(s.card, s.fullSide)}>{side}</div> : null}
     </div>
+  )
+}
+
+class PeekErrorBoundary extends Component<
+  { parent: string; title: string; onClose: () => void; children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children
+    return (
+      <Peek parent={this.props.parent} title={this.props.title} onClose={this.props.onClose}>
+        <Status tone="bad">Couldn’t load this view.</Status>
+      </Peek>
+    )
+  }
+}
+
+// Keeps a closable peek shell mounted while a lazy peek chunk loads, and contains load failures.
+export function PeekLoader({
+  parent,
+  title,
+  onClose,
+  children,
+}: {
+  parent: string
+  title: string
+  onClose: () => void
+  children: ReactNode
+}) {
+  return (
+    <PeekErrorBoundary parent={parent} title={title} onClose={onClose}>
+      <Suspense
+        fallback={
+          <Peek parent={parent} title={title} onClose={onClose}>
+            <Status>Loading…</Status>
+          </Peek>
+        }
+      >
+        {children}
+      </Suspense>
+    </PeekErrorBoundary>
   )
 }

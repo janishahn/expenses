@@ -293,7 +293,7 @@ function AddRuleDialog({ data, onClose }: { data: RecurringResponse; onClose: ()
 
   const submit = () => {
     setError(null)
-    const cents = parseAmountCents(amount)
+    const cents = parseAmountCents(amount, currency)
     if (cents === null) return setError("Enter a valid amount.")
     if (!name.trim()) return setError("Enter a name.")
     if (!start) return setError("Select a start date.")
@@ -541,7 +541,7 @@ function RulePeek({ rule: stored, data, onClose }: { rule: RecurringRule; data: 
         error={errors.amount}
         onCancel={() => setError("amount", null)}
         onSave={(next) => {
-          const cents = parseAmountCents(next)
+          const cents = parseAmountCents(next, rule.currency_code)
           if (cents === null) {
             setError("amount", "Enter a valid amount.")
             return false

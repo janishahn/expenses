@@ -118,7 +118,7 @@ export function LineChart({
   tooltip: (index: number) => ReactNode
 }) {
   const hidden = usePrivacy()
-  const { root, tip: hover, down, move, leave, cancel } = useChartTip<number>()
+  const { root, tip: hover, down, move, leave, cancel } = useChartTip<number>(undefined, series)
   const clipId = useId()
   const H = height
   const n = labels.length
@@ -305,8 +305,9 @@ export function StackedBands({
   tooltip: (row: StackedRow, segment: BandSegment) => ReactNode
   onSelect?: (row: StackedRow, segment: BandSegment) => void
 }) {
-  const { root, tip, down, move, leave, tap, open } = useChartTip<{ row: StackedRow; segment: BandSegment }>((hit) =>
-    focus.set(hit?.segment.key ?? null)
+  const { root, tip, down, move, leave, tap, open } = useChartTip<{ row: StackedRow; segment: BandSegment }>(
+    (hit) => focus.set(hit?.segment.key ?? null),
+    rows
   )
   return (
     <div ref={root} className={s.bands} onPointerDown={down} onPointerLeave={leave}>
@@ -360,7 +361,7 @@ export function Donut({
   tooltip: (item: DonutItem) => ReactNode
   onSelect?: (item: DonutItem) => void
 }) {
-  const { root, tip, down, move, leave, tap, open } = useChartTip<DonutItem>((item) => focus.set(item?.key ?? null))
+  const { root, tip, down, move, leave, tap, open } = useChartTip<DonutItem>((item) => focus.set(item?.key ?? null), items)
   const total = items.reduce((sum, item) => sum + item.value, 0)
   const R = 70
   const L = 2 * Math.PI * R
@@ -491,7 +492,7 @@ export function ShareBar({
   tooltip: (item: DonutItem) => ReactNode
   onSelect?: (item: DonutItem) => void
 }) {
-  const { root, tip, down, move, leave, tap, open } = useChartTip<DonutItem>((item) => focus.set(item?.key ?? null))
+  const { root, tip, down, move, leave, tap, open } = useChartTip<DonutItem>((item) => focus.set(item?.key ?? null), items)
   const total = items.reduce((sum, item) => sum + item.value, 0)
   return (
     <div ref={root} className={s.shareBar} onPointerDown={down}>
@@ -559,7 +560,7 @@ export function ColumnChart({
   tooltip: (index: number) => ReactNode
 }) {
   const hidden = usePrivacy()
-  const { root, tip: hover, down, move, leave, tap } = useChartTip<number>()
+  const { root, tip: hover, down, move, leave, tap } = useChartTip<number>(undefined, series)
   const totals = labels.map((_, index) => series.reduce((sum, entry) => sum + entry.values[index], 0))
   const top = Math.max(...totals, 0) * 1.06 || 1
   const ticks = niceTicks(0, top, 4)
@@ -633,7 +634,7 @@ export function WeekdayBars({
   summary: ReactNode
   tooltip: (index: number) => ReactNode
 }) {
-  const { root, tip: hover, down, move, leave, tap } = useChartTip<number>()
+  const { root, tip: hover, down, move, leave, tap } = useChartTip<number>(undefined, values)
   const max = Math.max(...values, 0) || 1
   return (
     <div ref={root} className={s.chartWrap} onPointerDown={down} onPointerLeave={leave}>

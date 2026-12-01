@@ -424,21 +424,21 @@ function ReconciliationPage() {
     }
   }
 
-  // Rows in the order shown: by band while reviewing.
-  const shownRows =
-    view === "open" ? BANDS.flatMap((band) => items.filter((row) => row.status === band.status)) : items
   // Resolved rows leave the cached page at once; a resolved row in the peek hands the peek to the
   // next row still to review, or closes it.
   const settleRows = (resolvedIds: number[]) => {
     // The URL as it is now: the peek may have moved while the action ran.
     const current = new URLSearchParams(window.location.search)
     const openId = Number(current.get("peek")) || null
+    const liveItems = queryClient.getQueryData<BankRowsPage>(["reconciliation", "rows", view, rowsParams])?.items ?? items
+    const liveShown =
+      view === "open" ? BANDS.flatMap((band) => liveItems.filter((row) => row.status === band.status)) : liveItems
     if (openId !== null && resolvedIds.includes(openId)) {
-      const index = shownRows.findIndex((row) => row.id === openId)
+      const index = liveShown.findIndex((row) => row.id === openId)
       const remaining = (entry: BankStatementRow) => !resolvedIds.includes(entry.id)
       const next =
         view === "open" && index >= 0
-          ? (shownRows.slice(index + 1).find(remaining) ?? shownRows.slice(0, index).reverse().find(remaining))
+          ? (liveShown.slice(index + 1).find(remaining) ?? liveShown.slice(0, index).reverse().find(remaining))
           : undefined
       if (next) current.set("peek", String(next.id))
       else current.delete("peek")

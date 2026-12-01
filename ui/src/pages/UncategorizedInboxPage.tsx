@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from "react"
+import { lazy, useMemo, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { CaretLeftIcon } from "@phosphor-icons/react/CaretLeft"
 import { CaretRightIcon } from "@phosphor-icons/react/CaretRight"
@@ -34,7 +34,7 @@ import {
 } from "../components/ui/LedgerRow"
 import { Menu, MenuItem } from "../components/ui/Menu"
 import { Panel, PanelError, PanelLoading, ViewRow } from "../components/ui/Panel"
-import { PeekLayout } from "../components/ui/Peek"
+import { PeekLayout, PeekLoader } from "../components/ui/Peek"
 import { PeriodControl } from "../components/ui/PeriodControl"
 import { periodFromSearch, writePeriodToSearch, type PeriodSelection } from "../components/ui/period"
 import { Pill } from "../components/ui/Pill"
@@ -207,8 +207,9 @@ function UncategorizedInboxPage() {
     // The URL as it is now: the peek may have moved while the change saved.
     const current = new URLSearchParams(window.location.search)
     if (current.get("peek") !== String(row.id)) return
-    const index = items.findIndex((entry) => entry.id === row.id)
-    const next = items[index + 1] ?? items[index - 1]
+    const liveItems = queryClient.getQueryData<InboxResponse>(["transactions", "uncategorized", queryString])?.items ?? items
+    const index = liveItems.findIndex((entry) => entry.id === row.id)
+    const next = index >= 0 ? (liveItems[index + 1] ?? liveItems[index - 1]) : liveItems[0]
     if (next) current.set("peek", String(next.id))
     else current.delete("peek")
     setSearchParams(current, { replace: true })
@@ -538,7 +539,7 @@ function UncategorizedInboxPage() {
         }
         peek={
           peekId ? (
-            <Suspense fallback={null}>
+            <PeekLoader parent="Uncategorized" title={peekRow ? rowTitle(peekRow) : "Transaction"} onClose={closePeek}>
               <TransactionPeek
                 key={peekId}
                 id={peekId}
@@ -580,7 +581,7 @@ function UncategorizedInboxPage() {
                   ) : null
                 }
               />
-            </Suspense>
+            </PeekLoader>
           ) : null
         }
       />
