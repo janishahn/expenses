@@ -31,7 +31,7 @@ export function ToastHost() {
 
   // ⌘Z or Ctrl+Z runs the toast's Undo, unless a text field has focus and owns the shortcut.
   useEffect(() => {
-    if (!toast?.action) return
+    if (toast?.action?.label !== "Undo") return
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.shiftKey || event.altKey || !(event.metaKey || event.ctrlKey)) return
       if (event.key.toLowerCase() !== "z") return

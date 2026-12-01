@@ -57,9 +57,16 @@ export function useChartTip<T>(onShow?: (item: T | null) => void, resetKey?: unk
     },
     [onShow]
   )
+  const showRef = useRef(show)
   useEffect(() => {
-    if (current.current?.pinned) show(null)
-  }, [resetKey, show])
+    showRef.current = show
+  }, [show])
+  const lastReset = useRef(resetKey)
+  useEffect(() => {
+    if (Object.is(lastReset.current, resetKey)) return
+    lastReset.current = resetKey
+    if (current.current?.pinned) showRef.current(null)
+  }, [resetKey])
   const pinned = tip?.pinned ?? false
   useEffect(() => {
     if (!pinned) return

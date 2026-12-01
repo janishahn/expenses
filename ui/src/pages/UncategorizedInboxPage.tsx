@@ -204,9 +204,12 @@ function UncategorizedInboxPage() {
     queryClient.setQueryData<InboxResponse>(["transactions", "uncategorized", queryString], (data) => data && change(data))
   // A triaged row in the peek hands the peek to the next row, or the previous one at the end.
   const advancePeek = (row: InboxItem) => {
-    // The URL as it is now: the peek may have moved while the change saved.
+    // The URL as it is now: the peek or filters may have moved while the change saved.
     const current = new URLSearchParams(window.location.search)
     if (current.get("peek") !== String(row.id)) return
+    const currentWithoutPeek = new URLSearchParams(current)
+    currentWithoutPeek.delete("peek")
+    if (currentWithoutPeek.toString() !== listSearch.toString()) return
     const liveItems = queryClient.getQueryData<InboxResponse>(["transactions", "uncategorized", queryString])?.items ?? items
     const index = liveItems.findIndex((entry) => entry.id === row.id)
     const next = index >= 0 ? (liveItems[index + 1] ?? liveItems[index - 1]) : liveItems[0]
@@ -232,15 +235,22 @@ function UncategorizedInboxPage() {
 
   // Files one row under a category; Undo puts it back under Uncategorized unless it changed since.
   const categorize = async (row: InboxItem, category: CategorySummary) => {
+    if (pendingIds.has(row.id)) return
     const previousId = row.category?.id
     setRowPending(row.id, true)
+    let applied: BulkResponse
     try {
-      await applyCategory([row.id], category.id, null)
+      applied = await applyCategory([row.id], category.id, null)
     } catch (failure) {
       showToast({ message: getApiErrorMessage(failure, "Unable to categorize the transaction.") })
       return
     } finally {
       setRowPending(row.id, false)
+    }
+    if (applied.eligible_count === 0) {
+      invalidateTransactionData(queryClient)
+      showToast({ message: "The transaction changed since, so it was left as it is." })
+      return
     }
     advancePeek(row)
     updateCachedList((data) => ({ ...data, items: data.items.filter((entry) => entry.id !== row.id), total: data.total - 1 }))

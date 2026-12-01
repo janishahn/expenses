@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from "react"
+import { useRef, useState, type ReactElement } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { Icon } from "@phosphor-icons/react"
 import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react/ArrowCounterClockwise"
@@ -330,6 +330,7 @@ function ReconciliationPage() {
   const [dialogError, setDialogError] = useState<string | null>(null)
   // Rows with an action on its way; only their buttons wait.
   const [pendingIds, setPendingIds] = useState<ReadonlySet<number>>(new Set())
+  const actionQueue = useRef(Promise.resolve())
 
   const listParams = (forView: View, forPage: number, limit: number) => {
     const params = new URLSearchParams({ view: forView, page: String(forPage), limit: String(limit) })
@@ -427,13 +428,18 @@ function ReconciliationPage() {
   // Resolved rows leave the cached page at once; a resolved row in the peek hands the peek to the
   // next row still to review, or closes it.
   const settleRows = (resolvedIds: number[]) => {
-    // The URL as it is now: the peek may have moved while the action ran.
+    // The URL as it is now: the peek or filters may have moved while the action ran.
     const current = new URLSearchParams(window.location.search)
     const openId = Number(current.get("peek")) || null
+    const currentWithoutPeek = new URLSearchParams(current)
+    currentWithoutPeek.delete("peek")
+    const startedWithoutPeek = new URLSearchParams(searchParams)
+    startedWithoutPeek.delete("peek")
+    const sameFilter = currentWithoutPeek.toString() === startedWithoutPeek.toString()
     const liveItems = queryClient.getQueryData<BankRowsPage>(["reconciliation", "rows", view, rowsParams])?.items ?? items
     const liveShown =
       view === "open" ? BANDS.flatMap((band) => liveItems.filter((row) => row.status === band.status)) : liveItems
-    if (openId !== null && resolvedIds.includes(openId)) {
+    if (sameFilter && openId !== null && resolvedIds.includes(openId)) {
       const index = liveShown.findIndex((row) => row.id === openId)
       const remaining = (entry: BankStatementRow) => !resolvedIds.includes(entry.id)
       const next =
@@ -472,11 +478,19 @@ function ReconciliationPage() {
     const ids = acting.map((row) => row.id)
     setPendingIds((current) => new Set([...current, ...ids]))
     let finalMessage = message
+    // Serialize server mutations so two rows cannot race to match the same transaction.
+    const previous = actionQueue.current
+    let release!: () => void
+    actionQueue.current = new Promise<void>((resolve) => {
+      release = resolve
+    })
     try {
+      await previous
       finalMessage = (await run()) || message
     } catch (failure) {
       return getApiErrorMessage(failure, "Unable to update this bank row.")
     } finally {
+      release()
       setPendingIds((current) => new Set([...current].filter((id) => !ids.includes(id))))
     }
     settleRows(resolved ? resolved() : ids)

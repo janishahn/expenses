@@ -162,6 +162,11 @@ function evaluateAmount(input: string): number | null {
   }
   const factor = (): number | null => {
     const token = tokens[position++]
+    if (token === "-") {
+      const value = factor()
+      return value === null ? null : -value
+    }
+    if (token === "+") return factor()
     if (token === "(") {
       const value = expression()
       return tokens[position++] === ")" ? value : null
@@ -190,15 +195,20 @@ function stripCurrencyMarker(text: string, currency: string): string | null {
 }
 
 // Accepts typed and pasted amounts such as "12,34", "1 234,56 €", "EUR 1,234.56" and simple
-// sums like "12,50+4,20", rounded to the cent; null for anything else, negatives included.
-export function parseAmountCents(raw: string, currency = "EUR"): number | null {
+// sums like "12,50+4,20", rounded to the cent; null for anything else.
+export function parseSignedAmountCents(raw: string, currency = "EUR"): number | null {
   const compact = raw.replace(/\s/g, "").replace(/−/g, "-")
   const normalized = stripCurrencyMarker(compact, currency)
   if (!normalized) return null
   const value = evaluateAmount(normalized)
-  if (value === null || !Number.isFinite(value) || value < 0) return null
+  if (value === null || !Number.isFinite(value)) return null
   // Six places absorb float error, so an exact half cent such as 2,01/2 rounds up.
   return Math.round(Number((value * 100).toFixed(6)))
+}
+
+export function parseAmountCents(raw: string, currency = "EUR"): number | null {
+  const cents = parseSignedAmountCents(raw, currency)
+  return cents === null || cents < 0 ? null : cents
 }
 
 export function amountInput(cents: number): string {

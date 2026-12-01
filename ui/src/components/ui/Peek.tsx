@@ -91,8 +91,11 @@ export function Peek({
         if (!peek) return
         event.preventDefault()
         if (peek.contains(document.activeElement)) {
-          if (!restoreRowFocus()) {
-            document.querySelector<HTMLElement>('[role="listitem"][data-selected], [role="listitem"][tabindex="0"]')?.focus()
+          restoreRowFocus()
+          if (peek.contains(document.activeElement)) {
+            peek.previousElementSibling
+              ?.querySelector<HTMLElement>('[role="listitem"][data-selected], [role="listitem"][tabindex="0"]')
+              ?.focus()
           }
         } else {
           ;(peek.querySelector<HTMLElement>(`.${s.pkBody} :is(${FOCUSABLE})`) ?? peek.querySelector<HTMLElement>(FOCUSABLE))?.focus()

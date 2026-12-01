@@ -75,6 +75,7 @@ type BulkResponse = {
   resolved_count: number
   eligible_count: number
   skipped_count: number
+  changes?: { deleted?: number }
 }
 
 // Every selected row, or every row matching the filters across pages.
@@ -460,7 +461,10 @@ function TransactionsPage() {
             ? `Moved ${countLabel(result.eligible_count)} to Trash.`
             : `Updated ${countLabel(result.eligible_count)}.`,
         action:
-          trashedIds && result.skipped_count === 0 && result.eligible_count === trashedIds.length
+          trashedIds &&
+          result.skipped_count === 0 &&
+          result.eligible_count === trashedIds.length &&
+          (result.changes?.deleted === undefined || result.changes.deleted === trashedIds.length)
             ? {
                 label: "Undo",
                 onClick: () => {
