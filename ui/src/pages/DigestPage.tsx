@@ -27,7 +27,7 @@ const TOP_COLUMNS: Columns = {
 }
 const BUDGET_COLUMNS: Columns = {
   columns: "18px 110px minmax(0, 1fr) 110px",
-  mobileColumns: "18px 92px minmax(0, 1fr) 84px",
+  mobileColumns: "18px minmax(0, 1fr) 72px 84px",
 }
 const ROW_COLUMNS = "18px minmax(0, 1fr) auto auto"
 const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" })

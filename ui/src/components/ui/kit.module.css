@@ -778,6 +778,8 @@
 .hmCell { height: 22px; border-radius: 4px; }
 .hmZero { background: var(--track); }
 .hmNow { outline: 1px dashed var(--ink-2); outline-offset: -1px; }
+/* The month in progress in columns, bands and their legends: an unfilled dashed outline. */
+.partialMark { background: transparent; outline: 1px dashed var(--ink-2); outline-offset: -1px; }
 .hmTotal { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .hmCell[data-clickable], .bc[data-clickable], .calCell[data-clickable] { cursor: pointer; }
 .bc { justify-self: center; width: 16px; height: 16px; border-radius: 4px; background: var(--rec); }
@@ -785,8 +787,7 @@
 .bcNone { background: transparent; box-shadow: inset 0 0 0 1px var(--line-soft); }
 .scale { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 14px; color: var(--ink-2); font-size: var(--text-12); }
 .scale i { width: 10px; height: 10px; border-radius: 2px; flex: none; }
-.scale i + span { margin-right: 8px; }
-.scaleItem { display: inline-flex; align-items: center; gap: 6px; margin-right: 8px; }
+.scaleItem { display: inline-flex; align-items: center; gap: 6px; margin-right: 8px; white-space: nowrap; }
 .chartAside { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 32px; align-items: start; }
 .calWrap { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 4px; }
 .calDays {
@@ -1137,7 +1138,7 @@ button.actHead { cursor: pointer; }
   .strip > div:nth-child(n + 3) { box-shadow: 0 -1px 0 var(--line-soft); }
   .strip > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .cardRow, .cardRowWide { grid-template-columns: minmax(0, 1fr); }
-  .hm, .hmChanges { grid-template-columns: 88px repeat(var(--n), minmax(0, 1fr)) 62px; gap: 2px; }
+  .hm, .hmChanges { grid-template-columns: 104px repeat(var(--n), minmax(0, 1fr)) 62px; gap: 2px; }
   .hmChange { display: none; }
   .hmBudget { grid-template-columns: 100px repeat(var(--n), minmax(0, 1fr)) 54px; }
   .hmHead[data-short], .colLabels [data-short] { font-size: 0; }

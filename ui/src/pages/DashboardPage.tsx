@@ -329,7 +329,9 @@ function DashboardPage() {
   }
 
   // Spending by category: one band per month, newest first, scaled to the largest month.
-  const bandData = bands.data?.months ?? []
+  // Months before the records start take no band.
+  const bandMonthsAll = bands.data?.months ?? []
+  const bandData = bandMonthsAll.slice(Math.max(0, bandMonthsAll.findIndex((month) => month.total_cents > 0)))
   const bandMax = Math.max(1, ...bandData.map((month) => month.total_cents))
   const bandCategories = new Map<string, { id: number | null; label: string; total: number }>()
   for (const month of bandData) {
@@ -341,12 +343,13 @@ function DashboardPage() {
     }
   }
   // The legend lists the largest categories first; the table keeps every category.
-  const bandOrder = [...bandCategories.entries()].sort((a, b) => b[1].total - a[1].total)
+  const bandOrder = [...bandCategories.entries()].filter(([, entry]) => entry.total > 0).sort((a, b) => b[1].total - a[1].total)
   const bandFold = foldCategories(bandOrder, ([, entry]) => entry.id)
   const bandNamed = new Set(bandFold.named.map(([key]) => key))
   const bandLegend: LegendEntry[] = [
     ...bandFold.named.map(([key, entry]) => ({ key, label: entry.label, color: categoryColor(categoryColors(entry.id)) })),
     ...(bandFold.other.length ? [{ key: "other", label: "Other", color: categoryColor(null) }] : []),
+    ...(bandData.at(-1)?.month === today.slice(0, 7) ? [{ key: "partial", label: "In progress", color: "var(--ink-2)", mark: "partial" as const }] : []),
   ]
   const bandColor = new Map(bandLegend.map((entry) => [entry.key, entry.color]))
   const bandRows: StackedRow[] = [...bandData].reverse().map((month) => {
@@ -356,6 +359,7 @@ function DashboardPage() {
       key: month.month,
       label: SHORT_MONTH.format(monthDate(month.month)),
       total: <Amount cents={month.total_cents} />,
+      partial: month.month === today.slice(0, 7),
       segments: [
         ...spent
           .filter((segment) => bandNamed.has(String(segment.category_id)))
@@ -680,7 +684,7 @@ function DashboardPage() {
                 <Row
                   key={budget.scope_category_id}
                   columns="18px 110px minmax(0, 1fr) 110px"
-                  mobileColumns="18px 92px minmax(0, 1fr) 84px"
+                  mobileColumns="18px minmax(0, 1fr) 72px 84px"
                   label={budget.scope_label}
                   onOpen={() => navigate("/budgets")}
                 >

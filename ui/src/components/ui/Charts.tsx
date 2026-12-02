@@ -290,7 +290,8 @@ export function LineChart({
 }
 
 export type BandSegment = { key: string; value: number; color: string }
-export type StackedRow = { key: string; label: ReactNode; total: ReactNode; segments: BandSegment[] }
+// `partial` marks the month in progress: its segments are drawn as unfilled dashed outlines.
+export type StackedRow = { key: string; label: ReactNode; total: ReactNode; segments: BandSegment[]; partial?: boolean }
 
 // One horizontal band per period, its segments scaled against the largest period.
 export function StackedBands({
@@ -322,8 +323,9 @@ export function StackedBands({
               return (
                 <span
                   key={segment.key}
+                  className={row.partial ? s.partialMark : undefined}
                   data-dim={dimmed(focus, segment.key) ? "" : undefined}
-                  style={{ width: `${(segment.value / max) * 100}%`, background: segment.color }}
+                  style={{ width: `${(segment.value / max) * 100}%`, background: row.partial ? undefined : segment.color }}
                   onPointerMove={(event) => move(key, { row, segment }, event)}
                   onClick={(event) => tap(key, { row, segment }, event, onSelect && (() => onSelect(row, segment)))}
                 />
@@ -554,6 +556,7 @@ export function ColumnChart({
   height = 150,
   formatY,
   focus,
+  partial,
   tooltip,
 }: {
   labels: string[]
@@ -561,6 +564,9 @@ export function ColumnChart({
   shortLabels?: string[]
   series: ColumnSeries[]
   height?: number
+  // The first index with incomplete values, such as the month in progress: its columns are
+  // drawn as unfilled dashed outlines.
+  partial?: number
   formatY?: (value: number) => string
   focus?: ChartFocus
   tooltip: (index: number) => ReactNode
@@ -602,13 +608,19 @@ export function ColumnChart({
               onPointerMove={(event) => move(String(index), index, event)}
               onClick={(event) => tap(String(index), index, event)}
             >
-              {series.map((entry) => (
-                <span
-                  key={entry.key}
-                  data-dim={dimmed(focus, entry.key) || (hover !== null && hover.item !== index) ? "" : undefined}
-                  style={{ height: `${(entry.values[index] / top) * 100}%`, background: entry.color }}
-                />
-              ))}
+              {series.map((entry) => {
+                const inProgress = partial !== undefined && index >= partial
+                // An empty segment has no outline to draw.
+                if (inProgress && !entry.values[index]) return null
+                return (
+                  <span
+                    key={entry.key}
+                    className={inProgress ? s.partialMark : undefined}
+                    data-dim={dimmed(focus, entry.key) || (hover !== null && hover.item !== index) ? "" : undefined}
+                    style={{ height: `${(entry.values[index] / top) * 100}%`, background: inProgress ? undefined : entry.color }}
+                  />
+                )
+              })}
             </div>
           ))}
         </div>

@@ -242,8 +242,17 @@ function InsightsPage() {
   const flowEvery = seriesLabels.length <= 13 ? (isDesktop ? 1 : 3) : Math.ceil(seriesLabels.length / (isDesktop ? 6 : 3))
 
   // Rolling windows: the last 12 full months and the month in progress.
-  const splitLabels = axisLabels(split.data?.months ?? [])
-  const splitShort = (split.data?.months ?? []).map((month) => SHORT_MONTH.format(monthDate(month)).slice(0, 1))
+  // Months before the records start take no slot.
+  const splitStart = Math.max(0, (split.data?.rows ?? []).findIndex((row) => row.recurring_cents + row.other_cents > 0))
+  const splitRows = (split.data?.rows ?? []).slice(splitStart)
+  const splitLabels = axisLabels(splitRows.map((row) => row.month))
+  const splitShort = splitRows.map((row) => SHORT_MONTH.format(monthDate(row.month)).slice(0, 1))
+  const splitPartial = splitRows.at(-1)?.month === thisMonth ? splitRows.length - 1 : undefined
+  const splitLegend: LegendEntry[] = [
+    ...(splitRows.some((row) => row.recurring_cents) ? [{ key: "recurring", label: "Recurring", color: "var(--rec)" }] : []),
+    ...(splitRows.some((row) => row.other_cents) ? [{ key: "other", label: "Other", color: "var(--ink-2)" }] : []),
+    ...(splitPartial !== undefined ? [{ key: "partial", label: "In progress", color: "var(--ink-2)", mark: "partial" as const }] : []),
+  ]
 
   const gridMonths = grid.data?.months ?? []
   const gridLabels = monthLabels(gridMonths)
@@ -271,6 +280,7 @@ function InsightsPage() {
       selectable: row.id != null,
     }
   })
+  const gridChangeLabel = lastFull ? `${SHORT_MONTH.format(monthDate(lastFull))} vs avg` : undefined
   const gridNames = new Map((grid.data?.rows ?? []).map((row) => [String(row.id), row]))
 
   const days = (() => {
@@ -415,16 +425,13 @@ function InsightsPage() {
         <ChartCard
           title="Recurring and other spending"
           meta={spentFull ? `${formatPercent(100 * recurringFull / spentFull)} recurring` : undefined}
-          legend={[
-            { key: "recurring", label: "Recurring", color: "var(--rec)" },
-            { key: "other", label: "Other", color: "var(--ink-2)" },
-          ]}
+          legend={splitLegend}
           empty={split.isError ? "Recurring spending is unavailable" : split.data ? undefined : "Loading…"}
           table={
             <ChartTable
               label="Recurring and other spending by month"
               columns={["Month", "Recurring", "Other"]}
-              rows={(split.data?.rows ?? []).map((row) => ({
+              rows={splitRows.map((row) => ({
                 key: row.month,
                 cells: [MONTH_YEAR.format(monthDate(row.month)), <Amount cents={row.recurring_cents} />, <Amount cents={row.other_cents} />],
               }))}
@@ -438,15 +445,16 @@ function InsightsPage() {
                 shortLabels={splitShort}
                 formatY={amountTick}
                 focus={focus}
+                partial={splitPartial}
                 series={[
-                  { key: "other", values: split.data.rows.map((row) => row.other_cents), color: "var(--ink-2)" },
-                  { key: "recurring", values: split.data.rows.map((row) => row.recurring_cents), color: "var(--rec)" },
+                  { key: "other", values: splitRows.map((row) => row.other_cents), color: "var(--ink-2)" },
+                  { key: "recurring", values: splitRows.map((row) => row.recurring_cents), color: "var(--rec)" },
                 ]}
                 tooltip={(index) => {
-                  const row = split.data.rows[index]
+                  const row = splitRows[index]
                   return (
                     <ChartTooltip
-                      title={`${MONTH_YEAR.format(monthDate(row.month))}${index === split.data.rows.length - 1 ? " so far" : ""}`}
+                      title={`${MONTH_YEAR.format(monthDate(row.month))}${index === splitPartial ? " so far" : ""}`}
                       rows={[
                         { key: "recurring", label: "Recurring", value: <Amount cents={row.recurring_cents} />, color: "var(--rec)" },
                         { key: "other", label: "Other", value: <Amount cents={row.other_cents} />, color: "var(--ink-2)" },
@@ -487,8 +495,13 @@ function InsightsPage() {
         table={
           <ChartTable
             label="Amounts by month"
-            columns={[gridKind === "tag" ? "Tag" : "Category", ...gridMonths.map((month) => MONTH_YEAR.format(monthDate(month))), "Total"]}
-            rows={(grid.data?.rows ?? []).map((row) => ({
+            columns={[
+              gridKind === "tag" ? "Tag" : "Category",
+              ...gridMonths.map((month) => MONTH_YEAR.format(monthDate(month))),
+              "Total",
+              ...(gridChangeLabel ? [gridChangeLabel] : []),
+            ]}
+            rows={(grid.data?.rows ?? []).map((row, rowIndex) => ({
               key: String(row.id),
               cells: [
                 row.name,
@@ -505,6 +518,7 @@ function InsightsPage() {
                   )
                 ),
                 <Amount cents={sum(row.values_cents)} decimals={false} />,
+                ...(gridChangeLabel ? [gridRows[rowIndex].change] : []),
               ],
             }))}
           />
@@ -516,14 +530,18 @@ function InsightsPage() {
             shortMonths={gridShort}
             rows={gridRows}
             totalLabel="Total"
-            changeLabel={lastFull ? `${SHORT_MONTH.format(monthDate(lastFull))} vs avg` : undefined}
+            changeLabel={gridChangeLabel}
             tooltip={(row, index) => {
               const source = gridNames.get(row.key)
               const current = index === gridMonths.length - 1
               return (
                 <ChartTooltip
                   title={`${source?.name} · ${MONTH_YEAR.format(monthDate(gridMonths[index]))}${current ? " so far" : ""}`}
-                  rows={[{ key: "amount", label: gridKind === "income" ? "Received" : "Spent", value: <Amount cents={row.values[index]} /> }]}
+                  rows={[
+                    { key: "amount", label: gridKind === "income" ? "Received" : "Spent", value: <Amount cents={row.values[index]} /> },
+                    // Mobile drops the change column, so the tooltip carries it.
+                    ...(gridChangeLabel ? [{ key: "change", label: gridChangeLabel, value: row.change }] : []),
+                  ]}
                 />
               )
             }}
