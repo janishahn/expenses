@@ -154,9 +154,10 @@ function DashboardPage() {
     queryKey: ["forecast", 6, "full"],
     queryFn: () => apiFetch<{ months: ForecastMonth[] }>("/api/forecast?horizon=6&mode=full"),
   })
+  const durableQuery = tagIds.length ? `${tagMode === "exclude" ? "exclude_tags" : "tags"}=${tagIds.join(",")}` : ""
   const durable = useQuery({
-    queryKey: ["durable-purchases"],
-    queryFn: () => apiFetch<{ items: DurablePurchase[] }>("/api/durable-purchases"),
+    queryKey: ["durable-purchases", durableQuery],
+    queryFn: () => apiFetch<{ items: DurablePurchase[] }>(`/api/durable-purchases?${durableQuery}`),
   })
 
   const setPeriod = (next: PeriodSelection) => setSearchParams(writePeriodToSearch(searchParams, next))
@@ -670,7 +671,8 @@ function DashboardPage() {
       )}
     </ChartCard>
   )
-  const budgetsCard = (
+  // A budget covers all of a category's spending, so a tag filter hides it.
+  const budgetsCard = tagIds.length ? null : (
     <Sheet
       title="Budgets"
         actions={<IconButton icon={ArrowRightIcon} label="Open budgets" onClick={() => navigate("/budgets")} />}
@@ -808,7 +810,9 @@ function DashboardPage() {
             ))}
           </List>
         ) : (
-          <EmptyState inline>No durable purchases are being tracked</EmptyState>
+          <EmptyState inline>
+            {tagIds.length ? "No durable purchases match the filter" : "No durable purchases are being tracked"}
+          </EmptyState>
         )}
       </Sheet>
     </Panel>

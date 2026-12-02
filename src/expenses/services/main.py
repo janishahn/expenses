@@ -1580,9 +1580,15 @@ class DurablePurchaseService:
             )
         )
 
-    def list_computed(self, *, today: date | None = None) -> list[dict[str, object]]:
+    def list_computed(
+        self,
+        *,
+        today: date | None = None,
+        tag_ids: tuple[int, ...] = (),
+        excluded_tag_ids: tuple[int, ...] = (),
+    ) -> list[dict[str, object]]:
         current_day = today or local_today()
-        rows = self.session.scalars(
+        stmt = (
             select(DurablePurchase)
             .options(
                 joinedload(DurablePurchase.transaction).joinedload(Transaction.category)
@@ -1594,7 +1600,11 @@ class DurablePurchaseService:
                 Transaction.deleted_at.is_(None),
                 Transaction.type == TransactionType.expense,
             )
-        ).all()
+        )
+        stmt = _apply_transaction_tag_scope(
+            stmt, Transaction, tag_ids=list(tag_ids), excluded_tag_ids=excluded_tag_ids
+        )
+        rows = self.session.scalars(stmt).all()
         TransactionService(self.session, self.user_id).hydrate_reimbursement_totals(
             [row.transaction for row in rows]
         )

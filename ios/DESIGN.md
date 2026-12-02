@@ -15,8 +15,9 @@ API contracts, and tests for those facts.
   desktop layouts.
 - Keep finance data compact, legible, and scannable.
 - Tabs keep one toolbar order: period, filter or add, then More. Period menus are
-  the shared `PeriodMenu`, or its month steps where a screen runs by month. Hide
-  Amounts is the last item of every More menu.
+  the shared `PeriodMenu`, or its month steps where a screen runs by month. The
+  steps share one row at the top and keep the menu open. Hide Amounts is the
+  last item of every More menu.
 - Filters open the shared filter sheet titled Filter. Changes apply live; Clear
   keeps it open and Done closes it.
 - The floating add button may cover a row at rest, but every list that shows it
@@ -43,9 +44,10 @@ API contracts, and tests for those facts.
   formatting, chips, form rows, and error details.
 - Use Swift Charts for native charts. Keep units, exact values, accessible labels,
   and a useful nonvisual reading of the data.
-- Mark the month in progress as the web does: its bars keep their fill inside
-  one dashed outline, the legend names it "In progress", and tooltips say
-  "so far". Keep it out of averages and full-month comparisons.
+- Mark the month in progress: tooltips say "so far", and the Dashboard spending
+  bands keep its fill inside one dashed outline with "In progress" in the
+  legend, as the web does. Other Swift Charts need no outline. Keep the month
+  out of averages and full-month comparisons.
 - Use monospaced digits for amounts and other data that benefits from alignment.
 - Write numbers as the web does: a true minus or a plus attached to the figure
   (−4,20 €, +3 050,00 €), and a percent with a no-break space (43 %). Expenses
@@ -68,6 +70,8 @@ API contracts, and tests for those facts.
   (2, 4, 8, 12, 16, 20, 24). Snap a gap by its role; mark an optical one-off with
   its reason.
 - Use text styles, never fixed font sizes, so text follows Dynamic Type.
+- A Dashboard tag filter hides Budgets and the overall budget and narrows
+  durable purchases, as on the web.
 - Show an expense at its net after reimbursements, with the reimbursement mark
   before the amount. Mute reimbursement income and give it the same mark, since
   its expense already counts it. Keep the charged amount in the row's

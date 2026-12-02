@@ -338,7 +338,9 @@ pages below fix the structure; the current pages show the content.
   comparison, the overall budget (bar, left and per day, likely total) when one
   is set, then Balance, Income, and Net in one row. Then Budgets, Recent,
   Balance, Spending by category, Category share as a small ring with its five
-  largest shares, and Durable purchases.
+  largest shares, and Durable purchases. A tag filter reaches every card but
+  the balance: durable purchases follow it, and Budgets and the budget pace
+  hide, since a budget covers all of a category's spending.
 - **Printing Transactions.** ⋯ › Print… and Cmd+P load every row for the
   current period and filters, then open the print dialog with a paper ledger:
   the app name and print time, the title, period, and filters, then a

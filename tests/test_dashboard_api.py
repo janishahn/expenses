@@ -167,6 +167,46 @@ def test_dashboard_tag_exclusions_filter_activity_but_keep_actual_balance(
     assert included_bands[-1]["total_cents"] == 9_000
     assert included_bands[-1]["balance_cents"] == unfiltered_bands[-1]["balance_cents"]
 
+    # Budgets cover whole categories, so a tag scope drops them; durables follow it.
+    assert (
+        api_client.post(
+            "/api/budgets/templates",
+            headers=csrf_headers,
+            json={
+                "frequency": "monthly",
+                "category_id": None,
+                "amount_cents": 200_000,
+                "starts_on": f"{today.year:04d}-{today.month:02d}-01",
+                "ends_on": None,
+            },
+        ).status_code
+        == 200
+    )
+    assert (
+        api_client.post(
+            f"/api/transactions/{vacation_id}/durable",
+            headers=csrf_headers,
+            json={"expected_lifespan_days": 730},
+        ).status_code
+        == 200
+    )
+
+    def durable_ids(query: str) -> set[int]:
+        dashboard = api_client.get(f"/api/dashboard?period=this_month{query}").json()
+        listed = api_client.get(f"/api/durable-purchases?{query}").json()["items"]
+        ids = {item["transaction_id"] for item in dashboard["durable_purchases"] or []}
+        assert ids == {item["transaction_id"] for item in listed}
+        return ids
+
+    assert durable_ids("") == {vacation_id}
+    assert durable_ids(f"&tags={vacation_tag_id}") == {vacation_id}
+    assert durable_ids(f"&exclude_tags={vacation_tag_id}") == set()
+    assert api_client.get("/api/dashboard?period=this_month").json()["budget_pace"]
+    for scope in (f"tags={vacation_tag_id}", f"exclude_tags={vacation_tag_id}"):
+        scoped = api_client.get(f"/api/dashboard?period=this_month&{scope}").json()
+        assert scoped["budget_pace"] is None
+        assert scoped["category_budget_pulse"] is None
+
     removed_type_filter = api_client.get("/api/dashboard?period=all&type=income")
     assert removed_type_filter.status_code == 200
     removed_type_payload = removed_type_filter.json()

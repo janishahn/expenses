@@ -5705,7 +5705,10 @@ def api_digest(request: Request, db: Session = Depends(get_db)):
 @router.get("/api/durable-purchases", response_model=DurablePurchasesResponseOut)
 def api_durable_purchases(request: Request, db: Session = Depends(get_db)):
     user_id = _require_current_user_id(request, db)
-    items = DurablePurchaseService(db, user_id=user_id).list_computed()
+    filters = filters_from_request(request)
+    items = DurablePurchaseService(db, user_id=user_id).list_computed(
+        tag_ids=filters.included_tag_ids, excluded_tag_ids=filters.excluded_tag_ids
+    )
     return {"items": items}
 
 
@@ -5808,24 +5811,34 @@ def api_dashboard(request: Request, db: Session = Depends(get_db)):
             "end": prev_period.end.isoformat(),
         }
     recent = txn_service.list_for_period(period, filters, limit=10)
-    durable_items = DurablePurchaseService(db, user_id=user_id).list_computed()
-    active_durable = [item for item in durable_items if not item["ended"]][:10]
-    budget_service = BudgetService(db, user_id=user_id)
-    today = local_today()
-    # Monthly budgets track the selected period's month: a completed month is
-    # evaluated as of its final day (so pace reflects actual spend, not a
-    # partway projection) and a future month as of its first day, while periods
-    # spanning several months stay on the current month.
-    budget_as_of = today
-    if (period.start.year, period.start.month) == (period.end.year, period.end.month):
-        if period.end < today:
-            budget_as_of = period.end
-        elif period.start > today:
-            budget_as_of = period.start
-    budget_pace = budget_service.dashboard_budget_pace(today=budget_as_of)
-    category_budget_overview = budget_service.dashboard_category_budget_overview(
-        today=budget_as_of
+    durable_items = DurablePurchaseService(db, user_id=user_id).list_computed(
+        tag_ids=filters.included_tag_ids, excluded_tag_ids=filters.excluded_tag_ids
     )
+    active_durable = [item for item in durable_items if not item["ended"]][:10]
+    budget_pace = None
+    category_budget_overview = None
+    # A budget covers all of a category's spending, so a tag scope has no
+    # budget figures to show.
+    if not has_tag_scope:
+        budget_service = BudgetService(db, user_id=user_id)
+        today = local_today()
+        # Monthly budgets track the selected period's month: a completed month is
+        # evaluated as of its final day (so pace reflects actual spend, not a
+        # partway projection) and a future month as of its first day, while periods
+        # spanning several months stay on the current month.
+        budget_as_of = today
+        if (period.start.year, period.start.month) == (
+            period.end.year,
+            period.end.month,
+        ):
+            if period.end < today:
+                budget_as_of = period.end
+            elif period.start > today:
+                budget_as_of = period.start
+        budget_pace = budget_service.dashboard_budget_pace(today=budget_as_of)
+        category_budget_overview = budget_service.dashboard_category_budget_overview(
+            today=budget_as_of
+        )
 
     payload = {
         "period": {

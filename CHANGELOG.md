@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - One name per figure on the web and iOS: Income replaces "Cash in", Likely replaces "Expected", Today replaces "Now", and budgets are either On pace or Over pace.
 - Web polish: totals line up with their amount columns, type and icons use a fixed set of sizes, outlines and focus rings are no longer clipped, the selected item is no longer bold, hit areas no longer overlap, and controls revealed by hover always show on touch screens.
 - iOS polish: row icons align with the title line, titles run up to their amount, buttons and menu items use Title Case, the More list shows chevrons with Forecast under Tools, dark cards stand apart from the background, filter and sort changes no longer play haptics, and the last row of every list scrolls clear of the add button.
+- A Dashboard tag filter now reaches every card but the balance on the web and iOS. Durable purchases show only purchases with the tag, and Budgets and budget pace hide, since a budget covers all of a category's spending. `GET /api/durable-purchases` accepts `tags` and `exclude_tags`.
+- iOS period menus put Previous Month and Next Month side by side, and the menu stays open while you step through months.
 - The demo data from `uv run mock-db` is dated relative to today and posts its salary, rent, and bills through recurring rules.
 - API: the dashboard and digest responses add `comparison_period`, Insights adds `average_monthly_expense_cents` and `full_month_count`, and category responses carry `color` (1–8). Category create and update accept `color`. The portable export moves to format version 2 because category `color` changed from a hex string to a palette slot.
 

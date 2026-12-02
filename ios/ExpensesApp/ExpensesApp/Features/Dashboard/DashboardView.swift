@@ -62,31 +62,34 @@ struct DashboardView: View {
                     }
                     .expensesRowBackground()
 
-                    Section {
-                        let budgets = dashboard.categoryBudgetPulse ?? []
-                        if budgets.isEmpty {
-                            Text("No category budgets this month")
-                                .foregroundStyle(.secondary)
-                        } else {
-                            ForEach(budgets) { budget in
-                                Button(action: openBudgets) {
-                                    BudgetPulseRow(
-                                        categoryID: budget.scopeCategoryID,
-                                        iconKey: categoriesByID[budget.scopeCategoryID]?.icon,
-                                        color: model.categoryColor(budget.scopeCategoryID),
-                                        label: budget.scopeLabel,
-                                        spentCents: budget.spentCents,
-                                        budgetCents: budget.amountCents,
-                                        pace: pace
-                                    )
+                    // A budget covers all of a category's spending, so a tag filter hides it.
+                    if excludedTagIDs.isEmpty {
+                        Section {
+                            let budgets = dashboard.categoryBudgetPulse ?? []
+                            if budgets.isEmpty {
+                                Text("No category budgets this month")
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                ForEach(budgets) { budget in
+                                    Button(action: openBudgets) {
+                                        BudgetPulseRow(
+                                            categoryID: budget.scopeCategoryID,
+                                            iconKey: categoriesByID[budget.scopeCategoryID]?.icon,
+                                            color: model.categoryColor(budget.scopeCategoryID),
+                                            label: budget.scopeLabel,
+                                            spentCents: budget.spentCents,
+                                            budgetCents: budget.amountCents,
+                                            pace: pace
+                                        )
+                                    }
+                                    .tint(.primary)
                                 }
-                                .tint(.primary)
                             }
+                        } header: {
+                            SectionLink(title: "Budgets", destination: "Budgets", action: openBudgets)
                         }
-                    } header: {
-                        SectionLink(title: "Budgets", destination: "Budgets", action: openBudgets)
+                        .expensesRowBackground()
                     }
-                    .expensesRowBackground()
 
                     Section {
                         if dashboard.recent.isEmpty {
@@ -117,7 +120,7 @@ struct DashboardView: View {
                     Section("Durable purchases") {
                         let durable = dashboard.durablePurchases ?? []
                         if durable.isEmpty {
-                            Text("No durable purchases are being tracked")
+                            Text(excludedTagIDs.isEmpty ? "No durable purchases are being tracked" : "No durable purchases match the filter")
                                 .foregroundStyle(.secondary)
                         } else {
                             ForEach(durable) { item in
