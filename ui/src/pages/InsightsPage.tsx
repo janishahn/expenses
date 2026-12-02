@@ -213,9 +213,10 @@ function InsightsPage() {
       value: <Amount cents={spent} />,
       // The average covers full months only; the month in progress would lower it.
       detail:
-        data.average_monthly_expense_cents != null && data.full_month_count > 1 ? (
+        data.average_monthly_expense_cents != null ? (
           <>
-            <Amount cents={data.average_monthly_expense_cents} /> per month · {data.full_month_count} full months
+            <Amount cents={data.average_monthly_expense_cents} /> per month · {data.full_month_count}{" "}
+            {data.full_month_count === 1 ? "full month" : "full months"}
           </>
         ) : undefined,
     },

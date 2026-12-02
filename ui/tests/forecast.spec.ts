@@ -18,7 +18,7 @@ test.describe("Forecast Page", () => {
     await page.goto("/forecast")
     await page.getByRole("radio", { name: "12 months" }).click()
     await page.getByRole("radio", { name: "Recurring only" }).click()
-    await page.getByRole("link", { name: "What If", exact: true }).click()
+    await page.getByRole("main").getByRole("link", { name: "What If", exact: true }).click()
     await expect(page).toHaveURL(/\/scenarios\?horizon=12&mode=recurring/)
     await expect(page.getByRole("radio", { name: "12 months" })).toBeChecked()
     await expect(page.getByRole("radio", { name: "Recurring only" })).toBeChecked()
@@ -76,7 +76,7 @@ test.describe("Forecast Page", () => {
     await page.goto("/forecast?mode=recurring")
     const strip = page.locator("section").filter({ hasText: "Below zero" }).first()
     await expect(strip).toContainText(month.short)
-    await expect(strip).toContainText("expected")
+    await expect(strip).toContainText("likely")
 
     const row = page.getByRole("listitem", { name: month.long })
     await expect(row).toContainText("Dips below zero")

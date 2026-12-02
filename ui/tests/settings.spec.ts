@@ -25,7 +25,7 @@ test.describe.serial("Settings and ordinary-user flows", () => {
     await expect(label).toContainText("No token")
     await expect(page.getByRole("button", { name: "Revoke", exact: true })).toHaveCount(0)
 
-    await page.getByRole("button", { name: "Create", exact: true }).click()
+    await page.getByRole("button", { name: "Create token", exact: true }).click()
     await expect(page.getByRole("status").filter({ hasText: "Ingest token created." })).toBeVisible()
     await expect(issued).toBeVisible()
     const first = await issued.inputValue()
@@ -56,7 +56,7 @@ test.describe.serial("Settings and ordinary-user flows", () => {
       first.length,
     ])
 
-    await page.getByRole("button", { name: "Rotate", exact: true }).click()
+    await page.getByRole("button", { name: "Rotate token", exact: true }).click()
     await expect(page.getByRole("status").filter({ hasText: "Ingest token rotated." })).toBeVisible()
     await expect(issued).not.toHaveValue(first)
     const second = await issued.inputValue()
