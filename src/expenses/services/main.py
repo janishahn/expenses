@@ -976,6 +976,7 @@ class CategoryService:
             name=clean_name,
             type=data.type,
             icon=data.icon,
+            color=data.color,
             order=data.order,
         )
         self.session.add(category)
@@ -1032,6 +1033,8 @@ class CategoryService:
             raise ValueError("Category with this name already exists")
         category.name = name
         category.icon = data.icon
+        if data.color is not None:
+            category.color = data.color
         category.order = data.order
         self.session.commit()
         self.session.refresh(category)
@@ -1647,6 +1650,7 @@ class DurablePurchaseService:
                             "name": transaction.category.name,
                             "type": transaction.category.type.value,
                             "icon": transaction.category.icon,
+                            "color": transaction.category.color,
                         }
                         if transaction.category
                         else None
@@ -8982,7 +8986,10 @@ class DigestService:
             )
         )
 
-        categories = CategoryService(self.session, self.user_id).list_all()
+        # Archived categories too: last week's spending can still sit in one.
+        categories = CategoryService(self.session, self.user_id).list_all(
+            include_archived=True
+        )
         category_map = {category.id: category for category in categories}
 
         current_by_category: dict[int, int] = {}
@@ -9004,14 +9011,15 @@ class DigestService:
         top_categories = []
         top_amount = current_by_category[top_category_ids[0]] if top_category_ids else 0
         for category_id in top_category_ids:
-            category = category_map.get(category_id)
+            category = category_map[category_id]
             amount = int(current_by_category.get(category_id, 0))
             trailing_avg = int(round(trailing_by_category.get(category_id, 0) / 4))
             top_categories.append(
                 {
                     "category_id": category_id,
-                    "name": category.name if category else "Unknown",
-                    "icon": category.icon if category else None,
+                    "name": category.name,
+                    "icon": category.icon,
+                    "color": category.color,
                     "amount_cents": amount,
                     "bar_percent": (amount / top_amount * 100)
                     if top_amount > 0
@@ -9059,6 +9067,7 @@ class DigestService:
                         "id": txn.category.id,
                         "name": txn.category.name,
                         "icon": txn.category.icon,
+                        "color": txn.category.color,
                     }
                     if txn.category
                     else None,
@@ -9110,6 +9119,7 @@ class DigestService:
                         "id": txn.category.id,
                         "name": txn.category.name,
                         "icon": txn.category.icon,
+                        "color": txn.category.color,
                     }
                     if txn.category
                     else None,

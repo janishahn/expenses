@@ -69,7 +69,7 @@ def test_portable_export_zip_is_self_describing_and_includes_rare_fields(
             user_id=1,
             name="Travel",
             type=TransactionType.expense,
-            color="#123456",
+            color=3,
             icon="airplane",
             order=2,
         )
@@ -77,7 +77,7 @@ def test_portable_export_zip_is_self_describing_and_includes_rare_fields(
             user_id=1,
             name="Reimbursements",
             type=TransactionType.income,
-            color="#654321",
+            color=1,
             icon="arrow-u-up-left",
             order=3,
         )
@@ -85,7 +85,7 @@ def test_portable_export_zip_is_self_describing_and_includes_rare_fields(
             user_id=1,
             name="Commute",
             type=TransactionType.expense,
-            color="#345678",
+            color=5,
             icon="train",
             order=4,
         )

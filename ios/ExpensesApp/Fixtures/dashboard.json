@@ -11,6 +11,7 @@
   },
   "categories": [
     {
+      "color": 2,
       "icon": "shopping-cart",
       "id": 10,
       "name": "Groceries",
@@ -38,6 +39,10 @@
       "velocity_ratio": 0.91
     },
     "total": 1
+  },
+  "comparison_period": {
+    "end": "2026-04-17",
+    "start": "2026-04-01"
   },
   "deltas": {
     "balance": 12400,
@@ -104,6 +109,7 @@
     {
       "amount_cents": 1299,
       "category": {
+        "color": 2,
         "icon": "shopping-cart",
         "id": 10,
         "name": "Groceries",

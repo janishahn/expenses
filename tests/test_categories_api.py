@@ -218,6 +218,7 @@ def test_category_options_list_names_without_totals(
         "name": "Groceries",
         "type": "expense",
         "icon": "currency-circle-dollar",
+        "color": 1,
         "order": 0,
         "archived_at": None,
     }

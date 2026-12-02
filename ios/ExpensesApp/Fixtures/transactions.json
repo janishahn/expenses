@@ -1,6 +1,7 @@
 {
   "categories": [
     {
+      "color": 2,
       "icon": "shopping-cart",
       "id": 10,
       "name": "Groceries",
@@ -19,6 +20,7 @@
     {
       "amount_cents": 1299,
       "category": {
+        "color": 2,
         "icon": "shopping-cart",
         "id": 10,
         "name": "Groceries",

@@ -75,6 +75,7 @@ def export_ios_fixtures(output_dir: Path = DEFAULT_OUTPUT_DIR) -> Path:
             "name": "Groceries",
             "type": "expense",
             "icon": "shopping-cart",
+            "color": 2,
         },
         "title": "Weekly groceries",
         "description": "Market receipt attached.",
@@ -93,6 +94,7 @@ def export_ios_fixtures(output_dir: Path = DEFAULT_OUTPUT_DIR) -> Path:
             "balance": "0,235450",
         },
         "deltas": {"income": 0, "expenses": -12400, "balance": 12400},
+        "comparison_period": {"start": "2026-04-01", "end": "2026-04-17"},
         "donut": {
             "has_any_transactions": True,
             "mode": "both",
@@ -115,7 +117,13 @@ def export_ios_fixtures(output_dir: Path = DEFAULT_OUTPUT_DIR) -> Path:
         },
         "recent": [transaction],
         "categories": [
-            {"id": 10, "name": "Groceries", "type": "expense", "icon": "shopping-cart"}
+            {
+                "id": 10,
+                "name": "Groceries",
+                "type": "expense",
+                "icon": "shopping-cart",
+                "color": 2,
+            }
         ],
         "tags": [{"id": 7, "name": "Home"}],
         "durable_purchases": [

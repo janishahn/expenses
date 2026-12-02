@@ -1,3 +1,4 @@
+from collections import Counter
 from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
@@ -19,12 +20,14 @@ from sqlalchemy import (
     Table,
     Text,
     UniqueConstraint,
+    event,
+    select,
     text,
 )
 from sqlalchemy import (
     Enum as SAEnum,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, Session, mapped_column, relationship
 
 from expenses.db.session import Base
 
@@ -318,6 +321,9 @@ class FxQuoteCache(Base):
     fetched_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
 
+CATEGORY_COLOR_SLOTS = 8
+
+
 class Category(Base, TimestampMixin):
     __tablename__ = "categories"
 
@@ -327,7 +333,9 @@ class Category(Base, TimestampMixin):
     type: Mapped[TransactionType] = mapped_column(
         SAEnum(TransactionType), nullable=False
     )
-    color: Mapped[Optional[str]] = mapped_column(String(7))
+    # A palette slot from 1 to CATEGORY_COLOR_SLOTS; new categories without one
+    # get a slot in `_assign_category_colors`.
+    color: Mapped[int] = mapped_column(Integer, nullable=False)
     icon: Mapped[Optional[str]] = mapped_column(String(50))
     order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     archived_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
@@ -346,7 +354,41 @@ class Category(Base, TimestampMixin):
 
     __table_args__ = (
         UniqueConstraint("user_id", "type", "name", name="uq_category_user_type_name"),
+        CheckConstraint(
+            f"color BETWEEN 1 AND {CATEGORY_COLOR_SLOTS}",
+            name="ck_category_color_slot",
+        ),
     )
+
+
+@event.listens_for(Session, "before_flush")
+def _assign_category_colors(session: Session, _flush_context, _instances) -> None:
+    """Gives each new category without a color the slot least used by the
+    user's active categories of its type (the lowest slot on a tie), so every
+    creation path spreads colors the same way."""
+    pending = [
+        obj for obj in session.new if isinstance(obj, Category) and obj.color is None
+    ]
+    if not pending:
+        return
+    usage: dict[tuple[Optional[int], TransactionType], Counter[int]] = {}
+    with session.no_autoflush:
+        for category in pending:
+            scope = (category.user_id, category.type)
+            if scope not in usage:
+                stored = session.scalars(
+                    select(Category.color).where(
+                        Category.user_id == category.user_id,
+                        Category.type == category.type,
+                        Category.archived_at.is_(None),
+                    )
+                )
+                usage[scope] = Counter(stored)
+            counts = usage[scope]
+            # min keeps the first, so the lowest slot wins a tie.
+            slot = min(range(1, CATEGORY_COLOR_SLOTS + 1), key=counts.__getitem__)
+            category.color = slot
+            counts[slot] += 1
 
 
 class Tag(Base, TimestampMixin):

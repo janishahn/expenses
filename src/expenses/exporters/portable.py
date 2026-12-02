@@ -102,7 +102,7 @@ class CategoryExport(ExportModel):
     user_id: int
     name: str
     type: str
-    color: str | None
+    color: int
     icon: str | None
     order: int
     archived_at: datetime | None

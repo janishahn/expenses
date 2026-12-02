@@ -41,8 +41,9 @@ type CategoriesPageResponse = {
   categories: CategoryListItem[]
 }
 type CategoryField = "name" | "icon" | "order"
-// The body of PUT /api/categories/{id}; the type is fixed once created.
-type CategoryPayload = components["schemas"]["CategoryUpdateIn"]
+// The body of PUT /api/categories/{id}; the type is fixed once created. Without
+// `color`, the category keeps its color.
+type CategoryPayload = Omit<components["schemas"]["CategoryUpdateIn"], "color">
 type SortField = "usage" | "name"
 
 const DEFAULT_PERIOD: PeriodSelection = { slug: "all" }

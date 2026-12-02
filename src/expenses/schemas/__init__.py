@@ -17,6 +17,7 @@ from pydantic import (
 
 from expenses.core.response_model import OutModel
 from expenses.db.models import (
+    CATEGORY_COLOR_SLOTS,
     BudgetFrequency,
     CurrencyCode,
     IntervalUnit,
@@ -165,11 +166,16 @@ class DateRangeOut(OutModel):
     end: date
 
 
+# A category's palette slot; clients map each slot to a color per theme.
+CategoryColor = Annotated[int, Field(ge=1, le=CATEGORY_COLOR_SLOTS)]
+
+
 class CategorySummaryOut(OutModel):
     id: int
     name: str
     type: Optional[str] = None
     icon: Optional[str] = None
+    color: CategoryColor
 
 
 class CategoryListItemOut(CategorySummaryOut):
@@ -496,6 +502,7 @@ class InsightsCategoryOut(OutModel):
     name: str
     type: Literal["income", "expense"]
     icon: Optional[str] = None
+    color: CategoryColor
 
 
 class InsightsMonthlySeriesPointOut(OutModel):
@@ -957,6 +964,7 @@ class BudgetCategoryOut(OutModel):
     name: str
     type: str
     icon: Optional[str] = None
+    color: CategoryColor
     archived_at: Optional[datetime] = None
 
 
@@ -1057,6 +1065,8 @@ class CategoryIn(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     type: TransactionType
     icon: Optional[str] = Field(None, max_length=50)
+    # Without one, the category gets the slot its type uses least.
+    color: Optional[CategoryColor] = None
     order: int = 0
 
     @model_validator(mode="after")
@@ -1071,6 +1081,8 @@ class CategoryIn(BaseModel):
 class CategoryUpdateIn(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     icon: Optional[str] = Field(None, max_length=50)
+    # Without one, the category keeps its color.
+    color: Optional[CategoryColor] = None
     order: int = 0
 
     @model_validator(mode="after")
@@ -1433,6 +1445,7 @@ class RecurringRuleCategoryOut(OutModel):
     name: str
     type: Optional[str] = None
     icon: Optional[str] = None
+    color: CategoryColor
 
 
 class RecurringBreakdownOut(OutModel):
@@ -1936,6 +1949,7 @@ class DigestCategoryOut(OutModel):
     category_id: int
     name: str
     icon: Optional[str] = None
+    color: CategoryColor
     amount_cents: int
     bar_percent: float
     trailing_weekly_avg_cents: int
@@ -1957,6 +1971,7 @@ class DigestCategoryRefOut(OutModel):
     id: int
     name: str
     icon: Optional[str] = None
+    color: CategoryColor
 
 
 class DigestUnusualTransactionOut(OutModel):

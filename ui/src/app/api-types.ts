@@ -10,7 +10,7 @@ export type CategoryListItem = Schemas["CategoryListItemOut"]
 // `/api/categories/options` and `/api/tags/options`, which the schema leaves out: every
 // category or tag without the period totals and usage counts of the list endpoints.
 export type CategoriesResponse = {
-  categories: Pick<CategoryListItem, "id" | "name" | "type" | "icon" | "order" | "archived_at">[]
+  categories: Pick<CategoryListItem, "id" | "name" | "type" | "icon" | "color" | "order" | "archived_at">[]
 }
 
 export type TemplatesResponse = Schemas["TemplatesResponseOut"]

@@ -1432,6 +1432,7 @@ def _serialize_transaction_item(txn: Transaction) -> dict[str, object]:
                 "name": txn.category.name,
                 "type": txn.category.type.value,
                 "icon": txn.category.icon,
+                "color": txn.category.color,
             }
             if txn.category
             else None
@@ -1459,6 +1460,7 @@ def _serialize_template_item(template) -> dict[str, object]:
                 "name": template.category.name,
                 "type": template.category.type.value,
                 "icon": template.category.icon,
+                "color": template.category.color,
             }
             if template.category
             else None
@@ -1763,6 +1765,7 @@ def api_categories(request: Request, db: Session = Depends(get_db)):
                 "name": category.name,
                 "type": category.type.value,
                 "icon": category.icon,
+                "color": category.color,
                 "order": category.order,
                 "archived_at": (
                     category.archived_at.isoformat() if category.archived_at else None
@@ -1787,6 +1790,7 @@ def api_category_options(request: Request, db: Session = Depends(get_db)):
                 "name": category.name,
                 "type": category.type.value,
                 "icon": category.icon,
+                "color": category.color,
                 "order": category.order,
                 "archived_at": (
                     category.archived_at.isoformat() if category.archived_at else None
@@ -1812,6 +1816,7 @@ def api_create_category(
         "name": category.name,
         "type": category.type.value,
         "icon": category.icon,
+        "color": category.color,
         "order": category.order,
         "archived_at": category.archived_at.isoformat()
         if category.archived_at
@@ -1838,6 +1843,7 @@ def api_update_category(
         "name": category.name,
         "type": category.type.value,
         "icon": category.icon,
+        "color": category.color,
         "order": category.order,
         "archived_at": category.archived_at.isoformat()
         if category.archived_at
@@ -2114,6 +2120,7 @@ def api_tag_detail(tag_id: int, request: Request, db: Session = Depends(get_db))
                         "name": txn.category.name,
                         "type": txn.category.type.value,
                         "icon": txn.category.icon,
+                        "color": txn.category.color,
                     }
                     if txn.category
                     else None
@@ -2367,6 +2374,7 @@ def api_budgets(request: Request, db: Session = Depends(get_db)):
                 "name": category.name,
                 "type": category.type.value,
                 "icon": category.icon,
+                "color": category.color,
                 "archived_at": (
                     category.archived_at.isoformat() if category.archived_at else None
                 ),
@@ -2382,6 +2390,7 @@ def api_budgets(request: Request, db: Session = Depends(get_db)):
                         "id": tmpl.category.id,
                         "name": tmpl.category.name,
                         "icon": tmpl.category.icon,
+                        "color": tmpl.category.color,
                     }
                     if tmpl.category
                     else None
@@ -2559,6 +2568,7 @@ def api_recurring_rules(request: Request, db: Session = Depends(get_db)):
                         "name": item.rule.category.name,
                         "type": item.rule.category.type.value,
                         "icon": item.rule.category.icon,
+                        "color": item.rule.category.color,
                     }
                     if item.rule.category
                     else None
@@ -2584,6 +2594,7 @@ def api_recurring_rules(request: Request, db: Session = Depends(get_db)):
                 "name": category.name,
                 "type": category.type.value,
                 "icon": category.icon,
+                "color": category.color,
             }
             for category in categories
         ],
@@ -2700,6 +2711,7 @@ def api_recurring_occurrences(
                     "name": rule.category.name,
                     "type": rule.category.type.value,
                     "icon": rule.category.icon,
+                    "color": rule.category.color,
                 }
                 if rule.category
                 else None
@@ -2724,6 +2736,7 @@ def api_recurring_occurrences(
                         "id": txn.category.id,
                         "name": txn.category.name,
                         "icon": txn.category.icon,
+                        "color": txn.category.color,
                     }
                     if txn.category
                     else None
@@ -2763,6 +2776,7 @@ def api_rules(request: Request, db: Session = Depends(get_db)):
                         "name": rule.set_category.name,
                         "type": rule.set_category.type.value,
                         "icon": rule.set_category.icon,
+                        "color": rule.set_category.color,
                     }
                     if rule.set_category
                     else None
@@ -2788,6 +2802,7 @@ def api_rules(request: Request, db: Session = Depends(get_db)):
                 "name": category.name,
                 "type": category.type.value,
                 "icon": category.icon,
+                "color": category.color,
             }
             for category in categories
         ],
@@ -4176,6 +4191,7 @@ def api_deleted_transactions(
                         "id": txn.category.id,
                         "name": txn.category.name,
                         "icon": txn.category.icon,
+                        "color": txn.category.color,
                     }
                     if txn.category
                     else None
@@ -4303,6 +4319,7 @@ def api_get_transaction(
                 "name": txn.category.name,
                 "type": txn.category.type.value,
                 "icon": txn.category.icon,
+                "color": txn.category.color,
             }
             if txn.category
             else None
@@ -5229,6 +5246,7 @@ def api_transactions(request: Request, db: Session = Depends(get_db)):
                 "name": category.name,
                 "type": category.type.value,
                 "icon": category.icon,
+                "color": category.color,
             }
             for category in categories
         ],
@@ -5332,6 +5350,7 @@ def api_uncategorized_transactions(request: Request, db: Session = Depends(get_d
                 "name": category.name,
                 "type": category.type.value,
                 "icon": category.icon,
+                "color": category.color,
             }
             for category in categories
         ],
@@ -5572,6 +5591,7 @@ def api_insights(
                 "name": category.name,
                 "type": category.type.value,
                 "icon": category.icon,
+                "color": category.color,
             }
             for category in all_categories
         ],
@@ -5838,6 +5858,7 @@ def api_dashboard(request: Request, db: Session = Depends(get_db)):
                         "name": txn.category.name,
                         "type": txn.category.type.value,
                         "icon": txn.category.icon,
+                        "color": txn.category.color,
                     }
                     if txn.category
                     else None
@@ -5855,6 +5876,7 @@ def api_dashboard(request: Request, db: Session = Depends(get_db)):
                 "name": category.name,
                 "type": category.type.value,
                 "icon": category.icon,
+                "color": category.color,
             }
             for category in categories
         ],
