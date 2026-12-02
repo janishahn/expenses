@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright"
 import { expect, test } from "./fixtures"
+import { layoutViolations } from "./layout-invariants"
 import { authenticatedSurfaces } from "./surface-contracts"
 
 test.describe.configure({ mode: "parallel" })
@@ -62,6 +63,9 @@ test.describe("Mobile surface contracts", () => {
         viewport.scrollWidth,
         `Horizontal overflow: ${JSON.stringify(viewport.overflowingElements)}`
       ).toBeLessThanOrEqual(viewport.clientWidth)
+      await page.waitForLoadState("networkidle")
+      await expect(page.getByTestId("route-loading")).toHaveCount(0, { timeout: 10_000 })
+      expect(await layoutViolations(page, 44)).toEqual([])
 
       const accessibility = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])

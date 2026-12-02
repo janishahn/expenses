@@ -530,7 +530,8 @@
   background: var(--chip); box-shadow: 0 0 0 1px var(--chip-edge); color: var(--ink-2); font-size: var(--text-12); white-space: nowrap; flex: none;
 }
 /* The ✕ appears on hover or keyboard focus; touch layouts remove tags through the picker. */
-.tagRemove { display: none; place-items: center; padding: 0; border: 0; background: transparent; color: var(--ink-3); cursor: pointer; }
+.tagRemove { position: relative; display: none; place-items: center; padding: 0; border: 0; background: transparent; color: var(--ink-3); cursor: pointer; }
+.tagRemove::before { content: ""; position: absolute; inset: -6px; }
 .tagRemove svg { width: var(--icon-12); height: var(--icon-12); }
 .more { color: var(--ink-3); font-size: var(--text-12); }
 .flags { display: flex; justify-content: flex-end; gap: 6px; color: var(--ink-3); }
@@ -1224,6 +1225,11 @@ button.actHead { cursor: pointer; }
   .paletteSwatch { width: 28px; height: 28px; }
   .paletteSwatch::before { inset: -8px; }
   .paletteSwatch[data-state="checked"]::after { inset: 10px; }
+  .pkTitle.ed { position: relative; }
+  .pkTitle.ed::before { content: ""; position: absolute; inset: -8px 0 -10px; }
+  .dgName { min-height: 44px; }
+  /* The one-line composer field reaches past its 28px line to a 44px target. */
+  .cmp textarea { margin-block: -8px; padding-block: 13px; }
   .btn::before { content: ""; position: absolute; inset: -8px 0; }
   .btnSmall::before { inset: -11px 0; }
   .ibSmall::before { inset: -11px; }
