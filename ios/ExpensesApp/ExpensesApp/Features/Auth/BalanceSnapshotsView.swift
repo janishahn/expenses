@@ -74,7 +74,7 @@ struct BalanceSnapshotsView: View {
         .expensesScreenStyle()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Add snapshot", systemImage: "plus") {
+                Button("Add Snapshot", systemImage: "plus") {
                     editing = .new
                 }
             }
@@ -160,7 +160,7 @@ private struct SnapshotSheet: View {
                     }
 
                     if anchor != nil {
-                        Button("Delete snapshot", role: .destructive) {
+                        Button("Delete Snapshot", role: .destructive) {
                             deleting = true
                         }
                         .disabled(saving)

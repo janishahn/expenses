@@ -21,7 +21,7 @@ struct AccountSettingsView: View {
             if let user = model.identity?.user {
                 Section {
                     LabeledContent("Username", value: user.username)
-                    Button("Sign out", role: .destructive) {
+                    Button("Sign Out", role: .destructive) {
                         confirmingSignOut = true
                     }
                     if let signOutError {
@@ -52,7 +52,7 @@ struct AccountSettingsView: View {
         }
         .alert("Sign out?", isPresented: $confirmingSignOut) {
             Button("Cancel", role: .cancel) {}
-            Button("Sign out", role: .destructive) {
+            Button("Sign Out", role: .destructive) {
                 Task { await signOut() }
             }
         }
@@ -100,7 +100,7 @@ struct AccountSettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 8)
-                    Button("Copy token", systemImage: "doc.on.doc") {
+                    Button("Copy Token", systemImage: "doc.on.doc") {
                         UIPasteboard.general.string = newToken
                         copiedToken += 1
                     }
@@ -116,7 +116,7 @@ struct AccountSettingsView: View {
             .disabled(tokenBusy)
 
             if token != nil {
-                Button("Revoke token", role: .destructive) {
+                Button("Revoke Token", role: .destructive) {
                     revokingToken = true
                 }
                 .disabled(tokenBusy)

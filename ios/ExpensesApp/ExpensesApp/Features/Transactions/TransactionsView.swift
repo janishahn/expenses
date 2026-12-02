@@ -132,7 +132,7 @@ struct TransactionsView: View {
             .sheet(item: $bulkSheet) { sheet in
                 switch sheet {
                 case .category:
-                    CategoryPickerSheet(title: "Set category", categories: model.activeKnownCategories) { category in
+                    CategoryPickerSheet(title: "Set Category", categories: model.activeKnownCategories) { category in
                         Task {
                             await prepareBulk(
                                 BulkOperationRequest(setCategoryID: category.id, tagPatch: nil, lifecycle: "none"),
@@ -208,7 +208,7 @@ struct TransactionsView: View {
                     }
                 }
                 Divider()
-                Button("Clear tags", systemImage: "eraser") {
+                Button("Clear Tags", systemImage: "eraser") {
                     Task {
                         await prepareBulk(
                             BulkOperationRequest(setCategoryID: nil, tagPatch: BulkTagPatchRequest(mode: "clear", tags: []), lifecycle: "none"),
@@ -288,7 +288,7 @@ struct TransactionsView: View {
                 ContentUnavailableView {
                     Label("No matching transactions", systemImage: "calendar")
                 } actions: {
-                    Button("Show all time") {
+                    Button("Show All Time") {
                         model.transactionQuery.period = .all
                     }
                 }
@@ -490,11 +490,11 @@ private enum TagPatchMode: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .add:
-            "Add tags"
+            "Add Tags"
         case .remove:
-            "Remove tags"
+            "Remove Tags"
         case .replace:
-            "Replace tags"
+            "Replace Tags"
         }
     }
 

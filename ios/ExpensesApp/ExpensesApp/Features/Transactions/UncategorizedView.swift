@@ -145,7 +145,7 @@ struct UncategorizedView: View {
             }
         }
         .sheet(item: $choosingFor) { choice in
-            CategoryPickerSheet(title: "Set category", categories: targets(for: choice)) { category in
+            CategoryPickerSheet(title: "Set Category", categories: targets(for: choice)) { category in
                 switch choice {
                 case let .row(row):
                     Task { await categorize([row.id], categoryID: category.id) }
@@ -192,7 +192,7 @@ struct UncategorizedView: View {
                 ContentUnavailableView {
                     Label("No matching transactions", systemImage: "magnifyingglass")
                 } actions: {
-                    Button("Clear search") {
+                    Button("Clear Search") {
                         search = ""
                         model.uncategorizedQuery.search = ""
                     }
@@ -201,7 +201,7 @@ struct UncategorizedView: View {
                 ContentUnavailableView {
                     Label("No matching transactions", systemImage: "calendar")
                 } actions: {
-                    Button("Show all time") {
+                    Button("Show All Time") {
                         model.uncategorizedQuery.period = .all
                     }
                 }

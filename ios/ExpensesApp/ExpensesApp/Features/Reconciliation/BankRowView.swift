@@ -117,7 +117,7 @@ struct BankRowView: View {
                             prompt = .ignore(row)
                         }
                     } label: {
-                        Label("More actions", systemImage: "ellipsis")
+                        Label("More Actions", systemImage: "ellipsis")
                     }
                     .disabled(pending)
                 }

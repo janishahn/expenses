@@ -80,7 +80,7 @@ struct TagsView: View {
                     ContentUnavailableView {
                         Label("No tags yet", systemImage: "tag")
                     } actions: {
-                        Button("Add tag") {
+                        Button("Add Tag") {
                             adding = true
                         }
                     }
@@ -107,7 +107,7 @@ struct TagsView: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 PeriodMenu(period: $model.tagsPeriod)
                 SortMenu(sort: $sort)
-                Button("Add tag", systemImage: "plus") {
+                Button("Add Tag", systemImage: "plus") {
                     adding = true
                 }
             }

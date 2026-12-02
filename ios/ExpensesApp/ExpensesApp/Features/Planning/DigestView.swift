@@ -34,11 +34,11 @@ struct DigestView: View {
         .expensesScreenStyle()
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button("Previous week", systemImage: "chevron.backward") {
+                Button("Previous Week", systemImage: "chevron.backward") {
                     step(by: -1)
                 }
                 .disabled(weekStart == nil)
-                Button("Next week", systemImage: "chevron.forward") {
+                Button("Next Week", systemImage: "chevron.forward") {
                     step(by: 1)
                 }
                 .disabled(!hasNextWeek)

@@ -40,7 +40,7 @@ struct CategoriesView: View {
                     ContentUnavailableView {
                         Label("No categories yet", systemImage: "square.on.circle")
                     } actions: {
-                        Button("Add category") {
+                        Button("Add Category") {
                             adding = true
                         }
                     }
@@ -69,7 +69,7 @@ struct CategoriesView: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 PeriodMenu(period: $model.categoriesPeriod)
                 SortMenu(sort: $sort)
-                Button("Add category", systemImage: "plus") {
+                Button("Add Category", systemImage: "plus") {
                     adding = true
                 }
             }

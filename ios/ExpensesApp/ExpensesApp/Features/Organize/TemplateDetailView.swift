@@ -57,7 +57,7 @@ struct TemplateDetailView: View {
                             deleting = true
                         }
                     } label: {
-                        Label("More actions", systemImage: "ellipsis")
+                        Label("More Actions", systemImage: "ellipsis")
                     }
                 }
             }

@@ -38,7 +38,7 @@ struct TemplatesView: View {
                     ContentUnavailableView {
                         Label("No templates yet", systemImage: "bolt")
                     } actions: {
-                        Button("Add template") {
+                        Button("Add Template") {
                             adding = true
                         }
                     }
@@ -81,7 +81,7 @@ struct TemplatesView: View {
                 if model.templates?.templates.isEmpty == false {
                     EditButton()
                 }
-                Button("Add template", systemImage: "plus") {
+                Button("Add Template", systemImage: "plus") {
                     adding = true
                 }
             }

@@ -138,6 +138,8 @@ struct CategorizationSettingsView: View {
                         .foregroundStyle(ExpensesTheme.expense(for: scheme))
                 }
             case .untrained:
+                // A status line, so it reads as a sentence.
+                // ast-grep-ignore: ios-title-case
                 Label("Waiting for the first training", systemImage: "hourglass")
             }
         }

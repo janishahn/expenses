@@ -171,7 +171,7 @@ struct RulesView: View {
                     ContentUnavailableView {
                         Label("No rules yet", systemImage: "arrow.triangle.branch")
                     } actions: {
-                        Button("Add rule") {
+                        Button("Add Rule") {
                             adding = true
                         }
                     }
@@ -213,7 +213,7 @@ struct RulesView: View {
         .expensesScreenStyle()
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button("Add rule", systemImage: "plus") {
+                Button("Add Rule", systemImage: "plus") {
                     adding = true
                 }
                 .disabled(model.rules == nil)

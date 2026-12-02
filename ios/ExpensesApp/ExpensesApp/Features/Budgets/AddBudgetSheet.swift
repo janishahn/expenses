@@ -36,7 +36,7 @@ struct AddBudgetSheet: View {
                     ChipFlow {
                         Menu {
                             Picker("Category", selection: $categoryID) {
-                                Label("All expense categories", systemImage: "square.grid.2x2")
+                                Label("All Expense Categories", systemImage: "square.grid.2x2")
                                     .tag(Int?.none)
                                 ForEach(categories) { category in
                                     Label(category.name, systemImage: categorySymbolName(for: resolvedCategoryIconKey(category.icon, name: category.name)))
@@ -221,7 +221,7 @@ private struct PeriodPopover: View {
             .frame(height: 180)
         } secondary: {
             if let onClear {
-                Button("No end") {
+                Button("No End") {
                     onClear()
                     dismiss()
                 }

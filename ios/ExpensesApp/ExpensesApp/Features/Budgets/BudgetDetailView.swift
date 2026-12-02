@@ -250,7 +250,7 @@ struct BudgetDetailView: View {
                 }
             }
         } label: {
-            Label("More actions", systemImage: "ellipsis")
+            Label("More Actions", systemImage: "ellipsis")
         }
     }
 

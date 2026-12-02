@@ -31,7 +31,7 @@ struct RecurringView: View {
         .expensesScreenStyle()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Add rule", systemImage: "plus") {
+                Button("Add Rule", systemImage: "plus") {
                     adding = true
                 }
                 .disabled(model.recurring == nil)
@@ -79,7 +79,7 @@ struct RecurringView: View {
         ContentUnavailableView {
             Label(title, systemImage: "repeat")
         } actions: {
-            Button("Add rule") {
+            Button("Add Rule") {
                 adding = true
             }
         }

@@ -46,7 +46,7 @@ struct AdminLogsView: View {
                             Task { await loadOlder(cursor) }
                         } label: {
                             HStack {
-                                Text("Load older")
+                                Text("Load Older")
                                 Spacer()
                                 if loadingOlder {
                                     ProgressView()
@@ -84,7 +84,7 @@ struct AdminLogsView: View {
                         }
                     }
                 } label: {
-                    Label("Log type", systemImage: "line.3.horizontal.decrease")
+                    Label("Log Type", systemImage: "line.3.horizontal.decrease")
                 }
             }
         }
@@ -186,7 +186,7 @@ private struct AdminLogEntryView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 ShareLink(item: entry.prettyPayload()) {
-                    Label("Share payload", systemImage: "square.and.arrow.up")
+                    Label("Share Payload", systemImage: "square.and.arrow.up")
                 }
             }
         }

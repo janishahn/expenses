@@ -115,7 +115,7 @@ struct DayPopover: View {
                 .labelsHidden()
         } secondary: {
             if let onClear {
-                Button("No end") {
+                Button("No End") {
                     onClear()
                     dismiss()
                 }
@@ -211,7 +211,7 @@ struct RecurringRuleView: View {
                             deleting = true
                         }
                     } label: {
-                        Label("More actions", systemImage: "ellipsis")
+                        Label("More Actions", systemImage: "ellipsis")
                     }
                 }
             }

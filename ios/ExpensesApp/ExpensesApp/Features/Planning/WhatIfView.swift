@@ -143,7 +143,7 @@ struct WhatIfView: View {
                         }
                     }
                 } label: {
-                    Label("Add adjustment", systemImage: "plus")
+                    Label("Add Adjustment", systemImage: "plus")
                 }
             }
         }
@@ -177,6 +177,8 @@ struct WhatIfView: View {
         } ?? [:]
         return Section {
             if scenarioFailed {
+                // An error message, so it reads as a sentence.
+                // ast-grep-ignore: ios-title-case
                 Label("Unable to calculate this scenario.", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(ExpensesTheme.expense(for: scheme))
             }

@@ -46,7 +46,7 @@ struct ForecastOptionsMenu<Actions: View>: View {
             }
             actions
         } label: {
-            Label("Forecast options", systemImage: "slider.horizontal.3")
+            Label("Forecast Options", systemImage: "slider.horizontal.3")
         }
     }
 }
@@ -445,6 +445,8 @@ private struct ForecastMonthsSection: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(CalendarMonth(month.month).title)
                             if month.crossesNegative {
+                                // A status line under the month, so it reads as a sentence.
+                                // ast-grep-ignore: ios-title-case
                                 Label("Dips below zero", systemImage: "exclamationmark.triangle.fill")
                                     .font(.footnote)
                                     .foregroundStyle(ExpensesTheme.expense(for: scheme))

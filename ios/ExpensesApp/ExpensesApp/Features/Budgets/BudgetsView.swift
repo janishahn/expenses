@@ -129,7 +129,7 @@ struct BudgetsView: View {
                 Button {
                     adding = true
                 } label: {
-                    Label("Add budget", systemImage: "plus")
+                    Label("Add Budget", systemImage: "plus")
                 }
                 .disabled(shownBudgets == nil)
                 Menu {
@@ -208,7 +208,7 @@ struct BudgetsView: View {
                 ContentUnavailableView {
                     Label("No budgets for \(budgets.budgetMonth.title)", systemImage: "target")
                 } actions: {
-                    Button("Add budget") {
+                    Button("Add Budget") {
                         adding = true
                     }
                 }
