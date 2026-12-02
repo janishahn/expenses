@@ -203,7 +203,8 @@ struct PeriodMenu: View {
 
     var body: some View {
         Menu {
-            Section {
+            // One row, and it stays open, so several taps step several months.
+            ControlGroup {
                 Button("Previous Month", systemImage: "chevron.backward") {
                     pick(period.stepped(by: -1) ?? period)
                 }
@@ -213,6 +214,7 @@ struct PeriodMenu: View {
                 }
                 .disabled(period.stepped(by: 1) == nil)
             }
+            .menuActionDismissBehavior(.disabled)
             Picker("Period", selection: picked) {
                 Text("This Month").tag(PeriodSelection.thisMonth)
                 Text("Last Month").tag(PeriodSelection.lastMonth)

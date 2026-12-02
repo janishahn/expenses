@@ -111,7 +111,7 @@ struct BudgetsView: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 // The month part of PeriodMenu: budgets run by calendar month.
                 Menu {
-                    Section {
+                    ControlGroup {
                         Button("Previous Month", systemImage: "chevron.backward") {
                             month = month.adding(-1)
                         }
@@ -119,6 +119,7 @@ struct BudgetsView: View {
                             month = month.adding(1)
                         }
                     }
+                    .menuActionDismissBehavior(.disabled)
                     Button("This Month", systemImage: "calendar") {
                         month = .current
                     }
