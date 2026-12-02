@@ -29,7 +29,13 @@ from sqlalchemy.orm import Session, aliased, joinedload, selectinload
 
 from expenses.core.app_logging import get_logger, log_event
 from expenses.core.config import get_settings
-from expenses.core.periods import Period, add_months, month_end, month_start
+from expenses.core.periods import (
+    Period,
+    add_months,
+    comparison_windows,
+    month_end,
+    month_start,
+)
 from expenses.core.safe_regex import (
     RegexBudget,
     RegexRejected,
@@ -5197,10 +5203,7 @@ class InsightsService:
         limit: int = 8,
         spread_durables: bool = False,
     ) -> dict[str, list[dict[str, object]]]:
-        duration_days = (period.end - period.start).days + 1
-        prev_end = period.start - timedelta(days=1)
-        prev_start = prev_end - timedelta(days=duration_days - 1)
-        prev = Period("prev", prev_start, prev_end)
+        current, prev = comparison_windows(period, local_today())
 
         def totals_for(p: Period) -> dict[int, int]:
             gross_stmt = (
@@ -5286,7 +5289,7 @@ class InsightsService:
                 net[cid] = max(0, gross_amount - reimb.get(cid, 0))
             return net
 
-        cur_totals = totals_for(period)
+        cur_totals = totals_for(current)
         prev_totals = totals_for(prev)
 
         all_category_ids = set(cur_totals.keys()) | set(prev_totals.keys())
@@ -8948,10 +8951,35 @@ class DigestService:
             limit=100_000,
         )
 
-        current_total = sum(int(txn.net_amount_cents) for txn in current_expenses)
-        previous_total = sum(int(txn.net_amount_cents) for txn in previous_expenses)
+        current_amounts = [
+            (txn.date, int(txn.net_amount_cents)) for txn in current_expenses
+        ]
+        current_total = sum(amount for _, amount in current_amounts)
+        # A week in progress compares its days so far with the same weekdays of
+        # earlier weeks, never with whole weeks.
+        today = local_today()
+        compared_days = (
+            7 if today < week_start else min(7, (today - week_start).days + 1)
+        )
+        compared_total = sum(
+            amount
+            for day, amount in current_amounts
+            if (day - week_start).days < compared_days
+        )
+        previous_total = sum(
+            int(txn.net_amount_cents)
+            for txn in previous_expenses
+            if (txn.date - previous_week_start).days < compared_days
+        )
         trailing_weekly_avg = int(
-            round(sum(int(txn.net_amount_cents) for txn in trailing_expenses) / 4)
+            round(
+                sum(
+                    int(txn.net_amount_cents)
+                    for txn in trailing_expenses
+                    if (txn.date - trailing_start).days % 7 < compared_days
+                )
+                / 4
+            )
         )
 
         categories = CategoryService(self.session, self.user_id).list_all()
@@ -9137,9 +9165,15 @@ class DigestService:
             "week_end": week_end.isoformat(),
             "headline": {
                 "total_spent_cents": current_total,
-                "vs_last_week_cents": current_total - previous_total,
-                "vs_four_week_avg_cents": current_total - trailing_weekly_avg,
+                "vs_last_week_cents": compared_total - previous_total,
+                "vs_four_week_avg_cents": compared_total - trailing_weekly_avg,
                 "transaction_count": len(current_expenses),
+                "comparison_period": {
+                    "start": previous_week_start.isoformat(),
+                    "end": (
+                        previous_week_start + timedelta(days=compared_days - 1)
+                    ).isoformat(),
+                },
             },
             "top_categories": top_categories,
             "budget_pulse": budget_pulse,

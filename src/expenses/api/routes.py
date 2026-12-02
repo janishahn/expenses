@@ -12,7 +12,7 @@ import tomllib
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from threading import Lock
-from typing import Literal, Optional
+from typing import Literal, Optional, cast
 from zoneinfo import ZoneInfo
 
 from fastapi import (
@@ -79,7 +79,13 @@ from expenses.core.app_logging import (
 )
 from expenses.core.config import get_settings
 from expenses.core.csrf import generate_csrf_token, validate_csrf_token
-from expenses.core.periods import Period, previous_period, resolve_period
+from expenses.core.periods import (
+    Period,
+    comparison_windows,
+    month_end,
+    month_start,
+    resolve_period,
+)
 from expenses.core.safe_regex import RegexRejected, safe_regex_search
 from expenses.db.models import (
     AutoCategorizationPreference,
@@ -5406,6 +5412,28 @@ def api_insights_budget_history(request: Request, db: Session = Depends(get_db))
     }
 
 
+def _full_month_expenses(
+    series: list[dict[str, object]], period: Period, today: date
+) -> list[int]:
+    """Spending of the charted months that are over and wholly in the period.
+
+    The month in progress and a month the period only partly covers never enter
+    the monthly average; All time also skips months without transactions.
+    """
+    expenses = []
+    for point in series:
+        first = month_start(cast(int, point["year"]), cast(int, point["month"]))
+        last = month_end(first.year, first.month)
+        if first < period.start or last > period.end or last >= today:
+            continue
+        if period.slug == "all" and not (
+            point["income_cents"] or point["expense_cents"]
+        ):
+            continue
+        expenses.append(cast(int, point["expense_cents"]))
+    return expenses
+
+
 @router.get("/api/insights", response_model=InsightsResponseOut)
 def api_insights(
     request: Request, spread_durables: bool = False, db: Session = Depends(get_db)
@@ -5425,6 +5453,7 @@ def api_insights(
         excluded_tag_ids=excluded_tag_ids,
         spread_durables=spread_durables,
     )
+    full_month_expenses = _full_month_expenses(series, period, local_today())
     totals = MetricsService(db, user_id=user_id).kpis(
         period, tag_ids=tag_ids, excluded_tag_ids=excluded_tag_ids
     )
@@ -5567,6 +5596,14 @@ def api_insights(
         "income_cents": totals["income"],
         "expense_cents": totals["expenses"],
         "month_count": month_count,
+        "full_month_count": len(full_month_expenses),
+        # Rounded half up; spending is never negative.
+        "average_monthly_expense_cents": (
+            (2 * sum(full_month_expenses) + len(full_month_expenses))
+            // (2 * len(full_month_expenses))
+            if full_month_expenses
+            else None
+        ),
     }
 
 
@@ -5717,9 +5754,21 @@ def api_dashboard(request: Request, db: Session = Depends(get_db)):
         actual_sparklines = metrics_service.kpi_sparklines(period)
         sparklines["balance"] = actual_sparklines["balance"]
     deltas = None
+    comparison_period = None
     duration_days = (period.end - period.start).days + 1
     if period.slug != "all" and duration_days <= 370:
-        prev_period = previous_period(period)
+        # A period in progress compares its days so far with as many days at the
+        # start of the previous period, never with the whole of it.
+        current_window, prev_period = comparison_windows(period, local_today())
+        current = (
+            kpis
+            if current_window == period
+            else metrics_service.kpis(
+                current_window,
+                tag_ids=included_tag_ids,
+                excluded_tag_ids=filters.excluded_tag_ids,
+            )
+        )
         prev = metrics_service.kpis(
             prev_period,
             tag_ids=included_tag_ids,
@@ -5730,9 +5779,13 @@ def api_dashboard(request: Request, db: Session = Depends(get_db)):
                 datetime.combine(prev_period.end, datetime.max.time())
             )
         deltas = {
-            "income": kpis["income"] - prev["income"],
-            "expenses": kpis["expenses"] - prev["expenses"],
+            "income": current["income"] - prev["income"],
+            "expenses": current["expenses"] - prev["expenses"],
             "balance": kpis["balance"] - prev["balance"],
+        }
+        comparison_period = {
+            "start": prev_period.start.isoformat(),
+            "end": prev_period.end.isoformat(),
         }
     recent = txn_service.list_for_period(period, filters, limit=10)
     durable_items = DurablePurchaseService(db, user_id=user_id).list_computed()
@@ -5767,6 +5820,7 @@ def api_dashboard(request: Request, db: Session = Depends(get_db)):
         "kpis": kpis,
         "sparklines": sparklines,
         "deltas": deltas,
+        "comparison_period": comparison_period,
         "donut": donut_context,
         "recent": [
             {

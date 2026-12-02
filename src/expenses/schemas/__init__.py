@@ -160,6 +160,11 @@ class PeriodOut(OutModel):
     end: date
 
 
+class DateRangeOut(OutModel):
+    start: date
+    end: date
+
+
 class CategorySummaryOut(OutModel):
     id: int
     name: str
@@ -467,6 +472,9 @@ class DashboardResponseOut(OutModel):
     kpis: DashboardKpisOut
     sparklines: DashboardSparklinesOut
     deltas: Optional[DashboardDeltasOut] = None
+    # The window `deltas` compares with; for a period in progress, as many days
+    # at the start of the previous period as have passed (null with `deltas`).
+    comparison_period: Optional[DateRangeOut] = None
     donut: DashboardDonutOut
     recent: list[TransactionListItemOut]
     categories: list[CategorySummaryOut]
@@ -560,6 +568,11 @@ class InsightsResponseOut(OutModel):
     expense_cents: int
     # Calendar months the period spans; for all time, the months with transactions.
     month_count: int
+    # Months over before today that `series` shows wholly inside the period
+    # (for all time, only those with transactions), and their average spending.
+    # The month in progress never counts; the average is null without one.
+    full_month_count: int
+    average_monthly_expense_cents: Optional[int] = None
 
 
 class InsightsMonthGridRowOut(OutModel):
@@ -1911,9 +1924,12 @@ class CategorySuggestionDismissIn(BaseModel):
 
 class DigestHeadlineOut(OutModel):
     total_spent_cents: int
+    # For a week in progress both comparisons use its days so far: the same
+    # weekdays of last week (`comparison_period`) and of the four weeks before.
     vs_last_week_cents: int
     vs_four_week_avg_cents: int
     transaction_count: int
+    comparison_period: DateRangeOut
 
 
 class DigestCategoryOut(OutModel):

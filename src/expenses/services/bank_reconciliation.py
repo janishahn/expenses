@@ -441,9 +441,15 @@ class BankReconciliationService:
             BankStatementRow.matched_transaction_id.is_(None),
         )
         if view == "open":
+            # The same rows `_is_unresolved` accepts actions on, so the count
+            # never includes a row the To review bands cannot show.
             conditions = [
                 or_(
-                    BankStatementRow.resolution.is_(None),
+                    and_(
+                        BankStatementRow.resolution.is_(None),
+                        BankStatementRow.reviewed_at.is_(None),
+                        BankStatementRow.matched_transaction_id.is_(None),
+                    ),
                     matched_to_trash,
                     match_purged,
                 )
