@@ -1,8 +1,24 @@
+from calendar import monthrange
 from datetime import date, datetime, timedelta
+from itertools import count
 
+import pytest
 from fastapi.testclient import TestClient
+from hypothesis import HealthCheck, example, given, settings
+from hypothesis import strategies as st
+from sqlalchemy import select
 
-from expenses.recurrence.engine import local_today
+from expenses.db.models import (
+    Category,
+    CurrencyCode,
+    IntervalUnit,
+    MonthDayPolicy,
+    RecurringRule,
+    Transaction,
+    TransactionType,
+)
+from expenses.recurrence.engine import RecurringEngine, local_today
+from expenses.services.main import BudgetService
 
 
 def _create_category(
@@ -439,6 +455,144 @@ def test_dashboard_budget_pace_counts_spend_up_to_the_period_end(
         "/api/dashboard?period=custom&start=2025-11-01&end=2025-11-30"
     )
     assert response.json()["budget_pace"]["spent_cents"] == 65_000
+
+
+_pace_categories = count()
+
+
+# Rent posted on 1 Dec and checked on 2 Dec is 1 250 € of a 2 700 € budget,
+# not the 19 375 € that extrapolating it over the month gave.
+@example(
+    month=date(2026, 12, 1),
+    budget=270_000,
+    rules=[(125_000, 1, IntervalUnit.month)],
+    variable=[],
+    as_of_day=2,
+    posted_through_day=2,
+)
+@settings(
+    max_examples=60,
+    deadline=None,
+    suppress_health_check=[HealthCheck.function_scoped_fixture],
+)
+@given(
+    month=st.dates(min_value=date(2025, 1, 1), max_value=date(2030, 12, 1)).map(
+        lambda day: day.replace(day=1)
+    ),
+    budget=st.integers(min_value=1, max_value=1_000_000),
+    rules=st.lists(
+        st.tuples(
+            st.integers(min_value=1, max_value=200_000),
+            st.integers(min_value=1, max_value=28),
+            st.sampled_from([IntervalUnit.month, IntervalUnit.week]),
+        ),
+        max_size=3,
+    ),
+    variable=st.lists(
+        st.tuples(
+            st.integers(min_value=1, max_value=50_000),
+            st.integers(min_value=1, max_value=31),
+        ),
+        max_size=3,
+    ),
+    as_of_day=st.integers(min_value=1, max_value=31),
+    # 0 means the rules have posted nothing yet; past as_of, they posted ahead.
+    posted_through_day=st.integers(min_value=0, max_value=31),
+)
+def test_budget_pace_keeps_recurring_spend_fixed_and_extrapolates_the_rest(
+    api_client: TestClient,
+    csrf_headers: dict[str, str],
+    db_session,
+    month: date,
+    budget: int,
+    rules: list[tuple[int, int, IntervalUnit]],
+    variable: list[tuple[int, int]],
+    as_of_day: int,
+    posted_through_day: int,
+) -> None:
+    days_in_month = monthrange(month.year, month.month)[1]
+    as_of = month.replace(day=min(as_of_day, days_in_month))
+    # Each example gets its own category, so earlier examples do not count.
+    category_id = _create_category(
+        api_client, csrf_headers, f"Pace {next(_pace_categories)}", "expense"
+    )
+    user_id = db_session.scalar(
+        select(Category.user_id).where(Category.id == category_id)
+    )
+    response = api_client.post(
+        "/api/budgets/templates",
+        headers=csrf_headers,
+        json={
+            "frequency": "monthly",
+            "category_id": category_id,
+            "amount_cents": budget,
+            "starts_on": month.isoformat(),
+            "ends_on": month.replace(day=days_in_month).isoformat(),
+        },
+    )
+    assert response.status_code == 200, response.text
+
+    recurring_total = 0
+    for amount, day, unit in rules:
+        anchor = month.replace(day=day)
+        rule = RecurringRule(
+            user_id=user_id,
+            name="Bill",
+            type=TransactionType.expense,
+            currency_code=CurrencyCode.eur,
+            amount_cents=amount,
+            category_id=category_id,
+            anchor_date=anchor,
+            interval_unit=unit,
+            interval_count=1,
+            next_occurrence=anchor,
+            auto_post=True,
+            skip_weekends=False,
+            month_day_policy=MonthDayPolicy.snap_to_end,
+        )
+        db_session.add(rule)
+        db_session.flush()
+        if posted_through_day:
+            RecurringEngine(db_session).catch_up_rule(
+                rule,
+                today=month.replace(day=min(posted_through_day, days_in_month)),
+            )
+        step = 7 if unit == IntervalUnit.week else days_in_month
+        recurring_total += amount * len(range(day, days_in_month + 1, step))
+    variable_spent = 0
+    for amount, day in variable:
+        txn_date = month.replace(day=min(day, days_in_month))
+        db_session.add(
+            Transaction(
+                user_id=user_id,
+                date=txn_date,
+                occurred_at=datetime.combine(txn_date, datetime.min.time()),
+                type=TransactionType.expense,
+                amount_cents=amount,
+                category_id=category_id,
+                title="Variable",
+            )
+        )
+        if txn_date <= as_of:
+            variable_spent += amount
+    db_session.commit()
+
+    progress = BudgetService(db_session, user_id).progress_for_month(
+        month.year, month.month, as_of=as_of
+    )[category_id]
+
+    projected = recurring_total + variable_spent / as_of.day * days_in_month
+    assert progress["projected_total_cents"] == round(projected)
+    assert progress["velocity_ratio"] == pytest.approx(projected / budget)
+    if not variable:
+        # Recurring spend alone projects to itself on any day of the month.
+        assert progress["projected_total_cents"] == recurring_total
+    if not rules:
+        # Without recurring spend the pace is the old straight-line ratio.
+        expected_spend = budget * (as_of.day / days_in_month)
+        assert progress["velocity_ratio"] == pytest.approx(
+            variable_spent / expected_spend
+        )
 
 
 def test_budget_progress_does_not_count_expenses_dated_after_today(

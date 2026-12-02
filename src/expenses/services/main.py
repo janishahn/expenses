@@ -8311,6 +8311,13 @@ class BudgetService:
         source: str  # "override" | "template"
         source_id: int
 
+    @dataclass(frozen=True)
+    class RecurringCharge:
+        category_id: int
+        on: date
+        amount_cents: int
+        posted: bool
+
     def _active_templates_for_date(
         self, target: date, *, frequency: BudgetFrequency
     ) -> list[BudgetTemplate]:
@@ -8457,24 +8464,119 @@ class BudgetService:
         net_by_category[None] = sum(net_by_category.values())
         return net_by_category
 
+    def recurring_charges_for_month(
+        self, year: int, month: int
+    ) -> list["BudgetService.RecurringCharge"]:
+        """The month's recurring expenses: what rules posted, then what they are
+        still scheduled to post. Rules post every date before next_occurrence, so
+        the two never overlap."""
+        start = month_start(year, month)
+        end = month_end(year, month)
+        posted_rows = self.session.execute(
+            select(
+                Transaction.id,
+                Transaction.category_id,
+                Transaction.date,
+                Transaction.amount_cents,
+            ).where(
+                Transaction.user_id == self.user_id,
+                Transaction.deleted_at.is_(None),
+                Transaction.type == TransactionType.expense,
+                Transaction.origin_rule_id.is_not(None),
+                Transaction.date.between(start, end),
+                ~Transaction.tags.any(Tag.is_hidden_from_budget),
+            )
+        ).all()
+        reimbursed = ReimbursementService(
+            self.session, self.user_id
+        ).reimbursed_totals_for_expenses([row.id for row in posted_rows])
+        charges = [
+            BudgetService.RecurringCharge(
+                category_id=row.category_id,
+                on=row.date,
+                amount_cents=max(0, row.amount_cents - reimbursed.get(row.id, 0)),
+                posted=True,
+            )
+            for row in posted_rows
+        ]
+
+        # Manual rules post nothing themselves; their spend is entered by hand.
+        rules = self.session.scalars(
+            select(RecurringRule).where(
+                RecurringRule.user_id == self.user_id,
+                RecurringRule.type == TransactionType.expense,
+                RecurringRule.auto_post.is_(True),
+                RecurringRule.next_occurrence <= end,
+            )
+        ).all()
+        scheduled: list[tuple[RecurringRule, date]] = []
+        for rule in rules:
+            occurrence = rule.next_occurrence
+            while occurrence <= end:
+                if rule.end_date is not None and occurrence > rule.end_date:
+                    break
+                if occurrence >= start:
+                    scheduled.append((rule, occurrence))
+                next_occurrence = next_date_in_range(rule, occurrence)
+                if next_occurrence is None or next_occurrence <= occurrence:
+                    break
+                occurrence = next_occurrence
+        usd_dates = {
+            occurrence
+            for rule, occurrence in scheduled
+            if rule.currency_code == CurrencyCode.usd
+        }
+        fx_quotes = (
+            FxRateService(self.session).resolve_usd_to_eur_quotes(
+                usd_dates, allow_stale_cache=True, allow_static_fallback=True
+            )
+            if usd_dates
+            else {}
+        )
+        for rule, occurrence in scheduled:
+            amount = int(rule.amount_cents)
+            if rule.currency_code == CurrencyCode.usd:
+                amount = int(
+                    (Decimal(amount) * fx_quotes[occurrence].rate).quantize(
+                        Decimal("1"), rounding=ROUND_HALF_UP
+                    )
+                )
+            charges.append(
+                BudgetService.RecurringCharge(
+                    category_id=rule.category_id,
+                    on=occurrence,
+                    amount_cents=amount,
+                    posted=False,
+                )
+            )
+        return charges
+
     def progress_for_month(
         self, year: int, month: int, *, as_of: Optional[date] = None
     ) -> dict[Optional[int], dict[str, int]]:
         as_of_date = as_of or local_today()
         effective = self.effective_budgets_for_month(year, month)
+        if not effective:
+            return {}
         # Spend is counted to the same day as the pace, so a past week or a
         # future-dated expense does not count as spent before its date.
         spent_by_scope = self.spent_by_category_for_month(
             year, month, through=as_of_date
         )
         return self._derive_progress(
-            effective, spent_by_scope, year, month, as_of=as_of_date
+            effective,
+            spent_by_scope,
+            self.recurring_charges_for_month(year, month),
+            year,
+            month,
+            as_of=as_of_date,
         )
 
     def _derive_progress(
         self,
         effective: list["BudgetService.EffectiveBudget"],
         spent_by_scope: dict[Optional[int], int],
+        recurring: list["BudgetService.RecurringCharge"],
         year: int,
         month: int,
         *,
@@ -8496,24 +8598,34 @@ class BudgetService:
         for row in effective:
             spent = spent_by_scope.get(row.scope_category_id, 0)
             remaining = row.amount_cents - spent
-            expected_spend = (
-                row.amount_cents * (days_elapsed / days_in_month)
-                if days_in_month > 0
-                else 0.0
-            )
-            velocity_ratio = (spent / expected_spend) if expected_spend > 0 else 0.0
             if days_remaining > 0:
                 daily_remaining = int(round(remaining / days_remaining))
             else:
                 daily_remaining = remaining
-            if days_elapsed > 0:
-                projected_total = int(
-                    round(
-                        spent + (spent / days_elapsed) * (days_in_month - days_elapsed)
-                    )
-                )
-            else:
-                projected_total = spent
+            # Recurring spend is fixed for the month, so only the rest of the
+            # spend is extrapolated from its daily rate so far.
+            in_scope = [
+                charge
+                for charge in recurring
+                if row.scope_category_id in (None, charge.category_id)
+            ]
+            recurring_posted = sum(
+                charge.amount_cents
+                for charge in in_scope
+                if charge.posted and charge.on <= as_of_date
+            )
+            recurring_month = sum(charge.amount_cents for charge in in_scope)
+            variable_spent = max(0, spent - recurring_posted)
+            variable_projected = (
+                variable_spent / days_elapsed * days_in_month
+                if days_elapsed > 0
+                else 0.0
+            )
+            projected = recurring_month + variable_projected
+            projected_total = int(round(projected))
+            velocity_ratio = (
+                projected / row.amount_cents if row.amount_cents > 0 else 0.0
+            )
             progress[row.scope_category_id] = {
                 "spent_cents": spent,
                 "remaining_cents": remaining,
@@ -8666,11 +8778,17 @@ class BudgetService:
         if overall is None:
             return {}
 
+        recurring = self.recurring_charges_for_month(current.year, current.month)
         spent_by_scope = self.spent_by_category_for_month(
             current.year, current.month, through=current
         )
         overall_progress = self._derive_progress(
-            effective, spent_by_scope, current.year, current.month, as_of=current
+            effective,
+            spent_by_scope,
+            recurring,
+            current.year,
+            current.month,
+            as_of=current,
         ).get(None)
         if overall_progress is None:
             return {}
@@ -8678,9 +8796,13 @@ class BudgetService:
         sparkline_values: list[float] = []
         for offset in range(6, -1, -1):
             target = current - timedelta(days=offset)
+            # Each day's pace uses the spend up to that day.
             row = self._derive_progress(
                 effective,
-                spent_by_scope,
+                self.spent_by_category_for_month(
+                    current.year, current.month, through=target
+                ),
+                recurring,
                 current.year,
                 current.month,
                 as_of=target,
@@ -8706,11 +8828,18 @@ class BudgetService:
     ) -> dict[str, object]:
         current = today or local_today()
         effective = self.effective_budgets_for_month(current.year, current.month)
+        if not effective:
+            return {}
         spent_by_scope = self.spent_by_category_for_month(
             current.year, current.month, through=current
         )
         progress = self._derive_progress(
-            effective, spent_by_scope, current.year, current.month, as_of=current
+            effective,
+            spent_by_scope,
+            self.recurring_charges_for_month(current.year, current.month),
+            current.year,
+            current.month,
+            as_of=current,
         )
 
         rows = []
