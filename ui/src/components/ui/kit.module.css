@@ -726,7 +726,7 @@
 .track > span:first-child { border-radius: 3px 0 0 3px; }
 .track > span:last-child { border-radius: 0 3px 3px 0; }
 .track > span:only-child { border-radius: 3px; }
-.track > span[data-dim], .donut circle[data-dim], .dl [data-dim] { opacity: 0.22; }
+.track > span[data-dim], .partialRun > span[data-dim], .donut circle[data-dim], .dl [data-dim] { opacity: 0.22; }
 .trackTall { height: 18px; }
 .shareBar { position: relative; display: grid; row-gap: 12px; }
 .donutWrap { position: relative; display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 20px; align-items: center; }
@@ -778,8 +778,12 @@
 .hmCell { height: 22px; border-radius: 4px; }
 .hmZero { background: var(--track); }
 .hmNow { outline: 1px dashed var(--ink-2); outline-offset: -1px; }
-/* The month in progress in columns, bands and their legends: an unfilled dashed outline. */
+/* The month in progress: one dashed outline around its filled band or column; the legend swatch is the outline alone. */
 .partialMark { background: transparent; outline: 1px dashed var(--ink-2); outline-offset: -1px; }
+.partialRun { display: flex; gap: 1px; overflow: hidden; border-radius: 3px; outline: 1px dashed var(--ink-2); outline-offset: 2px; }
+.track > .partialRun { height: 100%; }
+.cols > div > .partialRun { display: flex; flex-direction: column; justify-content: flex-end; }
+.cols .partialRun > span { width: 100%; }
 .hmTotal { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .hmCell[data-clickable], .bc[data-clickable], .calCell[data-clickable] { cursor: pointer; }
 .bc { justify-self: center; width: 16px; height: 16px; border-radius: 4px; background: var(--rec); }

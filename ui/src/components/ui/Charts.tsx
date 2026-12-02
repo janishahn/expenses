@@ -290,7 +290,7 @@ export function LineChart({
 }
 
 export type BandSegment = { key: string; value: number; color: string }
-// `partial` marks the month in progress: its segments are drawn as unfilled dashed outlines.
+// `partial` marks the month in progress: its segments sit inside one dashed outline.
 export type StackedRow = { key: string; label: ReactNode; total: ReactNode; segments: BandSegment[]; partial?: boolean }
 
 // One horizontal band per period, its segments scaled against the largest period.
@@ -318,19 +318,30 @@ export function StackedBands({
         <div key={row.key} className={s.bandRow}>
           <span className={s.bandLabel}>{row.label}</span>
           <div className={s.track} aria-hidden="true">
-            {row.segments.map((segment) => {
-              const key = `${row.key}:${segment.key}`
-              return (
-                <span
-                  key={segment.key}
-                  className={row.partial ? s.partialMark : undefined}
-                  data-dim={dimmed(focus, segment.key) ? "" : undefined}
-                  style={{ width: `${(segment.value / max) * 100}%`, background: row.partial ? undefined : segment.color }}
-                  onPointerMove={(event) => move(key, { row, segment }, event)}
-                  onClick={(event) => tap(key, { row, segment }, event, onSelect && (() => onSelect(row, segment)))}
-                />
+            {(() => {
+              const total = row.segments.reduce((sum, segment) => sum + segment.value, 0)
+              const segments = row.segments.map((segment) => {
+                const key = `${row.key}:${segment.key}`
+                // Inside the month-in-progress outline, widths are shares of the row.
+                const width = row.partial ? (total ? segment.value / total : 0) : segment.value / max
+                return (
+                  <span
+                    key={segment.key}
+                    data-dim={dimmed(focus, segment.key) ? "" : undefined}
+                    style={{ width: `${width * 100}%`, background: segment.color }}
+                    onPointerMove={(event) => move(key, { row, segment }, event)}
+                    onClick={(event) => tap(key, { row, segment }, event, onSelect && (() => onSelect(row, segment)))}
+                  />
+                )
+              })
+              return row.partial ? (
+                <span className={s.partialRun} style={{ width: `${(total / max) * 100}%` }}>
+                  {segments}
+                </span>
+              ) : (
+                segments
               )
-            })}
+            })()}
           </div>
           <span className={s.bandTotal}>{row.total}</span>
         </div>
@@ -564,8 +575,8 @@ export function ColumnChart({
   shortLabels?: string[]
   series: ColumnSeries[]
   height?: number
-  // The first index with incomplete values, such as the month in progress: its columns are
-  // drawn as unfilled dashed outlines.
+  // The first index with incomplete values, such as the month in progress: its columns sit
+  // inside one dashed outline.
   partial?: number
   formatY?: (value: number) => string
   focus?: ChartFocus
@@ -608,19 +619,28 @@ export function ColumnChart({
               onPointerMove={(event) => move(String(index), index, event)}
               onClick={(event) => tap(String(index), index, event)}
             >
-              {series.map((entry) => {
+              {(() => {
                 const inProgress = partial !== undefined && index >= partial
-                // An empty segment has no outline to draw.
-                if (inProgress && !entry.values[index]) return null
-                return (
+                const total = series.reduce((sum, entry) => sum + entry.values[index], 0)
+                const segments = series.map((entry) => (
                   <span
                     key={entry.key}
-                    className={inProgress ? s.partialMark : undefined}
                     data-dim={dimmed(focus, entry.key) || (hover !== null && hover.item !== index) ? "" : undefined}
-                    style={{ height: `${(entry.values[index] / top) * 100}%`, background: inProgress ? undefined : entry.color }}
+                    // Inside the month-in-progress outline, heights are shares of the column.
+                    style={{
+                      height: `${(inProgress ? (total ? entry.values[index] / total : 0) : entry.values[index] / top) * 100}%`,
+                      background: entry.color,
+                    }}
                   />
+                ))
+                return inProgress && total ? (
+                  <span className={s.partialRun} style={{ height: `${(total / top) * 100}%` }}>
+                    {segments}
+                  </span>
+                ) : (
+                  segments
                 )
-              })}
+              })()}
             </div>
           ))}
         </div>

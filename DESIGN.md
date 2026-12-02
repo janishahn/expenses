@@ -307,8 +307,8 @@ Data integrity:
 
 - Every chart answers a financial question, shows units, and keeps exact values
   in tooltips or "Show as table".
-- The current month is in progress. Columns and bands draw it as an unfilled
-  1px dashed `ink-2` outline, month-grid cells keep their fill inside that
+- The current month is in progress. Columns and bands keep its fill inside
+  one 1px dashed `ink-2` outline, month-grid cells keep their fill inside that
   outline, and the legend names it "In progress". Keep it out of shading
   scales and averages, and never compare it with full months. Change columns compare the last full month with the average of full
   months ("Sep vs avg").
