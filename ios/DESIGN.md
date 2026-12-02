@@ -43,6 +43,9 @@ API contracts, and tests for those facts.
   formatting, chips, form rows, and error details.
 - Use Swift Charts for native charts. Keep units, exact values, accessible labels,
   and a useful nonvisual reading of the data.
+- Mark the month in progress as the web does: its bars keep their fill inside
+  one dashed outline, the legend names it "In progress", and tooltips say
+  "so far". Keep it out of averages and full-month comparisons.
 - Use monospaced digits for amounts and other data that benefits from alignment.
 - Write numbers as the web does: a true minus or a plus attached to the figure
   (−4,20 €, +3 050,00 €), and a percent with a no-break space (43 %). Expenses
