@@ -17,8 +17,9 @@ self-hosted instances that track the latest release update to it.
    the release PR, and starts the Full tests workflow on the branch. It refuses
    an empty `[Unreleased]`.
 3. Once Full tests pass on the PR's head, merge with
-   `gh pr merge --auto --squash`. Fix a product failure in its own PR, merge
-   `origin/main` into the release branch, push, and run Full tests again
+   `gh pr merge --auto --squash`. Fix a product failure in its own PR, run
+   `git fetch origin main && git merge origin/main` on the release branch, push,
+   and run Full tests again
    (`gh workflow run full-tests.yml --ref release/X.Y.Z`). Report an
    infrastructure failure separately.
 
