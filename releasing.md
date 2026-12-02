@@ -16,9 +16,11 @@ self-hosted instances that track the latest release update to it.
    `[X.Y.Z]` section with updated compare links, commits `Release X.Y.Z`, opens
    the release PR, and starts the Full tests workflow on the branch. It refuses
    an empty `[Unreleased]`.
-3. Once Full tests pass (`gh run watch`), merge with `gh pr merge --auto --squash`.
-   Resolve a product failure in its own PR first; report an infrastructure
-   failure separately.
+3. Once Full tests pass on the PR's head, merge with
+   `gh pr merge --auto --squash`. Fix a product failure in its own PR, merge
+   `origin/main` into the release branch, push, and run Full tests again
+   (`gh workflow run full-tests.yml --ref release/X.Y.Z`). Report an
+   infrastructure failure separately.
 
 ## Publish
 
@@ -28,7 +30,7 @@ Release, marked latest, with the matching changelog section as notes. Confirm
 that the run succeeds.
 
 If the run fails, fix the cause in a PR and run the workflow again on `main`
-(`gh workflow run release.yml --ref main`). To push the image of an existing
-release again, run it on the tag (`--ref vX.Y.Z`). Do not tag by hand.
+(`gh workflow run release.yml --ref main`). To push the latest release's image
+again, run it on its tag (`--ref vX.Y.Z`). Do not tag by hand.
 
 Do not edit published release notes. Record corrections in the next release.

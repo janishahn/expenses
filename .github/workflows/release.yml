@@ -1,8 +1,8 @@
 name: Release
 
 # A push to main that sets a version without a vX.Y.Z tag publishes it: the
-# image first, then the tag and the GitHub Release. Run it by hand on a ref to
-# publish that ref's version again; an existing tag and Release stay as they are.
+# image first, then the tag and the GitHub Release. Run it by hand on main to
+# finish a failed release, or on the latest tag to push its image again.
 on:
   push:
     branches:
@@ -13,6 +13,12 @@ on:
 
 permissions:
   contents: read
+
+# Runs wait for each other, so a run checks for the tag only after an earlier
+# run has finished creating it.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 env:
   IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/expenses
@@ -38,30 +44,37 @@ jobs:
         run: |
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
-            echo "tagged=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "tagged=false" >> "$GITHUB_OUTPUT"
-          fi
+          status=0
+          git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null || status=$?
+          case $status in
+            0) echo "tagged=true" >> "$GITHUB_OUTPUT" ;;
+            2) echo "tagged=false" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$status" ;;
+          esac
 
   publish:
     name: Build and publish image
     needs: version
-    if: ${{ github.event_name == 'workflow_dispatch' || needs.version.outputs.tagged == 'false' }}
+    if: >-
+      ${{ (github.ref == 'refs/heads/main' && needs.version.outputs.tagged == 'false')
+      || github.ref == format('refs/tags/v{0}', needs.version.outputs.version) }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
       contents: write
       packages: write
-    concurrency:
-      group: release-${{ needs.version.outputs.version }}
-      cancel-in-progress: false
     env:
       VERSION: ${{ needs.version.outputs.version }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Extract release notes
+        if: ${{ needs.version.outputs.tagged == 'false' }}
+        run: |
+          awk -v heading="## [$VERSION] " 'index($0, heading) == 1 { found = 1; next } found && /^## \[/ { exit } found { print }' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+          grep -q '[^[:space:]]' "$RUNNER_TEMP/release-notes.md"
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4
@@ -124,7 +137,4 @@ jobs:
         if: ${{ needs.version.outputs.tagged == 'false' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          awk -v heading="## [$VERSION] " 'index($0, heading) == 1 { found = 1; next } found && /^## \[/ { exit } found { print }' CHANGELOG.md > release-notes.md
-          grep -q '[^[:space:]]' release-notes.md
-          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --notes-file release-notes.md --latest
+        run: gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --notes-file "$RUNNER_TEMP/release-notes.md" --latest
