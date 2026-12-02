@@ -293,7 +293,7 @@ def test_portable_export_zip_is_self_describing_and_includes_rare_fields(
 
             manifest = json.loads(archive.read("manifest.json"))
             assert manifest["format"] == "expenses-portable-export"
-            assert manifest["format_version"] == 1
+            assert manifest["format_version"] == 2
             assert manifest["app"] == {
                 "name": "expenses",
                 "version": "9.9.9-test",

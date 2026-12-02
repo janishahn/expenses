@@ -34,7 +34,7 @@ from expenses.db.models import (
 from expenses.services import ReceiptAttachmentService
 
 FORMAT_NAME = "expenses-portable-export"
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 _STREAM_BATCH = 500
 EXCLUDED_INTERNAL_TABLES = [
     "users",
