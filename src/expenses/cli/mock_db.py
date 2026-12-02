@@ -17,6 +17,7 @@ from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 # ── helpers ──────────────────────────────────────────────────────────────────
@@ -71,6 +72,7 @@ def _seed(session: Session) -> None:  # noqa: C901
         TransactionType,
         User,
     )
+    from expenses.recurrence.engine import RecurringEngine
     from expenses.schemas import (
         BalanceAnchorIn,
         BudgetOverrideIn,
@@ -82,7 +84,10 @@ def _seed(session: Session) -> None:  # noqa: C901
         TransactionIn,
         TransactionTemplateIn,
     )
-    from expenses.services.bank_reconciliation import COMMERZBANK_CSV_SOURCE
+    from expenses.services.bank_reconciliation import (
+        COMMERZBANK_CSV_SOURCE,
+        BankReconciliationService,
+    )
     from expenses.services.main import (
         BalanceAnchorService,
         BudgetService,
@@ -220,101 +225,89 @@ def _seed(session: Session) -> None:  # noqa: C901
         rule_svc.create(rule_data)
 
     # ── recurring rules ───────────────────────────────────────────────────────
-    # next_occurrence is placed in the coming month so the scheduler does not
-    # immediately auto-post anything on the first `uv run dev` startup.
+    # Fixed payments are rules that start with the ledger, so their whole history
+    # is posted by the rules themselves (see the catch-up below the ledger).
     rec_svc = RecurringRuleService(session)
-    next_month = (today.replace(day=28) + timedelta(days=4)).replace(day=1)
-    prev_year = today.year if today.month > 1 else today.year - 1
-    prev_month = today.month - 1 if today.month > 1 else 12
-
-    for rule_data in [
-        RecurringRuleIn(
-            name="Monthly Salary",
-            type=TransactionType.income,
-            currency_code=CurrencyCode.eur,
-            amount_cents=320_000,
-            category_id=income_cats["Salary"],
-            anchor_date=date(prev_year, prev_month, 1),
-            interval_unit=IntervalUnit.month,
-            interval_count=1,
-            next_occurrence=next_month,
-            end_date=None,
-            auto_post=True,
-            skip_weekends=False,
-            month_day_policy=MonthDayPolicy.snap_to_end,
-        ),
-        RecurringRuleIn(
-            name="Monthly Rent",
-            type=TransactionType.expense,
-            currency_code=CurrencyCode.eur,
-            amount_cents=95_000,
-            category_id=expense_cats["Housing"],
-            anchor_date=date(prev_year, prev_month, 1),
-            interval_unit=IntervalUnit.month,
-            interval_count=1,
-            next_occurrence=next_month,
-            end_date=None,
-            auto_post=True,
-            skip_weekends=False,
-            month_day_policy=MonthDayPolicy.snap_to_end,
-        ),
-        RecurringRuleIn(
-            name="Netflix",
-            type=TransactionType.expense,
-            currency_code=CurrencyCode.eur,
-            amount_cents=1_799,
-            category_id=expense_cats["Subscriptions"],
-            anchor_date=date(prev_year, prev_month, 15),
-            interval_unit=IntervalUnit.month,
-            interval_count=1,
-            next_occurrence=next_month.replace(day=15),
-            end_date=None,
-            auto_post=True,
-            skip_weekends=False,
-            month_day_policy=MonthDayPolicy.snap_to_end,
-        ),
-        RecurringRuleIn(
-            name="Spotify",
-            type=TransactionType.expense,
-            currency_code=CurrencyCode.eur,
-            amount_cents=1_099,
-            category_id=expense_cats["Subscriptions"],
-            anchor_date=date(prev_year, prev_month, 10),
-            interval_unit=IntervalUnit.month,
-            interval_count=1,
-            next_occurrence=next_month.replace(day=10),
-            end_date=None,
-            auto_post=True,
-            skip_weekends=False,
-            month_day_policy=MonthDayPolicy.snap_to_end,
-        ),
-        RecurringRuleIn(
-            name="Gym",
-            type=TransactionType.expense,
-            currency_code=CurrencyCode.eur,
-            amount_cents=3_000,
-            category_id=expense_cats["Healthcare"],
-            anchor_date=date(prev_year, prev_month, 5),
-            interval_unit=IntervalUnit.month,
-            interval_count=1,
-            next_occurrence=next_month.replace(day=5),
-            end_date=None,
-            auto_post=True,
-            skip_weekends=False,
-            month_day_policy=MonthDayPolicy.snap_to_end,
-        ),
-    ]:
-        rec_svc.create(rule_data)
-
-    # ── transactions (12 months) ──────────────────────────────────────────────
-    txn_svc = TransactionService(session)
-
     current_month = today.replace(day=1)
 
     def add_months(month_start: date, delta: int) -> date:
         year = month_start.year + (month_start.month - 1 + delta) // 12
         month = (month_start.month - 1 + delta) % 12 + 1
         return date(year, month, 1)
+
+    # The month in progress and twelve full months before it.
+    first_month = add_months(current_month, -12)
+    recurring_rules = {}
+    for name, txn_type, amount_cents, category_id, day in [
+        (
+            "Salary transfer - ACME GmbH",
+            TransactionType.income,
+            425_000,
+            income_cats["Salary"],
+            1,
+        ),
+        (
+            "Rent - Sonnenallee apartment",
+            TransactionType.expense,
+            125_000,
+            expense_cats["Housing"],
+            2,
+        ),
+        (
+            "Deutschlandticket",
+            TransactionType.expense,
+            5_800,
+            expense_cats["Transport"],
+            3,
+        ),
+        ("Internet bill", TransactionType.expense, 3_999, expense_cats["Utilities"], 5),
+        (
+            "Gym membership",
+            TransactionType.expense,
+            3_000,
+            expense_cats["Healthcare"],
+            5,
+        ),
+        ("Phone plan", TransactionType.expense, 1_499, expense_cats["Utilities"], 7),
+        ("Spotify", TransactionType.expense, 1_099, expense_cats["Subscriptions"], 10),
+        (
+            "Home insurance",
+            TransactionType.expense,
+            1_650,
+            expense_cats["Utilities"],
+            12,
+        ),
+        ("iCloud+", TransactionType.expense, 299, expense_cats["Subscriptions"], 12),
+        ("Netflix", TransactionType.expense, 1_799, expense_cats["Subscriptions"], 15),
+        (
+            "Amazon Prime",
+            TransactionType.expense,
+            899,
+            expense_cats["Subscriptions"],
+            19,
+        ),
+    ]:
+        anchor = first_month.replace(day=day)
+        recurring_rules[name] = rec_svc.create(
+            RecurringRuleIn(
+                name=name,
+                type=txn_type,
+                currency_code=CurrencyCode.eur,
+                amount_cents=amount_cents,
+                category_id=category_id,
+                anchor_date=anchor,
+                interval_unit=IntervalUnit.month,
+                interval_count=1,
+                next_occurrence=anchor,
+                end_date=None,
+                auto_post=True,
+                skip_weekends=False,
+                month_day_policy=MonthDayPolicy.snap_to_end,
+            )
+        )
+
+    # ── transactions (13 months) ──────────────────────────────────────────────
+    txn_svc = TransactionService(session)
 
     def txn_date(month_start: date, day: int) -> date:
         latest_day = (
@@ -326,7 +319,6 @@ def _seed(session: Session) -> None:  # noqa: C901
 
     seeded_expense_txns: list[Transaction] = []
     receipt_examples: list[tuple[Transaction, str, str, list[tuple[str, int]]]] = []
-    matched_salary_txn: Transaction | None = None
     suggested_grocery_txn: Transaction | None = None
 
     def create_txn(
@@ -369,24 +361,9 @@ def _seed(session: Session) -> None:  # noqa: C901
             seeded_expense_txns.append(txn)
         return txn
 
-    first_month = add_months(current_month, -11)
-    for offset in range(12):
+    for offset in range(13):
         month_start = add_months(first_month, offset)
         month_number = offset + 1
-
-        salary_txn = create_txn(
-            month_start=month_start,
-            day=1,
-            hour=8,
-            minute=30,
-            txn_type=TransactionType.income,
-            amount_cents=425_000 + (offset % 3) * 2_500,
-            category_id=income_cats["Salary"],
-            title="Salary transfer - ACME GmbH",
-            tags=[],
-        )
-        if month_start == current_month:
-            matched_salary_txn = salary_txn
 
         if offset % 3 == 1:
             create_txn(
@@ -413,17 +390,8 @@ def _seed(session: Session) -> None:  # noqa: C901
                 tags=["Personal"],
             )
 
-        create_txn(
-            month_start=month_start,
-            day=2,
-            hour=9,
-            minute=0,
-            txn_type=TransactionType.expense,
-            amount_cents=125_000,
-            category_id=expense_cats["Housing"],
-            title="Rent - Sonnenallee apartment",
-            tags=["Essential", "Recurring"],
-        )
+        # A variable bill that has no rule; the budget-hidden tag keeps it out
+        # of budgets.
         create_txn(
             month_start=month_start,
             day=4,
@@ -433,39 +401,6 @@ def _seed(session: Session) -> None:  # noqa: C901
             amount_cents=8_200 + (offset % 3) * 350,
             category_id=expense_cats["Utilities"],
             title="Electricity bill",
-            tags=["Essential", "Recurring"],
-        )
-        create_txn(
-            month_start=month_start,
-            day=5,
-            hour=7,
-            minute=50,
-            txn_type=TransactionType.expense,
-            amount_cents=3_999,
-            category_id=expense_cats["Utilities"],
-            title="Internet bill",
-            tags=["Essential", "Recurring"],
-        )
-        create_txn(
-            month_start=month_start,
-            day=7,
-            hour=8,
-            minute=5,
-            txn_type=TransactionType.expense,
-            amount_cents=1_499,
-            category_id=expense_cats["Utilities"],
-            title="Phone plan",
-            tags=["Essential", "Recurring"],
-        )
-        create_txn(
-            month_start=month_start,
-            day=12,
-            hour=8,
-            minute=10,
-            txn_type=TransactionType.expense,
-            amount_cents=1_650,
-            category_id=expense_cats["Utilities"],
-            title="Home insurance",
             tags=["Essential", "Recurring"],
         )
 
@@ -528,7 +463,6 @@ def _seed(session: Session) -> None:  # noqa: C901
             )
 
         for day, title, amount in [
-            (3, "Deutschlandticket", 5_800),
             (11, "Bolt ride home", 1_650 + (offset % 4) * 180),
             (20, "Bike repair and parts", 3_200 + (offset % 3) * 350),
         ]:
@@ -544,35 +478,6 @@ def _seed(session: Session) -> None:  # noqa: C901
                 tags=["Commute"],
             )
 
-        for day, title, amount in [
-            (10, "Spotify subscription", 1_099),
-            (12, "iCloud+", 299),
-            (15, "Netflix subscription", 1_799),
-            (19, "Amazon Prime", 899),
-        ]:
-            create_txn(
-                month_start=month_start,
-                day=day,
-                hour=6,
-                minute=(day * 2) % 60,
-                txn_type=TransactionType.expense,
-                amount_cents=amount,
-                category_id=expense_cats["Subscriptions"],
-                title=title,
-                tags=["Streaming", "Recurring"],
-            )
-
-        create_txn(
-            month_start=month_start,
-            day=5,
-            hour=8,
-            minute=0,
-            txn_type=TransactionType.expense,
-            amount_cents=3_000,
-            category_id=expense_cats["Healthcare"],
-            title="Gym membership",
-            tags=["Health", "Recurring"],
-        )
         if offset % 2 == 0:
             create_txn(
                 month_start=month_start,
@@ -651,9 +556,23 @@ def _seed(session: Session) -> None:  # noqa: C901
                 )
             )
 
+    # ── recurring postings ────────────────────────────────────────────────────
+    # The scheduler's catch-up, so every rule posts its occurrences up to today
+    # with origin_rule_id set, exactly as the running app would.
+    RecurringEngine(session).post_due_rules(today=today)
+    session.commit()
+    matched_salary_txn = session.scalars(
+        select(Transaction).where(
+            Transaction.origin_rule_id
+            == recurring_rules["Salary transfer - ACME GmbH"].id,
+            Transaction.date == current_month,
+        )
+    ).one()
+
     # ── soft-delete a handful of transactions ─────────────────────────────────
+    kept = {suggested_grocery_txn, *(example[0] for example in receipt_examples)}
     for index in (7, 73, 141, 209, 277):
-        if index >= len(seeded_expense_txns):
+        if index >= len(seeded_expense_txns) or seeded_expense_txns[index] in kept:
             continue
         txn = seeded_expense_txns[index]
         txn_svc.soft_delete(txn.id)
@@ -805,7 +724,6 @@ def _seed(session: Session) -> None:  # noqa: C901
             purpose="Salary",
             raw_description="ACME GmbH salary transfer",
             import_hash=bank_hash(f"salary-{matched_salary_txn.id}"),
-            matched_transaction_id=matched_salary_txn.id,
         ),
         BankStatementRow(
             user_id=1,
@@ -843,16 +761,20 @@ def _seed(session: Session) -> None:  # noqa: C901
             value_date=txn_date(current_month, 14),
             amount_cents=-4_321,
             currency="EUR",
-            payee="Reviewed example",
-            booking_text="Card payment",
-            purpose="Intentionally marked reviewed",
-            raw_description="Reviewed bank row without expense transaction",
-            import_hash=bank_hash(f"reviewed-{today.isoformat()}"),
-            reviewed_at=datetime.combine(txn_date(current_month, 15), time(9, 0)),
+            payee="Cash point Hermannplatz",
+            booking_text="Cash withdrawal",
+            purpose="Cash withdrawal",
+            raw_description="Cash withdrawal at Hermannplatz",
+            import_hash=bank_hash(f"cash-{today.isoformat()}"),
         ),
     ]
     session.add_all(bank_rows)
     session.commit()
+    # Resolved through the same paths as Match and Ignore in Reconcile; the
+    # REWE and unknown merchant rows stay to review.
+    reconciliation = BankReconciliationService(session, user_id=1)
+    reconciliation.match_transaction(bank_rows[0].id, matched_salary_txn.id)
+    reconciliation.ignore(bank_rows[3].id, "Cash withdrawal")
 
     # ── location-tagged transactions ────────────────────────────────────────
     for (
@@ -1084,7 +1006,7 @@ def _seed(session: Session) -> None:  # noqa: C901
         BudgetTemplateIn(
             frequency=BudgetFrequency.monthly,
             category_id=None,
-            amount_cents=250_000,
+            amount_cents=270_000,
             starts_on=budget_start,
         )
     )
@@ -1178,11 +1100,12 @@ def seed(yes: bool = False) -> int:
 
     print(
         f"Done. Mock database created at {db_path}\n"
-        "  → ~390–430 semi-realistic transactions across 12 months\n"
+        "  → ~400 semi-realistic transactions: this month so far and 12 full"
+        " months\n"
         "  → 10 expense categories, 3 income categories\n"
         "  → 6 transactions with stored coordinates around Berlin and Munich\n"
         "  → 12 tags, 5 auto-categorisation rules\n"
-        "  → 5 recurring rules (next due next month)\n"
+        "  → 11 recurring rules that posted salary, rent, and bills\n"
         "  → budgets, a balance anchor, templates, and three durable purchases\n"
         "  → linked reimbursement example and soft-deleted transaction sample\n"
         "  → generated PNG receipt attachments and bank reconciliation examples"
