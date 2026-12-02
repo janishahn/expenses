@@ -53,7 +53,7 @@ struct TagDetailView: View {
                 LoadingStateSection(title: "Loading tag")
             }
         }
-        .navigationTitle("")
+        .detailTitle(nameDraft)
         .navigationBarTitleDisplayMode(.inline)
         .expensesScreenStyle()
         .toolbar {

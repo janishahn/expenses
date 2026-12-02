@@ -402,10 +402,11 @@ private struct AssistantComposer: View {
         }
         .sensoryFeedback(.impact(weight: .light), trigger: stopTick)
         .padding(.leading, model.assistantAcceptsImages == true ? 7 : 18)
-        // 7 points around the button keep it concentric with the bar's rounded end.
+        // 7 points around the button keep it concentric with the bar's rounded end, at
+        // every text size the button grows with.
         .padding(.trailing, 7)
         .padding(.vertical, 7)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .glassEffect(.regular, in: .rect(cornerRadius: sendSize / 2 + 7))
         .padding(.horizontal, 14)
         .padding(.bottom, 8)
         .receiptPicker($source) {

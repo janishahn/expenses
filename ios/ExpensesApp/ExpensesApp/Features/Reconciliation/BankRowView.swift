@@ -87,7 +87,7 @@ struct BankRowView: View {
                 }
             }
         }
-        .navigationTitle("")
+        .detailTitle(row.title)
         .navigationBarTitleDisplayMode(.inline)
         .expensesScreenStyle()
         .modifier(CandidateSearch(enabled: !resolved, text: $search, isPresented: $searching, prompt: row.candidates.isEmpty ? "Find a transaction" : "Find another transaction"))

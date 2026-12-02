@@ -47,13 +47,13 @@ struct RuleDetailView: View {
                 then(rule, shown, rules: rules)
                 matchesSection
             } else if model.rules != nil {
-                ContentUnavailableView("This rule no longer exists", systemImage: "wand.and.stars")
+                ContentUnavailableView("This rule no longer exists", systemImage: "arrow.triangle.branch")
                     .listRowBackground(Color.clear)
             } else {
                 LoadingStateSection(title: "Loading rule")
             }
         }
-        .navigationTitle("")
+        .detailTitle(nameDraft)
         .navigationBarTitleDisplayMode(.inline)
         .expensesScreenStyle()
         .toolbar {

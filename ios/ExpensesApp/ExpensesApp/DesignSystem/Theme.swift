@@ -20,8 +20,23 @@ enum ExpensesTheme {
         scheme == .dark ? Color(rgb: 0x7C95FF) : Color(rgb: 0x3B5BDB)
     }
 
+    // Cards and list rows. In dark mode they sit a clearer step above the page than the
+    // web's sheet, which has an edge ring to set it apart. Increase Contrast widens the
+    // step in both modes.
     static func surface(for scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(rgb: 0x1F1D1A) : Color(rgb: 0xFFFFFF)
+        Color(uiColor: UIColor { traits in
+            UIColor(rgb: surfaceRGB(dark: scheme == .dark, increased: traits.accessibilityContrast == .high))
+        })
+    }
+
+    /// The surface color for UIKit appearance, such as the switch knob, which follows the
+    /// trait collection.
+    static let surfaceUIColor = UIColor { traits in
+        UIColor(rgb: surfaceRGB(dark: traits.userInterfaceStyle == .dark, increased: traits.accessibilityContrast == .high))
+    }
+
+    private static func surfaceRGB(dark: Bool, increased: Bool) -> UInt32 {
+        dark ? (increased ? 0x2E2B27 : 0x262421) : 0xFFFFFF
     }
 
     // Recurring spending and within-budget marks: a light ink.
@@ -35,7 +50,10 @@ enum ExpensesTheme {
     }
 
     static func background(for scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(rgb: 0x181715) : Color(rgb: 0xF5F5F3)
+        Color(uiColor: UIColor { traits in
+            let increased = traits.accessibilityContrast == .high
+            return UIColor(rgb: scheme == .dark ? (increased ? 0x100F0E : 0x181715) : (increased ? 0xEBEBE8 : 0xF5F5F3))
+        })
     }
 
     /// A category's stored palette slot, 1 to 8, as the web colors it; gray for no
@@ -71,6 +89,17 @@ private extension Color {
             red: Double((rgb >> 16) & 0xFF) / 255,
             green: Double((rgb >> 8) & 0xFF) / 255,
             blue: Double(rgb & 0xFF) / 255
+        )
+    }
+}
+
+private extension UIColor {
+    convenience init(rgb: UInt32) {
+        self.init(
+            red: CGFloat((rgb >> 16) & 0xFF) / 255,
+            green: CGFloat((rgb >> 8) & 0xFF) / 255,
+            blue: CGFloat(rgb & 0xFF) / 255,
+            alpha: 1
         )
     }
 }
@@ -129,13 +158,35 @@ extension View {
     }
 
     /// The name and amount at the top of a detail screen, on the background and in line
-    /// with the cards' edges. The row spans the screen, so the cards' rounded corner
-    /// doesn't clip the first letter.
+    /// with the cards' edges and the back button, 16 points in on a phone. The row spans
+    /// the screen, so the cards' rounded corner doesn't clip the first letter.
     func detailHeadSection() -> some View {
         listRowBackground(Color.clear)
             .listSectionMargins(.horizontal, 0)
-            .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
             .listRowSeparator(.hidden)
             .listSectionSeparator(.hidden)
+    }
+
+    /// A detail screen's title, shown in the bar once the head that holds it has scrolled
+    /// away, so the bar is never blank and never repeats the head.
+    func detailTitle(_ title: String) -> some View {
+        modifier(DetailTitle(title: title))
+    }
+}
+
+private struct DetailTitle: ViewModifier {
+    let title: String
+    @State private var headHidden = false
+
+    func body(content: Content) -> some View {
+        content
+            .navigationTitle(headHidden ? title : "")
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                // About the height of a head's name and amount.
+                geometry.contentOffset.y + geometry.contentInsets.top > 60
+            } action: { _, hidden in
+                headHidden = hidden
+            }
     }
 }

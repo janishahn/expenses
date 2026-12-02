@@ -115,8 +115,7 @@ struct AddTransactionSheet: View {
                                     .datePickerStyle(.graphical)
                                     .labelsHidden()
                                     .padding()
-                                    .frame(width: 340)
-                                    .presentationCompactAdaptation(.popover)
+                                    .popoverWidth()
                             }
 
                             Button {

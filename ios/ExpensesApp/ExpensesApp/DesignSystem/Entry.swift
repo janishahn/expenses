@@ -40,10 +40,10 @@ struct ChipFlow: Layout {
     }
 }
 
-/// A capsule in the add sheet's chip row. A set chip has a light ink fill; an unset
-/// one is outlined.
+/// A capsule in the add sheet's chip row. A set chip has a light ink fill and ink
+/// text; an unset one is fainter, with secondary text, as a placeholder is. Increase
+/// Contrast outlines the unset ones.
 struct EntryChip<Leading: View, Title: View>: View {
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
 
     let isSet: Bool
@@ -65,16 +65,15 @@ struct EntryChip<Leading: View, Title: View>: View {
                 .lineLimit(1)
         }
         .font(.subheadline)
-        .foregroundStyle(.primary)
+        .foregroundStyle(isSet ? .primary : .secondary)
         .padding(.horizontal, 12)
         .frame(minHeight: 34)
-        .background(
-            isSet ? Color.primary.opacity(scheme == .dark ? 0.08 : 0.07) : ExpensesTheme.surface(for: scheme),
-            in: .capsule
-        )
+        .background(Color.primary.opacity(isSet ? 0.1 : 0.05), in: .capsule)
         .overlay {
-            Capsule()
-                .strokeBorder(Color.primary.opacity(isSet ? 0 : contrast == .increased ? 0.45 : 0.14), lineWidth: 1)
+            if !isSet && contrast == .increased {
+                Capsule()
+                    .strokeBorder(Color.primary.opacity(0.45), lineWidth: 1)
+            }
         }
         // A 44-point touch target around the smaller capsule.
         .contentShape(Rectangle().inset(by: -5))

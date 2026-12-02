@@ -52,7 +52,7 @@ struct CategoryDetailView: View {
                 LoadingStateSection(title: "Loading category")
             }
         }
-        .navigationTitle("")
+        .detailTitle(nameDraft)
         .navigationBarTitleDisplayMode(.inline)
         .expensesScreenStyle()
         .toolbar {

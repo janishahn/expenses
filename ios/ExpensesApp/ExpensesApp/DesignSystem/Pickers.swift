@@ -253,3 +253,47 @@ struct CategoryColorPicker: View {
         }
     }
 }
+
+/// A small form in a popover. Its confirm button sits at the top trailing edge, as in a
+/// sheet's toolbar, with an optional second action, such as clearing the value, at the
+/// leading edge.
+struct PopoverForm<Content: View, Secondary: View>: View {
+    let title: String?
+    let confirm: String
+    let action: () -> Void
+    @ViewBuilder let content: Content
+    @ViewBuilder let secondary: Secondary
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                secondary
+                if let title {
+                    Text(title)
+                        .font(.headline)
+                }
+                Spacer(minLength: 0)
+                Button(confirm, action: action)
+                    .fontWeight(.semibold)
+            }
+            content
+        }
+        .padding()
+        .popoverWidth()
+    }
+}
+
+extension PopoverForm where Secondary == EmptyView {
+    init(title: String? = nil, confirm: String, action: @escaping () -> Void, @ViewBuilder content: () -> Content) {
+        self.init(title: title, confirm: confirm, action: action, content: content, secondary: { EmptyView() })
+    }
+}
+
+extension View {
+    /// A popover's one width. On a phone it is close to the screen's, so larger text
+    /// makes the popover taller, not wider.
+    func popoverWidth() -> some View {
+        frame(width: 340)
+            .presentationCompactAdaptation(.popover)
+    }
+}

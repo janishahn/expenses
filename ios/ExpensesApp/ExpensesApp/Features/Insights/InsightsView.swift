@@ -454,21 +454,7 @@ private struct RecurringSection: View {
                 .padding(.vertical, 8)
             }
         } header: {
-            AdaptiveRow(alignment: .firstTextBaseline) {
-                Text("Recurring spending")
-            } trailing: {
-                // The full months only; the current one is still under way.
-                if case .success(let data) = split {
-                    let full = data.rows.dropLast()
-                    let recurring = full.reduce(0) { $0 + $1.recurringCents }
-                    let spent = recurring + full.reduce(0) { $0 + $1.otherCents }
-                    if spent > 0 {
-                        Text("\(AppFormatters.percent(recurring, of: spent)) of spending")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
+            Text("Recurring spending")
         }
         .expensesRowBackground()
     }
@@ -725,7 +711,6 @@ private struct DailySpendingSection: View {
             } trailing: {
                 Text("without recurring")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
             }
         }
         .expensesRowBackground()

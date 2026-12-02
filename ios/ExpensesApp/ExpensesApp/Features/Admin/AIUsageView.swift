@@ -155,7 +155,6 @@ struct AIUsageView: View {
                             : "\(group.reduce(0) { $0 + $1.totalTokens }.formatted()) tokens"
                     )
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
                     .monospacedDigit()
                 }
             }
@@ -195,7 +194,6 @@ struct AIUsageView: View {
                 Spacer()
                 Text(usage.chatCount.formatted())
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
         }

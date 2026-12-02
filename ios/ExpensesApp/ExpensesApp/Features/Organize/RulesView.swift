@@ -57,7 +57,7 @@ struct TitlePopover: View {
     let onDone: (MatchType, String) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        PopoverForm(confirm: confirm, action: save) {
             Picker("Match", selection: $matchType) {
                 ForEach(MatchType.allCases) { type in
                     Text(type.title).tag(type)
@@ -73,15 +73,7 @@ struct TitlePopover: View {
                 .submitLabel(.done)
                 .onSubmit(save)
                 .fieldError(error)
-            HStack {
-                Spacer()
-                Button(confirm, action: save)
-                    .fontWeight(.semibold)
-            }
         }
-        .padding()
-        .frame(width: 340)
-        .presentationCompactAdaptation(.popover)
         .onAppear {
             focused = true
         }
@@ -116,7 +108,7 @@ struct AmountRangePopover: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        PopoverForm(confirm: confirm, action: save) {
             LabeledContent("At least") {
                 TextField("Any", text: $minText)
                     .keyboardType(.decimalPad)
@@ -130,15 +122,7 @@ struct AmountRangePopover: View {
             if let error {
                 FieldError(error)
             }
-            HStack {
-                Spacer()
-                Button(confirm, action: save)
-                    .fontWeight(.semibold)
-            }
         }
-        .padding()
-        .frame(width: 340)
-        .presentationCompactAdaptation(.popover)
     }
 
     private func save() {
@@ -185,7 +169,7 @@ struct RulesView: View {
                 let suggestions = model.aiFeatures.contains("rule_mining") ? model.ruleSuggestions : []
                 if rules.rules.isEmpty && suggestions.isEmpty {
                     ContentUnavailableView {
-                        Label("No rules yet", systemImage: "wand.and.stars")
+                        Label("No rules yet", systemImage: "arrow.triangle.branch")
                     } actions: {
                         Button("Add rule") {
                             adding = true

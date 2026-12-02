@@ -46,7 +46,7 @@ struct TemplateDetailView: View {
                 LoadingStateSection(title: "Loading template")
             }
         }
-        .navigationTitle("")
+        .detailTitle(nameDraft)
         .navigationBarTitleDisplayMode(.inline)
         .expensesScreenStyle()
         .toolbar {

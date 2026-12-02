@@ -218,7 +218,6 @@ struct WhatIfView: View {
                 if result != nil {
                     Text("Over \(options.horizon) months")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
                 }
             }
         }

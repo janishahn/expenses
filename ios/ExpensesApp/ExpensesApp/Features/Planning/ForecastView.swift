@@ -274,9 +274,8 @@ private struct ForecastBalanceSection: View {
                     Text(note)
                         .font(.subheadline)
                         .padding()
-                        .frame(width: 280, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
-                        .presentationCompactAdaptation(.popover)
+                        .popoverWidth()
                 }
             }
         }
@@ -464,7 +463,6 @@ private struct ForecastMonthsSection: View {
                 Spacer()
                 Text("End balance")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
             }
         }
         .expensesRowBackground()

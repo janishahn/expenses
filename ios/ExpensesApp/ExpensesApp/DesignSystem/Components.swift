@@ -520,11 +520,13 @@ extension View {
 /// A one-line state inside a chart or card: loading, unavailable, or empty.
 struct ChartMessage: View {
     let text: String
+    /// The chart's own height, so the card keeps its size when the chart arrives.
+    var minHeight: CGFloat = 120
 
     var body: some View {
         Text(text)
             .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, minHeight: 120)
+            .frame(maxWidth: .infinity, minHeight: minHeight)
     }
 }
 
@@ -705,8 +707,6 @@ struct MetricGrid<Rows: View>: View {
 
 /// The values at a chart's chosen point, floating over the chart.
 struct ChartTooltip<Rows: View>: View {
-    @Environment(\.colorScheme) private var scheme
-
     let title: String
     @ViewBuilder let rows: Rows
 
@@ -720,12 +720,7 @@ struct ChartTooltip<Rows: View>: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .fixedSize()
-        .background(ExpensesTheme.surface(for: scheme), in: .rect(cornerRadius: 10))
-        .overlay {
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(Color.primary.opacity(0.08))
-        }
-        .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
+        .background(.regularMaterial, in: .rect(cornerRadius: 10))
     }
 }
 

@@ -147,8 +147,7 @@ private struct SnapshotSheet: View {
                                 .datePickerStyle(.graphical)
                                 .labelsHidden()
                                 .padding()
-                                .frame(width: 340)
-                                .presentationCompactAdaptation(.popover)
+                                .popoverWidth()
                         }
                         .accessibilityLabel("As of")
                         .accessibilityValue(AppFormatters.dateTime(asOf, in: timeZone))

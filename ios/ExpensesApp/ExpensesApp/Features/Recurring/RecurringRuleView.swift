@@ -77,7 +77,7 @@ struct RepeatsPopover: View {
     let onDone: (RuleSchedule) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        PopoverForm(confirm: confirm, action: { onDone(schedule); dismiss() }) {
             Stepper(schedule.unit.repeats(schedule.count), value: $schedule.count, in: 1...365)
             Picker("Unit", selection: $schedule.unit) {
                 Text("Days").tag(IntervalUnit.day)
@@ -94,18 +94,7 @@ struct RepeatsPopover: View {
                     }
                 }
             }
-            HStack {
-                Spacer()
-                Button(confirm) {
-                    onDone(schedule)
-                    dismiss()
-                }
-                .fontWeight(.semibold)
-            }
         }
-        .padding()
-        .frame(width: 340)
-        .presentationCompactAdaptation(.popover)
     }
 }
 
@@ -120,28 +109,18 @@ struct DayPopover: View {
     let onDone: (Date) -> Void
 
     var body: some View {
-        VStack(spacing: 12) {
+        PopoverForm(title: nil, confirm: confirm, action: { onDone(day); dismiss() }) {
             DatePicker("Day", selection: $day, displayedComponents: .date)
                 .datePickerStyle(.graphical)
                 .labelsHidden()
-            HStack {
-                if let onClear {
-                    Button("No end") {
-                        onClear()
-                        dismiss()
-                    }
-                }
-                Spacer()
-                Button(confirm) {
-                    onDone(day)
+        } secondary: {
+            if let onClear {
+                Button("No end") {
+                    onClear()
                     dismiss()
                 }
-                .fontWeight(.semibold)
             }
         }
-        .padding()
-        .frame(width: 340)
-        .presentationCompactAdaptation(.popover)
     }
 }
 
@@ -214,7 +193,7 @@ struct RecurringRuleView: View {
             await model.loadRecurring()
             await loadPosted()
         }
-        .navigationTitle("")
+        .detailTitle(nameDraft)
         .navigationBarTitleDisplayMode(.inline)
         .expensesScreenStyle()
         .toolbar {

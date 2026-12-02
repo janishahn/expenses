@@ -58,7 +58,7 @@ struct RootView: View {
                 destinationView(.insights)
             }
 
-            Tab("More", systemImage: "line.3.horizontal", value: .more) {
+            Tab("More", systemImage: "ellipsis", value: .more) {
                 moreTab
             }
         }
@@ -173,7 +173,10 @@ struct RootView: View {
     private var moreTab: some View {
         NavigationStack(path: $morePath) {
             List {
-                moreDestinationSection(nil, destinations: model.uncategorizedCount > 0 ? [.forecast, .uncategorized] : [.forecast])
+                // Transactions to file come first while there are any.
+                if model.uncategorizedCount > 0 {
+                    moreDestinationSection(nil, destinations: [.uncategorized])
+                }
                 moreDestinationSection("Manage", destinations: [.recurring, .templates, .rules, .categories, .tags])
                 moreDestinationSection("Tools", destinations: toolsDestinations)
                 moreDestinationSection(nil, destinations: model.identity?.user?.isAdmin == true ? [.settings, .admin] : [.settings])
@@ -190,7 +193,7 @@ struct RootView: View {
     }
 
     private var toolsDestinations: [AppDestination] {
-        model.aiFeatures.contains("spending_chat") ? [.whatIf, .reconcile, .reports, .digest, .assistant] : [.whatIf, .reconcile, .reports, .digest]
+        [.forecast, .whatIf, .reconcile, .reports, .digest] + (model.aiFeatures.contains("spending_chat") ? [.assistant] : [])
     }
 
     private func moreDestinationSection(_ title: String?, destinations: [AppDestination]) -> some View {
@@ -200,7 +203,6 @@ struct RootView: View {
                     Label(destination.title, systemImage: destination.systemImage)
                         .badge(destination == .uncategorized ? model.uncategorizedCount : 0)
                 }
-                .navigationLinkIndicatorVisibility(.hidden)
             }
         } header: {
             if let title {
@@ -299,7 +301,7 @@ private enum AppDestination: String, CaseIterable, Identifiable {
         case .insights:
             "chart.xyaxis.line"
         case .more:
-            "line.3.horizontal"
+            "ellipsis"
         case .forecast:
             "chart.line.uptrend.xyaxis"
         case .uncategorized:
@@ -319,7 +321,7 @@ private enum AppDestination: String, CaseIterable, Identifiable {
         case .templates:
             "bolt"
         case .rules:
-            "wand.and.stars"
+            "arrow.triangle.branch"
         case .categories:
             "square.on.circle"
         case .tags:

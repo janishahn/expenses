@@ -240,7 +240,6 @@ struct ReconciliationView: View {
                     Text(band.title)
                     Text("\(rows.count)")
                         .monospacedDigit()
-                        .foregroundStyle(.secondary)
                 }
             } trailing: {
                 if band == .suggested {

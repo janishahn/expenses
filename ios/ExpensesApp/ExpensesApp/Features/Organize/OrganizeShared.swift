@@ -53,9 +53,7 @@ struct ValuePopover: View {
     let onSave: (String) -> String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(title)
-                .font(.headline)
+        PopoverForm(title: title, confirm: confirm, action: save) {
             TextField(title, text: $text)
                 .font(.title3)
                 .keyboardType(keyboard)
@@ -66,15 +64,7 @@ struct ValuePopover: View {
                     error = nil
                 }
                 .fieldError(error)
-            HStack {
-                Spacer()
-                Button(confirm, action: save)
-                    .fontWeight(.semibold)
-            }
         }
-        .padding()
-        .frame(width: 340)
-        .presentationCompactAdaptation(.popover)
         .onAppear {
             focused = true
         }

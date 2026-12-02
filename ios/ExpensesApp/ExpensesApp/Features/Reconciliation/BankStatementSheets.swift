@@ -301,8 +301,7 @@ struct CreateFromBankRowSheet: View {
                                 .datePickerStyle(.graphical)
                                 .labelsHidden()
                                 .padding()
-                                .frame(width: 340)
-                                .presentationCompactAdaptation(.popover)
+                                .popoverWidth()
                         }
                         .accessibilityLabel("Date")
                         .accessibilityValue(AppFormatters.shortDay(date))

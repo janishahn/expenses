@@ -31,7 +31,7 @@ struct BudgetDetailView: View {
                 await model.loadBudgets(month: month)
             }
         }
-        .navigationTitle("")
+        .detailTitle(budget?.scopeLabel ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .expensesScreenStyle()
         .toolbar {
@@ -192,9 +192,9 @@ struct BudgetDetailView: View {
             Section("Pace") {
                 switch burndown {
                 case nil:
-                    ChartMessage(text: "Loading…")
+                    ChartMessage(text: "Loading…", minHeight: PaceChart.slotHeight)
                 case .failure:
-                    ChartMessage(text: "The pace chart is unavailable.")
+                    ChartMessage(text: "The pace chart is unavailable.", minHeight: PaceChart.slotHeight)
                 case .success(let data):
                     PaceChart(data: data, month: month, height: 150)
                         .padding(.vertical, 8)

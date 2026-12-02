@@ -201,7 +201,7 @@ private struct PeriodPopover: View {
     private let years = Array((CalendarMonth.current.year - 10)...(CalendarMonth.current.year + 10))
 
     var body: some View {
-        VStack(spacing: 12) {
+        PopoverForm(title: nil, confirm: "Done", action: { onDone(value); dismiss() }) {
             HStack(spacing: 0) {
                 if !yearly {
                     Picker("Month", selection: Binding(get: { value.month }, set: { value = CalendarMonth(year: value.year, month: $0) })) {
@@ -219,23 +219,13 @@ private struct PeriodPopover: View {
                 .pickerStyle(.wheel)
             }
             .frame(height: 180)
-            HStack {
-                if let onClear {
-                    Button("No end") {
-                        onClear()
-                        dismiss()
-                    }
-                }
-                Spacer()
-                Button("Done") {
-                    onDone(value)
+        } secondary: {
+            if let onClear {
+                Button("No end") {
+                    onClear()
                     dismiss()
                 }
-                .fontWeight(.semibold)
             }
         }
-        .padding()
-        .frame(width: 320)
-        .presentationCompactAdaptation(.popover)
     }
 }

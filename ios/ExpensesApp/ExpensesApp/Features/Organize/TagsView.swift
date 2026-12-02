@@ -236,35 +236,30 @@ struct AutoAddPopover: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        PopoverForm(title: nil, confirm: confirm, action: save) {
             DatePicker("From", selection: $start, displayedComponents: .date)
             DatePicker("Until", selection: $end, displayedComponents: .date)
             if let error {
                 FieldError(error)
             }
-            HStack {
-                if let onTurnOff {
-                    Button("Turn Off") {
-                        onTurnOff()
-                        dismiss()
-                    }
-                }
-                Spacer()
-                Button(confirm) {
-                    let period = TagAutoAttachPeriod(start: AppFormatters.isoDay(start), end: AppFormatters.isoDay(end))
-                    guard period.end >= period.start else {
-                        error = "The end must not be before the start."
-                        return
-                    }
-                    onDone(period)
+        } secondary: {
+            if let onTurnOff {
+                Button("Turn Off") {
+                    onTurnOff()
                     dismiss()
                 }
-                .fontWeight(.semibold)
             }
         }
-        .padding()
-        .frame(width: 340)
-        .presentationCompactAdaptation(.popover)
+    }
+
+    private func save() {
+        let period = TagAutoAttachPeriod(start: AppFormatters.isoDay(start), end: AppFormatters.isoDay(end))
+        guard period.end >= period.start else {
+            error = "The end must not be before the start."
+            return
+        }
+        onDone(period)
+        dismiss()
     }
 }
 

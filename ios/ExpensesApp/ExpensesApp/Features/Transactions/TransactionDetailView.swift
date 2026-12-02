@@ -117,7 +117,7 @@ struct TransactionDetailView: View {
             await reload()
             zoneUnavailable = await zone == nil
         }
-        .navigationTitle("")
+        .detailTitle(titleDraft)
         .navigationBarTitleDisplayMode(.inline)
         .expensesScreenStyle()
         .toolbar {

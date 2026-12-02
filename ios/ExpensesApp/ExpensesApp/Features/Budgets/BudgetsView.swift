@@ -226,10 +226,10 @@ struct BudgetsView: View {
                             PaceChart(data: data, month: budgets.budgetMonth, height: 150)
                                 .padding(.vertical, 8)
                         case .failure:
-                            ChartMessage(text: "The pace chart is unavailable.")
+                            ChartMessage(text: "The pace chart is unavailable.", minHeight: PaceChart.slotHeight)
                         }
                     } else {
-                        ChartMessage(text: "Loading…")
+                        ChartMessage(text: "Loading…", minHeight: PaceChart.slotHeight)
                     }
                 }
                 .expensesRowBackground()
@@ -432,6 +432,9 @@ struct PaceChart: View {
     let month: CalendarMonth
     let height: CGFloat
 
+    /// A 150-point chart with its legend and padding, at the default text size.
+    static let slotHeight: CGFloat = 194
+
     private struct Point: Identifiable {
         let series: String
         let day: Int
@@ -482,11 +485,7 @@ struct PaceChart: View {
                     }
                 }
             }
-            .chartYAxis {
-                AxisMarks(values: .automatic(desiredCount: 3)) { _ in
-                    AxisGridLine()
-                }
-            }
+            .amountYAxis()
             .frame(height: height)
 
             ChartLegend {

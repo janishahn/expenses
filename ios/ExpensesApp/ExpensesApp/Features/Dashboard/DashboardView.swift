@@ -398,8 +398,8 @@ private struct BalanceSection: View {
                         AmountText(final.endBalanceCents, decimals: false)
                         Text("in \(CalendarMonth(final.month).shortTitle)")
                     }
+                    // The header is already secondary; a second dimming would fail contrast.
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
                 }
             }
         }
