@@ -5,11 +5,21 @@ from typing import cast
 from expenses.db.models import CurrencyCode, TransactionType
 from expenses.schemas import ReportOptions
 
+# A true minus sign, attached to the figure: −4,20.
+MINUS = "\u2212"
+
 
 def _format_currency(cents: int, include_cents: bool) -> str:
     if include_cents:
-        return f"{cents / 100:,.2f}".replace(",", " ").replace(".", ",")
-    return f"{cents / 100:,.0f}".replace(",", " ")
+        text = f"{cents / 100:,.2f}".replace(",", " ").replace(".", ",")
+    else:
+        text = f"{cents / 100:,.0f}".replace(",", " ")
+    return text.replace("-", MINUS)
+
+
+def _format_percent(value: float) -> str:
+    """43,2 % with a no-break space before the sign."""
+    return f"{value:.1f}".replace(".", ",") + "\u00a0%"
 
 
 def _format_eurodate(value: date | datetime) -> str:
@@ -167,7 +177,7 @@ def render_report_html(data: dict[str, object]) -> str:
             parts.append(
                 "<div class='bar-row'>"
                 "<div class='bar-top'>"
-                f"<div class='bar-name'>{escape(str(row['name']))} <span class='bar-meta mono'>({percent:.1f}%)</span></div>"
+                f"<div class='bar-name'>{escape(str(row['name']))} <span class='bar-meta mono'>({_format_percent(percent)})</span></div>"
                 f"<div class='bar-amount mono'>{_format_currency(int(row['amount_cents']), include_cents)} €</div>"
                 "</div>"
                 "<div class='bar-track'><div class='bar-fill' style='width:"
@@ -183,7 +193,7 @@ def render_report_html(data: dict[str, object]) -> str:
                 "<tr>"
                 f"<td>{escape(str(row['name']))}</td>"
                 f"<td class='right mono'>{_format_currency(int(row['amount_cents']), include_cents)} €</td>"
-                f"<td class='right mono'>{float(row['percent']):.1f}%</td>"
+                f"<td class='right mono'>{_format_percent(float(row['percent']))}</td>"
                 "</tr>"
             )
         parts.append("</tbody></table></div>")
@@ -203,7 +213,7 @@ def render_report_html(data: dict[str, object]) -> str:
                 "<tr>"
                 f"<td>{escape(str(row['name']))}</td>"
                 f"<td class='right mono'>{_format_currency(int(row['amount_cents']), include_cents)} €</td>"
-                f"<td class='right mono'>{float(row['percent']):.1f}%</td>"
+                f"<td class='right mono'>{_format_percent(float(row['percent']))}</td>"
                 "</tr>"
             )
         parts.append("</tbody></table></div></section>")
@@ -254,7 +264,7 @@ def render_report_html(data: dict[str, object]) -> str:
             )
             type_badge = "pill-income" if is_income else "pill-expense"
             amount = int(txn.report_amount_cents)
-            amount_text = f"{'+' if is_income else '-'}{_format_currency(amount, include_cents)} €"
+            amount_text = f"{'+' if is_income else MINUS}{_format_currency(amount, include_cents)} €"
             parts.append("<tr>")
             parts.append(f"<td>{_format_eurodatetime(txn.occurred_at)}</td>")
             parts.append(

@@ -52,8 +52,10 @@ Amounts:
 - Expenses are net: a reimbursement allocated to an expense lowers that expense.
   Reimbursements are not income.
 - Write amounts the way the app does: a space between thousands, a comma before
-  the cents, and the euro sign after the number, for example 1 234,56 €. Do not use
-  dollars unless a transaction says it was in USD.
+  the cents, and the euro sign after the number, for example 1 234,56 €; a negative
+  amount takes a minus sign (−) with no space, for example −4,20 €. Write a
+  percentage with a space before the sign, for example 43 %. Do not use dollars
+  unless a transaction says it was in USD.
 
 Changing data:
 - Propose a change with propose_change only when the user asks for one. Find the
@@ -640,16 +642,16 @@ CHANGE_LABELS = {
 
 
 def _eur(cents: int) -> str:
-    """Formats cents like the app: 1 234,56 €."""
-    sign = "-" if cents < 0 else ""
+    """Formats cents like the app: 1 234,56 €, and −4,20 € with a true minus."""
+    sign = "\u2212" if cents < 0 else ""
     euros = f"{abs(cents) // 100:,}".replace(",", " ")
     return f"{sign}{euros},{abs(cents) % 100:02d} €"
 
 
 def _amount(cents: int | float) -> str:
-    """Cents as the model writes them, without the currency: 1 234,56."""
+    """Cents as the model writes them, without the currency: 1 234,56, −4,20."""
     cents = round(cents)
-    sign = "-" if cents < 0 else ""
+    sign = "\u2212" if cents < 0 else ""
     units = f"{abs(cents) // 100:,}".replace(",", " ")
     return f"{sign}{units},{abs(cents) % 100:02d}"
 
