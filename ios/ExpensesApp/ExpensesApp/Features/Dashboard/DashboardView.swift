@@ -510,7 +510,7 @@ private struct SpendingBandsSection: View {
                 let entries = legendEntries(response.months)
                 VStack(alignment: .leading, spacing: Spacing.m) {
                     rows(response.months, kept: Set(entries.map(\.key)))
-                    legend(entries)
+                    legend(entries, inProgress: response.months.last.map { CalendarMonth($0.month) == .current } ?? false)
                 }
                 .padding(.vertical, Spacing.s)
             }
@@ -534,6 +534,7 @@ private struct SpendingBandsSection: View {
             ForEach(months.reversed()) { month in
                 let segments = month.segments.filter { $0.amountCents > 0 }
                 let tracks = tracks(segments, kept: kept)
+                let inProgress = CalendarMonth(month.month) == .current
                 GridRow {
                     Text(CalendarMonth(month.month).shortTitle)
                         .foregroundStyle(.secondary)
@@ -552,6 +553,14 @@ private struct SpendingBandsSection: View {
                             }
                         }
                         .clipShape(.rect(cornerRadius: 3))
+                        // The month in progress keeps its fill inside one dashed outline, as on the web.
+                        .overlay {
+                            if inProgress {
+                                RoundedRectangle(cornerRadius: 5)
+                                    .stroke(.secondary, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                                    .padding(-Spacing.xs)
+                            }
+                        }
                     }
                     .frame(height: 14)
                     .accessibilityHidden(true)
@@ -593,7 +602,7 @@ private struct SpendingBandsSection: View {
         return Array(sorted.prefix(chartCategoryLimit)) + [LegendEntry(key: .other, name: "Other", totalCents: otherCents)]
     }
 
-    private func legend(_ entries: [LegendEntry]) -> some View {
+    private func legend(_ entries: [LegendEntry], inProgress: Bool) -> some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: legendColumn), alignment: .leading)], alignment: .leading, spacing: Spacing.s) {
             ForEach(entries) { entry in
                 HStack(spacing: Spacing.s) {
@@ -601,6 +610,17 @@ private struct SpendingBandsSection: View {
                         .fill(color(entry.key))
                         .frame(width: 8, height: 8)
                     Text(entry.name)
+                        .lineLimit(1)
+                }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            }
+            if inProgress {
+                HStack(spacing: Spacing.s) {
+                    RoundedRectangle(cornerRadius: 2)
+                        .stroke(.secondary, style: StrokeStyle(lineWidth: 1, dash: [2, 1.5]))
+                        .frame(width: 8, height: 8)
+                    Text("In progress")
                         .lineLimit(1)
                 }
                 .font(.footnote)
