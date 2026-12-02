@@ -22,16 +22,6 @@ export async function settle(page: Page) {
   await page.mouse.move(0, 0)
 }
 
-// The category color is the id modulo 8. Burn ids until the next one is 1 mod 8,
-// so the seeded categories get the same colors whatever the database held before.
-async function alignCategoryIds(request: APIRequestContext, csrfToken: string) {
-  for (;;) {
-    const id = await createCategory(request, csrfToken, "expense", `Filler ${Date.now()}`)
-    await request.post(`/api/categories/${id}/archive`, { headers: { "X-CSRF-Token": csrfToken } })
-    if (id % 8 === 0) return
-  }
-}
-
 type Entry = {
   date: string
   time: string
@@ -42,14 +32,15 @@ type Entry = {
   tags?: string[]
 }
 
+// Explicit palette slots, so the colors never depend on what the database held before.
 const CATEGORIES = [
-  { name: "Salary", type: "income" },
-  { name: "Freelance", type: "income" },
-  { name: "Rent", type: "expense" },
-  { name: "Groceries", type: "expense" },
-  { name: "Dining", type: "expense" },
-  { name: "Transport", type: "expense" },
-  { name: "Leisure", type: "expense" },
+  { name: "Salary", type: "income", color: 2 },
+  { name: "Freelance", type: "income", color: 3 },
+  { name: "Rent", type: "expense", color: 4 },
+  { name: "Groceries", type: "expense", color: 5 },
+  { name: "Dining", type: "expense", color: 6 },
+  { name: "Transport", type: "expense", color: 7 },
+  { name: "Leisure", type: "expense", color: 8 },
 ] as const
 
 const INCOME = new Set(["Salary", "Freelance"])
@@ -98,10 +89,9 @@ const BUDGETS = [
 
 // Seeds the categories and transactions, and returns the id of the transaction to peek at.
 export async function seedLedger(request: APIRequestContext, csrfToken: string): Promise<number> {
-  await alignCategoryIds(request, csrfToken)
   const ids = new Map<string, number>()
   for (const category of CATEGORIES) {
-    ids.set(category.name, await createCategory(request, csrfToken, category.type, category.name))
+    ids.set(category.name, await createCategory(request, csrfToken, category.type, category.name, category.color))
   }
   let peekId = 0
   for (const entry of LEDGER) {
@@ -146,7 +136,7 @@ const JULY = LEDGER.filter((entry) => entry.date.startsWith("2026-07"))
 const categoryId = (name: string) => CATEGORIES.findIndex((category) => category.name === name) + 1
 const categorySummary = (name: string) => {
   const category = CATEGORIES.find((item) => item.name === name)!
-  return { id: categoryId(name), name, type: category.type, icon: null }
+  return { id: categoryId(name), name, type: category.type, icon: null, color: category.color }
 }
 const sum = (entries: Entry[]) => entries.reduce((total, entry) => total + entry.cents, 0)
 const expenses = (entries: Entry[]) => entries.filter((entry) => !INCOME.has(entry.category))
@@ -198,6 +188,8 @@ export async function mockDashboardApi(page: Page) {
       json({
         period: { slug: "this_month", start: "2026-07-01", end: "2026-07-31" },
         kpis: { income: sum(incomes(JULY)), expenses: spent, balance: balances.at(-1) },
+        // The deltas compare with all of June.
+        comparison_period: { start: "2026-06-01", end: "2026-06-30" },
         deltas: {
           income: sum(incomes(JULY)) - sum(incomes(JUNE)),
           expenses: spent - sum(expenses(JUNE)),
@@ -254,6 +246,10 @@ export async function mockDashboardApi(page: Page) {
         }),
       }),
     ),
+  )
+  // The charts look category colors up by the mocked ids.
+  await page.route((url) => url.pathname === "/api/categories/options", (route) =>
+    route.fulfill(json({ categories: CATEGORIES.map((category) => ({ ...categorySummary(category.name), order: 0, archived_at: null })) })),
   )
   await page.route((url) => url.pathname === "/api/dashboard/balance-history", (route) =>
     route.fulfill(json({ months: MONTHS.map((entry, index) => ({ month: entry.month, balance_cents: balances[index] })) })),
