@@ -126,11 +126,11 @@ struct DashboardView: View {
                                 Button {
                                     path.append(item.transactionID)
                                 } label: {
-                                    HStack(spacing: 12) {
+                                    TrailingRow {
                                         CategoryGlyph(categoryID: item.category?.id, iconKey: item.category?.icon, name: item.category?.name, color: item.category?.color)
+                                    } content: {
                                         Text(item.title ?? "Untitled")
-                                            .lineLimit(1)
-                                        Spacer(minLength: 8)
+                                    } trailing: {
                                         // Past its expected lifespan, the count stands alone, as on the web.
                                         Text(item.daysOwned > item.expectedLifespanDays
                                             ? "\(item.daysOwned.formatted()) days"

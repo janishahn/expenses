@@ -182,45 +182,67 @@ struct AdaptiveRow<Leading: View, Trailing: View>: View {
     }
 }
 
-/// A list row: an optional glyph, text, and an amount or control at the trailing edge.
-/// At accessibility sizes the trailing part moves under the text, the text wraps instead
-/// of truncating, and the glyph stays beside the first line, as in `LedgerRow`.
-struct TrailingRow<Glyph: View, Content: View, Trailing: View>: View {
+/// A list row: an optional glyph, the title, a value or control at the trailing edge,
+/// and optional content under the title, such as a budget's bar. The glyph and the
+/// trailing value sit on the title's first line; the title takes the room up to the
+/// value and truncates there. At accessibility sizes the trailing part moves under the
+/// title, and the title wraps instead of truncating.
+struct TrailingRow<Glyph: View, Content: View, Trailing: View, Below: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     private let glyph: Glyph
     private let content: Content
     private let trailing: Trailing
+    private let below: Below
 
-    init(@ViewBuilder glyph: () -> Glyph, @ViewBuilder content: () -> Content, @ViewBuilder trailing: () -> Trailing) {
+    init(
+        @ViewBuilder glyph: () -> Glyph,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder trailing: () -> Trailing,
+        @ViewBuilder below: () -> Below
+    ) {
         self.glyph = glyph()
         self.content = content()
         self.trailing = trailing()
+        self.below = below()
     }
 
     var body: some View {
         let stacked = typeSize.isAccessibilitySize
-        HStack(alignment: stacked ? .firstTextBaseline : .center, spacing: 12) {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             glyph
-            if stacked {
-                VStack(alignment: .leading, spacing: 2) {
-                    content
-                        .lineLimit(3)
-                    trailing
+            VStack(alignment: .leading, spacing: 8) {
+                if stacked {
+                    VStack(alignment: .leading, spacing: 2) {
+                        content
+                            .lineLimit(3)
+                        trailing
+                    }
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        content
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        // The value keeps its full width; the title gives way.
+                        trailing
+                            .layoutPriority(1)
+                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                content
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                trailing
+                below
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
 
-extension TrailingRow where Glyph == EmptyView {
+extension TrailingRow where Below == EmptyView {
+    init(@ViewBuilder glyph: () -> Glyph, @ViewBuilder content: () -> Content, @ViewBuilder trailing: () -> Trailing) {
+        self.init(glyph: glyph, content: content, trailing: trailing, below: { EmptyView() })
+    }
+}
+
+extension TrailingRow where Glyph == EmptyView, Below == EmptyView {
     init(@ViewBuilder content: () -> Content, @ViewBuilder trailing: () -> Trailing) {
-        self.init(glyph: { EmptyView() }, content: content, trailing: trailing)
+        self.init(glyph: { EmptyView() }, content: content, trailing: trailing, below: { EmptyView() })
     }
 }
 
@@ -274,7 +296,7 @@ struct SectionLink: View {
 }
 
 /// Spent against a budget, with a tick at even pace through the period when it is
-/// under way.
+/// under way. The tick reaches past the bar without making it taller.
 struct BudgetBar: View {
     @Environment(\.colorScheme) private var scheme
 
@@ -290,23 +312,27 @@ struct BudgetBar: View {
     }
 
     var body: some View {
-        GeometryReader { geometry in
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(Color.primary.opacity(0.08))
-                Capsule()
-                    .fill(spentCents > budgetCents ? ExpensesTheme.expense(for: scheme) : Color.primary.opacity(0.55))
-                    .frame(width: geometry.size.width * min(max(ratio, 0), 1))
-                if let pace {
-                    Rectangle()
-                        .fill(Color.primary)
-                        .frame(width: 1.5, height: 11)
-                        .offset(x: geometry.size.width * pace - 0.75)
+        Capsule()
+            .fill(Color.primary.opacity(0.08))
+            .overlay(alignment: .leading) {
+                GeometryReader { geometry in
+                    Capsule()
+                        .fill(spentCents > budgetCents ? ExpensesTheme.expense(for: scheme) : Color.primary.opacity(0.55))
+                        .frame(width: geometry.size.width * min(max(ratio, 0), 1))
                 }
             }
-        }
-        .frame(height: 6)
-        .accessibilityHidden(true)
+            .overlay {
+                if let pace {
+                    GeometryReader { geometry in
+                        Capsule()
+                            .fill(Color.primary.opacity(0.4))
+                            .frame(width: 2, height: 10)
+                            .position(x: geometry.size.width * min(max(pace, 0), 1), y: geometry.size.height / 2)
+                    }
+                }
+            }
+            .frame(height: 6)
+            .accessibilityHidden(true)
     }
 }
 
@@ -324,22 +350,20 @@ struct BudgetPulseRow: View {
 
     var body: some View {
         let remaining = budgetCents - spentCents
-        HStack(spacing: 12) {
+        TrailingRow {
             ScopeGlyph(categoryID: categoryID, iconKey: iconKey, color: color, name: label)
-            VStack(spacing: 8) {
-                AdaptiveRow {
-                    Text(label)
-                } trailing: {
-                    HStack(spacing: 4) {
-                        AmountText(abs(remaining), decimals: false)
-                            .foregroundStyle(remaining < 0 ? ExpensesTheme.expense(for: scheme) : .secondary)
-                        Text(remaining < 0 ? "over" : "left")
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                }
-                BudgetBar(spentCents: spentCents, budgetCents: budgetCents, pace: pace)
+        } content: {
+            Text(label)
+        } trailing: {
+            HStack(spacing: 4) {
+                AmountText(abs(remaining), decimals: false)
+                    .foregroundStyle(remaining < 0 ? ExpensesTheme.expense(for: scheme) : .secondary)
+                Text(remaining < 0 ? "over" : "left")
             }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+        } below: {
+            BudgetBar(spentCents: spentCents, budgetCents: budgetCents, pace: pace)
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())
@@ -353,7 +377,6 @@ struct BudgetPulseRow: View {
 struct LedgerRow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     enum Reimbursement {
         /// An expense paid back in part or full, with what was charged.
@@ -421,33 +444,24 @@ struct LedgerRow: View {
     }
 
     var body: some View {
-        // At accessibility sizes the title wraps and the amount moves under it.
-        let stacked = typeSize.isAccessibilitySize
-        HStack(alignment: stacked ? .firstTextBaseline : .center, spacing: 12) {
+        TrailingRow {
             CategoryGlyph(categoryID: categoryID, iconKey: iconKey, name: categoryName, color: color)
                 // The glyph is the row's only sign of its category.
                 .accessibilityRepresentation {
                     Text(categoryName ?? "Uncategorized")
                 }
+        } content: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .lineLimit(stacked ? 3 : 1)
                 if let detail {
                     Text(detail)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                        .lineLimit(stacked ? 3 : 1)
-                }
-                if stacked {
-                    amount
                 }
             }
-            if !stacked {
-                Spacer(minLength: 8)
-                amount
-            }
+        } trailing: {
+            amount
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
 

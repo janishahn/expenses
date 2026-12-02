@@ -303,22 +303,20 @@ struct BudgetsView: View {
                 ForEach(rows) { budget in
                     let category = budgets.category(budget.scopeCategoryID)
                     NavigationLink(value: BudgetKey(kind: kind, scopeCategoryID: budget.scopeCategoryID)) {
-                        HStack(spacing: 12) {
+                        TrailingRow {
                             ScopeGlyph(categoryID: budget.scopeCategoryID, iconKey: category?.icon, color: category?.color, name: budget.scopeLabel)
-                            VStack(spacing: 8) {
-                                AdaptiveRow {
-                                    Text(budget.scopeLabel)
-                                } trailing: {
-                                    SpentAgainst(spentCents: budgets.spent(kind, budget), budgetCents: budget.amountCents)
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                }
-                                BudgetBar(
-                                    spentCents: budgets.spent(kind, budget),
-                                    budgetCents: budget.amountCents,
-                                    pace: kind == .month ? budgets.budgetMonth.pace : nil
-                                )
-                            }
+                        } content: {
+                            Text(budget.scopeLabel)
+                        } trailing: {
+                            SpentAgainst(spentCents: budgets.spent(kind, budget), budgetCents: budget.amountCents)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        } below: {
+                            BudgetBar(
+                                spentCents: budgets.spent(kind, budget),
+                                budgetCents: budget.amountCents,
+                                pace: kind == .month ? budgets.budgetMonth.pace : nil
+                            )
                         }
                         .padding(.vertical, 4)
                     }
@@ -346,20 +344,19 @@ struct BudgetsView: View {
         let period = { (date: Date) in
             date.formatted(yearly ? Date.FormatStyle(timeZone: .gmt).year() : Date.FormatStyle(timeZone: .gmt).month(.abbreviated).year())
         }
-        return HStack(spacing: 12) {
+        return TrailingRow {
             ScopeGlyph(categoryID: template.category?.id, iconKey: template.category?.icon, color: template.category?.color, name: Self.label(template))
+        } content: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(Self.label(template))
-                    .lineLimit(1)
                 HStack(spacing: 4) {
                     AmountText(template.amountCents, decimals: false)
                     Text("per \(yearly ? "year" : "month") · \(period(template.startsOn))\(template.endsOn.map { " – \(period($0))" } ?? " onward")")
                 }
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
             }
-            Spacer(minLength: 8)
+        } trailing: {
             Button {
                 removing = template
             } label: {
