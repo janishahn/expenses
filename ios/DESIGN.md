@@ -16,7 +16,7 @@ API contracts, and tests for those facts.
 - Keep finance data compact, legible, and scannable.
 - Tabs keep one toolbar order: period, filter or add, then More. Period menus are
   the shared `PeriodMenu`, or its month steps where a screen runs by month. The
-  steps share one row at the top and keep the menu open. Hide Amounts is the
+  steps share one row at the top, ‹ Oct 2026 ›, and keep the menu open. Hide Amounts is the
   last item of every More menu.
 - Filters open the shared filter sheet titled Filter. Changes apply live; Clear
   keeps it open and Done closes it.
