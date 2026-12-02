@@ -1216,6 +1216,8 @@ button.actHead { cursor: pointer; }
   .viewrow .input input { height: calc(100% + 18px); margin-block: -9px; }
   /* Two 44px hit areas need 16px between their 28px boxes. */
   .barActions, .pkBar, .ch, .acts, .msgActions, .vwBar, .rcap, .lfoot { column-gap: 16px; }
+  /* The title and its meta are text, so they keep the desktop gap. */
+  .ch h2 + .meta { margin-left: -8px; }
   .checks { row-gap: 32px; }
   .checks .cbx::before, .row .cbx::before { inset: -16px; }
   /* Room between a field's and a button's touch targets. */
