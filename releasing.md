@@ -1,55 +1,37 @@
 # Releasing Expenses
 
-Releases are manual. Only start this process when the user asks for a release.
-Pushing a version tag publishes the container image and may update self-hosted
-instances that track the latest tagged release.
+Only release when the user asks. A release publishes the container image, and
+self-hosted instances that track the latest release update to it.
 
-`main` changes only through squash-merged pull requests, so every release goes
-through its own release PR, and the tag goes on that PR's merge commit. Do not
-push release commits to `main` directly.
+## Release
 
-## Prepare
-
-1. Create the branch `release/X.Y.Z` from the latest `main`. Find the previous
-   tag and review everything since it: `git log <previous-tag>..HEAD`.
-2. Reconcile those changes with `CHANGELOG.md` `[Unreleased]`. Include all
-   operator-visible behavior, setup, API, workflow, and dependency changes; skip
-   internal chores.
-3. Choose the next Semantic Versioning number and update `version` under
-   `[project]` in `pyproject.toml`.
-4. Run `uv lock` and verify that the `expenses` entry in `uv.lock` has the same
-   version.
-5. Move the Unreleased entries into a dated `## [X.Y.Z] - YYYY-MM-DD` section and
-   leave a new empty `## [Unreleased]` section above it. Do not edit past release
-   sections. Update the reference links at the end of the file so `[Unreleased]`
-   compares `vX.Y.Z...HEAD` and `[X.Y.Z]` compares
-   `<previous-tag>...vX.Y.Z`.
-6. Run `uv run full-tests`. Resolve any product failure before tagging; report an
+1. Write `CHANGELOG.md` `[Unreleased]` from the PR titles merged since the
+   previous tag: `git fetch --tags origin && git log --format=%s <previous-tag>..origin/main`.
+   Keep operator-visible behavior, setup, API, workflow, and dependency changes;
+   skip internal chores. Follow the style of the existing sections. Leave the
+   change uncommitted.
+2. Run `uv run release X.Y.Z` with the next Semantic Versioning number. It
+   creates `release/X.Y.Z` from `origin/main`, sets the version in
+   `pyproject.toml`, runs `uv lock`, moves `[Unreleased]` into a dated
+   `[X.Y.Z]` section with updated compare links, commits `Release X.Y.Z`, opens
+   the release PR, and starts the Full tests workflow on the branch. It refuses
+   an empty `[Unreleased]`.
+3. Once Full tests pass on the PR's head, merge with
+   `gh pr merge --auto --squash`. Fix a product failure in its own PR, run
+   `git fetch origin main && git merge origin/main` on the release branch, push,
+   and run Full tests again
+   (`gh workflow run full-tests.yml --ref release/X.Y.Z`). Report an
    infrastructure failure separately.
-
-## Release PR
-
-1. Commit the version, lockfile, and changelog together as `Release X.Y.Z`. The
-   release PR contains nothing else; fixes and features merge in their own PRs
-   first.
-2. Push the branch and open a PR against `main` titled `Release X.Y.Z`.
-3. Run the Full tests workflow on the branch
-   (`gh workflow run full-tests.yml --ref release/X.Y.Z`) and link the run in
-   the PR description. It runs on Linux, so it also covers Firefox and the Linux
-   visual baselines.
-4. Squash-merge the PR once Fast tests and the Full tests run pass.
 
 ## Publish
 
-1. Create the annotated tag `vX.Y.Z` on the merge commit on `main`
-   (`git tag -a vX.Y.Z -m vX.Y.Z <merge-commit>`) and push the tag.
-2. Confirm that the release workflow publishes the expected container image.
-3. Once the image is published, create the GitHub Release `vX.Y.Z` from the tag,
-   using the matching changelog section as operator-facing notes, and confirm
-   that it is marked as the latest release when appropriate.
+Merging a version without a `vX.Y.Z` tag starts the Release workflow on `main`.
+It builds, smoke-tests and pushes the image, then creates the tag and the GitHub
+Release, marked latest, with the matching changelog section as notes. Confirm
+that the run succeeds.
+
+If the run fails, fix the cause in a PR and run the workflow again on `main`
+(`gh workflow run release.yml --ref main`). To push the latest release's image
+again, run it on its tag (`--ref vX.Y.Z`). Do not tag by hand.
 
 Do not edit published release notes. Record corrections in the next release.
-
-A tag without the version bump leaves the running app reporting the old version.
-A version bump without the refreshed lockfile leaves frozen installs and `uv`
-metadata stale.
