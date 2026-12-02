@@ -185,7 +185,7 @@ private struct MetricsSection: View {
         Section {
             // At large text sizes the four figures stack.
             ViewThatFits(in: .horizontal) {
-                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 16) {
+                Grid(alignment: .leading, horizontalSpacing: Spacing.l, verticalSpacing: Spacing.l) {
                     GridRow {
                         income
                         spent

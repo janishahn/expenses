@@ -383,16 +383,17 @@ struct BudgetsView: View {
     }
 }
 
-/// "120 € of 300 €": spent against a budget, in whole euros.
+/// "120 € of 300 €": spent against a budget, in whole euros unless its card shows cents.
 struct SpentAgainst: View {
     let spentCents: Int
     let budgetCents: Int
+    var decimals = false
 
     var body: some View {
         HStack(spacing: Spacing.xs) {
-            AmountText(spentCents, decimals: false)
+            AmountText(spentCents, decimals: decimals)
             Text("of")
-            AmountText(budgetCents, decimals: false)
+            AmountText(budgetCents, decimals: decimals)
         }
     }
 }

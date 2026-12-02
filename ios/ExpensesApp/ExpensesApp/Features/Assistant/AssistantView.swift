@@ -1420,7 +1420,7 @@ private struct AssistantMarkdownText: View, Equatable {
             .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: 12))
         case let .table(header, rows, trailing):
             ScrollView(.horizontal) {
-                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+                Grid(alignment: .leading, horizontalSpacing: Spacing.l, verticalSpacing: Spacing.s) {
                     GridRow {
                         ForEach(header.indices, id: \.self) { column in
                             Text(header[column])

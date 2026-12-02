@@ -281,7 +281,7 @@ private struct DashboardSummary: View {
                 .font(.title.weight(.semibold))
             if let deltas = dashboard.deltas, let window = dashboard.comparisonPeriod {
                 HStack(spacing: Spacing.xs) {
-                    AmountText(deltas.expenses, decimals: false, signed: true)
+                    AmountText(deltas.expenses, signed: true)
                     Text("vs \(AppFormatters.comparisonWindow(start: window.start, end: window.end))")
                 }
                 .font(.footnote)
@@ -322,7 +322,8 @@ private struct DashboardSummary: View {
             AdaptiveRow {
                 Text("Overall budget")
             } trailing: {
-                SpentAgainst(spentCents: budget.spentCents, budgetCents: budget.budgetCents)
+                // The card's other figures are exact, so these show cents too.
+                SpentAgainst(spentCents: budget.spentCents, budgetCents: budget.budgetCents, decimals: true)
             }
             .font(.subheadline)
             .foregroundStyle(.secondary)
@@ -529,7 +530,7 @@ private struct SpendingBandsSection: View {
     // One stacked track per month, scaled to the largest month, as on the web.
     private func rows(_ months: [CategoryBandMonth], kept: Set<Key>) -> some View {
         let largest = CGFloat(max(1, months.map(\.totalCents).max() ?? 0))
-        return Grid(horizontalSpacing: 12, verticalSpacing: 10) {
+        return Grid(horizontalSpacing: Spacing.m, verticalSpacing: Spacing.m) {
             ForEach(months.reversed()) { month in
                 let segments = month.segments.filter { $0.amountCents > 0 }
                 let tracks = tracks(segments, kept: kept)
@@ -585,7 +586,7 @@ private struct SpendingBandsSection: View {
         let sorted = firstSeen.enumerated()
             .sorted { (entries[$0.element]!.totalCents, $1.offset) > (entries[$1.element]!.totalCents, $0.offset) }
             .map { entries[$0.element]! }
-        guard sorted.count > chartCategoryLimit + 1 else {
+        guard sorted.count > chartCategoryLimit else {
             return sorted
         }
         let otherCents = sorted.dropFirst(chartCategoryLimit).reduce(0) { $0 + $1.totalCents }

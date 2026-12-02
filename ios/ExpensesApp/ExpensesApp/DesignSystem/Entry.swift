@@ -40,9 +40,8 @@ struct ChipFlow: Layout {
     }
 }
 
-/// A capsule in the add sheet's chip row. A set chip has a light ink fill and ink
-/// text; an unset one is fainter, with secondary text, as a placeholder is. Increase
-/// Contrast outlines the unset ones.
+/// A capsule in the add sheet's chip row. A set chip has a stronger ink fill than an
+/// unset one; Increase Contrast also outlines the unset ones.
 struct EntryChip<Leading: View, Title: View>: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -65,10 +64,10 @@ struct EntryChip<Leading: View, Title: View>: View {
                 .lineLimit(1)
         }
         .font(.subheadline)
-        .foregroundStyle(isSet ? .primary : .secondary)
+        .foregroundStyle(.primary)
         .padding(.horizontal, Spacing.m)
         .frame(minHeight: 34)
-        .background(Color.primary.opacity(isSet ? 0.1 : 0.05), in: .capsule)
+        .background(Color.primary.opacity(isSet ? 0.12 : 0.05), in: .capsule)
         .overlay {
             if !isSet && contrast == .increased {
                 Capsule()

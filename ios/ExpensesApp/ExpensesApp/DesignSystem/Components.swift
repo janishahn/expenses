@@ -16,6 +16,9 @@ struct CategoryShare: Identifiable {
 /// share one gray Other.
 let chartCategoryLimit = 7
 
+// Other's id; the control character keeps it apart from any category name.
+private let otherShareID = "\u{0}other"
+
 /// Category shares as a donut, the largest seven by amount and the rest as Other, each
 /// named beside it.
 struct CategoryShareDonut<Center: View>: View {
@@ -71,21 +74,21 @@ struct CategoryShareDonut<Center: View>: View {
         slices.sorted { $0.cents > $1.cents }
     }
 
-    // Eight categories fit the palette; past that the smallest fold into Other.
+    // The seven largest keep their color; the rest fold into Other.
     private var shownSlices: [CategoryShare] {
         let sorted = sorted
-        guard sorted.count > chartCategoryLimit + 1 else {
+        guard sorted.count > chartCategoryLimit else {
             return sorted
         }
         let total = sorted.reduce(0) { $0 + $1.cents }
         let otherCents = sorted.dropFirst(chartCategoryLimit).reduce(0) { $0 + $1.cents }
-        let other = CategoryShare(id: "other", categoryID: nil, name: "Other", color: nil, cents: otherCents, share: AppFormatters.percent(otherCents, of: total))
+        let other = CategoryShare(id: otherShareID, categoryID: nil, name: "Other", color: nil, cents: otherCents, share: AppFormatters.percent(otherCents, of: total))
         return Array(sorted.prefix(chartCategoryLimit)) + [other]
     }
 
     // Other names what it holds, with each amount.
     private func accessibilityValue(_ slice: CategoryShare) -> String {
-        guard slice.id == "other" else {
+        guard slice.id == otherShareID else {
             return model.amountString(slice.cents)
         }
         let folded = sorted.dropFirst(chartCategoryLimit).map { "\($0.name) \(model.amountString($0.cents))" }
@@ -698,7 +701,7 @@ struct MetricGrid<Rows: View>: View {
     var body: some View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.l))
-            : AnyLayout(GridLayout(alignment: .topLeading, horizontalSpacing: 16, verticalSpacing: 16))
+            : AnyLayout(GridLayout(alignment: .topLeading, horizontalSpacing: Spacing.l, verticalSpacing: Spacing.l))
         layout {
             rows
         }

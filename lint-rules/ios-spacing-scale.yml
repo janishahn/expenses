@@ -30,7 +30,7 @@ rule:
   any:
     - has:
         field: name
-        regex: ^spacing$
+        regex: ^(spacing|horizontalSpacing|verticalSpacing)$
     - inside:
         kind: value_arguments
         inside:

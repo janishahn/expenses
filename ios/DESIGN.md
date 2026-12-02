@@ -47,14 +47,14 @@ API contracts, and tests for those facts.
 - Write numbers as the web does: a true minus or a plus attached to the figure
   (−4,20 €, +3 050,00 €), and a percent with a no-break space (43 %). Expenses
   carry no sign. Format through `AppFormatters`, never ad hoc.
-- Within a card, figures of one role share precision: ledger and headline amounts
-  in cents; budgets, deltas, and projections in whole euros.
+- Within a card, every figure shares one precision: cents where the card shows
+  exact amounts, whole euros on budget screens and for projections.
 - Use the web's words: Income, Likely for projections, Today for the current point,
   and On pace or Over pace for budgets. A comparison names its window from the
   API, such as "vs 1–2 Nov" or "vs Nov".
 - A category's color is its stored palette slot. Rows that carry only a category id
   look it up in the category options. Charts and legends show the seven largest
-  categories and one gray Other when more than eight would show.
+  categories and fold the rest into one gray Other.
 - Rows have one anatomy, `TrailingRow`: glyph, title, trailing value, and an
   optional line or bar below. The glyph and value sit on the title's first line;
   the title truncates at the value, and the value never truncates.
