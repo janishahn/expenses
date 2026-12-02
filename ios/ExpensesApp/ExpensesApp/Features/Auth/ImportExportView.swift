@@ -94,6 +94,7 @@ struct ImportExportView: View {
                             categoryID: row.categoryID,
                             iconKey: category?.icon,
                             categoryName: row.category,
+                            color: category?.color,
                             amountCents: row.amountCents,
                             income: row.type == "income"
                         )

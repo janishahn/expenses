@@ -63,7 +63,8 @@ struct AddTransactionSheet: View {
                                                 CategoryGlyph(
                                                     categoryID: template.categoryID,
                                                     iconKey: template.category?.icon,
-                                                    name: template.category?.name ?? template.name
+                                                    name: template.category?.name ?? template.name,
+                                                    color: template.category?.color
                                                 )
                                                 .glyphColumn(18)
                                             }
@@ -123,7 +124,7 @@ struct AddTransactionSheet: View {
                             } label: {
                                 if let category {
                                     EntryChip(category.name, isSet: true) {
-                                        CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name)
+                                        CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                                             .glyphColumn(18)
                                     }
                                 } else {

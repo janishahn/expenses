@@ -70,7 +70,7 @@ struct CategoryPickerSheet: View {
                                 dismiss()
                             } label: {
                                 HStack(spacing: 12) {
-                                    CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name)
+                                    CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                                     Text(category.name)
                                 }
                             }
@@ -218,5 +218,38 @@ struct TagFilterSection: View {
             }
         }
         .expensesRowBackground()
+    }
+}
+
+/// The eight category colors as swatches; the chosen one is ringed.
+struct CategoryColorPicker: View {
+    @Environment(\.colorScheme) private var scheme
+    @ScaledMetric(relativeTo: .body) private var size = 28.0
+
+    @Binding var selection: Int?
+
+    var body: some View {
+        ChipFlow(spacing: 12) {
+            ForEach(1...8, id: \.self) { slot in
+                Button {
+                    selection = slot
+                } label: {
+                    Circle()
+                        .fill(ExpensesTheme.category(slot, for: scheme))
+                        .frame(width: size, height: size)
+                        .padding(4)
+                        .overlay {
+                            if selection == slot {
+                                Circle()
+                                    .strokeBorder(Color.primary, lineWidth: 2)
+                            }
+                        }
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(ExpensesTheme.categoryColorNames[slot - 1])
+                .accessibilityAddTraits(selection == slot ? .isSelected : [])
+            }
+        }
     }
 }

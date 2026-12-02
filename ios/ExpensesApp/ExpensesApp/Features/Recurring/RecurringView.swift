@@ -188,7 +188,7 @@ struct RecurringView: View {
                     RecurringRuleView(ruleID: rule.id)
                 } label: {
                     TrailingRow {
-                        CategoryGlyph(categoryID: rule.categoryID, iconKey: rule.category?.icon, name: rule.category?.name)
+                        CategoryGlyph(categoryID: rule.categoryID, iconKey: rule.category?.icon, name: rule.category?.name, color: rule.category?.color)
                     } content: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(rule.label)
@@ -228,7 +228,7 @@ private struct RecurringRuleRow: View {
 
     var body: some View {
         TrailingRow {
-            CategoryGlyph(categoryID: rule.categoryID, iconKey: rule.category?.icon, name: rule.category?.name)
+            CategoryGlyph(categoryID: rule.categoryID, iconKey: rule.category?.icon, name: rule.category?.name, color: rule.category?.color)
         } content: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(rule.label)
@@ -257,6 +257,7 @@ private struct AnnualMixSection: View {
                     id: String(id),
                     categoryID: id,
                     name: rules[0].category?.name ?? "Uncategorized",
+                    color: rules[0].category?.color,
                     cents: cents,
                     share: totalCents > 0 ? percent(cents, of: totalCents) : "–"
                 )

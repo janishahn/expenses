@@ -628,7 +628,7 @@ private struct AdjustmentSheet: View {
         } label: {
             if let rule {
                 EntryChip(rule.name ?? "Recurring rule", isSet: true) {
-                    CategoryGlyph(categoryID: rule.categoryID, iconKey: rule.category?.icon, name: rule.category?.name)
+                    CategoryGlyph(categoryID: rule.categoryID, iconKey: rule.category?.icon, name: rule.category?.name, color: rule.category?.color)
                         .glyphColumn(18)
                 }
             } else {
@@ -651,7 +651,7 @@ private struct AdjustmentSheet: View {
         } label: {
             if let category {
                 EntryChip(category.name, isSet: true) {
-                    CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name)
+                    CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                         .glyphColumn(18)
                 }
             } else {

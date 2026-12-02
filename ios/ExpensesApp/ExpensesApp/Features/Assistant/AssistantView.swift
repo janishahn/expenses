@@ -975,7 +975,7 @@ private struct AssistantApprovalCardView: View {
         return HStack(alignment: stacked ? .firstTextBaseline : .center, spacing: 10) {
             if row.category != nil || row.date != nil {
                 // A transaction without a category shows the Uncategorized glyph.
-                CategoryGlyph(categoryID: row.category?.id, iconKey: row.category?.icon, name: row.category?.name)
+                CategoryGlyph(categoryID: row.category?.id, iconKey: row.category?.icon, name: row.category?.name, color: model.categoryColor(row.category?.id))
             } else {
                 Color.clear.glyphColumn()
             }

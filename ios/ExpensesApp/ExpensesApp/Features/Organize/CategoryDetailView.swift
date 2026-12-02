@@ -24,6 +24,7 @@ struct CategoryDetailView: View {
     private enum Field: CaseIterable, Hashable {
         case name
         case icon
+        case color
         case order
     }
 
@@ -165,7 +166,7 @@ struct CategoryDetailView: View {
             } label: {
                 LabeledContent("Icon") {
                     HStack(spacing: 4) {
-                        CategoryGlyph(categoryID: category.id, iconKey: shown.icon, name: shown.name)
+                        CategoryGlyph(categoryID: category.id, iconKey: shown.icon, name: shown.name, color: shown.color)
                         Text(categoryIconLabel(resolvedCategoryIconKey(shown.icon, name: shown.name)))
                             .foregroundStyle(.primary)
                     }
@@ -173,6 +174,16 @@ struct CategoryDetailView: View {
             }
             .tint(.primary)
             .fieldError(saves.errors[.icon])
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Color")
+                CategoryColorPicker(selection: Binding(get: { shown.color }, set: { color in
+                    if let color, color != shown.color || saves.errors[.color] != nil {
+                        save(.color) { $0.color = color }
+                    }
+                }))
+            }
+            .fieldError(saves.errors[.color])
 
             Button {
                 choosingOrder = true
@@ -239,6 +250,7 @@ struct CategoryDetailView: View {
                             categoryID: categoryID,
                             iconKey: shown.icon,
                             categoryName: shown.name,
+                            color: shown.color,
                             amountCents: item.netAmountCents,
                             income: item.type == "income",
                             reimbursement: LedgerRow.Reimbursement(item)

@@ -6,11 +6,18 @@ struct CategoryShare: Identifiable {
     let id: String
     let categoryID: Int?
     let name: String
+    /// The category's palette slot; nil is gray.
+    let color: Int?
     let cents: Int
     let share: String
 }
 
-/// Category shares as a donut, with the five largest named beside it.
+/// At most this many categories keep their own color in a chart or legend; the rest
+/// share one gray Other.
+let chartCategoryLimit = 7
+
+/// Category shares as a donut, the largest seven by amount and the rest as Other, each
+/// named beside it.
 struct CategoryShareDonut<Center: View>: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -26,13 +33,13 @@ struct CategoryShareDonut<Center: View>: View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 18))
             : AnyLayout(HStackLayout(spacing: 18))
-        let colors = ExpensesTheme.categoryColors(slices.map(\.categoryID), for: scheme)
+        let shown = shownSlices
         layout {
-            Chart(slices) { slice in
+            Chart(shown) { slice in
                 SectorMark(angle: .value("Amount", slice.cents), innerRadius: .ratio(0.64), angularInset: 1)
-                    .foregroundStyle(colors[slice.categoryID]!)
+                    .foregroundStyle(ExpensesTheme.category(slice.color, for: scheme))
                     .accessibilityLabel(slice.name)
-                    .accessibilityValue(model.amountString(slice.cents))
+                    .accessibilityValue(accessibilityValue(slice))
             }
             .chartLegend(.hidden)
             .frame(width: diameter, height: diameter)
@@ -41,10 +48,10 @@ struct CategoryShareDonut<Center: View>: View {
             }
 
             VStack(alignment: .leading, spacing: 5) {
-                ForEach(slices.prefix(5)) { slice in
+                ForEach(shown) { slice in
                     HStack(spacing: 8) {
                         Circle()
-                            .fill(colors[slice.categoryID]!)
+                            .fill(ExpensesTheme.category(slice.color, for: scheme))
                             .frame(width: 8, height: 8)
                         Text(slice.name)
                             .lineLimit(1)
@@ -55,14 +62,34 @@ struct CategoryShareDonut<Center: View>: View {
                     }
                     .font(.subheadline)
                 }
-                if slices.count > 5 {
-                    Text("\(slices.count - 5) more")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
             }
         }
         .padding(.vertical, 6)
+    }
+
+    private var sorted: [CategoryShare] {
+        slices.sorted { $0.cents > $1.cents }
+    }
+
+    // Eight categories fit the palette; past that the smallest fold into Other.
+    private var shownSlices: [CategoryShare] {
+        let sorted = sorted
+        guard sorted.count > chartCategoryLimit + 1 else {
+            return sorted
+        }
+        let total = sorted.reduce(0) { $0 + $1.cents }
+        let otherCents = sorted.dropFirst(chartCategoryLimit).reduce(0) { $0 + $1.cents }
+        let other = CategoryShare(id: "other", categoryID: nil, name: "Other", color: nil, cents: otherCents, share: percent(otherCents, of: total))
+        return Array(sorted.prefix(chartCategoryLimit)) + [other]
+    }
+
+    // Other names what it holds, with each amount.
+    private func accessibilityValue(_ slice: CategoryShare) -> String {
+        guard slice.id == "other" else {
+            return model.amountString(slice.cents)
+        }
+        let folded = sorted.dropFirst(chartCategoryLimit).map { "\($0.name) \(model.amountString($0.cents))" }
+        return ([model.amountString(slice.cents)] + folded).joined(separator: ", ")
     }
 }
 
@@ -289,6 +316,7 @@ struct BudgetPulseRow: View {
 
     let categoryID: Int?
     let iconKey: String?
+    let color: Int?
     let label: String
     let spentCents: Int
     let budgetCents: Int
@@ -297,7 +325,7 @@ struct BudgetPulseRow: View {
     var body: some View {
         let remaining = budgetCents - spentCents
         HStack(spacing: 12) {
-            ScopeGlyph(categoryID: categoryID, iconKey: iconKey, name: label)
+            ScopeGlyph(categoryID: categoryID, iconKey: iconKey, color: color, name: label)
             VStack(spacing: 8) {
                 AdaptiveRow {
                     Text(label)
@@ -349,6 +377,7 @@ struct LedgerRow: View {
     let categoryID: Int?
     let iconKey: String?
     let categoryName: String?
+    let color: Int?
     let amountCents: Int
     let income: Bool
     let reimbursement: Reimbursement?
@@ -360,6 +389,7 @@ struct LedgerRow: View {
             categoryID: category?.id,
             iconKey: category?.icon,
             categoryName: category?.name,
+            color: category?.color,
             // Income's net is its amount.
             amountCents: transaction.netAmountCents,
             income: transaction.type == "income",
@@ -374,6 +404,7 @@ struct LedgerRow: View {
         categoryID: Int?,
         iconKey: String?,
         categoryName: String?,
+        color: Int?,
         amountCents: Int,
         income: Bool,
         reimbursement: Reimbursement? = nil
@@ -383,6 +414,7 @@ struct LedgerRow: View {
         self.categoryID = categoryID
         self.iconKey = iconKey
         self.categoryName = categoryName
+        self.color = color
         self.amountCents = amountCents
         self.income = income
         self.reimbursement = reimbursement
@@ -392,7 +424,7 @@ struct LedgerRow: View {
         // At accessibility sizes the title wraps and the amount moves under it.
         let stacked = typeSize.isAccessibilitySize
         HStack(alignment: stacked ? .firstTextBaseline : .center, spacing: 12) {
-            CategoryGlyph(categoryID: categoryID, iconKey: iconKey, name: categoryName)
+            CategoryGlyph(categoryID: categoryID, iconKey: iconKey, name: categoryName, color: color)
                 // The glyph is the row's only sign of its category.
                 .accessibilityRepresentation {
                     Text(categoryName ?? "Uncategorized")

@@ -101,7 +101,7 @@ struct BudgetDetailView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     if key.scopeCategoryID != nil {
-                        ScopeGlyph(categoryID: key.scopeCategoryID, iconKey: budgets.category(key.scopeCategoryID)?.icon, name: budget.scopeLabel)
+                        ScopeGlyph(categoryID: key.scopeCategoryID, iconKey: budgets.category(key.scopeCategoryID)?.icon, color: budgets.category(key.scopeCategoryID)?.color, name: budget.scopeLabel)
                     }
                     Text(budget.scopeLabel)
                         .font(.title2.weight(.semibold))

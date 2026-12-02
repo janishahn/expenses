@@ -578,11 +578,10 @@ private struct MonthGridSection: View {
             case .success(let data) where data.rows.isEmpty:
                 ChartMessage(text: kind == .tag ? "No tagged spending in these months." : "Nothing in these months.")
             case .success(let data):
-                let colors = ExpensesTheme.categoryColors(data.rows.map(\.id), for: scheme)
                 MonthHeads(months: data.months, total: "Total")
                 ForEach(data.rows) { row in
                     NavigationLink(value: MonthGridRoute(kind: kind, months: data.months, row: row)) {
-                        line(row, color: kind == .tag ? Color.primary : colors[row.id]!)
+                        line(row, color: kind == .tag ? Color.primary : ExpensesTheme.category(model.categoryColor(row.id), for: scheme))
                     }
                     .navigationLinkIndicatorVisibility(.hidden)
                     .listRowInsets(gridRowInsets)
@@ -1046,7 +1045,7 @@ private struct BudgetHistorySection: View {
                 if let categoryID = row.categoryID {
                     Image(systemName: categorySymbolName(for: resolvedCategoryIconKey(row.icon, name: row.name)))
                         .font(.caption2)
-                        .foregroundStyle(ExpensesTheme.category(categoryID, for: scheme))
+                        .foregroundStyle(ExpensesTheme.category(model.categoryColor(categoryID), for: scheme))
                         .glyphColumn(14, relativeTo: .caption2)
                 }
                 Text(row.name)

@@ -108,7 +108,7 @@ private struct TemplateListRow: View {
             .filter { !$0.isEmpty }
             .joined(separator: " · ")
         TrailingRow {
-            CategoryGlyph(categoryID: template.category?.id, iconKey: template.category?.icon, name: template.category?.name)
+            CategoryGlyph(categoryID: template.category?.id, iconKey: template.category?.icon, name: template.category?.name, color: template.category?.color)
         } content: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(template.name)
@@ -252,7 +252,7 @@ private struct AddTemplateSheet: View {
         } label: {
             if let category {
                 EntryChip(category.name, isSet: true) {
-                    CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name)
+                    CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                         .glyphColumn(18)
                 }
             } else {

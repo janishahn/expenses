@@ -303,7 +303,7 @@ struct BudgetsView: View {
                     let category = budgets.category(budget.scopeCategoryID)
                     NavigationLink(value: BudgetKey(kind: kind, scopeCategoryID: budget.scopeCategoryID)) {
                         HStack(spacing: 12) {
-                            ScopeGlyph(categoryID: budget.scopeCategoryID, iconKey: category?.icon, name: budget.scopeLabel)
+                            ScopeGlyph(categoryID: budget.scopeCategoryID, iconKey: category?.icon, color: category?.color, name: budget.scopeLabel)
                             VStack(spacing: 8) {
                                 AdaptiveRow {
                                     Text(budget.scopeLabel)
@@ -346,7 +346,7 @@ struct BudgetsView: View {
             date.formatted(yearly ? Date.FormatStyle(timeZone: .gmt).year() : Date.FormatStyle(timeZone: .gmt).month(.abbreviated).year())
         }
         return HStack(spacing: 12) {
-            ScopeGlyph(categoryID: template.category?.id, iconKey: template.category?.icon, name: Self.label(template))
+            ScopeGlyph(categoryID: template.category?.id, iconKey: template.category?.icon, color: template.category?.color, name: Self.label(template))
             VStack(alignment: .leading, spacing: 2) {
                 Text(Self.label(template))
                     .lineLimit(1)
@@ -403,11 +403,12 @@ struct ScopeGlyph: View {
 
     let categoryID: Int?
     let iconKey: String?
+    let color: Int?
     let name: String
 
     var body: some View {
         if let categoryID {
-            CategoryGlyph(categoryID: categoryID, iconKey: iconKey, name: name)
+            CategoryGlyph(categoryID: categoryID, iconKey: iconKey, name: name, color: color)
         } else {
             Image(systemName: "square.grid.2x2")
                 .font(.callout)

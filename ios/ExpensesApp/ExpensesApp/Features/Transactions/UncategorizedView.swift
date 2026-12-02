@@ -178,6 +178,7 @@ struct UncategorizedView: View {
             categoryID: suggested?.id,
             iconKey: suggested?.icon,
             categoryName: suggested?.name,
+            color: suggested?.color,
             amountCents: row.transaction.amountCents,
             income: row.transaction.type == "income"
         )

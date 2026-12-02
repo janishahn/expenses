@@ -75,6 +75,7 @@ struct DashboardView: View {
                                     BudgetPulseRow(
                                         categoryID: budget.scopeCategoryID,
                                         iconKey: categoriesByID[budget.scopeCategoryID]?.icon,
+                                        color: model.categoryColor(budget.scopeCategoryID),
                                         label: budget.scopeLabel,
                                         spentCents: budget.spentCents,
                                         budgetCents: budget.amountCents,
@@ -126,7 +127,7 @@ struct DashboardView: View {
                                     path.append(item.transactionID)
                                 } label: {
                                     HStack(spacing: 12) {
-                                        CategoryGlyph(categoryID: item.category?.id, iconKey: item.category?.icon, name: item.category?.name)
+                                        CategoryGlyph(categoryID: item.category?.id, iconKey: item.category?.icon, name: item.category?.name, color: item.category?.color)
                                         Text(item.title ?? "Untitled")
                                             .lineLimit(1)
                                         Spacer(minLength: 8)
@@ -567,11 +568,17 @@ private struct SpendingBandsSection: View {
 
     let bands: Result<CategoryBandsResponse, APIErrorInfo>?
 
+    // A category, or Other for the smallest ones past the palette.
+    private enum Key: Hashable {
+        case category(Int?)
+        case other
+    }
+
     private struct LegendEntry: Identifiable {
-        let categoryID: Int?
+        let key: Key
         let name: String
         let totalCents: Int
-        var id: Int? { categoryID }
+        var id: Key { key }
     }
 
     var body: some View {
@@ -584,12 +591,10 @@ private struct SpendingBandsSection: View {
             case .success(let response) where !response.months.contains(where: { $0.totalCents > 0 }):
                 ChartMessage(text: "No spending in these months.")
             case .success(let response):
-                // A category keeps one hue in every month: the hues follow the legend's order.
                 let entries = legendEntries(response.months)
-                let colors = ExpensesTheme.categoryColors(entries.map(\.categoryID), for: scheme)
                 VStack(alignment: .leading, spacing: 10) {
-                    rows(response.months, colors: colors)
-                    legend(entries, colors: colors)
+                    rows(response.months, kept: Set(entries.map(\.key)))
+                    legend(entries)
                 }
                 .padding(.vertical, 8)
             }
@@ -597,12 +602,22 @@ private struct SpendingBandsSection: View {
         .expensesRowBackground()
     }
 
+    private func color(_ key: Key) -> Color {
+        switch key {
+        case .category(let id):
+            ExpensesTheme.category(model.categoryColor(id), for: scheme)
+        case .other:
+            ExpensesTheme.category(nil, for: scheme)
+        }
+    }
+
     // One stacked track per month, scaled to the largest month, as on the web.
-    private func rows(_ months: [CategoryBandMonth], colors: [Int?: Color]) -> some View {
+    private func rows(_ months: [CategoryBandMonth], kept: Set<Key>) -> some View {
         let largest = CGFloat(max(1, months.map(\.totalCents).max() ?? 0))
         return Grid(horizontalSpacing: 12, verticalSpacing: 10) {
             ForEach(months.reversed()) { month in
                 let segments = month.segments.filter { $0.amountCents > 0 }
+                let tracks = tracks(segments, kept: kept)
                 GridRow {
                     Text(CalendarMonth(month.month).shortTitle)
                         .foregroundStyle(.secondary)
@@ -610,12 +625,12 @@ private struct SpendingBandsSection: View {
                         .accessibilityLabel("\(CalendarMonth(month.month).shortTitle), \(model.amountString(month.totalCents))")
                         .accessibilityValue(segments.map { "\($0.name) \(model.amountString($0.amountCents))" }.joined(separator: ", "))
                     GeometryReader { geometry in
-                        let width = geometry.size.width - CGFloat(max(segments.count - 1, 0))
+                        let width = geometry.size.width - CGFloat(max(tracks.count - 1, 0))
                         HStack(spacing: 1) {
-                            ForEach(segments, id: \.categoryID) { segment in
+                            ForEach(tracks, id: \.key) { track in
                                 Rectangle()
-                                    .fill(colors[segment.categoryID]!)
-                                    .frame(width: width * CGFloat(segment.amountCents) / largest)
+                                    .fill(color(track.key))
+                                    .frame(width: width * CGFloat(track.cents) / largest)
                             }
                         }
                         .clipShape(.rect(cornerRadius: 3))
@@ -631,28 +646,41 @@ private struct SpendingBandsSection: View {
         .font(.subheadline)
     }
 
-    private func legendEntries(_ months: [CategoryBandMonth]) -> [LegendEntry] {
-        var entries: [Int?: LegendEntry] = [:]
-        var firstSeen: [Int?] = []
-        for segment in months.flatMap(\.segments) {
-            if entries[segment.categoryID] == nil {
-                firstSeen.append(segment.categoryID)
-            }
-            let total = (entries[segment.categoryID]?.totalCents ?? 0) + segment.amountCents
-            entries[segment.categoryID] = LegendEntry(categoryID: segment.categoryID, name: segment.name, totalCents: total)
-        }
-        // Ties keep their first order, as on the web, so the hues stay put between loads.
-        return firstSeen.enumerated()
-            .sorted { (entries[$0.element]!.totalCents, $1.offset) > (entries[$1.element]!.totalCents, $0.offset) }
-            .map { entries[$0.element]! }
+    // A month's segments in their order, with those past the legend's seven summed as Other at the end.
+    private func tracks(_ segments: [CategoryBandSegment], kept: Set<Key>) -> [(key: Key, cents: Int)] {
+        let own = segments.filter { kept.contains(.category($0.categoryID)) }.map { (key: Key.category($0.categoryID), cents: $0.amountCents) }
+        let other = segments.filter { !kept.contains(.category($0.categoryID)) }.reduce(0) { $0 + $1.amountCents }
+        return own + (other > 0 ? [(key: .other, cents: other)] : [])
     }
 
-    private func legend(_ entries: [LegendEntry], colors: [Int?: Color]) -> some View {
+    private func legendEntries(_ months: [CategoryBandMonth]) -> [LegendEntry] {
+        var entries: [Key: LegendEntry] = [:]
+        var firstSeen: [Key] = []
+        for segment in months.flatMap(\.segments) {
+            let key = Key.category(segment.categoryID)
+            if entries[key] == nil {
+                firstSeen.append(key)
+            }
+            let total = (entries[key]?.totalCents ?? 0) + segment.amountCents
+            entries[key] = LegendEntry(key: key, name: segment.name, totalCents: total)
+        }
+        // Ties keep their first order, as on the web, so the legend stays put between loads.
+        let sorted = firstSeen.enumerated()
+            .sorted { (entries[$0.element]!.totalCents, $1.offset) > (entries[$1.element]!.totalCents, $0.offset) }
+            .map { entries[$0.element]! }
+        guard sorted.count > chartCategoryLimit + 1 else {
+            return sorted
+        }
+        let otherCents = sorted.dropFirst(chartCategoryLimit).reduce(0) { $0 + $1.totalCents }
+        return Array(sorted.prefix(chartCategoryLimit)) + [LegendEntry(key: .other, name: "Other", totalCents: otherCents)]
+    }
+
+    private func legend(_ entries: [LegendEntry]) -> some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: legendColumn), alignment: .leading)], alignment: .leading, spacing: 6) {
             ForEach(entries) { entry in
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(colors[entry.categoryID]!)
+                        .fill(color(entry.key))
                         .frame(width: 8, height: 8)
                     Text(entry.name)
                         .lineLimit(1)
@@ -665,6 +693,7 @@ private struct SpendingBandsSection: View {
 }
 
 private struct CategoryShareSection: View {
+    @Environment(AppModel.self) private var model
     @State private var showsIncome = false
 
     let donut: DashboardDonut
@@ -683,7 +712,7 @@ private struct CategoryShareSection: View {
                 ChartMessage(text: showsIncome ? "No income in this period." : "No spending in this period.")
             } else {
                 CategoryShareDonut(slices: items.map {
-                    .init(id: $0.id, categoryID: $0.categoryID, name: $0.name, cents: $0.amountCents, share: ($0.percent / 100).formatted(.percent.precision(.fractionLength(0))))
+                    .init(id: $0.id, categoryID: $0.categoryID, name: $0.name, color: model.categoryColor($0.categoryID), cents: $0.amountCents, share: ($0.percent / 100).formatted(.percent.precision(.fractionLength(0))))
                 }) {
                     AmountText(total, decimals: false)
                         .font(.footnote.weight(.semibold))

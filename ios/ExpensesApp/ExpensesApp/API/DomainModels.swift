@@ -11,6 +11,8 @@ struct CategorySummary: Codable, Equatable, Identifiable {
     let name: String
     let type: String?
     let icon: String?
+    /// The category's palette slot, 1 to 8.
+    let color: Int
 }
 
 struct CategoryListItem: Codable, Equatable, Identifiable {
@@ -18,6 +20,7 @@ struct CategoryListItem: Codable, Equatable, Identifiable {
     let name: String
     let type: TransactionKind
     let icon: String?
+    let color: Int
     let archivedAt: Date?
     let order: Int
     let usageCount: Int
@@ -29,6 +32,7 @@ struct CategoryListItem: Codable, Equatable, Identifiable {
         case name
         case type
         case icon
+        case color
         case archivedAt = "archived_at"
         case order
         case usageCount = "usage_count"
@@ -40,6 +44,18 @@ struct CategoryListItem: Codable, Equatable, Identifiable {
 struct CategoriesResponse: Codable, Equatable {
     let period: Period
     let categories: [CategoryListItem]
+}
+
+/// Every category with its color, archived ones too, for rows that carry only a
+/// category's id.
+struct CategoryOption: Codable, Equatable, Identifiable {
+    let id: Int
+    let name: String
+    let color: Int
+}
+
+struct CategoryOptionsResponse: Codable, Equatable {
+    let categories: [CategoryOption]
 }
 
 struct TransactionTag: Codable, Equatable, Identifiable {
@@ -309,6 +325,7 @@ struct BudgetCategory: Codable, Equatable, Identifiable {
     let name: String
     let type: String
     let icon: String?
+    let color: Int
     let archivedAt: Date?
 
     enum CodingKeys: String, CodingKey {
@@ -316,6 +333,7 @@ struct BudgetCategory: Codable, Equatable, Identifiable {
         case name
         case type
         case icon
+        case color
         case archivedAt = "archived_at"
     }
 }
@@ -518,6 +536,7 @@ struct DigestCategory: Codable, Equatable, Identifiable {
     let categoryID: Int
     let name: String
     let icon: String?
+    let color: Int
     let amountCents: Int
     let trailingWeeklyAvgCents: Int
     let isAboveTrailing50: Bool
@@ -526,6 +545,7 @@ struct DigestCategory: Codable, Equatable, Identifiable {
         case categoryID = "category_id"
         case name
         case icon
+        case color
         case amountCents = "amount_cents"
         case trailingWeeklyAvgCents = "trailing_weekly_avg_cents"
         case isAboveTrailing50 = "is_above_trailing_50"
@@ -553,6 +573,7 @@ struct DigestCategoryReference: Codable, Equatable, Identifiable {
     let id: Int
     let name: String
     let icon: String?
+    let color: Int
 }
 
 struct DigestUnusualTransaction: Codable, Equatable, Identifiable {
@@ -1120,18 +1141,21 @@ struct CategoryCreateRequest: Codable, Equatable {
     let name: String
     let type: TransactionKind
     let icon: String?
+    /// Nil lets the server pick the slot its categories of this type use least.
+    let color: Int?
     let order: Int
 }
 
 struct CategoryUpdateRequest: Codable, Equatable {
     var name: String
     var icon: String?
+    var color: Int
     var order: Int
 }
 
 extension CategoryUpdateRequest {
     init(_ category: CategoryListItem) {
-        self.init(name: category.name, icon: category.icon, order: category.order)
+        self.init(name: category.name, icon: category.icon, color: category.color, order: category.order)
     }
 }
 

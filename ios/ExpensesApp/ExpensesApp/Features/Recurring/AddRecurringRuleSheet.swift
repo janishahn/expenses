@@ -189,7 +189,7 @@ struct AddRecurringRuleSheet: View {
         } label: {
             if let category {
                 EntryChip(category.name, isSet: true) {
-                    CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name)
+                    CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                         .glyphColumn(18)
                 }
             } else {

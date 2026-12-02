@@ -343,7 +343,7 @@ struct RuleCategoryLabel: View {
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: categorySymbolName(for: resolvedCategoryIconKey(category.icon, name: category.name)))
-                .foregroundStyle(ExpensesTheme.category(category.id, for: scheme))
+                .foregroundStyle(ExpensesTheme.category(category.color, for: scheme))
                 .accessibilityHidden(true)
             Text(category.name)
         }
@@ -492,7 +492,7 @@ private struct AddRuleSheet: View {
                         } label: {
                             if let category {
                                 EntryChip(category.name, isSet: true) {
-                                    CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name)
+                                    CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                                         .glyphColumn(18)
                                 }
                             } else {

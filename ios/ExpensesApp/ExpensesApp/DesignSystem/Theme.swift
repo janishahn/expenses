@@ -38,36 +38,25 @@ enum ExpensesTheme {
         scheme == .dark ? Color(rgb: 0x181715) : Color(rgb: 0xF5F5F3)
     }
 
-    // The web's categoryColor: eight hues by category id, gray for uncategorized.
-    static func category(_ id: Int?, for scheme: ColorScheme) -> Color {
-        guard let id else {
+    /// A category's stored palette slot, 1 to 8, as the web colors it; gray for no
+    /// category and for Other.
+    static func category(_ slot: Int?, for scheme: ColorScheme) -> Color {
+        guard let slot else {
             return scheme == .dark ? Color(rgb: 0x77776F) : Color(rgb: 0x86867F)
         }
         let palette = categoryPalette(for: scheme)
-        return Color(rgb: palette[abs(id) % palette.count])
+        return Color(rgb: palette[(slot - 1) % palette.count])
     }
 
-    /// Hues for categories a chart or legend shows in this order, by the web's rule: a
-    /// category whose hue matches the one before it takes the next hue.
-    static func categoryColors(_ ids: [Int?], for scheme: ColorScheme) -> [Int?: Color] {
+    /// The category hues as a plain series palette, for charts whose series are not
+    /// categories.
+    static func series(_ index: Int, for scheme: ColorScheme) -> Color {
         let palette = categoryPalette(for: scheme)
-        var colors: [Int?: Color] = [:]
-        var previous: Int?
-        for id in ids {
-            guard let id else {
-                colors[nil] = category(nil, for: scheme)
-                previous = nil
-                continue
-            }
-            var index = abs(id) % palette.count
-            if index == previous {
-                index = (index + 1) % palette.count
-            }
-            colors[id] = Color(rgb: palette[index])
-            previous = index
-        }
-        return colors
+        return Color(rgb: palette[index % palette.count])
     }
+
+    /// Names of the palette slots, in order, for VoiceOver.
+    static let categoryColorNames = ["Indigo", "Green", "Orange", "Pink", "Teal", "Ochre", "Violet", "Brown"]
 
     private static func categoryPalette(for scheme: ColorScheme) -> [UInt32] {
         scheme == .dark

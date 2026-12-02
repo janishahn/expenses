@@ -535,6 +535,7 @@ private struct ForecastMonthView: View {
                         categoryID: rule.categoryID,
                         iconKey: model.knownCategories.first { $0.id == rule.categoryID }?.icon,
                         categoryName: rule.categoryName ?? rule.name,
+                        color: model.categoryColor(rule.categoryID),
                         amountCents: rule.amountCents,
                         income: rule.type == "income"
                     )
@@ -553,6 +554,7 @@ private struct ForecastMonthView: View {
                             categoryID: estimate.categoryID,
                             iconKey: estimate.icon,
                             categoryName: estimate.name,
+                            color: model.categoryColor(estimate.categoryID),
                             amountCents: estimate.amountCents,
                             income: income
                         )

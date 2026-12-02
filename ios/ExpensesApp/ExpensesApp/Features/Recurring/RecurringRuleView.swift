@@ -350,7 +350,7 @@ struct RecurringRuleView: View {
                 LabeledContent("Category") {
                     if let category = categories(shown.type).first(where: { $0.id == shown.categoryID }) ?? rule.category {
                         HStack(spacing: 4) {
-                            CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name)
+                            CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                             Text(category.name)
                                 .foregroundStyle(.primary)
                         }

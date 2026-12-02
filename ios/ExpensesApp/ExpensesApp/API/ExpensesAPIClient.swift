@@ -439,6 +439,11 @@ struct ExpensesAPIClient {
         return try await request(path: components.string!, bearerToken: token)
     }
 
+    // Archived categories too, without usage, so it loads quickly.
+    func categoryOptions(token: String) async throws -> CategoryOptionsResponse {
+        try await request(path: "/api/categories/options", bearerToken: token)
+    }
+
     // Archived tags too, which the Tags screen lists and pickers leave out.
     func tags(period: PeriodSelection, token: String) async throws -> TagsResponse {
         var components = URLComponents()

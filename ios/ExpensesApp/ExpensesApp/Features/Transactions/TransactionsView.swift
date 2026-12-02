@@ -575,7 +575,7 @@ private struct TransactionFilterSheet: View {
                             Label {
                                 Text(category.name)
                             } icon: {
-                                CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name)
+                                CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                             }
                             .tag(Optional(category.id))
                         }

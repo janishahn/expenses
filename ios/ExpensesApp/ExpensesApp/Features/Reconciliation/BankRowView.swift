@@ -201,6 +201,7 @@ struct BankRowView: View {
             categoryID: transaction.categoryID,
             iconKey: transaction.categoryIcon,
             categoryName: transaction.category,
+            color: model.categoryColor(transaction.categoryID),
             amountCents: transaction.amountCents,
             income: transaction.type == .income
         )

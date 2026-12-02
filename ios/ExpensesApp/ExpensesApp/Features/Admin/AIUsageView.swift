@@ -143,7 +143,7 @@ struct AIUsageView: View {
                     NavigationLink {
                         AIUsageView(scope: slice.scope, period: period)
                     } label: {
-                        SliceRow(slice: slice, color: ExpensesTheme.category(slices.firstIndex(of: slice), for: scheme))
+                        SliceRow(slice: slice, color: ExpensesTheme.series(slices.firstIndex(of: slice)!, for: scheme))
                     }
                 }
             } header: {
@@ -276,7 +276,7 @@ private struct AIUsageChartSection: View {
                     chart(measure)
                     ChartLegend {
                         ForEach(Array(usage.slices.enumerated()), id: \.element) { index, slice in
-                            ChartLegendItem(title: name(slice), color: ExpensesTheme.category(index, for: scheme), mark: .area)
+                            ChartLegendItem(title: name(slice), color: ExpensesTheme.series(index, for: scheme), mark: .area)
                         }
                     }
                 }
@@ -299,7 +299,7 @@ private struct AIUsageChartSection: View {
                     if amount > 0 {
                         BarMark(x: .value("Period", keys[index]), y: .value(measure == .cost ? "Cost" : "Tokens", amount), width: .ratio(0.7))
                             .foregroundStyle(
-                                ExpensesTheme.category(sliceIndex, for: scheme).opacity(selected == nil || selected == keys[index] ? 1 : 0.4)
+                                ExpensesTheme.series(sliceIndex, for: scheme).opacity(selected == nil || selected == keys[index] ? 1 : 0.4)
                             )
                             .accessibilityLabel("\(title(index)), \(name(slice))")
                             // VoiceOver reads each cost exact, where the chart and its tooltip round it.
@@ -313,7 +313,7 @@ private struct AIUsageChartSection: View {
                     .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
                         ChartTooltip(title: title(index)) {
                             ForEach(Array(usage.slices.enumerated()), id: \.element) { sliceIndex, slice in
-                                TooltipRow(label: name(slice), color: ExpensesTheme.category(sliceIndex, for: scheme)) {
+                                TooltipRow(label: name(slice), color: ExpensesTheme.series(sliceIndex, for: scheme)) {
                                     Text(figure(slice, index, measure))
                                         .monospacedDigit()
                                 }

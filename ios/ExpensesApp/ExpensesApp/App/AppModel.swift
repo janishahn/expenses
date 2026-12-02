@@ -66,6 +66,8 @@ final class AppModel {
     // The Categories and Tags screens' periods, which set their usage and sums.
     var categoriesPeriod = PeriodSelection.all
     var categories: CategoriesResponse?
+    // Every category's color, for rows that carry only a category's id.
+    var categoryOptions: [CategoryOption]?
     var tagsPeriod = PeriodSelection.all
     var tags: TagsResponse?
     var templates: TemplatesResponse?
@@ -137,7 +139,7 @@ final class AppModel {
     var knownCategories: [CategorySummary] {
         if let categories {
             return categories.categories.map {
-                CategorySummary(id: $0.id, name: $0.name, type: $0.type.rawValue, icon: $0.icon)
+                CategorySummary(id: $0.id, name: $0.name, type: $0.type.rawValue, icon: $0.icon, color: $0.color)
             }
         }
         if let transactions {
@@ -150,9 +152,27 @@ final class AppModel {
         if let categories {
             return categories.categories
                 .filter { $0.archivedAt == nil }
-                .map { CategorySummary(id: $0.id, name: $0.name, type: $0.type.rawValue, icon: $0.icon) }
+                .map { CategorySummary(id: $0.id, name: $0.name, type: $0.type.rawValue, icon: $0.icon, color: $0.color) }
         }
         return knownCategories
+    }
+
+    /// The palette slot of a category known only by its id; nil, and so gray, until the
+    /// categories load or for no category.
+    func categoryColor(_ id: Int?) -> Int? {
+        guard let id else {
+            return nil
+        }
+        return categoryOptions?.first { $0.id == id }?.color ?? knownCategories.first { $0.id == id }?.color
+    }
+
+    func loadCategoryOptions() async {
+        guard let token else {
+            return
+        }
+        if let options = try? await apiClient.categoryOptions(token: token) {
+            categoryOptions = options.categories
+        }
     }
 
     // Tags to choose from; archived ones stay on the Tags screen.
@@ -2222,6 +2242,9 @@ final class AppModel {
         guard identity?.authenticated == true else {
             return
         }
+        if categoryOptions == nil {
+            await loadCategoryOptions()
+        }
         if dashboard == nil {
             await loadDashboard(period: dashboardPeriod)
         }
@@ -2303,11 +2326,13 @@ final class AppModel {
         let tagsPeriod = tagsPeriod
         let ruleMining = aiFeatures.contains("rule_mining")
         async let loadedCategories = client.categories(period: categoriesPeriod, token: token)
+        async let loadedOptions = client.categoryOptions(token: token)
         async let loadedTags = client.tags(period: tagsPeriod, token: token)
         async let loadedTemplates = client.templates(token: token)
         async let loadedRules = client.rules(token: token)
         async let loadedSuggestions = ruleMining ? client.ruleSuggestions(token: token) : []
         categories = try await loadedCategories
+        categoryOptions = try await loadedOptions.categories
         tags = try await loadedTags
         templates = try await loadedTemplates
         rules = try await loadedRules
@@ -2368,6 +2393,7 @@ final class AppModel {
         deletedTransactions = nil
         categoriesPeriod = .all
         categories = nil
+        categoryOptions = nil
         tagsPeriod = .all
         tags = nil
         templates = nil

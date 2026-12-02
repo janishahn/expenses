@@ -243,7 +243,7 @@ struct RuleDetailView: View {
                 LabeledContent("Category") {
                     if let category {
                         HStack(spacing: 4) {
-                            CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name)
+                            CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                             Text(category.name)
                                 .foregroundStyle(.primary)
                         }

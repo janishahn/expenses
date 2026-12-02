@@ -155,7 +155,7 @@ struct DigestView: View {
                         openTransactions(query)
                     } label: {
                         TrailingRow {
-                            CategoryGlyph(categoryID: category.categoryID, iconKey: category.icon, name: category.name)
+                            CategoryGlyph(categoryID: category.categoryID, iconKey: category.icon, name: category.name, color: category.color)
                         } content: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(category.name)
@@ -196,6 +196,7 @@ struct DigestView: View {
                     BudgetPulseRow(
                         categoryID: budget.scopeCategoryID,
                         iconKey: model.knownCategories.first { $0.id == budget.scopeCategoryID }?.icon,
+                        color: model.categoryColor(budget.scopeCategoryID),
                         label: budget.scopeLabel,
                         spentCents: budget.spentCents,
                         budgetCents: budget.amountCents,
@@ -221,7 +222,7 @@ struct DigestView: View {
                     TransactionDetailView(transactionID: item.id)
                 } label: {
                     TrailingRow {
-                        CategoryGlyph(categoryID: item.category?.id, iconKey: item.category?.icon, name: item.category?.name)
+                        CategoryGlyph(categoryID: item.category?.id, iconKey: item.category?.icon, name: item.category?.name, color: item.category?.color)
                     } content: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.title.isEmpty ? item.category?.name ?? "Untitled" : item.title)
@@ -262,6 +263,7 @@ struct DigestView: View {
                         categoryID: item.category?.id,
                         iconKey: item.category?.icon,
                         categoryName: item.category?.name,
+                        color: item.category?.color,
                         amountCents: item.amountCents,
                         income: item.type == "income"
                     )
@@ -283,15 +285,15 @@ private struct WeekShareBar: View {
     private struct Segment: Identifiable {
         let id: Int?
         let name: String
+        let color: Int?
         let cents: Int
     }
 
     var body: some View {
         let top = categories.reduce(0) { $0 + $1.amountCents }
         let total = max(totalCents, top)
-        let segments = categories.map { Segment(id: $0.categoryID, name: $0.name, cents: $0.amountCents) }
-            + (total > top ? [Segment(id: nil, name: "Other", cents: total - top)] : [])
-        let colors = ExpensesTheme.categoryColors(segments.map(\.id), for: scheme)
+        let segments = categories.map { Segment(id: $0.categoryID, name: $0.name, color: $0.color, cents: $0.amountCents) }
+            + (total > top ? [Segment(id: nil, name: "Other", color: nil, cents: total - top)] : [])
         // A week whose spending was all reimbursed has nothing to split.
         if total > 0 {
             GeometryReader { geometry in
@@ -299,7 +301,7 @@ private struct WeekShareBar: View {
                 HStack(spacing: 2) {
                     ForEach(segments) { segment in
                         Rectangle()
-                            .fill(colors[segment.id]!)
+                            .fill(ExpensesTheme.category(segment.color, for: scheme))
                             .frame(width: width * CGFloat(segment.cents) / CGFloat(total))
                     }
                 }

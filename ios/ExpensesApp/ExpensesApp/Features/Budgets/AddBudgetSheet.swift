@@ -45,7 +45,7 @@ struct AddBudgetSheet: View {
                             }
                         } label: {
                             EntryChip(category?.name ?? "All expense categories", isSet: category != nil) {
-                                ScopeGlyph(categoryID: category?.id, iconKey: category?.icon, name: category?.name ?? "All expense categories")
+                                ScopeGlyph(categoryID: category?.id, iconKey: category?.icon, color: category?.color, name: category?.name ?? "All expense categories")
                                     .glyphColumn(18)
                             }
                         }
