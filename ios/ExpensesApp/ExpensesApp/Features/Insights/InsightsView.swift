@@ -58,7 +58,7 @@ struct InsightsView: View {
             }
             .environment(\.defaultMinListRowHeight, 28)
             .navigationTitle("Insights")
-            .navigationSubtitle(([query.period.title] + [query.tagSummary(tags), spreadDurables ? "Durables spread" : nil].compactMap { $0 }).joined(separator: " · "))
+            .navigationSubtitle(([query.period.title] + [query.tagSummary(tags), spreadDurables ? "durables spread" : nil].compactMap { $0 }).joined(separator: ", "))
             .expensesScreenStyle()
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -235,9 +235,10 @@ private struct MetricsSection: View {
         Metric("Spent") {
             AmountText(data.expenseCents)
         } detail: {
-            if data.monthCount > 1 {
+            // The month in progress would lower the average, so it covers full months only.
+            if data.monthCount > 1, let average = data.averageMonthlyExpenseCents {
                 HStack(spacing: 4) {
-                    AmountText(Int((Double(data.expenseCents) / Double(data.monthCount)).rounded()))
+                    AmountText(average)
                     Text("per month")
                 }
             }
@@ -251,14 +252,14 @@ private struct MetricsSection: View {
                 .foregroundStyle(saved > 0 ? ExpensesTheme.income(for: scheme) : .primary)
         } detail: {
             if data.incomeCents > 0 {
-                Text("\(percent(saved, of: data.incomeCents)) of income")
+                Text("\(AppFormatters.percent(saved, of: data.incomeCents)) of income")
             }
         }
     }
 
     private var recurring: some View {
         Metric("Recurring") {
-            Text(data.expenseCents > 0 ? percent(data.recurringCents, of: data.expenseCents) : "–")
+            Text(data.expenseCents > 0 ? AppFormatters.percent(data.recurringCents, of: data.expenseCents) : "–")
         } detail: {
             if data.expenseCents > 0 {
                 Text("of spending")
@@ -427,7 +428,7 @@ private struct IncomeExpensesSection: View {
 
     private func tooltip(_ point: InsightsMonthlySeriesPoint, month: CalendarMonth, partial: Bool) -> some View {
         let saved = point.incomeCents - point.expenseCents
-        let share = point.incomeCents > 0 ? " (\(percent(abs(saved), of: point.incomeCents)))" : ""
+        let share = point.incomeCents > 0 ? " (\(AppFormatters.percent(abs(saved), of: point.incomeCents)))" : ""
         return ChartTooltip(title: partial ? "\(month.title) so far" : month.title) {
             TooltipRow(label: "Income", color: ExpensesTheme.income(for: scheme)) {
                 AmountText(point.incomeCents)
@@ -476,7 +477,7 @@ private struct RecurringSection: View {
                     let recurring = full.reduce(0) { $0 + $1.recurringCents }
                     let spent = recurring + full.reduce(0) { $0 + $1.otherCents }
                     if spent > 0 {
-                        Text("\(percent(recurring, of: spent)) of spending")
+                        Text("\(AppFormatters.percent(recurring, of: spent)) of spending")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -897,7 +898,7 @@ private struct DailySpendingSection: View {
                 Text("Average by weekday")
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text("Weekends \(data.weekendShare.formatted(.percent.precision(.fractionLength(0))))")
+                Text("Weekends \(AppFormatters.percent(data.weekendShare))")
             }
             .font(.subheadline)
             Chart {

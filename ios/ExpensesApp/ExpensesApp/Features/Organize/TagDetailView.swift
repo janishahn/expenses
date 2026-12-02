@@ -269,7 +269,7 @@ struct TagDetailView: View {
             let total = items.reduce(0) { $0 + $1.amountCents }
             Section(title) {
                 CategoryShareDonut(slices: items.map {
-                    CategoryShare(id: String($0.id), categoryID: $0.id, name: $0.name, color: model.categoryColor($0.id), cents: $0.amountCents, share: ($0.percent / 100).formatted(.percent.precision(.fractionLength(0))))
+                    CategoryShare(id: String($0.id), categoryID: $0.id, name: $0.name, color: model.categoryColor($0.id), cents: $0.amountCents, share: AppFormatters.percent($0.percent / 100))
                 }) {
                     AmountText(total, decimals: false)
                         .font(.footnote.weight(.semibold))

@@ -252,21 +252,22 @@ struct BudgetsView: View {
             Text(overall == nil ? "Category budgets" : "Overall budget")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
+            // Budgets are whole euros, so every figure on this screen is too.
             let allocated = HStack(spacing: 4) {
                 Text("of")
-                AmountText(allocation)
+                AmountText(allocation, decimals: false)
             }
             .font(.subheadline)
             .foregroundStyle(.secondary)
             // At large text sizes the budget moves under the spent amount.
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    AmountText(spent)
+                    AmountText(spent, decimals: false)
                         .font(.title.weight(.semibold))
                     allocated
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    AmountText(spent)
+                    AmountText(spent, decimals: false)
                         .font(.title.weight(.semibold))
                     allocated
                 }

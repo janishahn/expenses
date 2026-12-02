@@ -173,7 +173,7 @@ struct UncategorizedView: View {
         return LedgerRow(
             title: row.transaction.title ?? "Untitled",
             detail: suggested.map { category in
-                "\(day) · \(category.name) · \((row.suggestion?.confidence ?? 0).formatted(.percent.precision(.fractionLength(0))))"
+                "\(day) · \(category.name) · \(AppFormatters.percent(row.suggestion?.confidence ?? 0))"
             } ?? day,
             categoryID: suggested?.id,
             iconKey: suggested?.icon,

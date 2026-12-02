@@ -33,7 +33,7 @@ struct DashboardView: View {
                                 draftExcludedTagIDs = excludedTagIDs
                                 presentingFilters = true
                             } label: {
-                                Label(excludedTagLabels.joined(separator: " · "), systemImage: "line.3.horizontal.decrease.circle.fill")
+                                Label("Excluding \(excludedTagNames.formatted(.list(type: .and)))", systemImage: "line.3.horizontal.decrease.circle.fill")
                                     .lineLimit(1)
                             }
                             .buttonStyle(.plain)
@@ -259,9 +259,9 @@ struct DashboardView: View {
         model.dashboard?.tags ?? model.activeTags.map { TransactionTag(id: $0.id, name: $0.name) }
     }
 
-    private var excludedTagLabels: [String] {
+    private var excludedTagNames: [String] {
         excludedTagIDs.sorted().compactMap { id in
-            currentTags.first(where: { $0.id == id }).map { "Excluding: \($0.name)" }
+            currentTags.first(where: { $0.id == id })?.name
         }
     }
 
@@ -364,10 +364,10 @@ private struct DashboardSummary: View {
             AmountText(kpis.expenses)
                 .font(.title.weight(.semibold))
                 .padding(.vertical, 1)
-            if let deltas = dashboard.deltas {
+            if let deltas = dashboard.deltas, let window = dashboard.comparisonPeriod {
                 HStack(spacing: 4) {
                     AmountText(deltas.expenses, decimals: false, signed: true)
-                    Text("vs previous")
+                    Text("vs \(AppFormatters.comparisonWindow(start: window.start, end: window.end))")
                 }
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -398,7 +398,7 @@ private struct DashboardSummary: View {
     @ViewBuilder
     private func metrics(_ balance: Int, _ income: Int, _ net: Int) -> some View {
         metric("Balance", AmountText(balance), .primary)
-        metric("Cash in", AmountText(income), .primary)
+        metric("Income", AmountText(income), .primary)
         metric("Net", AmountText(net, signed: true), net >= 0 ? ExpensesTheme.income(for: scheme) : .primary)
     }
 
@@ -518,7 +518,7 @@ private struct BalanceSection: View {
                     yEnd: .value("High", range.high)
                 )
                 .foregroundStyle(Color.primary.opacity(0.07))
-                .accessibilityLabel("\(labels[range.index]) 80% range")
+                .accessibilityLabel("\(labels[range.index]) \(AppFormatters.percent(0.8)) range")
                 .accessibilityValue("\(model.amountString(range.low)) to \(model.amountString(range.high))")
             }
             ForEach(actualPoints) { point in
@@ -712,7 +712,7 @@ private struct CategoryShareSection: View {
                 ChartMessage(text: showsIncome ? "No income in this period." : "No spending in this period.")
             } else {
                 CategoryShareDonut(slices: items.map {
-                    .init(id: $0.id, categoryID: $0.categoryID, name: $0.name, color: model.categoryColor($0.categoryID), cents: $0.amountCents, share: ($0.percent / 100).formatted(.percent.precision(.fractionLength(0))))
+                    .init(id: $0.id, categoryID: $0.categoryID, name: $0.name, color: model.categoryColor($0.categoryID), cents: $0.amountCents, share: AppFormatters.percent($0.percent / 100))
                 }) {
                     AmountText(total, decimals: false)
                         .font(.footnote.weight(.semibold))

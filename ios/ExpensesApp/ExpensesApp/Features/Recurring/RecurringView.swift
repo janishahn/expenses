@@ -108,7 +108,7 @@ struct RecurringView: View {
                 }
                 GridRow {
                     Metric("Covered") {
-                        Text((stats.coverageRatio / 100).formatted(.percent.precision(.fractionLength(0))))
+                        Text(AppFormatters.percent(stats.coverageRatio / 100))
                     } detail: {
                         HStack(spacing: 4) {
                             AmountText(abs(net), decimals: false)
@@ -259,7 +259,7 @@ private struct AnnualMixSection: View {
                     name: rules[0].category?.name ?? "Uncategorized",
                     color: rules[0].category?.color,
                     cents: cents,
-                    share: totalCents > 0 ? percent(cents, of: totalCents) : "–"
+                    share: totalCents > 0 ? AppFormatters.percent(cents, of: totalCents) : "–"
                 )
             }
             .sorted { $0.cents > $1.cents }

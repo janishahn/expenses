@@ -308,12 +308,12 @@ struct TransactionsView: View {
         .listRowBackground(Color.clear)
     }
 
-    // "October 2026 · Expenses · Groceries"
+    // "October 2026, expenses, Groceries"
     private var subtitle: String {
         let query = model.transactionQuery
         var parts = [query.period.title]
         if let type = query.type {
-            parts.append(type == .income ? "Income" : "Expenses")
+            parts.append(type == .income ? "income" : "expenses")
         }
         if let categoryID = query.categoryID {
             parts.append(model.knownCategories.first { $0.id == categoryID }?.name ?? "1 category")
@@ -321,7 +321,7 @@ struct TransactionsView: View {
         if let tags = query.tagSummary(model.transactions?.tags ?? []) {
             parts.append(tags)
         }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: ", ")
     }
 
     private var loadedIDs: Set<Int> {

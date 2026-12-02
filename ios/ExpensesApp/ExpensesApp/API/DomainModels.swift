@@ -6,6 +6,12 @@ struct Period: Codable, Equatable {
     let end: Date
 }
 
+/// Calendar days from `start` through `end`.
+struct DateRange: Codable, Equatable {
+    let start: Date
+    let end: Date
+}
+
 struct CategorySummary: Codable, Equatable, Identifiable {
     let id: Int
     let name: String
@@ -522,12 +528,15 @@ struct DigestHeadline: Codable, Equatable {
     let vsLastWeekCents: Int
     let vsFourWeekAvgCents: Int
     let transactionCount: Int
+    /// The days of last week `vsLastWeekCents` compares with.
+    let comparisonPeriod: DateRange
 
     enum CodingKeys: String, CodingKey {
         case totalSpentCents = "total_spent_cents"
         case vsLastWeekCents = "vs_last_week_cents"
         case vsFourWeekAvgCents = "vs_four_week_avg_cents"
         case transactionCount = "transaction_count"
+        case comparisonPeriod = "comparison_period"
     }
 }
 
@@ -1827,12 +1836,13 @@ struct TransactionQuery: Equatable {
     }
 
     /// "Only Travel" or "Excluding 2 tags", or nil without a tag filter.
+    /// "only Work" or "excluding 2 tags", for a subtitle after the period.
     func tagSummary(_ tags: [TransactionTag]) -> String? {
         if tagIDs.isEmpty {
             return nil
         }
         let names = tagIDs.count == 1 ? tags.first { tagIDs.contains($0.id) }?.name ?? "1 tag" : "\(tagIDs.count) tags"
-        return tagMode == .include ? "Only \(names)" : "Excluding \(names)"
+        return tagMode == .include ? "only \(names)" : "excluding \(names)"
     }
 
     var queryItems: [URLQueryItem] {
@@ -2109,6 +2119,8 @@ struct DashboardResponse: Codable, Equatable {
     let period: Period
     let kpis: DashboardKPIs
     let deltas: DashboardKPIs?
+    /// The days `deltas` compare with, as many as the period has had so far.
+    let comparisonPeriod: DateRange?
     let donut: DashboardDonut
     let recent: [TransactionListItem]
     let categories: [CategorySummary]
@@ -2121,6 +2133,7 @@ struct DashboardResponse: Codable, Equatable {
         case period
         case kpis
         case deltas
+        case comparisonPeriod = "comparison_period"
         case donut
         case recent
         case categories
@@ -2255,6 +2268,9 @@ struct InsightsResponse: Codable, Equatable {
     let expenseCents: Int
     let recurringCents: Int
     let monthCount: Int
+    /// Spending per month over the period's months that are over, or nil when none is.
+    let averageMonthlyExpenseCents: Int?
+    let fullMonthCount: Int
 
     enum CodingKeys: String, CodingKey {
         case tags
@@ -2263,6 +2279,8 @@ struct InsightsResponse: Codable, Equatable {
         case expenseCents = "expense_cents"
         case recurringCents = "recurring_cents"
         case monthCount = "month_count"
+        case averageMonthlyExpenseCents = "average_monthly_expense_cents"
+        case fullMonthCount = "full_month_count"
     }
 }
 

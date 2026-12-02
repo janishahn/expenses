@@ -22,9 +22,9 @@ struct ForecastOptions: Hashable {
     var horizon = 6
     var mode = ForecastMode.full
 
-    /// "6 months · With Estimates".
+    /// "6 months, with estimates".
     var title: String {
-        "\(horizon) months · \(mode.title)"
+        "\(horizon) months, \(mode.title.lowercased())"
     }
 }
 
@@ -136,7 +136,7 @@ private func monthAt(_ months: [ForecastMonth], _ count: Int) -> String {
     count == 0 ? "This month" : CalendarMonth(months[count - 1].month).abbreviatedTitle
 }
 
-private let rangeTitle = "\(0.8.formatted(.percent)) range"
+private let rangeTitle = "\(AppFormatters.percent(0.8)) range"
 
 private struct ForecastMetricsSection: View {
     @Environment(\.colorScheme) private var scheme
@@ -163,7 +163,7 @@ private struct ForecastMetricsSection: View {
 
     private var balance: some View {
         let summary = data.summary
-        return Metric(data.months.last.map { "Balance in \(CalendarMonth($0.month).abbreviatedTitle)" } ?? "Balance") {
+        return Metric(data.months.last.map { "Likely balance in \(CalendarMonth($0.month).abbreviatedTitle)" } ?? "Likely balance") {
             AmountText(summary.projectedBalanceCents)
         } detail: {
             if let low = summary.projectedBalanceP10Cents, let high = summary.projectedBalanceP90Cents {
@@ -216,14 +216,14 @@ private struct ForecastMetricsSection: View {
     private var belowZero: (value: String, detail: String) {
         let summary = data.summary
         if let count = summary.monthsUntilNegative {
-            return (monthAt(data.months, count), "expected")
+            return (monthAt(data.months, count), "likely")
         }
         if let count = summary.riskMonthsUntilNegative {
             let at = monthAt(data.months, count)
-            return ("Not expected", "possible \(count == 0 ? "this month" : "in \(at)") within the \(rangeTitle)")
+            return ("Not likely", "possible \(count == 0 ? "this month" : "in \(at)") within the \(rangeTitle)")
         }
         let interval = summary.projectedBalanceP10Cents != nil
-        return ("Not expected", interval ? "not within the \(rangeTitle)" : "within \(options.horizon) months")
+        return ("Not likely", interval ? "not within the \(rangeTitle)" : "within \(options.horizon) months")
     }
 }
 
@@ -247,7 +247,7 @@ private struct ForecastBalanceSection: View {
             VStack(alignment: .leading, spacing: 10) {
                 chart
                 ChartLegend {
-                    ChartLegendItem(title: mode == .full ? "Expected" : ForecastMode.recurring.title, color: .primary, mark: .line)
+                    ChartLegendItem(title: mode == .full ? "Likely" : ForecastMode.recurring.title, color: .primary, mark: .line)
                     if reference != nil {
                         ChartLegendItem(title: ForecastMode.recurring.title, color: .secondary, mark: .dash)
                     }
@@ -304,7 +304,7 @@ private struct ForecastBalanceSection: View {
         [data.startBalanceCents] + data.months.map(\.endBalanceCents)
     }
 
-    // Now has no range; every month needs one, or none show.
+    // Today has no range; every month needs one, or none show.
     private var ranges: [(low: Int, high: Int)]? {
         guard mode == .full, data.model?.predictionIntervalAvailable == true else {
             return nil
@@ -323,7 +323,7 @@ private struct ForecastBalanceSection: View {
     }
 
     private func title(_ index: Int) -> String {
-        index == 0 ? "Now" : CalendarMonth(data.months[index - 1].month).abbreviatedTitle
+        index == 0 ? "Today" : CalendarMonth(data.months[index - 1].month).abbreviatedTitle
     }
 
     private var chart: some View {
@@ -331,7 +331,7 @@ private struct ForecastBalanceSection: View {
         let ranges = ranges
         let recurring = recurring
         let last = expected.count - 1
-        let labels = ["Now"] + data.months.map { CalendarMonth($0.month).shortTitle }
+        let labels = ["Today"] + data.months.map { CalendarMonth($0.month).shortTitle }
         return Chart {
             if let ranges {
                 ForEach(ranges.indices, id: \.self) { index in
@@ -351,7 +351,7 @@ private struct ForecastBalanceSection: View {
                 }
             }
             ForEach(expected.indices, id: \.self) { index in
-                LineMark(x: .value("Month", index), y: .value("Balance", expected[index]), series: .value("Series", "Expected"))
+                LineMark(x: .value("Month", index), y: .value("Balance", expected[index]), series: .value("Series", "Likely"))
                     .foregroundStyle(Color.primary)
                     .accessibilityLabel(title(index))
                     .accessibilityValue(model.amountString(expected[index]))
@@ -367,7 +367,7 @@ private struct ForecastBalanceSection: View {
                     .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
                         // Annotations render outside this view's environment.
                         ChartTooltip(title: title(selected)) {
-                            TooltipRow(label: mode == .full ? "Expected" : "Balance", color: .primary) {
+                            TooltipRow(label: mode == .full ? "Likely" : "Balance", color: .primary) {
                                 AmountText(expected[selected])
                             }
                             if let ranges, selected > 0 {

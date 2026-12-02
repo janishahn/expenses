@@ -341,12 +341,12 @@ private struct WhatIfBalanceSection: View {
     }
 
     private func title(_ index: Int) -> String {
-        index == 0 ? "Now" : CalendarMonth(months[index - 1].month).abbreviatedTitle
+        index == 0 ? "Today" : CalendarMonth(months[index - 1].month).abbreviatedTitle
     }
 
     private var chart: some View {
         let last = baseline.count - 1
-        let labels = ["Now"] + months.map { CalendarMonth($0.month).shortTitle }
+        let labels = ["Today"] + months.map { CalendarMonth($0.month).shortTitle }
         return Chart {
             if let scenario {
                 ForEach(baseline.indices, id: \.self) { index in

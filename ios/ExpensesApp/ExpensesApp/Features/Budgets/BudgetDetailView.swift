@@ -163,7 +163,7 @@ struct BudgetDetailView: View {
                 }
             }
             if let progress, progress.daysElapsed > 0 {
-                LabeledContent("Projected") {
+                LabeledContent("Likely") {
                     AmountText(progress.projectedTotalCents)
                         .foregroundStyle(Double(progress.projectedTotalCents) > Double(budget.amountCents) * 1.1 ? ExpensesTheme.expense(for: scheme) : .primary)
                 }

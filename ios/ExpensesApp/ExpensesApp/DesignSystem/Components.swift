@@ -79,7 +79,7 @@ struct CategoryShareDonut<Center: View>: View {
         }
         let total = sorted.reduce(0) { $0 + $1.cents }
         let otherCents = sorted.dropFirst(chartCategoryLimit).reduce(0) { $0 + $1.cents }
-        let other = CategoryShare(id: "other", categoryID: nil, name: "Other", color: nil, cents: otherCents, share: percent(otherCents, of: total))
+        let other = CategoryShare(id: "other", categoryID: nil, name: "Other", color: nil, cents: otherCents, share: AppFormatters.percent(otherCents, of: total))
         return Array(sorted.prefix(chartCategoryLimit)) + [other]
     }
 
@@ -765,10 +765,6 @@ struct ChartLegend<Items: View>: View {
     }
 }
 
-/// "25 %": a share as a whole percent in the device's format.
-func percent(_ part: Int, of whole: Int) -> String {
-    (Double(part) / Double(whole)).formatted(.percent.precision(.fractionLength(0)))
-}
 
 /// A sign-in screen: the form sits mid-screen and its buttons in a bottom bar, within
 /// reach of a thumb. The bar rides above the keyboard.

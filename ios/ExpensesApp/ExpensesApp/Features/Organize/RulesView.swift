@@ -282,7 +282,7 @@ struct RulesView: View {
                                 Text(suggestion.setCategoryName ?? "Keep category")
                             }
                             Text("·")
-                            Text(suggestion.confidence.formatted(.percent.precision(.fractionLength(0))))
+                            Text(AppFormatters.percent(suggestion.confidence))
                                 .monospacedDigit()
                         }
                         .font(.subheadline)

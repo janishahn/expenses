@@ -34,7 +34,7 @@ struct CategorizationSettingsView: View {
                         choosingThreshold = true
                     } label: {
                         LabeledContent("Minimum confidence") {
-                            Text(threshold.formatted(.percent.precision(.fractionLength(0...2))))
+                            Text(AppFormatters.percent(threshold, decimals: 2))
                                 .monospacedDigit()
                                 .foregroundStyle(.primary)
                         }

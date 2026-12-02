@@ -108,7 +108,7 @@ struct DigestView: View {
                     } detail: {
                         Text(headline.transactionCount == 1 ? "1 transaction" : "\(headline.transactionCount) transactions")
                     }
-                    Metric("vs last week") {
+                    Metric("vs \(AppFormatters.comparisonWindow(start: headline.comparisonPeriod.start, end: headline.comparisonPeriod.end))") {
                         AmountText(headline.vsLastWeekCents, signed: true)
                     } detail: {
                         HStack(spacing: 4) {
@@ -310,7 +310,7 @@ private struct WeekShareBar: View {
             .clipShape(.capsule)
             .accessibilityElement()
             .accessibilityLabel("Spending this week by category")
-            .accessibilityValue(segments.map { "\($0.name) \(percent($0.cents, of: total))" }.joined(separator: ", "))
+            .accessibilityValue(segments.map { "\($0.name) \(AppFormatters.percent($0.cents, of: total))" }.joined(separator: ", "))
         }
     }
 }
