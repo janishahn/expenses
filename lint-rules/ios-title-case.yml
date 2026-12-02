@@ -1,0 +1,56 @@
+id: ios-title-case
+language: swift
+files:
+  - ios/**/*.swift
+severity: error
+message: Buttons, labels and navigation titles use Title Case.
+note: >-
+  Capitalize every word except short function words (a, an, and, as, at, by,
+  for, in, of, on, or, the, to, vs), as in "Add Budget" or "Hide Amounts".
+  Section headers, body text, placeholders and descriptions stay in sentence case.
+  A Label that is a status line or message, not an action, says why in a comment
+  and takes `// ast-grep-ignore: ios-title-case` on the line above it.
+rule:
+  kind: line_string_literal
+  all:
+    - not:
+        has:
+          kind: interpolated_expression
+    # Every word after the first starts with a capital, a digit or a symbol, or is a
+    # short function word.
+    - not:
+        regex: '^"\S*( ([^a-z ]\S*|[a-z]+[A-Z]\S*|a|an|and|as|at|by|for|in|of|on|or|the|to|vs))*"$'
+    - inside:
+        kind: value_argument
+        nthChild: 1
+        not:
+          has:
+            field: name
+            kind: value_argument_label
+        inside:
+          kind: value_arguments
+          inside:
+            kind: call_suffix
+            follows:
+              any:
+                - kind: simple_identifier
+                - kind: navigation_expression
+              regex: ^(Button|Label|(?s:.*)\.navigationTitle)$
+    # An empty state's title reads as a sentence, as UnavailableStateSection's do; its
+    # buttons still use Title Case.
+    - not:
+        all:
+          - inside:
+              kind: value_argument
+              inside:
+                kind: value_arguments
+                inside:
+                  kind: call_suffix
+                  follows:
+                    regex: ^Label$
+          - inside:
+              kind: call_expression
+              stopBy: end
+              has:
+                kind: simple_identifier
+                regex: ^ContentUnavailableView$

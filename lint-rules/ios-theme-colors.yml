@@ -1,0 +1,26 @@
+id: ios-theme-colors
+language: swift
+files:
+  - ios/**/*.swift
+ignores:
+  - ios/**/DesignSystem/**
+severity: error
+message: Shadows and literal colors belong in DesignSystem.
+note: >-
+  Use a semantic color or an `ExpensesTheme` token, and native materials or
+  glass for depth. Add a token or shared style in DesignSystem when none fits.
+rule:
+  any:
+    - kind: call_suffix
+      follows:
+        regex: (^|\.)shadow$
+    - kind: call_suffix
+      follows:
+        regex: ^(Color|UIColor)$
+      has:
+        kind: value_arguments
+        has:
+          kind: value_argument
+          has:
+            field: name
+            regex: ^(red|white|hue|displayP3Red|rgb|hex)$
