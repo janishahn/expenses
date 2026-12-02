@@ -51,8 +51,6 @@ struct TransactionsView: View {
             }
             .checkedTint()
             .quickAddButton(shown: !selecting)
-            // Room under the last row, so the add button never sits on its amount.
-            .contentMargins(.bottom, selecting ? 0 : 24, for: .scrollContent)
             .environment(\.editMode, .constant(selecting ? .active : .inactive))
             .navigationTitle(selecting ? "\(selectionCount) Selected" : "Transactions")
             .navigationSubtitle(selecting ? "" : subtitle)

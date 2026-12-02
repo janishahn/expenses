@@ -411,12 +411,14 @@ struct AddTransactionSheet: View {
 extension View {
     /// The floating add button at the bottom trailing edge of a tab's root list. It
     /// sits in the safe area, above the tab bar, and leaves with the root on a push.
+    /// It may cover a row at rest, but the list always scrolls its last row clear of it.
     func quickAddButton(shown: Bool = true) -> some View {
         safeAreaInset(edge: .bottom, alignment: .trailing) {
             if shown {
                 QuickAddButton()
             }
         }
+        .contentMargins(.bottom, shown ? 24 : 0, for: .scrollContent)
     }
 }
 
