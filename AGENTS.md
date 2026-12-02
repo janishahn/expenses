@@ -35,6 +35,9 @@ unnecessary background work.
   and code changes prepared for a pull request.
 - When web behavior or layout changes, also run focused Playwright specs for
   each affected web layout.
+- Before calling web or iOS UI work done, look at the affected screens in light
+  and dark on each layout (`uv run ui-shots` for web, the simulator for iOS) and
+  go through the review checklist in `DESIGN.md` or `ios/DESIGN.md`.
 - Run device builds with `-allowProvisioningUpdates` only while the Mac is
   unlocked. On a locked Mac, Xcode drops the signed-in Apple ID, so build from
   a cached profile instead.

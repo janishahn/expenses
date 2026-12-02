@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Each category has a color of its own, chosen from eight swatches when you create or edit it on the web or iOS. New categories get the least-used color, and existing categories are spread across the palette when the database migrates. A category keeps its color on every chart.
+- Charts mark the month in progress with a dashed outline around its bar and name it "In progress" in the legend.
+- The iOS Dashboard has the same period menu as the other tabs, so it can step through months and show a custom range.
+- `uv run ui-shots` saves light and dark, desktop and mobile screenshots of every web route from a throwaway demo backend.
+
+### Changed
+- A period in progress compares with the same days of the previous period, and the comparison names its window, such as "vs 1–2 Nov". Before, the first days of a month compared with the whole previous month. The digest compares a week in progress the same way.
+- Budget pace no longer extrapolates spending posted by recurring rules. Recurring spending counts once, together with the rules still due that month, so rent paid on the 1st no longer reads as over pace.
+- The Insights monthly average counts only full months, leaving out the month in progress.
+- Reconcile's "To review" count matches the rows it lists.
+- Charts name the seven largest categories and fold the rest into a grey Other; tables keep every category.
+- Numbers read the same everywhere: signs touch their figure ("−4,20 €", "+3 050,00 €") and percentages carry a space ("43 %"). This includes Assistant cards and PDF reports.
+- One name per figure on the web and iOS: Income replaces "Cash in", Likely replaces "Expected", Today replaces "Now", and budgets are either On pace or Over pace.
+- Web polish: totals line up with their amount columns, type and icons use a fixed set of sizes, outlines and focus rings are no longer clipped, the selected item is no longer bold, hit areas no longer overlap, and controls revealed by hover always show on touch screens.
+- iOS polish: row icons align with the title line, titles run up to their amount, buttons and menu items use Title Case, the More list shows chevrons with Forecast under Tools, dark cards stand apart from the background, filter and sort changes no longer play haptics, and the last row of every list scrolls clear of the add button.
+- The demo data from `uv run mock-db` is dated relative to today and posts its salary, rent, and bills through recurring rules.
+- API: the dashboard and digest responses add `comparison_period`, Insights adds `average_monthly_expense_cents` and `full_month_count`, and category responses carry `color` (1–8). Category create and update accept `color`. The portable export moves to format version 2 because category `color` changed from a hex string to a palette slot.
+
 ## [0.9.5] - 2026-12-01
 
 ### Added
