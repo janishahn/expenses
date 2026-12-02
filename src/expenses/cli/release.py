@@ -47,8 +47,7 @@ def main() -> int:
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
         raise SystemExit(f"Expected a version like 1.2.3, got {version!r}.")
 
-    changed = git("status", "--porcelain").splitlines()
-    if any(line[3:] != "CHANGELOG.md" for line in changed):
+    if git("status", "--porcelain", "--", ":!CHANGELOG.md"):
         raise SystemExit("Only CHANGELOG.md may have uncommitted changes.")
     run("git", "fetch", "--tags", "origin", "main")
     if git("tag", "--list", f"v{version}"):
@@ -62,7 +61,7 @@ def main() -> int:
     release_changelog(changelog.read_text(), version, previous, today)
 
     branch = f"release/{version}"
-    run("git", "switch", "-c", branch, "origin/main")
+    run("git", "switch", "--no-track", "-c", branch, "origin/main")
     changelog.write_text(
         release_changelog(changelog.read_text(), version, previous, today)
     )
