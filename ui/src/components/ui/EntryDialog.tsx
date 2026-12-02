@@ -73,7 +73,7 @@ export function EntryDialog({
           <Button variant="ghost" disabled={pending} onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button type="submit" form={formId} variant="primary" disabled={pending || submitDisabled}>
+          <Button type="submit" form={formId} variant="primary" disabled={pending || submitDisabled} aria-busy={pending || undefined}>
             {submitLabel}
           </Button>
         </>

@@ -347,6 +347,10 @@ function LogsSection({ selected, onSelect }: { selected: LogEntry | null; onSele
         setSearch(event.target.value)
         reset()
       }}
+      onClear={() => {
+        setSearch("")
+        reset()
+      }}
     />
   )
 

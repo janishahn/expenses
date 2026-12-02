@@ -421,7 +421,9 @@ const shareButton: CSSProperties = {
   alignItems: "center",
   minWidth: 0,
   maxWidth: "100%",
-  padding: 0,
+  // A 24px target in the row's 4px padding.
+  margin: "-3px 0",
+  padding: "3px 0",
   border: 0,
   background: "transparent",
   color: "inherit",

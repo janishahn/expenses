@@ -810,6 +810,7 @@ function AllocationSearch({ record }: { record: TransactionRecordState }) {
         placeholder="Search"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
+        onClear={() => setQuery("")}
       />
       {search.isError ? <FieldError>{getApiErrorMessage(search.error, "Unable to search expenses.")}</FieldError> : null}
       {results.length ? (

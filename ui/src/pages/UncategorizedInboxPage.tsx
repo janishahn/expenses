@@ -422,6 +422,7 @@ function UncategorizedInboxPage() {
             placeholder="Search"
             value={searchQuery}
             onChange={(event) => updateList({ q: event.target.value || null }, true)}
+            onClear={() => updateList({ q: null }, true)}
           />
         </ViewRow>
       }

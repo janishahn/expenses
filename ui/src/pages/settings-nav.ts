@@ -24,7 +24,6 @@ export function useSettingsGroups(): SettingsGroup[] {
   const { user, aiFeatures } = useAuth()
   const groups: SettingsGroup[] = [
     {
-      label: "Account",
       sections: [
         { key: "account", label: "Account", icon: UserIcon, to: "/settings" },
         { key: "appearance", label: "Appearance", icon: PaletteIcon, to: "/settings/appearance" },

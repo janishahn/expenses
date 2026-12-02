@@ -141,6 +141,7 @@ export default function IconPicker({ value, onPick }: { value: string | null; on
           setQuery(event.target.value)
           setResultLimit(SEARCH_PAGE_SIZE)
         }}
+        onClear={() => setQuery("")}
       />
       {icons.length ? (
         <IconGrid label={normalizedQuery ? "Matching icons" : "Suggested icons"}>

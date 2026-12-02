@@ -216,6 +216,7 @@ function OpenRowPeek({
           placeholder={hasCandidates ? "Find another transaction" : "Find a transaction"}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
+          onClear={() => setQuery("")}
         />
         {listed.length ? (
           <RadioGroup

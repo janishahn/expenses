@@ -10,12 +10,13 @@ import { Panel } from "./Panel"
 import s from "./kit.module.css"
 
 export type SettingsSection = { key: string; label: string; icon: Icon; to: string }
-export type SettingsGroup = { label: string; sections: SettingsSection[] }
+// The first group has no heading (DESIGN.md: Account, Appearance; Data: …; Server: …).
+export type SettingsGroup = { label?: string; sections: SettingsSection[] }
 
 function SectionLinks({ groups, current }: { groups: SettingsGroup[]; current: string }) {
   return groups.map((group) => (
-    <div key={group.label} role="group" aria-label={group.label}>
-      <div className={s.snavGroup}>{group.label}</div>
+    <div key={group.label ?? ""} role="group" aria-label={group.label}>
+      {group.label ? <div className={s.snavGroup}>{group.label}</div> : null}
       {group.sections.map((section) => (
         <Link
           key={section.key}

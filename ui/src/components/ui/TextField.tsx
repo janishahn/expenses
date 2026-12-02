@@ -10,7 +10,9 @@ import {
 } from "react"
 import type { Icon } from "@phosphor-icons/react"
 import { CaretDownIcon } from "@phosphor-icons/react/CaretDown"
+import { XIcon } from "@phosphor-icons/react/X"
 import clsx from "clsx"
+import { IconButton } from "./Button"
 import s from "./kit.module.css"
 
 const FieldContext = createContext<{ id?: string; errorId?: string; invalid: boolean }>({ invalid: false })
@@ -22,10 +24,12 @@ type TextFieldProps = InputHTMLAttributes<HTMLInputElement> & {
   invalid?: boolean
   // A few characters wide, such as a percentage or a number of days.
   short?: boolean
+  // Shows a clear button while the field has a value, in place of the browser's own.
+  onClear?: () => void
 }
 
 export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function TextField(
-  { icon: IconComponent, suffix, invalid, short, id, className, ...props },
+  { icon: IconComponent, suffix, invalid, short, onClear, id, className, ...props },
   ref
 ) {
   const field = useContext(FieldContext)
@@ -41,6 +45,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
         {...props}
       />
       {suffix != null ? <span className={s.inputSuffix}>{suffix}</span> : null}
+      {onClear && props.value ? <IconButton icon={XIcon} label="Clear" size="small" onClick={onClear} /> : null}
     </span>
   )
 })
