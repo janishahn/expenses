@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.6] - 2026-12-03
+
+### Changed
+- Releases publish themselves. Merging a pull request that sets a new version in `pyproject.toml` builds, smoke-tests and pushes the container image, then creates the `vX.Y.Z` tag and the GitHub Release with the version's changelog section as notes. The Release workflow no longer starts on tag pushes, and a manual run takes no `tag` input: run it on `main` to finish a failed release, or on the latest release's tag to push its image again. `uv run release X.Y.Z` opens the release pull request and starts the Full tests run on it.
+
 ## [0.9.5] - 2026-12-01
 
 ### Added
@@ -750,7 +755,8 @@ Initial public source-available release.
 - Optional, disabled-by-default LLM assistance through an OpenAI-compatible endpoint.
 - Docker and bare-metal deployment paths, with a recommended Tailscale tailnet serving model.
 
-[Unreleased]: https://github.com/janishahn/expenses/compare/v0.9.5...HEAD
+[Unreleased]: https://github.com/janishahn/expenses/compare/v0.9.6...HEAD
+[0.9.6]: https://github.com/janishahn/expenses/compare/v0.9.5...v0.9.6
 [0.9.5]: https://github.com/janishahn/expenses/compare/v0.9.4...v0.9.5
 [0.9.4]: https://github.com/janishahn/expenses/compare/v0.9.3...v0.9.4
 [0.9.3]: https://github.com/janishahn/expenses/compare/v0.9.2...v0.9.3
