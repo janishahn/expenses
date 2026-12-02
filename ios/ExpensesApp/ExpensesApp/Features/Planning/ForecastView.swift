@@ -48,7 +48,6 @@ struct ForecastOptionsMenu<Actions: View>: View {
         } label: {
             Label("Forecast options", systemImage: "slider.horizontal.3")
         }
-        .sensoryFeedback(.selection, trigger: options)
     }
 }
 

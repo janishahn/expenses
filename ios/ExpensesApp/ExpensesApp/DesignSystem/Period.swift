@@ -196,8 +196,6 @@ extension CalendarMonth {
 struct PeriodMenu: View {
     @Binding var period: PeriodSelection
     @State private var editingRange = false
-    // Only picks in this menu tick, not a period set elsewhere, such as by a drill-down.
-    @State private var picks = 0
 
     private var picked: Binding<PeriodSelection> {
         Binding(get: { period }, set: { pick($0) })
@@ -226,18 +224,15 @@ struct PeriodMenu: View {
         } label: {
             Label("Period", systemImage: "calendar")
         }
-        .sensoryFeedback(.selection, trigger: picks)
         .sheet(isPresented: $editingRange) {
             PeriodRangeSheet(period: picked)
         }
     }
 
     private func pick(_ next: PeriodSelection) {
-        guard next != period else {
-            return
+        if next != period {
+            period = next
         }
-        period = next
-        picks += 1
     }
 }
 

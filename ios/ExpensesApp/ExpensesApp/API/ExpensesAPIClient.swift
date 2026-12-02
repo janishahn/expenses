@@ -159,19 +159,16 @@ struct ExpensesAPIClient {
     }
 
     func dashboard(
-        period: String = "this_month",
+        period: PeriodSelection,
         excludedTagIDs: [Int] = [],
         token: String
     ) async throws -> DashboardResponse {
         var components = URLComponents()
         components.path = "/api/dashboard"
-        var items = [URLQueryItem(name: "period", value: period)]
+        var items = period.queryItems
         appendExcludedTags(excludedTagIDs, to: &items)
         components.queryItems = items
-        return try await request(
-            path: components.string ?? "/api/dashboard?period=\(period)",
-            bearerToken: token
-        )
+        return try await request(path: components.string!, bearerToken: token)
     }
 
     func balanceHistory(months: Int, token: String) async throws -> BalanceHistoryResponse {
@@ -179,24 +176,20 @@ struct ExpensesAPIClient {
     }
 
     func categorySpendingBands(
-        period: String,
+        period: PeriodSelection,
         excludedTagIDs: [Int],
         months: Int,
         token: String
     ) async throws -> CategoryBandsResponse {
         var components = URLComponents()
         components.path = "/api/category-breakdown"
-        var items = [
-            URLQueryItem(name: "period", value: period),
+        var items = period.queryItems + [
             URLQueryItem(name: "view", value: "monthly"),
             URLQueryItem(name: "months", value: String(months)),
         ]
         appendExcludedTags(excludedTagIDs, to: &items)
         components.queryItems = items
-        return try await request(
-            path: components.string ?? "/api/category-breakdown?period=\(period)&view=monthly&months=\(months)",
-            bearerToken: token
-        )
+        return try await request(path: components.string!, bearerToken: token)
     }
 
     func transactions(_ query: TransactionQuery, page: Int, limit: Int = 50, token: String) async throws -> TransactionsResponse {

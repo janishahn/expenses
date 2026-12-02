@@ -62,7 +62,6 @@ struct AIUsageView: View {
                 } label: {
                     Label("Period", systemImage: "calendar")
                 }
-                .sensoryFeedback(.selection, trigger: period)
             }
         }
         .task(id: period) {
@@ -267,7 +266,6 @@ private struct AIUsageChartSection: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .sensoryFeedback(.selection, trigger: chosen)
 
             if measure == .cost && usage.totals.pricedRuns == 0 {
                 ChartMessage(text: "No prices reported in this period.")

@@ -400,7 +400,6 @@ private struct ChoiceList: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .expensesScreenStyle()
-        .sensoryFeedback(.selection, trigger: selection)
     }
 }
 

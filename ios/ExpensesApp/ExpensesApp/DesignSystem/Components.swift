@@ -575,6 +575,55 @@ struct UnavailableStateSection: View {
     }
 }
 
+/// A screen's filters in a sheet. Changes apply as they are made: Clear resets them
+/// and keeps the sheet open, and Done closes it.
+struct FilterSheet<Content: View>: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let canClear: Bool
+    let clear: () -> Void
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                content
+            }
+            .navigationTitle("Filter")
+            .navigationBarTitleDisplayMode(.inline)
+            .expensesScreenStyle()
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Clear", action: clear)
+                        .disabled(!canClear)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", role: .confirm) {
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+/// Hides or shows every amount. It is the last item of each tab's More menu.
+struct HideAmountsButton: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                model.amountsHidden.toggle()
+            }
+        } label: {
+            Label(model.amountsHidden ? "Show Amounts" : "Hide Amounts", systemImage: model.amountsHidden ? "eye" : "eye.slash")
+        }
+    }
+}
+
 struct TagExclusionSection: View {
     let tags: [TransactionTag]
     @Binding var selectedIDs: Set<Int>

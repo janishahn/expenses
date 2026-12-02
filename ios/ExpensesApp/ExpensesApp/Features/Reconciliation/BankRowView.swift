@@ -191,7 +191,6 @@ struct BankRowView: View {
         }
         .id("match")
         .expensesRowBackground()
-        .sensoryFeedback(.selection, trigger: selected)
     }
 
     private func candidateLabel(_ transaction: BankReconciliationTransaction) -> some View {

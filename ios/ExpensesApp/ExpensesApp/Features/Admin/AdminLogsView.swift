@@ -86,7 +86,6 @@ struct AdminLogsView: View {
                 } label: {
                     Label("Log type", systemImage: "line.3.horizontal.decrease")
                 }
-                .sensoryFeedback(.selection, trigger: query.filter)
             }
         }
         .task(id: query) {

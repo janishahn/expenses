@@ -61,7 +61,6 @@ struct RecurringView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .sensoryFeedback(.selection, trigger: audit)
             }
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())

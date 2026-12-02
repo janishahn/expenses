@@ -109,12 +109,15 @@ struct BudgetsView: View {
         .expensesScreenStyle()
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                // The month part of PeriodMenu: budgets run by calendar month.
                 Menu {
-                    Button("Previous Month", systemImage: "chevron.backward") {
-                        month = month.adding(-1)
-                    }
-                    Button("Next Month", systemImage: "chevron.forward") {
-                        month = month.adding(1)
+                    Section {
+                        Button("Previous Month", systemImage: "chevron.backward") {
+                            month = month.adding(-1)
+                        }
+                        Button("Next Month", systemImage: "chevron.forward") {
+                            month = month.adding(1)
+                        }
                     }
                     Button("This Month", systemImage: "calendar") {
                         month = .current
@@ -123,7 +126,6 @@ struct BudgetsView: View {
                 } label: {
                     Label("Month", systemImage: "calendar")
                 }
-                .sensoryFeedback(.selection, trigger: month)
                 Button {
                     adding = true
                 } label: {
@@ -134,6 +136,8 @@ struct BudgetsView: View {
                     Toggle("Compare Previous Month", systemImage: "clock.arrow.circlepath", isOn: $comparing)
                         .disabled(shownBudgets?.overall == nil)
                     Toggle("Show Ended and Future Budgets", systemImage: "calendar.badge.clock", isOn: $showsInactive)
+                    Divider()
+                    HideAmountsButton()
                 } label: {
                     Label("More", systemImage: "ellipsis")
                 }

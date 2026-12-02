@@ -9,7 +9,6 @@ enum TransactionsRoute: Hashable {
 struct TransactionsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var path: [TransactionsRoute]
     @Binding var selecting: Bool
     @State private var search = ""
@@ -84,13 +83,7 @@ struct TransactionsView: View {
                                 Task { await exportCSV() }
                             }
                             Divider()
-                            Button {
-                                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
-                                    model.amountsHidden.toggle()
-                                }
-                            } label: {
-                                Label(model.amountsHidden ? "Show amounts" : "Hide amounts", systemImage: model.amountsHidden ? "eye" : "eye.slash")
-                            }
+                            HideAmountsButton()
                         } label: {
                             Label("More", systemImage: "ellipsis")
                         }
@@ -551,58 +544,39 @@ private struct CSVFile: FileDocument {
 
 /// Type, category and tags. Changes apply as they are made.
 private struct TransactionFilterSheet: View {
-    @Environment(\.dismiss) private var dismiss
     @Binding var query: TransactionQuery
     let categories: [CategorySummary]
     let tags: [TransactionTag]
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Picker("Type", selection: $query.type) {
-                        Text("All").tag(TransactionKind?.none)
-                        Text("Expense").tag(TransactionKind?.some(.expense))
-                        Text("Income").tag(TransactionKind?.some(.income))
-                    }
-                    .pickerStyle(.segmented)
+        FilterSheet(canClear: query.hasFilters) {
+            query = TransactionQuery(period: query.period, search: query.search)
+        } content: {
+            Section {
+                Picker("Type", selection: $query.type) {
+                    Text("All").tag(TransactionKind?.none)
+                    Text("Expense").tag(TransactionKind?.some(.expense))
+                    Text("Income").tag(TransactionKind?.some(.income))
+                }
+                .pickerStyle(.segmented)
 
-                    Picker("Category", selection: $query.categoryID) {
-                        Text("All categories").tag(Int?.none)
-                        ForEach(categories) { category in
-                            Label {
-                                Text(category.name)
-                            } icon: {
-                                CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
-                            }
-                            .tag(Optional(category.id))
+                Picker("Category", selection: $query.categoryID) {
+                    Text("All categories").tag(Int?.none)
+                    ForEach(categories) { category in
+                        Label {
+                            Text(category.name)
+                        } icon: {
+                            CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                         }
+                        .tag(Optional(category.id))
                     }
-                    .pickerStyle(.navigationLink)
                 }
-                .expensesRowBackground()
+                .pickerStyle(.navigationLink)
+            }
+            .expensesRowBackground()
 
-                TagFilterSection(mode: $query.tagMode, ids: $query.tagIDs, tags: tags)
-            }
-            .navigationTitle("Filter")
-            .navigationBarTitleDisplayMode(.inline)
-            .expensesScreenStyle()
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Clear") {
-                        query = TransactionQuery(period: query.period, search: query.search)
-                    }
-                    .disabled(!query.hasFilters)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done", role: .confirm) {
-                        dismiss()
-                    }
-                }
-            }
-            .sensoryFeedback(.selection, trigger: query)
+            TagFilterSection(mode: $query.tagMode, ids: $query.tagIDs, tags: tags)
         }
-        .presentationDetents([.medium, .large])
     }
 }
 

@@ -45,7 +45,7 @@ final class AppModel {
     private(set) var hasSession = false
     var identity: MobileAuthIdentity?
     var dashboard: DashboardResponse?
-    var dashboardPeriod = "this_month"
+    var dashboardPeriod = PeriodSelection.thisMonth
     var dashboardExcludedTagIDs: [Int] = []
     // Dashboard charts load beside the summary. nil means not loaded yet; a
     // failure stays inside its chart instead of replacing the dashboard.
@@ -454,7 +454,7 @@ final class AppModel {
         }
     }
 
-    func loadDashboard(period: String? = nil, excludedTagIDs: [Int]? = nil) async {
+    func loadDashboard(period: PeriodSelection? = nil, excludedTagIDs: [Int]? = nil) async {
         guard let token else {
             return
         }
@@ -529,7 +529,7 @@ final class AppModel {
         dashboardForecast = forecastResult
     }
 
-    func loadDashboardSpendingBands(period: String, excludedTagIDs: [Int]) async {
+    func loadDashboardSpendingBands(period: PeriodSelection, excludedTagIDs: [Int]) async {
         guard let token else {
             return
         }

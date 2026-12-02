@@ -68,6 +68,11 @@ struct InsightsView: View {
                     } label: {
                         Label("Filter", systemImage: query.tagIDs.isEmpty ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
                     }
+                    Menu {
+                        HideAmountsButton()
+                    } label: {
+                        Label("More", systemImage: "ellipsis")
+                    }
                 }
             }
             .sheet(isPresented: $presentingFilter) {
@@ -154,39 +159,20 @@ struct InsightsView: View {
 
 /// Whether durables are spread, and tags to include or exclude. Changes apply as they are made.
 private struct InsightsFilterSheet: View {
-    @Environment(\.dismiss) private var dismiss
     @Binding var query: TransactionQuery
     @Binding var spreadDurables: Bool
     let tags: [TransactionTag]
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Toggle("Spread durables", isOn: $spreadDurables)
-                }
-                .expensesRowBackground()
-                TagFilterSection(mode: $query.tagMode, ids: $query.tagIDs, tags: tags)
+        FilterSheet(canClear: !query.tagIDs.isEmpty) {
+            query.tagIDs = []
+        } content: {
+            Section {
+                Toggle("Spread durables", isOn: $spreadDurables)
             }
-            .navigationTitle("Filter")
-            .navigationBarTitleDisplayMode(.inline)
-            .expensesScreenStyle()
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Clear") {
-                        query.tagIDs = []
-                    }
-                    .disabled(query.tagIDs.isEmpty)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done", role: .confirm) {
-                        dismiss()
-                    }
-                }
-            }
-            .sensoryFeedback(.selection, trigger: query)
+            .expensesRowBackground()
+            TagFilterSection(mode: $query.tagMode, ids: $query.tagIDs, tags: tags)
         }
-        .presentationDetents([.medium, .large])
     }
 }
 
@@ -569,7 +555,6 @@ private struct MonthGridSection: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .sensoryFeedback(.selection, trigger: kind)
 
             switch grid {
             case nil:

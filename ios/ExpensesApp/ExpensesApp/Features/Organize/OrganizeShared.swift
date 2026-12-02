@@ -36,7 +36,6 @@ struct SortMenu<Key: ListSortKey>: View {
         } label: {
             Label("Sort", systemImage: "arrow.up.arrow.down")
         }
-        .sensoryFeedback(.selection, trigger: sort)
     }
 }
 
