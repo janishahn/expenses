@@ -107,7 +107,7 @@ export function PrintLedger({
           <dd>{formatAmountPrivate(summary.expense_cents)}</dd>
         </div>
         <div>
-          <dt>Cash in</dt>
+          <dt>Income</dt>
           <dd>{formatAmountPrivate(summary.income_cents)}</dd>
         </div>
         <div className={s.printNetTotal}>

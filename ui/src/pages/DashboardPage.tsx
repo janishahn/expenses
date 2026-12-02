@@ -9,12 +9,13 @@ import { useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch } from "../app/api"
 import type { components } from "../app/api-schema"
 import type { CategorySummary } from "../app/api-types"
-import { formatCount } from "../app/format"
+import { RANGE_LABEL, formatComparisonWindow, formatCount, formatPercent } from "../app/format"
 import { setPrivacy, usePrivacy } from "../app/privacy"
 import { TagFilterOptions, type TagMode } from "../components/TagFilterOptions"
-import { Amount } from "../components/ui/Amount"
+import { Amount, AmountRange } from "../components/ui/Amount"
 import { IconButton } from "../components/ui/Button"
 import { CategoryGlyph } from "../components/ui/CategoryGlyph"
+import { paceState } from "./budget-pace"
 import { ChartCard, ChartTable, ChartTooltip, TableLink, type LegendEntry } from "../components/ui/ChartCard"
 import { BudgetBar, CardRow, Donut, LineChart, StackedBands, type StackedRow } from "../components/ui/Charts"
 import { EmptyState } from "../components/ui/EmptyState"
@@ -66,7 +67,7 @@ const MONTH_YEAR = new Intl.DateTimeFormat("en-US", { month: "short", year: "num
 
 const RECENT_COLUMNS: Columns = { columns: "18px minmax(0, 1fr) auto", mobileColumns: "18px minmax(0, 1fr) auto" }
 const DURABLE_COLUMNS: Columns = {
-  columns: "18px minmax(0, 1fr) 120px minmax(80px, 160px) 130px",
+  columns: "18px minmax(0, 1fr) 130px minmax(80px, 160px) 130px",
   mobileColumns: "18px minmax(0, 1fr) auto",
 }
 
@@ -228,19 +229,25 @@ function DashboardPage() {
 
   // Strip
   const { kpis, deltas } = data
-  const delta = (cents: number) => (
-    <>
-      <Amount cents={cents} kind="signed" decimals={false} /> vs previous
-    </>
-  )
+  // The change names the window it compares with; a period in progress compares as many days.
+  const comparedWith = data.comparison_period
+    ? formatComparisonWindow(data.comparison_period.start, data.comparison_period.end, Number(data.period.end.slice(0, 4)))
+    : null
+  // Nothing in either period has no change to show.
+  const delta = (current: number, cents: number) =>
+    comparedWith && (current !== 0 || cents !== 0) ? (
+      <>
+        <Amount cents={cents} kind="signed" decimals={false} /> vs {comparedWith}
+      </>
+    ) : undefined
   const today = localIsoDate(now)
   const balanceMetric: Metric = {
     label: "Balance",
     value: <Amount cents={kpis.balance} />,
     detail: data.period.end >= today ? "as of today" : `as of ${MONTH_YEAR.format(new Date(`${data.period.end}T00:00:00Z`))}`,
   }
-  const cashInMetric: Metric = { label: "Cash in", value: <Amount cents={kpis.income} />, detail: deltas ? delta(deltas.income) : undefined }
-  const spentMetric: Metric = { label: "Spent", value: <Amount cents={kpis.expenses} />, detail: deltas ? delta(deltas.expenses) : undefined }
+  const incomeMetric: Metric = { label: "Income", value: <Amount cents={kpis.income} />, detail: deltas ? delta(kpis.income, deltas.income) : undefined }
+  const spentMetric: Metric = { label: "Spent", value: <Amount cents={kpis.expenses} />, detail: deltas ? delta(kpis.expenses, deltas.expenses) : undefined }
   const netMetric: Metric = {
     label: "Net",
     value: (
@@ -250,9 +257,9 @@ function DashboardPage() {
         tone={kpis.income > kpis.expenses ? "income" : undefined}
       />
     ),
-    detail: deltas ? delta(deltas.income - deltas.expenses) : undefined,
+    detail: deltas ? delta(kpis.income - kpis.expenses, deltas.income - deltas.expenses) : undefined,
   }
-  const metrics = [balanceMetric, cashInMetric, spentMetric, netMetric]
+  const metrics = [balanceMetric, incomeMetric, spentMetric, netMetric]
   if (data.budget_pace) {
     metrics.push({
       label: "Budget pace",
@@ -263,7 +270,7 @@ function DashboardPage() {
             <Amount cents={-data.budget_pace.remaining_cents} decimals={false} tone="over" /> over
           </>
         ) : (
-          `${data.budget_pace.velocity_ratio.toFixed(2).replace(".", ",")}×`
+          paceState(data.budget_pace.velocity_ratio)
         ),
       detail: (
         <>
@@ -292,7 +299,7 @@ function DashboardPage() {
   const balanceLegend: LegendEntry[] = [
     { key: "actual", label: "Actual", color: "var(--ink)", mark: "line" },
     ...(projected.length ? [{ key: "likely", label: "Likely", color: "var(--ink-3)", mark: "dash" as const }] : []),
-    ...(rangeAvailable && showRange ? [{ key: "range", label: "80% range", color: "var(--band)", mark: "area" as const }] : []),
+    ...(rangeAvailable && showRange ? [{ key: "range", label: RANGE_LABEL, color: "var(--band)", mark: "area" as const }] : []),
   ]
   const balanceTip = (index: number) => {
     const projectedPoint = index > todayIndex ? projected[index - actual.length] : undefined
@@ -307,13 +314,8 @@ function DashboardPage() {
                   ? [
                       {
                         key: "range",
-                        label: "80% range",
-                        value: (
-                          <>
-                            <Amount cents={projectedPoint.end_balance_p10_cents ?? 0} decimals={false} /> to{" "}
-                            <Amount cents={projectedPoint.end_balance_p90_cents ?? 0} decimals={false} />
-                          </>
-                        ),
+                        label: RANGE_LABEL,
+                        value: <AmountRange low={projectedPoint.end_balance_p10_cents ?? 0} high={projectedPoint.end_balance_p90_cents ?? 0} />,
                       },
                     ]
                   : []),
@@ -392,8 +394,7 @@ function DashboardPage() {
               {overall.days_remaining > 0 ? (
                 <>
                   {" · "}
-                  <Amount cents={overall.daily_remaining_cents} decimals={false} />
-                  /day
+                  <Amount cents={overall.daily_remaining_cents} decimals={false} /> per day
                 </>
               ) : null}
             </>
@@ -447,11 +448,11 @@ function DashboardPage() {
         </>
       }
       legend={balanceLegend}
-      empty={history.isError ? "Balance history is unavailable." : actual.length ? undefined : history.isLoading ? "Loading…" : "No balance history yet."}
+      empty={history.isError ? "Balance history is unavailable" : actual.length ? undefined : history.isLoading ? "Loading…" : "No balance history yet"}
       table={
         <ChartTable
           label="Balance by month"
-          columns={["Month", "Actual", "Likely", "80% range"]}
+          columns={["Month", "Actual", "Likely", RANGE_LABEL]}
           rows={balanceLabels.map((label, index) => ({
             key: String(index),
             cells: [
@@ -531,7 +532,7 @@ function DashboardPage() {
       }
       menu={chartMenu("spending", true)}
       legend={bandLegend}
-      empty={bands.isError ? "Spending is unavailable." : bandData.some((month) => month.total_cents > 0) ? undefined : bands.isLoading ? "Loading…" : "No spending in these months."}
+      empty={bands.isError ? "Spending is unavailable" : bandData.some((month) => month.total_cents > 0) ? undefined : bands.isLoading ? "Loading…" : "No spending in these months"}
       table={
         <ChartTable
           label="Spending by category and month"
@@ -593,7 +594,7 @@ function DashboardPage() {
         />
       }
       menu={chartMenu("share", true)}
-      empty={shareItems.length ? undefined : shareType === "expense" ? "No spending in this period." : "No income in this period."}
+      empty={shareItems.length ? undefined : shareType === "expense" ? "No spending in this period" : "No income in this period"}
       table={
         <ChartTable
           label="Category share"
@@ -609,7 +610,7 @@ function DashboardPage() {
                   <Amount cents={item.amount_cents} />
                 </TableLink>
               ),
-              `${Math.round(item.percent)} %`,
+              formatPercent(item.percent, { share: true }),
             ],
           }))}
         />
@@ -618,7 +619,7 @@ function DashboardPage() {
       {(focus) => (
         <Donut
           focus={focus}
-          center={<Amount cents={shareTotal} decimals={false} />}
+          center={<Amount cents={shareTotal} />}
           centerLabel={isDesktop ? periodName : undefined}
           compact={!isDesktop}
           items={shareItems.map((item, index) => ({
@@ -627,7 +628,7 @@ function DashboardPage() {
             value: item.amount_cents,
             color: shareColors[index],
             amount: <Amount cents={item.amount_cents} />,
-            share: `${Math.round(item.percent)} %`,
+            share: formatPercent(item.percent, { share: true }),
           }))}
           tooltip={(item) => (
             <ChartTooltip rows={[{ key: item.key, label: item.label, value: item.amount, color: item.color }]} />
@@ -728,7 +729,7 @@ function DashboardPage() {
         </>
       ) : (
         <>
-          <SummaryCard lead={spentMetric} budget={summaryBudget} metrics={[balanceMetric, cashInMetric, netMetric]} />
+          <SummaryCard lead={spentMetric} budget={summaryBudget} metrics={[balanceMetric, incomeMetric, netMetric]} />
           {budgetsCard}
           {recentCard}
           {balanceCard}
@@ -759,15 +760,14 @@ function DashboardPage() {
               >
                 <CategoryGlyph categoryId={item.category?.id} icon={item.category?.icon} name={item.category?.name} />
                 <Cell>{item.title || "Untitled"}</Cell>
-                <Cell align="right" tone="muted" hide="mobile">
+                <Cell align="right" tone="muted">
                   {/* Past its lifespan or ended, an item shows what it cost per day it was owned. */}
-                  <Amount cents={Math.round(item.fully_amortized ? item.actual_cost_per_day_cents : item.cost_per_day_cents)} />
-                  /day
+                  <Amount cents={Math.round(item.fully_amortized ? item.actual_cost_per_day_cents : item.cost_per_day_cents)} /> per day
                 </Cell>
                 <Cell hide="mobile">
                   <BudgetBar ratio={item.percent_amortized / 100} />
                 </Cell>
-                <Cell align="right" tone="muted">
+                <Cell align="right" tone="muted" hide="mobile">
                   {item.days_owned > item.expected_lifespan_days
                     ? `${formatCount(item.days_owned)} days`
                     : `${formatCount(item.days_owned)} of ${formatCount(item.expected_lifespan_days)} days`}

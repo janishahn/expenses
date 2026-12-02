@@ -6,7 +6,7 @@ import { PackageIcon } from "@phosphor-icons/react/Package"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch } from "../app/api"
 import type { components } from "../app/api-schema"
-import { formatAmount, formatCount } from "../app/format"
+import { formatAmount, formatPercent } from "../app/format"
 import { dayLabel } from "../app/transactions"
 import { TagFilterOptions, type TagMode } from "../components/TagFilterOptions"
 import { Amount } from "../components/ui/Amount"
@@ -101,17 +101,6 @@ function axisLabels(months: string[]): string[] {
   return months.map((month) => format.format(monthDate(month)))
 }
 
-function percentChange(ratio: number): string {
-  const rounded = Math.round(ratio * 100)
-  return rounded === 0 ? "0 %" : `${rounded > 0 ? "+" : "−"} ${formatCount(Math.abs(rounded))} %`
-}
-
-// "−2 221 %": grouped, with a real minus sign.
-function percent(ratio: number): string {
-  const rounded = Math.round(ratio * 100)
-  return `${rounded < 0 ? "−" : ""}${formatCount(Math.abs(rounded))} %`
-}
-
 function dayLevel(cents: number): CalendarLevel {
   return cents <= 0 ? 0 : cents < 2500 ? 1 : cents < 6000 ? 2 : cents < 12000 ? 3 : 4
 }
@@ -203,7 +192,6 @@ function InsightsPage() {
   const series = data.series
   const income = data.income_cents
   const spent = data.expense_cents
-  const months = data.month_count
   const saved = income - spent
   const recurring = data.recurring_cents
   const seriesMonths = series.map((point) => `${point.year}-${String(point.month).padStart(2, "0")}`)
@@ -217,29 +205,26 @@ function InsightsPage() {
   const spentFull = recurringFull + sum(splitFull.map((row) => row.other_cents))
 
   const metrics: Metric[] = [
-    {
-      label: "Income",
-      value: <Amount cents={income} />,
-      detail: months > 1 ? `${months} months` : undefined,
-    },
+    { label: "Income", value: <Amount cents={income} /> },
     {
       label: "Spent",
       value: <Amount cents={spent} />,
+      // The average covers full months only; the month in progress would lower it.
       detail:
-        months > 1 ? (
+        data.average_monthly_expense_cents != null && data.full_month_count > 1 ? (
           <>
-            <Amount cents={Math.round(spent / months)} /> per month
+            <Amount cents={data.average_monthly_expense_cents} /> per month · {data.full_month_count} full months
           </>
         ) : undefined,
     },
     {
       label: "Saved",
       value: <Amount cents={saved} tone={saved > 0 ? "income" : undefined} />,
-      detail: income > 0 ? `${percent(saved / income)} of income` : undefined,
+      detail: income > 0 ? `${formatPercent(100 * saved / income)} of income` : undefined,
     },
     {
       label: "Recurring",
-      value: spent ? percent(recurring / spent) : "–",
+      value: spent ? formatPercent(100 * recurring / spent) : "–",
       detail: "of spending",
     },
   ]
@@ -281,7 +266,7 @@ function InsightsPage() {
       values: row.values_cents,
       color: gridKind === "tag" ? "var(--ink-2)" : gridColors[index],
       total: <Amount cents={sum(row.values_cents)} decimals={false} />,
-      change: regular && average ? percentChange((full[full.length - 1] - average) / average) : "–",
+      change: regular && average ? formatPercent((100 * (full[full.length - 1] - average)) / average, { signed: true }) : "–",
       selectable: row.id != null,
     }
   })
@@ -367,9 +352,9 @@ function InsightsPage() {
       <CardRow>
         <ChartCard
           title="Income and expenses"
-          meta={income > 0 ? `${percent(Math.abs(saved) / income)} ${saved < 0 ? "overspent" : "saved"}` : undefined}
+          meta={income > 0 ? `${formatPercent(100 * Math.abs(saved) / income)} ${saved < 0 ? "overspent" : "saved"}` : undefined}
           legend={flowLegend}
-          empty={series.length ? undefined : "No transactions in this period."}
+          empty={series.length ? undefined : "No transactions in this period"}
           table={
             <ChartTable
               label="Income and expenses by month"
@@ -407,7 +392,7 @@ function InsightsPage() {
               tooltip={(index) => {
                 const point = series[index]
                 const pointSaved = point.income_cents - point.expense_cents
-                const share = point.income_cents > 0 ? ` (${percent(Math.abs(pointSaved) / point.income_cents)})` : ""
+                const share = point.income_cents > 0 ? ` (${formatPercent(100 * Math.abs(pointSaved) / point.income_cents)})` : ""
                 return (
                   <ChartTooltip
                     title={`${MONTH_YEAR.format(monthDate(seriesMonths[index]))}${index === seriesPartial ? " so far" : ""}`}
@@ -428,12 +413,12 @@ function InsightsPage() {
         </ChartCard>
         <ChartCard
           title="Recurring and other spending"
-          meta={spentFull ? `${percent(recurringFull / spentFull)} recurring` : undefined}
+          meta={spentFull ? `${formatPercent(100 * recurringFull / spentFull)} recurring` : undefined}
           legend={[
             { key: "recurring", label: "Recurring", color: "var(--rec)" },
             { key: "other", label: "Other", color: "var(--ink-2)" },
           ]}
-          empty={split.isError ? "Recurring spending is unavailable." : split.data ? undefined : "Loading…"}
+          empty={split.isError ? "Recurring spending is unavailable" : split.data ? undefined : "Loading…"}
           table={
             <ChartTable
               label="Recurring and other spending by month"
@@ -552,7 +537,7 @@ function InsightsPage() {
       <ChartCard
         title="Daily spending"
         meta="without recurring"
-        empty={calendar.isError ? "Daily spending is unavailable." : days ? undefined : "Loading…"}
+        empty={calendar.isError ? "Daily spending is unavailable" : days ? undefined : "Loading…"}
         table={
           calendar.data && days ? (
             <>
@@ -615,7 +600,7 @@ function InsightsPage() {
                   heading="Average by weekday"
                   summary={
                     <>
-                      Weekends <b>{Math.round(calendar.data.weekend_share * 100)} %</b>
+                      Weekends <b>{formatPercent(calendar.data.weekend_share * 100)}</b>
                     </>
                   }
                   tooltip={(index) => (
@@ -682,7 +667,7 @@ function InsightsPage() {
                             key: "spent",
                             // A zero budget has no share to show, only whether it was kept.
                             label: cell.budget_cents
-                              ? `${percent(cell.spent_cents / cell.budget_cents)} used`
+                              ? `${formatPercent(100 * cell.spent_cents / cell.budget_cents)} used`
                               : cell.spent_cents > 0
                                 ? "Over budget"
                                 : "Within budget",

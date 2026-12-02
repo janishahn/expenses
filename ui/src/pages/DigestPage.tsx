@@ -5,7 +5,7 @@ import { useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch } from "../app/api"
 import type { components } from "../app/api-schema"
 import type { CategoriesResponse } from "../app/api-types"
-import { formatDateRange } from "../app/format"
+import { formatComparisonWindow, formatDateRange, formatPercent } from "../app/format"
 import { Amount } from "../components/ui/Amount"
 import { IconButton } from "../components/ui/Button"
 import { CategoryGlyph } from "../components/ui/CategoryGlyph"
@@ -16,7 +16,7 @@ import { AmountCell, Cell, List, Row, type Columns } from "../components/ui/Ledg
 import { Panel, PanelError, PanelLoading, ViewRow } from "../components/ui/Panel"
 import { WeekStepper } from "../components/ui/PeriodControl"
 import { MetricStrip, Sheet } from "../components/ui/Sheet"
-import { categoryColor, neighbourCategoryColors } from "../components/ui/tokens"
+import { ICON_SIZE, categoryColor, neighbourCategoryColors } from "../components/ui/tokens"
 
 type DigestResponse = components["schemas"]["DigestResponseOut"]
 
@@ -45,7 +45,7 @@ function dayLabel(isoDate: string): string {
 }
 
 function share(part: number, total: number): string {
-  return `${total ? Math.round((part / total) * 100) : 0} %`
+  return formatPercent(total ? (100 * part) / total : 0, { share: true })
 }
 
 function DigestPage() {
@@ -78,21 +78,23 @@ function DigestPage() {
   }
 
   // The week's spending: the top categories, then everything else as Other.
-  const topTotal = data.top_categories.reduce((sum, category) => sum + category.amount_cents, 0)
+  // Categories with nothing spent this week are not part of it.
+  const spentCategories = data.top_categories.filter((category) => category.amount_cents > 0)
+  const topTotal = spentCategories.reduce((sum, category) => sum + category.amount_cents, 0)
   const weekTotal = Math.max(headline.total_spent_cents, topTotal)
   const otherCents = weekTotal - topTotal
-  const weekColors = neighbourCategoryColors(data.top_categories.map((category) => category.category_id))
+  const weekColors = neighbourCategoryColors(spentCategories.map((category) => category.category_id))
   const weekItems: DonutItem[] = [
-    ...data.top_categories.map((category, index) => ({
+    ...spentCategories.map((category, index) => ({
       key: String(category.category_id),
       label: category.name,
       value: category.amount_cents,
       color: weekColors[index],
-      amount: <Amount cents={category.amount_cents} />,
+      amount: <Amount cents={category.amount_cents} decimals={false} />,
       share: share(category.amount_cents, weekTotal),
     })),
     ...(otherCents > 0
-      ? [{ key: "other", label: "Other", value: otherCents, color: categoryColor(null), amount: <Amount cents={otherCents} />, share: share(otherCents, weekTotal) }]
+      ? [{ key: "other", label: "Other", value: otherCents, color: categoryColor(null), amount: <Amount cents={otherCents} decimals={false} />, share: share(otherCents, weekTotal) }]
       : []),
   ]
 
@@ -126,16 +128,17 @@ function DigestPage() {
             detail: headline.transaction_count === 1 ? "1 transaction" : `${headline.transaction_count} transactions`,
           },
           {
-            label: "vs last week",
+            // A week in progress compares with the same days of the week before.
+            label: `Change vs ${formatComparisonWindow(headline.comparison_period.start, headline.comparison_period.end, Number(data.week_end.slice(0, 4)))}`,
             value: <Amount cents={headline.vs_last_week_cents} kind="signed" />,
             detail: (
               <>
-                <Amount cents={headline.total_spent_cents - headline.vs_last_week_cents} /> last week
+                <Amount cents={headline.total_spent_cents - headline.vs_last_week_cents} /> spent
               </>
             ),
           },
           {
-            label: "vs 4-week average",
+            label: "Change vs 4-week average",
             value: <Amount cents={headline.vs_four_week_avg_cents} kind="signed" />,
             detail: (
               <>
@@ -152,12 +155,12 @@ function DigestPage() {
       />
       <ChartCard
         title="Week"
-        empty={weekItems.length ? undefined : "No spending this week."}
+        empty={weekItems.length ? undefined : "No spending this week"}
         table={
           <ChartTable
             label="Spending this week by category"
             columns={["Category", "Amount", "Share"]}
-            rows={weekItems.map((item) => ({ key: item.key, cells: [item.label, item.amount, item.share] }))}
+            rows={weekItems.map((item) => ({ key: item.key, cells: [item.label, <Amount cents={item.value} />, item.share] }))}
           />
         }
       >
@@ -174,9 +177,9 @@ function DigestPage() {
       </ChartCard>
       <CardRow>
         <Sheet title="Top categories">
-          {data.top_categories.length ? (
+          {spentCategories.length ? (
             <List flat label="Top categories">
-              {data.top_categories.map((category) => (
+              {spentCategories.map((category) => (
                 <Row key={category.category_id} {...TOP_COLUMNS} label={category.name} onOpen={() => openLedger(category.category_id)}>
                   <CategoryGlyph categoryId={category.category_id} icon={category.icon} name={category.name} />
                   <Cell>{category.name}</Cell>
@@ -187,14 +190,14 @@ function DigestPage() {
                     <Amount cents={category.amount_cents} decimals={false} />
                   </AmountCell>
                   <Cell align="right" tone="faint">
-                    {category.is_above_trailing_50 ? <ArrowUpRightIcon size={12} role="img" aria-label="Above its average" /> : null} avg{" "}
+                    {category.is_above_trailing_50 ? <ArrowUpRightIcon size={ICON_SIZE.chrome} role="img" aria-label="Above its average" /> : null} avg{" "}
                     <Amount cents={category.trailing_weekly_avg_cents} decimals={false} />
                   </Cell>
                 </Row>
               ))}
             </List>
           ) : (
-            <EmptyState inline>No spending this week.</EmptyState>
+            <EmptyState inline>No spending this week</EmptyState>
           )}
         </Sheet>
         <Sheet
@@ -236,7 +239,7 @@ function DigestPage() {
               })}
             </List>
           ) : (
-            <EmptyState inline>No budgets this month.</EmptyState>
+            <EmptyState inline>No budgets this month</EmptyState>
           )}
         </Sheet>
       </CardRow>
@@ -261,7 +264,7 @@ function DigestPage() {
               })}
             </List>
           ) : (
-            <EmptyState inline>Nothing unusual this week.</EmptyState>
+            <EmptyState inline>Nothing unusual this week</EmptyState>
           )}
         </Sheet>
         <Sheet title="Auto-posted">
@@ -284,7 +287,7 @@ function DigestPage() {
               ))}
             </List>
           ) : (
-            <EmptyState inline>Nothing auto-posted this week.</EmptyState>
+            <EmptyState inline>Nothing auto-posted this week</EmptyState>
           )}
         </Sheet>
       </CardRow>

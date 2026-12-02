@@ -13,6 +13,7 @@ import { TrashIcon } from "@phosphor-icons/react/Trash"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch, getApiErrorMessage } from "../app/api"
 import type { components } from "../app/api-schema"
+import { formatPercent } from "../app/format"
 import { useQueuedSave } from "../app/queued-save"
 import { amountInput, parseAmountCents } from "../app/transactions"
 import { CategoryPicker } from "../components/CategoryPicker"
@@ -39,7 +40,7 @@ import { MetricStrip, Sheet } from "../components/ui/Sheet"
 import { Switch } from "../components/ui/Switch"
 import { TagChips } from "../components/ui/TagChip"
 import { Field, FieldError, FieldGrid, Select, TextField } from "../components/ui/TextField"
-import { neighbourCategoryColors } from "../components/ui/tokens"
+import { ICON_SIZE, neighbourCategoryColors } from "../components/ui/tokens"
 import { buildSearchParams } from "../lib/searchParams"
 import {
   MONTH_DAY_POLICIES,
@@ -64,8 +65,8 @@ type RuleField = "name" | "amount" | "type" | "category" | "currency" | "repeats
 type Schedule = { unit: IntervalUnit; count: number; policy: MonthDayPolicy }
 
 const COMMITMENT_COLUMNS: Columns = {
-  columns: "18px minmax(0, 1fr) 120px 120px 90px 20px 110px",
-  narrowColumns: "18px minmax(0, 1fr) 90px 20px 110px",
+  columns: "18px minmax(0, 1fr) 120px 120px 120px 20px 110px",
+  narrowColumns: "18px minmax(0, 1fr) 120px 20px 110px",
   mobileColumns: "18px minmax(0, 1fr) auto auto",
 }
 const AUDIT_COLUMNS: Columns = {
@@ -749,7 +750,7 @@ function RecurringRulesPage() {
       </Cell>
       <Cell tone="muted">Next {shortDate(rule.next_occurrence, now)}</Cell>
       <Cell tone="faint" hide="mobile">
-        {rule.auto_post ? <LightningIcon size={14} role="img" aria-label="Posts automatically" /> : null}
+        {rule.auto_post ? <LightningIcon size={ICON_SIZE.chrome} role="img" aria-label="Posts automatically" /> : null}
       </Cell>
       <AmountCell>
         <Amount cents={rule.amount_cents} kind={rule.type} currency={rule.currency_code} />
@@ -771,7 +772,7 @@ function RecurringRulesPage() {
   ).sort((a, b) => b.perYear - a.perYear)
   const mixColors = neighbourCategoryColors(mix.map((entry) => entry.rule.category_id))
   const annualTotal = stats.total_monthly_expenses * 12
-  const share = (cents: number) => `${annualTotal ? Math.round((cents / annualTotal) * 100) : 0} %`
+  const share = (cents: number) => formatPercent(annualTotal ? (100 * cents) / annualTotal : 0, { share: true })
 
   const commitments = data.rules.length ? (
     <>
@@ -789,7 +790,7 @@ function RecurringRulesPage() {
           },
           {
             label: "Covered",
-            value: `${Math.round(stats.coverage_ratio)} %`,
+            value: formatPercent(stats.coverage_ratio),
             detail: (
               <>
                 <Amount cents={Math.abs(stats.net_monthly)} kind={stats.net_monthly >= 0 ? "income" : "expense"} decimals={false} />{" "}

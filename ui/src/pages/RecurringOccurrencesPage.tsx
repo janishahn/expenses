@@ -132,7 +132,7 @@ function RecurringOccurrencesPage() {
         </List>
       ) : (
         <Sheet>
-          <EmptyState inline>No occurrences posted yet.</EmptyState>
+          <EmptyState inline>No occurrences posted yet</EmptyState>
         </Sheet>
       )}
     </Panel>

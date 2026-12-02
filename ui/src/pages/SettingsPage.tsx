@@ -149,7 +149,7 @@ function IngestTokenCard({ token }: { token: IngestTokenMetadata | null }) {
             rotate.mutate()
           }}
         >
-          {token ? "Rotate" : "Create"}
+          {token ? "Rotate token" : "Create token"}
         </Button>
         {token ? (
           <Button
@@ -400,7 +400,7 @@ function SnapshotsCard({ data }: { data: SettingsPayload }) {
             ))}
           </List>
         ) : (
-          <EmptyState inline>No snapshots yet.</EmptyState>
+          <EmptyState inline>No snapshots yet</EmptyState>
         )}
         {remove.error ? <SettingRow label={<FieldError>{getApiErrorMessage(remove.error, "Unable to delete the snapshot.")}</FieldError>} /> : null}
       </Sheet>
@@ -501,7 +501,7 @@ function CsvImportCard() {
             ))}
           </List>
         ) : (
-          <EmptyState inline>The file has no rows to import.</EmptyState>
+          <EmptyState inline>The file has no rows to import</EmptyState>
         )
       ) : null}
       {result && result.rows.length > PREVIEW_ROWS ? (

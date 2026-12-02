@@ -171,7 +171,7 @@ function UsageChart({ data }: { data: AIUsage }) {
         />
       }
       legend={data.slices.map((slice, index) => ({ key: sliceKey(slice), label: sliceName(slice, data.slices), color: sliceColor(index) }))}
-      empty={measure === "cost" && data.totals.priced_runs === 0 ? "No prices reported in this period." : undefined}
+      empty={measure === "cost" && data.totals.priced_runs === 0 ? "No prices reported in this period" : undefined}
       table={
         <ChartTable
           label={`${measure === "cost" ? "Cost" : "Tokens"} by ${data.bucket}`}
@@ -370,7 +370,7 @@ export function UsageSection({
   if (usage.isPending) return <LoadingBody label="Loading usage…" />
   if (usage.error) return <ErrorBody message="Usage is unavailable right now." />
   const data = usage.data
-  if (data.totals.runs === 0) return <EmptyState>No AI usage in this period.</EmptyState>
+  if (data.totals.runs === 0) return <EmptyState>No AI usage in this period</EmptyState>
   const chats = scope === null || scope.feature === "spending_chat"
   return (
     <>

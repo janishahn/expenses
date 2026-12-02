@@ -14,7 +14,8 @@ import { TrashIcon } from "@phosphor-icons/react/Trash"
 import { useSearchParams } from "react-router-dom"
 import { apiFetch, getApiErrorMessage } from "../app/api"
 import type { components } from "../app/api-schema"
-import { formatCount } from "../app/format"
+import type { TagsResponse } from "../app/api-types"
+import { formatPercent } from "../app/format"
 import { amountInput, dayLabel, parseAmountCents, shortDateLabel } from "../app/transactions"
 import { confirmDialog } from "../components/confirm"
 import { Amount } from "../components/ui/Amount"
@@ -40,6 +41,7 @@ import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { MetricStrip, Sheet, type Metric } from "../components/ui/Sheet"
 import { Field, FieldGrid, TextField } from "../components/ui/TextField"
 import { buildSearchParams } from "../lib/searchParams"
+import { OVER_PACE, paceState } from "./budget-pace"
 
 type BudgetRow = {
   scope_category_id: number | null
@@ -136,17 +138,6 @@ function daysElapsed(month: string, now: Date): number {
 
 function scopeKey(categoryId: number | null): string {
   return categoryId === null ? "overall" : String(categoryId)
-}
-
-function ratioText(ratio: number): string {
-  return `${ratio.toFixed(2).replace(".", ",")}×`
-}
-
-// A projection more than 10% above the budget is over pace; only then is it shown as over.
-const OVER_PACE = 1.1
-
-function paceStatus(ratio: number): string {
-  return ratio > OVER_PACE ? "Over pace" : ratio < 0.9 ? "On track" : "On pace"
 }
 
 // The active template per scope: the latest one that covers `day`.
@@ -286,7 +277,7 @@ function OverallPace({
         </>
       }
       legend={legend}
-      empty={burndown.isError ? "The pace chart is unavailable." : burndown.data ? undefined : "Loading…"}
+      empty={burndown.isError ? "The pace chart is unavailable" : burndown.data ? undefined : "Loading…"}
       table={
         lines ? (
           <ChartTable
@@ -622,6 +613,11 @@ function BudgetsPage() {
     queryKey: ["budgets", queryString],
     queryFn: () => apiFetch<BudgetResponse>(`/api/budgets?${queryString}`),
   })
+  const tags = useQuery({
+    queryKey: ["tags", "options"],
+    queryFn: () => apiFetch<TagsResponse>("/api/tags/options"),
+  })
+  const excludedTags = (tags.data?.tags ?? []).filter((tag) => tag.is_hidden_from_budget)
 
   const peekTarget = (() => {
     if (!data || !peekKey) return null
@@ -644,9 +640,11 @@ function BudgetsPage() {
   const viewRow = (
     <ViewRow>
       <MonthPicker value={shownMonth} onChange={setMonth} loading={isPlaceholderData} />
-      <Button variant="ghost" disabled={shownMonth === currentMonth(now)} onClick={() => setMonth(currentMonth(now))}>
-        Today
-      </Button>
+      {shownMonth === currentMonth(now) ? null : (
+        <Button variant="ghost" onClick={() => setMonth(currentMonth(now))}>
+          Today
+        </Button>
+      )}
     </ViewRow>
   )
   if (isLoading) {
@@ -702,12 +700,19 @@ function BudgetsPage() {
     {
       label: overall ? "Overall budget" : "Category budgets",
       value: <Amount cents={allocation} />,
-      detail: overall ? "All expense categories" : `${categoryBudgets.length} ${categoryBudgets.length === 1 ? "category" : "categories"}`,
+      // The overall budget leaves out expenses with a tag hidden from budgets; the detail names them.
+      detail: overall
+        ? excludedTags.length === 0
+          ? "All expense categories"
+          : excludedTags.length === 1
+            ? `Excludes ${excludedTags[0].name}`
+            : `Excludes ${excludedTags.length} tags`
+        : `${categoryBudgets.length} ${categoryBudgets.length === 1 ? "category" : "categories"}`,
     },
     {
       label: "Spent",
       value: <Amount cents={spent} />,
-      detail: allocation ? `${formatCount(Math.round((spent / allocation) * 100))} % used` : undefined,
+      detail: allocation ? `${formatPercent((100 * spent) / allocation)} used` : undefined,
     },
     {
       label: remaining < 0 ? "Over" : "Left",
@@ -715,7 +720,7 @@ function BudgetsPage() {
       detail:
         remaining > 0 && daysRemaining > 0 ? (
           <>
-            <Amount cents={Math.round(remaining / daysRemaining)} /> per day
+            <Amount cents={Math.round(remaining / daysRemaining)} decimals={false} /> per day
           </>
         ) : undefined,
     },
@@ -728,7 +733,7 @@ function BudgetsPage() {
           : allocation === 0 && projected > 0
             ? // A zero budget has no ratio to show.
               "Over pace"
-            : `${paceStatus(ratio)} · ${ratioText(ratio)}`,
+            : paceState(ratio),
     },
   ]
 
@@ -891,7 +896,7 @@ function BudgetsPage() {
           {progress && progress.remaining_cents > 0 && progress.days_remaining > 0 ? (
             <Property label="Allowance">
               <span>
-                <Amount cents={progress.daily_remaining_cents} /> per day
+                <Amount cents={progress.daily_remaining_cents} decimals={false} /> per day
               </span>
             </Property>
           ) : null}
@@ -907,7 +912,7 @@ function BudgetsPage() {
               {burndown ? (
                 <PaceChart data={burndown} month={data.month_value} elapsed={elapsed} height={110} xEvery={10} />
               ) : peekBurndown.isError ? (
-                <EmptyState inline>The pace chart is unavailable.</EmptyState>
+                <EmptyState inline>The pace chart is unavailable</EmptyState>
               ) : null}
             </PeekSection>
             <PeekSection title="Top spending days">
@@ -988,7 +993,7 @@ function BudgetsPage() {
                   </Row>
                 )}
                 <DayBand
-                  label={`Annual · ${data.year_value}`}
+                  label="Annual"
                   end={
                     data.yearly_budgets.length ? (
                       <SpentAgainst

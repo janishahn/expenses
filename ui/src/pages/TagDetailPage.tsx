@@ -4,7 +4,7 @@ import { DotsThreeIcon } from "@phosphor-icons/react/DotsThree"
 import { useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { apiFetch, isApiErrorStatus } from "../app/api"
 import type { TransactionListItem } from "../app/api-types"
-import { formatShortDate } from "../app/format"
+import { formatPercent, formatShortDate } from "../app/format"
 import { ValuePopover } from "../components/FormPopover"
 import { Amount } from "../components/ui/Amount"
 import { IconButton } from "../components/ui/Button"
@@ -55,7 +55,7 @@ function BreakdownCard({ title, items, centerLabel, empty }: { title: string; it
           columns={["Category", "Amount", "Share"]}
           rows={items.map((item) => ({
             key: String(item.id),
-            cells: [item.name, <Amount cents={item.amount_cents} />, `${Math.round(item.percent)} %`],
+            cells: [item.name, <Amount cents={item.amount_cents} />, formatPercent(item.percent, { share: true })],
           }))}
         />
       }
@@ -63,7 +63,7 @@ function BreakdownCard({ title, items, centerLabel, empty }: { title: string; it
       {(focus) => (
         <Donut
           focus={focus}
-          center={<Amount cents={total} decimals={false} />}
+          center={<Amount cents={total} />}
           centerLabel={centerLabel}
           items={items.map((item, index) => ({
             key: String(item.id),
@@ -71,7 +71,7 @@ function BreakdownCard({ title, items, centerLabel, empty }: { title: string; it
             value: item.amount_cents,
             color: colors[index],
             amount: <Amount cents={item.amount_cents} />,
-            share: `${Math.round(item.percent)} %`,
+            share: formatPercent(item.percent, { share: true }),
           }))}
           tooltip={(item) => <ChartTooltip rows={[{ key: item.key, label: item.label, value: item.amount, color: item.color }]} />}
         />
@@ -151,7 +151,7 @@ function TagDetail({
           </List>
         ) : (
           <Sheet>
-            <EmptyState inline>No transactions in this period.</EmptyState>
+            <EmptyState inline>No transactions in this period</EmptyState>
           </Sheet>
         )}
         <CardStack>
@@ -180,9 +180,9 @@ function TagDetail({
               {tag.archived_at ? <Property label="Archived">{formatShortDate(tag.archived_at)}</Property> : null}
             </TagSettingsList>
           </Sheet>
-          <BreakdownCard title="Expenses" items={donut.expense_breakdown} centerLabel={tag.name} empty="No spending in this period." />
+          <BreakdownCard title="Expenses" items={donut.expense_breakdown} centerLabel={tag.name} empty="No spending in this period" />
           {donut.income_breakdown.length ? (
-            <BreakdownCard title="Income" items={donut.income_breakdown} centerLabel={tag.name} empty="No income in this period." />
+            <BreakdownCard title="Income" items={donut.income_breakdown} centerLabel={tag.name} empty="No income in this period" />
           ) : null}
         </CardStack>
       </CardRow>

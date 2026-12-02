@@ -17,6 +17,7 @@ import { RECEIPT_ACCEPT } from "../components/ui/receipt-file"
 import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { Field, FieldGrid, TextField } from "../components/ui/TextField"
 import { showToast } from "../components/ui/toast-store"
+import { formatAmountInput } from "./format"
 import { apiFetch, apiFetchFormData, getApiErrorMessage } from "./api"
 import type { CategoriesResponse, TagsResponse, TemplateRow, TemplatesResponse } from "./api-types"
 import {
@@ -149,7 +150,7 @@ function AddTransactionDialog({ open, onClose }: { open: boolean; onClose: () =>
     setErrors({})
     if (template.type !== "income") setIsReimbursement(false)
     if (template.default_amount_cents !== null) {
-      setAmount((template.default_amount_cents / 100).toFixed(2).replace(".", ","))
+      setAmount(formatAmountInput(template.default_amount_cents))
     }
     window.setTimeout(() => amountRef.current?.focus(), 0)
   }

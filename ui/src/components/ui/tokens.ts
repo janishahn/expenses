@@ -19,3 +19,6 @@ export function neighbourCategoryColors(categoryIds: ReadonlyArray<number | null
     return `var(--cat-${index + 1})`
   })
 }
+
+// The three icon sizes (DESIGN.md): chrome, the mobile tab bar, and the ✕ inside pills and chips.
+export const ICON_SIZE = { chrome: 16, tab: 20, chip: 12 } as const

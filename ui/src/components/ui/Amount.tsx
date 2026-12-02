@@ -1,5 +1,5 @@
 import clsx from "clsx"
-import { formatAmount, type AmountKind } from "../../app/format"
+import { formatAmount, formatCurrency, formatSigned, type AmountKind } from "../../app/format"
 import { usePrivacy } from "../../app/privacy"
 import s from "./kit.module.css"
 
@@ -46,4 +46,12 @@ export function Amount({
     )
   }
   return <span className={clsx(s.tab, toneClass, className)}>{text}</span>
+}
+
+// A range of whole euros with one currency sign: "51 102–57 164 €".
+export function AmountRange({ low, high }: { low: number; high: number }) {
+  const hidden = usePrivacy()
+  if (hidden) return <Amount cents={0} decimals={false} />
+  const from = formatSigned(Math.min(low, 0), formatCurrency(Math.abs(low), false))
+  return <span className={s.range}>{`${from}–${formatAmount(high, "balance", false)}`}</span>
 }

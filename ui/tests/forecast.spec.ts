@@ -18,7 +18,7 @@ test.describe("Forecast Page", () => {
     await page.goto("/forecast")
     await page.getByRole("radio", { name: "12 months" }).click()
     await page.getByRole("radio", { name: "Recurring only" }).click()
-    await page.getByRole("link", { name: "What if", exact: true }).click()
+    await page.getByRole("link", { name: "What If", exact: true }).click()
     await expect(page).toHaveURL(/\/scenarios\?horizon=12&mode=recurring/)
     await expect(page.getByRole("radio", { name: "12 months" })).toBeChecked()
     await expect(page.getByRole("radio", { name: "Recurring only" })).toBeChecked()

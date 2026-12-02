@@ -55,8 +55,8 @@ test.describe("Digest Page", () => {
     const metric = (label: string) => page.getByText(label, { exact: true }).locator("..")
     await expect(metric("Spent")).toContainText(/62,00\s?€/)
     await expect(metric("Spent")).toContainText("2 transactions")
-    await expect(metric("vs last week")).toContainText(/\+\s?62,00\s?€/)
-    await expect(metric("vs 4-week average")).toContainText(/\+\s?59,50\s?€/)
+    await expect(metric("Change vs 25 Feb – 3 Mar")).toContainText(/\+62,00\s?€/)
+    await expect(metric("Change vs 4-week average")).toContainText(/\+59,50\s?€/)
     await expect(metric("Budgets on pace")).toContainText("1 of 1")
 
     const week = page.getByRole("region", { name: "Week" })
@@ -64,7 +64,7 @@ test.describe("Digest Page", () => {
     await page.getByRole("menuitemcheckbox", { name: "Show as table" }).click()
     const table = week.getByRole("table", { name: "Spending this week by category" })
     await expect(table.getByRole("row", { name: new RegExp(groceries) })).toContainText(/50,00\s?€/)
-    await expect(table.getByRole("row", { name: new RegExp(groceries) })).toContainText("81 %")
+    await expect(table.getByRole("row", { name: new RegExp(groceries) })).toContainText(/81\s%/)
     await expect(table.getByRole("row", { name: new RegExp(dining) })).toContainText(/12,00\s?€/)
 
     const top = page.getByRole("list", { name: "Top categories" })
@@ -73,6 +73,6 @@ test.describe("Digest Page", () => {
     await expect(budgets.getByRole("listitem", { name: groceries })).toContainText(/150\s?€\s*left/)
     const unusual = page.getByRole("list", { name: "Unusual transactions" })
     await expect(unusual.getByRole("listitem", { name: unusualTitle })).toContainText(/50,00\s?€/)
-    await expect(page.getByText("Nothing auto-posted this week.")).toBeVisible()
+    await expect(page.getByText("Nothing auto-posted this week")).toBeVisible()
   })
 })

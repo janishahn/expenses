@@ -364,6 +364,9 @@
 .formCard { container-type: inline-size; padding: 4px 20px 20px; }
 .formCols { display: grid; }
 .formTop { padding-top: 12px; }
+/* A form card's groups are headed like cards, apart from the field labels under them, and its rows share one pitch. */
+.formCard .pkSec { color: var(--ink); font-size: var(--text-13); font-weight: 600; }
+.formCard .props { grid-auto-rows: minmax(36px, auto); align-items: center; }
 @container (min-width: 720px) {
   .formCols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "top top" "main side" "wide wide"; column-gap: 48px; align-items: start; }
   .formTop { grid-area: top; }
@@ -384,7 +387,8 @@
 .cardForm { display: grid; gap: 10px; padding: 4px 0 12px; }
 .empty { display: grid; justify-items: center; gap: 10px; padding: 48px 16px; color: var(--ink-2); text-align: center; }
 .empty > svg { width: var(--icon-16); height: var(--icon-16); color: var(--ink-3); }
-.emptyInline { padding: 16px; }
+/* Inside cards an empty state sits on the text edge, like a row. */
+.emptyInline { padding: 16px 0; justify-items: start; text-align: left; }
 /* Can't reach the server: a receipt prints from a slot while the page retries. The feed
    clips the paper at the slot until it tears off; its padding leaves room for the shadow. */
 .receipt { display: grid; justify-items: center; padding: 8px 16px 48px; text-align: center; transition: opacity 260ms var(--ease-out); }
@@ -418,7 +422,8 @@
 .lab { color: var(--ink-2); font-size: var(--text-12); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Shrinks with its column so a long amount never runs into the next metric. */
 .num { margin: 2px 0; font-size: min(var(--text-22), 12cqi); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; white-space: nowrap; }
-.delta { color: var(--ink-3); font-size: var(--text-12); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Wraps rather than clips: a detail often carries an amount. */
+.delta { color: var(--ink-3); font-size: var(--text-12); font-variant-numeric: tabular-nums; }
 .summary { padding: 12px 16px 0; }
 /* Figures wrap rather than clip, so an extreme amount stays readable. */
 .summaryNum { margin: 2px 0; font-size: var(--text-26); font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -433,6 +438,7 @@
 .in { color: var(--income); }
 .over { color: var(--over); }
 .tab { font-variant-numeric: tabular-nums; }
+.range { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .muted { color: var(--ink-2); }
 .faint { color: var(--ink-3); }
 /* Blurs by a share of the font size, so large and small amounts look equally soft. */

@@ -40,7 +40,7 @@ type TemplateField = "name" | "type" | "category" | "amount" | "title" | "tags"
 type TemplatePayload = components["schemas"]["TransactionTemplateIn"]
 
 const TEMPLATE_COLUMNS: Columns = {
-  columns: "16px 18px minmax(0, 140px) minmax(0, 1fr) minmax(0, 180px) 100px",
+  columns: "16px 18px minmax(0, 220px) minmax(0, 1fr) minmax(0, 180px) 100px",
   narrowColumns: "16px 18px minmax(0, 1fr) 100px",
   mobileColumns: "16px 18px minmax(0, 1fr) auto",
 }

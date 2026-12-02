@@ -1,10 +1,11 @@
 import type { ReactNode } from "react"
 import clsx from "clsx"
+import { formatPercent } from "../../app/format"
 import s from "./kit.module.css"
 
 // "72 %" for a 0–1 confidence.
 function percent(confidence: number): string {
-  return `${Math.round(confidence * 100)}\u00a0%`
+  return formatPercent(confidence * 100)
 }
 
 // A suggested value at the top of a peek, with its confidence and the accept and reject buttons.

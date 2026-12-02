@@ -139,7 +139,7 @@ function DeletedTransactionsPage() {
       <List
         label="Deleted transactions"
         scroll={false}
-        hasSelection
+        hasSelection={selected.length > 0}
         footer={
           rows.length ? (
             total > LIMIT ? (

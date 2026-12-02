@@ -205,6 +205,7 @@ export function parseSignedAmountCents(raw: string, currency = "EUR"): number | 
   const value = evaluateAmount(normalized)
   if (value === null || !Number.isFinite(value)) return null
   // Six places absorb float error, so exact half cents round away from zero symmetrically.
+  // oxlint-disable-next-line design/no-hand-formatted-numbers -- parses input; nothing is displayed.
   const magnitude = Math.round(Number((Math.abs(value) * 100).toFixed(6)))
   return value < 0 ? -magnitude : magnitude
 }

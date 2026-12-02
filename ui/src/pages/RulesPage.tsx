@@ -18,6 +18,7 @@ import { apiFetch, getApiErrorMessage } from "../app/api"
 import type { components } from "../app/api-schema"
 import type { CategorySummary } from "../app/api-types"
 import { useAuth } from "../app/auth"
+import { formatPercent } from "../app/format"
 import { useQueuedSave } from "../app/queued-save"
 import { amountInput, parseAmountCents } from "../app/transactions"
 import { confirmDialog } from "../components/confirm"
@@ -43,6 +44,7 @@ import { Switch } from "../components/ui/Switch"
 import { TagChip } from "../components/ui/TagChip"
 import { Field, FieldError, Select, TextField } from "../components/ui/TextField"
 import { showToast } from "../components/ui/toast-store"
+import { ICON_SIZE } from "../components/ui/tokens"
 import { buildSearchParams } from "../lib/searchParams"
 
 type MatchType = "contains" | "starts_with" | "equals" | "regex"
@@ -771,7 +773,7 @@ function RulePeek({ rule: stored, data, onClose }: { rule: RuleRow; data: RulesR
                 <Cell tone="muted">
                   {match.before_category === match.after_category ? null : (
                     <>
-                      {match.before_category} <ArrowRightIcon size={12} role="img" aria-label="to" /> {match.after_category}
+                      {match.before_category} <ArrowRightIcon size={ICON_SIZE.chrome} role="img" aria-label="to" /> {match.after_category}
                     </>
                   )}
                 </Cell>
@@ -822,7 +824,7 @@ function SuggestionRows({ suggestions, categories }: { suggestions: RuleSuggesti
               {suggestion.set_category_name ?? <Cell tone="faint">Keep category</Cell>}
             </Cell>
             <Cell align="right" tone="faint" hide="mobile">
-              {Math.round(suggestion.confidence * 100)} %
+              {formatPercent(suggestion.confidence * 100)}
             </Cell>
             <RowActions>
               <IconButton
