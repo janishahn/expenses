@@ -1,31 +1,63 @@
 name: Release
 
+# A push to main that sets a version without a vX.Y.Z tag publishes it: the
+# image first, then the tag and the GitHub Release. Run it by hand on a ref to
+# publish that ref's version again; an existing tag and Release stay as they are.
 on:
   push:
-    tags:
-      - "v*"
+    branches:
+      - main
+    paths:
+      - pyproject.toml
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "Image tag to publish (e.g. v0.1.0)"
-        required: true
 
 permissions:
   contents: read
-  packages: write
-
-concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
 
 env:
   IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/expenses
 
 jobs:
+  version:
+    name: Check version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tagged: ${{ steps.version.outputs.tagged }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: pyproject.toml
+          sparse-checkout-cone-mode: false
+
+      - name: Read version and tag
+        id: version
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
+            echo "tagged=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tagged=false" >> "$GITHUB_OUTPUT"
+          fi
+
   publish:
     name: Build and publish image
+    needs: version
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.version.outputs.tagged == 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    permissions:
+      contents: write
+      packages: write
+    concurrency:
+      group: release-${{ needs.version.outputs.version }}
+      cancel-in-progress: false
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
 
     steps:
       - name: Checkout
@@ -50,9 +82,9 @@ jobs:
         with:
           images: ${{ env.IMAGE_NAME }}
           tags: |
-            type=semver,pattern={{version}},value=${{ github.event.inputs.tag }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ github.event.inputs.tag }}
-            type=raw,value=latest,enable=${{ github.event_name == 'push' || github.event.inputs.tag != '' }}
+            type=semver,pattern={{version}},value=v${{ env.VERSION }}
+            type=semver,pattern={{major}}.{{minor}},value=v${{ env.VERSION }}
+            type=raw,value=latest
 
       - name: Build image for smoke test
         uses: docker/build-push-action@v7
@@ -87,3 +119,12 @@ jobs:
           provenance: false
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Create tag and GitHub Release
+        if: ${{ needs.version.outputs.tagged == 'false' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk -v heading="## [$VERSION] " 'index($0, heading) == 1 { found = 1; next } found && /^## \[/ { exit } found { print }' CHANGELOG.md > release-notes.md
+          grep -q '[^[:space:]]' release-notes.md
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --notes-file release-notes.md --latest
