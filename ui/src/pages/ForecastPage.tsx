@@ -8,6 +8,7 @@ import type { components } from "../app/api-schema"
 import type { CategoriesResponse } from "../app/api-types"
 import { RANGE_LABEL, formatAmount, formatAmountPrivate } from "../app/format"
 import { usePrivacy } from "../app/privacy"
+import { useCategoryColors } from "../app/category-colors"
 import { Amount, AmountRange } from "../components/ui/Amount"
 import { IconButton, LinkButton } from "../components/ui/Button"
 import { CategoryGlyph } from "../components/ui/CategoryGlyph"
@@ -51,6 +52,7 @@ function monthAt(months: ForecastMonth[], count: number): string {
 
 // oxlint-disable-next-line complexity
 function ForecastPage() {
+  const categoryColors = useCategoryColors()
   // Re-renders the info label when privacy mode changes.
   usePrivacy()
   const isDesktop = useIsDesktop()
@@ -182,7 +184,7 @@ function ForecastPage() {
             {peekRow.breakdown.recurring_rules.map((rule, index) => (
               <Row key={`${rule.rule_id}-${index}`} columns={ITEM_COLUMNS}>
                 <CategoryGlyph
-                  categoryId={rule.category_id}
+                  color={categoryColors(rule.category_id)}
                   icon={rule.category_id === null ? null : iconFor.get(rule.category_id)}
                   name={rule.category_name ?? rule.name}
                 />
@@ -203,7 +205,7 @@ function ForecastPage() {
             <List flat label="Estimated">
               {peekRow.breakdown.variable_income_estimates.map((entry) => (
                 <Row key={`income-${entry.category_id}`} columns={ITEM_COLUMNS}>
-                  <CategoryGlyph categoryId={entry.category_id} icon={entry.icon} name={entry.name} />
+                  <CategoryGlyph color={categoryColors(entry.category_id)} icon={entry.icon} name={entry.name} />
                   <Cell>{entry.name}</Cell>
                   <AmountCell>
                     <Amount cents={entry.amount_cents} kind="income" />
@@ -212,7 +214,7 @@ function ForecastPage() {
               ))}
               {peekRow.breakdown.variable_estimates.map((entry) => (
                 <Row key={`expense-${entry.category_id}`} columns={ITEM_COLUMNS}>
-                  <CategoryGlyph categoryId={entry.category_id} icon={entry.icon} name={entry.name} />
+                  <CategoryGlyph color={categoryColors(entry.category_id)} icon={entry.icon} name={entry.name} />
                   <Cell>{entry.name}</Cell>
                   <AmountCell>
                     <Amount cents={entry.amount_cents} kind="expense" />

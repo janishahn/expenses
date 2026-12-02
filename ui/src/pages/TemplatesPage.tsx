@@ -177,7 +177,7 @@ function AddTemplateDialog({
           trigger={
             <Pill
               icon={category ? undefined : ShapesIcon}
-              leading={category ? <CategoryGlyph categoryId={category.id} icon={category.icon} name={category.name} /> : undefined}
+              leading={category ? <CategoryGlyph color={category.color} icon={category.icon} name={category.name} /> : undefined}
               set={Boolean(category)}
               aria-label={`Category ${category?.name ?? "none"}`}
             >
@@ -300,7 +300,7 @@ function TemplatePeek({
               <PropertyButton empty={!category}>
                 {category ? (
                   <>
-                    <CategoryGlyph categoryId={category.id} icon={category.icon} name={category.name} />
+                    <CategoryGlyph color={category.color} icon={category.icon} name={category.name} />
                     {category.name}
                   </>
                 ) : (
@@ -435,7 +435,7 @@ function TemplatesPage() {
           selected={template.id === peekId}
           onOpen={() => setSearchParams(buildSearchParams(searchParams, { peek: String(template.id) }))}
         >
-          <CategoryGlyph categoryId={template.category?.id} icon={template.category?.icon} name={template.category?.name} />
+          <CategoryGlyph color={template.category?.color} icon={template.category?.icon} name={template.category?.name} />
           <Cell strong>{template.name}</Cell>
           <Cell tone="muted" hide="narrow">
             {template.title}

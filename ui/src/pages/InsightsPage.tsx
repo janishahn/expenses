@@ -8,6 +8,7 @@ import { apiFetch } from "../app/api"
 import type { components } from "../app/api-schema"
 import { formatAmount, formatPercent } from "../app/format"
 import { dayLabel } from "../app/transactions"
+import { useCategoryColors } from "../app/category-colors"
 import { TagFilterOptions, type TagMode } from "../components/TagFilterOptions"
 import { Amount } from "../components/ui/Amount"
 import { IconButton } from "../components/ui/Button"
@@ -24,7 +25,7 @@ import { Popover } from "../components/ui/Popover"
 import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { MetricStrip, type Metric } from "../components/ui/Sheet"
 import { TagChip } from "../components/ui/TagChip"
-import { neighbourCategoryColors } from "../components/ui/tokens"
+import { categoryColor } from "../components/ui/tokens"
 import { buildSearchParams } from "../lib/searchParams"
 import { canonicalizeTagScope, parseTagIds, serializeTagIds } from "../lib/tagFilters"
 
@@ -111,6 +112,7 @@ function sum(values: number[]): number {
 
 // oxlint-disable-next-line complexity
 function InsightsPage() {
+  const categoryColors = useCategoryColors()
   const navigate = useNavigate()
   const isDesktop = useIsDesktop()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -247,8 +249,7 @@ function InsightsPage() {
   const gridLabels = monthLabels(gridMonths)
   const gridShort = gridMonths.map((month) => SHORT_MONTH.format(monthDate(month)).slice(0, 1))
   const lastFull = gridMonths.length > 1 ? gridMonths[gridMonths.length - 2] : null
-  const gridColors = neighbourCategoryColors((grid.data?.rows ?? []).map((row) => row.id))
-  const gridRows: MonthGridRow[] = (grid.data?.rows ?? []).map((row, index) => {
+  const gridRows: MonthGridRow[] = (grid.data?.rows ?? []).map((row) => {
     const full = row.values_cents.slice(0, -1)
     const average = sum(full) / (full.length || 1)
     const regular = full.filter((value) => value > 0).length >= 6
@@ -259,12 +260,12 @@ function InsightsPage() {
           <TagChip>{row.name}</TagChip>
         ) : (
           <>
-            <CategoryGlyph categoryId={row.id} icon={row.icon} name={row.name} inline color={gridColors[index]} />
+            <CategoryGlyph color={categoryColors(row.id)} icon={row.icon} name={row.name} inline />
             {row.name}
           </>
         ),
       values: row.values_cents,
-      color: gridKind === "tag" ? "var(--ink-2)" : gridColors[index],
+      color: gridKind === "tag" ? "var(--ink-2)" : categoryColor(categoryColors(row.id)),
       total: <Amount cents={sum(row.values_cents)} decimals={false} />,
       change: regular && average ? formatPercent((100 * (full[full.length - 1] - average)) / average, { signed: true }) : "–",
       selectable: row.id != null,
@@ -304,7 +305,7 @@ function InsightsPage() {
         key: String(row.category_id),
         label: (
           <>
-            {row.category_id === null ? null : <CategoryGlyph categoryId={row.category_id} icon={row.icon} name={row.name} inline />}
+            {row.category_id === null ? null : <CategoryGlyph color={categoryColors(row.category_id)} icon={row.icon} name={row.name} inline />}
             {row.name}
           </>
         ),

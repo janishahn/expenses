@@ -462,7 +462,7 @@ export function TransactionProperties({
             <PropertyButton empty={!category}>
               {category ? (
                 <>
-                  <CategoryGlyph categoryId={category.id} icon={category.icon} name={category.name} />
+                  <CategoryGlyph color={category.color} icon={category.icon} name={category.name} />
                   {category.name}
                 </>
               ) : (

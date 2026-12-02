@@ -241,7 +241,7 @@ function TagPeek({
                 label={item.title ?? "Untitled"}
                 onOpen={() => navigate(`/transactions/${item.id}`)}
               >
-                <CategoryGlyph categoryId={item.category?.id ?? null} icon={item.category?.icon} name={item.category?.name ?? "Uncategorized"} />
+                <CategoryGlyph color={item.category?.color} icon={item.category?.icon} name={item.category?.name ?? "Uncategorized"} />
                 <Cell>{item.title ?? "Untitled"}</Cell>
                 <AmountCell>
                   <TransactionAmount row={item} />

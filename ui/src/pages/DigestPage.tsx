@@ -6,6 +6,7 @@ import { apiFetch } from "../app/api"
 import type { components } from "../app/api-schema"
 import type { CategoriesResponse } from "../app/api-types"
 import { formatComparisonWindow, formatDateRange, formatPercent } from "../app/format"
+import { foldCategories, useCategoryColors } from "../app/category-colors"
 import { Amount } from "../components/ui/Amount"
 import { IconButton } from "../components/ui/Button"
 import { CategoryGlyph } from "../components/ui/CategoryGlyph"
@@ -16,7 +17,7 @@ import { AmountCell, Cell, List, Row, type Columns } from "../components/ui/Ledg
 import { Panel, PanelError, PanelLoading, ViewRow } from "../components/ui/Panel"
 import { WeekStepper } from "../components/ui/PeriodControl"
 import { MetricStrip, Sheet } from "../components/ui/Sheet"
-import { ICON_SIZE, categoryColor, neighbourCategoryColors } from "../components/ui/tokens"
+import { ICON_SIZE, categoryColor } from "../components/ui/tokens"
 
 type DigestResponse = components["schemas"]["DigestResponseOut"]
 
@@ -49,6 +50,7 @@ function share(part: number, total: number): string {
 }
 
 function DigestPage() {
+  const categoryColors = useCategoryColors()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const weekOf = searchParams.get("week_of")
@@ -82,14 +84,14 @@ function DigestPage() {
   const spentCategories = data.top_categories.filter((category) => category.amount_cents > 0)
   const topTotal = spentCategories.reduce((sum, category) => sum + category.amount_cents, 0)
   const weekTotal = Math.max(headline.total_spent_cents, topTotal)
-  const otherCents = weekTotal - topTotal
-  const weekColors = neighbourCategoryColors(spentCategories.map((category) => category.category_id))
+  const weekNamed = foldCategories(spentCategories, (category) => category.category_id).named
+  const otherCents = weekTotal - weekNamed.reduce((sum, category) => sum + category.amount_cents, 0)
   const weekItems: DonutItem[] = [
-    ...spentCategories.map((category, index) => ({
+    ...weekNamed.map((category) => ({
       key: String(category.category_id),
       label: category.name,
       value: category.amount_cents,
-      color: weekColors[index],
+      color: categoryColor(category.color),
       amount: <Amount cents={category.amount_cents} decimals={false} />,
       share: share(category.amount_cents, weekTotal),
     })),
@@ -181,7 +183,7 @@ function DigestPage() {
             <List flat label="Top categories">
               {spentCategories.map((category) => (
                 <Row key={category.category_id} {...TOP_COLUMNS} label={category.name} onOpen={() => openLedger(category.category_id)}>
-                  <CategoryGlyph categoryId={category.category_id} icon={category.icon} name={category.name} />
+                  <CategoryGlyph color={category.color} icon={category.icon} name={category.name} />
                   <Cell>{category.name}</Cell>
                   <Cell hide="mobile">
                     <BudgetBar ratio={category.bar_percent / 100} />
@@ -217,7 +219,7 @@ function DigestPage() {
                     onOpen={() => navigate("/budgets")}
                   >
                     <CategoryGlyph
-                      categoryId={budget.scope_category_id}
+                      color={categoryColors(budget.scope_category_id)}
                       icon={categoryIcons.get(budget.scope_category_id ?? 0)}
                       name={budget.scope_label}
                     />
@@ -251,7 +253,7 @@ function DigestPage() {
                 const title = item.title || item.category?.name || "Untitled"
                 return (
                   <Row key={item.id} columns={ROW_COLUMNS} label={title} onOpen={() => navigate(`/transactions/${item.id}`)}>
-                    <CategoryGlyph categoryId={item.category?.id ?? null} icon={item.category?.icon} name={item.category?.name ?? "Uncategorized"} />
+                    <CategoryGlyph color={item.category?.color} icon={item.category?.icon} name={item.category?.name ?? "Uncategorized"} />
                     <Cell>{title}</Cell>
                     <Cell tone="faint">
                       avg <Amount cents={item.trailing_avg_cents} decimals={false} />
@@ -277,7 +279,7 @@ function DigestPage() {
                   label={item.rule_name || "Recurring"}
                   onOpen={() => navigate(item.rule_id ? `/recurring?peek=${item.rule_id}` : `/transactions/${item.transaction_id}`)}
                 >
-                  <CategoryGlyph categoryId={item.category?.id ?? null} icon={item.category?.icon} name={item.category?.name ?? "Uncategorized"} />
+                  <CategoryGlyph color={item.category?.color} icon={item.category?.icon} name={item.category?.name ?? "Uncategorized"} />
                   <Cell>{item.rule_name || "Recurring"}</Cell>
                   <Cell tone="faint">{dayLabel(item.date)}</Cell>
                   <AmountCell>

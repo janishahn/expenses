@@ -482,12 +482,15 @@ export function ChatApproval({
   item,
   enter,
   disabled,
+  categoryColor,
   onDecide,
 }: {
   item: ApprovalItem
   // Cards streamed on this page rise in; loaded chats show them as they are.
   enter: boolean
   disabled: boolean
+  // Rows carry only the category id; the page resolves its stored palette slot.
+  categoryColor: (categoryId: number) => number | null
   onDecide: (approve: boolean) => void
 }) {
   const [entering] = useState(enter)
@@ -529,7 +532,7 @@ export function ChatApproval({
         {rows.map((row, index) => (
           <div key={index} className={s.approvalRow}>
             {row.category ? (
-              <CategoryGlyph categoryId={row.category.id} icon={row.category.icon} name={row.category.name} />
+              <CategoryGlyph color={categoryColor(row.category.id)} icon={row.category.icon} name={row.category.name} />
             ) : row.date ? (
               // A transaction without a category yet; rows such as the overall budget have no glyph.
               <UnknownGlyph />

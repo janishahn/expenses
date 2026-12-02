@@ -16,6 +16,7 @@ import type { components } from "../app/api-schema"
 import { formatPercent } from "../app/format"
 import { useQueuedSave } from "../app/queued-save"
 import { amountInput, parseAmountCents } from "../app/transactions"
+import { foldCategories } from "../app/category-colors"
 import { CategoryPicker } from "../components/CategoryPicker"
 import { confirmDialog } from "../components/confirm"
 import { Amount } from "../components/ui/Amount"
@@ -40,7 +41,7 @@ import { MetricStrip, Sheet } from "../components/ui/Sheet"
 import { Switch } from "../components/ui/Switch"
 import { TagChips } from "../components/ui/TagChip"
 import { Field, FieldError, FieldGrid, Select, TextField } from "../components/ui/TextField"
-import { ICON_SIZE, neighbourCategoryColors } from "../components/ui/tokens"
+import { ICON_SIZE, categoryColor } from "../components/ui/tokens"
 import { buildSearchParams } from "../lib/searchParams"
 import {
   MONTH_DAY_POLICIES,
@@ -357,14 +358,14 @@ function AddRuleDialog({ data, onClose }: { data: RecurringResponse; onClose: ()
           options={categories.map((entry) => ({
             value: entry.id,
             label: entry.name,
-            leading: <CategoryGlyph categoryId={entry.id} icon={entry.icon} name={entry.name} />,
+            leading: <CategoryGlyph color={entry.color} icon={entry.icon} name={entry.name} />,
           }))}
           selected={categoryId === null ? [] : [categoryId]}
           onSelect={setCategoryId}
           trigger={
             <Pill
               icon={category ? undefined : ShapesIcon}
-              leading={category ? <CategoryGlyph categoryId={category.id} icon={category.icon} name={category.name} /> : undefined}
+              leading={category ? <CategoryGlyph color={category.color} icon={category.icon} name={category.name} /> : undefined}
               set={Boolean(category)}
               aria-label={`Category ${category?.name ?? "none"}`}
             >
@@ -584,7 +585,7 @@ function RulePeek({ rule: stored, data, onClose }: { rule: RecurringRule; data: 
               <PropertyButton empty={!category}>
                 {category ? (
                   <>
-                    <CategoryGlyph categoryId={category.id} icon={category.icon} name={category.name} />
+                    <CategoryGlyph color={category.color} icon={category.icon} name={category.name} />
                     {category.name}
                   </>
                 ) : (
@@ -740,7 +741,7 @@ function RecurringRulesPage() {
       selected={rule.id === peekId}
       onOpen={() => update({ peek: String(rule.id) })}
     >
-      <CategoryGlyph categoryId={rule.category_id} icon={rule.category?.icon} name={rule.category?.name} />
+      <CategoryGlyph color={rule.category?.color} icon={rule.category?.icon} name={rule.category?.name} />
       <Cell strong>{ruleLabel(rule)}</Cell>
       <Cell tone="muted" hide="narrow">
         {rule.category?.name ?? "Uncategorized"}
@@ -770,7 +771,8 @@ function RecurringRulesPage() {
       }, new Map<number, { rule: RecurringRule; perYear: number }>())
       .values()
   ).sort((a, b) => b.perYear - a.perYear)
-  const mixColors = neighbourCategoryColors(mix.map((entry) => entry.rule.category_id))
+  const mixFold = foldCategories(mix, (entry) => (entry.rule.category ? entry.rule.category_id : null))
+  const mixOtherCents = mixFold.other.reduce((sum, entry) => sum + entry.perYear, 0)
   const annualTotal = stats.total_monthly_expenses * 12
   const share = (cents: number) => formatPercent(annualTotal ? (100 * cents) / annualTotal : 0, { share: true })
 
@@ -862,14 +864,28 @@ function RecurringRulesPage() {
             focus={focus}
             center={<Amount cents={annualTotal} decimals={false} />}
             centerLabel="per year"
-            items={mix.map((entry, index) => ({
-              key: String(entry.rule.category_id),
-              label: entry.rule.category?.name ?? "Uncategorized",
-              value: entry.perYear,
-              color: mixColors[index],
-              amount: <Amount cents={entry.perYear} />,
-              share: share(entry.perYear),
-            }))}
+            items={[
+              ...mixFold.named.map((entry) => ({
+                key: String(entry.rule.category_id),
+                label: entry.rule.category?.name ?? "Uncategorized",
+                value: entry.perYear,
+                color: categoryColor(entry.rule.category?.color),
+                amount: <Amount cents={entry.perYear} />,
+                share: share(entry.perYear),
+              })),
+              ...(mixFold.other.length
+                ? [
+                    {
+                      key: "other",
+                      label: "Other",
+                      value: mixOtherCents,
+                      color: categoryColor(null),
+                      amount: <Amount cents={mixOtherCents} />,
+                      share: share(mixOtherCents),
+                    },
+                  ]
+                : []),
+            ]}
             tooltip={(item) => <ChartTooltip rows={[{ key: item.key, label: item.label, value: item.amount, color: item.color }]} />}
           />
         )}
@@ -896,7 +912,7 @@ function RecurringRulesPage() {
             selected={rule.id === peekId}
             onOpen={() => update({ peek: String(rule.id) })}
           >
-            <CategoryGlyph categoryId={rule.category_id} icon={rule.category?.icon} name={rule.category?.name} />
+            <CategoryGlyph color={rule.category?.color} icon={rule.category?.icon} name={rule.category?.name} />
             <Cell strong>{ruleLabel(rule)}</Cell>
             <Cell tone="muted" hide="narrow">
               {repeatsText(rule.interval_unit, rule.interval_count)}

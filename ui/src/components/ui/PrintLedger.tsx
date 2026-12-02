@@ -79,7 +79,7 @@ export function PrintLedger({
                   ) : null}
                 </td>
                 <td>
-                  <i className={s.printDot} style={{ background: categoryColor(row.category?.id) }} />
+                  <i className={s.printDot} style={{ background: categoryColor(row.category?.color) }} />
                   {row.category?.name ?? "Uncategorized"}
                 </td>
                 <td>

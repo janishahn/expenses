@@ -538,7 +538,7 @@ function AddBudgetDialog({ data, onClose }: { data: BudgetResponse; onClose: () 
             ...categories.map((entry) => ({
               value: entry.id,
               label: entry.name,
-              leading: <CategoryGlyph categoryId={entry.id} icon={entry.icon} name={entry.name} />,
+              leading: <CategoryGlyph color={entry.color} icon={entry.icon} name={entry.name} />,
             })),
           ]}
           selected={[categoryId ?? 0]}
@@ -546,7 +546,7 @@ function AddBudgetDialog({ data, onClose }: { data: BudgetResponse; onClose: () 
           trigger={
             <Pill
               icon={category ? undefined : ShapesIcon}
-              leading={category ? <CategoryGlyph categoryId={category.id} icon={category.icon} name={category.name} /> : undefined}
+              leading={category ? <CategoryGlyph color={category.color} icon={category.icon} name={category.name} /> : undefined}
               set={Boolean(category)}
               aria-label={`Category ${category?.name ?? "All expense categories"}`}
             >
@@ -750,7 +750,7 @@ function BudgetsPage() {
         selected={peekKey === key}
         onOpen={() => openPeek(kind, row)}
       >
-        <CategoryGlyph categoryId={row.scope_category_id} icon={category?.icon} name={row.scope_label} />
+        <CategoryGlyph color={category?.color} icon={category?.icon} name={row.scope_label} />
         <Cell>
           {row.scope_label}
           {row.source === "override" ? " · adjusted" : null}
@@ -853,7 +853,7 @@ function BudgetsPage() {
         <PeekHeadline
           glyph={
             row.scope_category_id === null ? undefined : (
-              <CategoryGlyph categoryId={row.scope_category_id} icon={category?.icon} name={row.scope_label} />
+              <CategoryGlyph color={category?.color} icon={category?.icon} name={row.scope_label} />
             )
           }
           title={row.scope_label}
@@ -1021,7 +1021,7 @@ function BudgetsPage() {
                         yearlyTemplate ? date.slice(0, 4) : MONTH_SHORT.format(monthDate(date.slice(0, 7)))
                       return (
                         <Row key={template.id} {...INACTIVE_COLUMNS} dim label={label}>
-                          <CategoryGlyph categoryId={template.category?.id} icon={template.category?.icon} name={label} />
+                          <CategoryGlyph color={template.category?.color} icon={template.category?.icon} name={label} />
                           <Cell>
                             {label} · <Amount cents={template.amount_cents} decimals={false} /> per {yearlyTemplate ? "year" : "month"}
                           </Cell>

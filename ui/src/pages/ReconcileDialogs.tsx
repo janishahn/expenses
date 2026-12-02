@@ -164,7 +164,7 @@ export function CreateFromRowDialog({
           trigger={
             <Pill
               icon={category ? undefined : ShapesIcon}
-              leading={category ? <CategoryGlyph categoryId={category.id} icon={category.icon} name={category.name} /> : undefined}
+              leading={category ? <CategoryGlyph color={category.color} icon={category.icon} name={category.name} /> : undefined}
               set={Boolean(category)}
               aria-label={category ? `Category ${category.name}` : undefined}
             >

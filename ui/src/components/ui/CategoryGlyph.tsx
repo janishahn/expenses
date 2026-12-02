@@ -6,26 +6,20 @@ import s from "./kit.module.css"
 import { categoryColor } from "./tokens"
 
 export function CategoryGlyph({
-  categoryId,
+  color,
   icon,
   name,
   inline = false,
-  color,
 }: {
-  categoryId: number | null | undefined
+  // The category's stored palette slot; none is Other.
+  color: number | null | undefined
   icon: string | null | undefined
   name: string | null | undefined
   // Inline glyphs sit before text in cells, pills, and tags.
   inline?: boolean
-  // A chart row's color when it differs from the category's own, see neighbourCategoryColors.
-  color?: string
 }) {
   return (
-    <span
-      aria-hidden="true"
-      className={clsx(s.glyph, inline && s.glyphInline)}
-      style={{ color: color ?? categoryColor(categoryId) }}
-    >
+    <span aria-hidden="true" className={clsx(s.glyph, inline && s.glyphInline)} style={{ color: categoryColor(color) }}>
       <CategoryIconSvg icon={icon ?? null} label={name} />
     </span>
   )

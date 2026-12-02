@@ -238,7 +238,7 @@ function AddTransactionDialog({ open, onClose }: { open: boolean; onClose: () =>
                 key={template.id}
                 leading={
                   <CategoryGlyph
-                    categoryId={template.category?.id}
+                    color={template.category?.color}
                     icon={template.category?.icon}
                     name={template.category?.name ?? template.name}
                   />
@@ -291,7 +291,7 @@ function AddTransactionDialog({ open, onClose }: { open: boolean; onClose: () =>
           trigger={
             <Pill
               icon={category ? undefined : ShapesIcon}
-              leading={category ? <CategoryGlyph categoryId={category.id} icon={category.icon} name={category.name} /> : undefined}
+              leading={category ? <CategoryGlyph color={category.color} icon={category.icon} name={category.name} /> : undefined}
               set={Boolean(category)}
               aria-label={category ? `Category ${category.name}` : undefined}
             >

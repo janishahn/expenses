@@ -11,6 +11,7 @@ import type { components } from "../app/api-schema"
 import type { CategorySummary } from "../app/api-types"
 import { RANGE_LABEL, formatComparisonWindow, formatCount, formatPercent } from "../app/format"
 import { setPrivacy, usePrivacy } from "../app/privacy"
+import { foldCategories, useCategoryColors } from "../app/category-colors"
 import { TagFilterOptions, type TagMode } from "../components/TagFilterOptions"
 import { Amount, AmountRange } from "../components/ui/Amount"
 import { IconButton } from "../components/ui/Button"
@@ -29,7 +30,7 @@ import { Pill } from "../components/ui/Pill"
 import { Popover } from "../components/ui/Popover"
 import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { MetricStrip, Sheet, SummaryCard, type Metric, type SummaryBudget } from "../components/ui/Sheet"
-import { neighbourCategoryColors } from "../components/ui/tokens"
+import { categoryColor } from "../components/ui/tokens"
 import { buildSearchParams } from "../lib/searchParams"
 import { canonicalizeTagScope, parseTagIds, serializeTagIds } from "../lib/tagFilters"
 
@@ -106,6 +107,7 @@ function localIsoDate(date: Date): string {
 // oxlint-disable-next-line complexity
 function DashboardPage() {
   const navigate = useNavigate()
+  const categoryColors = useCategoryColors()
   const hidden = usePrivacy()
   const isDesktop = useIsDesktop()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -338,25 +340,37 @@ function DashboardPage() {
       bandCategories.set(key, entry)
     }
   }
-  // Colors follow the legend order, the largest category first.
+  // The legend lists the largest categories first; the table keeps every category.
   const bandOrder = [...bandCategories.entries()].sort((a, b) => b[1].total - a[1].total)
-  const bandColors = neighbourCategoryColors(bandOrder.map(([, entry]) => entry.id))
-  const bandLegend: LegendEntry[] = bandOrder.map(([key, entry], index) => ({ key, label: entry.label, color: bandColors[index] }))
+  const bandFold = foldCategories(bandOrder, ([, entry]) => entry.id)
+  const bandNamed = new Set(bandFold.named.map(([key]) => key))
+  const bandLegend: LegendEntry[] = [
+    ...bandFold.named.map(([key, entry]) => ({ key, label: entry.label, color: categoryColor(categoryColors(entry.id)) })),
+    ...(bandFold.other.length ? [{ key: "other", label: "Other", color: categoryColor(null) }] : []),
+  ]
   const bandColor = new Map(bandLegend.map((entry) => [entry.key, entry.color]))
-  const bandRows: StackedRow[] = [...bandData].reverse().map((month) => ({
-    key: month.month,
-    label: SHORT_MONTH.format(monthDate(month.month)),
-    total: <Amount cents={month.total_cents} />,
-    segments: month.segments
-      .filter((segment) => segment.amount_cents > 0)
-      // oxlint-disable-next-line typescript/no-non-null-assertion -- bandLegend has every category in bandData.
-      .map((segment) => ({ key: String(segment.category_id), value: segment.amount_cents, color: bandColor.get(String(segment.category_id))! })),
-  }))
+  const bandRows: StackedRow[] = [...bandData].reverse().map((month) => {
+    const spent = month.segments.filter((segment) => segment.amount_cents > 0)
+    const otherCents = spent.filter((segment) => !bandNamed.has(String(segment.category_id))).reduce((sum, segment) => sum + segment.amount_cents, 0)
+    return {
+      key: month.month,
+      label: SHORT_MONTH.format(monthDate(month.month)),
+      total: <Amount cents={month.total_cents} />,
+      segments: [
+        ...spent
+          .filter((segment) => bandNamed.has(String(segment.category_id)))
+          // oxlint-disable-next-line typescript/no-non-null-assertion -- bandLegend has every named category.
+          .map((segment) => ({ key: String(segment.category_id), value: segment.amount_cents, color: bandColor.get(String(segment.category_id))! })),
+        ...(otherCents ? [{ key: "other", value: otherCents, color: categoryColor(null) }] : []),
+      ],
+    }
+  })
 
   // Category share for the period.
   const shareItems = (shareType === "expense" ? data.donut.expense_breakdown : data.donut.income_breakdown) ?? []
   const shareTotal = shareItems.reduce((sum, item) => sum + item.amount_cents, 0)
-  const shareColors = neighbourCategoryColors(shareItems.map((item) => item.category_id))
+  const shareFold = foldCategories(shareItems, (item) => item.category_id)
+  const shareOtherCents = shareFold.other.reduce((sum, item) => sum + item.amount_cents, 0)
   const periodName = periodLabel(period, DEFAULT_PERIOD_PRESETS)
 
   // Budgets: the most urgent category budgets of the month, with even pace as of today.
@@ -503,7 +517,7 @@ function DashboardPage() {
               label={row.title || "Untitled"}
               onOpen={() => navigate(`/transactions?peek=${row.id}`)}
             >
-              <CategoryGlyph categoryId={row.category?.id} icon={row.category?.icon} name={row.category?.name} />
+              <CategoryGlyph color={row.category?.color} icon={row.category?.icon} name={row.category?.name} />
               <Cell>{row.title || "Untitled"}</Cell>
               <AmountCell>
                 <TransactionAmount row={row} />
@@ -541,8 +555,8 @@ function DashboardPage() {
             key: month.month,
             cells: [
               MONTH_YEAR.format(monthDate(month.month)),
-              ...bandLegend.map((entry) => {
-                const segment = month.segments.find((item) => String(item.category_id) === entry.key)
+              ...bandOrder.map(([key]) => {
+                const segment = month.segments.find((item) => String(item.category_id) === key)
                 if (!segment) return "–"
                 return segment.category_id === null ? (
                   <Amount cents={segment.amount_cents} />
@@ -564,16 +578,16 @@ function DashboardPage() {
           max={bandMax}
           focus={focus}
           tooltip={(row, segment) => {
-            const entry = bandCategories.get(segment.key)
+            const label = segment.key === "other" ? "Other" : bandCategories.get(segment.key)?.label
             return (
               <ChartTooltip
                 title={MONTH_YEAR.format(monthDate(row.key))}
-                rows={[{ key: segment.key, label: entry?.label, value: <Amount cents={segment.value} />, color: segment.color }]}
+                rows={[{ key: segment.key, label, value: <Amount cents={segment.value} />, color: segment.color }]}
               />
             )
           }}
           onSelect={(row, segment) =>
-            openLedger(segment.key === "null" ? null : Number(segment.key), monthBounds(row.key))
+            openLedger(["null", "other"].includes(segment.key) ? null : Number(segment.key), monthBounds(row.key))
           }
         />
       )}
@@ -622,18 +636,32 @@ function DashboardPage() {
           center={<Amount cents={shareTotal} />}
           centerLabel={isDesktop ? periodName : undefined}
           compact={!isDesktop}
-          items={shareItems.map((item, index) => ({
-            key: String(item.category_id),
-            label: item.name,
-            value: item.amount_cents,
-            color: shareColors[index],
-            amount: <Amount cents={item.amount_cents} />,
-            share: formatPercent(item.percent, { share: true }),
-          }))}
+          items={[
+            ...shareFold.named.map((item) => ({
+              key: String(item.category_id),
+              label: item.name,
+              value: item.amount_cents,
+              color: categoryColor(categoryColors(item.category_id)),
+              amount: <Amount cents={item.amount_cents} />,
+              share: formatPercent(item.percent, { share: true }),
+            })),
+            ...(shareFold.other.length
+              ? [
+                  {
+                    key: "other",
+                    label: "Other",
+                    value: shareOtherCents,
+                    color: categoryColor(null),
+                    amount: <Amount cents={shareOtherCents} />,
+                    share: formatPercent(shareFold.other.reduce((sum, item) => sum + item.percent, 0), { share: true }),
+                  },
+                ]
+              : []),
+          ]}
           tooltip={(item) => (
             <ChartTooltip rows={[{ key: item.key, label: item.label, value: item.amount, color: item.color }]} />
           )}
-          onSelect={(item) => openLedger(item.key === "null" ? null : Number(item.key), null)}
+          onSelect={(item) => openLedger(["null", "other"].includes(item.key) ? null : Number(item.key), null)}
         />
       )}
     </ChartCard>
@@ -656,7 +684,7 @@ function DashboardPage() {
                   label={budget.scope_label}
                   onOpen={() => navigate("/budgets")}
                 >
-                  <CategoryGlyph categoryId={budget.scope_category_id} icon={category?.icon} name={budget.scope_label} />
+                  <CategoryGlyph color={category?.color} icon={category?.icon} name={budget.scope_label} />
                   <Cell>{budget.scope_label}</Cell>
                   <BudgetBar ratio={budget.spent_cents / budget.amount_cents} over={over} pace={pace} />
                   <Cell align="right" tone="muted">
@@ -758,7 +786,7 @@ function DashboardPage() {
                   navigate(`/transactions/${item.transaction_id}`, { state: { returnTo: "/", returnLabel: "Dashboard" } })
                 }
               >
-                <CategoryGlyph categoryId={item.category?.id} icon={item.category?.icon} name={item.category?.name} />
+                <CategoryGlyph color={item.category?.color} icon={item.category?.icon} name={item.category?.name} />
                 <Cell>{item.title || "Untitled"}</Cell>
                 <Cell align="right" tone="muted">
                   {/* Past its lifespan or ended, an item shows what it cost per day it was owned. */}

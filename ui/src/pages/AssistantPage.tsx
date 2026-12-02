@@ -23,6 +23,7 @@ import type { AssistantChat, AssistantChatSummary, AssistantItem, AssistantStrea
 import { copyText } from "../app/clipboard"
 import { invalidateTransactionData } from "../app/transactions"
 import { maskTextAmounts, usePrivacy } from "../app/privacy"
+import { useCategoryColors } from "../app/category-colors"
 import { Button, IconButton } from "../components/ui/Button"
 import {
   ChatActions,
@@ -215,6 +216,7 @@ function Conversation({
   onOpen: (id: string) => void
   onChatStarted: (id: string) => void
 }) {
+  const categoryColors = useCategoryColors()
   const queryClient = useQueryClient()
   const [turns, setTurns] = useState<Turn[]>([])
   const [loading, setLoading] = useState(initialChat !== null)
@@ -510,6 +512,7 @@ function Conversation({
                 item={part.item}
                 enter={turn.live}
                 disabled={busy}
+                categoryColor={categoryColors}
                 onDecide={(approve) => decide(part.item.id, approve)}
               />
             ) : (

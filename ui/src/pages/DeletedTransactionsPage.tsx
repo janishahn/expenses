@@ -26,7 +26,7 @@ type DeletedTransaction = {
   date: string
   type: "income" | "expense"
   amount_cents: number
-  category: { id: number; name: string; icon: string | null } | null
+  category: { id: number; name: string; icon: string | null; color: number } | null
   title: string | null
   description: string | null
   deleted_at: string | null
@@ -172,7 +172,7 @@ function DeletedTransactionsPage() {
               <RowLead
                 glyph={
                   row.category ? (
-                    <CategoryGlyph categoryId={row.category.id} icon={row.category.icon} name={row.category.name} />
+                    <CategoryGlyph color={row.category.color} icon={row.category.icon} name={row.category.name} />
                   ) : (
                     <UnknownGlyph />
                   )
