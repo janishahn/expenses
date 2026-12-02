@@ -123,7 +123,7 @@ struct AIUsageView: View {
                 }
             }
             .monospacedDigit()
-            .padding(.vertical, 6)
+            .padding(.vertical, Spacing.s)
         }
         .expensesRowBackground()
     }
@@ -169,7 +169,7 @@ struct AIUsageView: View {
                     AIUsageChatView(chat: chat)
                 } label: {
                     TrailingRow {
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: Spacing.xxs) {
                             Text(chat.name)
                                 .foregroundStyle(chat.access == .own ? .primary : .secondary)
                             Text("\(AppFormatters.occurred(chat.lastRunAt)) · ^[\(chat.turns) turn](inflect: true)")
@@ -225,7 +225,7 @@ private struct SliceRow: View {
                 .frame(width: 10, height: 10)
                 .glyphColumn(14)
         } content: {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(slice.model)
                 Text("\(slice.backend.map { "\($0) · " } ?? "")^[\(slice.runs) run](inflect: true)")
                     .font(.footnote)
@@ -268,7 +268,7 @@ private struct AIUsageChartSection: View {
             if measure == .cost && usage.totals.pricedRuns == 0 {
                 ChartMessage(text: "No prices reported in this period.")
             } else {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: Spacing.m) {
                     chart(measure)
                     ChartLegend {
                         ForEach(Array(usage.slices.enumerated()), id: \.element) { index, slice in
@@ -276,7 +276,7 @@ private struct AIUsageChartSection: View {
                         }
                     }
                 }
-                .padding(.vertical, 8)
+                .padding(.vertical, Spacing.s)
             }
         } header: {
             Text("By \(usage.bucket.rawValue)")
@@ -306,7 +306,7 @@ private struct AIUsageChartSection: View {
             if let selected, let index = Int(selected), usage.buckets.indices.contains(index) {
                 RuleMark(x: .value("Period", selected))
                     .foregroundStyle(.clear)
-                    .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                    .annotation(position: .top, spacing: Spacing.xs, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
                         ChartTooltip(title: title(index)) {
                             ForEach(Array(usage.slices.enumerated()), id: \.element) { sliceIndex, slice in
                                 TooltipRow(label: name(slice), color: ExpensesTheme.series(sliceIndex, for: scheme)) {
@@ -462,7 +462,7 @@ struct AIUsageChatView: View {
         let chat = detail.chat
         let models = detail.models.map { used in used.backend.map { "\(used.model) on \($0)" } ?? used.model }
         return Section {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(chat.pricedRuns > 0 ? usd(Double(chat.costUSD) ?? 0) : "\(chat.totalTokens.formatted()) tokens")
                     .font(.title2.weight(.semibold))
                 if chat.pricedRuns > 0 {
@@ -471,7 +471,7 @@ struct AIUsageChatView: View {
                 }
             }
             .monospacedDigit()
-            .padding(.vertical, 4)
+            .padding(.vertical, Spacing.xs)
             LabeledContent("User", value: chat.username ?? "Removed user")
             LabeledContent("Started", value: AppFormatters.occurred(chat.startedAt))
             LabeledContent("Turns", value: chat.turns.formatted())

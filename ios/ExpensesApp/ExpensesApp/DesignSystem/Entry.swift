@@ -58,7 +58,7 @@ struct EntryChip<Leading: View, Title: View>: View {
     }
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Spacing.s) {
             leading
                 .foregroundStyle(.secondary)
             title
@@ -66,7 +66,7 @@ struct EntryChip<Leading: View, Title: View>: View {
         }
         .font(.subheadline)
         .foregroundStyle(isSet ? .primary : .secondary)
-        .padding(.horizontal, 12)
+        .padding(.horizontal, Spacing.m)
         .frame(minHeight: 34)
         .background(Color.primary.opacity(isSet ? 0.1 : 0.05), in: .capsule)
         .overlay {
@@ -141,7 +141,7 @@ struct FieldError: View {
 extension View {
     /// Shows `message` under the view when there is one.
     func fieldError(_ message: String?) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
             self
             if let message {
                 FieldError(message)

@@ -27,7 +27,7 @@ struct AmountCondition: View {
     let max: Int?
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: Spacing.xs) {
             if let min, let max {
                 AmountText(min)
                 Text("–")
@@ -250,16 +250,16 @@ struct RulesView: View {
                 let category = categories.first {
                     $0.name == suggestion.setCategoryName && (suggestion.transactionType == nil || $0.type == suggestion.transactionType?.rawValue)
                 }
-                HStack(spacing: 12) {
+                HStack(spacing: Spacing.m) {
                     Image(systemName: "lightbulb")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .glyphColumn()
                         .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: Spacing.xxs) {
                         Text("Title \(titleCondition(suggestion.matchType, suggestion.matchValue))")
                             .lineLimit(1)
-                        HStack(spacing: 4) {
+                        HStack(spacing: Spacing.xs) {
                             if let category {
                                 RuleCategoryLabel(category: category)
                             } else {
@@ -325,7 +325,7 @@ struct RuleCategoryLabel: View {
     let category: CategorySummary
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: Spacing.xs) {
             Image(systemName: categorySymbolName(for: resolvedCategoryIconKey(category.icon, name: category.name)))
                 .foregroundStyle(ExpensesTheme.category(category.color, for: scheme))
                 .accessibilityHidden(true)
@@ -340,17 +340,17 @@ private struct RuleListRow: View {
 
     var body: some View {
         let tags = rule.addTags + (rule.budgetExcludeTag.map { [$0.name] } ?? [])
-        HStack(spacing: 12) {
+        HStack(spacing: Spacing.m) {
             Text("\(rule.priority)")
                 .font(.subheadline)
                 .monospacedDigit()
                 .foregroundStyle(.tertiary)
                 .frame(minWidth: 32, alignment: .trailing)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(rule.name)
                     .lineLimit(1)
                     .foregroundStyle(rule.enabled ? .primary : .secondary)
-                HStack(spacing: 4) {
+                HStack(spacing: Spacing.xs) {
                     if let category = rule.setCategory {
                         RuleCategoryLabel(category: category)
                     } else {
@@ -412,7 +412,7 @@ private struct AddRuleSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: Spacing.xl) {
                     TextField("Name", text: $draft.name)
                         .font(.title3)
                         .focused($nameFocused)
@@ -543,7 +543,7 @@ private struct AddRuleSheet: View {
                         FieldError(formError)
                     }
                 }
-                .padding(20)
+                .padding(Spacing.xl)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(ExpensesTheme.surface(for: scheme))

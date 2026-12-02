@@ -27,7 +27,7 @@ struct DashboardView: View {
             List {
                 if !excludedTagIDs.isEmpty {
                     Section {
-                        HStack(spacing: 10) {
+                        HStack(spacing: Spacing.m) {
                             Button {
                                 presentingFilters = true
                             } label: {
@@ -279,9 +279,8 @@ private struct DashboardSummary: View {
                 .foregroundStyle(.secondary)
             AmountText(kpis.expenses)
                 .font(.title.weight(.semibold))
-                .padding(.vertical, 1)
             if let deltas = dashboard.deltas, let window = dashboard.comparisonPeriod {
-                HStack(spacing: 4) {
+                HStack(spacing: Spacing.xs) {
                     AmountText(deltas.expenses, decimals: false, signed: true)
                     Text("vs \(AppFormatters.comparisonWindow(start: window.start, end: window.end))")
                 }
@@ -291,24 +290,24 @@ private struct DashboardSummary: View {
 
             if let budget = dashboard.budgetPace {
                 Divider()
-                    .padding(.vertical, 12)
+                    .padding(.vertical, Spacing.m)
                 overallBudget(budget)
             }
 
             Divider()
-                .padding(.vertical, 12)
+                .padding(.vertical, Spacing.m)
 
             // At large text sizes the three figures stack.
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 0) {
                     metrics(kpis.balance, kpis.income, net)
                 }
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: Spacing.s) {
                     metrics(kpis.balance, kpis.income, net)
                 }
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, Spacing.s)
     }
 
     @ViewBuilder
@@ -329,12 +328,12 @@ private struct DashboardSummary: View {
             .foregroundStyle(.secondary)
 
             BudgetBar(spentCents: budget.spentCents, budgetCents: budget.budgetCents, pace: pace)
-                .padding(.top, 9)
+                .padding(.top, Spacing.s)
         }
     }
 
     private func metric(_ label: String, _ value: AmountText, _ color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: Spacing.xxs) {
             Text(label)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -393,7 +392,7 @@ private struct BalanceSection: View {
                 Text("Balance")
             } trailing: {
                 if case .success(let response) = history, !response.months.isEmpty, let final = projected.last {
-                    HStack(spacing: 4) {
+                    HStack(spacing: Spacing.xs) {
                         Text("likely")
                         AmountText(final.endBalanceCents, decimals: false)
                         Text("in \(CalendarMonth(final.month).shortTitle)")
@@ -473,7 +472,7 @@ private struct BalanceSection: View {
             }
         }
         .frame(height: 150)
-        .padding(.vertical, 8)
+        .padding(.vertical, Spacing.s)
     }
 }
 
@@ -508,11 +507,11 @@ private struct SpendingBandsSection: View {
                 ChartMessage(text: "No spending in these months.")
             case .success(let response):
                 let entries = legendEntries(response.months)
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: Spacing.m) {
                     rows(response.months, kept: Set(entries.map(\.key)))
                     legend(entries)
                 }
-                .padding(.vertical, 8)
+                .padding(.vertical, Spacing.s)
             }
         }
         .expensesRowBackground()
@@ -542,6 +541,8 @@ private struct SpendingBandsSection: View {
                         .accessibilityValue(segments.map { "\($0.name) \(model.amountString($0.amountCents))" }.joined(separator: ", "))
                     GeometryReader { geometry in
                         let width = geometry.size.width - CGFloat(max(tracks.count - 1, 0))
+                        // A hairline between segments; the width above leaves one point per gap.
+                        // ast-grep-ignore: ios-spacing-scale
                         HStack(spacing: 1) {
                             ForEach(tracks, id: \.key) { track in
                                 Rectangle()
@@ -592,9 +593,9 @@ private struct SpendingBandsSection: View {
     }
 
     private func legend(_ entries: [LegendEntry]) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: legendColumn), alignment: .leading)], alignment: .leading, spacing: 6) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: legendColumn), alignment: .leading)], alignment: .leading, spacing: Spacing.s) {
             ForEach(entries) { entry in
-                HStack(spacing: 6) {
+                HStack(spacing: Spacing.s) {
                     Circle()
                         .fill(color(entry.key))
                         .frame(width: 8, height: 8)

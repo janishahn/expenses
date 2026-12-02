@@ -155,7 +155,7 @@ private struct ForecastMetricsSection: View {
                     belowZeroMetric
                 }
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, Spacing.s)
         }
         .expensesRowBackground()
     }
@@ -166,17 +166,17 @@ private struct ForecastMetricsSection: View {
             AmountText(summary.projectedBalanceCents)
         } detail: {
             if let low = summary.projectedBalanceP10Cents, let high = summary.projectedBalanceP90Cents {
-                let range = HStack(spacing: 4) {
+                let range = HStack(spacing: Spacing.xs) {
                     AmountText(low, decimals: false)
                     Text("–")
                     AmountText(high, decimals: false)
                 }
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 4) {
+                    HStack(spacing: Spacing.xs) {
                         Text(rangeTitle)
                         range
                     }
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: Spacing.xxs) {
                         Text(rangeTitle)
                         range
                     }
@@ -243,7 +243,7 @@ private struct ForecastBalanceSection: View {
 
     var body: some View {
         Section {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Spacing.m) {
                 chart
                 ChartLegend {
                     ChartLegendItem(title: mode == .full ? "Likely" : ForecastMode.recurring.title, color: .primary, mark: .line)
@@ -255,7 +255,7 @@ private struct ForecastBalanceSection: View {
                     }
                 }
             }
-            .padding(.vertical, 8)
+            .padding(.vertical, Spacing.s)
         } header: {
             HStack {
                 Text("Balance")
@@ -362,7 +362,7 @@ private struct ForecastBalanceSection: View {
                 RuleMark(x: .value("Month", selected))
                     .foregroundStyle(Color.secondary.opacity(0.5))
                     .lineStyle(StrokeStyle(lineWidth: 1))
-                    .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                    .annotation(position: .top, spacing: Spacing.xs, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
                         // Annotations render outside this view's environment.
                         ChartTooltip(title: title(selected)) {
                             TooltipRow(label: mode == .full ? "Likely" : "Balance", color: .primary) {
@@ -370,7 +370,7 @@ private struct ForecastBalanceSection: View {
                             }
                             if let ranges, selected > 0 {
                                 TooltipRow(label: rangeTitle, color: rangeColor) {
-                                    HStack(spacing: 4) {
+                                    HStack(spacing: Spacing.xs) {
                                         AmountText(ranges[selected].low, decimals: false)
                                         Text("–")
                                         AmountText(ranges[selected].high, decimals: false)
@@ -442,7 +442,7 @@ private struct ForecastMonthsSection: View {
                     ForecastMonthView(month: month, mode: mode)
                 } label: {
                     HStack {
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: Spacing.xxs) {
                             Text(CalendarMonth(month.month).title)
                             if month.crossesNegative {
                                 // A status line under the month, so it reads as a sentence.
@@ -491,14 +491,14 @@ private struct ForecastMonthView: View {
                 } detail: {
                     EmptyView()
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, Spacing.xs)
             }
             .expensesRowBackground()
 
             Section {
                 if let low = month.endBalanceP10Cents, let high = month.endBalanceP90Cents {
                     LabeledContent(rangeTitle) {
-                        HStack(spacing: 4) {
+                        HStack(spacing: Spacing.xs) {
                             AmountText(low, decimals: false)
                             Text("–")
                             AmountText(high, decimals: false)

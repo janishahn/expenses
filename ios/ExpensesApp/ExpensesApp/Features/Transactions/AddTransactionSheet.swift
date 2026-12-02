@@ -51,10 +51,10 @@ struct AddTransactionSheet: View {
         NavigationStack {
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: Spacing.xl) {
                         if let templates = model.templates?.templates, !templates.isEmpty {
                             ScrollView(.horizontal) {
-                                HStack(spacing: 8) {
+                                HStack(spacing: Spacing.s) {
                                     ForEach(templates) { template in
                                         Button {
                                             apply(template)
@@ -196,7 +196,7 @@ struct AddTransactionSheet: View {
                             FieldError(formError)
                         }
                     }
-                    .padding(20)
+                    .padding(Spacing.xl)
                 }
                 .scrollDismissesKeyboard(.interactively)
             }
@@ -417,7 +417,7 @@ extension View {
                 QuickAddButton()
             }
         }
-        .contentMargins(.bottom, shown ? 24 : 0, for: .scrollContent)
+        .contentMargins(.bottom, shown ? Spacing.xxl : 0, for: .scrollContent)
     }
 }
 
@@ -442,8 +442,8 @@ private struct QuickAddButton: View {
             .buttonBorderShape(.circle)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .accessibilityLabel("Quick Add")
-            .padding(.trailing, 18)
-            .padding(.bottom, 8)
+            .padding(.trailing, Spacing.l)
+            .padding(.bottom, Spacing.s)
             .sheet(isPresented: $adding) {
                 AddTransactionSheet()
             }

@@ -236,7 +236,7 @@ struct ReconciliationView: View {
             }
         } header: {
             AdaptiveRow(alignment: .firstTextBaseline) {
-                HStack(spacing: 6) {
+                HStack(spacing: Spacing.s) {
                     Text(band.title)
                     Text("\(rows.count)")
                         .monospacedDigit()
@@ -558,7 +558,7 @@ private struct BankRowLabel: View {
                 .glyphColumn()
                 .accessibilityHidden(true)
         } content: {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(row.title)
                 Text(detail)
                     .font(.subheadline)

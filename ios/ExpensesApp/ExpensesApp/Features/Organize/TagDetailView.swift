@@ -150,7 +150,7 @@ struct TagDetailView: View {
 
     private func head(_ tag: TagRow) -> some View {
         Section {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Spacing.xs) {
                 TextField("Name", text: $nameDraft, axis: .vertical)
                     .focused($nameFocused)
                     .detailNameField($nameDraft) { nameFocused = false }
@@ -158,7 +158,7 @@ struct TagDetailView: View {
                 // At accessibility sizes the label goes under the amount.
                 let layout = typeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
-                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Spacing.s))
                 layout {
                     AmountText(tag.expenseCents)
                         .font(.largeTitle.weight(.semibold))
@@ -166,7 +166,7 @@ struct TagDetailView: View {
                         .foregroundStyle(.secondary)
                 }
                 if tag.incomeCents > 0 {
-                    HStack(spacing: 4) {
+                    HStack(spacing: Spacing.xs) {
                         AmountText(tag.incomeCents, signed: true)
                             .foregroundStyle(ExpensesTheme.income(for: scheme))
                         Text("income")

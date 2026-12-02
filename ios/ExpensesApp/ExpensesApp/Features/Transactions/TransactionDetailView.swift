@@ -235,7 +235,7 @@ struct TransactionDetailView: View {
 
     private func head(_ transaction: TransactionDetail, _ shown: TransactionMutationRequest) -> some View {
         Section {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Spacing.xs) {
                 TextField("Title", text: $titleDraft, axis: .vertical)
                     .focused($focus, equals: .title)
                     .detailNameField($titleDraft) { focus = nil }
@@ -287,7 +287,7 @@ struct TransactionDetailView: View {
 
             // The stored time shows as the server stored it, wherever the device is. Until
             // its zone is known, a time picked here could save on another day.
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Spacing.xs) {
                 DatePicker("Date", selection: dateSelection(shown))
                     .environment(\.timeZone, model.serverTimeZone ?? .current)
                     .disabled(model.serverTimeZone == nil)
@@ -305,7 +305,7 @@ struct TransactionDetailView: View {
             } label: {
                 LabeledContent("Category") {
                     if let category = category(transaction, shown) {
-                        HStack(spacing: 4) {
+                        HStack(spacing: Spacing.xs) {
                             CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                             Text(category.name)
                                 .foregroundStyle(.primary)
@@ -391,10 +391,10 @@ struct TransactionDetailView: View {
                     sheet = .durable
                 } label: {
                     LabeledContent("Durable") {
-                        VStack(alignment: .trailing, spacing: 2) {
+                        VStack(alignment: .trailing, spacing: Spacing.xxs) {
                             let acquiredOn = AppFormatters.localDay(durable.acquiredOn)
                             let endedOn = durable.endedOn.map { AppFormatters.localDay($0) }
-                            HStack(spacing: 4) {
+                            HStack(spacing: Spacing.xs) {
                                 AmountText(DurableSheet.perDay(transaction.netAmountCents, days: durable.expectedLifespanDays, acquiredOn: acquiredOn, endedOn: endedOn))
                                 Text("per day")
                             }
@@ -445,7 +445,7 @@ struct TransactionDetailView: View {
                     AdaptiveRow {
                         Text("Allocated to")
                     } trailing: {
-                        HStack(spacing: 4) {
+                        HStack(spacing: Spacing.xs) {
                             AmountText(reimbursements.allocatedTotalCents ?? 0)
                             Text("of")
                             AmountText(transaction.amountCents)
@@ -462,13 +462,13 @@ struct TransactionDetailView: View {
         NavigationLink {
             TransactionDetailView(transactionID: linked.id)
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: Spacing.s) {
                 if income {
                     Image(systemName: "arrow.uturn.backward")
                         .foregroundStyle(ExpensesTheme.income(for: scheme))
                 }
                 TrailingRow {
-                    HStack(spacing: 8) {
+                    HStack(spacing: Spacing.s) {
                         Text(linked.title ?? linked.category?.name ?? (income ? "Reimbursement" : "Expense"))
                         Text(AppFormatters.shortDay(AppFormatters.localDay(linked.date)))
                             .foregroundStyle(.secondary)
@@ -736,7 +736,7 @@ private struct ReceiptsSection: View {
 
     var body: some View {
         Section {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Spacing.m) {
                 if files.indices.contains(index) {
                     let file = files[index]
                     Button {
@@ -748,7 +748,7 @@ private struct ReceiptsSection: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Open \(file.originalFilename)")
 
-                    HStack(spacing: 8) {
+                    HStack(spacing: Spacing.s) {
                         Text(file.originalFilename)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -846,7 +846,7 @@ private struct ReceiptsSection: View {
             }
             .sensoryFeedback(.success, trigger: uploaded)
         } header: {
-            HStack(spacing: 12) {
+            HStack(spacing: Spacing.m) {
                 Text("Receipts")
                 Spacer()
                 if files.count > 1 {
@@ -914,7 +914,7 @@ private struct ReceiptsSection: View {
             } footer: {
                 let sum = items.reduce(0) { $0 + $1.amountCents }
                 if !items.isEmpty, !isReading, sum != transaction.amountCents {
-                    HStack(spacing: 4) {
+                    HStack(spacing: Spacing.xs) {
                         Text("Items cover")
                         AmountText(sum)
                         Text("of")
@@ -963,9 +963,9 @@ private struct ReceiptsSection: View {
 
     private func itemRow(_ item: ReceiptItem) -> some View {
         TrailingRow {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(item.product)
-                HStack(spacing: 4) {
+                HStack(spacing: Spacing.xs) {
                     Text(item.label)
                     if let quantity = item.quantity, let unitPrice = item.unitPriceCents {
                         Text("· \(Self.quantityText(quantity, unit: item.unit)) ×")
@@ -1019,13 +1019,13 @@ private struct ReceiptsSection: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(12)
+        .padding(Spacing.m)
         .background(ExpensesTheme.day(for: scheme), in: .rect(cornerRadius: 10))
     }
 
     private var strip: some View {
         ScrollView(.horizontal) {
-            HStack(spacing: 6) {
+            HStack(spacing: Spacing.s) {
                 ForEach(Array(files.enumerated()), id: \.element.id) { position, file in
                     Button {
                         selected = position
@@ -1189,7 +1189,7 @@ private struct ReceiptPhotoView: View {
             .overlay(alignment: .bottom) {
                 if case let .failed(message)? = original {
                     FieldError(message)
-                        .padding(12)
+                        .padding(Spacing.m)
                         .glassEffect(in: .rect(cornerRadius: 12))
                         .padding()
                 }
@@ -1525,9 +1525,9 @@ private struct AllocationSearchSection: View {
                 }
                 ForEach(results) { result in
                     TrailingRow {
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: Spacing.xxs) {
                             Text(result.expense.title ?? result.expense.category?.name ?? "Expense")
-                            HStack(spacing: 4) {
+                            HStack(spacing: Spacing.xs) {
                                 Text("\(AppFormatters.shortDay(AppFormatters.localDay(result.expense.date))) ·")
                                 AmountText(result.remainingUnreimbursedCents)
                                 Text("left")

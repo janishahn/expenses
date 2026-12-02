@@ -224,7 +224,7 @@ struct BudgetsView: View {
                         switch overallPace.result {
                         case .success(let data):
                             PaceChart(data: data, month: budgets.budgetMonth, height: 150)
-                                .padding(.vertical, 8)
+                                .padding(.vertical, Spacing.s)
                         case .failure:
                             ChartMessage(text: "The pace chart is unavailable.", minHeight: PaceChart.slotHeight)
                         }
@@ -257,7 +257,7 @@ struct BudgetsView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             // Budgets are whole euros, so every figure on this screen is too.
-            let allocated = HStack(spacing: 4) {
+            let allocated = HStack(spacing: Spacing.xs) {
                 Text("of")
                 AmountText(allocation, decimals: false)
             }
@@ -265,22 +265,21 @@ struct BudgetsView: View {
             .foregroundStyle(.secondary)
             // At large text sizes the budget moves under the spent amount.
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
                     AmountText(spent, decimals: false)
                         .font(.title.weight(.semibold))
                     allocated
                 }
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: Spacing.xxs) {
                     AmountText(spent, decimals: false)
                         .font(.title.weight(.semibold))
                     allocated
                 }
             }
-            .padding(.vertical, 1)
             BudgetBar(spentCents: spent, budgetCents: allocation, pace: budgets.budgetMonth.pace)
-                .padding(.top, 10)
+                .padding(.top, Spacing.m)
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, Spacing.s)
         return Section {
             if overall != nil {
                 NavigationLink(value: BudgetKey(kind: .month, scopeCategoryID: nil)) {
@@ -322,7 +321,7 @@ struct BudgetsView: View {
                                 pace: kind == .month ? budgets.budgetMonth.pace : nil
                             )
                         }
-                        .padding(.vertical, 4)
+                        .padding(.vertical, Spacing.xs)
                     }
                     .navigationLinkIndicatorVisibility(.hidden)
                 }
@@ -351,9 +350,9 @@ struct BudgetsView: View {
         return TrailingRow {
             ScopeGlyph(categoryID: template.category?.id, iconKey: template.category?.icon, color: template.category?.color, name: Self.label(template))
         } content: {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(Self.label(template))
-                HStack(spacing: 4) {
+                HStack(spacing: Spacing.xs) {
                     AmountText(template.amountCents, decimals: false)
                     Text("per \(yearly ? "year" : "month") · \(period(template.startsOn))\(template.endsOn.map { " – \(period($0))" } ?? " onward")")
                 }
@@ -390,7 +389,7 @@ struct SpentAgainst: View {
     let budgetCents: Int
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: Spacing.xs) {
             AmountText(spentCents, decimals: false)
             Text("of")
             AmountText(budgetCents, decimals: false)
@@ -451,7 +450,7 @@ struct PaceChart: View {
         let previous = data.compareDailySeries.filter { $0.day <= data.daysInMonth }.map {
             Point(series: "Previous month", day: $0.day, cents: $0.cumulativeCents)
         }
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.m) {
             Chart {
                 ForEach(even) { point in
                     line(point)

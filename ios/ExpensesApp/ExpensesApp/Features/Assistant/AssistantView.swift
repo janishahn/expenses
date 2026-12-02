@@ -142,7 +142,7 @@ struct AssistantView: View {
                         .buttonStyle(.glass)
                         .buttonBorderShape(.circle)
                         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                        .padding(.bottom, 8)
+                        .padding(.bottom, Spacing.s)
                         .transition(.opacity)
                     }
                 }
@@ -189,11 +189,11 @@ struct AssistantView: View {
                             recentList
                         } else {
                             // Not lazy: scrolling to a turn must work before it has been laid out.
-                            VStack(alignment: .leading, spacing: 22) {
+                            VStack(alignment: .leading, spacing: Spacing.xxl) {
                                 turns
                             }
-                            .padding(.horizontal, 20)
-                            .padding(.bottom, 18)
+                            .padding(.horizontal, Spacing.xl)
+                            .padding(.bottom, Spacing.l)
                         }
                     }
                 }
@@ -276,7 +276,7 @@ struct AssistantView: View {
     private var turns: some View {
         ForEach(model.assistantTurns) { turn in
             let isLast = turn.id == model.assistantTurns.last?.id
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: Spacing.xxl) {
                 AssistantQuestion(text: turn.userText, images: turn.images)
                     .id("\(turn.id)-q")
                 AssistantAnswer(turn: turn, isLast: isLast) {
@@ -311,8 +311,8 @@ struct AssistantView: View {
                 Text("Recent chats")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 18)
-                    .padding(.bottom, 4)
+                    .padding(.horizontal, Spacing.l)
+                    .padding(.bottom, Spacing.xs)
                     .accessibilityAddTraits(.isHeader)
                 ForEach(model.assistantChats.prefix(5)) { chat in
                     Button {
@@ -326,8 +326,8 @@ struct AssistantView: View {
                                 .monospacedDigit()
                                 .foregroundStyle(.secondary)
                         }
-                        .padding(.leading, 18)
-                        .padding(.trailing, 7)
+                        .padding(.leading, Spacing.l)
+                        .padding(.trailing, Spacing.s)
                         .frame(minHeight: 44)
                         .contentShape(.rect)
                     }
@@ -335,7 +335,7 @@ struct AssistantView: View {
                 }
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, Spacing.l)
         .frame(maxWidth: .infinity)
         .containerRelativeFrame(.vertical)
         // Gone at once when the first question goes in, instead of fading out beneath it.
@@ -390,25 +390,25 @@ private struct AssistantComposer: View {
     @State private var preparing = 0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Spacing.s) {
             if !attachments.isEmpty || preparing > 0 {
                 attachedImages
             }
             if let pickError {
                 FieldError(pickError)
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, Spacing.s)
             }
             field
         }
         .sensoryFeedback(.impact(weight: .light), trigger: stopTick)
-        .padding(.leading, model.assistantAcceptsImages == true ? 7 : 18)
-        // 7 points around the button keep it concentric with the bar's rounded end, at
-        // every text size the button grows with.
-        .padding(.trailing, 7)
-        .padding(.vertical, 7)
-        .glassEffect(.regular, in: .rect(cornerRadius: sendSize / 2 + 7))
-        .padding(.horizontal, 14)
-        .padding(.bottom, 8)
+        .padding(.leading, model.assistantAcceptsImages == true ? Spacing.s : Spacing.l)
+        // The same inset around the button keeps it concentric with the bar's rounded end,
+        // at every text size the button grows with.
+        .padding(.trailing, Spacing.s)
+        .padding(.vertical, Spacing.s)
+        .glassEffect(.regular, in: .rect(cornerRadius: sendSize / 2 + Spacing.s))
+        .padding(.horizontal, Spacing.l)
+        .padding(.bottom, Spacing.s)
         .receiptPicker($source) {
             preparing += 1
         } onPick: { upload in
@@ -426,7 +426,7 @@ private struct AssistantComposer: View {
 
     private var attachedImages: some View {
         ScrollView(.horizontal) {
-            HStack(spacing: 10) {
+            HStack(spacing: Spacing.m) {
                 ForEach(attachments) { attachment in
                     Image(uiImage: attachment.preview)
                         .resizable()
@@ -454,14 +454,14 @@ private struct AssistantComposer: View {
                 }
             }
             // Room for the remove buttons, which reach past the previews.
-            .padding(.top, 8)
-            .padding(.horizontal, 8)
+            .padding(.top, Spacing.s)
+            .padding(.horizontal, Spacing.s)
         }
         .scrollIndicators(.hidden)
     }
 
     private var field: some View {
-        HStack(alignment: .bottom, spacing: 8) {
+        HStack(alignment: .bottom, spacing: Spacing.s) {
             if model.assistantAcceptsImages == true {
                 Menu {
                     Button("Photo Library", systemImage: "photo.on.rectangle") {
@@ -487,7 +487,7 @@ private struct AssistantComposer: View {
                 .lineLimit(1...6)
                 // One line and its padding are as tall as the button, so the button centers on it
                 // and stays beside the last line as the text grows.
-                .padding(.vertical, 6)
+                .padding(.vertical, Spacing.s)
                 .frame(minHeight: sendSize)
                 .accessibilityLabel("Message the Assistant")
                 .accessibilityIdentifier("assistant.input")
@@ -559,9 +559,9 @@ private struct AssistantQuestion: View {
     let images: [AssistantImage]
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 6) {
+        VStack(alignment: .trailing, spacing: Spacing.s) {
             if !images.isEmpty {
-                HStack(spacing: 6) {
+                HStack(spacing: Spacing.s) {
                     Spacer(minLength: 0)
                     ForEach(Array(images.enumerated()), id: \.offset) { _, image in
                         // Four full-size previews would be wider than a phone.
@@ -580,8 +580,8 @@ private struct AssistantQuestion: View {
             Spacer(minLength: 48)
             Text(shown(text, amountsHidden: model.amountsHidden))
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
+                .padding(.horizontal, Spacing.l)
+                .padding(.vertical, Spacing.s)
                 .background(Color.primary.opacity(scheme == .dark ? 0.08 : 0.07), in: .rect(cornerRadius: 20))
                 .contextMenu {
                     Button("Copy", systemImage: "doc.on.doc") {
@@ -734,7 +734,7 @@ private struct AssistantAnswer: View {
     var body: some View {
         let streaming = turn.status == .streaming
         let parts = AnswerPart.parts(of: turn.items)
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.m) {
             if streaming && parts.isEmpty {
                 AssistantActivity(items: [], working: true)
             }
@@ -792,7 +792,7 @@ private struct AssistantAnswer: View {
     }
 
     private var actions: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: Spacing.xs) {
             if !turn.answer.isEmpty {
                 Button(copied ? "Copied" : "Copy Response", systemImage: copied ? "checkmark" : "doc.on.doc") {
                     UIPasteboard.general.string = turn.answer
@@ -819,7 +819,7 @@ private struct AssistantAnswer: View {
         .foregroundStyle(.secondary)
         .buttonStyle(.plain)
         // An icon-only first button pulls left so its glyph lines up with the text above.
-        .padding(.leading, leadsWithLabeledRetry ? 0 : -12)
+        .padding(.leading, leadsWithLabeledRetry ? 0 : -Spacing.m)
         .sensoryFeedback(.success, trigger: copied) { _, copied in copied }
         .task(id: copied) {
             guard copied else { return }
@@ -848,7 +848,7 @@ private struct AssistantApprovalCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(shown(card.title, amountsHidden: model.amountsHidden))
                     .font(.body.weight(.semibold))
                 if let meta = card.meta {
@@ -857,9 +857,9 @@ private struct AssistantApprovalCardView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 14)
-            .padding(.bottom, 4)
+            .padding(.horizontal, Spacing.l)
+            .padding(.top, Spacing.l)
+            .padding(.bottom, Spacing.xs)
 
             VStack(alignment: .leading, spacing: 0) {
                 // Long cards list eight rows; the rest open on request, before approving.
@@ -874,43 +874,43 @@ private struct AssistantApprovalCardView: View {
                     }
                 }
                 if rows.count < card.rows.count {
-                    HStack(spacing: 10) {
+                    HStack(spacing: Spacing.m) {
                         // Lines up with the row titles at every text size.
                         Color.clear.glyphColumn()
                         Button {
                             showsAllRows = true
                         } label: {
                             Text("Show \(card.rows.count - rows.count) More")
-                                .padding(.vertical, 4)
+                                .padding(.vertical, Spacing.xs)
                                 .expandedTouchArea(8)
                         }
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, Spacing.l)
                 }
             }
             .opacity(item.state == .dismissed || item.state == .failed ? 0.55 : 1)
 
             // The total and the buttons share a line, or the total goes above them; neither wraps.
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) {
+                HStack(spacing: Spacing.s) {
                     total
                         .fixedSize()
                     Spacer(minLength: 0)
                     decision
                         .fixedSize()
                 }
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: Spacing.s) {
                     total
                     decision
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
             .font(.subheadline)
-            .padding(.leading, 16)
-            .padding(.trailing, 12)
-            .padding(.vertical, 7)
+            .padding(.leading, Spacing.l)
+            .padding(.trailing, Spacing.m)
+            .padding(.vertical, Spacing.s)
             .frame(minHeight: 58)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -945,7 +945,7 @@ private struct AssistantApprovalCardView: View {
         let detail = row.detail.map { shown($0, amountsHidden: model.amountsHidden) }
         // A date never breaks across lines.
         let day = row.date.map { AppFormatters.bookingDay($0).replacing(" ", with: "\u{00A0}") }
-        let label = VStack(alignment: .leading, spacing: 1) {
+        let label = VStack(alignment: .leading, spacing: Spacing.xxs) {
             Text(shown(row.title, amountsHidden: model.amountsHidden))
                 .fontWeight(.medium)
                 .lineLimit(wraps ? 3 : 1)
@@ -958,7 +958,7 @@ private struct AssistantApprovalCardView: View {
                 // The detail and date share a line when they fit, or take one line each.
                 ViewThatFits(in: .horizontal) {
                     Text([detail, day].compactMap { $0 }.joined(separator: " · "))
-                    VStack(alignment: .leading, spacing: 1) {
+                    VStack(alignment: .leading, spacing: Spacing.xxs) {
                         if let detail {
                             Text(detail)
                                 .lineLimit(nil)
@@ -973,7 +973,7 @@ private struct AssistantApprovalCardView: View {
                 .lineLimit(1)
             }
         }
-        return HStack(alignment: stacked ? .firstTextBaseline : .center, spacing: 10) {
+        return HStack(alignment: stacked ? .firstTextBaseline : .center, spacing: Spacing.m) {
             if row.category != nil || row.date != nil {
                 // A transaction without a category shows the Uncategorized glyph.
                 CategoryGlyph(categoryID: row.category?.id, iconKey: row.category?.icon, name: row.category?.name, color: model.categoryColor(row.category?.id))
@@ -981,7 +981,7 @@ private struct AssistantApprovalCardView: View {
                 Color.clear.glyphColumn()
             }
             if stacked {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: Spacing.xxs) {
                     label
                     amounts(row.amountCents, of: row.ofCents, income: row.income)
                 }
@@ -993,8 +993,8 @@ private struct AssistantApprovalCardView: View {
                     .fixedSize()
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 6)
+        .padding(.horizontal, Spacing.l)
+        .padding(.vertical, Spacing.s)
         .frame(minHeight: 50)
         .accessibilityElement(children: .combine)
     }
@@ -1052,7 +1052,7 @@ private struct AssistantApprovalCardView: View {
     // At the largest text sizes the buttons stack.
     private var choices: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 4) {
+            HStack(spacing: Spacing.xs) {
                 dismissButton
                 approveButton
             }
@@ -1073,7 +1073,7 @@ private struct AssistantApprovalCardView: View {
         } label: {
             Text("Dismiss")
                 .foregroundStyle(.secondary)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, Spacing.l)
                 .frame(minHeight: 44)
                 .contentShape(.rect)
         }
@@ -1086,7 +1086,7 @@ private struct AssistantApprovalCardView: View {
         } label: {
             Text(card.verb)
                 .foregroundStyle(ExpensesTheme.surface(for: scheme))
-                .padding(.horizontal, 16)
+                .padding(.horizontal, Spacing.l)
                 .frame(minHeight: 38)
                 .background(ExpensesTheme.accent(for: scheme), in: .capsule)
                 // The capsule takes a 44-point target without reaching Dismiss.
@@ -1173,7 +1173,7 @@ private struct AssistantActivity: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Spacing.s) {
             if expandable {
                 Button {
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
@@ -1189,12 +1189,12 @@ private struct AssistantActivity: View {
                 head
             }
             if expanded && expandable {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: Spacing.s) {
                     ForEach(items) { item in
                         AssistantStep(item: item, working: working)
                     }
                 }
-                .padding(.vertical, 2)
+                .padding(.vertical, Spacing.xxs)
                 .transition(.opacity)
             }
         }
@@ -1203,7 +1203,7 @@ private struct AssistantActivity: View {
     }
 
     private var head: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Spacing.s) {
             ZStack(alignment: .leading) {
                 WorkingLabel(text: label, working: working)
                     .id(labelKey)
@@ -1274,11 +1274,11 @@ private struct AssistantStep: View {
     @State private var summaryShown = false
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
             lead
                 .font(.footnote)
                 .glyphColumn(16, relativeTo: .footnote)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
                 if item.kind == .thinking && !item.text.isEmpty {
                     Button {
                         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { summaryShown.toggle() }
@@ -1363,7 +1363,7 @@ private struct AssistantMarkdownText: View, Equatable {
 
     var body: some View {
         let blocks = MarkdownBlock.parse(partial ? Self.healed(content) : content)
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.m) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                 blockView(block)
                     .transition(.opacity)
@@ -1404,7 +1404,7 @@ private struct AssistantMarkdownText: View, Equatable {
             Text(text)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.leading, 12)
+                .padding(.leading, Spacing.m)
                 .overlay(alignment: .leading) {
                     Capsule()
                         .fill(.quaternary)
@@ -1414,7 +1414,7 @@ private struct AssistantMarkdownText: View, Equatable {
             ScrollView(.horizontal) {
                 Text(text)
                     .font(.subheadline.monospaced())
-                    .padding(12)
+                    .padding(Spacing.m)
             }
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: 12))
@@ -1442,9 +1442,9 @@ private struct AssistantMarkdownText: View, Equatable {
             }
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         case let .list(rows):
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Spacing.xs) {
                 ForEach(rows.indices, id: \.self) { index in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
                         Text(rows[index].marker)
                             .foregroundStyle(.secondary)
                             .frame(minWidth: 16, alignment: .trailing)

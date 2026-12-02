@@ -41,7 +41,7 @@ struct BalanceSnapshotsView: View {
                                 editing = .anchor(anchor)
                             } label: {
                                 TrailingRow {
-                                    VStack(alignment: .leading, spacing: 2) {
+                                    VStack(alignment: .leading, spacing: Spacing.xxs) {
                                         Text(AppFormatters.dateTime(anchor.asOfAt, in: model.serverTimeZone ?? .current))
                                         if let note = anchor.note, !note.isEmpty {
                                             Text(note)
@@ -125,7 +125,7 @@ private struct SnapshotSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: Spacing.xl) {
                     EntryAmountField(text: $balance, income: false, keyboard: .numbersAndPunctuation)
                         .focused($balanceFocused)
                         .fieldError(balanceError)
@@ -166,7 +166,7 @@ private struct SnapshotSheet: View {
                         .disabled(saving)
                     }
                 }
-                .padding(20)
+                .padding(Spacing.xl)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(ExpensesTheme.surface(for: scheme))

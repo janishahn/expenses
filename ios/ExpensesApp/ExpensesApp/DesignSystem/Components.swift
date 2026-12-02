@@ -31,8 +31,8 @@ struct CategoryShareDonut<Center: View>: View {
     var body: some View {
         // At accessibility sizes the names go under the ring.
         let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 18))
-            : AnyLayout(HStackLayout(spacing: 18))
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.l))
+            : AnyLayout(HStackLayout(spacing: Spacing.l))
         let shown = shownSlices
         layout {
             Chart(shown) { slice in
@@ -47,9 +47,9 @@ struct CategoryShareDonut<Center: View>: View {
                 center
             }
 
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: Spacing.xs) {
                 ForEach(shown) { slice in
-                    HStack(spacing: 8) {
+                    HStack(spacing: Spacing.s) {
                         Circle()
                             .fill(ExpensesTheme.category(slice.color, for: scheme))
                             .frame(width: 8, height: 8)
@@ -64,7 +64,7 @@ struct CategoryShareDonut<Center: View>: View {
                 }
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, Spacing.s)
     }
 
     private var sorted: [CategoryShare] {
@@ -165,7 +165,7 @@ struct AdaptiveRow<Leading: View, Trailing: View>: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: alignment, spacing: 8) {
+            HStack(alignment: alignment, spacing: Spacing.s) {
                 leading
                 Spacer(minLength: 0)
                 // This line is only used when the figures fit whole, so a word between
@@ -173,7 +173,7 @@ struct AdaptiveRow<Leading: View, Trailing: View>: View {
                 trailing
                     .fixedSize()
             }
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
                 leading
                 trailing
             }
@@ -208,17 +208,17 @@ struct TrailingRow<Glyph: View, Content: View, Trailing: View, Below: View>: Vie
 
     var body: some View {
         let stacked = typeSize.isAccessibilitySize
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.m) {
             glyph
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: Spacing.s) {
                 if stacked {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: Spacing.xxs) {
                         content
                             .lineLimit(3)
                         trailing
                     }
                 } else {
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    HStack(alignment: .firstTextBaseline, spacing: Spacing.m) {
                         content
                             .lineLimit(1)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -355,7 +355,7 @@ struct BudgetPulseRow: View {
         } content: {
             Text(label)
         } trailing: {
-            HStack(spacing: 4) {
+            HStack(spacing: Spacing.xs) {
                 AmountText(abs(remaining), decimals: false)
                     .foregroundStyle(remaining < 0 ? ExpensesTheme.expense(for: scheme) : .secondary)
                 Text(remaining < 0 ? "over" : "left")
@@ -365,7 +365,7 @@ struct BudgetPulseRow: View {
         } below: {
             BudgetBar(spentCents: spentCents, budgetCents: budgetCents, pace: pace)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, Spacing.xs)
         .contentShape(Rectangle())
     }
 }
@@ -451,7 +451,7 @@ struct LedgerRow: View {
                     Text(categoryName ?? "Uncategorized")
                 }
         } content: {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(title)
                 if let detail {
                     Text(detail)
@@ -466,7 +466,7 @@ struct LedgerRow: View {
     }
 
     private var amount: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Spacing.s) {
             if let reimbursement {
                 Image(systemName: "arrow.left.arrow.right")
                     .font(.footnote)
@@ -672,7 +672,7 @@ struct Metric<Value: View, Detail: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: Spacing.xxs) {
             Text(label)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -697,7 +697,7 @@ struct MetricGrid<Rows: View>: View {
 
     var body: some View {
         let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.l))
             : AnyLayout(GridLayout(alignment: .topLeading, horizontalSpacing: 16, verticalSpacing: 16))
         layout {
             rows
@@ -711,14 +711,14 @@ struct ChartTooltip<Rows: View>: View {
     @ViewBuilder let rows: Rows
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
             Text(title)
                 .fontWeight(.semibold)
             rows
         }
         .font(.footnote)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(.horizontal, Spacing.m)
+        .padding(.vertical, Spacing.s)
         .fixedSize()
         .background(.regularMaterial, in: .rect(cornerRadius: 10))
     }
@@ -730,7 +730,7 @@ struct TooltipRow<Value: View>: View {
     @ViewBuilder let value: Value
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Spacing.s) {
             if let color {
                 Circle()
                     .fill(color)
@@ -781,7 +781,7 @@ struct ChartLegendItem: View {
     let mark: Mark
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Spacing.s) {
             switch mark {
             case .line:
                 Capsule()
@@ -813,10 +813,10 @@ struct ChartLegend<Items: View>: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 14) {
+            HStack(spacing: Spacing.l) {
                 items
             }
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Spacing.s) {
                 items
             }
         }
@@ -833,20 +833,20 @@ struct AuthScreen<Content: View, Actions: View>: View {
     var body: some View {
         GeometryReader { proxy in
             ScrollView {
-                VStack(spacing: 24) {
+                VStack(spacing: Spacing.xxl) {
                     content
                 }
-                .padding(16)
+                .padding(Spacing.l)
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
             .scrollDismissesKeyboard(.interactively)
         }
         .safeAreaBar(edge: .bottom) {
-            VStack(spacing: 8) {
+            VStack(spacing: Spacing.s) {
                 actions
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 8)
+            .padding(.horizontal, Spacing.l)
+            .padding(.bottom, Spacing.s)
         }
         .background(ExpensesBackground())
     }
@@ -863,7 +863,7 @@ struct AuthCard<Rows: View>: View {
                 ForEach(subviews) { row in
                     if row.id != subviews.first?.id {
                         Divider()
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, Spacing.l)
                     }
                     row
                 }
@@ -915,7 +915,7 @@ extension View {
     /// A Form-height row on an `AuthCard`.
     func authRow() -> some View {
         padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.vertical, Spacing.m)
             .frame(minHeight: 52)
     }
 

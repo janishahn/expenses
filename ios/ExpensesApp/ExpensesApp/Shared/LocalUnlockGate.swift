@@ -297,7 +297,7 @@ private struct LockedSignInView: View {
 
     var body: some View {
         AuthScreen {
-            VStack(spacing: 12) {
+            VStack(spacing: Spacing.m) {
                 Image(systemName: "lock.fill")
                     .font(.largeTitle.weight(.medium))
                     .foregroundStyle(.secondary)
@@ -308,7 +308,7 @@ private struct LockedSignInView: View {
                     .accessibilityAddTraits(.isHeader)
             }
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: Spacing.s) {
                 AuthCard {
                     TextField("Username", text: $username)
                         .textContentType(.username)
@@ -331,7 +331,7 @@ private struct LockedSignInView: View {
                 if let message = signInError ?? failure {
                     Text(message)
                         .foregroundStyle(ExpensesTheme.expense(for: scheme))
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, Spacing.l)
                 }
             }
         } actions: {

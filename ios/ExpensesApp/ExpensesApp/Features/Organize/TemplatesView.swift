@@ -110,7 +110,7 @@ private struct TemplateListRow: View {
         TrailingRow {
             CategoryGlyph(categoryID: template.category?.id, iconKey: template.category?.icon, name: template.category?.name, color: template.category?.color)
         } content: {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(template.name)
                 if !detail.isEmpty {
                     Text(detail)
@@ -155,7 +155,7 @@ private struct AddTemplateSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: Spacing.xl) {
                     EntryAmountField(text: $amount, income: type == .income, prompt: "Variable amount")
                         .fieldError(amountError)
 
@@ -186,7 +186,7 @@ private struct AddTemplateSheet: View {
                         FieldError(formError)
                     }
                 }
-                .padding(20)
+                .padding(Spacing.xl)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(ExpensesTheme.surface(for: scheme))

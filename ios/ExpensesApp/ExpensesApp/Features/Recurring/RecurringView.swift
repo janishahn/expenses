@@ -109,7 +109,7 @@ struct RecurringView: View {
                     Metric("Covered") {
                         Text(AppFormatters.percent(stats.coverageRatio / 100))
                     } detail: {
-                        HStack(spacing: 4) {
+                        HStack(spacing: Spacing.xs) {
                             AmountText(abs(net), decimals: false)
                                 .foregroundStyle(net >= 0 ? ExpensesTheme.income(for: scheme) : .secondary)
                             Text(net >= 0 ? "left per month" : "short per month")
@@ -117,7 +117,7 @@ struct RecurringView: View {
                     }
                 }
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, Spacing.s)
         }
         .expensesRowBackground()
 
@@ -141,7 +141,7 @@ struct RecurringView: View {
                 AdaptiveRow {
                     Text(title)
                 } trailing: {
-                    HStack(spacing: 4) {
+                    HStack(spacing: Spacing.xs) {
                         AmountText(perMonth)
                         Text("per month")
                     }
@@ -175,7 +175,7 @@ struct RecurringView: View {
                     }
                 }
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, Spacing.s)
         }
         .expensesRowBackground()
 
@@ -189,9 +189,9 @@ struct RecurringView: View {
                     TrailingRow {
                         CategoryGlyph(categoryID: rule.categoryID, iconKey: rule.category?.icon, name: rule.category?.name, color: rule.category?.color)
                     } content: {
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: Spacing.xxs) {
                             Text(rule.label)
-                            HStack(spacing: 4) {
+                            HStack(spacing: Spacing.xs) {
                                 AmountText(rule.monthlyEquivalentCents * 12, decimals: false)
                                 Text("per year")
                             }
@@ -229,7 +229,7 @@ private struct RecurringRuleRow: View {
         TrailingRow {
             CategoryGlyph(categoryID: rule.categoryID, iconKey: rule.category?.icon, name: rule.category?.name, color: rule.category?.color)
         } content: {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(rule.label)
                 Text("\(rule.intervalUnit.repeats(rule.intervalCount)) · Next \(AppFormatters.shortDay(AppFormatters.localDay(rule.nextOccurrence)))")
                     .font(.subheadline)

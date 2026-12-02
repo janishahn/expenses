@@ -242,7 +242,7 @@ struct RuleDetailView: View {
             } label: {
                 LabeledContent("Category") {
                     if let category {
-                        HStack(spacing: 4) {
+                        HStack(spacing: Spacing.xs) {
                             CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                             Text(category.name)
                                 .foregroundStyle(.primary)
@@ -387,10 +387,10 @@ private struct MatchRow: View {
 
     var body: some View {
         TrailingRow {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(match.title ?? "Untitled")
                 if match.beforeCategory != match.afterCategory {
-                    HStack(spacing: 4) {
+                    HStack(spacing: Spacing.xs) {
                         Text(match.beforeCategory)
                         Image(systemName: "arrow.right")
                             .accessibilityLabel("to")

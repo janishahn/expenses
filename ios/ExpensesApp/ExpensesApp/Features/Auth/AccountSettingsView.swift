@@ -92,7 +92,7 @@ struct AccountSettingsView: View {
 
             if let newToken {
                 HStack {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: Spacing.xs) {
                         Text(newToken)
                             .textSelection(.enabled)
                         Text("Copy the new token now. It is shown once.")
@@ -133,7 +133,7 @@ struct AccountSettingsView: View {
         Section("Devices") {
             ForEach(activeSessions) { session in
                 HStack {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: Spacing.xxs) {
                         Text(session.deviceName)
                         Text(sessionDetail(session))
                             .font(.subheadline)

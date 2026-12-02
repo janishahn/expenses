@@ -45,7 +45,7 @@ struct AdminHealthView: View {
                         }
                     }
                     .monospacedDigit()
-                    .padding(.vertical, 6)
+                    .padding(.vertical, Spacing.s)
                 }
                 .expensesRowBackground()
 

@@ -181,8 +181,8 @@ private struct TagListRow: View {
                 .glyphColumn()
                 .accessibilityHidden(true)
         } content: {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
+                HStack(spacing: Spacing.s) {
                     Text(tag.name)
                         .foregroundStyle(tag.archivedAt == nil ? .primary : .secondary)
                     if tag.isHiddenFromBudget {
@@ -197,7 +197,7 @@ private struct TagListRow: View {
                     .foregroundStyle(.secondary)
             }
         } trailing: {
-            VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
+            VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: Spacing.xxs) {
                 if tag.expenseCents == 0 && tag.incomeCents > 0 {
                     AmountText(tag.incomeCents, signed: true)
                         .foregroundStyle(ExpensesTheme.income(for: scheme))
@@ -283,7 +283,7 @@ private struct AddTagSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: Spacing.xl) {
                     TextField("Name", text: $name)
                         .font(.title3)
                         .focused($nameFocused)
@@ -322,7 +322,7 @@ private struct AddTagSheet: View {
                         FieldError(formError)
                     }
                 }
-                .padding(20)
+                .padding(Spacing.xl)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(ExpensesTheme.surface(for: scheme))

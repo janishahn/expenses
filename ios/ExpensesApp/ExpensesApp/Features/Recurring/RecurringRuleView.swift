@@ -276,7 +276,7 @@ struct RecurringRuleView: View {
 
     private func head(_ rule: RecurringRule, _ shown: RecurringRuleRequest) -> some View {
         Section {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Spacing.xs) {
                 TextField(rule.category?.name ?? "Untitled", text: $nameDraft, axis: .vertical)
                     .focused($focus, equals: .name)
                     .detailNameField($nameDraft) { focus = nil }
@@ -292,7 +292,7 @@ struct RecurringRuleView: View {
                     Button {
                         editingAmount = true
                     } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
                             AmountText(
                                 AppFormatters.parseAmountCents(amountDraft) ?? rule.amountCents,
                                 currencyCode: shown.currencyCode,
@@ -328,7 +328,7 @@ struct RecurringRuleView: View {
             } label: {
                 LabeledContent("Category") {
                     if let category = categories(shown.type).first(where: { $0.id == shown.categoryID }) ?? rule.category {
-                        HStack(spacing: 4) {
+                        HStack(spacing: Spacing.xs) {
                             CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                             Text(category.name)
                                 .foregroundStyle(.primary)

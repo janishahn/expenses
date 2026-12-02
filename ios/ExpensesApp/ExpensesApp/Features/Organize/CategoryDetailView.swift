@@ -165,7 +165,7 @@ struct CategoryDetailView: View {
                 choosingIcon = true
             } label: {
                 LabeledContent("Icon") {
-                    HStack(spacing: 4) {
+                    HStack(spacing: Spacing.xs) {
                         CategoryGlyph(categoryID: category.id, iconKey: shown.icon, name: shown.name, color: shown.color)
                         Text(categoryIconLabel(resolvedCategoryIconKey(shown.icon, name: shown.name)))
                             .foregroundStyle(.primary)
@@ -175,7 +175,7 @@ struct CategoryDetailView: View {
             .tint(.primary)
             .fieldError(saves.errors[.icon])
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: Spacing.s) {
                 Text("Color")
                 CategoryColorPicker(selection: Binding(get: { shown.color }, set: { color in
                     if let color, color != shown.color || saves.errors[.color] != nil {
@@ -209,7 +209,7 @@ struct CategoryDetailView: View {
             .fieldError(saves.errors[.order])
 
             LabeledContent(model.categoriesPeriod.title) {
-                HStack(spacing: 4) {
+                HStack(spacing: Spacing.xs) {
                     Text(usesText(category.usageCount))
                     if sum != 0 {
                         Text("·")

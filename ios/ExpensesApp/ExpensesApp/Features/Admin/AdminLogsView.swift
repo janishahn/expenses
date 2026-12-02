@@ -99,7 +99,7 @@ struct AdminLogsView: View {
 
     private func row(_ entry: AdminLogEntry) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(entry.event)
                     .lineLimit(1)
                 Text([entry.timestamp.map(AppFormatters.occurred), entry.path].compactMap { $0 }.joined(separator: " · "))

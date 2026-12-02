@@ -37,7 +37,7 @@ struct AddRecurringRuleSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: Spacing.xl) {
                     EntryAmountField(text: $amount, income: type == .income, prompt: AppFormatters.amount(0, currencyCode: currencyCode))
                         .focused($amountFocused)
                         .fieldError(amountError)
@@ -119,7 +119,7 @@ struct AddRecurringRuleSheet: View {
                         FieldError(formError)
                     }
                 }
-                .padding(20)
+                .padding(Spacing.xl)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(ExpensesTheme.surface(for: scheme))

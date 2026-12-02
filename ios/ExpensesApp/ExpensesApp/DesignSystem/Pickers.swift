@@ -9,7 +9,7 @@ struct SelectableRow<Label: View>: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 12) {
+            HStack(spacing: Spacing.m) {
                 label
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "checkmark")
@@ -50,7 +50,7 @@ struct CategoryPickerSheet: View {
                             onSelectNone()
                             dismiss()
                         } label: {
-                            HStack(spacing: 12) {
+                            HStack(spacing: Spacing.m) {
                                 Image(systemName: noneSymbol)
                                     .font(.callout)
                                     .foregroundStyle(ExpensesTheme.category(nil, for: scheme))
@@ -69,7 +69,7 @@ struct CategoryPickerSheet: View {
                                 onSelect(category)
                                 dismiss()
                             } label: {
-                                HStack(spacing: 12) {
+                                HStack(spacing: Spacing.m) {
                                     CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                                     Text(category.name)
                                 }
@@ -229,7 +229,7 @@ struct CategoryColorPicker: View {
     @Binding var selection: Int?
 
     var body: some View {
-        ChipFlow(spacing: 12) {
+        ChipFlow(spacing: Spacing.m) {
             ForEach(1...8, id: \.self) { slot in
                 Button {
                     selection = slot
@@ -237,7 +237,7 @@ struct CategoryColorPicker: View {
                     Circle()
                         .fill(ExpensesTheme.category(slot, for: scheme))
                         .frame(width: size, height: size)
-                        .padding(4)
+                        .padding(Spacing.xs)
                         .overlay {
                             if selection == slot {
                                 Circle()
@@ -265,8 +265,8 @@ struct PopoverForm<Content: View, Secondary: View>: View {
     @ViewBuilder let secondary: Secondary
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
+        VStack(alignment: .leading, spacing: Spacing.l) {
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.m) {
                 secondary
                 if let title {
                     Text(title)

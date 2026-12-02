@@ -98,15 +98,15 @@ struct BudgetDetailView: View {
         let month = budgets.budgetMonth
 
         Section {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: Spacing.xs) {
+                HStack(spacing: Spacing.s) {
                     if key.scopeCategoryID != nil {
                         ScopeGlyph(categoryID: key.scopeCategoryID, iconKey: budgets.category(key.scopeCategoryID)?.icon, color: budgets.category(key.scopeCategoryID)?.color, name: budget.scopeLabel)
                     }
                     Text(budget.scopeLabel)
                         .font(.title2.weight(.semibold))
                 }
-                let budgetAmount = HStack(spacing: 4) {
+                let budgetAmount = HStack(spacing: Spacing.xs) {
                     Text("of")
                     AmountText(budget.amountCents)
                 }
@@ -114,12 +114,12 @@ struct BudgetDetailView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize()
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
                         AmountText(spent)
                             .font(.largeTitle.weight(.semibold))
                         budgetAmount
                     }
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: Spacing.xxs) {
                         AmountText(spent)
                             .font(.largeTitle.weight(.semibold))
                         budgetAmount
@@ -134,7 +134,7 @@ struct BudgetDetailView: View {
                 editingAmount = true
             } label: {
                 LabeledContent("Amount") {
-                    HStack(spacing: 4) {
+                    HStack(spacing: Spacing.xs) {
                         AmountText(budget.amountCents)
                             .foregroundStyle(.primary)
                         if budget.source == "override", let template {
@@ -171,7 +171,7 @@ struct BudgetDetailView: View {
             // Over budget there is nothing left to spread over the days, as on the web.
             if let progress, progress.daysRemaining > 0, progress.remainingCents > 0 {
                 LabeledContent("Allowance") {
-                    HStack(spacing: 4) {
+                    HStack(spacing: Spacing.xs) {
                         AmountText(progress.dailyRemainingCents)
                         Text("per day")
                     }
@@ -197,7 +197,7 @@ struct BudgetDetailView: View {
                     ChartMessage(text: "The pace chart is unavailable.", minHeight: PaceChart.slotHeight)
                 case .success(let data):
                     PaceChart(data: data, month: month, height: 150)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, Spacing.s)
                 }
             }
             .expensesRowBackground()
@@ -210,7 +210,7 @@ struct BudgetDetailView: View {
                     } else {
                         ForEach(data.topSpendingDays) { day in
                             TrailingRow {
-                                VStack(alignment: .leading, spacing: 2) {
+                                VStack(alignment: .leading, spacing: Spacing.xxs) {
                                     Text(day.transactions.map { $0.title.isEmpty ? "Untitled" : $0.title }.joined(separator: ", "))
                                     Text(AppFormatters.bookingDay(month.day(day.day)))
                                         .font(.subheadline)

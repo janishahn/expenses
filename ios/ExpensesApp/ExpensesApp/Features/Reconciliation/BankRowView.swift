@@ -31,7 +31,7 @@ struct BankRowView: View {
         ScrollViewReader { proxy in
             List {
                 Section {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: Spacing.xs) {
                         Text(row.title)
                             .font(.title2.weight(.semibold))
                         BankAmount(cents: row.amountCents, currency: row.currency)
@@ -172,9 +172,9 @@ struct BankRowView: View {
             }
             if let selected, canSetAmount {
                 Toggle(isOn: $setAmount) {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: Spacing.xxs) {
                         Text("Set to bank amount")
-                        HStack(spacing: 4) {
+                        HStack(spacing: Spacing.xs) {
                             Text("Was")
                             AmountText(selected.amountCents)
                         }

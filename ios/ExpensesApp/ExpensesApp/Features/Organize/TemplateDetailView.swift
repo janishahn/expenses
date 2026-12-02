@@ -134,7 +134,7 @@ struct TemplateDetailView: View {
             } label: {
                 LabeledContent("Category") {
                     if let category = categories(shown.type).first(where: { $0.id == shown.categoryID }) ?? template.category {
-                        HStack(spacing: 4) {
+                        HStack(spacing: Spacing.xs) {
                             CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                             Text(category.name)
                                 .foregroundStyle(.primary)

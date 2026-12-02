@@ -97,7 +97,7 @@ struct ReportsView: View {
                                 previewURL = file.url
                             } label: {
                                 Label {
-                                    VStack(alignment: .leading, spacing: 2) {
+                                    VStack(alignment: .leading, spacing: Spacing.xxs) {
                                         Text(file.name)
                                             .lineLimit(1)
                                         Text("Generated \(AppFormatters.time(file.at))")

@@ -91,13 +91,13 @@ struct IconPickerSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: cell), spacing: 8)], spacing: 8) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: cell), spacing: Spacing.s)], spacing: Spacing.s) {
                     ForEach(matches) { option in
                         Button {
                             onPick(option.key)
                             dismiss()
                         } label: {
-                            VStack(spacing: 6) {
+                            VStack(spacing: Spacing.s) {
                                 Image(systemName: option.symbolName)
                                     .font(.title3)
                                     .frame(height: 28)

@@ -1,6 +1,26 @@
 import SwiftUI
 import UIKit
 
+/// The spacing scale for padding and stack spacing. Each step has one role, so the
+/// same gap reads the same everywhere.
+enum Spacing {
+    /// 2: between stacked lines of text, such as a title and its detail, and other
+    /// hairline gaps.
+    static let xxs: CGFloat = 2
+    /// 4: between a figure and its words, such as "120 € of 300 €".
+    static let xs: CGFloat = 4
+    /// 8: between an icon and its label, and around a chart or summary in its row.
+    static let s: CGFloat = 8
+    /// 12: between a row's glyph, title and value, and between a chart and its legend.
+    static let m: CGFloat = 12
+    /// 16: between groups inside a card, and the screen's side margin.
+    static let l: CGFloat = 16
+    /// 20: around a sheet's form.
+    static let xl: CGFloat = 20
+    /// 24: between the blocks of a screen, such as messages in a chat.
+    static let xxl: CGFloat = 24
+}
+
 // Colors from the web design tokens (DESIGN.md), so both apps read as one product.
 enum ExpensesTheme {
     static func accent(for scheme: ColorScheme) -> Color {
@@ -133,8 +153,8 @@ struct ExpensesScreenStyle: ViewModifier {
     func body(content: Content) -> some View {
         content
             .scrollContentBackground(.hidden)
-            .contentMargins(.top, 8, for: .scrollContent)
-            .listSectionSpacing(16)
+            .contentMargins(.top, Spacing.s, for: .scrollContent)
+            .listSectionSpacing(Spacing.l)
             .background(ExpensesBackground())
     }
 }
@@ -163,7 +183,7 @@ extension View {
     func detailHeadSection() -> some View {
         listRowBackground(Color.clear)
             .listSectionMargins(.horizontal, 0)
-            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+            .listRowInsets(EdgeInsets(top: 0, leading: Spacing.l, bottom: 0, trailing: Spacing.l))
             .listRowSeparator(.hidden)
             .listSectionSeparator(.hidden)
     }
