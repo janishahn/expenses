@@ -57,11 +57,17 @@ export function invalidateTransactionData(queryClient: QueryClient, { tagsChange
   syncChannel?.postMessage({ kind: "transactions", tagsChanged } satisfies TransactionInvalidation & { kind: "transactions" })
 }
 
+export function announcePortfolioChange() {
+  syncChannel?.postMessage({ kind: "portfolio" })
+}
+
 // A channel does not hear its own messages, so a received change is never sent back.
-export function syncTransactionDataAcrossTabs(queryClient: QueryClient) {
+export function syncDataAcrossTabs(queryClient: QueryClient) {
   syncChannel?.addEventListener("message", (event: MessageEvent<{ kind?: string; tagsChanged?: boolean }>) => {
     if (event.data.kind === "transactions") {
       invalidateLocalTransactionData(queryClient, { tagsChanged: event.data.tagsChanged !== false })
+    } else if (event.data.kind === "portfolio") {
+      void queryClient.invalidateQueries({ queryKey: ["portfolio"], refetchType: document.visibilityState === "hidden" ? "none" : "active" })
     }
   })
 }

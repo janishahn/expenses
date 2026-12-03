@@ -12,11 +12,13 @@ function eur(text: string): RegExp {
 
 test.describe("Portfolio dividends", () => {
   test("adds each security's dividends up to the month's total and compares the year with the last", async ({ page }) => {
+    const year = new Date().getFullYear()
+    // Mid-June, so the comparison window is the same on every day the test runs.
+    await page.clock.setFixedTime(new Date(`${year}-06-15T12:00:00`))
     await page.goto("/")
     const { request, csrfToken } = await loginAsIsolatedUser(page)
     await setModules(request, csrfToken, { portfolio_enabled: true })
     const depot = await createDepot(request, csrfToken, "Consorsbank")
-    const year = new Date().getFullYear()
     const book = (booking: Omit<Parameters<typeof createBooking>[2], "account_id">) =>
       createBooking(request, csrfToken, { account_id: depot, ...booking })
     await book({ kind: "dividend", occurred_on: `${year}-01-01`, isin: FIRST, gross_cents: 1_100, tax_cents: 100, net_cents: 1_000 })
@@ -30,10 +32,8 @@ test.describe("Portfolio dividends", () => {
     const strip = page.getByText("Taxes", { exact: true }).locator("../..")
     const [dividends, taxes, fees] = [0, 1, 2].map((index) => strip.locator(":scope > div").nth(index))
     await expect(dividends).toContainText(eur("15,00 €"))
-    // The same window a year earlier: 4 € then, so 11 € more now. On 31 Dec the window is the whole
-    // year, named by the year alone.
-    const wholeYear = new Date().getMonth() === 11 && new Date().getDate() === 31
-    await expect(dividends).toContainText(new RegExp(`${eur("+11 €").source} vs ${wholeYear ? year - 1 : "1 Jan"}`))
+    // The same window a year earlier: 4 € then, so 11 € more now.
+    await expect(dividends).toContainText(new RegExp(`${eur("+11 €").source} vs 1 Jan – 15 Jun ${year - 1}`))
     await expect(taxes).toContainText(eur("1,00 €"))
     await expect(taxes).toContainText("1 booking")
     await expect(fees).toContainText(eur("2,50 €"))

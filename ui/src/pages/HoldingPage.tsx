@@ -58,7 +58,7 @@ const LOT_COLUMNS: Columns = {
 }
 const SALE_COLUMNS: Columns = {
   columns: "minmax(84px, 1fr) 72px 88px 88px 88px 72px",
-  mobileColumns: "minmax(0, 1fr) 76px 76px 76px",
+  mobileColumns: "minmax(0, 1fr) 96px 96px",
 }
 const BOOKING_COLUMNS: Columns = {
   columns: "96px 88px minmax(0, 1fr) auto",
@@ -357,13 +357,16 @@ function LotsCard({
               Shares
             </Cell>
             <Cell align="right">Proceeds</Cell>
-            <Cell align="right">Cost</Cell>
+            <Cell align="right" hide="mobile">
+              Cost
+            </Cell>
             <Cell align="right">Gain</Cell>
             <Cell align="right" hide="mobile">
               Tax
             </Cell>
           </ListHead>
-          {/* A sale opens its booking, which also holds the shares and tax that phones leave out here. */}
+          {/* Phones leave out the cost, which is the proceeds less the gain; a sale opens its booking,
+              which holds its shares and tax. */}
           <List flat label="Sales">
             {sales.map((sale) => {
               const booking = bookings.find((entry) => entry.id === sale.transaction_id)
@@ -381,7 +384,7 @@ function LotsCard({
                   <Cell align="right">
                     <Amount cents={sale.proceeds_cents} />
                   </Cell>
-                  <Cell align="right">
+                  <Cell align="right" hide="mobile">
                     <Amount cents={sale.cost_cents} />
                   </Cell>
                   <Cell align="right">
@@ -517,8 +520,9 @@ function heldBefore(bookings: PortfolioTransaction[], accountId: number, day: st
     const quantity = booking.quantity_e8 ?? 0
     if (booking.kind === "buy" || booking.kind === "transfer_in") shares += quantity
     else if (booking.kind === "sell" || booking.kind === "transfer_out") shares -= quantity
+    // The ledger rounds a split position to whole 1e-8 shares.
     else if (booking.kind === "split" && booking.split_numerator && booking.split_denominator)
-      shares = (shares * booking.split_numerator) / booking.split_denominator
+      shares = Math.round((shares * booking.split_numerator) / booking.split_denominator)
   }
   return shares > 0
 }
@@ -633,12 +637,15 @@ function HoldingPage() {
   // A new booking starts in an active depot that holds the security, else the likely one.
   const firstDepot = heldIn.find((id) => depots.data?.some((depot) => depot.id === id && !depot.archived_at))
   // As the server's warning: depots that held shares on the day before the split and booked no
-  // split since.
+  // split from then to today.
+  const today = localIsoDate()
   const unsplit = split
     ? heldIn.filter(
         (id) =>
           heldBefore(bookings.data, id, split.on) &&
-          !bookings.data.some((entry) => entry.kind === "split" && entry.account_id === id && entry.occurred_on >= split.on)
+          !bookings.data.some(
+            (entry) => entry.kind === "split" && entry.account_id === id && entry.occurred_on >= split.on && entry.occurred_on <= today
+          )
       )
     : []
 
@@ -691,24 +698,25 @@ function HoldingPage() {
         <SummaryCard lead={metrics[0]} metrics={metrics.slice(1)} />
       )}
       <PriceCard instrumentId={instrumentId} holding={holding} history={history.data} bookings={bookings.data} />
-      <CardRow>
-        <LotsCard
-          holding={holding}
-          unpriced={Boolean(unpriced)}
-          sales={sales}
-          bookings={bookings.data}
-          depots={depots.data}
-          onOpenBooking={(booking) => setDialog({ kind: "booking", booking })}
-        />
-        <BookingsCard instrumentId={instrumentId} bookings={bookings.data} onOpen={(booking) => setDialog({ kind: "booking", booking })} />
-      </CardRow>
-      <SecurityCard
-        instrument={instrument}
+      {/* Full width: six columns of lots and sales don't fit half of a laptop screen. */}
+      <LotsCard
         holding={holding}
+        unpriced={Boolean(unpriced)}
+        sales={sales}
+        bookings={bookings.data}
         depots={depots.data}
-        manualPrices={manualPrices.data?.prices ?? []}
-        onChangeSymbol={() => setDialog({ kind: "symbol" })}
+        onOpenBooking={(booking) => setDialog({ kind: "booking", booking })}
       />
+      <CardRow>
+        <BookingsCard instrumentId={instrumentId} bookings={bookings.data} onOpen={(booking) => setDialog({ kind: "booking", booking })} />
+        <SecurityCard
+          instrument={instrument}
+          holding={holding}
+          depots={depots.data}
+          manualPrices={manualPrices.data?.prices ?? []}
+          onChangeSymbol={() => setDialog({ kind: "symbol" })}
+        />
+      </CardRow>
       {dialog?.kind === "booking" ? <BookingDialog booking={dialog.booking} draft={dialog.draft} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === "price" ? <ManualPriceDialog instrument={instrument} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === "symbol" ? <SymbolDialog instrument={instrument} onClose={() => setDialog(null)} /> : null}

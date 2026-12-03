@@ -467,8 +467,10 @@ export function BookingDialog({
       }),
     onSuccess: async (saved) => {
       await invalidatePortfolio(queryClient)
-      // A new security's lookup, or a booking dated before its stored prices, fetches prices after the answer.
-      if (saved.instrument) refreshAfterLookup(queryClient)
+      // The server fetches prices after it answers for a security it is still looking up, and for a
+      // booking dated before the stored prices, which only a new date or security can be.
+      const moved = saved.occurred_on !== booking?.occurred_on || saved.instrument?.id !== booking?.instrument?.id
+      if (saved.instrument && (saved.instrument.symbol_status === "pending" || moved)) refreshAfterLookup(queryClient)
       onClose()
     },
   })

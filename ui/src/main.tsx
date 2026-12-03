@@ -8,7 +8,7 @@ import "./theme/tokens.css"
 import App from "./App"
 import { initThemeRuntime } from "./theme/runtime"
 import { ApiError } from "./app/api"
-import { syncTransactionDataAcrossTabs } from "./app/transactions"
+import { syncDataAcrossTabs } from "./app/transactions"
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -25,7 +25,7 @@ const queryClient = new QueryClient({
 })
 
 initThemeRuntime()
-syncTransactionDataAcrossTabs(queryClient)
+syncDataAcrossTabs(queryClient)
 
 // A tab shown again, or a page restored from the back-forward cache, refreshes what it
 // shows once that is older than the stale time.

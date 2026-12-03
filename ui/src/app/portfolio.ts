@@ -1,6 +1,6 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query"
 import { apiFetch } from "./api"
-import { shortDateLabel } from "./transactions"
+import { announcePortfolioChange, shortDateLabel } from "./transactions"
 import type {
   PortfolioAccount,
   PortfolioHolding,
@@ -10,10 +10,12 @@ import type {
   PortfolioTransactionKind,
 } from "./api-types"
 
-// Every portfolio query starts with this key, so one invalidation refreshes them all after a change.
+// Every portfolio query starts with this key, so one invalidation refreshes them all after a
+// change, here and in the app's other tabs.
 export const PORTFOLIO_KEY = ["portfolio"] as const
 
 export function invalidatePortfolio(queryClient: QueryClient): Promise<void> {
+  announcePortfolioChange()
   return queryClient.invalidateQueries({ queryKey: PORTFOLIO_KEY })
 }
 
