@@ -149,6 +149,9 @@ class DepotReplay:
     # Open lots per instrument id, oldest first.
     lots: dict[int, deque[Lot]] = field(default_factory=dict)
     disposals: list[Disposal] = field(default_factory=list)
+    # (date, instrument id, quantity held after it) per booking that moves
+    # shares, in ledger order.
+    quantities: list[tuple[date, int, int]] = field(default_factory=list)
 
 
 def _prorate(cost_cents: int, part_e8: int, whole_e8: int) -> int:
@@ -237,6 +240,8 @@ def replay_depot(transactions: Iterable[PortfolioTransaction]) -> DepotReplay:
             assert txn.split_numerator is not None
             assert txn.split_denominator is not None
             _split(lots, txn.split_numerator, txn.split_denominator)
+        held = sum(lot.quantity_e8 for lot in lots)
+        replay.quantities.append((txn.occurred_on, txn.instrument_id, held))
     return replay
 
 

@@ -6,8 +6,10 @@ from fastapi.testclient import TestClient
 from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
-from expenses.db.models import PortfolioTransaction
+from expenses.db.models import Instrument, PortfolioTransaction, PriceDaily
+from expenses.services.portfolio.analytics import Ledger, irr, performance
 from expenses.services.portfolio.ledger import LedgerError, replay_depot
+from expenses.services.portfolio.valuation import PriceBook, Quote
 
 _START = date(2024, 1, 2)
 _ISIN = "IE00B4L5Y983"
@@ -318,3 +320,292 @@ def test_ledger_edits_never_leave_a_depot_short(
         ).status_code
         == 422
     )
+
+
+def _priced(
+    closes: list[int], extra: tuple[int, int] | None
+) -> tuple[Ledger, PriceBook]:
+    """One instrument: ten shares bought at the first close, and an optional
+    extra trade of (day, signed whole shares) at that day's close, no fees."""
+    instrument = Instrument(id=1, isin=_ISIN, symbol_status="resolved")
+    trades = [(0, 10), *([extra] if extra else [])]
+    ledger = []
+    for index, (day, shares) in enumerate(trades):
+        amount = abs(shares) * closes[day] // 10**4
+        ledger.append(
+            PortfolioTransaction(
+                id=index + 1,
+                account_id=1,
+                kind="buy" if shares > 0 else "sell",
+                occurred_on=_START + timedelta(days=day),
+                instrument_id=1,
+                instrument=instrument,
+                quantity_e8=abs(shares) * 10**8,
+                price_micros=closes[day],
+                gross_cents=amount,
+                fee_cents=0,
+                tax_cents=0,
+                net_cents=-amount if shares > 0 else amount,
+            )
+        )
+    book = PriceBook(
+        {
+            1: {
+                _START + timedelta(days=day): Quote(
+                    close, _START + timedelta(days=day), "close"
+                )
+                for day, close in enumerate(closes)
+            }
+        }
+    )
+    return Ledger(ledger, {1: instrument}), book
+
+
+@settings(max_examples=200, deadline=None)
+@given(
+    closes=st.lists(
+        st.integers(1, 10**5).map(lambda cents: cents * 10**4), min_size=2, max_size=40
+    ),
+    data=st.data(),
+)
+def test_trading_at_the_close_without_fees_keeps_ttwror(closes, data) -> None:
+    day = data.draw(st.integers(1, len(closes) - 1))
+    shares = data.draw(st.integers(-10, 50).filter(bool))
+    end = _START + timedelta(days=len(closes) - 1)
+
+    def returns(extra):
+        ledger, book = _priced(closes, extra)
+        return [point.ttwror for point in performance(ledger, book, None, end).points]
+
+    assert returns((day, shares)) == returns(None)
+
+
+# Ten per cent over exactly one year.
+@example(flows=[(0, 10_000)], end_day=365, end_value=11_000)
+@settings(max_examples=300, deadline=None)
+@given(
+    flows=st.lists(
+        st.tuples(st.integers(0, 2000), st.integers(-(10**7), 10**7)),
+        min_size=1,
+        max_size=20,
+    ),
+    end_day=st.integers(1, 2500),
+    end_value=st.integers(0, 10**8),
+)
+def test_irr_solves_its_own_equation(flows, end_day, end_value) -> None:
+    dated = [
+        (_START + timedelta(days=min(day, end_day)), amount) for day, amount in flows
+    ]
+    end = _START + timedelta(days=end_day)
+    result = irr(dated, end, end_value)
+    if result is None:
+        return
+    rate, annualized = result
+    nonzero = [(day, amount) for day, amount in dated if amount]
+    days = (end - min(day for day, _ in nonzero)).days
+    assert annualized == (days >= 365)
+    growth = (1 + rate) ** (days / 365) - 1 if annualized else rate
+    terms = [
+        amount * (1 + growth) ** ((end - day).days / days) for day, amount in nonzero
+    ]
+    scale = sum(abs(term) for term in terms) + end_value
+    assert abs(sum(terms) - end_value) <= 1e-6 * scale
+    if flows == [(0, 10_000)] and end_day == 365:
+        assert abs(rate - 0.1) < 1e-9
+
+
+def test_valuation_reports_exact_amounts(
+    api_client: TestClient, csrf_headers: dict[str, str], db_session
+) -> None:
+    client, headers = api_client, csrf_headers
+    days = [
+        "2026-01-05",
+        "2026-01-06",
+        "2026-01-07",
+        "2026-01-08",
+        "2026-01-09",
+        "2026-01-12",
+    ]
+
+    def book(body: dict) -> dict:
+        response = client.post(
+            "/api/portfolio/transactions", headers=headers, json=body
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    main = client.post(
+        "/api/portfolio/accounts", headers=headers, json={"name": "A"}
+    ).json()["id"]
+    second = client.post(
+        "/api/portfolio/accounts", headers=headers, json={"name": "B"}
+    ).json()["id"]
+    share = 10**8
+    buy = book(
+        _booking(
+            main,
+            "buy",
+            days[0],
+            isin=_ISIN,
+            quantity_e8=10 * share,
+            price_micros=100_000_000,
+            gross_cents=100_000,
+            fee_cents=500,
+            net_cents=-100_500,
+        )
+    )
+    unpriced = book(
+        _booking(
+            main,
+            "buy",
+            days[1],
+            isin=_OTHER_ISIN,
+            quantity_e8=share,
+            price_micros=50_000_000,
+            gross_cents=5_000,
+            net_cents=-5_000,
+        )
+    )
+    book(
+        _booking(
+            main,
+            "sell",
+            days[2],
+            isin=_ISIN,
+            quantity_e8=4 * share,
+            price_micros=110_000_000,
+            gross_cents=44_000,
+            fee_cents=500,
+            tax_cents=1_000,
+            net_cents=42_500,
+        )
+    )
+    book(
+        _booking(
+            main,
+            "dividend",
+            days[3],
+            isin=_ISIN,
+            gross_cents=1_300,
+            tax_cents=300,
+            net_cents=1_000,
+        )
+    )
+    # Two of the six remaining shares move to the second depot with their cost.
+    book(_booking(main, "transfer_out", days[4], isin=_ISIN, quantity_e8=2 * share))
+    book(
+        _booking(
+            second,
+            "transfer_in",
+            days[4],
+            isin=_ISIN,
+            quantity_e8=2 * share,
+            carried_cost_cents=20_100,
+            carried_acquired_on=days[0],
+        )
+    )
+    book(_booking(second, "fee", days[4], fee_cents=1_000, net_cents=-1_000))
+    instrument_id = buy["instrument"]["id"]
+    for day, close in zip(days, (100, 105, 110, 112, 115, 120), strict=True):
+        db_session.add(
+            PriceDaily(
+                instrument_id=instrument_id,
+                trade_date=date.fromisoformat(day),
+                close_micros=close * 10**6,
+            )
+        )
+    db_session.commit()
+
+    holdings = client.get("/api/portfolio/holdings", params={"as_of": days[5]}).json()
+    [held] = holdings["holdings"]
+    assert (held["quantity_e8"], held["cost_cents"], held["value_cents"]) == (
+        6 * share,
+        60_300,
+        72_000,
+    )
+    assert (held["unrealized_gain_cents"], held["day_change_cents"]) == (11_700, 3_000)
+    assert held["price"] | {"at": None} == {
+        "price_micros": 120_000_000,
+        "on": days[5],
+        "at": None,
+        "source": "close",
+        "stale": False,
+    }
+    assert [
+        (row["account_id"], row["cost_cents"], row["value_cents"])
+        for row in held["accounts"]
+    ] == [
+        (main, 40_200, 48_000),
+        (second, 20_100, 24_000),
+    ]
+    assert [
+        (row["instrument"]["isin"], row["cost_cents"]) for row in holdings["unpriced"]
+    ] == [(_OTHER_ISIN, 5_000)]
+    assert holdings["value_cents"] == 72_000
+    later = client.get("/api/portfolio/holdings", params={"as_of": "2026-01-20"}).json()
+    assert later["holdings"][0]["price"]["stale"] is True
+
+    sales = client.get("/api/portfolio/realized-gains").json()
+    assert [
+        (sale["proceeds_cents"], sale["cost_cents"], sale["gain_cents"])
+        for sale in sales["sales"]
+    ] == [(43_500, 40_200, 3_300)]
+    assert client.get("/api/portfolio/dividends").json()["months"] == [
+        {
+            "year": 2026,
+            "month": 1,
+            "gross_cents": 1_300,
+            "tax_cents": 300,
+            "net_cents": 1_000,
+        }
+    ]
+    assert client.get("/api/portfolio/fees-and-taxes").json()["years"] == [
+        {"year": 2026, "fee_cents": 2_000, "tax_cents": 1_300}
+    ]
+
+    def last_point(**params) -> dict:
+        performance = client.get(
+            "/api/portfolio/performance", params={"end": days[5], **params}
+        ).json()
+        return performance["points"][-1] | {"gain_cents": performance["gain_cents"]}
+
+    # Paid in: the buy, the fee; paid out: the sale and the dividend. The
+    # unpriced security counts nowhere, and the transfer between depots nets out.
+    assert last_point() | {"ttwror": None} == {
+        "date": days[5],
+        "value_cents": 72_000,
+        "invested_cents": 58_000,
+        "ttwror": None,
+        "gain_cents": 14_000,
+    }
+    # A first price enters the shares already held at that price, so the gain
+    # stays the same.
+    response = client.put(
+        f"/api/portfolio/instruments/{unpriced['instrument']['id']}/manual-prices",
+        headers=headers,
+        json={"price_date": days[5], "price_micros": 52_000_000},
+    )
+    assert response.status_code == 200
+    assert last_point() | {"ttwror": None} == {
+        "date": days[5],
+        "value_cents": 77_200,
+        "invested_cents": 63_200,
+        "ttwror": None,
+        "gain_cents": 14_000,
+    }
+
+    net_worth_path = "/api/portfolio/net-worth"
+    assert client.get(net_worth_path).status_code == 409
+    client.put(
+        "/api/portfolio/preferences",
+        headers=headers,
+        json={"expenses_enabled": True, "portfolio_enabled": True},
+    )
+    net_worth = client.get(net_worth_path, params={"end": days[5]}).json()
+    assert net_worth["points"][0]["date"] == days[0]
+    assert net_worth["points"][-1] == {
+        "date": days[5],
+        "balance_cents": 0,
+        "portfolio_cents": 77_200,
+        "total_cents": 77_200,
+    }

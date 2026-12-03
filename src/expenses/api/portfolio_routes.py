@@ -17,23 +17,31 @@ from expenses.db.models import (
     PortfolioPreference,
     PortfolioTransaction,
 )
+from expenses.recurrence.engine import local_today
 from expenses.schemas import (
     PortfolioAccountIn,
     PortfolioAccountOut,
     PortfolioAccountsOut,
+    PortfolioDividendsOut,
+    PortfolioFeesTaxesOut,
+    PortfolioHoldingsOut,
     PortfolioManualPriceIn,
     PortfolioManualPriceOut,
     PortfolioManualPricesOut,
+    PortfolioNetWorthOut,
+    PortfolioPerformanceOut,
     PortfolioPreferencesIn,
     PortfolioPreferencesOut,
+    PortfolioRealizedGainsOut,
     PortfolioTransactionIn,
     PortfolioTransactionOut,
     PortfolioTransactionsOut,
     StatusOut,
 )
-from expenses.services.portfolio import ledger
+from expenses.services.portfolio import analytics, ledger
 from expenses.services.portfolio.instruments import InvalidIsinError
 from expenses.services.portfolio.ledger import LedgerError, PortfolioNotFoundError
+from expenses.services.portfolio.valuation import PriceBook
 
 router = APIRouter(prefix="/api/portfolio")
 
@@ -328,3 +336,81 @@ def delete_manual_price(
     db.delete(price)
     db.commit()
     return {"status": "ok"}
+
+
+def _priced_ledger(
+    db: Session, user_id: int
+) -> tuple[analytics.Ledger, PriceBook, date]:
+    today = local_today()
+    ledger_ = analytics.load_ledger(db, user_id)
+    book = PriceBook.load(db, user_id, ledger_.instrument_ids)
+    return ledger_, book, today
+
+
+def _first_day(ledger_: analytics.Ledger, today: date) -> date:
+    return min((txn.occurred_on for txn in ledger_.transactions), default=today)
+
+
+@router.get("/holdings", response_model=PortfolioHoldingsOut)
+def get_holdings(
+    as_of: Optional[date] = None,
+    user_id: int = Depends(current_user_id),
+    db: Session = Depends(get_db),
+):
+    ledger_, book, today = _priced_ledger(db, user_id)
+    return analytics.holdings(ledger_, book, min(as_of or today, today))
+
+
+@router.get("/performance", response_model=PortfolioPerformanceOut)
+def get_performance(
+    start: Optional[date] = None,
+    end: Optional[date] = None,
+    user_id: int = Depends(current_user_id),
+    db: Session = Depends(get_db),
+):
+    """Daily value, invested capital and returns; the range defaults to all time."""
+    ledger_, book, today = _priced_ledger(db, user_id)
+    return analytics.performance(ledger_, book, start, min(end or today, today))
+
+
+@router.get("/realized-gains", response_model=PortfolioRealizedGainsOut)
+def get_realized_gains(
+    user_id: int = Depends(current_user_id), db: Session = Depends(get_db)
+):
+    return analytics.realized_gains(analytics.load_ledger(db, user_id))
+
+
+@router.get("/dividends", response_model=PortfolioDividendsOut)
+def get_dividends(
+    user_id: int = Depends(current_user_id), db: Session = Depends(get_db)
+):
+    return analytics.dividends(analytics.load_ledger(db, user_id))
+
+
+@router.get("/fees-and-taxes", response_model=PortfolioFeesTaxesOut)
+def get_fees_and_taxes(
+    user_id: int = Depends(current_user_id), db: Session = Depends(get_db)
+):
+    return analytics.fees_and_taxes(analytics.load_ledger(db, user_id))
+
+
+@router.get("/net-worth", response_model=PortfolioNetWorthOut)
+def get_net_worth(
+    start: Optional[date] = None,
+    end: Optional[date] = None,
+    user_id: int = Depends(current_user_id),
+    db: Session = Depends(get_db),
+):
+    """The expense balance plus the portfolio value, from the first booking on."""
+    preference = db.get(PortfolioPreference, user_id)
+    if preference is None or not (
+        preference.expenses_enabled and preference.portfolio_enabled
+    ):
+        raise HTTPException(
+            status_code=409, detail="Net worth needs both expenses and the portfolio."
+        )
+    ledger_, book, today = _priced_ledger(db, user_id)
+    end = min(end or today, today)
+    first = _first_day(ledger_, end)
+    start = min(max(start or first, first), end)
+    return analytics.net_worth(db, user_id, ledger_, book, start, end)

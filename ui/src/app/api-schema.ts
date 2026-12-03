@@ -1529,6 +1529,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portfolio/dividends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Dividends */
+        get: operations["get_dividends_api_portfolio_dividends_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/fees-and-taxes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Fees And Taxes */
+        get: operations["get_fees_and_taxes_api_portfolio_fees_and_taxes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/holdings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Holdings */
+        get: operations["get_holdings_api_portfolio_holdings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portfolio/instruments/{instrument_id}/manual-prices": {
         parameters: {
             query?: never;
@@ -1567,6 +1618,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portfolio/net-worth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Net Worth
+         * @description The expense balance plus the portfolio value, from the first booking on.
+         */
+        get: operations["get_net_worth_api_portfolio_net_worth_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/performance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Performance
+         * @description Daily value, invested capital and returns; the range defaults to all time.
+         */
+        get: operations["get_performance_api_portfolio_performance_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portfolio/preferences": {
         parameters: {
             query?: never;
@@ -1578,6 +1669,23 @@ export interface paths {
         get: operations["get_preferences_api_portfolio_preferences_get"];
         /** Update Preferences */
         put: operations["update_preferences_api_portfolio_preferences_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/realized-gains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Realized Gains */
+        get: operations["get_realized_gains_api_portfolio_realized_gains_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -5218,10 +5326,115 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** PortfolioAccountValueOut */
+        PortfolioAccountValueOut: {
+            /** Account Id */
+            account_id: number;
+            /** Value Cents */
+            value_cents: number;
+        };
         /** PortfolioAccountsOut */
         PortfolioAccountsOut: {
             /** Accounts */
             accounts: components["schemas"]["PortfolioAccountOut"][];
+        };
+        /** PortfolioDividendMonthOut */
+        PortfolioDividendMonthOut: {
+            /** Gross Cents */
+            gross_cents: number;
+            /** Month */
+            month: number;
+            /** Net Cents */
+            net_cents: number;
+            /** Tax Cents */
+            tax_cents: number;
+            /** Year */
+            year: number;
+        };
+        /** PortfolioDividendsOut */
+        PortfolioDividendsOut: {
+            /** Instruments */
+            instruments: components["schemas"]["PortfolioIncomeByInstrumentOut"][];
+            /** Months */
+            months: components["schemas"]["PortfolioDividendMonthOut"][];
+        };
+        /** PortfolioFeesTaxesOut */
+        PortfolioFeesTaxesOut: {
+            /** Years */
+            years: components["schemas"]["PortfolioFeesTaxesYearOut"][];
+        };
+        /** PortfolioFeesTaxesYearOut */
+        PortfolioFeesTaxesYearOut: {
+            /** Fee Cents */
+            fee_cents: number;
+            /** Tax Cents */
+            tax_cents: number;
+            /** Year */
+            year: number;
+        };
+        /** PortfolioHoldingAccountOut */
+        PortfolioHoldingAccountOut: {
+            /** Account Id */
+            account_id: number;
+            /** Cost Cents */
+            cost_cents: number;
+            /** Quantity E8 */
+            quantity_e8: number;
+            /** Value Cents */
+            value_cents: number;
+        };
+        /** PortfolioHoldingOut */
+        PortfolioHoldingOut: {
+            /** Accounts */
+            accounts: components["schemas"]["PortfolioHoldingAccountOut"][];
+            /** Cost Cents */
+            cost_cents: number;
+            /** Day Change Cents */
+            day_change_cents: number | null;
+            instrument: components["schemas"]["PortfolioInstrumentOut"];
+            price: components["schemas"]["PortfolioPriceOut"];
+            /** Quantity E8 */
+            quantity_e8: number;
+            /** Split Pending */
+            split_pending: boolean;
+            /** Unrealized Gain Cents */
+            unrealized_gain_cents: number;
+            /** Unrealized Return */
+            unrealized_return: number | null;
+            /** Value Cents */
+            value_cents: number;
+        };
+        /** PortfolioHoldingsOut */
+        PortfolioHoldingsOut: {
+            /** Accounts */
+            accounts: components["schemas"]["PortfolioAccountValueOut"][];
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Cost Cents */
+            cost_cents: number;
+            /** Day Change Cents */
+            day_change_cents: number;
+            /** Holdings */
+            holdings: components["schemas"]["PortfolioHoldingOut"][];
+            /** Kinds */
+            kinds: components["schemas"]["PortfolioKindValueOut"][];
+            /** Unpriced */
+            unpriced: components["schemas"]["PortfolioUnpricedOut"][];
+            /** Unrealized Gain Cents */
+            unrealized_gain_cents: number;
+            /** Value Cents */
+            value_cents: number;
+        };
+        /** PortfolioIncomeByInstrumentOut */
+        PortfolioIncomeByInstrumentOut: {
+            /** Gross Cents */
+            gross_cents: number;
+            instrument: components["schemas"]["PortfolioInstrumentOut"];
+            /** Net Cents */
+            net_cents: number;
         };
         /** PortfolioInstrumentOut */
         PortfolioInstrumentOut: {
@@ -5244,6 +5457,13 @@ export interface components {
             symbol_status: "pending" | "resolved" | "unresolved";
             /** Yahoo Symbol */
             yahoo_symbol: string | null;
+        };
+        /** PortfolioKindValueOut */
+        PortfolioKindValueOut: {
+            /** Kind */
+            kind: ("stock" | "etf" | "fund" | "etc" | "other") | null;
+            /** Value Cents */
+            value_cents: number;
         };
         /** PortfolioManualPriceIn */
         PortfolioManualPriceIn: {
@@ -5270,6 +5490,76 @@ export interface components {
             /** Prices */
             prices: components["schemas"]["PortfolioManualPriceOut"][];
         };
+        /** PortfolioNetWorthOut */
+        PortfolioNetWorthOut: {
+            /** Points */
+            points: components["schemas"]["PortfolioNetWorthPointOut"][];
+            /** Stale */
+            stale: components["schemas"]["PortfolioInstrumentOut"][];
+            /** Unpriced */
+            unpriced: components["schemas"]["PortfolioUnpricedOut"][];
+        };
+        /** PortfolioNetWorthPointOut */
+        PortfolioNetWorthPointOut: {
+            /** Balance Cents */
+            balance_cents: number;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Portfolio Cents */
+            portfolio_cents: number;
+            /** Total Cents */
+            total_cents: number;
+        };
+        /** PortfolioPerformanceOut */
+        PortfolioPerformanceOut: {
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** End Value Cents */
+            end_value_cents: number;
+            /** Flow Cents */
+            flow_cents: number;
+            /** Gain Cents */
+            gain_cents: number;
+            /** Irr */
+            irr: number | null;
+            /** Irr Annualized */
+            irr_annualized: boolean;
+            /** Points */
+            points: components["schemas"]["PortfolioPerformancePointOut"][];
+            /** Stale */
+            stale: components["schemas"]["PortfolioInstrumentOut"][];
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /** Start Value Cents */
+            start_value_cents: number;
+            /** Ttwror */
+            ttwror: number | null;
+            /** Unpriced */
+            unpriced: components["schemas"]["PortfolioUnpricedOut"][];
+        };
+        /** PortfolioPerformancePointOut */
+        PortfolioPerformancePointOut: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Invested Cents */
+            invested_cents: number;
+            /** Ttwror */
+            ttwror: number;
+            /** Value Cents */
+            value_cents: number;
+        };
         /** PortfolioPreferencesIn */
         PortfolioPreferencesIn: {
             /** Expenses Enabled */
@@ -5283,6 +5573,60 @@ export interface components {
             expenses_enabled: boolean;
             /** Portfolio Enabled */
             portfolio_enabled: boolean;
+        };
+        /** PortfolioPriceOut */
+        PortfolioPriceOut: {
+            /** At */
+            at: string | null;
+            /**
+             * On
+             * Format: date
+             */
+            on: string;
+            /** Price Micros */
+            price_micros: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "manual" | "close" | "intraday";
+            /** Stale */
+            stale: boolean;
+        };
+        /** PortfolioRealizedGainOut */
+        PortfolioRealizedGainOut: {
+            /** Account Id */
+            account_id: number;
+            /** Cost Cents */
+            cost_cents: number;
+            /** Gain Cents */
+            gain_cents: number;
+            instrument: components["schemas"]["PortfolioInstrumentOut"];
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Proceeds Cents */
+            proceeds_cents: number;
+            /** Quantity E8 */
+            quantity_e8: number;
+            /** Transaction Id */
+            transaction_id: number;
+        };
+        /** PortfolioRealizedGainsOut */
+        PortfolioRealizedGainsOut: {
+            /** Sales */
+            sales: components["schemas"]["PortfolioRealizedGainOut"][];
+            /** Years */
+            years: components["schemas"]["PortfolioRealizedYearOut"][];
+        };
+        /** PortfolioRealizedYearOut */
+        PortfolioRealizedYearOut: {
+            /** Gain Cents */
+            gain_cents: number;
+            /** Year */
+            year: number;
         };
         /**
          * PortfolioTransactionIn
@@ -5392,6 +5736,17 @@ export interface components {
         PortfolioTransactionsOut: {
             /** Transactions */
             transactions: components["schemas"]["PortfolioTransactionOut"][];
+        };
+        /**
+         * PortfolioUnpricedOut
+         * @description A position without any price, left out of every total.
+         */
+        PortfolioUnpricedOut: {
+            /** Cost Cents */
+            cost_cents: number;
+            instrument: components["schemas"]["PortfolioInstrumentOut"];
+            /** Quantity E8 */
+            quantity_e8: number;
         };
         /** ReceiptAttachmentOut */
         ReceiptAttachmentOut: {
@@ -9319,6 +9674,77 @@ export interface operations {
             };
         };
     };
+    get_dividends_api_portfolio_dividends_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioDividendsOut"];
+                };
+            };
+        };
+    };
+    get_fees_and_taxes_api_portfolio_fees_and_taxes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioFeesTaxesOut"];
+                };
+            };
+        };
+    };
+    get_holdings_api_portfolio_holdings_get: {
+        parameters: {
+            query?: {
+                as_of?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioHoldingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_manual_prices_api_portfolio_instruments__instrument_id__manual_prices_get: {
         parameters: {
             query?: never;
@@ -9417,6 +9843,70 @@ export interface operations {
             };
         };
     };
+    get_net_worth_api_portfolio_net_worth_get: {
+        parameters: {
+            query?: {
+                start?: string | null;
+                end?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioNetWorthOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_performance_api_portfolio_performance_get: {
+        parameters: {
+            query?: {
+                start?: string | null;
+                end?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioPerformanceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_preferences_api_portfolio_preferences_get: {
         parameters: {
             query?: never;
@@ -9466,6 +9956,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_realized_gains_api_portfolio_realized_gains_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioRealizedGainsOut"];
                 };
             };
         };

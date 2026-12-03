@@ -2168,3 +2168,158 @@ class PortfolioManualPriceOut(OutModel):
 
 class PortfolioManualPricesOut(OutModel):
     prices: list[PortfolioManualPriceOut]
+
+
+class PortfolioPriceOut(OutModel):
+    price_micros: int
+    on: date
+    # The last trade time of an intraday price; null for stored and manual prices.
+    at: Optional[datetime] = None
+    source: Literal["manual", "close", "intraday"]
+    # Older than five weekdays.
+    stale: bool
+
+
+class PortfolioHoldingAccountOut(OutModel):
+    account_id: int
+    quantity_e8: int
+    cost_cents: int
+    value_cents: int
+
+
+class PortfolioHoldingOut(OutModel):
+    instrument: PortfolioInstrumentOut
+    quantity_e8: int
+    # First-in-first-out cost of the shares held.
+    cost_cents: int
+    price: PortfolioPriceOut
+    value_cents: int
+    unrealized_gain_cents: int
+    unrealized_return: Optional[float] = None
+    # Change since the price before this one; null without an earlier price.
+    day_change_cents: Optional[int] = None
+    # Yahoo reported a split after the last split booking for this security.
+    split_pending: bool
+    accounts: list[PortfolioHoldingAccountOut]
+
+
+class PortfolioUnpricedOut(OutModel):
+    """A position without any price, left out of every total."""
+
+    instrument: PortfolioInstrumentOut
+    quantity_e8: int
+    cost_cents: int
+
+
+class PortfolioAccountValueOut(OutModel):
+    account_id: int
+    value_cents: int
+
+
+class PortfolioKindValueOut(OutModel):
+    kind: Optional[InstrumentKind] = None
+    value_cents: int
+
+
+class PortfolioHoldingsOut(OutModel):
+    as_of: date
+    value_cents: int
+    cost_cents: int
+    unrealized_gain_cents: int
+    day_change_cents: int
+    holdings: list[PortfolioHoldingOut]
+    accounts: list[PortfolioAccountValueOut]
+    kinds: list[PortfolioKindValueOut]
+    unpriced: list[PortfolioUnpricedOut]
+
+
+class PortfolioPerformancePointOut(OutModel):
+    date: dt.date
+    value_cents: int
+    # Money paid in minus money paid out since the first booking.
+    invested_cents: int
+    # Time-weighted return from the start of the range to this day.
+    ttwror: float
+
+
+class PortfolioPerformanceOut(OutModel):
+    start: date
+    end: date
+    start_value_cents: int
+    end_value_cents: int
+    flow_cents: int
+    gain_cents: int
+    ttwror: Optional[float] = None
+    # Money-weighted return; annualized only over a year or more. Null when no
+    # rate solves it.
+    irr: Optional[float] = None
+    irr_annualized: bool
+    points: list[PortfolioPerformancePointOut]
+    stale: list[PortfolioInstrumentOut]
+    unpriced: list[PortfolioUnpricedOut]
+
+
+class PortfolioRealizedGainOut(OutModel):
+    transaction_id: int
+    account_id: int
+    instrument: PortfolioInstrumentOut
+    occurred_on: date
+    quantity_e8: int
+    # The sale's net amount before taxes.
+    proceeds_cents: int
+    cost_cents: int
+    gain_cents: int
+
+
+class PortfolioRealizedYearOut(OutModel):
+    year: int
+    gain_cents: int
+
+
+class PortfolioRealizedGainsOut(OutModel):
+    sales: list[PortfolioRealizedGainOut]
+    years: list[PortfolioRealizedYearOut]
+
+
+class PortfolioDividendMonthOut(OutModel):
+    year: int
+    month: int
+    gross_cents: int
+    tax_cents: int
+    net_cents: int
+
+
+class PortfolioIncomeByInstrumentOut(OutModel):
+    instrument: PortfolioInstrumentOut
+    gross_cents: int
+    net_cents: int
+
+
+class PortfolioDividendsOut(OutModel):
+    months: list[PortfolioDividendMonthOut]
+    instruments: list[PortfolioIncomeByInstrumentOut]
+
+
+class PortfolioFeesTaxesYearOut(OutModel):
+    year: int
+    fee_cents: int
+    # Negative when refunds exceed taxes.
+    tax_cents: int
+
+
+class PortfolioFeesTaxesOut(OutModel):
+    years: list[PortfolioFeesTaxesYearOut]
+
+
+class PortfolioNetWorthPointOut(OutModel):
+    date: dt.date
+    # The expense ledger's balance at the end of the day.
+    balance_cents: int
+    portfolio_cents: int
+    total_cents: int
+
+
+class PortfolioNetWorthOut(OutModel):
+    points: list[PortfolioNetWorthPointOut]
+    stale: list[PortfolioInstrumentOut]
+    unpriced: list[PortfolioUnpricedOut]
