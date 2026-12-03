@@ -16,6 +16,13 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
+# Market data comes from an offline fake, so screenshots never reach the network.
+SERVER = """
+import runpy
+runpy.run_path("tests/e2e_market_provider.py")["install"]()
+import uvicorn
+uvicorn.run("expenses.app:app", port={port})
+"""
 
 
 def main() -> int:
@@ -53,7 +60,7 @@ def main() -> int:
             port = probe.getsockname()[1]
         url = f"http://127.0.0.1:{port}"
         server = subprocess.Popen(
-            [sys.executable, "-m", "uvicorn", "expenses.app:app", "--port", str(port)],
+            [sys.executable, "-c", SERVER.format(port=port)],
             cwd=ROOT,
             stdout=subprocess.DEVNULL,
         )

@@ -22,9 +22,14 @@ The app uses bundled Phosphor icons and never loads remote assets.
   out.
 - Primary navigation: Dashboard, Transactions, Budgets, Insights, Forecast.
   Transactions has one sub-item, Uncategorized, with its count; it hides at
-  zero. Trash lives in the Transactions ⋯ menu. Collapsible groups: Manage
+  zero. Trash lives in the Transactions ⋯ menu. Portfolio follows Forecast,
+  with two sub-items, Activity and Dividends. Collapsible groups: Manage
   (Recurring, Templates, Rules, Categories, Tags) and Tools (What If, Reconcile,
   Reports, Digest, Assistant).
+- Each user switches two modules, Expenses and Portfolio, in Settings ›
+  Modules; at least one stays on. Navigation, routes, and settings sections
+  follow the switches. With the portfolio alone, the sidebar lists Portfolio,
+  Activity, and Dividends at the top level, and `/` opens the portfolio.
 - Every page starts with a 44px header bar: title or breadcrumb on the left,
   contextual actions on the right. An optional 40px view row below holds, left
   to right: page views as a segmented control (such as Commitments/Audit on
@@ -133,6 +138,9 @@ These tokens, the money colors, and number formatting are shared with iOS.
   truncate; a row drops a column before it cuts an amount.
 - Numbers come from `ui/src/app/format.ts` (`formatAmount`, `formatSigned`,
   `formatPercent`, `formatRatio`). Pages never build them by hand.
+- Share counts and security prices are exact and never round
+  (`formatQuantity`, `formatPrice`): a price keeps at least two decimals and
+  every further one it has ("0,3125 €").
 - Phosphor regular icons in three sizes, from the `--icon-*` tokens and
   `ICON_SIZE`: 16px in chrome, including the `+` in buttons; 20px in the
   mobile tab bar; 12px only for the ✕ in pills and chips. The checkbox's check
@@ -256,6 +264,11 @@ Every chart is a `ChartCard`:
 - 44px header: plain-noun title on the left. Controls on the right in fixed
   order: range segmented control, then ⋯ (Show as table, Open in Insights, Hide
   from dashboard, plus chart-specific toggles).
+  On mobile a range control with more than four options takes its own
+  full-width row below the title.
+- An optional lead line under the header holds the card's figure with its
+  change and window, when a range changes them. On desktop the figure stays in
+  the header and the lead carries only the change.
 - Body below, then an interactive legend. Hovering a legend item or a mark
   focuses that category and dims the others to 22% opacity.
 - A floating tooltip shows the exact values. It follows the pointer without
@@ -300,8 +313,23 @@ Chart styles:
   amount steps from `track` to `ink` at 82%, with the euro range of each step
   in the legend. On mobile the most recent weeks show and older weeks are
   clipped on the left.
+- Portfolio value: an `ink` line for the value and Invested as an `ink-3` step
+  line. Range control 1D, 1W, 1M, YTD, 1Y, Max; 1D and 1W draw delayed
+  intraday values, the others daily ones. The lead names the range's gain and
+  time-weighted return with its window ("+1.204 € · +4,1 % since 3 Dec
+  2025"); 1D shows today's change. Long ranges draw at most about 600 real
+  points, never interpolated ones.
+- Price: an `ink` line of one security's price with the same ranges, buys as
+  `ink` dots and sells as `ink` rings on their day's price. The legend reads
+  Price, Buy, Sell; the table lists each day's bookings.
+- Allocation: a donut by Holding, Kind, or Depot (a segmented control in the
+  header), with the seven largest slices and Other; the table lists every
+  slice. Selecting a holding opens it.
+- Net worth: Net worth in `ink`, Portfolio and Balance in two category colors,
+  from the first booking. It shows only when both modules are on.
 - Y-axis labels appear on full-page analysis charts (Insights, Forecast, What
-  If). Dashboard and peek charts omit them; the tooltip and title carry values.
+  If) and on a holding's price chart on desktop. Dashboard, portfolio, and
+  peek charts omit them; the tooltip and title carry values.
 
 Data integrity:
 
@@ -323,7 +351,8 @@ Data integrity:
 - Provide a nonvisual equivalent and a one-line empty state.
 - Color never carries meaning alone; pair it with labels, legend text, or names.
 - Never imply flows, causation, or certainty the data does not contain.
-- Privacy mode keeps the layout and hides values in tooltips and accessible names.
+- Privacy mode keeps the layout and hides values in tooltips and accessible
+  names. Security prices hide with amounts; share counts stay visible.
 
 ## Pages
 
@@ -367,6 +396,28 @@ pages below fix the structure; the current pages show the content.
   segments), Daily spending (the day calendar without recurring, beside
   average spending by weekday and the weekend share), and Budget history with
   a "Within" count of full months. No horizontal bar lists.
+- **Portfolio.** The header holds the privacy toggle. Value (the total in its
+  header) beside Allocation, then Holdings full width, then Net worth when both
+  modules are on; on mobile the cards stack in that order. Holdings rows:
+  security glyph (the company logo when there is one), name, depot ("2
+  depots" for several), shares, price (with its date before it when older than
+  five weekdays), today's change in percent, unrealized gain, and value; mobile
+  rows keep name, today, and value. Securities without any price follow in an
+  Unpriced band with dashes. Sort: Value, Today, Unrealized, Name. A row opens
+  the holding. Without bookings the page is one empty state that opens
+  Activity.
+- **Holding.** Breadcrumb Portfolio › name; ⋯ holds Add booking, Set price…,
+  and Change symbol…. Strip: Value (with today's change, or the price's date
+  when it is old), Unrealized gain (its return on the cost), Dividends (net,
+  with the payment count), Realized gain (with the sale count). Then the
+  price chart, Lots beside Bookings, and Security. Lots lists open lots per
+  depot oldest first (acquired, depot, shares, cost, value, unrealized) and a
+  Realized band of sales. Bookings shows the latest seven and links to the
+  security's Activity. Security lists ISIN, Yahoo symbol with its lookup state
+  and Change, kind, depots, and the latest own price. A split Yahoo reports
+  but no booking records shows as a warning row above the strip with Book
+  split. Changing the symbol warns that it changes for everyone holding the
+  security.
 - **Recurring.** Views: Commitments (strip, Expenses and Income bands) and Audit
   (annual totals, Annual mix donut, true-cost list). The peek holds the
   schedule, Cost, Upcoming, and Posted sections.
@@ -418,15 +469,22 @@ pages below fix the structure; the current pages show the content.
   first rows before "Import 124 rows". An invalid row is named and nothing is
   imported. On mobile, row actions live in the peek; Match all stays in the
   band.
-- **Settings and Admin** share one shell: a section list (Account, Appearance;
-  Data: Categorization, Assistant, Balance snapshots, Import and export;
-  Server: Health, Maintenance, AI, AI usage, Logs, System) and one section at a
-  time. On desktop the section list replaces the sidebar, headed by "Back to
+- **Settings and Admin** share one shell: a section list (Account, Appearance,
+  Modules; Data: Categorization, Assistant, Balance snapshots, Depots, Import
+  and export; Server: Health, Maintenance, AI, AI usage, Logs, System) and one
+  section at a time. Sections of a module that is off hide. On desktop the section list replaces the sidebar, headed by "Back to
   app"; on mobile it is a horizontal chip row. Settings save on change; there
   is no Save button. Server sections need the admin password, shown as a
   single locked card. Health shows current readings, without history. Balance
   snapshots record a known balance at a moment;
   they are not reconciliation and never use that word.
+- **Modules, Depots, Phone tab bar.** Modules is two switches; the last one
+  on is disabled. Depots lists each depot with its institution, archived ones
+  last, and Add depot in the card header; a row opens its dialog, whose footer
+  holds Archive or Restore and Delete. Phone tab bar sits in Appearance: four
+  pickers, Tab 1 to Tab 4, where the first is required, a later one opens once
+  the one before is set, and picking a page that another tab holds swaps them.
+  Reset returns to the default once the tabs are chosen by hand.
 - **Categorization settings.** A switch row, then the training status on its
   own row (Active with the training time, Training, Not enough history with
   its requirement, or Training failed in `over` with the fallback model's
@@ -492,6 +550,12 @@ One name per figure, on every page and on iOS.
 | vs and the window compared, from `comparison_period`: "vs 1–2 Nov", "vs Nov", "vs 3–9 Nov 2025" | vs previous, vs last period |
 | In progress: the month not yet over, in legends; tooltips add "so far" | Partial |
 | Other: the categories a chart folds together | |
+| Invested: money paid in minus money paid out since the first booking | Deposits, Contributions |
+| Unrealized gain: value minus the first-in-first-out cost of the shares held | Paper gain, Open P/L |
+| Realized gain: a sale's proceeds minus the cost of the shares sold | Profit |
+| Gain: the change in value over a range, net of money paid in or out, with its time-weighted return | Performance, P/L |
+| Unpriced: a held security without any price, left out of every total | Missing |
+| Depot: an account that holds securities | Broker account, Portfolio |
 
 A period in progress compares with as many days at the start of the previous
 period. The Digest names its window the same way.
@@ -521,8 +585,11 @@ movement; the working highlight becomes a slow fade.
 
 ## Mobile
 
-- Bottom tabs: Dashboard, Transactions, Budgets, Insights, More. More opens a
-  navigation sheet.
+- Bottom tabs: up to four pages, then More. By default Dashboard,
+  Transactions, Budgets, and Insights, or Portfolio, Activity, and Dividends
+  with the portfolio alone. Each user picks the tabs in Settings › Appearance;
+  the choice is stored on the server. More opens a navigation sheet with every
+  other page.
 - Menus, filters, and dialogs become bottom sheets.
 - One bottom-anchored layer at a time. The tab bar hides while the bulk bar or a
   sheet is showing, and while an input has focus or the keyboard is open.
@@ -581,8 +648,8 @@ widths, light and dark:
 `MonthPicker`, `Menu` with its right-click `ContextMenu`, `Popover`, `Tooltip`, `Dialog`, `EntryDialog`,
 `BottomSheet`, `BulkBar`, `Peek` with its `PeekLayout` and `AsideLayout`,
 `PropertyList`, `SettingsShell`, `Notes`, `ReceiptSection`, `ReceiptViewer`,
-`LocationMap`, `PrintLedger`, `Amount` with its `AmountRange`,
-`CategoryGlyph`, `SuggestionBox`, the Assistant's `ChatThread`, `ChatTurn`,
+`LocationMap`, `PrintLedger`, `Amount` with its `AmountRange`, `Gain`, and `PercentChange`,
+`CategoryGlyph` with its `InstrumentGlyph`, `SuggestionBox`, the Assistant's `ChatThread`, `ChatTurn`,
 `ChatBubble`, `ChatMarkdown`, `ChatActivity`, `ChatActions`, `ChatRecent`,
 `ChatRecentMenu`, `ChatApproval`, and `ChatComposer`, and the controls `Button`, `IconButton`, `SegmentedControl`,
 `Switch`, `Checkbox`, `Radio` with its category `PaletteRadio`, `Pill`, `TagChip`, `SortMenu`, `TextField`,

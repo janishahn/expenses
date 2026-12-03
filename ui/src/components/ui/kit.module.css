@@ -388,6 +388,9 @@
 .ch h2 { margin: 0; font-size: var(--text-13); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .meta { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cbody { position: relative; padding: 4px 16px 16px; }
+.chControls { display: contents; }
+.chartLead { padding: 0 16px 8px; }
+.chartLead > .delta { color: var(--ink-2); }
 .cbodyFlush { padding: 0 0 8px; }
 .cardForm { display: grid; gap: 10px; padding: 4px 0 12px; }
 .empty { display: grid; justify-items: center; gap: 10px; padding: 48px 16px; color: var(--ink-2); text-align: center; }
@@ -691,6 +694,9 @@
 .swatchLine { width: 14px; height: 2px; border-radius: 1px; }
 .swatchDash { width: 14px; height: 0; border-top: 2px dashed currentColor; border-radius: 0; }
 .swatchArea { width: 12px; height: 8px; box-shadow: inset 0 0 0 1px var(--grid); }
+/* Buy and sell markers on a price line: a filled dot and a ring in the line's color. */
+.swatchDot { border-radius: 50%; }
+.swatchRing { border-radius: 50%; background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
 .dataTable { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .dataTable th { padding: 4px 8px; color: var(--ink-2); font-weight: 500; font-size: var(--text-12); text-align: right; white-space: nowrap; }
 .dataTable td { padding: 4px 8px; text-align: right; white-space: nowrap; }
@@ -717,6 +723,8 @@
 .yax { position: absolute; left: 0; top: 0; width: max(50px, var(--yw, 0px)); }
 .ylab { position: absolute; right: 0; color: var(--ink-2); font-size: var(--text-12); font-variant-numeric: tabular-nums; white-space: nowrap; transform: translateY(-50%); }
 .dot { position: absolute; width: 7px; height: 7px; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+.marker { position: absolute; width: 8px; height: 8px; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; background: currentColor; box-shadow: 0 0 0 1.5px var(--sheet); }
+.markerRing { background: var(--sheet); box-shadow: inset 0 0 0 1.5px currentColor, 0 0 0 1.5px var(--sheet); }
 .bands { position: relative; display: grid; row-gap: 10px; }
 .bandRow { display: grid; grid-template-columns: 40px minmax(0, 1fr) 86px; column-gap: 12px; align-items: center; }
 .bandLabel { color: var(--ink-2); }
@@ -1222,6 +1230,12 @@ button.actHead { cursor: pointer; }
   .barActions, .pkBar, .ch, .acts, .msgActions, .vwBar, .rcap, .lfoot { column-gap: 16px; }
   /* The title and its meta are text, so they keep the desktop gap. */
   .ch h2 + .meta { margin-left: -8px; }
+  /* A long range control moves under the title and spans the card. */
+  /* 18px between the rows keeps the ⋯ and segment hit areas apart. */
+  .chControlsBelow { height: auto; flex-wrap: wrap; row-gap: 18px; padding-top: 8px; padding-bottom: 8px; }
+  .chControlsBelow > .chControls { display: flex; order: 1; flex: 1 0 100%; }
+  .chControlsBelow > .chControls > .seg { flex: 1; }
+  .chControlsBelow > .chControls .segItem { flex: 1; min-width: 0; justify-content: center; }
   .checks { row-gap: 32px; }
   .checks .cbx::before, .row .cbx::before { inset: -16px; }
   /* Room between a field's and a button's touch targets. */

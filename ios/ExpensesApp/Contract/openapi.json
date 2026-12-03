@@ -8144,6 +8144,13 @@
             "title": "Cost Cents",
             "type": "integer"
           },
+          "lots": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioLotOut"
+            },
+            "title": "Lots",
+            "type": "array"
+          },
           "quantity_e8": {
             "title": "Quantity E8",
             "type": "integer"
@@ -8157,7 +8164,8 @@
           "account_id",
           "quantity_e8",
           "cost_cents",
-          "value_cents"
+          "value_cents",
+          "lots"
         ],
         "title": "PortfolioHoldingAccountOut",
         "type": "object"
@@ -8561,8 +8569,37 @@
         "title": "PortfolioInstrumentIn",
         "type": "object"
       },
+      "PortfolioInstrumentIntradayOut": {
+        "properties": {
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioPriceIntradayPointOut"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "range": {
+            "enum": [
+              "1d",
+              "5d"
+            ],
+            "title": "Range",
+            "type": "string"
+          }
+        },
+        "required": [
+          "range",
+          "points"
+        ],
+        "title": "PortfolioInstrumentIntradayOut",
+        "type": "object"
+      },
       "PortfolioInstrumentOut": {
         "properties": {
+          "has_logo": {
+            "title": "Has Logo",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -8627,7 +8664,8 @@
           "name",
           "kind",
           "yahoo_symbol",
-          "symbol_status"
+          "symbol_status",
+          "has_logo"
         ],
         "title": "PortfolioInstrumentOut",
         "type": "object"
@@ -8726,6 +8764,36 @@
           "value_cents"
         ],
         "title": "PortfolioKindValueOut",
+        "type": "object"
+      },
+      "PortfolioLotOut": {
+        "description": "Shares still held from one buy or transfer in, at the holding's price.",
+        "properties": {
+          "acquired_on": {
+            "format": "date",
+            "title": "Acquired On",
+            "type": "string"
+          },
+          "cost_cents": {
+            "title": "Cost Cents",
+            "type": "integer"
+          },
+          "quantity_e8": {
+            "title": "Quantity E8",
+            "type": "integer"
+          },
+          "value_cents": {
+            "title": "Value Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "acquired_on",
+          "quantity_e8",
+          "cost_cents",
+          "value_cents"
+        ],
+        "title": "PortfolioLotOut",
         "type": "object"
       },
       "PortfolioManualPriceIn": {
@@ -9111,6 +9179,25 @@
           "prices"
         ],
         "title": "PortfolioPriceHistoryOut",
+        "type": "object"
+      },
+      "PortfolioPriceIntradayPointOut": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "price_micros": {
+            "title": "Price Micros",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "at",
+          "price_micros"
+        ],
+        "title": "PortfolioPriceIntradayPointOut",
         "type": "object"
       },
       "PortfolioPriceOut": {
@@ -16896,6 +16983,99 @@
         "summary": "Add Instrument"
       }
     },
+    "/api/portfolio/instruments/{instrument_id}/intraday": {
+      "get": {
+        "description": "Prices every 15 minutes for the holding chart's 1D and 1W, delayed.\n\nShown from the same date as the daily prices.",
+        "operationId": "get_instrument_intraday_api_portfolio_instruments__instrument_id__intraday_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instrument_id",
+            "required": true,
+            "schema": {
+              "title": "Instrument Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "range",
+            "required": false,
+            "schema": {
+              "default": "1d",
+              "enum": [
+                "1d",
+                "5d"
+              ],
+              "title": "Range",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioInstrumentIntradayOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Instrument Intraday"
+      }
+    },
+    "/api/portfolio/instruments/{instrument_id}/logo": {
+      "get": {
+        "description": "The security's logo as PNG. A stored logo never changes.",
+        "operationId": "instrument_logo_api_portfolio_instruments__instrument_id__logo_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instrument_id",
+            "required": true,
+            "schema": {
+              "title": "Instrument Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {}
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Instrument Logo"
+      }
+    },
     "/api/portfolio/instruments/{instrument_id}/manual-prices": {
       "get": {
         "operationId": "list_manual_prices_api_portfolio_instruments__instrument_id__manual_prices_get",
@@ -17034,7 +17214,7 @@
     },
     "/api/portfolio/instruments/{instrument_id}/prices": {
       "get": {
-        "description": "Daily prices for the holding chart; bookings give its buy and sell markers.\n\nPrices start a week before the user's first booking or manual price, where\na history fetched for them alone would, so earlier closes fetched for\nanother user's bookings stay hidden.",
+        "description": "Daily prices for the holding chart; bookings give its buy and sell markers.\n\nPrices start a week before the user's first booking or manual price (see\n`_shown_from`).",
         "operationId": "get_price_history_api_portfolio_instruments__instrument_id__prices_get",
         "parameters": [
           {

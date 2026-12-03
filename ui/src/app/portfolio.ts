@@ -2,6 +2,7 @@ import { useQuery, type QueryClient } from "@tanstack/react-query"
 import { apiFetch } from "./api"
 import type {
   PortfolioAccount,
+  PortfolioHolding,
   PortfolioHoldings,
   PortfolioInstrument,
   PortfolioTransaction,
@@ -142,4 +143,29 @@ export function marketValueCents(quantityE8: number, priceMicros: number): numbe
 // Today in the browser's time zone, as YYYY-MM-DD.
 export function localIsoDate(date = new Date()): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
+}
+
+// A holding's price change since the price before, as a percentage of the earlier value. None for
+// a stale price, whose change is not today's.
+export function dayChangePercent(holding: Pick<PortfolioHolding, "value_cents" | "day_change_cents" | "price">): number | null {
+  if (holding.day_change_cents === null || holding.price.stale) return null
+  const before = holding.value_cents - holding.day_change_cents
+  return before > 0 ? (holding.day_change_cents / before) * 100 : null
+}
+
+// A decimal typed by the user as an integer of `places` decimal places, exactly: "238,15" with 6
+// places is 238150000. Commas are decimal marks and dots group thousands; a lone dot is a decimal
+// mark unless it reads as grouping ("1.500"), which is ambiguous and refused. None when the text is
+// not a non-negative number or has more decimals than `places`.
+export function parseScaled(raw: string, places: number): number | null {
+  // \s covers the no-break spaces of grouped figures.
+  let text = raw.replace(/[\s€]/g, "")
+  if (text.includes(",")) text = text.replace(/\./g, "").replace(",", ".")
+  else if (/^\d{1,3}(\.\d{3})+$/.test(text)) return null
+  const match = /^(\d+)(?:\.(\d*))?$/.exec(text)
+  if (!match) return null
+  const fraction = match[2] ?? ""
+  if (fraction.length > places) return null
+  const scaled = Number(`${match[1]}${fraction.padEnd(places, "0")}`)
+  return Number.isSafeInteger(scaled) ? scaled : null
 }

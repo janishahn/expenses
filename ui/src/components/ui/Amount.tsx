@@ -1,5 +1,5 @@
 import clsx from "clsx"
-import { formatAmount, formatCurrency, formatSigned, type AmountKind } from "../../app/format"
+import { formatAmount, formatCurrency, formatPercent, formatSigned, type AmountKind } from "../../app/format"
 import { usePrivacy } from "../../app/privacy"
 import s from "./kit.module.css"
 
@@ -54,4 +54,14 @@ export function AmountRange({ low, high }: { low: number; high: number }) {
   if (hidden) return <Amount cents={0} decimals={false} />
   const from = formatSigned(Math.min(low, 0), formatCurrency(Math.abs(low), false))
   return <span className={s.range}>{`${from}–${formatAmount(high, "balance", false)}`}</span>
+}
+
+// A gain or loss: the income tone with "+" when positive, "−" when negative.
+export function Gain({ cents }: { cents: number }) {
+  return <Amount cents={cents} kind="signed" tone={cents > 0 ? "income" : undefined} />
+}
+
+// A change in percent to one decimal, toned like a gain: "+0,6 %", "−1,2 %".
+export function PercentChange({ percent }: { percent: number }) {
+  return <span className={clsx(s.tab, Math.round(percent * 10) > 0 && s.in)}>{formatPercent(percent, { signed: true, tenths: true })}</span>
 }

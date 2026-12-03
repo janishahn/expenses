@@ -2167,6 +2167,8 @@ class PortfolioInstrumentOut(OutModel):
     kind: Optional[InstrumentKind] = None
     yahoo_symbol: Optional[str] = None
     symbol_status: SymbolStatus
+    # Served by GET /api/portfolio/instruments/{id}/logo.
+    has_logo: bool
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -2246,11 +2248,23 @@ class PortfolioPriceOut(OutModel):
     stale: bool
 
 
+class PortfolioLotOut(OutModel):
+    """Shares still held from one buy or transfer in, at the holding's price."""
+
+    acquired_on: date
+    quantity_e8: int
+    cost_cents: int
+    value_cents: int
+
+
 class PortfolioHoldingAccountOut(OutModel):
     account_id: int
     quantity_e8: int
     cost_cents: int
     value_cents: int
+    # First in, first out: oldest first. The values add up to the depot's; the
+    # last lot takes the rounding.
+    lots: list[PortfolioLotOut]
 
 
 class PortfolioSplitOut(OutModel):
@@ -2484,6 +2498,18 @@ class PortfolioInstrumentIn(BaseModel):
 class PortfolioIntradayPointOut(OutModel):
     at: datetime
     value_cents: int
+
+
+class PortfolioPriceIntradayPointOut(OutModel):
+    at: datetime
+    price_micros: int
+
+
+class PortfolioInstrumentIntradayOut(OutModel):
+    range: Literal["1d", "5d"]
+    # Delayed 15-minute prices, oldest first; empty without a Yahoo listing or
+    # when Yahoo has none.
+    points: list[PortfolioPriceIntradayPointOut]
 
 
 class PortfolioIntradayOut(OutModel):

@@ -41,6 +41,7 @@ from expenses.schemas import (
     PortfolioIntradayOut,
     PortfolioIntradayPointOut,
     PortfolioKindValueOut,
+    PortfolioLotOut,
     PortfolioNetWorthOut,
     PortfolioNetWorthPointOut,
     PortfolioPerformanceOut,
@@ -55,7 +56,7 @@ from expenses.schemas import (
     PortfolioUnpricedOut,
 )
 from expenses.services import market_data
-from expenses.services.portfolio.ledger import DepotReplay, replay_depot
+from expenses.services.portfolio.ledger import DepotReplay, Lot, replay_depot
 from expenses.services.portfolio.valuation import (
     PriceBook,
     Quote,
@@ -317,13 +318,15 @@ def intraday(
 
 def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsOut:
     """Open positions on a date, valued at the latest price on or before it."""
-    positions: dict[int, list[tuple[int, int, int]]] = defaultdict(list)
+    positions: dict[int, list[tuple[int, int, int, list[Lot]]]] = defaultdict(list)
     for account_id, replay in sorted(ledger.replays(as_of).items()):
         for instrument_id, lots in replay.lots.items():
             quantity = sum(lot.quantity_e8 for lot in lots)
             if quantity > 0:
                 cost = sum(lot.cost_cents for lot in lots)
-                positions[instrument_id].append((account_id, quantity, cost))
+                positions[instrument_id].append(
+                    (account_id, quantity, cost, list(lots))
+                )
     held_by_day: dict[date, dict[tuple[int, int], int]] = {}
 
     def pending_split(
@@ -365,19 +368,32 @@ def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsO
             )
             continue
         previous = book.previous(instrument_id, quote.on)
-        accounts = [
-            PortfolioHoldingAccountOut(
-                account_id=account_id,
-                quantity_e8=account_quantity,
-                cost_cents=account_cost,
-                value_cents=value_cents(
-                    account_quantity,
-                    quote.price_micros,
-                    ledger.split_since(instrument_id, quote.on, as_of),
-                ),
+        split = ledger.split_since(instrument_id, quote.on, as_of)
+        accounts = []
+        for account_id, account_quantity, account_cost, lots in rows:
+            account_value = value_cents(account_quantity, quote.price_micros, split)
+            lot_values = [
+                value_cents(lot.quantity_e8, quote.price_micros, split)
+                for lot in lots[:-1]
+            ]
+            lot_values.append(account_value - sum(lot_values))
+            accounts.append(
+                PortfolioHoldingAccountOut(
+                    account_id=account_id,
+                    quantity_e8=account_quantity,
+                    cost_cents=account_cost,
+                    value_cents=account_value,
+                    lots=[
+                        PortfolioLotOut(
+                            acquired_on=lot.acquired_on,
+                            quantity_e8=lot.quantity_e8,
+                            cost_cents=lot.cost_cents,
+                            value_cents=lot_value,
+                        )
+                        for lot, lot_value in zip(lots, lot_values, strict=True)
+                    ],
+                )
             )
-            for account_id, account_quantity, account_cost in rows
-        ]
         value = sum(account.value_cents for account in accounts)
         for account in accounts:
             account_values[account.account_id] += account.value_cents

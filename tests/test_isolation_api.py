@@ -926,6 +926,7 @@ def test_portfolio_data_is_user_scoped(
         ),
         client.get(f"/api/portfolio/instruments/{instrument_id}/manual-prices"),
         client.get(f"/api/portfolio/instruments/{instrument_id}/prices"),
+        client.get(f"/api/portfolio/instruments/{instrument_id}/intraday"),
         client.put(
             f"/api/portfolio/instruments/{instrument_id}/manual-prices",
             headers=headers,

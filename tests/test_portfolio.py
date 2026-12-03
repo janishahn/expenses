@@ -28,6 +28,7 @@ from expenses.services.market_data import IntradayQuote
 from expenses.services.portfolio.analytics import (
     Ledger,
     expense_balances,
+    holdings,
     irr,
     performance,
 )
@@ -424,12 +425,46 @@ def test_the_phone_tab_bar_is_stored_per_user(
     }
 
 
+def test_lots_add_up_to_the_depot_value() -> None:
+    instrument = Instrument(id=1, isin=_ISIN, symbol_status="resolved", has_logo=False)
+    days = [_START + timedelta(days=day) for day in range(3)]
+    # Three thirds of a share at 1 EUR: 33.33 cents each, one euro together.
+    ledger = Ledger(
+        [
+            PortfolioTransaction(
+                id=index + 1,
+                account_id=1,
+                kind="buy",
+                occurred_on=day,
+                instrument_id=1,
+                instrument=instrument,
+                quantity_e8=33_333_333,
+                price_micros=1_000_000,
+                gross_cents=33,
+                fee_cents=0,
+                tax_cents=0,
+                net_cents=-33,
+            )
+            for index, day in enumerate(days)
+        ],
+        {1: instrument},
+    )
+    book = PriceBook({1: {days[0]: Quote(1_000_000, days[0], "close")}})
+    [account] = holdings(ledger, book, days[-1]).holdings[0].accounts
+    assert account.value_cents == 100
+    assert [(lot.acquired_on, lot.value_cents) for lot in account.lots] == [
+        (days[0], 33),
+        (days[1], 33),
+        (days[2], 34),
+    ]
+
+
 def _priced(
     closes: list[int], extra: tuple[int, int] | None
 ) -> tuple[Ledger, PriceBook]:
     """One instrument: ten shares bought at the first close, and an optional
     extra trade of (day, signed whole shares) at that day's close, no fees."""
-    instrument = Instrument(id=1, isin=_ISIN, symbol_status="resolved")
+    instrument = Instrument(id=1, isin=_ISIN, symbol_status="resolved", has_logo=False)
     trades = [(0, 10), *([extra] if extra else [])]
     ledger = []
     for index, (day, shares) in enumerate(trades):
@@ -739,6 +774,25 @@ def test_valuation_reports_exact_amounts(
         (main, 40_200, 48_000),
         (second, 20_100, 24_000),
     ]
+    # The moved shares keep their purchase date.
+    assert [row["lots"] for row in held["accounts"]] == [
+        [
+            {
+                "acquired_on": days[0],
+                "quantity_e8": 4 * share,
+                "cost_cents": 40_200,
+                "value_cents": 48_000,
+            }
+        ],
+        [
+            {
+                "acquired_on": days[0],
+                "quantity_e8": 2 * share,
+                "cost_cents": 20_100,
+                "value_cents": 24_000,
+            }
+        ],
+    ]
     assert [
         (row["instrument"]["isin"], row["cost_cents"]) for row in holdings["unpriced"]
     ] == [(_OTHER_ISIN, 5_000)]
@@ -975,6 +1029,15 @@ def test_a_security_added_by_isin_is_valued_from_yahoo(
     intraday = client.get("/api/portfolio/intraday", params={"range": "1d"}).json()
     assert intraday["previous_close_value_cents"] == 102_000
     assert [point["value_cents"] for point in intraday["points"]] == [102_500, 103_400]
+    for range_, prices in (
+        ("1d", [102_500_000, 103_400_000]),
+        ("5d", [1, 102_500_000, 103_400_000]),
+    ):
+        series = client.get(
+            f"/api/portfolio/instruments/{added['id']}/intraday",
+            params={"range": range_},
+        ).json()
+        assert [point["price_micros"] for point in series["points"]] == prices
 
     refused = client.post(
         "/api/portfolio/instruments",

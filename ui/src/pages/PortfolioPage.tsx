@@ -1,7 +1,562 @@
-import { Panel } from "../components/ui/Panel"
+import { useMemo, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
+import { ChartPieSliceIcon } from "@phosphor-icons/react/ChartPieSlice"
+import { EyeIcon } from "@phosphor-icons/react/Eye"
+import { EyeSlashIcon } from "@phosphor-icons/react/EyeSlash"
+import { useNavigate, useSearchParams } from "react-router-dom"
+import { apiFetch } from "../app/api"
+import type {
+  PortfolioAccount,
+  PortfolioHolding,
+  PortfolioHoldings,
+  PortfolioIntraday,
+  PortfolioNetWorth,
+  PortfolioPerformance,
+  PortfolioUnpriced,
+} from "../app/api-types"
+import { useModules } from "../app/auth"
+import { formatPercent, formatPricePrivate, formatQuantity, formatShortDate } from "../app/format"
+import {
+  INSTRUMENT_KIND_LABEL,
+  PORTFOLIO_KEY,
+  dayChangePercent,
+  depotName,
+  holdingPath,
+  instrumentName,
+  instrumentSlot,
+  useBookings,
+  useDepots,
+  useHoldings,
+} from "../app/portfolio"
+import { setPrivacy, usePrivacy } from "../app/privacy"
+import { shortDateLabel } from "../app/transactions"
+import { Amount, Gain, PercentChange } from "../components/ui/Amount"
+import { IconButton, LinkButton } from "../components/ui/Button"
+import { InstrumentGlyph } from "../components/ui/CategoryGlyph"
+import { ChartCard, ChartTable, ChartTooltip, type LegendEntry } from "../components/ui/ChartCard"
+import { CardRow, Donut, LineChart, type DonutItem } from "../components/ui/Charts"
+import { DayBand } from "../components/ui/DayBand"
+import { EmptyState } from "../components/ui/EmptyState"
+import { useIsDesktop } from "../components/ui/layout-state"
+import { AmountCell, AmountPrefix, Cell, List, ListHead, Row, type Columns } from "../components/ui/LedgerRow"
+import { ErrorBody, LoadingBody, Panel } from "../components/ui/Panel"
+import { SegmentedControl } from "../components/ui/SegmentedControl"
+import { Sheet } from "../components/ui/Sheet"
+import { SortMenu, type SortDirection, type SortKey } from "../components/ui/SortMenu"
+import { categoryColor } from "../components/ui/tokens"
+import { RANGE_OPTIONS, dayAxis, parseRange, rangeBase, rangeStart, thinned, timeAxis, type ChartRange } from "./portfolio-ranges"
+
+const HOLDING_COLUMNS: Columns = {
+  columns: "18px minmax(160px, 1fr) minmax(0, 140px) 104px 128px 76px 128px 128px",
+  narrowColumns: "18px minmax(0, 1fr) 128px 76px 128px 128px",
+  mobileColumns: "18px minmax(0, 1fr) auto auto",
+}
+
+const FULL_DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
+const DATE_TIME = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+
+type SortField = "value" | "name" | "today" | "unrealized"
+const SORT_KEYS: ReadonlyArray<SortKey<SortField>> = [
+  { key: "value", label: "Value", directions: { asc: "Lowest first", desc: "Highest first" }, defaultDirection: "desc" },
+  { key: "today", label: "Today", directions: { asc: "Lowest first", desc: "Highest first" }, defaultDirection: "desc" },
+  { key: "unrealized", label: "Unrealized", directions: { asc: "Lowest first", desc: "Highest first" }, defaultDirection: "desc" },
+  { key: "name", label: "Name", directions: { asc: "A to Z", desc: "Z to A" }, defaultDirection: "asc" },
+]
+
+// Kinds take fixed palette slots so the allocation by kind keeps its colors; unknown kinds are gray.
+const KIND_SLOT: Record<string, number> = { etf: 1, stock: 3, fund: 6, etc: 5 }
+
+type AllocationBy = "holding" | "kind" | "depot"
+
+function depotsLabel(holding: PortfolioHolding | PortfolioUnpriced, depots: PortfolioAccount[] | undefined): string {
+  if ("accounts" in holding) {
+    return holding.accounts.length > 1 ? `${holding.accounts.length} depots` : depotName(depots, holding.accounts[0].account_id)
+  }
+  return ""
+}
+
+type Plot = {
+  labels: string[]
+  ticks: number[]
+  values: number[]
+  // Invested capital for daily values; intraday points have none.
+  invested: number[] | null
+  pointLabel: (index: number) => string
+}
+
+function intradayPlot(points: PortfolioIntraday["points"]): Plot {
+  return {
+    ...timeAxis(points.map((point) => point.at)),
+    values: points.map((point) => point.value_cents),
+    invested: null,
+    pointLabel: (index) => DATE_TIME.format(new Date(points[index].at)),
+  }
+}
+
+function dailyPlot(points: PortfolioPerformance["points"]): Plot {
+  return {
+    ...dayAxis(points.map((point) => point.date)),
+    values: points.map((point) => point.value_cents),
+    invested: points.map((point) => point.invested_cents),
+    pointLabel: (index) => FULL_DATE.format(new Date(`${points[index].date}T00:00:00Z`)),
+  }
+}
+
+// The change over the range: today's price change for 1D, else the gain since the range's base day.
+function ChangeLine({
+  range,
+  start,
+  holdings,
+  performance,
+}: {
+  range: ChartRange
+  start: string | null
+  holdings: PortfolioHoldings
+  performance: PortfolioPerformance | undefined
+}) {
+  if (range === "1d") {
+    const before = holdings.value_cents - holdings.day_change_cents
+    return (
+      <>
+        <Gain cents={holdings.day_change_cents} />
+        {before > 0 ? <> · {formatPercent((holdings.day_change_cents / before) * 100, { signed: true, tenths: true })}</> : null} today
+      </>
+    )
+  }
+  if (!performance) return null
+  const since = performance.start === start ? rangeBase(range) : performance.start
+  return (
+    <>
+      <Gain cents={performance.gain_cents} />
+      {performance.ttwror !== null ? <> · {formatPercent(performance.ttwror * 100, { signed: true, tenths: true })}</> : null}
+      {since ? <> since {formatShortDate(since)}</> : null}
+    </>
+  )
+}
+
+const VALUE_LEGEND: LegendEntry[] = [
+  { key: "value", label: "Value", color: "var(--ink)", mark: "line" },
+  { key: "invested", label: "Invested", color: "var(--ink-3)", mark: "line" },
+]
+
+function ValueCard({ holdings, range, onRange }: { holdings: PortfolioHoldings; range: ChartRange; onRange: (range: ChartRange) => void }) {
+  const isDesktop = useIsDesktop()
+  const start = rangeStart(range)
+  const intradayRange = range === "1d" ? "1d" : range === "1w" ? "5d" : null
+  const intraday = useQuery({
+    queryKey: [...PORTFOLIO_KEY, "intraday", intradayRange],
+    queryFn: () => apiFetch<PortfolioIntraday>(`/api/portfolio/intraday?range=${intradayRange}`),
+    enabled: intradayRange !== null,
+  })
+  const performance = useQuery({
+    queryKey: [...PORTFOLIO_KEY, "performance", start],
+    queryFn: () => apiFetch<PortfolioPerformance>(`/api/portfolio/performance${start ? `?start=${start}` : ""}`),
+    enabled: range !== "1d",
+  })
+
+  // 1W falls back to daily values when there are no intraday points, such as after a restart.
+  const intradayPoints = intradayRange ? intraday.data?.points : undefined
+  const plot = intradayPoints?.length
+    ? intradayPlot(thinned(intradayPoints))
+    : range !== "1d" && performance.data
+      ? dailyPlot(thinned(performance.data.points))
+      : null
+  const source = range === "1d" ? intraday : intradayPoints?.length ? intraday : performance
+  const waiting = intraday.isLoading || (range !== "1d" && performance.isLoading)
+  const empty = plot?.values.length
+    ? undefined
+    : waiting
+      ? "Loading…"
+      : source.isError
+        ? "Values are unavailable"
+        : range === "1d"
+          ? "No prices today yet"
+          : "No values in this range"
+
+  const total = <Amount cents={holdings.value_cents} />
+  const detail = <ChangeLine range={range} start={start} holdings={holdings} performance={performance.data} />
+  return (
+    <ChartCard
+      title="Value"
+      meta={isDesktop ? total : undefined}
+      controls={<SegmentedControl label="Range" value={range} options={RANGE_OPTIONS} onChange={onRange} fullWidth={!isDesktop} />}
+      controlsBelow
+      lead={isDesktop ? { detail } : { value: total, detail }}
+      legend={plot?.invested ? VALUE_LEGEND : []}
+      empty={empty}
+      table={
+        plot ? (
+          <ChartTable
+            label="Portfolio value"
+            columns={plot.invested ? ["Date", "Value", "Invested"] : ["Time", "Value"]}
+            rows={plot.values.map((value, index) => ({
+              key: String(index),
+              cells: [
+                plot.pointLabel(index),
+                <Amount cents={value} />,
+                ...(plot.invested ? [<Amount cents={plot.invested[index]} />] : []),
+              ],
+            }))}
+          />
+        ) : null
+      }
+    >
+      {(focus) =>
+        plot ? (
+          <LineChart
+            labels={plot.labels}
+            ticks={plot.ticks}
+            height={isDesktop ? 200 : 160}
+            focus={focus}
+            series={[
+              { key: "value", values: plot.values },
+              ...(plot.invested ? [{ key: "invested", values: plot.invested, color: "var(--ink-3)", width: 1.25, step: true }] : []),
+            ]}
+            tooltip={(index) => (
+              <ChartTooltip
+                title={plot.pointLabel(index)}
+                rows={[
+                  { key: "value", label: "Value", value: <Amount cents={plot.values[index]} />, color: "var(--ink)", mark: "line" },
+                  ...(plot.invested
+                    ? [{ key: "invested", label: "Invested", value: <Amount cents={plot.invested[index]} />, color: "var(--ink-3)", mark: "line" as const }]
+                    : []),
+                ]}
+              />
+            )}
+          />
+        ) : null
+      }
+    </ChartCard>
+  )
+}
+
+function AllocationCard({ holdings, depots }: { holdings: PortfolioHoldings; depots: PortfolioAccount[] | undefined }) {
+  const navigate = useNavigate()
+  const isDesktop = useIsDesktop()
+  const [by, setBy] = useState<AllocationBy>("holding")
+  const total = holdings.value_cents
+  const share = (value: number) => formatPercent(total ? (value / total) * 100 : 0, { share: true })
+  type Slice = { key: string; label: string; value: number; slot: number | null }
+  const slices: Slice[] =
+    by === "holding"
+      ? holdings.holdings.map((holding) => ({
+          key: String(holding.instrument.id),
+          label: instrumentName(holding.instrument),
+          value: holding.value_cents,
+          slot: instrumentSlot(holding.instrument),
+        }))
+      : by === "kind"
+        ? holdings.kinds.map((entry) => ({
+            key: entry.kind ?? "unknown",
+            label: entry.kind ? INSTRUMENT_KIND_LABEL[entry.kind] : "Unknown",
+            value: entry.value_cents,
+            slot: entry.kind ? (KIND_SLOT[entry.kind] ?? null) : null,
+          }))
+        : [...holdings.accounts]
+            .sort((a, b) => b.value_cents - a.value_cents)
+            .map((entry) => ({
+              key: String(entry.account_id),
+              label: depotName(depots, entry.account_id),
+              value: entry.value_cents,
+              slot: ((entry.account_id - 1) % 8) + 1,
+            }))
+  // The chart names the seven largest holdings and folds the rest; the table keeps every one.
+  const shown: Slice[] =
+    by === "holding" && slices.length > 7
+      ? [...slices.slice(0, 7), { key: "other", label: "Other", value: slices.slice(7).reduce((sum, slice) => sum + slice.value, 0), slot: null }]
+      : slices
+  const items: DonutItem[] = shown.map((slice) => ({
+    key: slice.key,
+    label: slice.label,
+    value: slice.value,
+    color: categoryColor(slice.slot),
+    amount: <Amount cents={slice.value} />,
+    share: share(slice.value),
+  }))
+  const byLabel = { holding: "Holding", kind: "Kind", depot: "Depot" }
+  return (
+    <ChartCard
+      title="Allocation"
+      controls={
+        <SegmentedControl
+          label="Allocation by"
+          value={by}
+          options={(["holding", "kind", "depot"] as const).map((value) => ({ value, label: byLabel[value] }))}
+          onChange={setBy}
+        />
+      }
+      empty={total > 0 ? undefined : "No priced holdings"}
+      table={
+        <ChartTable
+          label={`Allocation by ${byLabel[by].toLowerCase()}`}
+          columns={[byLabel[by], "Value", "Share"]}
+          rows={slices.map((slice) => ({ key: slice.key, cells: [slice.label, <Amount cents={slice.value} />, share(slice.value)] }))}
+        />
+      }
+    >
+      {(focus) => (
+        <Donut
+          focus={focus}
+          items={items}
+          center={<Amount cents={total} decimals={false} />}
+          centerLabel={isDesktop ? "Value" : undefined}
+          compact={!isDesktop}
+          tooltip={(entry) => <ChartTooltip rows={[{ key: entry.key, label: entry.label, value: entry.amount, color: entry.color }]} actionLabel="Holding" />}
+          onSelect={by === "holding" ? (entry) => entry.key !== "other" && navigate(holdingPath(Number(entry.key))) : undefined}
+        />
+      )}
+    </ChartCard>
+  )
+}
+
+function sortHoldings(holdings: PortfolioHolding[], field: SortField, direction: SortDirection): PortfolioHolding[] {
+  const value = (holding: PortfolioHolding): number | string =>
+    field === "name"
+      ? instrumentName(holding.instrument).toLocaleLowerCase()
+      : field === "today"
+        ? (dayChangePercent(holding) ?? -Infinity)
+        : field === "unrealized"
+          ? holding.unrealized_gain_cents
+          : holding.value_cents
+  const sign = direction === "asc" ? 1 : -1
+  return [...holdings].sort((a, b) => {
+    const left = value(a)
+    const right = value(b)
+    return (left < right ? -1 : left > right ? 1 : 0) * sign
+  })
+}
+
+function HoldingsCard({ holdings, depots }: { holdings: PortfolioHoldings; depots: PortfolioAccount[] | undefined }) {
+  const navigate = useNavigate()
+  const [sort, setSort] = useState<{ field: SortField; direction: SortDirection }>({ field: "value", direction: "desc" })
+  const sorted = useMemo(() => sortHoldings(holdings.holdings, sort.field, sort.direction), [holdings.holdings, sort])
+  const count = holdings.holdings.length + holdings.unpriced.length
+  return (
+    <Sheet
+      title="Holdings"
+      meta={count}
+      actions={
+        <SortMenu keys={SORT_KEYS} value={sort.field} direction={sort.direction} onChange={(field, direction) => setSort({ field, direction })} />
+      }
+      body="flush"
+    >
+      {count ? (
+        <>
+          <ListHead {...HOLDING_COLUMNS}>
+            <span />
+            <span>Security</span>
+            <Cell hide="narrow">Depot</Cell>
+            <Cell align="right" hide="narrow">
+              Shares
+            </Cell>
+            <Cell align="right" hide="mobile">
+              Price
+            </Cell>
+            <Cell align="right">Today</Cell>
+            <Cell align="right" hide="mobile">
+              Unrealized
+            </Cell>
+            <Cell align="right">Value</Cell>
+          </ListHead>
+          <List flat label="Holdings">
+            {sorted.map((holding) => {
+              const change = dayChangePercent(holding)
+              return (
+                <Row
+                  key={holding.instrument.id}
+                  {...HOLDING_COLUMNS}
+                  label={instrumentName(holding.instrument)}
+                  onOpen={() => navigate(holdingPath(holding.instrument.id))}
+                >
+                  <InstrumentGlyph slot={instrumentSlot(holding.instrument)} kind={holding.instrument.kind} />
+                  <Cell>{instrumentName(holding.instrument)}</Cell>
+                  <Cell tone="muted" hide="narrow">
+                    {depotsLabel(holding, depots)}
+                  </Cell>
+                  <Cell align="right" hide="narrow">
+                    {formatQuantity(holding.quantity_e8)}
+                  </Cell>
+                  <Cell align="right" hide="mobile">
+                    {holding.price.stale ? <AmountPrefix>{shortDateLabel(holding.price.on)}</AmountPrefix> : null}
+                    {formatPricePrivate(holding.price.price_micros)}
+                  </Cell>
+                  <Cell align="right">{change === null ? "–" : <PercentChange percent={change} />}</Cell>
+                  <Cell align="right" hide="mobile">
+                    <Gain cents={holding.unrealized_gain_cents} />
+                  </Cell>
+                  <AmountCell>
+                    <Amount cents={holding.value_cents} />
+                  </AmountCell>
+                </Row>
+              )
+            })}
+            {holdings.unpriced.length ? <DayBand label="Unpriced" end={holdings.unpriced.length} /> : null}
+            {holdings.unpriced.map((entry) => (
+              <Row
+                key={entry.instrument.id}
+                {...HOLDING_COLUMNS}
+                label={instrumentName(entry.instrument)}
+                onOpen={() => navigate(holdingPath(entry.instrument.id))}
+              >
+                <InstrumentGlyph slot={instrumentSlot(entry.instrument)} kind={entry.instrument.kind} />
+                <Cell>{instrumentName(entry.instrument)}</Cell>
+                <Cell tone="muted" hide="narrow" />
+                <Cell align="right" hide="narrow">
+                  {formatQuantity(entry.quantity_e8)}
+                </Cell>
+                <Cell align="right" tone="faint" hide="mobile">
+                  –
+                </Cell>
+                <Cell align="right" tone="faint">
+                  –
+                </Cell>
+                <Cell align="right" tone="faint" hide="mobile">
+                  –
+                </Cell>
+                <Cell align="right" tone="faint">
+                  –
+                </Cell>
+              </Row>
+            ))}
+          </List>
+        </>
+      ) : (
+        <EmptyState inline>No open positions</EmptyState>
+      )}
+    </Sheet>
+  )
+}
+
+function NetWorthCard() {
+  const isDesktop = useIsDesktop()
+  const netWorth = useQuery({
+    queryKey: [...PORTFOLIO_KEY, "net-worth"],
+    queryFn: () => apiFetch<PortfolioNetWorth>("/api/portfolio/net-worth"),
+  })
+  const points = thinned(netWorth.data?.points ?? [])
+  const axis = dayAxis(points.map((point) => point.date))
+  const last = points[points.length - 1]
+  const lines = [
+    { key: "total", label: "Net worth", color: "var(--ink)", value: (index: number) => points[index].total_cents },
+    { key: "portfolio", label: "Portfolio", color: "var(--cat-1)", value: (index: number) => points[index].portfolio_cents },
+    { key: "balance", label: "Balance", color: "var(--cat-5)", value: (index: number) => points[index].balance_cents },
+  ]
+  const dateLabel = (index: number) => FULL_DATE.format(new Date(`${points[index].date}T00:00:00Z`))
+  return (
+    <ChartCard
+      title="Net worth"
+      meta={last ? <><Amount cents={last.total_cents} decimals={false} /> today</> : undefined}
+      legend={lines.map((line) => ({ key: line.key, label: line.label, color: line.color, mark: "line" as const }))}
+      empty={netWorth.isLoading ? "Loading…" : netWorth.isError ? "Net worth is unavailable" : points.length ? undefined : "No bookings yet"}
+      table={
+        <ChartTable
+          label="Net worth"
+          columns={["Date", ...lines.map((line) => line.label)]}
+          rows={points.map((_, index) => ({
+            key: String(index),
+            cells: [dateLabel(index), ...lines.map((line) => <Amount key={line.key} cents={line.value(index)} />)],
+          }))}
+        />
+      }
+    >
+      {(focus) => (
+        <LineChart
+          labels={axis.labels}
+          ticks={axis.ticks}
+          height={isDesktop ? 180 : 140}
+          focus={focus}
+          series={lines.map((line) => ({ key: line.key, values: points.map((_, index) => line.value(index)), color: line.color }))}
+          tooltip={(index) => (
+            <ChartTooltip
+              title={dateLabel(index)}
+              rows={lines.map((line) => ({
+                key: line.key,
+                label: line.label,
+                value: <Amount cents={line.value(index)} />,
+                color: line.color,
+                mark: "line" as const,
+              }))}
+            />
+          )}
+        />
+      )}
+    </ChartCard>
+  )
+}
 
 function PortfolioPage() {
-  return <Panel title="Portfolio">{null}</Panel>
+  const isDesktop = useIsDesktop()
+  const hidden = usePrivacy()
+  const modules = useModules()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const range = parseRange(searchParams.get("range"), "1y")
+  const holdings = useHoldings()
+  const depots = useDepots()
+  const bookings = useBookings()
+
+  const privacyToggle = (
+    <IconButton
+      icon={hidden ? EyeIcon : EyeSlashIcon}
+      label={hidden ? "Show amounts" : "Hide amounts"}
+      aria-pressed={hidden}
+      onClick={() => setPrivacy(!hidden)}
+    />
+  )
+  if (holdings.isLoading || bookings.isLoading) {
+    return (
+      <Panel title="Portfolio" actions={privacyToggle}>
+        <LoadingBody label="Loading portfolio…" />
+      </Panel>
+    )
+  }
+  if (holdings.error || !holdings.data || bookings.error || !bookings.data) {
+    return (
+      <Panel title="Portfolio" actions={privacyToggle}>
+        <ErrorBody message="Unable to load the portfolio." />
+      </Panel>
+    )
+  }
+  if (!bookings.data.length) {
+    return (
+      <Panel title="Portfolio" actions={privacyToggle}>
+        <EmptyState
+          icon={ChartPieSliceIcon}
+          action={
+            <LinkButton to="/portfolio/activity" variant="primary">
+              Open Activity
+            </LinkButton>
+          }
+        >
+          No bookings yet.
+        </EmptyState>
+      </Panel>
+    )
+  }
+
+  const setRange = (next: ChartRange) => {
+    const params = new URLSearchParams(searchParams)
+    params.set("range", next)
+    setSearchParams(params, { replace: true })
+  }
+  const value = <ValueCard holdings={holdings.data} range={range} onRange={setRange} />
+  const allocation = <AllocationCard holdings={holdings.data} depots={depots.data} />
+  return (
+    <Panel title="Portfolio" actions={privacyToggle}>
+      {isDesktop ? (
+        <CardRow>
+          {value}
+          {allocation}
+        </CardRow>
+      ) : (
+        <>
+          {value}
+          {allocation}
+        </>
+      )}
+      <HoldingsCard holdings={holdings.data} depots={depots.data} />
+      {modules.expenses ? <NetWorthCard /> : null}
+    </Panel>
+  )
 }
 
 export default PortfolioPage

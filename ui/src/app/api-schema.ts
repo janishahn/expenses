@@ -1679,6 +1679,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portfolio/instruments/{instrument_id}/intraday": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Instrument Intraday
+         * @description Prices every 15 minutes for the holding chart's 1D and 1W, delayed.
+         *
+         *     Shown from the same date as the daily prices.
+         */
+        get: operations["get_instrument_intraday_api_portfolio_instruments__instrument_id__intraday_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/instruments/{instrument_id}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Instrument Logo
+         * @description The security's logo as PNG. A stored logo never changes.
+         */
+        get: operations["instrument_logo_api_portfolio_instruments__instrument_id__logo_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portfolio/instruments/{instrument_id}/manual-prices": {
         parameters: {
             query?: never;
@@ -1728,9 +1770,8 @@ export interface paths {
          * Get Price History
          * @description Daily prices for the holding chart; bookings give its buy and sell markers.
          *
-         *     Prices start a week before the user's first booking or manual price, where
-         *     a history fetched for them alone would, so earlier closes fetched for
-         *     another user's bookings stay hidden.
+         *     Prices start a week before the user's first booking or manual price (see
+         *     `_shown_from`).
          */
         get: operations["get_price_history_api_portfolio_instruments__instrument_id__prices_get"];
         put?: never;
@@ -5590,6 +5631,8 @@ export interface components {
             account_id: number;
             /** Cost Cents */
             cost_cents: number;
+            /** Lots */
+            lots: components["schemas"]["PortfolioLotOut"][];
             /** Quantity E8 */
             quantity_e8: number;
             /** Value Cents */
@@ -5727,8 +5770,20 @@ export interface components {
             /** Yahoo Symbol */
             yahoo_symbol?: string | null;
         };
+        /** PortfolioInstrumentIntradayOut */
+        PortfolioInstrumentIntradayOut: {
+            /** Points */
+            points: components["schemas"]["PortfolioPriceIntradayPointOut"][];
+            /**
+             * Range
+             * @enum {string}
+             */
+            range: "1d" | "5d";
+        };
         /** PortfolioInstrumentOut */
         PortfolioInstrumentOut: {
+            /** Has Logo */
+            has_logo: boolean;
             /** Id */
             id: number;
             /** Isin */
@@ -5773,6 +5828,23 @@ export interface components {
         PortfolioKindValueOut: {
             /** Kind */
             kind: ("stock" | "etf" | "fund" | "etc" | "other") | null;
+            /** Value Cents */
+            value_cents: number;
+        };
+        /**
+         * PortfolioLotOut
+         * @description Shares still held from one buy or transfer in, at the holding's price.
+         */
+        PortfolioLotOut: {
+            /**
+             * Acquired On
+             * Format: date
+             */
+            acquired_on: string;
+            /** Cost Cents */
+            cost_cents: number;
+            /** Quantity E8 */
+            quantity_e8: number;
             /** Value Cents */
             value_cents: number;
         };
@@ -5899,6 +5971,16 @@ export interface components {
             instrument: components["schemas"]["PortfolioInstrumentOut"];
             /** Prices */
             prices: components["schemas"]["PortfolioPricePointOut"][];
+        };
+        /** PortfolioPriceIntradayPointOut */
+        PortfolioPriceIntradayPointOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Price Micros */
+            price_micros: number;
         };
         /** PortfolioPriceOut */
         PortfolioPriceOut: {
@@ -10266,6 +10348,77 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PortfolioInstrumentOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_instrument_intraday_api_portfolio_instruments__instrument_id__intraday_get: {
+        parameters: {
+            query?: {
+                range?: "1d" | "5d";
+            };
+            header?: never;
+            path: {
+                instrument_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioInstrumentIntradayOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    instrument_logo_api_portfolio_instruments__instrument_id__logo_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instrument_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
