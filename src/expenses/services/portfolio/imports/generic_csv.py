@@ -1,0 +1,125 @@
+"""The generic CSV: one booking per row, in the ledger's own fields and signs."""
+
+import csv
+import re
+from datetime import date, datetime
+from io import StringIO
+
+from expenses.schemas import PortfolioTransactionKind
+from expenses.services.portfolio.imports._common import Draft, exact, parse_decimal
+from expenses.services.portfolio.instruments import normalize_isin
+
+# Normalized header names (lower case, umlauts spelled out, letters and digits only).
+_COLUMNS = {
+    "date": {"date", "datum"},
+    "isin": {"isin"},
+    "kind": {"kind", "type", "art", "typ"},
+    "quantity": {"quantity", "shares", "stueck", "anzahl", "menge"},
+    "price": {"price", "kurs", "preis"},
+    "gross": {"gross", "brutto", "kurswert"},
+    "fee": {"fee", "fees", "gebuehr", "gebuehren"},
+    "tax": {"tax", "taxes", "steuer", "steuern"},
+    "net": {"net", "netto", "betrag"},
+    "note": {"note", "notes", "notiz"},
+}
+_REQUIRED = ("date", "kind", "net")
+_KINDS: dict[str, PortfolioTransactionKind] = {
+    "buy": "buy",
+    "kauf": "buy",
+    "sell": "sell",
+    "verkauf": "sell",
+    "dividend": "dividend",
+    "dividende": "dividend",
+    "fee": "fee",
+    "gebuehr": "fee",
+    "tax": "tax",
+    "steuer": "tax",
+    "transferin": "transfer_in",
+    "transferout": "transfer_out",
+    "split": "split",
+}
+
+
+def parse_csv(
+    content: bytes, *, max_rows: int
+) -> tuple[list[tuple[int, Draft]], list[str]]:
+    """(row number, booking) per data row, and errors that name their row."""
+    try:
+        text = content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = content.decode("cp1252")
+    lines = [line for line in text.splitlines() if line.strip()]
+    if not lines:
+        return [], ["The CSV file is empty"]
+    delimiter = ";" if lines[0].count(";") >= lines[0].count(",") else ","
+    rows = csv.reader(StringIO("\n".join(lines)), delimiter=delimiter)
+    header = [_normalize(cell) for cell in next(rows)]
+    columns = {
+        name: header.index(match)
+        for name, aliases in _COLUMNS.items()
+        if (match := next((cell for cell in header if cell in aliases), None))
+    }
+    missing = [name for name in _REQUIRED if name not in columns]
+    if missing:
+        return [], [f"The CSV file needs the columns {', '.join(missing)}"]
+
+    drafts: list[tuple[int, Draft]] = []
+    errors: list[str] = []
+    for number, cells in enumerate(rows, start=2):
+        if number - 1 > max_rows:
+            errors.append(f"More than {max_rows} rows")
+            break
+        values = {
+            name: cells[index].strip() if index < len(cells) else ""
+            for name, index in columns.items()
+        }
+        try:
+            drafts.append((number, _draft(values)))
+        except ValueError as exc:
+            errors.append(f"Row {number}: {exc}")
+    if not drafts and not errors:
+        errors.append("The CSV file has no rows")
+    return drafts, errors
+
+
+def _draft(values: dict[str, str]) -> Draft:
+    kind = _KINDS.get(_normalize(values["kind"]))
+    if kind is None:
+        raise ValueError(f"Unknown kind '{values['kind']}'")
+    quantity, price = values.get("quantity", ""), values.get("price", "")
+    return Draft(
+        kind=kind,
+        occurred_on=_date(values["date"]),
+        isin=normalize_isin(values["isin"]) if values.get("isin") else None,
+        quantity_e8=exact(parse_decimal(quantity, "quantity"), 8, "quantity")
+        if quantity
+        else None,
+        price_micros=exact(parse_decimal(price, "price"), 6, "price")
+        if price
+        else None,
+        gross_cents=_amount(values.get("gross", ""), "gross amount"),
+        fee_cents=_amount(values.get("fee", ""), "fee"),
+        tax_cents=_amount(values.get("tax", ""), "tax"),
+        net_cents=exact(parse_decimal(values["net"], "net amount"), 2, "net amount"),
+        note=values.get("note") or None,
+    )
+
+
+def _amount(value: str, what: str) -> int:
+    return exact(parse_decimal(value, what), 2, what) if value else 0
+
+
+def _date(value: str) -> date:
+    for pattern in ("%d.%m.%Y", "%Y-%m-%d", "%d/%m/%Y"):
+        try:
+            return datetime.strptime(value, pattern).date()
+        except ValueError:
+            continue
+    raise ValueError(f"Invalid date '{value}'")
+
+
+def _normalize(header: str) -> str:
+    lowered = header.strip().lower()
+    for umlaut, spelled in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
+        lowered = lowered.replace(umlaut, spelled)
+    return re.sub(r"[^a-z0-9]", "", lowered)

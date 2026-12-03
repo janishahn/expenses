@@ -1,0 +1,410 @@
+from datetime import date
+
+import pytest
+from sqlalchemy import create_engine, event, func, select
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
+from test_market_data import _user
+
+from expenses.db.models import Base, Instrument, PortfolioTransaction
+from expenses.schemas import PortfolioTransactionIn
+from expenses.services.portfolio import imports
+from expenses.services.portfolio.imports import consorsbank, ing
+from expenses.services.portfolio.imports._common import Draft, SkipDocument
+from expenses.services.portfolio.ledger import create_transaction
+
+SAP = "DE0007164600"
+APPLE = "US0378331005"
+WORLD = "IE00B4L5Y983"
+
+
+@pytest.fixture
+def db():
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    event.listen(
+        engine, "connect", lambda conn, _: conn.execute("PRAGMA foreign_keys=ON")
+    )
+    Base.metadata.create_all(engine)
+    with sessionmaker(engine, autoflush=False, expire_on_commit=False)() as session:
+        yield session
+
+
+def _stored(db: Session) -> list[PortfolioTransaction]:
+    return list(
+        db.scalars(select(PortfolioTransaction).order_by(PortfolioTransaction.id))
+    )
+
+
+def test_csv_import_previews_commits_and_ignores_a_reimport(db):
+    account = _user(db)
+    content = (
+        "Datum;ISIN;Art;Stück;Kurs;Brutto;Gebühr;Steuer;Netto;Notiz\n"
+        f"02.01.2026;{SAP};Kauf;10;100,00;1.000,00;5,00;0;-1.005,00;Erster Teil\n"
+        f"02.01.2026;{SAP};Kauf;10;100,00;1.000,00;5,00;0;-1.005,00;\n"
+        f"10.03.2026;{SAP};Verkauf;5;120,5;602,50;5,00;10,00;587,50;\n"
+        f"15.04.2026;{SAP};Dividende;;;30,00;;7,91;22,09;\n"
+        "31.12.2026;;Gebühr;;;;12,00;;-12,00;Depotgebühr\n"
+    ).encode("cp1252")
+    parsed = imports.read_csv(content, account_id=account.id, max_rows=100)
+
+    preview = imports.preview_import(db, account.user_id, parsed)
+    assert preview.errors == []
+    assert (preview.new_count, preview.duplicate_count) == (5, 0)
+    imports.commit_import(db, account.user_id, parsed)
+    db.commit()
+
+    stored = _stored(db)
+    assert [(t.kind, t.quantity_e8, t.net_cents, t.note) for t in stored] == [
+        ("buy", 10 * 10**8, -100_500, "Erster Teil"),
+        ("buy", 10 * 10**8, -100_500, None),
+        ("sell", 5 * 10**8, 58_750, None),
+        ("dividend", None, 2_209, None),
+        ("fee", None, -1_200, "Depotgebühr"),
+    ]
+    assert stored[2].price_micros == 120_500_000
+    assert {t.source for t in stored} == {"csv"}
+    # The equal buys are two bookings with their own hashes.
+    assert len({t.import_hash for t in stored}) == 5
+    assert db.scalar(select(Instrument.symbol_status)) == "pending"
+
+    again = imports.read_csv(content, account_id=account.id, max_rows=100)
+    assert imports.preview_import(db, account.user_id, again).duplicate_count == 5
+    assert imports.commit_import(db, account.user_id, again).imported_count == 0
+    assert len(_stored(db)) == 5
+
+
+def test_csv_errors_name_their_row_and_block_the_commit(db):
+    account = _user(db)
+    content = (
+        "date,isin,kind,quantity,price,gross,fee,tax,net\n"
+        f"2026-01-02,{APPLE},buy,1.500,100.00,150.00,0,0,-150.00\n"
+        "2026-01-03,US0378331006,buy,1,100,100,0,0,-100\n"
+        f"2026-01-04,{APPLE},swap,1,100,100,0,0,-100\n"
+        f"2026-01-05,{APPLE},buy,1,100,100,0,0,100\n"
+        f'2026-01-06,{APPLE},buy,"1,000.5",10.00,"10,005.00",0,0,"-10,005.00"\n'
+    ).encode()
+    parsed = imports.read_csv(content, account_id=account.id, max_rows=100)
+
+    errors = imports.preview_import(db, account.user_id, parsed).errors
+    assert [error.split(":")[0] for error in errors] == [
+        "Row 2",
+        "Row 3",
+        "Row 4",
+        "Row 5",
+    ]
+    assert "Ambiguous quantity '1.500'" in errors[0]
+    assert "net amount must be negative" in errors[3]
+    assert parsed.bookings[-1].booking.quantity_e8 == 100_050_000_000
+    with pytest.raises(imports.ImportRejectedError):
+        imports.commit_import(db, account.user_id, parsed)
+    assert _stored(db) == []
+
+    too_long = imports.read_csv(content, account_id=account.id, max_rows=2)
+    assert too_long.errors[-1] == "More than 2 rows"
+
+
+def test_preview_checks_holdings_in_ledger_order(db):
+    account = _user(db)
+    create_transaction(
+        db,
+        account.user_id,
+        PortfolioTransactionIn(
+            account_id=account.id,
+            kind="buy",
+            occurred_on=date(2026, 2, 2),
+            isin=SAP,
+            quantity_e8=10 * 10**8,
+            price_micros=100_000_000,
+            gross_cents=100_000,
+            net_cents=-100_000,
+        ),
+    )
+    db.commit()
+    header = "date;isin;kind;quantity;price;gross;net\n"
+    # A same-day sell before its buy in the file, and a buy on the day of the
+    # stored one: the ledger orders both.
+    fine = (
+        header + f"2026-02-03;{SAP};sell;15;110;1650;1650\n"
+        f"2026-02-03;{SAP};buy;5;100;500;-500\n"
+        f"2026-02-02;{SAP};buy;1;100;100;-100\n"
+    ).encode()
+    parsed = imports.read_csv(fine, account_id=account.id, max_rows=100)
+    assert imports.preview_import(db, account.user_id, parsed).errors == []
+
+    short = (header + f"2026-02-04;{APPLE};sell;5;100;500;500\n").encode()
+    parsed = imports.read_csv(short, account_id=account.id, max_rows=100)
+    assert imports.preview_import(db, account.user_id, parsed).errors == [
+        f"The sell of 5 {APPLE} on 2026-02-04 exceeds the 0 held in this depot then."
+    ]
+    with pytest.raises(imports.ImportRejectedError):
+        imports.commit_import(db, account.user_id, parsed)
+    assert len(_stored(db)) == 1
+
+
+CONSORSBANK_BUY = f"""Consorsbank • 90318 Nürnberg
+ORDERABRECHNUNG
+KAUF AM 02.03.2026 UM 10:15:00 XETRA NR. 555000111.001
+Datum: 02.03.2026
+Bezeichnung WKN ISIN
+MUSTER AG NAMENS-AKTIEN O.N. 716460 {SAP}
+Einheit Umsatz ST 12
+Preis pro Anteil 80,250000 EUR
+Kurswert 963,00 EUR
+Provision 4,95 EUR
+Handelsplatzgebühr 1,50 EUR
+zulasten Konto-Nr. 1234567890 969,45 EUR
+"""
+
+# Amounts may sit on the line above their label.
+CONSORSBANK_DIVIDEND = f"""Consorsbank
+Dividendengutschrift
+Datum: 21.03.2026
+Wertpapierbezeichnung WKN ISIN
+MUSTER INC. 865985 {APPLE}
+Bestand
+40 Stück
+Dividende pro Stück 0,26 USD Schlusstag 10.03.2026
+Brutto in USD 10,40 USD
+abzgl. Quellensteuer 15,00 % von 10,40 USD 1,56 USD
+Devisenkurs 1,040000 USD / EUR
+10,00 EUR
+Brutto in EUR
+Quellensteuer in EUR 1,50 EUR
+abzgl. Kapitalertragsteuer 25,00 % von 1,00 EUR 0,25 EUR
+abzgl. Solidaritätszuschlag 5,50 % von 0,25 EUR 0,01 EUR
+Netto in EUR 8,24 EUR
+Netto in USD zugunsten IBAN DE00 1234 8,57 USD
+Valuta 20.03.2026 BIC TESTDEFFXXX
+Anrechenbare Quellensteuer 15,00 % von 10,40 USD 1,50 EUR
+"""
+
+ING_JOINT_SELL = f"""ING-DiBa AG · 60628 Frankfurt am Main
+Wertpapierabrechnung Verkauf
+Ordernummer 77700011.001
+ISIN (WKN) {SAP} (716460)
+Nominale Stück 10,00
+Kurs EUR 100,00
+Ausführungstag / -zeit 05.05.2026 um 12:00:00 Uhr
+Kurswert EUR 1.000,00
+KapSt anteilig 50,00 % 25,00% EUR 20,00
+Solidaritätszuschlag 5,50 % EUR 1,10
+KapSt anteilig 50,00 % 25,00% EUR 20,00
+Solidaritätszuschlag 5,50 % EUR 1,10
+Provision EUR 5,00
+Endbetrag zu Ihren Gunsten EUR 952,80
+Valuta 07.05.2026
+Steuernummer: 000 000
+"""
+
+ING_SAVINGS_PLAN_BUY = f"""ING-DiBa AG · 60628 Frankfurt am Main
+Wertpapierabrechnung Kauf aus Sparplan
+Ordernummer 77700012.001
+ISIN (WKN) {SAP} (716460)
+Nominale Stück 2,50
+Kurs EUR 120,00
+Ausführungstag 02.06.2026
+Kurswert EUR 300,00
+Provision EUR 1,75
+Endbetrag zu Ihren Lasten EUR 301,75
+Valuta 04.06.2026
+"""
+
+ING_FOREIGN_DIVIDEND = f"""ING-DiBa AG
+Dividendengutschrift
+ISIN (WKN) {APPLE} (865985)
+Nominale 40,00 Stück
+Zahltag 15.05.2026
+Brutto USD 10,40
+QuSt 15,00 % (EUR 1,50) USD 1,56
+Umg. z. Dev.-Kurs (1,040000) EUR 8,50
+Kapitalertragsteuer 25,00% EUR 0,25
+Solidaritätszuschlag 5,50% EUR 0,01
+Gesamtbetrag zu Ihren Gunsten EUR 8,24
+Valuta 15.05.2026
+"""
+
+ING_VORABPAUSCHALE = f"""ING-DiBa AG
+Ertragsgutschrift
+ISIN (WKN) {WORLD} (A0RPWH)
+Nominale 100,00 Stück
+Vorabpauschale per Stück 0,50 EUR
+Kapitalertragsteuer 25,00% EUR 8,75
+Solidaritätszuschlag 5,50% EUR 0,48
+Gesamtbetrag zu Ihren Lasten EUR - 9,23
+Valuta 02.01.2026
+"""
+
+
+@pytest.mark.parametrize(
+    ("parse", "text", "expected"),
+    [
+        (
+            consorsbank.parse,
+            CONSORSBANK_BUY,
+            Draft(
+                kind="buy",
+                occurred_on=date(2026, 3, 2),
+                isin=SAP,
+                quantity_e8=12 * 10**8,
+                price_micros=80_250_000,
+                gross_cents=96_300,
+                fee_cents=645,
+                net_cents=-96_945,
+                reference="555000111.001",
+            ),
+        ),
+        (
+            consorsbank.parse,
+            CONSORSBANK_DIVIDEND,
+            Draft(
+                kind="dividend",
+                occurred_on=date(2026, 3, 20),
+                isin=APPLE,
+                quantity_e8=40 * 10**8,
+                gross_cents=1_000,
+                tax_cents=176,
+                net_cents=824,
+            ),
+        ),
+        (
+            ing.parse,
+            ING_JOINT_SELL,
+            Draft(
+                kind="sell",
+                occurred_on=date(2026, 5, 5),
+                isin=SAP,
+                quantity_e8=10 * 10**8,
+                price_micros=100_000_000,
+                gross_cents=100_000,
+                fee_cents=500,
+                tax_cents=4_220,
+                net_cents=95_280,
+                reference="77700011.001",
+            ),
+        ),
+        (
+            ing.parse,
+            ING_FOREIGN_DIVIDEND,
+            Draft(
+                kind="dividend",
+                occurred_on=date(2026, 5, 15),
+                isin=APPLE,
+                quantity_e8=40 * 10**8,
+                gross_cents=1_000,
+                tax_cents=176,
+                net_cents=824,
+            ),
+        ),
+        (
+            ing.parse,
+            ING_VORABPAUSCHALE,
+            Draft(
+                kind="tax",
+                occurred_on=date(2026, 1, 2),
+                isin=WORLD,
+                tax_cents=923,
+                net_cents=-923,
+                note="Vorabpauschale",
+            ),
+        ),
+    ],
+)
+def test_statements_read_into_bookings(parse, text, expected):
+    assert parse(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("parse", "text", "reason"),
+    [
+        (consorsbank.parse, "STORNO\n" + CONSORSBANK_DIVIDEND, "Cancellation"),
+        (
+            consorsbank.parse,
+            CONSORSBANK_BUY.replace("Kurswert 963,00", "Kurswert 9,63"),
+            "isn't quantity × price",
+        ),
+        (
+            consorsbank.parse,
+            f"Consorsbank\nVorabpauschale\n{WORLD}\nValuta 02.01.2026\n",
+            "Vorabpauschale without tax",
+        ),
+        (
+            ing.parse,
+            ING_JOINT_SELL.replace("Provision", "Börsenumsatzsteuer"),
+            "Unrecognized tax line: Börsenumsatzsteuer",
+        ),
+        (
+            ing.parse,
+            ING_JOINT_SELL.replace("Kurs EUR", "Kurs USD"),
+            "Foreign-currency trade without amounts in EUR",
+        ),
+        (ing.parse, "ING-DiBa AG\nJahresdepotauszug\n", "Unsupported ING document"),
+    ],
+)
+def test_statements_without_a_booking_are_skipped(parse, text, reason):
+    with pytest.raises(SkipDocument, match=reason):
+        parse(text)
+
+
+def _pdf(text: str) -> bytes:
+    """A one-page PDF that prints each line of text in Helvetica."""
+    lines = [
+        line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+        for line in text.splitlines()
+    ]
+    content = "BT /F1 9 Tf 11 TL 40 800 Td\n"
+    content += "".join(f"({line}) Tj T*\n" for line in lines) + "ET"
+    stream = content.encode("cp1252")
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842]"
+        b" /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica"
+        b" /Encoding /WinAnsiEncoding >>",
+        b"<< /Length %d >>\nstream\n%s\nendstream" % (len(stream), stream),
+    ]
+    pdf = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(pdf))
+        pdf += b"%d 0 obj\n%s\nendobj\n" % (number, body)
+    xref = len(pdf)
+    pdf += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    pdf += b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+    pdf += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (
+        len(objects) + 1,
+        xref,
+    )
+    return bytes(pdf)
+
+
+def test_pdf_import_reads_statements_and_skips_other_files(db):
+    account = _user(db)
+    statement = _pdf(ING_SAVINGS_PLAN_BUY)
+    files = [
+        ("buy.pdf", statement),
+        ("copy.pdf", statement),
+        ("notes.pdf", b"not a pdf"),
+        ("other.pdf", _pdf("Musterbank AG\nWertpapierabrechnung Kauf\n")),
+    ]
+    parsed = imports.read_pdfs(iter(files), account_id=account.id)
+    assert [(s.file_name, s.reason) for s in parsed.skipped] == [
+        ("notes.pdf", "Not a readable PDF"),
+        ("other.pdf", "Not a Consorsbank or ING statement"),
+    ]
+
+    preview = imports.preview_import(db, account.user_id, parsed)
+    assert [row.duplicate for row in preview.rows] == [False, True]
+    result = imports.commit_import(db, account.user_id, parsed)
+    db.commit()
+    assert (result.imported_count, result.duplicate_count) == (1, 1)
+    (stored,) = _stored(db)
+    assert (stored.kind, stored.source, stored.fee_cents, stored.net_cents) == (
+        "buy",
+        "ing_pdf",
+        175,
+        -30_175,
+    )
+    assert db.scalar(select(func.count()).select_from(Instrument)) == 1

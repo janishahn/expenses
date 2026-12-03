@@ -1,0 +1,175 @@
+"""Consorsbank statements: order statements, dividends and the Vorabpauschale.
+
+Fields are found by their labels; extracted text may order or join lines
+differently from the printed page.
+"""
+
+import re
+from datetime import date
+
+from expenses.services.portfolio.imports._common import (
+    DATE,
+    NUMBER,
+    TAX_WORD,
+    Draft,
+    SkipDocument,
+    cents,
+    check_market_value,
+    find,
+    german_date,
+    german_decimal,
+    only_isin,
+    residual_fee,
+    scaled,
+    trade_price_micros,
+)
+
+_TRADE = rf"^((?i:KAUF|VERKAUF))\b.*?\bAM ({DATE})(.*)$"
+# Tax amounts in EUR, last on their line.
+_TAX_LINES = (
+    re.compile(
+        rf"^abzgl\. *(?:Kapitalertrags?steuer|Solidaritätszuschlag|Kirchensteuer"
+        rf"|Quellensteuer)\b.*?({NUMBER}) EUR *$"
+    ),
+    re.compile(rf"^Quellensteuer in EUR ({NUMBER}) EUR *$"),
+    re.compile(rf"^(?:KAPST|SOLZ|KIST)\b.*EUR +({NUMBER}) *$"),
+    # Financial transaction taxes on buys, such as France's and Spain's.
+    re.compile(rf"^.*[Tt]ransaktionssteuer\b.*?({NUMBER}) EUR *$"),
+    re.compile(rf"^.*[Tt]ransaktionssteuer\b.*?EUR ({NUMBER}) *$"),
+)
+# Lines that name a tax without taking it: bases, offsets, credits, and the
+# withholding tax in the dividend's own currency (taken again in EUR below it).
+_TAX_INFO = re.compile(
+    r"Bemessungsgrundlage|Verrechnungstopf|verrechnet|Anrechenbare|KAPST-PFL"
+    r"|steuerpflichtig|Steuerfrei|Steuerbescheinigung|^abzgl\. *Quellensteuer\b.* (?!EUR)[A-Z]{3} *$",
+    re.IGNORECASE,
+)
+
+
+def parse(text: str) -> Draft:
+    # Some statements print an amount on the line above its label.
+    text = re.sub(
+        rf"^({NUMBER} [A-Z]{{3}}) *\n([^\d\n]+?) *$", r"\2 \1", text, flags=re.M
+    )
+    if find(r"^ *STORNO\b", text):
+        raise SkipDocument(
+            "Cancellation (Storno): the booking it cancels stays; delete it by hand"
+        )
+    if find(r"^Kurs +[\d.,]+ *%|Letzte Fälligkeit|Stückzinsen", text):
+        raise SkipDocument("Bonds are not supported")
+    if trade := find(_TRADE, text):
+        return _trade(text, trade)
+    if find(r"^(?i:Dividendengutschrift|Ertragsgutschrift)\b", text):
+        return _dividend(text)
+    if find(r"^Vorabpauschale *$", text):
+        return _vorabpauschale(text)
+    raise SkipDocument("Unsupported Consorsbank document")
+
+
+def _trade(text: str, trade: re.Match[str]) -> Draft:
+    isin = only_isin(text)
+    kind = "buy" if trade[1].upper() == "KAUF" else "sell"
+    quantity = find(rf"^(?:Einheit Umsatz *)?ST +({NUMBER})", text)
+    price = find(rf"^(?:Preis pro Anteil|Kurs) +({NUMBER}) +([A-Z]{{3}})\b", text)
+    # Funds state their market value as the net asset value of the order.
+    gross = find(
+        rf"^(?:Kurswert(?: in EUR)?|Nettoinventarwert) +"
+        rf"(?:({NUMBER}) +EUR|EUR +({NUMBER})) *$",
+        text,
+    )
+    direction = "zulasten" if kind == "buy" else "zugunsten"
+    net = find(rf"^{direction}\b.*? ({NUMBER}) EUR *$", text) or find(
+        rf"^Wert +{DATE} +EUR +({NUMBER}) *$", text
+    )
+    if price and price[2] != "EUR" and not find(r"^Kurswert in EUR\b", text):
+        raise SkipDocument("Foreign-currency trade without amounts in EUR")
+    if not (quantity and price and gross and net):
+        raise SkipDocument("Unrecognized layout")
+    quantity_e8 = scaled(german_decimal(quantity[1]), 8)
+    gross_cents = cents(gross[1] or gross[2])
+    if price[2] == "EUR":
+        check_market_value(quantity_e8, german_decimal(price[1]), gross_cents)
+    tax_cents = _taxes(text, net.start())
+    net_cents = -cents(net[1]) if kind == "buy" else cents(net[1])
+    reference = re.search(r"NR\. ?([\d.]+)", trade[3])
+    return Draft(
+        kind=kind,
+        occurred_on=german_date(trade[2]),
+        isin=isin,
+        quantity_e8=quantity_e8,
+        price_micros=trade_price_micros(
+            german_decimal(price[1]), price[2], gross_cents, quantity_e8
+        ),
+        gross_cents=gross_cents,
+        fee_cents=residual_fee(kind, gross_cents, tax_cents, net_cents),
+        tax_cents=tax_cents,
+        net_cents=net_cents,
+        reference=reference[1] if reference else "",
+    )
+
+
+def _dividend(text: str) -> Draft:
+    isin = only_isin(text)
+    gross = find(rf"^Brutto(?: in EUR)? +({NUMBER}) EUR *$", text)
+    net = find(rf"^Netto (?:in EUR|zugunsten\b.*?) ?({NUMBER}) EUR *$", text)
+    if find(r"^Netto zulasten\b", text):
+        raise SkipDocument("Dividend statement that debits the account")
+    if not (gross and net):
+        raise SkipDocument("Dividend without amounts in EUR")
+    quantity = find(rf"^({NUMBER}) Stück *$", text) or find(rf"^ST +({NUMBER})\b", text)
+    gross_cents = cents(gross[1])
+    tax_cents = _taxes(text, net.start())
+    net_cents = cents(net[1])
+    return Draft(
+        kind="dividend",
+        occurred_on=_value_date(text),
+        isin=isin,
+        quantity_e8=scaled(german_decimal(quantity[1]), 8) if quantity else None,
+        gross_cents=gross_cents,
+        fee_cents=residual_fee("dividend", gross_cents, tax_cents, net_cents),
+        tax_cents=tax_cents,
+        net_cents=net_cents,
+    )
+
+
+def _vorabpauschale(text: str) -> Draft:
+    net = find(rf"^Netto zulasten\b.*? ({NUMBER}) EUR *$", text)
+    if net is None:
+        raise SkipDocument("Vorabpauschale without tax: nothing to book")
+    tax_cents = _taxes(text, net.start())
+    if tax_cents != cents(net[1]):
+        raise SkipDocument(
+            "The taxes and booked amount don't add up; enter this booking by hand"
+        )
+    return Draft(
+        kind="tax",
+        occurred_on=_value_date(text),
+        isin=only_isin(text),
+        tax_cents=tax_cents,
+        net_cents=-tax_cents,
+        note="Vorabpauschale",
+    )
+
+
+def _value_date(text: str) -> date:
+    found = find(rf"^Valuta ({DATE})\b", text) or find(rf"Datum: *({DATE})", text)
+    if found is None:
+        raise SkipDocument("Unrecognized layout")
+    return german_date(found[1])
+
+
+def _taxes(text: str, end: int) -> int:
+    """The EUR taxes the statement takes before its booked amount."""
+    total = 0
+    for line in text[:end].splitlines():
+        line = line.strip()
+        if not TAX_WORD.search(line):
+            continue
+        for pattern in _TAX_LINES:
+            if match := pattern.match(line):
+                total += cents(match[1])
+                break
+        else:
+            if not _TAX_INFO.search(line):
+                raise SkipDocument(f"Unrecognized tax line: {line[:80]}")
+    return total
