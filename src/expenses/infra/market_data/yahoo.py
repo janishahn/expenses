@@ -269,8 +269,8 @@ def _unix(day: date) -> int:
 
 
 def _decimal(value: float) -> Decimal:
-    # Yahoo sends daily closes as float32 values (104.28 arrives as
-    # 104.27999877929688). Seven significant digits, the precision of float32,
+    # Yahoo sends daily closes as float32 values (25.12 arrives as
+    # 25.1200008392334). Seven significant digits, the precision of float32,
     # recover the quoted price.
     exact = Decimal(str(value))
     if not exact:
