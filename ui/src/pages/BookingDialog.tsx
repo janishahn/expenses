@@ -133,7 +133,8 @@ function readCash(kind: Kind, form: Form, grossText: string) {
   if (!CASH.has(kind)) return { amounts: { gross_cents: 0, fee_cents: 0, tax_cents: 0, net_cents: 0 }, errors: {} }
   const gross = TRADE_AMOUNTS.has(kind) ? readAmount(grossText, null) : { value: 0 }
   const fee = kind === "tax" ? { value: 0 } : readAmount(form.fee, kind === "fee" ? "Enter the fee." : null)
-  const tax = kind === "fee" ? { value: 0 } : readTax(form.tax, kind === "tax")
+  // A fee may carry tax, as brokers' fee rows do; only a tax booking requires it.
+  const tax = readTax(form.tax, kind === "tax")
   const net = readAmount(form.net, "Enter the net amount.")
   const outgoing = kind === "buy" || kind === "fee" || (kind === "tax" && tax.value > 0)
   return {
@@ -318,7 +319,7 @@ function KindFields({
       {CASH.has(kind) && kind !== "tax" ? (
         <InputField label="Fee" euro error={errors.fee} value={form.fee} onChange={(value) => set("fee", value)} />
       ) : null}
-      {CASH.has(kind) && kind !== "fee" ? (
+      {CASH.has(kind) ? (
         <InputField label="Tax" euro error={errors.tax} value={form.tax} onChange={(value) => set("tax", value)} />
       ) : null}
       {CASH.has(kind) ? <InputField label="Net" euro error={errors.net} value={form.net} onChange={(value) => set("net", value)} /> : null}
@@ -466,7 +467,8 @@ export function BookingDialog({
       }),
     onSuccess: async (saved) => {
       await invalidatePortfolio(queryClient)
-      if (saved.instrument?.symbol_status === "pending") refreshAfterLookup(queryClient)
+      // A new security's lookup, or a booking dated before its stored prices, fetches prices after the answer.
+      if (saved.instrument) refreshAfterLookup(queryClient)
       onClose()
     },
   })

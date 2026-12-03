@@ -17,8 +17,8 @@ export function invalidatePortfolio(queryClient: QueryClient): Promise<void> {
   return queryClient.invalidateQueries({ queryKey: PORTFOLIO_KEY })
 }
 
-// The server looks up a new security and fetches its prices after it answers, so the portfolio
-// refreshes a few times while that usually finishes.
+// The server looks up a new security, and fetches the prices a backdated booking needs, after it
+// answers, so the portfolio refreshes a few times while that usually finishes.
 export function refreshAfterLookup(queryClient: QueryClient): void {
   for (const delay of [3_000, 10_000, 30_000]) window.setTimeout(() => void invalidatePortfolio(queryClient), delay)
 }

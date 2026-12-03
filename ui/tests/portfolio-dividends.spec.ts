@@ -30,8 +30,10 @@ test.describe("Portfolio dividends", () => {
     const strip = page.getByText("Taxes", { exact: true }).locator("../..")
     const [dividends, taxes, fees] = [0, 1, 2].map((index) => strip.locator(":scope > div").nth(index))
     await expect(dividends).toContainText(eur("15,00 €"))
-    // The same window a year earlier: 4 € then, so 11 € more now.
-    await expect(dividends).toContainText(new RegExp(`${eur("+11 €").source} vs 1 Jan`))
+    // The same window a year earlier: 4 € then, so 11 € more now. On 31 Dec the window is the whole
+    // year, named by the year alone.
+    const wholeYear = new Date().getMonth() === 11 && new Date().getDate() === 31
+    await expect(dividends).toContainText(new RegExp(`${eur("+11 €").source} vs ${wholeYear ? year - 1 : "1 Jan"}`))
     await expect(taxes).toContainText(eur("1,00 €"))
     await expect(taxes).toContainText("1 booking")
     await expect(fees).toContainText(eur("2,50 €"))

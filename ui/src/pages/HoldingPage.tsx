@@ -14,6 +14,7 @@ import type {
   PortfolioPriceHistory,
   PortfolioRealizedGains,
   PortfolioTransaction,
+  PortfolioTransactionKind,
   PortfolioUnpriced,
 } from "../app/api-types"
 import { formatAmount, formatClockTime, formatPercent, formatPricePrivate, formatQuantity, formatShortDate } from "../app/format"
@@ -50,13 +51,14 @@ import { ManualPriceDialog, SymbolDialog } from "./HoldingDialogs"
 import { RANGE_OPTIONS, dayAxis, parseRange, rangeStart, thinned, timeAxis, type ChartRange } from "./portfolio-ranges"
 
 const PORTFOLIO_CRUMB = [{ label: "Portfolio", to: "/portfolio" }]
+// Fixed widths on phones too, so each column lines up with its heading.
 const LOT_COLUMNS: Columns = {
   columns: "84px minmax(0, 1fr) 72px 88px 88px 88px",
-  mobileColumns: "minmax(0, 1fr) auto auto auto",
+  mobileColumns: "minmax(0, 1fr) 52px 80px 80px",
 }
 const SALE_COLUMNS: Columns = {
   columns: "minmax(84px, 1fr) 72px 88px 88px 88px 72px",
-  mobileColumns: "minmax(0, 1fr) auto auto auto",
+  mobileColumns: "minmax(0, 1fr) 76px 76px 76px",
 }
 const BOOKING_COLUMNS: Columns = {
   columns: "96px 88px minmax(0, 1fr) auto",
@@ -100,11 +102,13 @@ type PricePlot = {
   bookingsAt: Map<number, PortfolioTransaction[]>
 }
 
-// Buys and sells on the line: at the close on or before a booking's day, or a day's first intraday point.
+// Buys and sells on the line: at the close on or before a booking's day, or a day's first intraday
+// point. A trade dated after today has no price yet and no place on the line.
 function bookingIndexes(dates: string[], bookings: PortfolioTransaction[], intraday: boolean): Map<number, PortfolioTransaction[]> {
   const at = new Map<number, PortfolioTransaction[]>()
+  const today = localIsoDate()
   for (const booking of bookings) {
-    if (booking.kind !== "buy" && booking.kind !== "sell") continue
+    if ((booking.kind !== "buy" && booking.kind !== "sell") || booking.occurred_on > today) continue
     let index = -1
     if (intraday) index = dates.indexOf(booking.occurred_on)
     else {
@@ -280,17 +284,18 @@ function LotsCard({
   sales,
   bookings,
   depots,
+  onOpenBooking,
 }: {
   holding: PortfolioHolding | undefined
   unpriced: boolean
   sales: PortfolioRealizedGains["sales"]
   bookings: PortfolioTransaction[]
   depots: PortfolioAccount[] | undefined
+  onOpenBooking: (booking: PortfolioTransaction) => void
 }) {
   const lots = (holding?.accounts ?? [])
     .flatMap((account) => account.lots.map((lot, index) => ({ ...lot, key: `${account.account_id}-${index}`, accountId: account.account_id })))
     .sort((a, b) => a.acquired_on.localeCompare(b.acquired_on))
-  const taxOf = (transactionId: number) => bookings.find((booking) => booking.id === transactionId)?.tax_cents ?? 0
   const [expanded, setExpanded] = useState(false)
   const shownLots = expanded ? lots : lots.slice(0, ROWS_SHOWN)
   return (
@@ -348,35 +353,46 @@ function LotsCard({
           <DayBand label="Realized" end={sales.length} />
           <ListHead {...SALE_COLUMNS}>
             <span>Sold</span>
-            <Cell align="right">Shares</Cell>
             <Cell align="right" hide="mobile">
-              Proceeds
+              Shares
             </Cell>
-            <Cell align="right" hide="mobile">
-              Cost
-            </Cell>
+            <Cell align="right">Proceeds</Cell>
+            <Cell align="right">Cost</Cell>
             <Cell align="right">Gain</Cell>
-            <Cell align="right">Tax</Cell>
+            <Cell align="right" hide="mobile">
+              Tax
+            </Cell>
           </ListHead>
+          {/* A sale opens its booking, which also holds the shares and tax that phones leave out here. */}
           <List flat label="Sales">
-            {sales.map((sale) => (
-              <Row key={sale.transaction_id} {...SALE_COLUMNS}>
-                <Cell>{formatShortDate(sale.occurred_on)}</Cell>
-                <Cell align="right">{formatQuantity(sale.quantity_e8)}</Cell>
-                <Cell align="right" hide="mobile">
-                  <Amount cents={sale.proceeds_cents} />
-                </Cell>
-                <Cell align="right" hide="mobile">
-                  <Amount cents={sale.cost_cents} />
-                </Cell>
-                <Cell align="right">
-                  <Gain cents={sale.gain_cents} />
-                </Cell>
-                <AmountCell>
-                  <Amount cents={taxOf(sale.transaction_id)} />
-                </AmountCell>
-              </Row>
-            ))}
+            {sales.map((sale) => {
+              const booking = bookings.find((entry) => entry.id === sale.transaction_id)
+              return (
+                <Row
+                  key={sale.transaction_id}
+                  {...SALE_COLUMNS}
+                  label={`Sale ${formatShortDate(sale.occurred_on)}`}
+                  onOpen={booking ? () => onOpenBooking(booking) : undefined}
+                >
+                  <Cell>{formatShortDate(sale.occurred_on)}</Cell>
+                  <Cell align="right" hide="mobile">
+                    {formatQuantity(sale.quantity_e8)}
+                  </Cell>
+                  <Cell align="right">
+                    <Amount cents={sale.proceeds_cents} />
+                  </Cell>
+                  <Cell align="right">
+                    <Amount cents={sale.cost_cents} />
+                  </Cell>
+                  <Cell align="right">
+                    <Gain cents={sale.gain_cents} />
+                  </Cell>
+                  <Cell align="right" hide="mobile">
+                    <Amount cents={booking?.tax_cents ?? 0} />
+                  </Cell>
+                </Row>
+              )
+            })}
           </List>
         </>
       ) : null}
@@ -479,11 +495,24 @@ function SecurityCard({
   )
 }
 
+const KIND_ORDER: Record<PortfolioTransactionKind, number> = {
+  split: 0,
+  buy: 1,
+  transfer_in: 1,
+  dividend: 2,
+  fee: 2,
+  tax: 2,
+  sell: 3,
+  transfer_out: 3,
+}
+
 // Whether a depot held the security at the end of the day before `day`, from its bookings oldest
 // first: buys and transfers in add shares, sales and transfers out remove them, splits scale them.
 function heldBefore(bookings: PortfolioTransaction[], accountId: number, day: string): boolean {
   let shares = 0
-  for (const booking of [...bookings].reverse()) {
+  // Within a day the ledger takes splits first, then additions, then removals.
+  const oldestFirst = [...bookings].reverse().sort((a, b) => a.occurred_on.localeCompare(b.occurred_on) || KIND_ORDER[a.kind] - KIND_ORDER[b.kind])
+  for (const booking of oldestFirst) {
     if (booking.account_id !== accountId || booking.occurred_on >= day) continue
     const quantity = booking.quantity_e8 ?? 0
     if (booking.kind === "buy" || booking.kind === "transfer_in") shares += quantity
@@ -663,7 +692,14 @@ function HoldingPage() {
       )}
       <PriceCard instrumentId={instrumentId} holding={holding} history={history.data} bookings={bookings.data} />
       <CardRow>
-        <LotsCard holding={holding} unpriced={Boolean(unpriced)} sales={sales} bookings={bookings.data} depots={depots.data} />
+        <LotsCard
+          holding={holding}
+          unpriced={Boolean(unpriced)}
+          sales={sales}
+          bookings={bookings.data}
+          depots={depots.data}
+          onOpenBooking={(booking) => setDialog({ kind: "booking", booking })}
+        />
         <BookingsCard instrumentId={instrumentId} bookings={bookings.data} onOpen={(booking) => setDialog({ kind: "booking", booking })} />
       </CardRow>
       <SecurityCard

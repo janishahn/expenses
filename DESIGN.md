@@ -418,7 +418,10 @@ pages below fix the structure; the current pages show the content.
   with the payment count), Realized gain (with the sale count). Then the
   price chart, Lots beside Bookings, and Security. Lots lists the seven oldest
   open lots (acquired, depot, shares, cost, value, unrealized), then all of
-  them on request, and a Realized band of sales. Bookings shows the latest
+  them on request, and a Realized band of sales (sold, shares, proceeds, cost,
+  gain, tax); a sale opens its booking. Mobile lots keep acquired, shares,
+  value, and unrealized; mobile sales keep sold, proceeds, cost, and gain.
+  Bookings shows the latest
   seven and links to the security's Activity. Security lists ISIN, Yahoo symbol with its lookup state
   and Change, kind, depots, and the latest own price. A split Yahoo reports
   but no booking records shows as a warning row above the strip with Book
@@ -441,7 +444,8 @@ pages below fix the structure; the current pages show the content.
   a preview lists each file with its date range, new and already imported
   counts, and the first three bookings with "N more bookings" before "Import
   12 bookings".
-- **Dividends.** View row: a year stepper. Strip: Dividends (net, against the
+- **Dividends.** View row: a year stepper spanning this year and every year
+  with a dividend, fee, or tax. Strip: Dividends (net, against the
   same days a year earlier, or "vs 2025" for a whole year), Taxes, and Fees
   of the year, each with its booking count. Then columns by security (the
   seven largest named, Other on top) with a Month/Year control, and Payments
