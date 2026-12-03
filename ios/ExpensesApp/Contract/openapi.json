@@ -16415,7 +16415,7 @@
     },
     "/api/portfolio/instruments": {
       "post": {
-        "description": "Find or add a security by ISIN and look up its Yahoo symbol (plan \u00a74).\n\nWith `yahoo_symbol`, that symbol is checked and used instead. A booking with\na new ISIN skips the lookup and leaves it to the nightly job, so the web\nadds the ISIN here first.",
+        "description": "Find or add a security by ISIN and look up its Yahoo symbol (plan \u00a74).\n\nWith `yahoo_symbol`, that symbol is checked and used instead. A booking with\na new ISIN looks it up after its response.",
         "operationId": "add_instrument_api_portfolio_instruments_post",
         "requestBody": {
           "content": {

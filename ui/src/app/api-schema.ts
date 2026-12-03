@@ -1628,8 +1628,7 @@ export interface paths {
          * @description Find or add a security by ISIN and look up its Yahoo symbol (plan §4).
          *
          *     With `yahoo_symbol`, that symbol is checked and used instead. A booking with
-         *     a new ISIN skips the lookup and leaves it to the nightly job, so the web
-         *     adds the ISIN here first.
+         *     a new ISIN looks it up after its response.
          */
         post: operations["add_instrument_api_portfolio_instruments_post"];
         delete?: never;

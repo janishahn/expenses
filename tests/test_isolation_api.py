@@ -3,8 +3,10 @@ from datetime import date, datetime
 
 from fastapi.testclient import TestClient
 from sqlalchemy import update
+from test_market_data import FakeMarket
 
 import expenses.app as app_main
+from expenses.api import portfolio_routes
 from expenses.db.models import (
     BalanceAnchor,
     Category,
@@ -806,8 +808,12 @@ def test_report_and_attachment_downloads_are_user_scoped(
     assert captured_user_ids == [2, 1]
 
 
-def test_portfolio_data_is_user_scoped(anonymous_api_client: TestClient) -> None:
+def test_portfolio_data_is_user_scoped(
+    anonymous_api_client: TestClient, monkeypatch
+) -> None:
     client = anonymous_api_client
+    # New ISINs are looked up after the response; this market knows none.
+    monkeypatch.setattr(portfolio_routes, "new_client", FakeMarket().client)
     _setup_bootstrap(client)
     headers = _csrf_headers(client)
     depot = client.post(
