@@ -7,6 +7,7 @@ from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 from sqlalchemy import select
 from test_market_data import FakeMarket, _at
+from test_portfolio_imports import ING_SAVINGS_PLAN_BUY, _pdf
 
 from expenses.api import portfolio_routes
 from expenses.db.models import (
@@ -1038,3 +1039,66 @@ def test_net_worth_balances_match_the_expense_balance(
         ).balances_as_of([datetime.combine(day, time.max) for day in days])
     finally:
         db_session.rollback()
+
+
+def test_an_upload_is_previewed_then_imported_once(
+    api_client: TestClient, csrf_headers: dict[str, str], monkeypatch
+) -> None:
+    client, headers = api_client, csrf_headers
+    # New ISINs are looked up after the response; this market knows none.
+    monkeypatch.setattr(portfolio_routes, "new_client", FakeMarket().client)
+    depot = client.post(
+        "/api/portfolio/accounts", headers=headers, json={"name": "Depot"}
+    ).json()["id"]
+
+    def upload(step: str, *files: tuple[str, bytes]):
+        return client.post(
+            f"/api/portfolio/imports/{step}",
+            headers=headers,
+            data={"account_id": str(depot)},
+            files=[("files", file) for file in files],
+        )
+
+    csv = (
+        "Datum;ISIN;Art;Stück;Kurs;Brutto;Gebühr;Steuer;Netto\n"
+        f"02.01.2026;{_ISIN};Kauf;10;100,00;1.000,00;5,00;0;-1.005,00\n"
+    ).encode()
+    preview = upload("preview", ("depot.csv", csv)).json()
+    assert (preview["new_count"], preview["errors"]) == (1, [])
+    assert preview["rows"][0] | {"origin": None} == {
+        "origin": None,
+        "source": "csv",
+        "duplicate": False,
+        "kind": "buy",
+        "occurred_on": "2026-01-02",
+        "isin": _ISIN,
+        "quantity_e8": 10 * 10**8,
+        "price_micros": 100_000_000,
+        "gross_cents": 100_000,
+        "fee_cents": 500,
+        "tax_cents": 0,
+        "net_cents": -100_500,
+        "note": None,
+    }
+    assert upload("commit", ("depot.csv", csv)).json()["imported_count"] == 1
+    assert upload("commit", ("depot.csv", csv)).json() == {
+        "imported_count": 0,
+        "duplicate_count": 1,
+        "skipped": [],
+    }
+
+    statements = upload(
+        "commit",
+        ("plan.pdf", _pdf(ING_SAVINGS_PLAN_BUY)),
+        ("notes.pdf", b"not a pdf"),
+    ).json()
+    assert (statements["imported_count"], statements["skipped"]) == (
+        1,
+        [{"file_name": "notes.pdf", "reason": "Not a readable PDF"}],
+    )
+    # The new securities were looked up after the response.
+    assert {
+        txn["instrument"]["symbol_status"]
+        for txn in client.get("/api/portfolio/transactions").json()["transactions"]
+    } == {"unresolved"}
+    assert upload("preview", ("a.csv", csv), ("b.csv", csv)).status_code == 422

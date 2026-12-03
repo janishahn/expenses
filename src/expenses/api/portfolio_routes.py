@@ -5,13 +5,29 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 from typing import Literal, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+)
 from sqlalchemy import Connection, Engine, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from expenses.api.routes import _require_csrf, _require_current_user_id, get_db
+from expenses.api.routes import (
+    _read_upload_limited,
+    _require_csrf,
+    _require_current_user_id,
+    get_db,
+)
 from expenses.core.app_logging import get_logger, log_event
+from expenses.core.config import get_settings
 from expenses.db.models import (
     Instrument,
     PortfolioAccount,
@@ -29,6 +45,10 @@ from expenses.schemas import (
     PortfolioDividendsOut,
     PortfolioFeesTaxesOut,
     PortfolioHoldingsOut,
+    PortfolioImportPreviewOut,
+    PortfolioImportResultOut,
+    PortfolioImportRowOut,
+    PortfolioImportSkippedOut,
     PortfolioInstrumentIn,
     PortfolioInstrumentOut,
     PortfolioIntradayOut,
@@ -48,7 +68,7 @@ from expenses.schemas import (
 )
 from expenses.services import market_data
 from expenses.services.market_data import SymbolValidationError
-from expenses.services.portfolio import analytics, ledger
+from expenses.services.portfolio import analytics, imports, ledger
 from expenses.services.portfolio.instruments import InvalidIsinError, ensure_instrument
 from expenses.services.portfolio.ledger import LedgerError, PortfolioNotFoundError
 from expenses.services.portfolio.valuation import PriceBook
@@ -57,6 +77,9 @@ router = APIRouter(prefix="/api/portfolio")
 logger = get_logger("expenses.portfolio")
 # The market data backfill starts this long before an instrument's first booking.
 _HISTORY_LEAD = timedelta(days=7)
+# PDF imports: broker statements are a page or two, and are read one at a time.
+_PDF_MAX_FILES = 50
+_PDF_MAX_BYTES = 5 * 1024 * 1024
 
 
 def current_user_id(request: Request, db: Session = Depends(get_db)) -> int:
@@ -621,3 +644,152 @@ def get_intraday(
         db, user_id, since=local_today() - analytics.INTRADAY_WINDOW
     )
     return analytics.intraday(ledger_, book, today, range_)
+
+
+def _read_import(account_id: int, files: list[UploadFile]) -> imports.ParsedImport:
+    """One CSV file, or PDF statements (plan §9). Reading touches no database."""
+    settings = get_settings()
+    names = [(file.filename or "").lower() for file in files]
+    if len(files) == 1 and names[0].endswith(".csv"):
+        content = _read_upload_limited(
+            files[0],
+            max_bytes=settings.csv_import_max_bytes,
+            detail=f"CSV file too large (max {settings.csv_import_max_bytes} bytes)",
+        )
+        return imports.read_csv(
+            content, account_id=account_id, max_rows=settings.csv_import_max_rows
+        )
+    if not all(name.endswith(".pdf") for name in names):
+        raise HTTPException(
+            status_code=422, detail="Upload one CSV file, or PDF statements."
+        )
+    if len(files) > _PDF_MAX_FILES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Upload at most {_PDF_MAX_FILES} PDF files at once.",
+        )
+    # A generator, so one PDF is in memory at a time.
+    return imports.read_pdfs(
+        (
+            (
+                file.filename or "",
+                _read_upload_limited(
+                    file,
+                    max_bytes=_PDF_MAX_BYTES,
+                    detail=f"{file.filename} is too large (max {_PDF_MAX_BYTES} bytes)",
+                ),
+            )
+            for file in files
+        ),
+        account_id=account_id,
+    )
+
+
+def _skipped_out(
+    skipped: list[imports.SkippedDocument],
+) -> list[PortfolioImportSkippedOut]:
+    return [
+        PortfolioImportSkippedOut(file_name=document.file_name, reason=document.reason)
+        for document in skipped
+    ]
+
+
+@router.post("/imports/preview", response_model=PortfolioImportPreviewOut)
+def preview_portfolio_import(
+    account_id: int = Form(...),
+    files: list[UploadFile] = File(...),
+    user_id: int = Depends(current_user_id),
+    db: Session = Depends(get_db),
+):
+    """The bookings an upload holds for a depot, without storing them."""
+    try:
+        ledger.user_account(db, user_id, account_id)
+    except PortfolioNotFoundError as exc:
+        raise _not_found(exc) from exc
+    preview = imports.preview_import(db, user_id, _read_import(account_id, files))
+    rows = []
+    for row in preview.rows:
+        booking = row.imported.booking
+        rows.append(
+            PortfolioImportRowOut(
+                origin=row.imported.origin,
+                source=row.imported.source,
+                duplicate=row.duplicate,
+                kind=booking.kind,
+                occurred_on=booking.occurred_on,
+                isin=booking.isin,
+                quantity_e8=booking.quantity_e8,
+                price_micros=booking.price_micros,
+                gross_cents=booking.gross_cents,
+                fee_cents=booking.fee_cents,
+                tax_cents=booking.tax_cents,
+                net_cents=booking.net_cents,
+                note=booking.note,
+            )
+        )
+    return PortfolioImportPreviewOut(
+        rows=rows,
+        skipped=_skipped_out(preview.skipped),
+        errors=preview.errors,
+        new_count=preview.new_count,
+        duplicate_count=preview.duplicate_count,
+    )
+
+
+@router.post("/imports/commit", response_model=PortfolioImportResultOut)
+def commit_portfolio_import(
+    background_tasks: BackgroundTasks,
+    account_id: int = Form(...),
+    files: list[UploadFile] = File(...),
+    user_id: int = Depends(current_user_id),
+    db: Session = Depends(get_db),
+):
+    """Store an upload's new bookings; duplicates and skipped files are left out.
+
+    Refused as a whole when the preview would show errors.
+    """
+    try:
+        ledger.user_account(db, user_id, account_id)
+    except PortfolioNotFoundError as exc:
+        raise _not_found(exc) from exc
+    parsed = _read_import(account_id, files)
+    try:
+        result = imports.commit_import(db, user_id, parsed)
+        db.commit()
+    except PortfolioNotFoundError as exc:
+        db.rollback()
+        raise _not_found(exc) from exc
+    except (imports.ImportRejectedError, LedgerError, InvalidIsinError) as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="This upload was imported meanwhile. Preview it again.",
+        ) from exc
+    first_booked: dict[str, date] = {}
+    for imported in parsed.bookings:
+        isin = imported.booking.isin
+        if isin is not None:
+            day = imported.booking.occurred_on
+            first_booked[isin] = min(first_booked.get(isin, day), day)
+    for instrument in db.scalars(
+        select(Instrument).where(Instrument.isin.in_(first_booked))
+    ):
+        _fetch_history_later(
+            db, instrument, first_booked[instrument.isin], background_tasks
+        )
+    log_event(
+        logger,
+        20,
+        "portfolio_import_committed",
+        imported=result.imported_count,
+        duplicates=result.duplicate_count,
+        skipped=len(result.skipped),
+    )
+    return PortfolioImportResultOut(
+        imported_count=result.imported_count,
+        duplicate_count=result.duplicate_count,
+        skipped=_skipped_out(result.skipped),
+    )

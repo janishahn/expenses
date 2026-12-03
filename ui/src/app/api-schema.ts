@@ -1614,6 +1614,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portfolio/imports/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Commit Portfolio Import
+         * @description Store an upload's new bookings; duplicates and skipped files are left out.
+         *
+         *     Refused as a whole when the preview would show errors.
+         */
+        post: operations["commit_portfolio_import_api_portfolio_imports_commit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/imports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Portfolio Import
+         * @description The bookings an upload holds for a depot, without storing them.
+         */
+        post: operations["preview_portfolio_import_api_portfolio_imports_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portfolio/instruments": {
         parameters: {
             query?: never;
@@ -3761,6 +3803,20 @@ export interface components {
             /** Replaces Attachment Id */
             replaces_attachment_id?: number | null;
         };
+        /** Body_commit_portfolio_import_api_portfolio_imports_commit_post */
+        Body_commit_portfolio_import_api_portfolio_imports_commit_post: {
+            /** Account Id */
+            account_id: number;
+            /** Files */
+            files: string[];
+        };
+        /** Body_preview_portfolio_import_api_portfolio_imports_preview_post */
+        Body_preview_portfolio_import_api_portfolio_imports_preview_post: {
+            /** Account Id */
+            account_id: number;
+            /** Files */
+            files: string[];
+        };
         /** BreakdownItemOut */
         BreakdownItemOut: {
             /** Amount Cents */
@@ -5580,6 +5636,79 @@ export interface components {
             unrealized_gain_cents: number;
             /** Value Cents */
             value_cents: number;
+        };
+        /** PortfolioImportPreviewOut */
+        PortfolioImportPreviewOut: {
+            /** Duplicate Count */
+            duplicate_count: number;
+            /** Errors */
+            errors: string[];
+            /** New Count */
+            new_count: number;
+            /** Rows */
+            rows: components["schemas"]["PortfolioImportRowOut"][];
+            /** Skipped */
+            skipped: components["schemas"]["PortfolioImportSkippedOut"][];
+        };
+        /** PortfolioImportResultOut */
+        PortfolioImportResultOut: {
+            /** Duplicate Count */
+            duplicate_count: number;
+            /** Imported Count */
+            imported_count: number;
+            /** Skipped */
+            skipped: components["schemas"]["PortfolioImportSkippedOut"][];
+        };
+        /**
+         * PortfolioImportRowOut
+         * @description A booking read from an upload, as it would be stored.
+         */
+        PortfolioImportRowOut: {
+            /** Duplicate */
+            duplicate: boolean;
+            /** Fee Cents */
+            fee_cents: number;
+            /** Gross Cents */
+            gross_cents: number;
+            /** Isin */
+            isin: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "buy" | "sell" | "dividend" | "fee" | "tax" | "transfer_in" | "transfer_out" | "split";
+            /** Net Cents */
+            net_cents: number;
+            /** Note */
+            note: string | null;
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Origin */
+            origin: string;
+            /** Price Micros */
+            price_micros: number | null;
+            /** Quantity E8 */
+            quantity_e8: number | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "csv" | "consorsbank_pdf" | "ing_pdf";
+            /** Tax Cents */
+            tax_cents: number;
+        };
+        /**
+         * PortfolioImportSkippedOut
+         * @description An uploaded file without a booking to import, and why.
+         */
+        PortfolioImportSkippedOut: {
+            /** File Name */
+            file_name: string;
+            /** Reason */
+            reason: string;
         };
         /** PortfolioIncomeByInstrumentOut */
         PortfolioIncomeByInstrumentOut: {
@@ -10028,6 +10157,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortfolioHoldingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    commit_portfolio_import_api_portfolio_imports_commit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_commit_portfolio_import_api_portfolio_imports_commit_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioImportResultOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_portfolio_import_api_portfolio_imports_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_preview_portfolio_import_api_portfolio_imports_preview_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioImportPreviewOut"];
                 };
             };
             /** @description Validation Error */

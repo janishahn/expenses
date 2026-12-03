@@ -2729,6 +2729,50 @@
         "title": "Body_api_upload_transaction_attachment_api_transactions__transaction_id__attachments_post",
         "type": "object"
       },
+      "Body_commit_portfolio_import_api_portfolio_imports_commit_post": {
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "integer"
+          },
+          "files": {
+            "items": {
+              "contentMediaType": "application/octet-stream",
+              "type": "string"
+            },
+            "title": "Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "account_id",
+          "files"
+        ],
+        "title": "Body_commit_portfolio_import_api_portfolio_imports_commit_post",
+        "type": "object"
+      },
+      "Body_preview_portfolio_import_api_portfolio_imports_preview_post": {
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "integer"
+          },
+          "files": {
+            "items": {
+              "contentMediaType": "application/octet-stream",
+              "type": "string"
+            },
+            "title": "Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "account_id",
+          "files"
+        ],
+        "title": "Body_preview_portfolio_import_api_portfolio_imports_preview_post",
+        "type": "object"
+      },
       "BreakdownItemOut": {
         "properties": {
           "amount_cents": {
@@ -8226,6 +8270,211 @@
           "unpriced"
         ],
         "title": "PortfolioHoldingsOut",
+        "type": "object"
+      },
+      "PortfolioImportPreviewOut": {
+        "properties": {
+          "duplicate_count": {
+            "title": "Duplicate Count",
+            "type": "integer"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "new_count": {
+            "title": "New Count",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioImportRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioImportSkippedOut"
+            },
+            "title": "Skipped",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows",
+          "skipped",
+          "errors",
+          "new_count",
+          "duplicate_count"
+        ],
+        "title": "PortfolioImportPreviewOut",
+        "type": "object"
+      },
+      "PortfolioImportResultOut": {
+        "properties": {
+          "duplicate_count": {
+            "title": "Duplicate Count",
+            "type": "integer"
+          },
+          "imported_count": {
+            "title": "Imported Count",
+            "type": "integer"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioImportSkippedOut"
+            },
+            "title": "Skipped",
+            "type": "array"
+          }
+        },
+        "required": [
+          "imported_count",
+          "duplicate_count",
+          "skipped"
+        ],
+        "title": "PortfolioImportResultOut",
+        "type": "object"
+      },
+      "PortfolioImportRowOut": {
+        "description": "A booking read from an upload, as it would be stored.",
+        "properties": {
+          "duplicate": {
+            "title": "Duplicate",
+            "type": "boolean"
+          },
+          "fee_cents": {
+            "title": "Fee Cents",
+            "type": "integer"
+          },
+          "gross_cents": {
+            "title": "Gross Cents",
+            "type": "integer"
+          },
+          "isin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isin"
+          },
+          "kind": {
+            "enum": [
+              "buy",
+              "sell",
+              "dividend",
+              "fee",
+              "tax",
+              "transfer_in",
+              "transfer_out",
+              "split"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "net_cents": {
+            "title": "Net Cents",
+            "type": "integer"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "occurred_on": {
+            "format": "date",
+            "title": "Occurred On",
+            "type": "string"
+          },
+          "origin": {
+            "title": "Origin",
+            "type": "string"
+          },
+          "price_micros": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Micros"
+          },
+          "quantity_e8": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity E8"
+          },
+          "source": {
+            "enum": [
+              "csv",
+              "consorsbank_pdf",
+              "ing_pdf"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "tax_cents": {
+            "title": "Tax Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "origin",
+          "source",
+          "duplicate",
+          "kind",
+          "occurred_on",
+          "isin",
+          "quantity_e8",
+          "price_micros",
+          "gross_cents",
+          "fee_cents",
+          "tax_cents",
+          "net_cents",
+          "note"
+        ],
+        "title": "PortfolioImportRowOut",
+        "type": "object"
+      },
+      "PortfolioImportSkippedOut": {
+        "description": "An uploaded file without a booking to import, and why.",
+        "properties": {
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_name",
+          "reason"
+        ],
+        "title": "PortfolioImportSkippedOut",
         "type": "object"
       },
       "PortfolioIncomeByInstrumentOut": {
@@ -16411,6 +16660,84 @@
           }
         },
         "summary": "Get Holdings"
+      }
+    },
+    "/api/portfolio/imports/commit": {
+      "post": {
+        "description": "Store an upload's new bookings; duplicates and skipped files are left out.\n\nRefused as a whole when the preview would show errors.",
+        "operationId": "commit_portfolio_import_api_portfolio_imports_commit_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_commit_portfolio_import_api_portfolio_imports_commit_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioImportResultOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Commit Portfolio Import"
+      }
+    },
+    "/api/portfolio/imports/preview": {
+      "post": {
+        "description": "The bookings an upload holds for a depot, without storing them.",
+        "operationId": "preview_portfolio_import_api_portfolio_imports_preview_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_preview_portfolio_import_api_portfolio_imports_preview_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioImportPreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Portfolio Import"
       }
     },
     "/api/portfolio/instruments": {

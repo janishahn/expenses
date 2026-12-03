@@ -2077,6 +2077,7 @@ PortfolioTransactionKind = Literal[
 InstrumentKind = Literal["stock", "etf", "fund", "etc", "other"]
 SymbolStatus = Literal["pending", "resolved", "unresolved"]
 PortfolioSource = Literal["manual", "csv", "consorsbank_pdf", "ing_pdf"]
+PortfolioImportSource = Literal["csv", "consorsbank_pdf", "ing_pdf"]
 
 
 class PortfolioPreferencesIn(BaseModel):
@@ -2311,6 +2312,48 @@ class PortfolioPerformanceOut(OutModel):
     stale: list[PortfolioStaleOut]
     unpriced: list[PortfolioUnpricedOut]
     priced_from: list[PortfolioPricedFromOut]
+
+
+class PortfolioImportRowOut(OutModel):
+    """A booking read from an upload, as it would be stored."""
+
+    # "Row 4" of the CSV, or the PDF's file name.
+    origin: str
+    source: PortfolioImportSource
+    # Already stored, or earlier in the same upload; a commit skips it.
+    duplicate: bool
+    kind: PortfolioTransactionKind
+    occurred_on: date
+    isin: Optional[str] = None
+    quantity_e8: Optional[int] = None
+    price_micros: Optional[int] = None
+    gross_cents: int
+    fee_cents: int
+    tax_cents: int
+    net_cents: int
+    note: Optional[str] = None
+
+
+class PortfolioImportSkippedOut(OutModel):
+    """An uploaded file without a booking to import, and why."""
+
+    file_name: str
+    reason: str
+
+
+class PortfolioImportPreviewOut(OutModel):
+    rows: list[PortfolioImportRowOut]
+    skipped: list[PortfolioImportSkippedOut]
+    # Each blocks the commit.
+    errors: list[str]
+    new_count: int
+    duplicate_count: int
+
+
+class PortfolioImportResultOut(OutModel):
+    imported_count: int
+    duplicate_count: int
+    skipped: list[PortfolioImportSkippedOut]
 
 
 class PortfolioRealizedGainOut(OutModel):
