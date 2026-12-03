@@ -42,6 +42,13 @@ const plural = (count: number, word: string) => `${formatCount(count)} ${word}${
 const amountTick = (cents: number) => formatAmount(cents, "balance", false)
 
 // The same window a year earlier: all of the previous year, or as many days of it while this one runs.
+// The years the stepper reaches: from the first with data through this one, or a later one that
+// holds a booked payment.
+function yearBounds(thisYear: number, dividends: PortfolioDividends | undefined, feesTaxes: PortfolioFeesTaxes | undefined) {
+  const years = [thisYear, ...(dividends?.months ?? []).map((month) => month.year), ...(feesTaxes?.years ?? []).map((entry) => entry.year)]
+  return { firstYear: Math.min(...years), lastYear: Math.max(...years) }
+}
+
 function previousWindow(year: number, today: string): { start: string; end: string } {
   const start = `${year - 1}-01-01`
   if (year !== Number(today.slice(0, 4))) return { start, end: `${year - 1}-12-31` }
@@ -73,10 +80,12 @@ function breakdown(
 ): Breakdown {
   const thisYear = Number(today.slice(0, 4))
   const firstYear = Math.min(...months.map((month) => month.year), thisYear)
+  // Through the last year with a payment, so one booked for a later year has its own column.
+  const lastYear = Math.max(...months.map((month) => month.year), thisYear)
   const keys =
     grouping === "month"
       ? MONTHS.map((_, index) => index + 1)
-      : Array.from({ length: thisYear - firstYear + 1 }, (_, index) => firstYear + index)
+      : Array.from({ length: lastYear - firstYear + 1 }, (_, index) => firstYear + index)
   const keyOf = (date: string) => (grouping === "month" ? Number(date.slice(5, 7)) : Number(date.slice(0, 4)))
   const inRange = (date: string) => grouping === "year" || date.startsWith(String(year))
   const totals = keys.map((key) =>
@@ -307,12 +316,8 @@ function DividendsPage() {
 
   const today = localIsoDate()
   const thisYear = Number(today.slice(0, 4))
-  const firstYear = Math.min(
-    thisYear,
-    ...(dividends.data?.months ?? []).map((month) => month.year),
-    ...(feesTaxes.data?.years ?? []).map((entry) => entry.year)
-  )
-  const year = Math.min(Math.max(Number(searchParams.get("year")) || thisYear, firstYear), thisYear)
+  const { firstYear, lastYear } = yearBounds(thisYear, dividends.data, feesTaxes.data)
+  const year = Math.min(Math.max(Number(searchParams.get("year")) || thisYear, firstYear), lastYear)
 
   const privacyToggle = (
     <IconButton icon={hidden ? EyeIcon : EyeSlashIcon} label={hidden ? "Show amounts" : "Hide amounts"} aria-pressed={hidden} onClick={() => setPrivacy(!hidden)} />
@@ -323,7 +328,7 @@ function DividendsPage() {
         unit="year"
         label={String(year)}
         previousDisabled={year <= firstYear}
-        nextDisabled={year >= thisYear}
+        nextDisabled={year >= lastYear}
         onStep={(direction) => setSearchParams(buildSearchParams(searchParams, { year: String(year + direction) }), { replace: true })}
       />
     </ViewRow>

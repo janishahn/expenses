@@ -479,6 +479,21 @@ function SecurityCard({
   )
 }
 
+// Whether a depot held the security at the end of the day before `day`, from its bookings oldest
+// first: buys and transfers in add shares, sales and transfers out remove them, splits scale them.
+function heldBefore(bookings: PortfolioTransaction[], accountId: number, day: string): boolean {
+  let shares = 0
+  for (const booking of [...bookings].reverse()) {
+    if (booking.account_id !== accountId || booking.occurred_on >= day) continue
+    const quantity = booking.quantity_e8 ?? 0
+    if (booking.kind === "buy" || booking.kind === "transfer_in") shares += quantity
+    else if (booking.kind === "sell" || booking.kind === "transfer_out") shares -= quantity
+    else if (booking.kind === "split" && booking.split_numerator && booking.split_denominator)
+      shares = (shares * booking.split_numerator) / booking.split_denominator
+  }
+  return shares > 0
+}
+
 function holdingMetrics(
   name: string,
   holding: PortfolioHolding | undefined,
@@ -588,11 +603,12 @@ function HoldingPage() {
   const heldIn = (holding?.accounts ?? []).map((account) => account.account_id)
   // A new booking starts in an active depot that holds the security, else the likely one.
   const firstDepot = heldIn.find((id) => depots.data?.some((depot) => depot.id === id && !depot.archived_at))
-  // As the server's warning: depots that held shares before the split and booked none since.
+  // As the server's warning: depots that held shares on the day before the split and booked no
+  // split since.
   const unsplit = split
     ? heldIn.filter(
         (id) =>
-          bookings.data.some((entry) => entry.account_id === id && entry.occurred_on < split.on) &&
+          heldBefore(bookings.data, id, split.on) &&
           !bookings.data.some((entry) => entry.kind === "split" && entry.account_id === id && entry.occurred_on >= split.on)
       )
     : []
