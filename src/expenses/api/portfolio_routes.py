@@ -612,8 +612,7 @@ def get_intraday(
     db: Session = Depends(get_db),
 ):
     """Portfolio value every 15 minutes for the 1D and 1W charts, delayed."""
-    # Five trading days span at most two calendar weeks.
     ledger_, book, today = _priced_ledger(
-        db, user_id, since=local_today() - timedelta(days=14)
+        db, user_id, since=local_today() - analytics.INTRADAY_WINDOW
     )
     return analytics.intraday(ledger_, book, today, range_)

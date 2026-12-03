@@ -742,7 +742,7 @@ def test_valuation_reports_exact_amounts(
 
     # Yahoo reports a 2:1 split, booked in the main depot only and before the
     # day's close is stored: the eight main shares are worth the four before,
-    # and the second depot's two unsplit shares count as two new ones.
+    # and the second depot's unsplit shares keep their value.
     split_day = "2026-01-13"
     book(
         _booking(
@@ -773,7 +773,18 @@ def test_valuation_reports_exact_amounts(
         )
 
     pending = {"on": split_day, "ratio": "2:1"}
-    assert split_holding() == ([48_000, 12_000], 2_500, pending)
+    assert split_holding() == ([48_000, 24_000], 3_000, pending)
+    book(
+        _booking(
+            second,
+            "split",
+            split_day,
+            isin=_ISIN,
+            split_numerator=4,
+            split_denominator=2,
+        )
+    )
+    assert split_holding() == ([48_000, 24_000], 3_000, None)
     db_session.add(
         PriceDaily(
             instrument_id=instrument_id,
@@ -782,17 +793,6 @@ def test_valuation_reports_exact_amounts(
         )
     )
     db_session.commit()
-    assert split_holding() == ([48_800, 12_200], 1_000, pending)
-    book(
-        _booking(
-            second,
-            "split",
-            split_day,
-            isin=_ISIN,
-            split_numerator=2,
-            split_denominator=1,
-        )
-    )
     assert split_holding() == ([48_800, 24_400], 1_200, None)
 
 
