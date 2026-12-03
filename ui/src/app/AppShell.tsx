@@ -7,7 +7,7 @@ import { ErrorBody, Panel, PanelLoading } from "../components/ui/Panel"
 import { ServerReceipt } from "../components/ui/ServerReceipt"
 import { showToast } from "../components/ui/toast-store"
 import { apiFetch, serverAnswers } from "./api"
-import { useAuth } from "./auth"
+import { useAuth, useModules } from "./auth"
 
 const AddTransactionDialog = lazy(() => import("./AddTransactionDialog"))
 
@@ -87,9 +87,11 @@ function AppShell() {
     setAddTransactionOpen(true)
   }
 
+  const modules = useModules()
   const uncategorizedQuery = useQuery({
     queryKey: ["transactions", "uncategorized", "count"],
     queryFn: () => apiFetch<{ total: number }>("/api/transactions/uncategorized?period=all&limit=1"),
+    enabled: modules.expenses,
   })
 
   const signOut = async () => {
@@ -101,6 +103,8 @@ function AppShell() {
     <AppFrame
       isAdmin={Boolean(user?.is_admin)}
       aiFeatures={aiFeatures}
+      modules={modules}
+      tabChoice={user?.phone_tabs ?? null}
       uncategorizedCount={uncategorizedQuery.data?.total ?? 0}
       onSignOut={() => void signOut()}
     >

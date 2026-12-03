@@ -2,7 +2,7 @@
 import { chromium, devices, webkit } from "@playwright/test"
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
-import { authenticatedSurfaces } from "../tests/surface-contracts.ts"
+import { authenticatedSurfaces, portfolioSurfaces } from "../tests/surface-contracts.ts"
 
 const { SHOTS_URL: baseURL, SHOTS_OUT: out } = process.env
 const filters = (process.env.SHOTS_ROUTES ?? "").split("\n").filter(Boolean).map((s) => s.toLowerCase())
@@ -11,7 +11,7 @@ const layouts = {
   mobile: { browser: webkit, options: devices["iPhone 15"] },
 }
 const only = (value, all) => (value ? [value] : all)
-const surfaces = authenticatedSurfaces.filter(
+const surfaces = [...authenticatedSurfaces, ...portfolioSurfaces].filter(
   ({ name, path }) => !filters.length || filters.some((f) => `${name}\n${path}`.toLowerCase().includes(f)),
 )
 

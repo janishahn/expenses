@@ -1,0 +1,85 @@
+import AxeBuilder from "@axe-core/playwright"
+import { expect, test, type Page } from "./fixtures"
+import { createBooking, createDepot, isoDaysAgo, loginAsIsolatedUser, setModules, waitForPricedHolding } from "./helpers"
+import { layoutViolations } from "./layout-invariants"
+
+test.describe.configure({ mode: "parallel" })
+
+function tabLinks(page: Page) {
+  return page.getByRole("navigation", { name: "Tabs" }).getByRole("link")
+}
+
+async function expectFitsThePhone(page: Page) {
+  const fit = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(fit).toBeLessThanOrEqual(0)
+  expect(await layoutViolations(page, 44)).toEqual([])
+  const accessibility = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .disableRules(["color-contrast"])
+    .analyze()
+  expect(accessibility.violations).toEqual([])
+}
+
+test.describe("Portfolio (mobile)", () => {
+  test("puts the chosen pages in the phone tab bar and resets it", async ({ page }) => {
+    await page.goto("/")
+    const { request, csrfToken } = await loginAsIsolatedUser(page)
+    await setModules(request, csrfToken, { portfolio_enabled: true })
+    await page.goto("/settings/appearance")
+    await expect(tabLinks(page)).toHaveText(["Dashboard", "Transactions", "Budgets", "Insights"])
+
+    await page.getByLabel("Tab 4").selectOption({ label: "Portfolio" })
+    await expect(tabLinks(page)).toHaveText(["Dashboard", "Transactions", "Budgets", "Portfolio"])
+    // A page another tab holds swaps places with it.
+    await page.getByLabel("Tab 1").selectOption({ label: "Portfolio" })
+    await expect(tabLinks(page)).toHaveText(["Portfolio", "Transactions", "Budgets", "Dashboard"])
+    await page.getByLabel("Tab 2").selectOption({ label: "None" })
+    await expect(tabLinks(page)).toHaveText(["Portfolio", "Budgets", "Dashboard"])
+
+    // The choice is the user's, stored on the server; More keeps every other page.
+    await page.reload()
+    await expect(tabLinks(page)).toHaveText(["Portfolio", "Budgets", "Dashboard"])
+    await page.getByRole("navigation", { name: "Tabs" }).getByRole("button", { name: "More" }).click()
+    const more = page.getByRole("dialog", { name: "More" })
+    await expect(more.getByRole("link", { name: "Transactions", exact: true })).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(more).toBeHidden()
+
+    await page.getByRole("button", { name: "Reset" }).click()
+    await expect(tabLinks(page)).toHaveText(["Dashboard", "Transactions", "Budgets", "Insights"])
+  })
+
+  test("portfolio pages fit the phone and stay accessible", async ({ page }) => {
+    await page.goto("/")
+    const { request, csrfToken } = await loginAsIsolatedUser(page)
+    await setModules(request, csrfToken, { portfolio_enabled: true })
+    const depot = await createDepot(request, csrfToken, "Broker")
+    await createBooking(request, csrfToken, {
+      account_id: depot,
+      kind: "transfer_in",
+      occurred_on: isoDaysAgo(30),
+      isin: "XXDEMO000015",
+      quantity_e8: 10e8,
+      carried_cost_cents: 100_000,
+      carried_acquired_on: isoDaysAgo(60),
+    })
+    const holding = await waitForPricedHolding(request, "XXDEMO000015")
+
+    await page.goto("/portfolio")
+    await expect(page.getByRole("list", { name: "Holdings" }).getByRole("listitem", { name: holding.instrument.name })).toBeVisible()
+    await page.getByRole("radiogroup", { name: "Range" }).getByRole("radio", { name: "1M" }).click()
+    await expect(page).toHaveURL(/range=1m/)
+    await expectFitsThePhone(page)
+
+    await page.getByRole("list", { name: "Holdings" }).getByRole("listitem", { name: holding.instrument.name }).click()
+    await expect(page.getByRole("region", { name: "Lots" })).toBeVisible()
+    await expectFitsThePhone(page)
+
+    for (const path of ["/portfolio/activity", "/portfolio/dividends", "/settings/depots"]) {
+      await page.goto(path)
+      await page.waitForLoadState("networkidle")
+      await expect(page.getByTestId("route-loading")).toHaveCount(0)
+      await expectFitsThePhone(page)
+    }
+  })
+})

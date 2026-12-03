@@ -1,0 +1,99 @@
+import { localIsoDate } from "../app/portfolio"
+
+// The portfolio's chart ranges. 1D and 1W draw delayed intraday points; the others daily values.
+export type ChartRange = "1d" | "1w" | "1m" | "ytd" | "1y" | "max"
+
+export const RANGE_OPTIONS: Array<{ value: ChartRange; label: string }> = [
+  { value: "1d", label: "1D" },
+  { value: "1w", label: "1W" },
+  { value: "1m", label: "1M" },
+  { value: "ytd", label: "YTD" },
+  { value: "1y", label: "1Y" },
+  { value: "max", label: "Max" },
+]
+
+export function parseRange(value: string | null, fallback: ChartRange): ChartRange {
+  return RANGE_OPTIONS.some((option) => option.value === value) ? (value as ChartRange) : fallback
+}
+
+function shifted(today: Date, { days = 0, months = 0, years = 0 }): string {
+  const year = today.getFullYear() - years
+  const month = today.getMonth() - months
+  // The same day of the earlier month, or its last day when that month is shorter: 31 Mar → 28 Feb.
+  const day = Math.min(today.getDate(), new Date(year, month + 1, 0).getDate())
+  return localIsoDate(new Date(year, month, day - days))
+}
+
+// The day whose closing value a range compares with: a change "since" that day. None for Max.
+export function rangeBase(range: ChartRange, today = new Date()): string | null {
+  switch (range) {
+    case "1d":
+      return shifted(today, { days: 1 })
+    case "1w":
+      return shifted(today, { days: 7 })
+    case "1m":
+      return shifted(today, { months: 1 })
+    case "ytd":
+      return localIsoDate(new Date(today.getFullYear() - 1, 11, 31))
+    case "1y":
+      return shifted(today, { years: 1 })
+    case "max":
+      return null
+  }
+}
+
+// The first day a daily range shows: the day after its base.
+export function rangeStart(range: ChartRange, today = new Date()): string | null {
+  const base = rangeBase(range, today)
+  if (!base) return null
+  const [year, month, day] = base.split("-").map(Number)
+  return localIsoDate(new Date(year, month - 1, day + 1))
+}
+
+const MONTH = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" })
+const DAY_MONTH = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })
+const WEEKDAY = new Intl.DateTimeFormat("en-US", { weekday: "short" })
+const HOUR = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit" })
+
+// Axis labels for daily dates: years across long ranges, months across a few months, else days.
+// `ticks` are the indexes worth labelling; the chart thins them to fit.
+export function dayAxis(dates: string[]): { labels: string[]; ticks: number[] } {
+  if (!dates.length) return { labels: [], ticks: [] }
+  const first = Date.parse(`${dates[0]}T00:00:00Z`)
+  const last = Date.parse(`${dates[dates.length - 1]}T00:00:00Z`)
+  const spanDays = (last - first) / 86_400_000
+  const unit = spanDays > 3 * 366 ? "year" : spanDays > 62 ? "month" : "day"
+  const labels = dates.map((date) => {
+    const parsed = new Date(`${date}T00:00:00Z`)
+    if (unit === "year") return String(parsed.getUTCFullYear())
+    // Past a year, January names its year so repeated months stay apart.
+    if (unit === "month") return spanDays > 366 && parsed.getUTCMonth() === 0 ? String(parsed.getUTCFullYear()) : MONTH.format(parsed)
+    return DAY_MONTH.format(parsed)
+  })
+  // Days every week from the first; months and years where a new one starts.
+  const ticks = dates
+    .map((_, index) => index)
+    .filter((index) => (unit === "day" ? index % 7 === 0 : index > 0 && labels[index] !== labels[index - 1]))
+  return { labels, ticks }
+}
+
+// Axis labels for intraday times: hours within a day, weekdays across several days.
+export function timeAxis(times: string[]): { labels: string[]; ticks: number[] } {
+  const days = times.map((time) => localIsoDate(new Date(time)))
+  const severalDays = new Set(days).size > 1
+  const labels = times.map((time) => (severalDays ? WEEKDAY.format(new Date(time)) : HOUR.format(new Date(time))))
+  const ticks = times
+    .map((_, index) => index)
+    .filter((index) =>
+      severalDays ? index === 0 || days[index] !== days[index - 1] : new Date(times[index]).getMinutes() === 0
+    )
+  return { labels, ticks }
+}
+
+// At most about `max` of the points, evenly spaced, always with the last and those `keep` names:
+// long ranges stay light to draw, and every drawn point is a real one.
+export function thinned<T>(points: T[], max = 600, keep?: (index: number) => boolean): T[] {
+  if (points.length <= max) return points
+  const step = Math.ceil(points.length / max)
+  return points.filter((_, index) => index % step === 0 || index === points.length - 1 || keep?.(index))
+}

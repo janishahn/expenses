@@ -1,0 +1,736 @@
+import { useState } from "react"
+import { useQuery } from "@tanstack/react-query"
+import { DotsThreeIcon } from "@phosphor-icons/react/DotsThree"
+import { WarningIcon } from "@phosphor-icons/react/Warning"
+import { useParams, useSearchParams } from "react-router-dom"
+import { apiFetch, isApiErrorStatus } from "../app/api"
+import type {
+  PortfolioAccount,
+  PortfolioDividends,
+  PortfolioHolding,
+  PortfolioInstrument,
+  PortfolioInstrumentIntraday,
+  PortfolioManualPrice,
+  PortfolioPriceHistory,
+  PortfolioRealizedGains,
+  PortfolioTransaction,
+  PortfolioTransactionKind,
+  PortfolioUnpriced,
+} from "../app/api-types"
+import { formatAmount, formatClockTime, formatPercent, formatPricePrivate, formatQuantity, formatShortDate } from "../app/format"
+import {
+  BOOKING_KIND_LABEL,
+  INSTRUMENT_KIND_LABEL,
+  PORTFOLIO_KEY,
+  changeDay,
+  depotName,
+  instrumentName,
+  localIsoDate,
+  useBookings,
+  useDepots,
+  useHoldings,
+} from "../app/portfolio"
+import { usePrivacy } from "../app/privacy"
+import { shortDateLabel } from "../app/transactions"
+import { Amount, Gain } from "../components/ui/Amount"
+import { Button, IconButton, LinkButton } from "../components/ui/Button"
+import { ChartCard, ChartTable, ChartTooltip, type LegendEntry } from "../components/ui/ChartCard"
+import { CardRow, LineChart, type LineMarker } from "../components/ui/Charts"
+import { DayBand } from "../components/ui/DayBand"
+import { EmptyState, Status } from "../components/ui/EmptyState"
+import { useIsDesktop } from "../components/ui/layout-state"
+import { AmountCell, Cell, List, ListFooter, ListHead, Row, type Columns } from "../components/ui/LedgerRow"
+import { Menu, MenuItem } from "../components/ui/Menu"
+import { ErrorBody, LoadingBody, Panel, PanelError } from "../components/ui/Panel"
+import { Property, PropertyList } from "../components/ui/PropertyList"
+import { SegmentedControl } from "../components/ui/SegmentedControl"
+import { SettingRow } from "../components/ui/SettingsShell"
+import { MetricStrip, Sheet, SummaryCard, type Metric } from "../components/ui/Sheet"
+import { BookingDialog, type BookingDraft } from "./BookingDialog"
+import { ManualPriceDialog, SymbolDialog } from "./HoldingDialogs"
+import { RANGE_OPTIONS, dayAxis, parseRange, rangeStart, thinned, timeAxis, type ChartRange } from "./portfolio-ranges"
+
+const PORTFOLIO_CRUMB = [{ label: "Portfolio", to: "/portfolio" }]
+// Fixed widths on phones too, so each column lines up with its heading. Phones keep three columns,
+// which hold a full date and six-figure amounts at 375px.
+const LOT_COLUMNS: Columns = {
+  columns: "84px minmax(0, 1fr) 72px 88px 88px 88px",
+  mobileColumns: "minmax(0, 1fr) 96px 96px",
+}
+const SALE_COLUMNS: Columns = {
+  columns: "minmax(84px, 1fr) 72px 88px 88px 88px 72px",
+  mobileColumns: "minmax(0, 1fr) 96px 96px",
+}
+const BOOKING_COLUMNS: Columns = {
+  columns: "96px 88px minmax(0, 1fr) auto",
+  mobileColumns: "auto minmax(0, 1fr) auto",
+}
+// Lots and bookings show this many at first; a savings plan adds a lot every month.
+const ROWS_SHOWN = 7
+const FULL_DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
+const DATE_TIME = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+const PRICE_LEGEND: LegendEntry[] = [
+  { key: "close", label: "Price", color: "var(--ink)", mark: "line" },
+  { key: "buy", label: "Buy", color: "var(--ink)", mark: "dot" },
+  { key: "sell", label: "Sell", color: "var(--ink)", mark: "ring" },
+]
+
+// Shares × price of a booking, when it has both.
+function bookingDetail(booking: PortfolioTransaction): string | null {
+  if (booking.kind === "split" && booking.split_numerator && booking.split_denominator) {
+    return `${booking.split_numerator}:${booking.split_denominator}`
+  }
+  if (booking.quantity_e8 === null) return null
+  return booking.price_micros === null
+    ? formatQuantity(booking.quantity_e8)
+    : `${formatQuantity(booking.quantity_e8)} × ${formatPricePrivate(booking.price_micros)}`
+}
+
+// A booking's cash effect: money paid shows in ink, money received in the income tone.
+function BookingAmount({ booking }: { booking: PortfolioTransaction }) {
+  if (booking.net_cents === 0) return <Amount cents={0} tone="faint" />
+  return booking.net_cents < 0 ? <Amount cents={-booking.net_cents} kind="expense" /> : <Amount cents={booking.net_cents} kind="income" />
+}
+
+type PricePlot = {
+  labels: string[]
+  ticks: number[]
+  values: number[]
+  dates: string[]
+  pointLabel: (index: number) => string
+  markers: LineMarker[]
+  // The buy and sell bookings drawn at each point.
+  bookingsAt: Map<number, PortfolioTransaction[]>
+}
+
+// Buys and sells on the line: at the close on or before a booking's day, or a day's first intraday
+// point. A trade dated after today has no price yet and no place on the line.
+function bookingIndexes(dates: string[], bookings: PortfolioTransaction[], intraday: boolean): Map<number, PortfolioTransaction[]> {
+  const at = new Map<number, PortfolioTransaction[]>()
+  const today = localIsoDate()
+  for (const booking of bookings) {
+    if ((booking.kind !== "buy" && booking.kind !== "sell") || booking.occurred_on > today) continue
+    let index = -1
+    if (intraday) index = dates.indexOf(booking.occurred_on)
+    else {
+      // The last close on or before the booking's day; none before the first.
+      for (let candidate = 0; candidate < dates.length && dates[candidate] <= booking.occurred_on; candidate += 1) index = candidate
+    }
+    if (index < 0) continue
+    at.set(index, [...(at.get(index) ?? []), booking])
+  }
+  return at
+}
+
+function pricePlot(
+  range: ChartRange,
+  history: PortfolioPriceHistory,
+  intraday: PortfolioInstrumentIntraday | undefined,
+  bookings: PortfolioTransaction[]
+): PricePlot | null {
+  if (intraday?.points.length) {
+    const points = thinned(intraday.points)
+    const days = points.map((point) => localIsoDate(new Date(point.at)))
+    // A day's bookings sit at its first point.
+    const firstOfDay = days.map((day, index) => (index === 0 || days[index - 1] !== day ? day : ""))
+    const values = points.map((point) => point.price_micros)
+    const booked = bookingIndexes(firstOfDay, bookings, true)
+    return {
+      ...timeAxis(points.map((point) => point.at)),
+      values,
+      dates: days,
+      pointLabel: (index) => DATE_TIME.format(new Date(points[index].at)),
+      bookingsAt: booked,
+      markers: markersFor(booked, values),
+    }
+  }
+  if (range === "1d") return null
+  const start = rangeStart(range)
+  const all = history.prices.filter((price) => !start || price.on >= start)
+  // Thinning keeps each trade's close, so its marker and table row keep the trade's day.
+  const tradeCloses = bookingIndexes(
+    all.map((price) => price.on),
+    bookings,
+    false
+  )
+  const points = thinned(all, 600, (index) => tradeCloses.has(index))
+  if (!points.length) return null
+  const dates = points.map((point) => point.on)
+  const values = points.map((point) => point.price_micros)
+  const booked = bookingIndexes(dates, bookings, false)
+  return {
+    ...dayAxis(dates),
+    values,
+    dates,
+    pointLabel: (index) => FULL_DATE.format(new Date(`${dates[index]}T00:00:00Z`)),
+    bookingsAt: booked,
+    markers: markersFor(booked, values),
+  }
+}
+
+function markersFor(bookingsAt: Map<number, PortfolioTransaction[]>, values: number[]): LineMarker[] {
+  return [...bookingsAt.entries()].flatMap(([index, booked]) =>
+    (["buy", "sell"] as const)
+      .filter((kind) => booked.some((booking) => booking.kind === kind))
+      .map((kind) => ({ key: `${kind}-${index}`, index, value: values[index], group: kind, ring: kind === "sell" }))
+  )
+}
+
+function PriceCard({
+  instrumentId,
+  holding,
+  history,
+  bookings,
+}: {
+  instrumentId: number
+  holding: PortfolioHolding | undefined
+  history: PortfolioPriceHistory
+  bookings: PortfolioTransaction[]
+}) {
+  const isDesktop = useIsDesktop()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const range = parseRange(searchParams.get("range"), "1y")
+  const intradayRange = range === "1d" ? "1d" : range === "1w" ? "5d" : null
+  const intraday = useQuery({
+    queryKey: [...PORTFOLIO_KEY, "instrument-intraday", instrumentId, intradayRange],
+    queryFn: () => apiFetch<PortfolioInstrumentIntraday>(`/api/portfolio/instruments/${instrumentId}/intraday?range=${intradayRange}`),
+    enabled: intradayRange !== null,
+    // Another range's or security's prices never stand in while these load.
+    placeholderData: undefined,
+  })
+  const plot = pricePlot(range, history, intradayRange ? intraday.data : undefined, bookings)
+  const setRange = (next: ChartRange) => {
+    const params = new URLSearchParams(searchParams)
+    params.set("range", next)
+    setSearchParams(params, { replace: true })
+  }
+  const price = holding?.price
+  const meta = price ? (
+    <>
+      {formatPricePrivate(price.price_micros)} · {price.at ? formatClockTime(price.at) : shortDateLabel(price.on)}
+    </>
+  ) : undefined
+  // A booking on a day without a price of its own, such as a Saturday, sits on the price before it
+  // and names its own day.
+  const bookingLabel = (booking: PortfolioTransaction, index: number) =>
+    plot && booking.occurred_on !== plot.dates[index]
+      ? `${BOOKING_KIND_LABEL[booking.kind]} on ${shortDateLabel(booking.occurred_on)}`
+      : BOOKING_KIND_LABEL[booking.kind]
+  const bookingLine = (booking: PortfolioTransaction, index: number) => `${bookingLabel(booking, index)} ${bookingDetail(booking) ?? ""}`.trim()
+  return (
+    <ChartCard
+      title="Price"
+      meta={meta}
+      controls={<SegmentedControl label="Range" value={range} options={RANGE_OPTIONS} onChange={setRange} fullWidth={!isDesktop} />}
+      controlsBelow
+      legend={plot?.markers.length ? PRICE_LEGEND : PRICE_LEGEND.slice(0, 1)}
+      empty={
+        plot
+          ? undefined
+          : intradayRange && intraday.isLoading
+            ? "Loading…"
+            : range === "1d"
+              ? "No prices today yet"
+              : "No prices in this range"
+      }
+      table={
+        plot ? (
+          <ChartTable
+            label="Prices"
+            columns={["Date", "Price", "Bookings"]}
+            rows={plot.values.map((value, index) => ({
+              key: String(index),
+              cells: [plot.pointLabel(index), formatPricePrivate(value), (plot.bookingsAt.get(index) ?? []).map((booking) => bookingLine(booking, index)).join(", ") || "–"],
+            }))}
+          />
+        ) : null
+      }
+    >
+      {(focus) =>
+        plot ? (
+          <LineChart
+            labels={plot.labels}
+            ticks={plot.ticks}
+            height={isDesktop ? 230 : 170}
+            yAxis={isDesktop}
+            formatY={(value) => formatAmount(Math.round(value / 10_000), "balance", value % 1_000_000 !== 0)}
+            focus={focus}
+            series={[{ key: "close", values: plot.values }]}
+            markers={plot.markers}
+            tooltip={(index) => (
+              <ChartTooltip
+                title={plot.pointLabel(index)}
+                rows={[
+                  { key: "close", label: "Price", value: formatPricePrivate(plot.values[index]), color: "var(--ink)", mark: "line" },
+                  ...(plot.bookingsAt.get(index) ?? []).map((booking) => ({
+                    key: String(booking.id),
+                    label: bookingLabel(booking, index),
+                    value: bookingDetail(booking) ?? "",
+                    color: "var(--ink)",
+                    mark: booking.kind === "sell" ? ("ring" as const) : ("dot" as const),
+                  })),
+                ]}
+              />
+            )}
+          />
+        ) : null
+      }
+    </ChartCard>
+  )
+}
+
+function LotsCard({
+  holding,
+  unpriced,
+  sales,
+  bookings,
+  depots,
+  onOpenBooking,
+}: {
+  holding: PortfolioHolding | undefined
+  unpriced: boolean
+  sales: PortfolioRealizedGains["sales"]
+  bookings: PortfolioTransaction[]
+  depots: PortfolioAccount[] | undefined
+  onOpenBooking: (booking: PortfolioTransaction) => void
+}) {
+  const lots = (holding?.accounts ?? [])
+    .flatMap((account) => account.lots.map((lot, index) => ({ ...lot, key: `${account.account_id}-${index}`, accountId: account.account_id })))
+    .sort((a, b) => a.acquired_on.localeCompare(b.acquired_on))
+  const [expanded, setExpanded] = useState(false)
+  const shownLots = expanded ? lots : lots.slice(0, ROWS_SHOWN)
+  return (
+    <Sheet title="Lots" meta={lots.length} body="flush">
+      {lots.length ? (
+        <>
+          <ListHead {...LOT_COLUMNS}>
+            <span>Acquired</span>
+            <Cell hide="mobile">Depot</Cell>
+            <Cell align="right" hide="mobile">
+              Shares
+            </Cell>
+            <Cell align="right" hide="mobile">
+              Cost
+            </Cell>
+            <Cell align="right">Value</Cell>
+            <Cell align="right">Unrealized</Cell>
+          </ListHead>
+          <List
+            flat
+            label="Lots"
+            footer={
+              shownLots.length < lots.length ? (
+                <ListFooter>
+                  <Button variant="ghost" size="small" onClick={() => setExpanded(true)}>
+                    All {lots.length} lots
+                  </Button>
+                </ListFooter>
+              ) : null
+            }
+          >
+            {shownLots.map((lot) => (
+              <Row key={lot.key} {...LOT_COLUMNS}>
+                <Cell>{formatShortDate(lot.acquired_on)}</Cell>
+                <Cell tone="muted" hide="mobile">
+                  {depotName(depots, lot.accountId)}
+                </Cell>
+                <Cell align="right" hide="mobile">
+                  {formatQuantity(lot.quantity_e8)}
+                </Cell>
+                <Cell align="right" hide="mobile">
+                  <Amount cents={lot.cost_cents} />
+                </Cell>
+                <Cell align="right">
+                  <Amount cents={lot.value_cents} />
+                </Cell>
+                <AmountCell>
+                  <Gain cents={lot.value_cents - lot.cost_cents} />
+                </AmountCell>
+              </Row>
+            ))}
+          </List>
+        </>
+      ) : (
+        <EmptyState inline>{unpriced ? "Lots show once the security has a price" : "No open lots"}</EmptyState>
+      )}
+      {sales.length ? (
+        <>
+          <DayBand label="Realized" end={sales.length} />
+          <ListHead {...SALE_COLUMNS}>
+            <span>Sold</span>
+            <Cell align="right" hide="mobile">
+              Shares
+            </Cell>
+            <Cell align="right">Proceeds</Cell>
+            <Cell align="right" hide="mobile">
+              Cost
+            </Cell>
+            <Cell align="right">Gain</Cell>
+            <Cell align="right" hide="mobile">
+              Tax
+            </Cell>
+          </ListHead>
+          {/* Phones leave out the cost, which is the proceeds less the gain; a sale opens its booking,
+              which holds its shares and tax. */}
+          <List flat label="Sales">
+            {sales.map((sale) => {
+              const booking = bookings.find((entry) => entry.id === sale.transaction_id)
+              return (
+                <Row
+                  key={sale.transaction_id}
+                  {...SALE_COLUMNS}
+                  label={`Sale ${formatShortDate(sale.occurred_on)}`}
+                  onOpen={booking ? () => onOpenBooking(booking) : undefined}
+                >
+                  <Cell>{formatShortDate(sale.occurred_on)}</Cell>
+                  <Cell align="right" hide="mobile">
+                    {formatQuantity(sale.quantity_e8)}
+                  </Cell>
+                  <Cell align="right">
+                    <Amount cents={sale.proceeds_cents} />
+                  </Cell>
+                  <Cell align="right" hide="mobile">
+                    <Amount cents={sale.cost_cents} />
+                  </Cell>
+                  <Cell align="right">
+                    <Gain cents={sale.gain_cents} />
+                  </Cell>
+                  <Cell align="right" hide="mobile">
+                    <Amount cents={booking?.tax_cents ?? 0} />
+                  </Cell>
+                </Row>
+              )
+            })}
+          </List>
+        </>
+      ) : null}
+    </Sheet>
+  )
+}
+
+function BookingsCard({
+  instrumentId,
+  bookings,
+  onOpen,
+}: {
+  instrumentId: number
+  bookings: PortfolioTransaction[]
+  onOpen: (booking: PortfolioTransaction) => void
+}) {
+  return (
+    <Sheet title="Bookings" meta={bookings.length} body="flush">
+      {bookings.length ? (
+        <List
+          flat
+          label="Bookings"
+          footer={
+            bookings.length > ROWS_SHOWN ? (
+              <ListFooter>
+                <LinkButton to={`/portfolio/activity?security=${instrumentId}`} variant="ghost" size="small">
+                  All {bookings.length} bookings
+                </LinkButton>
+              </ListFooter>
+            ) : null
+          }
+        >
+          {bookings.slice(0, ROWS_SHOWN).map((booking) => (
+            <Row key={booking.id} {...BOOKING_COLUMNS} label={`${BOOKING_KIND_LABEL[booking.kind]} ${formatShortDate(booking.occurred_on)}`} onOpen={() => onOpen(booking)}>
+              <Cell tone="muted">{formatShortDate(booking.occurred_on)}</Cell>
+              <Cell>{BOOKING_KIND_LABEL[booking.kind]}</Cell>
+              <Cell tone="muted" hide="mobile">
+                {bookingDetail(booking)}
+              </Cell>
+              <AmountCell>
+                <BookingAmount booking={booking} />
+              </AmountCell>
+            </Row>
+          ))}
+        </List>
+      ) : (
+        <EmptyState inline>No bookings</EmptyState>
+      )}
+    </Sheet>
+  )
+}
+
+const SYMBOL_STATUS: Record<PortfolioInstrument["symbol_status"], string> = {
+  pending: "Looking up",
+  resolved: "",
+  unresolved: "Not found",
+}
+
+function SecurityCard({
+  instrument,
+  holding,
+  depots,
+  manualPrices,
+  onChangeSymbol,
+}: {
+  instrument: PortfolioInstrument
+  holding: PortfolioHolding | undefined
+  depots: PortfolioAccount[] | undefined
+  manualPrices: PortfolioManualPrice[]
+  onChangeSymbol: () => void
+}) {
+  const latestManual = manualPrices[0]
+  return (
+    <Sheet title="Security">
+      <PropertyList>
+        <Property label="ISIN">{instrument.isin}</Property>
+        <Property label="Symbol" editable>
+          <span>
+            {instrument.yahoo_symbol ?? SYMBOL_STATUS[instrument.symbol_status]}{" "}
+            <Button variant="ghost" size="small" onClick={onChangeSymbol}>
+              {instrument.yahoo_symbol ? "Change" : "Set symbol"}
+            </Button>
+          </span>
+        </Property>
+        <Property label="Kind" empty={!instrument.kind}>
+          {instrument.kind ? INSTRUMENT_KIND_LABEL[instrument.kind] : "Unknown"}
+        </Property>
+        {holding ? (
+          <>
+            <Property label={holding.accounts.length > 1 ? "Depots" : "Depot"}>
+              {holding.accounts.map((account) => depotName(depots, account.account_id)).join(", ")}
+            </Property>
+            {/* Phones leave share counts out of the lots, so the total is here. */}
+            <Property label="Shares">{formatQuantity(holding.quantity_e8)}</Property>
+          </>
+        ) : null}
+        {latestManual ? (
+          <Property label="Own price">
+            {formatPricePrivate(latestManual.price_micros)} · {formatShortDate(latestManual.price_date)}
+          </Property>
+        ) : null}
+      </PropertyList>
+    </Sheet>
+  )
+}
+
+const KIND_ORDER: Record<PortfolioTransactionKind, number> = {
+  split: 0,
+  buy: 1,
+  transfer_in: 1,
+  dividend: 2,
+  fee: 2,
+  tax: 2,
+  sell: 3,
+  transfer_out: 3,
+}
+
+// Whether a depot held the security at the end of the day before `day`, from its bookings oldest
+// first: buys and transfers in add shares, sales and transfers out remove them, splits scale them.
+function heldBefore(bookings: PortfolioTransaction[], accountId: number, day: string): boolean {
+  let shares = 0
+  // Within a day the ledger takes splits first, then additions, then removals.
+  const oldestFirst = [...bookings].reverse().sort((a, b) => a.occurred_on.localeCompare(b.occurred_on) || KIND_ORDER[a.kind] - KIND_ORDER[b.kind])
+  for (const booking of oldestFirst) {
+    if (booking.account_id !== accountId || booking.occurred_on >= day) continue
+    const quantity = booking.quantity_e8 ?? 0
+    if (booking.kind === "buy" || booking.kind === "transfer_in") shares += quantity
+    else if (booking.kind === "sell" || booking.kind === "transfer_out") shares -= quantity
+    // The ledger rounds a split position to whole 1e-8 shares.
+    else if (booking.kind === "split" && booking.split_numerator && booking.split_denominator)
+      shares = Math.round((shares * booking.split_numerator) / booking.split_denominator)
+  }
+  return shares > 0
+}
+
+function holdingMetrics(
+  name: string,
+  holding: PortfolioHolding | undefined,
+  unpriced: PortfolioUnpriced | undefined,
+  dividendsCents: number,
+  dividendCount: number,
+  sales: PortfolioRealizedGains["sales"]
+): Metric[] {
+  const realized = sales.reduce((sum, sale) => sum + sale.gain_cents, 0)
+  const stale = holding?.price.stale
+  return [
+    {
+      label: name,
+      value: holding ? <Amount cents={holding.value_cents} /> : "–",
+      detail: holding ? (
+        stale ? (
+          `Price of ${formatShortDate(holding.price.on)}`
+        ) : holding.day_change_cents !== null ? (
+          <>
+            <Gain cents={holding.day_change_cents} /> {changeDay([holding.price.on])}
+          </>
+        ) : undefined
+      ) : unpriced ? (
+        "No price yet"
+      ) : (
+        "No shares held"
+      ),
+    },
+    {
+      label: "Unrealized gain",
+      value: holding ? <Gain cents={holding.unrealized_gain_cents} /> : "–",
+      detail: holding ? (
+        <>
+          {holding.unrealized_return !== null ? `${formatPercent(holding.unrealized_return * 100, { signed: true, tenths: true })} on ` : "on "}
+          <Amount cents={holding.cost_cents} />
+        </>
+      ) : undefined,
+    },
+    { label: "Dividends", value: <Amount cents={dividendsCents} />, detail: `${dividendCount} ${dividendCount === 1 ? "payment" : "payments"}` },
+    { label: "Realized gain", value: <Gain cents={realized} />, detail: `${sales.length} ${sales.length === 1 ? "sale" : "sales"}` },
+  ]
+}
+
+type HoldingDialog = { kind: "booking"; booking?: PortfolioTransaction; draft?: BookingDraft } | { kind: "price" } | { kind: "symbol" } | null
+
+// oxlint-disable-next-line complexity
+function HoldingPage() {
+  const isDesktop = useIsDesktop()
+  // Prices format through formatPricePrivate, so the page renders again when privacy mode changes.
+  usePrivacy()
+  const instrumentId = Number(useParams().instrumentId)
+  const [dialog, setDialog] = useState<HoldingDialog>(null)
+  const history = useQuery({
+    queryKey: [...PORTFOLIO_KEY, "prices", instrumentId],
+    queryFn: () => apiFetch<PortfolioPriceHistory>(`/api/portfolio/instruments/${instrumentId}/prices`),
+    enabled: Number.isInteger(instrumentId),
+    // Another security's prices never stand in while these load.
+    placeholderData: undefined,
+    retry: (count, error) => !isApiErrorStatus(error, 404) && count < 2,
+  })
+  const holdings = useHoldings()
+  const bookings = useBookings({ instrumentId })
+  const depots = useDepots()
+  const realized = useQuery({
+    queryKey: [...PORTFOLIO_KEY, "realized-gains"],
+    queryFn: () => apiFetch<PortfolioRealizedGains>("/api/portfolio/realized-gains"),
+  })
+  const dividends = useQuery({
+    queryKey: [...PORTFOLIO_KEY, "dividends"],
+    queryFn: () => apiFetch<PortfolioDividends>("/api/portfolio/dividends"),
+  })
+  const manualPrices = useQuery({
+    queryKey: [...PORTFOLIO_KEY, "manual-prices", instrumentId],
+    queryFn: () => apiFetch<{ prices: PortfolioManualPrice[] }>(`/api/portfolio/instruments/${instrumentId}/manual-prices`),
+    enabled: history.isSuccess,
+    placeholderData: undefined,
+  })
+
+  if (!Number.isInteger(instrumentId) || isApiErrorStatus(history.error, 404)) {
+    return <PanelError title="Security" parents={PORTFOLIO_CRUMB} message="This security is not in your portfolio." returnTo={PORTFOLIO_CRUMB[0]} />
+  }
+  const loading = history.isLoading || holdings.isLoading || bookings.isLoading || realized.isLoading || dividends.isLoading
+  if (loading) {
+    return (
+      <Panel title="Security" parents={PORTFOLIO_CRUMB}>
+        <LoadingBody label="Loading the holding…" />
+      </Panel>
+    )
+  }
+  if (!history.data || !holdings.data || !bookings.data || !realized.data || !dividends.data) {
+    return (
+      <Panel title="Security" parents={PORTFOLIO_CRUMB}>
+        <ErrorBody message="Unable to load the holding." />
+      </Panel>
+    )
+  }
+
+  const instrument = history.data.instrument
+  const name = instrumentName(instrument)
+  const holding = holdings.data.holdings.find((entry) => entry.instrument.id === instrumentId)
+  const unpriced = holdings.data.unpriced.find((entry) => entry.instrument.id === instrumentId)
+  const sales = realized.data.sales.filter((sale) => sale.instrument.id === instrumentId)
+  const dividendsCents = dividends.data.instruments.find((entry) => entry.instrument.id === instrumentId)?.net_cents ?? 0
+  const dividendCount = bookings.data.filter((booking) => booking.kind === "dividend").length
+  const metrics = holdingMetrics(name, holding, unpriced, dividendsCents, dividendCount, sales)
+  const split = holding?.pending_split
+  const heldIn = (holding?.accounts ?? []).map((account) => account.account_id)
+  // A new booking starts in an active depot that holds the security, else the likely one.
+  const firstDepot = heldIn.find((id) => depots.data?.some((depot) => depot.id === id && !depot.archived_at))
+  // As the server's warning: depots that held shares on the day before the split and booked no
+  // split from then to the server's today.
+  const asOf = holdings.data.as_of
+  const unsplit = split
+    ? heldIn.filter(
+        (id) =>
+          heldBefore(bookings.data, id, split.on) &&
+          !bookings.data.some(
+            (entry) => entry.kind === "split" && entry.account_id === id && entry.occurred_on >= split.on && entry.occurred_on <= asOf
+          )
+      )
+    : []
+
+  return (
+    <Panel
+      title={name}
+      parents={PORTFOLIO_CRUMB}
+      actions={
+        <Menu label="More actions" trigger={<IconButton icon={DotsThreeIcon} label="More actions" />}>
+          <MenuItem onSelect={() => setDialog({ kind: "booking", draft: { isin: instrument.isin, account_id: firstDepot } })}>Add booking</MenuItem>
+          <MenuItem onSelect={() => setDialog({ kind: "price" })}>Set price…</MenuItem>
+          <MenuItem onSelect={() => setDialog({ kind: "symbol" })}>Change symbol…</MenuItem>
+        </Menu>
+      }
+    >
+      {split ? (
+        <Sheet body="flush">
+          <SettingRow
+            label={
+              <Status icon={WarningIcon} wrap>
+                Yahoo reports a {split.ratio} split on {formatShortDate(split.on)} that is not booked
+              </Status>
+            }
+          >
+            <Button
+              variant="quiet"
+              onClick={() => {
+                const [numerator, denominator] = split.ratio.split(":").map(Number)
+                setDialog({
+                  kind: "booking",
+                  draft: {
+                    isin: instrument.isin,
+                    account_id: unsplit[0] ?? null,
+                    kind: "split",
+                    occurred_on: split.on,
+                    split_numerator: numerator,
+                    split_denominator: denominator,
+                  },
+                })
+              }}
+            >
+              Book split
+            </Button>
+          </SettingRow>
+        </Sheet>
+      ) : null}
+      {isDesktop ? (
+        <MetricStrip metrics={[{ ...metrics[0], label: "Value" }, ...metrics.slice(1)]} />
+      ) : (
+        <SummaryCard lead={metrics[0]} metrics={metrics.slice(1)} />
+      )}
+      <PriceCard instrumentId={instrumentId} holding={holding} history={history.data} bookings={bookings.data} />
+      {/* Full width: six columns of lots and sales don't fit half of a laptop screen. */}
+      <LotsCard
+        holding={holding}
+        unpriced={Boolean(unpriced)}
+        sales={sales}
+        bookings={bookings.data}
+        depots={depots.data}
+        onOpenBooking={(booking) => setDialog({ kind: "booking", booking })}
+      />
+      <CardRow>
+        <BookingsCard instrumentId={instrumentId} bookings={bookings.data} onOpen={(booking) => setDialog({ kind: "booking", booking })} />
+        <SecurityCard
+          instrument={instrument}
+          holding={holding}
+          depots={depots.data}
+          manualPrices={manualPrices.data?.prices ?? []}
+          onChangeSymbol={() => setDialog({ kind: "symbol" })}
+        />
+      </CardRow>
+      {dialog?.kind === "booking" ? <BookingDialog booking={dialog.booking} draft={dialog.draft} onClose={() => setDialog(null)} /> : null}
+      {dialog?.kind === "price" ? <ManualPriceDialog instrument={instrument} onClose={() => setDialog(null)} /> : null}
+      {dialog?.kind === "symbol" ? <SymbolDialog instrument={instrument} onClose={() => setDialog(null)} /> : null}
+    </Panel>
+  )
+}
+
+export default HoldingPage

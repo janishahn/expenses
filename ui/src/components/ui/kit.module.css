@@ -146,6 +146,11 @@
 .pillStep::before { content: ""; position: absolute; inset: -1px 0 -1px -2px; }
 .pillInner ~ .pillStep::before { inset: -1px -2px -1px 0; }
 .pillStep svg { width: var(--icon-16); height: var(--icon-16); }
+/* A stepper arrow past the data, such as the year after the current one. */
+.pillStep:disabled { opacity: 0.45; cursor: default; }
+@media (hover: hover) and (pointer: fine) {
+  .pillStep:disabled:hover { background: none; }
+}
 .seg { display: inline-flex; flex: none; gap: 2px; padding: 2px; border-radius: var(--r-ctl); background: var(--seg-bg); }
 .segItem {
   position: relative; height: 22px; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: calc(var(--r-ctl) - 2px);
@@ -388,6 +393,9 @@
 .ch h2 { margin: 0; font-size: var(--text-13); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .meta { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cbody { position: relative; padding: 4px 16px 16px; }
+.chControls { display: contents; }
+.chartLead { padding: 0 16px 8px; }
+.chartLead > .delta { color: var(--ink-2); }
 .cbodyFlush { padding: 0 0 8px; }
 .cardForm { display: grid; gap: 10px; padding: 4px 0 12px; }
 .empty { display: grid; justify-items: center; gap: 10px; padding: 48px 16px; color: var(--ink-2); text-align: center; }
@@ -438,6 +446,8 @@
 /* A narrow right inset leaves room for a full amount in wide fonts; labels keep the card's left edge. */
 .summaryRow > div { min-width: 0; padding: 10px 8px 12px 16px; border-left: 1px solid var(--line-soft); container-type: inline-size; }
 .summaryRow > div:first-child { border-left: 0; }
+/* A summary card with two figures below its lead shares the row between them. */
+.summaryRow:has(> div:nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 /* Shrinks on narrow phones so the currency sign stays on the amount's line. */
 .summaryValue { margin-top: 1px; font-size: min(var(--text-16), 15cqi); font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .in { color: var(--income); }
@@ -520,6 +530,8 @@
 .acts { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
 .glyph { display: inline-grid; place-items: center; flex: none; }
 .glyph svg { width: var(--icon-16); height: var(--icon-16); }
+/* A company logo, round like an avatar. */
+.logo { width: var(--icon-16); height: var(--icon-16); border-radius: 50%; object-fit: cover; }
 .glyphInline { vertical-align: -3px; margin-right: 6px; }
 .glyphInline svg { width: var(--icon-16); height: var(--icon-16); }
 .title { min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -691,6 +703,9 @@
 .swatchLine { width: 14px; height: 2px; border-radius: 1px; }
 .swatchDash { width: 14px; height: 0; border-top: 2px dashed currentColor; border-radius: 0; }
 .swatchArea { width: 12px; height: 8px; box-shadow: inset 0 0 0 1px var(--grid); }
+/* Buy and sell markers on a price line: a filled dot and a ring in the line's color. */
+.swatchDot { border-radius: 50%; }
+.swatchRing { border-radius: 50%; background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
 .dataTable { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .dataTable th { padding: 4px 8px; color: var(--ink-2); font-weight: 500; font-size: var(--text-12); text-align: right; white-space: nowrap; }
 .dataTable td { padding: 4px 8px; text-align: right; white-space: nowrap; }
@@ -717,6 +732,8 @@
 .yax { position: absolute; left: 0; top: 0; width: max(50px, var(--yw, 0px)); }
 .ylab { position: absolute; right: 0; color: var(--ink-2); font-size: var(--text-12); font-variant-numeric: tabular-nums; white-space: nowrap; transform: translateY(-50%); }
 .dot { position: absolute; width: 7px; height: 7px; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+.marker { position: absolute; width: 8px; height: 8px; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; background: currentColor; box-shadow: 0 0 0 1.5px var(--sheet); }
+.markerRing { background: var(--sheet); box-shadow: inset 0 0 0 1.5px currentColor, 0 0 0 1.5px var(--sheet); }
 .bands { position: relative; display: grid; row-gap: 10px; }
 .bandRow { display: grid; grid-template-columns: 40px minmax(0, 1fr) 86px; column-gap: 12px; align-items: center; }
 .bandLabel { color: var(--ink-2); }
@@ -1132,7 +1149,7 @@ button.actHead { cursor: pointer; }
   .sidebar { display: none; }
   .panel { border-radius: 0; }
   .tabbar {
-    flex: none; display: grid; grid-template-columns: repeat(5, 1fr); height: calc(56px + env(safe-area-inset-bottom));
+    flex: none; display: grid; grid-template-columns: repeat(var(--tabs, 5), 1fr); height: calc(56px + env(safe-area-inset-bottom));
     padding-bottom: env(safe-area-inset-bottom); background: var(--panel);
   }
   .frame[data-bottom-layer] .tabbar { display: none; }
@@ -1216,12 +1233,18 @@ button.actHead { cursor: pointer; }
   .dgChips { row-gap: 18px; }
   .ib::before { inset: -8px; }
   /* The input reaches past its 30px frame to a 44px target. */
-  .input input { height: calc(100% + 14px); margin-block: -7px; }
+  .input input, .input select { height: calc(100% + 14px); margin-block: -7px; }
   .viewrow .input input { height: calc(100% + 18px); margin-block: -9px; }
   /* Two 44px hit areas need 16px between their 28px boxes. */
   .barActions, .pkBar, .ch, .acts, .msgActions, .vwBar, .rcap, .lfoot { column-gap: 16px; }
   /* The title and its meta are text, so they keep the desktop gap. */
   .ch h2 + .meta { margin-left: -8px; }
+  /* A long range control moves under the title and spans the card. */
+  /* 18px between the rows keeps the ⋯ and segment hit areas apart. */
+  .chControlsBelow { height: auto; flex-wrap: wrap; row-gap: 18px; padding-top: 8px; padding-bottom: 8px; }
+  .chControlsBelow > .chControls { display: flex; order: 1; flex: 1 0 100%; }
+  .chControlsBelow > .chControls > .seg { flex: 1; }
+  .chControlsBelow > .chControls .segItem { flex: 1; min-width: 0; justify-content: center; }
   .checks { row-gap: 32px; }
   .checks .cbx::before, .row .cbx::before { inset: -16px; }
   /* Room between a field's and a button's touch targets. */

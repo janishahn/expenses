@@ -1,0 +1,99 @@
+import AxeBuilder from "@axe-core/playwright"
+import { expect, test, type Page } from "./fixtures"
+import { createBooking, createDepot, isoDaysAgo, loginAsIsolatedUser, setModules, waitForPricedHolding } from "./helpers"
+
+test.describe.configure({ mode: "parallel" })
+
+// The offline market data (tests/e2e_market_provider.py) prices the first ISIN and knows nothing
+// of the second.
+const LISTED = "XXDEMO000015"
+const UNLISTED = "XXDEMO000122"
+
+// Amounts group thousands with a narrow space: "1 087,10 €".
+function euros(cents: number, sign = ""): RegExp {
+  const figure = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2 }).format(cents / 100)
+  return new RegExp(`${sign.replace("+", "\\+")}${figure.replace(/\./g, "[\\s.]")}\\s€`)
+}
+
+// The label of a metric in the strip, with its value and detail beneath.
+function metric(page: Page, label: string) {
+  return page.getByText(label, { exact: true }).first().locator("..")
+}
+
+async function expectAccessible(page: Page) {
+  const accessibility = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .disableRules(["color-contrast"])
+    .analyze()
+  expect(accessibility.violations).toEqual([])
+}
+
+async function portfolioUser(page: Page) {
+  await page.goto("/")
+  const { request, csrfToken } = await loginAsIsolatedUser(page)
+  await setModules(request, csrfToken, { portfolio_enabled: true })
+  const depot = await createDepot(request, csrfToken, "Broker")
+  // A transfer in carries its cost, so the test needs no market price for a buy.
+  const transferIn = (isin: string, quantity: number, costCents: number) =>
+    createBooking(request, csrfToken, {
+      account_id: depot,
+      kind: "transfer_in",
+      occurred_on: isoDaysAgo(30),
+      isin,
+      quantity_e8: quantity * 1e8,
+      carried_cost_cents: costCents,
+      carried_acquired_on: isoDaysAgo(60),
+    })
+  return { request, transferIn }
+}
+
+test.describe("Portfolio", () => {
+  test("values holdings at their latest price and keeps unpriced securities out of the total", async ({ page }) => {
+    const { request, transferIn } = await portfolioUser(page)
+    await transferIn(LISTED, 10, 100_000)
+    await transferIn(UNLISTED, 5, 50_000)
+    const holding = await waitForPricedHolding(request, LISTED)
+
+    await page.goto("/portfolio")
+    await expect(page.getByRole("region", { name: "Value", exact: true })).toContainText(euros(holding.value_cents))
+    const holdings = page.getByRole("list", { name: "Holdings" })
+    await expect(holdings.getByRole("listitem", { name: holding.instrument.name })).toContainText(euros(holding.value_cents))
+    await expect(holdings.getByText("Unpriced", { exact: true })).toBeVisible()
+    await expect(holdings.getByRole("listitem", { name: UNLISTED })).toContainText("5")
+
+    await page.getByRole("radiogroup", { name: "Range" }).getByRole("radio", { name: "Max" }).click()
+    await expect(page).toHaveURL(/range=max/)
+    const allocation = page.getByRole("region", { name: "Allocation" })
+    await allocation.getByRole("radio", { name: "Depot" }).click()
+    await expect(allocation).toContainText("Broker")
+    await expectAccessible(page)
+
+    await holdings.getByRole("listitem", { name: holding.instrument.name }).click()
+    await expect(page).toHaveURL(new RegExp(`/portfolio/holdings/${holding.instrument.id}$`))
+    await expect(metric(page, "Value")).toContainText(euros(holding.value_cents))
+    await expect(metric(page, "Unrealized gain")).toContainText(euros(holding.value_cents - 100_000, holding.value_cents >= 100_000 ? "+" : "−"))
+  })
+
+  test("values a security without a listing at the user's own price", async ({ page }) => {
+    const { transferIn } = await portfolioUser(page)
+    const { instrument } = await transferIn(UNLISTED, 15, 15_000)
+
+    await page.goto(`/portfolio/holdings/${instrument!.id}`)
+    await expect(metric(page, "Value")).toContainText("No price yet")
+    await page.getByRole("button", { name: "More actions" }).click()
+    await page.getByRole("menuitem", { name: "Set price…" }).click()
+    const dialog = page.getByRole("dialog", { name: "Set price" })
+    await dialog.getByLabel("Price").fill("12,50")
+    await dialog.getByRole("button", { name: "Set price" }).click()
+    await expect(dialog).toHaveCount(0)
+
+    // 15 shares at 12,50 € against a cost of 150,00 €.
+    await expect(metric(page, "Value")).toContainText(euros(18_750))
+    await expect(metric(page, "Unrealized gain")).toContainText(euros(3_750, "+"))
+    const lots = page.getByRole("list", { name: "Lots" })
+    await expect(lots.getByRole("listitem")).toHaveCount(1)
+    await expect(lots.getByRole("listitem")).toContainText(euros(18_750))
+    await expect(page.getByRole("region", { name: "Security" })).toContainText(/12,50\s€/)
+    await expectAccessible(page)
+  })
+})

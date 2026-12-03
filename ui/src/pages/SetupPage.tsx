@@ -1,16 +1,26 @@
 import { useState, type FormEvent } from "react"
 import { useNavigate, useSearchParams } from "react-router-dom"
+import { apiFetch } from "../app/api"
 import { getApiErrorMessage, getSafeRedirectTarget, useAuth } from "../app/auth"
 import { AuthCard } from "../components/ui/Bare"
+import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { Field, FieldGrid, TextField } from "../components/ui/TextField"
 
+type ModuleChoice = "expenses" | "portfolio" | "both"
+const MODULE_OPTIONS: Array<{ value: ModuleChoice; label: string }> = [
+  { value: "expenses", label: "Expenses" },
+  { value: "portfolio", label: "Portfolio" },
+  { value: "both", label: "Both" },
+]
+
 function SetupPage() {
-  const { setup, setupTokenRequired } = useAuth()
+  const { setup, setupTokenRequired, refreshAuthState } = useAuth()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [setupToken, setSetupToken] = useState("")
+  const [modules, setModules] = useState<ModuleChoice>("expenses")
   const [errorMessage, setErrorMessage] = useState("")
   const [submitting, setSubmitting] = useState(false)
 
@@ -22,11 +32,23 @@ function SetupPage() {
     setSubmitting(true)
     try {
       await setup({ username, password, setupToken: setupToken.trim() })
-      navigate(getSafeRedirectTarget(redirectTarget, "/"), { replace: true })
     } catch (error) {
       setErrorMessage(getApiErrorMessage(error, "Unable to complete setup."))
-    } finally {
       setSubmitting(false)
+      return
+    }
+    // The account exists now; a module choice that fails to save is made again in Settings.
+    try {
+      if (modules !== "expenses") {
+        await apiFetch("/api/portfolio/preferences", {
+          method: "PUT",
+          body: JSON.stringify({ expenses_enabled: modules === "both", portfolio_enabled: true }),
+        })
+        await refreshAuthState()
+      }
+      navigate(getSafeRedirectTarget(redirectTarget, "/"), { replace: true })
+    } catch {
+      navigate("/settings/modules", { replace: true })
     }
   }
 
@@ -70,6 +92,9 @@ function SetupPage() {
             autoComplete="new-password"
             required
           />
+        </Field>
+        <Field label="Track">
+          <SegmentedControl label="Track" value={modules} options={MODULE_OPTIONS} onChange={setModules} fullWidth />
         </Field>
       </FieldGrid>
     </AuthCard>

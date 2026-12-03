@@ -130,12 +130,23 @@ export function ListHead({ children, ...columns }: Columns & { children: ReactNo
 }
 
 // `controls` rows hold form controls in their cells, such as per-feature selects; on mobile they may wrap to two lines.
-export function Row({ children, dim = false, controls = false, ...props }: RowProps & { controls?: boolean }) {
-  return (
+export function Row({
+  children,
+  dim = false,
+  controls = false,
+  contextMenu,
+  ...props
+}: RowProps & {
+  controls?: boolean
+  // Desktop right-click menu items.
+  contextMenu?: ReactNode
+}) {
+  const row = (
     <div className={clsx(s.row, dim && s.rowDim, controls && s.rowControls)} style={columnStyle(props)} {...rowProps(props)}>
       {children}
     </div>
   )
+  return contextMenu ? <ContextMenu items={contextMenu}>{row}</ContextMenu> : row
 }
 
 // The last control of a `controls` row; on mobile it moves up beside the row's first cell,
