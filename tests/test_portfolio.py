@@ -217,9 +217,11 @@ def _booking(account_id: int, kind: str, occurred_on: str, **fields) -> dict:
 
 
 def test_ledger_edits_never_leave_a_depot_short(
-    api_client: TestClient, csrf_headers: dict[str, str]
+    api_client: TestClient, csrf_headers: dict[str, str], monkeypatch
 ) -> None:
     client, headers = api_client, csrf_headers
+    # New ISINs are looked up after the response; this market knows none.
+    monkeypatch.setattr(portfolio_routes, "new_client", FakeMarket().client)
 
     def post(path: str, body: dict) -> int:
         response = client.post(path, headers=headers, json=body)
@@ -530,9 +532,11 @@ def test_irr_solves_its_own_equation(flows, end_day, end_value) -> None:
 
 
 def test_valuation_reports_exact_amounts(
-    api_client: TestClient, csrf_headers: dict[str, str], db_session
+    api_client: TestClient, csrf_headers: dict[str, str], db_session, monkeypatch
 ) -> None:
     client, headers = api_client, csrf_headers
+    # New ISINs are looked up after the response; this market knows none.
+    monkeypatch.setattr(portfolio_routes, "new_client", FakeMarket().client)
     days = [
         "2026-01-05",
         "2026-01-06",
@@ -895,6 +899,35 @@ def test_a_security_added_by_isin_is_valued_from_yahoo(
         json={"isin": _ISIN, "yahoo_symbol": "NONE.DE"},
     )
     assert refused.status_code == 422
+
+    # A booking with a new ISIN looks up its listing and closes after the response.
+    market.figi[_OTHER_ISIN] = [
+        {"ticker": "EXS1", "name": "CORE DAX", "securityType": "ETP"}
+    ]
+    market.listing(
+        "EXS1.DE",
+        {date(2026, 12, 1): 150.0, date(2026, 12, 2): 151.0, thursday: 152.0},
+    )
+    response = client.post(
+        "/api/portfolio/transactions",
+        headers=headers,
+        json=_booking(
+            depot,
+            "buy",
+            "2026-12-01",
+            isin=_OTHER_ISIN,
+            quantity_e8=10**8,
+            price_micros=150_000_000,
+            gross_cents=15_000,
+            net_cents=-15_000,
+        ),
+    )
+    assert response.status_code == 200, response.text
+    holdings = client.get("/api/portfolio/holdings", params={"as_of": "2026-12-02"})
+    assert {
+        held["instrument"]["isin"]: held["value_cents"]
+        for held in holdings.json()["holdings"]
+    } == {_ISIN: 102_000, _OTHER_ISIN: 15_100}
 
 
 _minutes = st.integers(-3 * 24 * 60, 12 * 24 * 60)
