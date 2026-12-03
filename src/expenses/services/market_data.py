@@ -48,7 +48,7 @@ _INTRADAY_TIMEOUT_SECS = 5.0
 # A page waits this long for a refresh; a slower one finishes in the background.
 _INTRADAY_WAIT_SECS = 2.0
 SYNC_PACE_SECS = 1.0
-# The nightly job refetches this overlap to absorb late corrections.
+# The sync job refetches this overlap to absorb late corrections.
 _SYNC_OVERLAP = timedelta(days=5)
 # A backfill starts a week early, so the first transaction day has a close.
 _BACKFILL_LEAD = timedelta(days=7)
@@ -340,7 +340,7 @@ def backfill_prices(
 
 
 def run_market_daily_sync(bind: Engine, *, client: httpx.Client | None = None) -> None:
-    """The nightly job: resolve pending instruments, then fetch new daily closes
+    """The sync job: resolve pending instruments, then fetch new daily closes
     for tracked instruments, and store everything in one transaction."""
     started = _now()
     with Session(bind) as db:
@@ -618,7 +618,8 @@ _intraday_lock = threading.Lock()
 def intraday_quotes(
     symbols: Iterable[str], *, client: httpx.Client | None = None
 ) -> dict[str, IntradayQuote]:
-    """Latest delayed price per symbol, from cache or Yahoo during Xetra hours.
+    """Latest delayed price per symbol, from a cache that Yahoo refreshes every
+    15 minutes during Xetra hours.
 
     Symbols without a known price are missing from the result.
     """
@@ -639,7 +640,7 @@ def intraday_series(
     client: httpx.Client | None = None,
 ) -> dict[str, list[tuple[datetime, int]]]:
     """15-minute (time, price micros) points per symbol for the last 1 or 5
-    trading days, from cache or Yahoo during Xetra hours."""
+    trading days, cached like intraday_quotes."""
     return {
         symbol: series.points
         for symbol, series in _intraday_cached(symbols, range_, client).items()
@@ -654,17 +655,19 @@ def _intraday_cached(
     wanted = list(dict.fromkeys(symbols))
     now = _now()
     in_hours = now.weekday() < 5 and _INTRADAY_START <= now.time() < _INTRADAY_END
-    # Due symbols are marked under the lock and fetched outside it: other
-    # requests meanwhile get the previous entry instead of waiting on Yahoo. A
-    # failed or missing symbol keeps its previous entry and waits a full TTL.
+    # During trading hours an entry is fetched again after the TTL. Outside
+    # them prices do not move, so only a symbol without an entry is fetched,
+    # such as after a restart. A failed or missing symbol keeps its previous
+    # entry and waits a full TTL. Due symbols are marked under the lock and
+    # fetched outside it: other requests meanwhile get the previous entry.
     with _intraday_lock:
         due = [
             symbol
             for symbol in wanted
-            if in_hours
-            and (
-                (requested := _intraday_requested.get((range_, symbol))) is None
-                or now - requested >= INTRADAY_TTL
+            if (requested := _intraday_requested.get((range_, symbol))) is None
+            or (
+                now - requested >= INTRADAY_TTL
+                and (in_hours or (range_, symbol) not in _intraday)
             )
         ]
         for symbol in due:

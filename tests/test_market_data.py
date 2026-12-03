@@ -399,7 +399,6 @@ def test_set_instrument_symbol_validates_then_replaces_history(engine, market, c
 
 
 def test_daily_sync_catches_up_and_skips_closed_positions(engine, market, clock):
-    clock.now = _at(date(2026, 12, 3), 22, 30)
     days = [date(2026, 11, d) for d in (20, 25, 30)] + [
         date(2026, 12, d) for d in (1, 2, 3)
     ]
@@ -410,6 +409,8 @@ def test_daily_sync_catches_up_and_skips_closed_positions(engine, market, clock)
     market.figi["XX0000000004"] = [{"ticker": "NEW", "securityType": "ETP"}]
     # Yahoo now quotes this resolved listing in another currency.
     market.listing("FLIP.DE", dict.fromkeys(days, 50.0), currency="GBP")
+    # Frankfurt trades until 22:00, so its close for today is final later.
+    market.listing("LATE.F", dict.fromkeys(days, 60.0))
     with Session(engine, expire_on_commit=False) as db:
         account = _user(db)
         synced = {"symbol_status": "resolved", "prices_synced_through": days[2]}
@@ -418,6 +419,7 @@ def test_daily_sync_catches_up_and_skips_closed_positions(engine, market, clock)
         early = _instrument(db, "XX0000000003", yahoo_symbol="EARLY.DE", **synced)
         new = _instrument(db, "XX0000000004")
         flip = _instrument(db, "XX0000000005", yahoo_symbol="FLIP.DE", **synced)
+        late = _instrument(db, "XX0000000006", yahoo_symbol="LATE.F", **synced)
         _trade(db, account, open_, date(2026, 11, 20))
         _trade(db, account, sold, date(2026, 11, 20))
         _trade(db, account, sold, date(2026, 11, 25), kind="sell")
@@ -425,17 +427,27 @@ def test_daily_sync_catches_up_and_skips_closed_positions(engine, market, clock)
         _trade(db, account, early, date(2026, 11, 10))
         _trade(db, _user(db, "bob"), new, date(2026, 11, 26), price="40")
         _trade(db, account, flip, date(2026, 11, 20))
-        for instrument in (open_, sold, early, flip):
+        _trade(db, account, late, date(2026, 11, 20))
+        for instrument in (open_, sold, early, flip, late):
             db.add_all(
                 PriceDaily(instrument_id=instrument.id, trade_date=day, close_micros=1)
                 for day in days[:3]
             )
         db.commit()
 
+    today = date(2026, 12, 3)
     with market.client() as client:
+        clock.now = _at(today, 18, 5)
+        market_data.run_market_daily_sync(engine, client=client)
+        with Session(engine) as db:
+            assert today in _closes(db, open_)
+            assert today not in _closes(db, late)
+
+        clock.now = _at(today, 22, 35)
         market_data.run_market_daily_sync(engine, client=client)
 
     with Session(engine) as db:
+        assert _closes(db, late)[today] == 60_000_000
         # The 5-day overlap rewrites late corrections but not older closes.
         assert _closes(db, open_) == {days[0]: 1} | dict.fromkeys(days[1:], 10_000_000)
         assert not market.chart_requests("SOLD.DE")
@@ -463,10 +475,11 @@ def test_daily_sync_catches_up_and_skips_closed_positions(engine, market, clock)
             date(2026, 11, 30),
             date(2026, 12, 3),
             date(2026, 11, 30),
+            date(2026, 12, 3),
         ]
 
 
-def test_intraday_cache_refreshes_only_during_xetra_hours(market, clock):
+def test_intraday_cache_expiry_follows_xetra_hours(market, clock):
     today = date(2026, 12, 3)
     market.spark["AAA.DE"] = {
         "timestamp": [_ts(_at(today, 9)), _ts(_at(today, 9, 15))],
@@ -519,15 +532,21 @@ def test_intraday_cache_refreshes_only_during_xetra_hours(market, clock):
         market_data.intraday_quotes(["AAA.DE"], client=client)
         assert spark_requests() == 3
 
-        # After hours nothing is fetched; the cache is served as it is.
+        # After hours an entry stays until the next session; only a missing
+        # one is fetched.
         market.yahoo_down = False
         clock.now = _at(today, 18, 30)
         assert "AAA.DE" in market_data.intraday_quotes(["AAA.DE"], client=client)
-        assert market_data.intraday_series(["AAA.DE"], "5d", client=client) == {}
         assert spark_requests() == 3
+        assert "AAA.DE" in market_data.intraday_series(["AAA.DE"], "5d", client=client)
+        clock.now = _at(date(2026, 12, 5), 12)  # Saturday
+        market_data.intraday_series(["AAA.DE"], "5d", client=client)
+        assert spark_requests() == 4
 
-        # One spark request takes at most 20 symbols.
-        clock.now = _at(date(2026, 12, 4), 10)
+        # The next session refreshes it; one request takes at most 20 symbols.
+        clock.now = _at(date(2026, 12, 7), 10)  # Monday
+        market_data.intraday_series(["AAA.DE"], "5d", client=client)
+        assert spark_requests() == 5
         symbols = [f"S{n}.DE" for n in range(24)]
         assert len(market_data.intraday_series(symbols, "5d", client=client)) == 24
         batches = [r.url.params["symbols"].split(",") for r in market.requests[-2:]]
