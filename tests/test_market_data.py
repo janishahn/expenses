@@ -645,22 +645,26 @@ def test_a_booked_security_gets_its_logo_served_by_the_app(
     depot = client.post(
         "/api/portfolio/accounts", headers=headers, json={"name": "Main"}
     ).json()["id"]
-    booking = client.post(
-        "/api/portfolio/transactions",
-        headers=headers,
-        json={
-            "account_id": depot,
-            "kind": "buy",
-            "occurred_on": "2026-01-05",
-            "isin": isin,
-            "quantity_e8": 10**8,
-            "price_micros": 100_000_000,
-            "gross_cents": 10_000,
-            "net_cents": -10_000,
-        },
-    )
-    assert booking.status_code == 200, booking.text
-    instrument_id = booking.json()["instrument"]["id"]
+
+    def buy(isin: str) -> int:
+        booking = client.post(
+            "/api/portfolio/transactions",
+            headers=headers,
+            json={
+                "account_id": depot,
+                "kind": "buy",
+                "occurred_on": "2026-01-05",
+                "isin": isin,
+                "quantity_e8": 10**8,
+                "price_micros": 100_000_000,
+                "gross_cents": 10_000,
+                "net_cents": -10_000,
+            },
+        )
+        assert booking.status_code == 200, booking.text
+        return booking.json()["instrument"]["id"]
+
+    instrument_id = buy(isin)
 
     # Fetched after the response.
     listed = client.get("/api/portfolio/transactions").json()["transactions"]
@@ -681,4 +685,14 @@ def test_a_booked_security_gets_its_logo_served_by_the_app(
     db_session.commit()
     assert (
         client.get(f"/api/portfolio/instruments/{unbooked.id}/logo").status_code == 404
+    )
+
+    # A security without a Yahoo listing gets its logo too.
+    unlisted = Instrument(isin="US5949181045", symbol_status="unresolved")
+    db_session.add(unlisted)
+    db_session.commit()
+    market.logos[unlisted.isin] = PNG
+    buy(unlisted.isin)
+    assert (
+        client.get(f"/api/portfolio/instruments/{unlisted.id}/logo").status_code == 200
     )

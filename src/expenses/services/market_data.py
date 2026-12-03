@@ -374,7 +374,6 @@ def run_market_daily_sync(bind: Engine, *, client: httpx.Client | None = None) -
     listings: dict[str, list[openfigi.FigiListing]] = {}
     resolutions: dict[int, tuple[str, yahoo.DailyChart] | None] = {}
     histories: dict[int, tuple[str, _History, date]] = {}
-    logos: dict[int, bytes | None] = {}
     with (
         nullcontext(client)
         if client is not None
@@ -423,12 +422,6 @@ def run_market_daily_sync(bind: Engine, *, client: httpx.Client | None = None) -
                 continue
             histories[item.instrument_id] = (symbol, history, item.earliest)
 
-        for instrument_id, isin in logos_due:
-            try:
-                logos[instrument_id] = parqet.fetch_logo(http, isin)
-            except MarketDataError:
-                failed += 1
-
     resolved = unresolved = synced = 0
     with Session(bind) as db, db.begin():
         for instrument_id, found in resolutions.items():
@@ -449,9 +442,24 @@ def run_market_daily_sync(bind: Engine, *, client: httpx.Client | None = None) -
                 db, instrument, symbol, history, earliest
             ):
                 synced += 1
-        checked_at = _utc_now()
-        for instrument_id, png in logos.items():
-            _store_logo(db, instrument_id, png, checked_at)
+
+    # After the prices, so a slow or unreachable Parqet can't hold them up.
+    logos: dict[int, bytes | None] = {}
+    if logos_due:
+        with (
+            nullcontext(client)
+            if client is not None
+            else new_client(pace_secs=SYNC_PACE_SECS)
+        ) as http:
+            for instrument_id, isin in logos_due:
+                try:
+                    logos[instrument_id] = parqet.fetch_logo(http, isin)
+                except MarketDataError:
+                    failed += 1
+        with Session(bind) as db, db.begin():
+            checked_at = _utc_now()
+            for instrument_id, png in logos.items():
+                _store_logo(db, instrument_id, png, checked_at)
 
     log_event(
         logger,

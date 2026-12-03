@@ -17,17 +17,23 @@ def fetch_logo(client: httpx.Client, isin: str) -> bytes | None:
     """
     try:
         with client.stream(
-            "GET", _LOGO_URL.format(isin=isin), params={"format": "png"}
+            "GET",
+            _LOGO_URL.format(isin=isin),
+            params={"format": "png"},
+            # Uncompressed, so the size cap holds for what is read.
+            headers={"Accept-Encoding": "identity"},
         ) as response:
             if response.status_code == 404:
                 return None
             if response.status_code != 200:
                 raise MarketDataError(f"Parqet answered {response.status_code}")
+            if "content-encoding" in response.headers:
+                return None
             body = bytearray()
             for chunk in response.iter_bytes():
-                body += chunk
-                if len(body) > LOGO_MAX_BYTES:
+                if len(body) + len(chunk) > LOGO_MAX_BYTES:
                     return None
+                body += chunk
     except httpx.HTTPError as exc:
         raise MarketDataError(f"Parqet could not be reached: {exc}") from exc
     return bytes(body) if body.startswith(_PNG_SIGNATURE) else None

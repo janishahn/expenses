@@ -273,15 +273,17 @@ def _fetch_history_later(
     booked_on: date | None,
     background_tasks: BackgroundTasks,
 ) -> None:
-    """After the response, look up a new security's listing and fetch its
-    closes, or fetch closes when a booking predates the first stored one.
+    """After the response, look up a new security's listing and logo and fetch
+    its closes, or fetch closes when a booking predates the first stored one.
 
     Yahoo may take a while to answer, or to fail, and the booking is already
     saved. When it cannot be reached, the sync job catches up.
     """
     if instrument is None or booked_on is None:
         return
-    if instrument.symbol_status == "pending":
+    if instrument.symbol_status == "pending" or (
+        instrument.symbol_status == "unresolved" and instrument.logo_checked_at is None
+    ):
         background_tasks.add_task(_fetch_history, db.get_bind(), instrument.id)
         return
     if instrument.symbol_status != "resolved":
@@ -305,8 +307,6 @@ def _fetch_history(bind: Engine | Connection, instrument_id: int) -> None:
                     market_data.resolve_instrument(db, instrument, client=client)
                     # No write lock may wait on the history fetch.
                     db.commit()
-                market_data.fetch_instrument_logo(db, instrument, client=client)
-                db.commit()
                 market_data.backfill_prices(db, instrument, client=client)
             db.commit()
         except MarketDataError as exc:
@@ -317,6 +317,10 @@ def _fetch_history(bind: Engine | Connection, instrument_id: int) -> None:
                 isin=instrument.isin,
                 reason=str(exc),
             )
+        # After the closes, so a slow or unreachable Parqet can't hold them up.
+        with new_client() as client:
+            market_data.fetch_instrument_logo(db, instrument, client=client)
+        db.commit()
 
 
 @router.post("/transactions", response_model=PortfolioTransactionOut)
