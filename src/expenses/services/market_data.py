@@ -609,8 +609,10 @@ def _store_history(
 
 # Intraday cache (plan §6)
 
-# (range, symbol) -> latest series, and when it was last requested.
+# (range, symbol) -> latest series, when it was fetched, and when it was last
+# requested.
 _intraday: dict[tuple[str, str], yahoo.IntradaySeries] = {}
+_intraday_fetched: dict[tuple[str, str], datetime] = {}
 _intraday_requested: dict[tuple[str, str], datetime] = {}
 _intraday_lock = threading.Lock()
 
@@ -665,10 +667,10 @@ def _intraday_cached(
     # During trading hours an entry is fetched again after the TTL. Outside
     # them prices do not move, so an entry fetched after the latest close
     # stays until the next session; an older one, or a symbol without an
-    # entry (such as after a restart), is fetched once. A failed or missing
-    # symbol keeps its previous entry and waits a full TTL. Due symbols are
-    # marked under the lock and fetched outside it: other requests meanwhile
-    # get the previous entry.
+    # entry (such as after a restart), is fetched until a fetch succeeds. A
+    # failed or missing symbol keeps its previous entry and waits a full TTL
+    # before the next attempt. Due symbols are marked under the lock and
+    # fetched outside it: other requests meanwhile get the previous entry.
     with _intraday_lock:
         due = [
             symbol
@@ -678,19 +680,19 @@ def _intraday_cached(
                 now - requested >= INTRADAY_TTL
                 and (
                     in_hours
-                    or requested < last_close
-                    or (range_, symbol) not in _intraday
+                    or (fetched := _intraday_fetched.get((range_, symbol))) is None
+                    or fetched < last_close
                 )
             )
         ]
         for symbol in due:
             _intraday_requested[(range_, symbol)] = now
     if due and client is not None:
-        _refresh_intraday(due, range_, client)
+        _refresh_intraday(due, range_, client, now)
     elif due:
         # The worker owns its client, so it may outlive this request.
         refresh = threading.Thread(
-            target=_refresh_intraday, args=(due, range_, None), daemon=True
+            target=_refresh_intraday, args=(due, range_, None, now), daemon=True
         )
         refresh.start()
         refresh.join(_INTRADAY_WAIT_SECS)
@@ -702,7 +704,10 @@ def _intraday_cached(
 
 
 def _refresh_intraday(
-    symbols: list[str], range_: Literal["1d", "5d"], client: httpx.Client | None
+    symbols: list[str],
+    range_: Literal["1d", "5d"],
+    client: httpx.Client | None,
+    fetched_at: datetime,
 ) -> None:
     with (
         nullcontext(client)
@@ -725,3 +730,4 @@ def _refresh_intraday(
                 continue
             for symbol, series in fetched.items():
                 _intraday[(range_, symbol)] = series
+                _intraday_fetched[(range_, symbol)] = fetched_at

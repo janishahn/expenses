@@ -162,6 +162,7 @@ def engine():
 @pytest.fixture(autouse=True)
 def _empty_intraday_cache():
     market_data._intraday.clear()
+    market_data._intraday_fetched.clear()
     market_data._intraday_requested.clear()
 
 
@@ -543,18 +544,24 @@ def test_intraday_cache_expiry_follows_xetra_hours(market, clock):
         assert "AAA.DE" in market_data.intraday_series(["AAA.DE"], "5d", client=client)
         assert spark_requests() == 5
 
-        # A session in between makes it stale, even if no one asked during it.
+        # A session in between makes it stale, even if no one asked during it;
+        # a failed fetch is tried again after the TTL.
+        market.yahoo_down = True
         clock.now = _at(date(2026, 12, 4), 20)  # Friday evening
         market_data.intraday_series(["AAA.DE"], "5d", client=client)
         assert spark_requests() == 6
+        market.yahoo_down = False
+        clock.now += timedelta(minutes=15)
+        market_data.intraday_series(["AAA.DE"], "5d", client=client)
+        assert spark_requests() == 7
         clock.now = _at(date(2026, 12, 5), 12)  # Saturday
         market_data.intraday_series(["AAA.DE"], "5d", client=client)
-        assert spark_requests() == 6
+        assert spark_requests() == 7
 
         # The next session refreshes it; one request takes at most 20 symbols.
         clock.now = _at(date(2026, 12, 7), 10)  # Monday
         market_data.intraday_series(["AAA.DE"], "5d", client=client)
-        assert spark_requests() == 7
+        assert spark_requests() == 8
         symbols = [f"S{n}.DE" for n in range(24)]
         assert len(market_data.intraday_series(symbols, "5d", client=client)) == 24
         batches = [r.url.params["symbols"].split(",") for r in market.requests[-2:]]
