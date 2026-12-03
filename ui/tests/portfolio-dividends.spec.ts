@@ -1,0 +1,62 @@
+import { expect, test } from "./fixtures"
+import { createBooking, createDepot, loginAsIsolatedUser, setModules } from "./helpers"
+
+// Real ISINs the offline market does not list, so their names stay the ISINs.
+const FIRST = "DE0005933931"
+const SECOND = "US0378331005"
+
+// Amounts group thousands with a narrow space and end in a no-break space and €.
+function eur(text: string): RegExp {
+  return new RegExp(text.replace("+", "\\+").replace(/ /g, "\\s"))
+}
+
+test.describe("Portfolio dividends", () => {
+  test("adds each security's dividends up to the month's total and compares the year with the last", async ({ page }) => {
+    await page.goto("/")
+    const { request, csrfToken } = await loginAsIsolatedUser(page)
+    await setModules(request, csrfToken, { portfolio_enabled: true })
+    const depot = await createDepot(request, csrfToken, "Consorsbank")
+    const year = new Date().getFullYear()
+    const book = (booking: Omit<Parameters<typeof createBooking>[2], "account_id">) =>
+      createBooking(request, csrfToken, { account_id: depot, ...booking })
+    await book({ kind: "dividend", occurred_on: `${year}-01-01`, isin: FIRST, gross_cents: 1_100, tax_cents: 100, net_cents: 1_000 })
+    await book({ kind: "dividend", occurred_on: `${year}-01-01`, isin: SECOND, gross_cents: 500, net_cents: 500 })
+    await book({ kind: "fee", occurred_on: `${year}-01-01`, fee_cents: 250, net_cents: -250 })
+    await book({ kind: "dividend", occurred_on: `${year - 1}-01-01`, isin: FIRST, gross_cents: 400, net_cents: 400 })
+    await request.dispose()
+
+    await page.goto("/portfolio/dividends")
+    await expect(page.getByRole("button", { name: "Next year" })).toBeDisabled()
+    const strip = page.getByText("Taxes", { exact: true }).locator("../..")
+    const [dividends, taxes, fees] = [0, 1, 2].map((index) => strip.locator(":scope > div").nth(index))
+    await expect(dividends).toContainText(eur("15,00 €"))
+    // The same window a year earlier: 4 € then, so 11 € more now.
+    await expect(dividends).toContainText(new RegExp(`${eur("+11 €").source} vs 1 Jan`))
+    await expect(taxes).toContainText(eur("1,00 €"))
+    await expect(taxes).toContainText("1 booking")
+    await expect(fees).toContainText(eur("2,50 €"))
+    await expect(fees).toContainText("1 booking")
+
+    // Each security's January adds up to the server's January.
+    const chart = page.getByRole("region", { name: "By month" })
+    await chart.getByRole("button", { name: "Chart options" }).click()
+    await page.getByRole("menuitemcheckbox", { name: "Show as table" }).click()
+    const table = page.getByRole("table", { name: `Dividends by month in ${year}` })
+    const january = (name: string) => table.getByRole("row", { name: new RegExp(`^${name}`) }).getByRole("cell").first()
+    await expect(january(FIRST)).toHaveText(eur("10,00 €"))
+    await expect(january(SECOND)).toHaveText(eur("5,00 €"))
+    await expect(january("Total")).toHaveText(eur("15,00 €"))
+
+    const payments = page.getByRole("list", { name: "Payments" })
+    await expect(payments.getByText(eur("+15,00 €"))).toBeVisible()
+    const first = payments.getByRole("listitem", { name: FIRST })
+    await expect(first).toContainText(eur("Tax 1,00 €"))
+    await expect(first).toContainText(eur("+10,00 €"))
+
+    await page.getByRole("button", { name: "Previous year" }).click()
+    await expect(page.getByRole("group", { name: "Year" })).toContainText(String(year - 1))
+    await expect(dividends).toContainText(eur("4,00 €"))
+    await expect(payments.getByRole("listitem")).toHaveCount(1)
+    await expect(payments.getByRole("listitem", { name: FIRST })).toContainText(eur("+4,00 €"))
+  })
+})
