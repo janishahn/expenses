@@ -15,7 +15,7 @@ import type {
   PortfolioUnpriced,
 } from "../app/api-types"
 import { useModules } from "../app/auth"
-import { formatPercent, formatPrice, formatQuantity, formatShortDate } from "../app/format"
+import { formatPercent, formatPricePrivate, formatQuantity, formatShortDate } from "../app/format"
 import {
   INSTRUMENT_KIND_LABEL,
   PORTFOLIO_KEY,
@@ -378,9 +378,9 @@ function HoldingsCard({ holdings, depots }: { holdings: PortfolioHoldings; depot
                   </Cell>
                   <Cell align="right" hide="mobile">
                     {holding.price.stale ? <AmountPrefix>{shortDateLabel(holding.price.on)}</AmountPrefix> : null}
-                    {formatPrice(holding.price.price_micros)}
+                    {formatPricePrivate(holding.price.price_micros)}
                   </Cell>
-                  <Cell align="right">{change === null ? "—" : <PercentChange percent={change} />}</Cell>
+                  <Cell align="right">{change === null ? "–" : <PercentChange percent={change} />}</Cell>
                   <Cell align="right" hide="mobile">
                     <Gain cents={holding.unrealized_gain_cents} />
                   </Cell>
@@ -405,16 +405,16 @@ function HoldingsCard({ holdings, depots }: { holdings: PortfolioHoldings; depot
                   {formatQuantity(entry.quantity_e8)}
                 </Cell>
                 <Cell align="right" tone="faint" hide="mobile">
-                  —
+                  –
                 </Cell>
                 <Cell align="right" tone="faint">
-                  —
+                  –
                 </Cell>
                 <Cell align="right" tone="faint" hide="mobile">
-                  —
+                  –
                 </Cell>
                 <Cell align="right" tone="faint">
-                  —
+                  –
                 </Cell>
               </Row>
             ))}

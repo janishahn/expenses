@@ -16,7 +16,7 @@ import type {
   PortfolioTransaction,
   PortfolioUnpriced,
 } from "../app/api-types"
-import { formatAmountPrivate, formatClockTime, formatPercent, formatPrice, formatPricePrivate, formatQuantity, formatShortDate } from "../app/format"
+import { formatAmount, formatClockTime, formatPercent, formatPricePrivate, formatQuantity, formatShortDate } from "../app/format"
 import {
   BOOKING_KIND_LABEL,
   INSTRUMENT_KIND_LABEL,
@@ -64,7 +64,7 @@ const BOOKINGS_SHOWN = 7
 const FULL_DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
 const DATE_TIME = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
 const PRICE_LEGEND: LegendEntry[] = [
-  { key: "close", label: "Close", color: "var(--ink)", mark: "line" },
+  { key: "close", label: "Price", color: "var(--ink)", mark: "line" },
   { key: "buy", label: "Buy", color: "var(--ink)", mark: "dot" },
   { key: "sell", label: "Sell", color: "var(--ink)", mark: "ring" },
 ]
@@ -77,7 +77,7 @@ function bookingDetail(booking: PortfolioTransaction): string | null {
   if (booking.quantity_e8 === null) return null
   return booking.price_micros === null
     ? formatQuantity(booking.quantity_e8)
-    : `${formatQuantity(booking.quantity_e8)} × ${formatPrice(booking.price_micros)}`
+    : `${formatQuantity(booking.quantity_e8)} × ${formatPricePrivate(booking.price_micros)}`
 }
 
 // A booking's cash effect: money paid shows in ink, money received in the income tone.
@@ -230,7 +230,7 @@ function PriceCard({
             ticks={plot.ticks}
             height={isDesktop ? 230 : 170}
             yAxis={isDesktop}
-            formatY={(value) => formatAmountPrivate(Math.round(value / 10_000), "balance", false)}
+            formatY={(value) => formatAmount(Math.round(value / 10_000), "balance", value % 1_000_000 !== 0)}
             focus={focus}
             series={[{ key: "close", values: plot.values }]}
             markers={plot.markers}
@@ -458,7 +458,7 @@ function holdingMetrics(
   return [
     {
       label: name,
-      value: holding ? <Amount cents={holding.value_cents} /> : "—",
+      value: holding ? <Amount cents={holding.value_cents} /> : "–",
       detail: holding ? (
         stale ? (
           `Price of ${formatShortDate(holding.price.on)}`
@@ -475,7 +475,7 @@ function holdingMetrics(
     },
     {
       label: "Unrealized gain",
-      value: holding ? <Gain cents={holding.unrealized_gain_cents} /> : "—",
+      value: holding ? <Gain cents={holding.unrealized_gain_cents} /> : "–",
       detail: holding ? (
         <>
           {holding.unrealized_return !== null ? `${formatPercent(holding.unrealized_return * 100, { signed: true, tenths: true })} on ` : "on "}
