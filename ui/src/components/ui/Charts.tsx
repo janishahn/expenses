@@ -74,7 +74,13 @@ export type LineSeries = {
   color?: string
   dash?: boolean
   width?: number
+  // Holds each value until the next one, for running totals that change in steps such as invested capital.
+  step?: boolean
 }
+
+// A point event on a line, such as a buy (filled) or a sell (ring) at that day's price. `group` is
+// its legend entry, which dims the others while hovered.
+export type LineMarker = { key: string; index: number; value: number; group: string; ring?: boolean; color?: string }
 
 // A shaded area between two value lists, such as the forecast's 80 % range. `clip` keeps only the
 // part above or below the lo line, such as where income is above or below expenses.
@@ -93,6 +99,8 @@ export function LineChart({
   yAxis = false,
   formatY,
   xEvery = 1,
+  ticks: xTicks,
+  markers = [],
   focus,
   tooltip,
 }: {
@@ -114,6 +122,9 @@ export function LineChart({
   formatY?: (value: number) => string
   // Labels every nth point, counted from the mark.
   xEvery?: number
+  // The indexes to label instead, such as the first day of each month; thinned to fit.
+  ticks?: number[]
+  markers?: LineMarker[]
   focus?: ChartFocus
   tooltip: (index: number) => ReactNode
 }) {
@@ -131,6 +142,18 @@ export function LineChart({
   // Thins labels further when the chart is too narrow to fit them about 40px apart.
   const plotWidth = width - (yAxis ? 56 : 0)
   const every = plotWidth > 0 && n > 1 ? Math.max(xEvery, Math.ceil((40 * (n - 1)) / plotWidth)) : xEvery
+  // Explicit ticks keep at least 40px apart, from the first.
+  const shownTicks = new Set<number>()
+  if (xTicks) {
+    const gap = plotWidth > 0 && n > 1 ? (40 * (n - 1)) / plotWidth : 0
+    let last = -Infinity
+    for (const tick of xTicks) {
+      if (tick - last >= gap) {
+        shownTicks.add(tick)
+        last = tick
+      }
+    }
+  }
   let lo = Math.min(...values)
   let hi = Math.max(...values)
   if (zero) {
@@ -156,6 +179,7 @@ export function LineChart({
   const active = hover?.item ?? idle
   // Thinned labels step from today's mark; the last point keeps one unless another sits close before it.
   const labelled = (index: number) => {
+    if (xTicks) return shownTicks.has(index)
     const offset = (((index - (mark ?? 0)) % every) + every) % every
     return offset === 0 || (index === n - 1 && offset >= every / 2)
   }
@@ -244,11 +268,31 @@ export function LineChart({
                   strokeLinejoin="round"
                   vectorEffect="non-scaling-stroke"
                   opacity={dimmed(focus, entry.key) ? 0.22 : 1}
-                  points={run.map((index) => `${x(index)},${y(entry.values[index] as number)}`).join(" ")}
+                  points={run
+                    .flatMap((index, position) => {
+                      const point = `${x(index)},${y(entry.values[index] as number)}`
+                      // A step runs level to the next day, then changes.
+                      return entry.step && position > 0
+                        ? [`${x(index)},${y(entry.values[run[position - 1]] as number)}`, point]
+                        : [point]
+                    })
+                    .join(" ")}
                 />
               ))
           )}
         </svg>
+        {markers.map((marker) => (
+          <span
+            key={marker.key}
+            className={clsx(s.marker, marker.ring && s.markerRing)}
+            style={{
+              left: `${(x(marker.index) / W) * 100}%`,
+              top: `${(y(marker.value) / H) * 100}%`,
+              color: marker.color ?? "var(--ink)",
+              opacity: dimmed(focus, marker.group) ? 0.22 : undefined,
+            }}
+          />
+        ))}
         {active !== undefined
           ? series.map((entry) => {
               const value = entry.values[active]
