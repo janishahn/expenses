@@ -105,6 +105,8 @@ def _draft(values: dict[str, str]) -> Draft:
     kind = _KINDS.get(_normalize(values["kind"]))
     if kind is None:
         raise ValueError(f"Unknown kind '{values['kind']}'")
+    if kind in ("buy", "sell", "dividend") and not values.get("gross"):
+        raise ValueError(f"A {kind} needs its gross amount")
     quantity, price = values.get("quantity", ""), values.get("price", "")
     return Draft(
         kind=kind,

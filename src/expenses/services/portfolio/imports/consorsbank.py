@@ -90,12 +90,20 @@ def _trade(text: str, trade: re.Match[str]) -> Draft:
     net = the_total(
         rf"^(?:{direction}\b.*? ({NUMBER}) EUR|Wert +{DATE} +EUR +({NUMBER})) *$", text
     )
-    if price and price[2] != "EUR" and not find(r"^Kurswert in EUR\b", text):
+    gross_text = (gross[1] or gross[2]) if gross else None
+    if gross_text is None and net is not None:
+        # A foreign market value converted to EUR. After the total, the same
+        # label converts the total instead.
+        converted = find(
+            rf"^umger\. zum Devisenkurs\b.* EUR +({NUMBER}) *$", text[: net.start()]
+        )
+        gross_text = converted[1] if converted else None
+    if price and price[2] != "EUR" and gross_text is None:
         raise SkipDocument("Foreign-currency trade without amounts in EUR")
-    if not (quantity and price and gross and net):
+    if not (quantity and price and gross_text and net):
         raise SkipDocument("Unrecognized layout")
     quantity_e8 = scaled(german_decimal(quantity[1]), 8)
-    gross_cents = cents(gross[1] or gross[2])
+    gross_cents = cents(gross_text)
     if price[2] == "EUR":
         check_market_value(quantity_e8, german_decimal(price[1]), gross_cents)
     tax_cents = _taxes(text, net.start())

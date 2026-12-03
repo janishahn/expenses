@@ -108,6 +108,10 @@ def test_csv_errors_name_their_row_and_block_the_commit(db):
     assert imports.read_csv(two_nets, account_id=account.id, max_rows=10).errors == [
         "The CSV file has several columns for net"
     ]
+    no_gross = f"Datum;ISIN;Art;Steuer;Netto\n01.02.2026;{SAP};Dividende;2;8\n"
+    assert imports.read_csv(
+        no_gross.encode(), account_id=account.id, max_rows=10
+    ).errors == ["Row 2: A dividend needs its gross amount"]
 
 
 @pytest.mark.parametrize(
@@ -176,6 +180,20 @@ Kurswert 963,00 EUR
 Provision 4,95 EUR
 Handelsplatzgebühr 1,50 EUR
 zulasten Konto-Nr. 1234567890 969,45 EUR
+"""
+
+CONSORSBANK_FOREIGN_BUY = f"""Consorsbank
+ORDERABRECHNUNG
+KAUF AM 04.03.2026 UM 16:00:00 NEW YORK NR. 555000112.001
+Wertpapier WKN ISIN
+MUSTER INC. 865985 {APPLE}
+Einheit Umsatz
+ST 10,00000
+Kurs 20,000000 USD P.ST.
+Kurswert USD 200,00
+umger. zum Devisenkurs USD 1,250000 EUR 160,00
+Provision EUR 5,00
+Wert 06.03.2026 EUR 165,00
 """
 
 # Amounts may sit on the line above their label.
@@ -275,6 +293,21 @@ Valuta 02.01.2026
                 fee_cents=645,
                 net_cents=-96_945,
                 reference="555000111.001",
+            ),
+        ),
+        (
+            consorsbank.parse,
+            CONSORSBANK_FOREIGN_BUY,
+            Draft(
+                kind="buy",
+                occurred_on=date(2026, 3, 4),
+                isin=APPLE,
+                quantity_e8=10 * 10**8,
+                price_micros=16_000_000,
+                gross_cents=16_000,
+                fee_cents=500,
+                net_cents=-16_500,
+                reference="555000112.001",
             ),
         ),
         (
