@@ -17,6 +17,7 @@ from pydantic import (
 
 from expenses.core.response_model import OutModel
 from expenses.db.models import (
+    CATEGORY_COLOR_SLOTS,
     BudgetFrequency,
     CurrencyCode,
     IntervalUnit,
@@ -162,11 +163,21 @@ class PeriodOut(OutModel):
     end: date
 
 
+class DateRangeOut(OutModel):
+    start: date
+    end: date
+
+
+# A category's palette slot; clients map each slot to a color per theme.
+CategoryColor = Annotated[int, Field(ge=1, le=CATEGORY_COLOR_SLOTS)]
+
+
 class CategorySummaryOut(OutModel):
     id: int
     name: str
     type: Optional[str] = None
     icon: Optional[str] = None
+    color: CategoryColor
 
 
 class CategoryListItemOut(CategorySummaryOut):
@@ -469,6 +480,9 @@ class DashboardResponseOut(OutModel):
     kpis: DashboardKpisOut
     sparklines: DashboardSparklinesOut
     deltas: Optional[DashboardDeltasOut] = None
+    # The window `deltas` compares with; for a period in progress, as many days
+    # at the start of the previous period as have passed (null with `deltas`).
+    comparison_period: Optional[DateRangeOut] = None
     donut: DashboardDonutOut
     recent: list[TransactionListItemOut]
     categories: list[CategorySummaryOut]
@@ -490,6 +504,7 @@ class InsightsCategoryOut(OutModel):
     name: str
     type: Literal["income", "expense"]
     icon: Optional[str] = None
+    color: CategoryColor
 
 
 class InsightsMonthlySeriesPointOut(OutModel):
@@ -562,6 +577,11 @@ class InsightsResponseOut(OutModel):
     expense_cents: int
     # Calendar months the period spans; for all time, the months with transactions.
     month_count: int
+    # Months over before today that `series` shows wholly inside the period
+    # (for all time, only those with transactions), and their average spending.
+    # The month in progress never counts; the average is null without one.
+    full_month_count: int
+    average_monthly_expense_cents: Optional[int] = None
 
 
 class InsightsMonthGridRowOut(OutModel):
@@ -946,6 +966,7 @@ class BudgetCategoryOut(OutModel):
     name: str
     type: str
     icon: Optional[str] = None
+    color: CategoryColor
     archived_at: Optional[datetime] = None
 
 
@@ -1046,6 +1067,8 @@ class CategoryIn(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     type: TransactionType
     icon: Optional[str] = Field(None, max_length=50)
+    # Without one, the category gets the slot its type uses least.
+    color: Optional[CategoryColor] = None
     order: int = 0
 
     @model_validator(mode="after")
@@ -1060,6 +1083,8 @@ class CategoryIn(BaseModel):
 class CategoryUpdateIn(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     icon: Optional[str] = Field(None, max_length=50)
+    # Without one, the category keeps its color.
+    color: Optional[CategoryColor] = None
     order: int = 0
 
     @model_validator(mode="after")
@@ -1422,6 +1447,7 @@ class RecurringRuleCategoryOut(OutModel):
     name: str
     type: Optional[str] = None
     icon: Optional[str] = None
+    color: CategoryColor
 
 
 class RecurringBreakdownOut(OutModel):
@@ -1913,15 +1939,19 @@ class CategorySuggestionDismissIn(BaseModel):
 
 class DigestHeadlineOut(OutModel):
     total_spent_cents: int
+    # For a week in progress both comparisons use its days so far: the same
+    # weekdays of last week (`comparison_period`) and of the four weeks before.
     vs_last_week_cents: int
     vs_four_week_avg_cents: int
     transaction_count: int
+    comparison_period: DateRangeOut
 
 
 class DigestCategoryOut(OutModel):
     category_id: int
     name: str
     icon: Optional[str] = None
+    color: CategoryColor
     amount_cents: int
     bar_percent: float
     trailing_weekly_avg_cents: int
@@ -1943,6 +1973,7 @@ class DigestCategoryRefOut(OutModel):
     id: int
     name: str
     icon: Optional[str] = None
+    color: CategoryColor
 
 
 class DigestUnusualTransactionOut(OutModel):

@@ -159,19 +159,16 @@ struct ExpensesAPIClient {
     }
 
     func dashboard(
-        period: String = "this_month",
+        period: PeriodSelection,
         excludedTagIDs: [Int] = [],
         token: String
     ) async throws -> DashboardResponse {
         var components = URLComponents()
         components.path = "/api/dashboard"
-        var items = [URLQueryItem(name: "period", value: period)]
+        var items = period.queryItems
         appendExcludedTags(excludedTagIDs, to: &items)
         components.queryItems = items
-        return try await request(
-            path: components.string ?? "/api/dashboard?period=\(period)",
-            bearerToken: token
-        )
+        return try await request(path: components.string!, bearerToken: token)
     }
 
     func balanceHistory(months: Int, token: String) async throws -> BalanceHistoryResponse {
@@ -179,24 +176,20 @@ struct ExpensesAPIClient {
     }
 
     func categorySpendingBands(
-        period: String,
+        period: PeriodSelection,
         excludedTagIDs: [Int],
         months: Int,
         token: String
     ) async throws -> CategoryBandsResponse {
         var components = URLComponents()
         components.path = "/api/category-breakdown"
-        var items = [
-            URLQueryItem(name: "period", value: period),
+        var items = period.queryItems + [
             URLQueryItem(name: "view", value: "monthly"),
             URLQueryItem(name: "months", value: String(months)),
         ]
         appendExcludedTags(excludedTagIDs, to: &items)
         components.queryItems = items
-        return try await request(
-            path: components.string ?? "/api/category-breakdown?period=\(period)&view=monthly&months=\(months)",
-            bearerToken: token
-        )
+        return try await request(path: components.string!, bearerToken: token)
     }
 
     func transactions(_ query: TransactionQuery, page: Int, limit: Int = 50, token: String) async throws -> TransactionsResponse {
@@ -326,7 +319,39 @@ struct ExpensesAPIClient {
         _ body: AssistantMessageRequest,
         token: String
     ) -> AsyncThrowingStream<AssistantStreamEvent, Error> {
-        assistantStream(path: "/api/assistant/messages/stream", body: try? encoder.encode(body), token: token)
+        let boundary = "Boundary-\(UUID().uuidString)"
+        var form = Data()
+        func field(_ name: String, _ value: String) {
+            form.append("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".data(using: .utf8)!)
+        }
+        if let chatID = body.chatID {
+            field("chat_id", chatID)
+        }
+        field("message", body.message)
+        for (index, image) in body.images.enumerated() {
+            form.append(
+                "--\(boundary)\r\nContent-Disposition: form-data; name=\"images\"; filename=\"image-\(index + 1).jpg\"\r\nContent-Type: image/jpeg\r\n\r\n"
+                    .data(using: .utf8)!
+            )
+            form.append(image)
+            form.append("\r\n".data(using: .utf8)!)
+        }
+        form.append("--\(boundary)--\r\n".data(using: .utf8)!)
+        return assistantStream(
+            path: "/api/assistant/messages/stream",
+            body: form,
+            contentType: "multipart/form-data; boundary=\(boundary)",
+            token: token
+        )
+    }
+
+    func assistantCapabilities(token: String) async throws -> AssistantCapabilities {
+        try await request(path: "/api/assistant/capabilities", bearerToken: token)
+    }
+
+    /// A JPEG sent with a question.
+    func assistantImage(id: Int, token: String) async throws -> Data {
+        try await dataRequest(path: "/api/assistant/images/\(id)", bearerToken: token).0
     }
 
     /// Answers the chat's last message again, replacing its last turn.
@@ -346,6 +371,7 @@ struct ExpensesAPIClient {
     private func assistantStream(
         path: String,
         body: Data?,
+        contentType: String = "application/json",
         token: String
     ) -> AsyncThrowingStream<AssistantStreamEvent, Error> {
         AsyncThrowingStream { continuation in
@@ -360,7 +386,7 @@ struct ExpensesAPIClient {
                     request.setValue("application/x-ndjson", forHTTPHeaderField: "Accept")
                     request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
                     if let body {
-                        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                        request.setValue(contentType, forHTTPHeaderField: "Content-Type")
                         request.httpBody = body
                     }
 
@@ -404,6 +430,11 @@ struct ExpensesAPIClient {
         components.path = "/api/categories"
         components.queryItems = period.queryItems
         return try await request(path: components.string!, bearerToken: token)
+    }
+
+    // Archived categories too, without usage, so it loads quickly.
+    func categoryOptions(token: String) async throws -> CategoryOptionsResponse {
+        try await request(path: "/api/categories/options", bearerToken: token)
     }
 
     // Archived tags too, which the Tags screen lists and pickers leave out.

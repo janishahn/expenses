@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "gen:api": "openapi-typescript ../ios/ExpensesApp/Contract/openapi.json -o src/app/api-schema.ts --default-non-nullable=false",
-    "lint": "openapi-typescript ../ios/ExpensesApp/Contract/openapi.json -o src/app/api-schema.ts --default-non-nullable=false --check && oxlint --type-aware --report-unused-disable-directives",
+    "lint": "openapi-typescript ../ios/ExpensesApp/Contract/openapi.json -o src/app/api-schema.ts --default-non-nullable=false --check && oxlint --type-aware --report-unused-disable-directives && node lint/css.js",
     "preview": "vite preview",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium firefox webkit",
@@ -30,7 +30,7 @@
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-markdown": "^10.1.0",
-    "react-router-dom": "^7.18.2",
+    "react-router-dom": "^7.18.7",
     "remark-gfm": "^4.0.1",
     "remark-smartypants": "^3.0.2",
     "tiptap-markdown": "^0.9.0"

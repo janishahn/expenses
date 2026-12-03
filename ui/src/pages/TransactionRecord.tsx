@@ -42,7 +42,7 @@ import { Cell, List, Row, RowActions } from "../components/ui/LedgerRow"
 import { LocationMap } from "../components/ui/LocationMap"
 import { Menu, MenuItem, MenuSeparator } from "../components/ui/Menu"
 import { Notes } from "../components/ui/Notes"
-import { Peek, PeekSection } from "../components/ui/Peek"
+import { Peek, PeekHeadline, PeekSection } from "../components/ui/Peek"
 import { Popover, PopoverActions } from "../components/ui/Popover"
 import { InlineText, Property, PropertyButton, PropertyLink, PropertyList } from "../components/ui/PropertyList"
 import type { ReceiptFile } from "../components/ui/receipt-file"
@@ -51,7 +51,7 @@ import { Status } from "../components/ui/EmptyState"
 import { Switch } from "../components/ui/Switch"
 import { TagChip } from "../components/ui/TagChip"
 import { Field, FieldError, FieldGrid, Select, TextField } from "../components/ui/TextField"
-import { useTransactionRecord, type DurableInput, type TransactionRecordState } from "./transaction-record"
+import { useTransactionRecord, type DurableInput, type TransactionRecordState, type TransactionSeed } from "./transaction-record"
 import type { components } from "../app/api-schema"
 
 type LinkTo = (transactionId: number) => string
@@ -366,7 +366,7 @@ function ReimbursedProperty({
 
 function OpenReimbursementForm({ record, onDone }: { record: TransactionRecordState; onDone: () => void }) {
   const open = useQuery({
-    queryKey: ["transaction", record.id, "open-reimbursements"],
+    queryKey: ["transaction", String(record.id), "open-reimbursements"],
     queryFn: () => apiFetch<OpenReimbursementsResponse>(`/api/transactions/${record.id}/open-reimbursements`),
   })
   const [selectedId, setSelectedId] = useState<number | null>(null)
@@ -462,7 +462,7 @@ export function TransactionProperties({
             <PropertyButton empty={!category}>
               {category ? (
                 <>
-                  <CategoryGlyph categoryId={category.id} icon={category.icon} name={category.name} />
+                  <CategoryGlyph color={category.color} icon={category.icon} name={category.name} />
                   {category.name}
                 </>
               ) : (
@@ -810,6 +810,7 @@ function AllocationSearch({ record }: { record: TransactionRecordState }) {
         placeholder="Search"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
+        onClear={() => setQuery("")}
       />
       {search.isError ? <FieldError>{getApiErrorMessage(search.error, "Unable to search expenses.")}</FieldError> : null}
       {results.length ? (
@@ -989,6 +990,7 @@ export function TransactionPeek({
   fullViewState,
   parent = "Transactions",
   lead,
+  seed,
 }: {
   id: number
   onClose: () => void
@@ -999,13 +1001,15 @@ export function TransactionPeek({
   parent?: string
   // Shown between the amount and the properties, such as a category suggestion.
   lead?: ReactNode
+  // The list row's title and amount, shown until the record loads.
+  seed?: TransactionSeed
 }) {
-  const record = useTransactionRecord(id)
+  const record = useTransactionRecord(id, seed)
   const view = record.view
   return (
     <Peek
       parent={parent}
-      title={view?.title ?? "Transaction"}
+      title={view?.title ?? record.seed?.title ?? "Transaction"}
       onClose={onClose}
       fullViewTo={view ? fullViewTo : undefined}
       fullViewState={fullViewState}
@@ -1024,6 +1028,11 @@ export function TransactionPeek({
         <Status icon={ReceiptIcon}>
           {isApiErrorStatus(record.query.error, 404) ? "Transaction not found." : "Unable to load transaction."}
         </Status>
+      ) : record.seed ? (
+        <PeekHeadline
+          title={record.seed.title}
+          figure={<Amount cents={record.seed.amount_cents} kind={record.seed.type === "income" ? "income" : "expense"} />}
+        />
       ) : (
         <Status>Loading…</Status>
       )}

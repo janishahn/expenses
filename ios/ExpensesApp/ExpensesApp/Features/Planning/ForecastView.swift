@@ -22,9 +22,9 @@ struct ForecastOptions: Hashable {
     var horizon = 6
     var mode = ForecastMode.full
 
-    /// "6 months · With Estimates".
+    /// "6 months, with estimates".
     var title: String {
-        "\(horizon) months · \(mode.title)"
+        "\(horizon) months, \(mode.title.lowercased())"
     }
 }
 
@@ -46,9 +46,8 @@ struct ForecastOptionsMenu<Actions: View>: View {
             }
             actions
         } label: {
-            Label("Forecast options", systemImage: "slider.horizontal.3")
+            Label("Forecast Options", systemImage: "slider.horizontal.3")
         }
-        .sensoryFeedback(.selection, trigger: options)
     }
 }
 
@@ -136,7 +135,7 @@ private func monthAt(_ months: [ForecastMonth], _ count: Int) -> String {
     count == 0 ? "This month" : CalendarMonth(months[count - 1].month).abbreviatedTitle
 }
 
-private let rangeTitle = "\(0.8.formatted(.percent)) range"
+private let rangeTitle = "\(AppFormatters.percent(0.8)) range"
 
 private struct ForecastMetricsSection: View {
     @Environment(\.colorScheme) private var scheme
@@ -156,28 +155,28 @@ private struct ForecastMetricsSection: View {
                     belowZeroMetric
                 }
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, Spacing.s)
         }
         .expensesRowBackground()
     }
 
     private var balance: some View {
         let summary = data.summary
-        return Metric(data.months.last.map { "Balance in \(CalendarMonth($0.month).abbreviatedTitle)" } ?? "Balance") {
+        return Metric(data.months.last.map { "Likely balance in \(CalendarMonth($0.month).abbreviatedTitle)" } ?? "Likely balance") {
             AmountText(summary.projectedBalanceCents)
         } detail: {
             if let low = summary.projectedBalanceP10Cents, let high = summary.projectedBalanceP90Cents {
-                let range = HStack(spacing: 4) {
+                let range = HStack(spacing: Spacing.xs) {
                     AmountText(low, decimals: false)
                     Text("–")
                     AmountText(high, decimals: false)
                 }
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 4) {
+                    HStack(spacing: Spacing.xs) {
                         Text(rangeTitle)
                         range
                     }
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: Spacing.xxs) {
                         Text(rangeTitle)
                         range
                     }
@@ -216,14 +215,14 @@ private struct ForecastMetricsSection: View {
     private var belowZero: (value: String, detail: String) {
         let summary = data.summary
         if let count = summary.monthsUntilNegative {
-            return (monthAt(data.months, count), "expected")
+            return (monthAt(data.months, count), "likely")
         }
         if let count = summary.riskMonthsUntilNegative {
             let at = monthAt(data.months, count)
-            return ("Not expected", "possible \(count == 0 ? "this month" : "in \(at)") within the \(rangeTitle)")
+            return ("Not likely", "possible \(count == 0 ? "this month" : "in \(at)") within the \(rangeTitle)")
         }
         let interval = summary.projectedBalanceP10Cents != nil
-        return ("Not expected", interval ? "not within the \(rangeTitle)" : "within \(options.horizon) months")
+        return ("Not likely", interval ? "not within the \(rangeTitle)" : "within \(options.horizon) months")
     }
 }
 
@@ -244,10 +243,10 @@ private struct ForecastBalanceSection: View {
 
     var body: some View {
         Section {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Spacing.m) {
                 chart
                 ChartLegend {
-                    ChartLegendItem(title: mode == .full ? "Expected" : ForecastMode.recurring.title, color: .primary, mark: .line)
+                    ChartLegendItem(title: mode == .full ? "Likely" : ForecastMode.recurring.title, color: .primary, mark: .line)
                     if reference != nil {
                         ChartLegendItem(title: ForecastMode.recurring.title, color: .secondary, mark: .dash)
                     }
@@ -256,7 +255,7 @@ private struct ForecastBalanceSection: View {
                     }
                 }
             }
-            .padding(.vertical, 8)
+            .padding(.vertical, Spacing.s)
         } header: {
             HStack {
                 Text("Balance")
@@ -275,9 +274,8 @@ private struct ForecastBalanceSection: View {
                     Text(note)
                         .font(.subheadline)
                         .padding()
-                        .frame(width: 280, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
-                        .presentationCompactAdaptation(.popover)
+                        .popoverWidth()
                 }
             }
         }
@@ -304,7 +302,7 @@ private struct ForecastBalanceSection: View {
         [data.startBalanceCents] + data.months.map(\.endBalanceCents)
     }
 
-    // Now has no range; every month needs one, or none show.
+    // Today has no range; every month needs one, or none show.
     private var ranges: [(low: Int, high: Int)]? {
         guard mode == .full, data.model?.predictionIntervalAvailable == true else {
             return nil
@@ -323,7 +321,7 @@ private struct ForecastBalanceSection: View {
     }
 
     private func title(_ index: Int) -> String {
-        index == 0 ? "Now" : CalendarMonth(data.months[index - 1].month).abbreviatedTitle
+        index == 0 ? "Today" : CalendarMonth(data.months[index - 1].month).abbreviatedTitle
     }
 
     private var chart: some View {
@@ -331,7 +329,7 @@ private struct ForecastBalanceSection: View {
         let ranges = ranges
         let recurring = recurring
         let last = expected.count - 1
-        let labels = ["Now"] + data.months.map { CalendarMonth($0.month).shortTitle }
+        let labels = ["Today"] + data.months.map { CalendarMonth($0.month).shortTitle }
         return Chart {
             if let ranges {
                 ForEach(ranges.indices, id: \.self) { index in
@@ -351,7 +349,7 @@ private struct ForecastBalanceSection: View {
                 }
             }
             ForEach(expected.indices, id: \.self) { index in
-                LineMark(x: .value("Month", index), y: .value("Balance", expected[index]), series: .value("Series", "Expected"))
+                LineMark(x: .value("Month", index), y: .value("Balance", expected[index]), series: .value("Series", "Likely"))
                     .foregroundStyle(Color.primary)
                     .accessibilityLabel(title(index))
                     .accessibilityValue(model.amountString(expected[index]))
@@ -364,15 +362,15 @@ private struct ForecastBalanceSection: View {
                 RuleMark(x: .value("Month", selected))
                     .foregroundStyle(Color.secondary.opacity(0.5))
                     .lineStyle(StrokeStyle(lineWidth: 1))
-                    .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                    .annotation(position: .top, spacing: Spacing.xs, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
                         // Annotations render outside this view's environment.
                         ChartTooltip(title: title(selected)) {
-                            TooltipRow(label: mode == .full ? "Expected" : "Balance", color: .primary) {
+                            TooltipRow(label: mode == .full ? "Likely" : "Balance", color: .primary) {
                                 AmountText(expected[selected])
                             }
                             if let ranges, selected > 0 {
                                 TooltipRow(label: rangeTitle, color: rangeColor) {
-                                    HStack(spacing: 4) {
+                                    HStack(spacing: Spacing.xs) {
                                         AmountText(ranges[selected].low, decimals: false)
                                         Text("–")
                                         AmountText(ranges[selected].high, decimals: false)
@@ -444,9 +442,11 @@ private struct ForecastMonthsSection: View {
                     ForecastMonthView(month: month, mode: mode)
                 } label: {
                     HStack {
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: Spacing.xxs) {
                             Text(CalendarMonth(month.month).title)
                             if month.crossesNegative {
+                                // A status line under the month, so it reads as a sentence.
+                                // ast-grep-ignore: ios-title-case
                                 Label("Dips below zero", systemImage: "exclamationmark.triangle.fill")
                                     .font(.footnote)
                                     .foregroundStyle(ExpensesTheme.expense(for: scheme))
@@ -465,7 +465,6 @@ private struct ForecastMonthsSection: View {
                 Spacer()
                 Text("End balance")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
             }
         }
         .expensesRowBackground()
@@ -492,14 +491,14 @@ private struct ForecastMonthView: View {
                 } detail: {
                     EmptyView()
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, Spacing.xs)
             }
             .expensesRowBackground()
 
             Section {
                 if let low = month.endBalanceP10Cents, let high = month.endBalanceP90Cents {
                     LabeledContent(rangeTitle) {
-                        HStack(spacing: 4) {
+                        HStack(spacing: Spacing.xs) {
                             AmountText(low, decimals: false)
                             Text("–")
                             AmountText(high, decimals: false)
@@ -535,6 +534,7 @@ private struct ForecastMonthView: View {
                         categoryID: rule.categoryID,
                         iconKey: model.knownCategories.first { $0.id == rule.categoryID }?.icon,
                         categoryName: rule.categoryName ?? rule.name,
+                        color: model.categoryColor(rule.categoryID),
                         amountCents: rule.amountCents,
                         income: rule.type == "income"
                     )
@@ -553,6 +553,7 @@ private struct ForecastMonthView: View {
                             categoryID: estimate.categoryID,
                             iconKey: estimate.icon,
                             categoryName: estimate.name,
+                            color: model.categoryColor(estimate.categoryID),
                             amountCents: estimate.amountCents,
                             income: income
                         )

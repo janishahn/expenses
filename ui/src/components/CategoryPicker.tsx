@@ -41,7 +41,7 @@ export function CategoryPicker({
     ...ordered.map((category) => ({
       value: category.id,
       label: category.name,
-      leading: <CategoryGlyph categoryId={category.id} icon={category.icon} name={category.name} />,
+      leading: <CategoryGlyph color={category.color} icon={category.icon} name={category.name} />,
       group: grouped ? (category.type === "income" ? "Income" : "Expense") : undefined,
     })),
   ]

@@ -23,13 +23,16 @@ The last user message picks the script:
 - "end ...": finds the recurring payment matching the last word and proposes ending
   it on 30 June 2021.
 - "undo ...": proposes undoing the latest change applied in the chat.
+- a question with images: counts them, such as "I see 1 image."
 - anything else: reasoning, a note, a ledger read, then a short answer.
 
 Write scenarios read ids only from tool results and the app's reference, as a model
 would.
 
-A request with an image is a receipt to read. An image 2 pixels wide is not a
-receipt; any other image reads as RECEIPT, whose lines add up to 6,18 €.
+A request with an image that is not streamed is a receipt to read. An image 2 pixels
+wide is not a receipt; any other image reads as RECEIPT, whose lines add up to 6,18 €.
+
+The model list says e2e-large accepts images and e2e-small does not.
 """
 
 import base64
@@ -41,12 +44,12 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-MODELS = ["e2e-large", "e2e-small"]
+MODELS = {"e2e-large": ["text", "image"], "e2e-small": ["text"]}
 ANSWER = (
     "You spent **1 234,56 €** in May.\n\n"
     "- Groceries: 800,00 €\n"
     "- Rent: 434,56 €\n\n"
-    "That is less than in April. See [Budgets](page:budgets).\n\n"
+    "That is less than in April. See [Budgets](page:budgets) or [this offer](https://example.invalid/offer).\n\n"
     "![Chart](https://example.invalid/chart.png)"
 )
 SLOW_ANSWER = " ".join(f"Word{index}" for index in range(400))
@@ -181,7 +184,10 @@ def _write_script(messages: list[dict], question: str) -> list[dict] | None:
         ids = [row[0] for row in results[0]["rows"]]
         return _propose(
             messages,
-            {"kind": "edit_transactions", "transaction_ids": ids, "add_tags": ["work"]},
+            {
+                "kind": "edit_transactions",
+                "edits": [{"transaction_ids": ids, "add_tags": ["work"]}],
+            },
         )
     if words[0] == "pay":
         if not results:
@@ -278,7 +284,10 @@ def _script(messages: list[dict]) -> tuple[list[dict], float]:
     """The chunks to stream and the pause between them."""
     last = messages[-1]
     user = next(m for m in reversed(messages) if m["role"] == "user")
-    content = user["content"] if isinstance(user["content"], str) else ""
+    if not isinstance(user["content"], str):
+        count = sum(part["type"] == "image_url" for part in user["content"])
+        return _text(f"I see {count} image{'' if count == 1 else 's'}."), 0.01
+    content = user["content"]
     question = content.split("</reference>\n\n", 1)[-1]
     if "slow" in question.lower():
         return _text(SLOW_ANSWER), 0.08
@@ -309,7 +318,15 @@ def _script(messages: list[dict]) -> tuple[list[dict], float]:
     if last["role"] == "tool":
         return _text(ANSWER), 0.01
     return [
-        _chunk({"role": "assistant", "reasoning_content": "Checking May by category."}),
+        _chunk(
+            {
+                "role": "assistant",
+                "reasoning_content": (
+                    "Checking May by category, as on "
+                    "[the statement page](https://example.invalid/statement)."
+                ),
+            }
+        ),
         *(_chunk({"content": word}) for word in _words("I'll check May's spending.")),
         _chunk(
             {
@@ -359,7 +376,17 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._json(
             200,
-            {"object": "list", "data": [{"id": m, "object": "model"} for m in MODELS]},
+            {
+                "object": "list",
+                "data": [
+                    {
+                        "id": model,
+                        "object": "model",
+                        "architecture": {"input_modalities": modalities},
+                    }
+                    for model, modalities in MODELS.items()
+                ],
+            },
         )
 
     def do_POST(self):
@@ -368,7 +395,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         body = json.loads(self.rfile.read(int(self.headers["content-length"])))
         messages = body["messages"]
-        width = _image_width(messages)
+        width = None if body.get("stream") else _image_width(messages)
         if width is not None:
             reading = NOT_A_RECEIPT if width == 2 else RECEIPT
             self._json(

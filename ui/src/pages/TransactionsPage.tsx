@@ -1,6 +1,7 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { Fragment, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowsDownUpIcon } from "@phosphor-icons/react/ArrowsDownUp"
+import { ArrowsOutSimpleIcon } from "@phosphor-icons/react/ArrowsOutSimple"
 import { CaretLeftIcon } from "@phosphor-icons/react/CaretLeft"
 import { CaretRightIcon } from "@phosphor-icons/react/CaretRight"
 import { CheckSquareIcon } from "@phosphor-icons/react/CheckSquare"
@@ -19,7 +20,7 @@ import { SwapIcon } from "@phosphor-icons/react/Swap"
 import { TagIcon } from "@phosphor-icons/react/Tag"
 import { TrashIcon } from "@phosphor-icons/react/Trash"
 import { XIcon } from "@phosphor-icons/react/X"
-import { useLocation, useOutletContext, useSearchParams } from "react-router-dom"
+import { useLocation, useNavigate, useOutletContext, useSearchParams } from "react-router-dom"
 import { apiFetch, getApiErrorMessage } from "../app/api"
 import type { TagsResponse, TransactionsResponse, TransactionsSummary } from "../app/api-types"
 import type { AppShellOutletContext } from "../app/AppShell"
@@ -41,7 +42,7 @@ import { useIsDesktop } from "../components/ui/layout-state"
 import { LedgerRow, List, ListFooter, TransactionAmount } from "../components/ui/LedgerRow"
 import { Menu, MenuItem, MenuLink, MenuSeparator } from "../components/ui/Menu"
 import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
-import { PeekLayout } from "../components/ui/Peek"
+import { PeekLayout, PeekLoader } from "../components/ui/Peek"
 import { PeriodControl } from "../components/ui/PeriodControl"
 import {
   DEFAULT_PERIOD_PRESETS,
@@ -59,7 +60,7 @@ import { Field, FieldGrid, Select, TextField } from "../components/ui/TextField"
 import { showToast } from "../components/ui/toast-store"
 import { buildSearchParams } from "../lib/searchParams"
 import { canonicalizeTagScope, parseTagIds, serializeTagIds } from "../lib/tagFilters"
-import { TransactionPeek } from "./TransactionRecord"
+import { transactionDetailQuery, trashTransaction } from "./transaction-record"
 import type { components } from "../app/api-schema"
 
 type TypeFilter = "income" | "expense"
@@ -74,6 +75,7 @@ type BulkResponse = {
   resolved_count: number
   eligible_count: number
   skipped_count: number
+  changes?: { deleted?: number }
 }
 
 // Every selected row, or every row matching the filters across pages.
@@ -92,6 +94,10 @@ const ORIGINS = {
 }
 const DEFAULT_PERIOD: PeriodSelection = { slug: "all" }
 const MAC = navigator.userAgent.includes("Mac")
+const OPEN_LAYER = "[role='dialog'][data-state='open'], [role='alertdialog'], [data-radix-popper-content-wrapper]"
+
+const loadTransactionRecord = () => import("./TransactionRecord")
+const TransactionPeek = lazy(() => loadTransactionRecord().then((module) => ({ default: module.TransactionPeek })))
 
 const TAG_PATCH_COPY: Record<TagPatchMode, { title: string; verb: string }> = {
   add: { title: "Add tags", verb: "Add tags to" },
@@ -108,6 +114,7 @@ function TransactionsPage() {
   const { openAddTransaction } = useOutletContext<AppShellOutletContext>()
   const queryClient = useQueryClient()
   const location = useLocation()
+  const navigate = useNavigate()
   const isDesktop = useIsDesktop()
   const amountsHidden = usePrivacy()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -174,6 +181,49 @@ function TransactionsPage() {
     if (searchOpen) searchInputRef.current?.focus()
   }, [searchOpen])
 
+  // / opens the search from anywhere on the page outside a field, dialog, or menu.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return
+      const target = event.target instanceof HTMLElement ? event.target : null
+      if (target?.isContentEditable || target?.closest("input, textarea, select") || document.querySelector(OPEN_LAYER)) return
+      event.preventDefault()
+      setSearchOpen(true)
+      searchInputRef.current?.focus()
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [])
+
+  // Shift held while a checkbox toggles selects the range from the last toggled row. The checkbox
+  // reports only its new state, so the key is read from the event before it reaches the checkbox.
+  const shiftHeld = useRef(false)
+  const rangeAnchor = useRef<{ key: string; id: number } | null>(null)
+  useEffect(() => {
+    const track = (event: MouseEvent | KeyboardEvent) => {
+      shiftHeld.current = event.shiftKey
+    }
+    window.addEventListener("click", track, true)
+    window.addEventListener("keydown", track, true)
+    return () => {
+      window.removeEventListener("click", track, true)
+      window.removeEventListener("keydown", track, true)
+    }
+  }, [])
+
+  // Resting on a row loads its record and the peek's code, so a click opens it filled in.
+  const prefetchTimer = useRef(0)
+  useEffect(() => () => window.clearTimeout(prefetchTimer.current), [])
+  const warmPeek = (id: number) => {
+    window.clearTimeout(prefetchTimer.current)
+    void loadTransactionRecord()
+    void queryClient.prefetchQuery(transactionDetailQuery(id))
+  }
+  const warmPeekSoon = (id: number) => {
+    window.clearTimeout(prefetchTimer.current)
+    prefetchTimer.current = window.setTimeout(() => warmPeek(id), 100)
+  }
+
   // Back restores the list's scroll offset; a peek opened without one (a link or a reload) brings its row into view once.
   const revealedPeek = useRef(false)
   useEffect(() => {
@@ -231,7 +281,7 @@ function TransactionsPage() {
 
   // The header and period control stay, so a period that fails to load can be left.
   const addButton = (
-    <Button variant="primary" icon={PlusIcon} aria-label="Add transaction" onClick={openAddTransaction}>
+    <Button key="add" variant="primary" icon={PlusIcon} aria-label="Add transaction" onClick={openAddTransaction}>
       {isDesktop ? "Add transaction" : "Add"}
     </Button>
   )
@@ -240,19 +290,20 @@ function TransactionsPage() {
       <PeriodControl
         value={periodFromSearch(searchParams, DEFAULT_PERIOD)}
         onChange={(next) => setSearchParams(buildSearchParams(writePeriodToSearch(searchParams, next), { page: "1" }))}
+        loading={isPlaceholderData}
       />
     </ViewRow>
   )
   if (isLoading) {
     return (
-      <Panel title="Transactions" actions={addButton} viewRow={loadingViewRow}>
+      <Panel title="Transactions" actions={<>{null}{addButton}{null}</>} viewRow={loadingViewRow}>
         <LoadingBody label="Loading transactions…" />
       </Panel>
     )
   }
   if (error || !data) {
     return (
-      <Panel title="Transactions" actions={addButton} viewRow={loadingViewRow}>
+      <Panel title="Transactions" actions={<>{null}{addButton}{null}</>} viewRow={loadingViewRow}>
         <ErrorBody message="Unable to load transactions." />
       </Panel>
     )
@@ -330,12 +381,17 @@ function TransactionsPage() {
   const selectedIds = selection.mode === "ids" ? selection.ids.filter((id) => items.some((row) => row.id === id)) : []
   const selectionCount = selection.mode === "ids" ? selectedIds.length : total
   const isChecked = (id: number) => selection.mode === "query" || selectedIds.includes(id)
+  // Rows by day, in the order shown.
+  const groups = groupByDay(items)
   const setChecked = (id: number, checked: boolean) => {
     const current = selection.mode === "ids" ? selectedIds : items.map((row) => row.id)
-    setSelection({
-      mode: "ids",
-      ids: checked ? [...current.filter((value) => value !== id), id] : current.filter((value) => value !== id),
-    })
+    const shown = groups.flatMap((group) => group.rows.map((row) => row.id))
+    const from = shiftHeld.current && rangeAnchor.current?.key === selectionKey ? shown.indexOf(rangeAnchor.current.id) : -1
+    const to = shown.indexOf(id)
+    const range = from >= 0 && to >= 0 ? shown.slice(Math.min(from, to), Math.max(from, to) + 1) : [id]
+    rangeAnchor.current = { key: selectionKey, id }
+    const rest = current.filter((value) => !range.includes(value))
+    setSelection({ mode: "ids", ids: checked ? [...rest, ...range] : rest })
   }
   const clearSelection = () => {
     setSelection({ mode: "ids", ids: [] })
@@ -371,6 +427,8 @@ function TransactionsPage() {
   const runBulk = async (operation: BulkOperation, verb: string, confirmLabel: string, detail?: string): Promise<boolean> => {
     const payload = bulkPayload(operation)
     if (!payload) return false
+    // Undo restores the rows it moved to Trash; a query-wide selection does not list them.
+    const trashedIds = operation.lifecycle === "soft_delete" && selection.mode === "ids" ? selectedIds : null
     setBulkPending(true)
     try {
       const preview = await apiFetch<BulkResponse>("/api/transactions/bulk/preview", {
@@ -397,12 +455,25 @@ function TransactionsPage() {
       })
       clearSelection()
       invalidateTransactionData(queryClient)
-      void queryClient.invalidateQueries({ queryKey: ["transactions", "deleted"] })
       showToast({
         message:
           operation.lifecycle === "soft_delete"
             ? `Moved ${countLabel(result.eligible_count)} to Trash.`
             : `Updated ${countLabel(result.eligible_count)}.`,
+        action:
+          trashedIds &&
+          result.skipped_count === 0 &&
+          result.eligible_count === trashedIds.length &&
+          (result.changes?.deleted === undefined || result.changes.deleted === trashedIds.length)
+            ? {
+                label: "Undo",
+                onClick: () => {
+                  void apiFetch("/api/transactions/deleted/restore", { method: "POST", body: JSON.stringify({ ids: trashedIds }) })
+                    .then(() => invalidateTransactionData(queryClient))
+                    .catch((failure) => showToast({ message: getApiErrorMessage(failure, "Unable to restore the transactions.") }))
+                },
+              }
+            : undefined,
       })
       return true
     } catch (failure) {
@@ -433,10 +504,9 @@ function TransactionsPage() {
     if (applied) setTagPatch(null)
   }
 
-  // Rows by day. The bands holding the page's first and last rows may continue on the
-  // previous or next page, so they show no net rather than a partial one. So may a band
-  // with a row whose time falls on another day, when there are other pages.
-  const groups = groupByDay(items)
+  // The bands holding the page's first and last rows may continue on the previous or next
+  // page, so they show no net rather than a partial one. So may a band with a row whose
+  // time falls on another day, when there are other pages.
   const bandNet = (index: number): ReactNode => {
     const rows = groups[index].rows
     if ((page > 1 && rows.includes(items[0])) || (has_more && rows.includes(items[items.length - 1]))) return null
@@ -453,6 +523,7 @@ function TransactionsPage() {
       placeholder="Search"
       value={searchQuery}
       onChange={(event) => updateList({ q: event.target.value || null }, true)}
+      onClear={() => updateList({ q: null }, true)}
       onBlur={() => setSearchOpen(false)}
       onKeyDown={(event) => {
         if (event.key !== "Escape") return
@@ -507,7 +578,7 @@ function TransactionsPage() {
           icon={categoryFilter ? undefined : ShapesIcon}
           leading={
             categoryFilter ? (
-              <CategoryGlyph categoryId={categoryFilter.id} icon={categoryFilter.icon} name={categoryFilter.name} />
+              <CategoryGlyph color={categoryFilter.color} icon={categoryFilter.icon} name={categoryFilter.name} />
             ) : undefined
           }
           set={Boolean(categoryFilter)}
@@ -584,6 +655,18 @@ function TransactionsPage() {
     </Popover>
   )
 
+  const deleteRow = async (id: number) => {
+    if (!(await confirmDialog({ title: "Delete this transaction?", description: "It moves to Trash." }))) return
+    try {
+      await trashTransaction(queryClient, id)
+    } catch (failure) {
+      showToast({ message: getApiErrorMessage(failure, "Unable to delete transaction.") })
+      return
+    }
+    if (peekId === id) closePeek()
+  }
+  const peekRow = items.find((row) => row.id === peekId)
+
   const first = (page - 1) * limit + 1
   const tagOptions = (tagsData?.tags ?? []).map((tag) => tag.name)
 
@@ -630,7 +713,7 @@ function TransactionsPage() {
       viewRow={
         <ViewRow end={isDesktop ? null : filterSheet}>
           {searchField}
-          <PeriodControl value={period} onChange={setPeriod} />
+          <PeriodControl value={period} onChange={setPeriod} loading={isPlaceholderData} />
           {isDesktop ? (
             <>
               {typePill}
@@ -699,7 +782,7 @@ function TransactionsPage() {
                 {group.rows.map((row) => (
                   <LedgerRow
                     key={row.id}
-                    glyph={<CategoryGlyph categoryId={row.category?.id} icon={row.category?.icon} name={row.category?.name} />}
+                    glyph={<CategoryGlyph color={row.category?.color} icon={row.category?.icon} name={row.category?.name} />}
                     title={rowTitle(row)}
                     category={row.category?.name ?? "Uncategorized"}
                     tags={row.tags.map((tag) => tag.name)}
@@ -712,6 +795,22 @@ function TransactionsPage() {
                     selecting={selecting}
                     onCheckedChange={(checked) => setChecked(row.id, checked)}
                     onOpen={() => openPeek(row.id)}
+                    onPointerEnter={() => warmPeekSoon(row.id)}
+                    onPointerDown={() => warmPeek(row.id)}
+                    contextMenu={
+                      <>
+                        <MenuItem
+                          icon={ArrowsOutSimpleIcon}
+                          onSelect={() => navigate(`/transactions/${row.id}`, { state: { returnTo: listHref } })}
+                        >
+                          Open in full view
+                        </MenuItem>
+                        <MenuSeparator />
+                        <MenuItem icon={TrashIcon} danger onSelect={() => void deleteRow(row.id)}>
+                          Delete
+                        </MenuItem>
+                      </>
+                    }
                   />
                 ))}
               </Fragment>
@@ -720,14 +819,19 @@ function TransactionsPage() {
         }
         peek={
           peekId ? (
-            <TransactionPeek
-              key={peekId}
-              id={peekId}
-              onClose={closePeek}
-              linkTo={peekLink}
-              fullViewTo={`/transactions/${peekId}`}
-              fullViewState={{ returnTo: listHref }}
-            />
+            <PeekLoader parent="Transactions" title={peekRow ? rowTitle(peekRow) : "Transaction"} onClose={closePeek}>
+              <TransactionPeek
+                key={peekId}
+                id={peekId}
+                onClose={closePeek}
+                linkTo={peekLink}
+                fullViewTo={`/transactions/${peekId}`}
+                fullViewState={{ returnTo: listHref }}
+                seed={
+                  peekRow ? { title: rowTitle(peekRow), amount_cents: peekRow.amount_cents, type: peekRow.type } : undefined
+                }
+              />
+            </PeekLoader>
           ) : null
         }
       />

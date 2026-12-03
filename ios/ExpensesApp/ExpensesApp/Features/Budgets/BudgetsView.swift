@@ -109,12 +109,10 @@ struct BudgetsView: View {
         .expensesScreenStyle()
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                // The month part of PeriodMenu: budgets run by calendar month.
                 Menu {
-                    Button("Previous Month", systemImage: "chevron.backward") {
-                        month = month.adding(-1)
-                    }
-                    Button("Next Month", systemImage: "chevron.forward") {
-                        month = month.adding(1)
+                    MonthSteps(title: month.abbreviatedTitle) { months in
+                        month = month.adding(months)
                     }
                     Button("This Month", systemImage: "calendar") {
                         month = .current
@@ -123,17 +121,18 @@ struct BudgetsView: View {
                 } label: {
                     Label("Month", systemImage: "calendar")
                 }
-                .sensoryFeedback(.selection, trigger: month)
                 Button {
                     adding = true
                 } label: {
-                    Label("Add budget", systemImage: "plus")
+                    Label("Add Budget", systemImage: "plus")
                 }
                 .disabled(shownBudgets == nil)
                 Menu {
                     Toggle("Compare Previous Month", systemImage: "clock.arrow.circlepath", isOn: $comparing)
                         .disabled(shownBudgets?.overall == nil)
                     Toggle("Show Ended and Future Budgets", systemImage: "calendar.badge.clock", isOn: $showsInactive)
+                    Divider()
+                    HideAmountsButton()
                 } label: {
                     Label("More", systemImage: "ellipsis")
                 }
@@ -204,7 +203,7 @@ struct BudgetsView: View {
                 ContentUnavailableView {
                     Label("No budgets for \(budgets.budgetMonth.title)", systemImage: "target")
                 } actions: {
-                    Button("Add budget") {
+                    Button("Add Budget") {
                         adding = true
                     }
                 }
@@ -220,12 +219,12 @@ struct BudgetsView: View {
                         switch overallPace.result {
                         case .success(let data):
                             PaceChart(data: data, month: budgets.budgetMonth, height: 150)
-                                .padding(.vertical, 8)
+                                .padding(.vertical, Spacing.s)
                         case .failure:
-                            ChartMessage(text: "The pace chart is unavailable.")
+                            ChartMessage(text: "The pace chart is unavailable.", minHeight: PaceChart.slotHeight)
                         }
                     } else {
-                        ChartMessage(text: "Loading…")
+                        ChartMessage(text: "Loading…", minHeight: PaceChart.slotHeight)
                     }
                 }
                 .expensesRowBackground()
@@ -252,30 +251,30 @@ struct BudgetsView: View {
             Text(overall == nil ? "Category budgets" : "Overall budget")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            let allocated = HStack(spacing: 4) {
+            // Budgets are whole euros, so every figure on this screen is too.
+            let allocated = HStack(spacing: Spacing.xs) {
                 Text("of")
-                AmountText(allocation)
+                AmountText(allocation, decimals: false)
             }
             .font(.subheadline)
             .foregroundStyle(.secondary)
             // At large text sizes the budget moves under the spent amount.
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    AmountText(spent)
+                HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
+                    AmountText(spent, decimals: false)
                         .font(.title.weight(.semibold))
                     allocated
                 }
-                VStack(alignment: .leading, spacing: 2) {
-                    AmountText(spent)
+                VStack(alignment: .leading, spacing: Spacing.xxs) {
+                    AmountText(spent, decimals: false)
                         .font(.title.weight(.semibold))
                     allocated
                 }
             }
-            .padding(.vertical, 1)
             BudgetBar(spentCents: spent, budgetCents: allocation, pace: budgets.budgetMonth.pace)
-                .padding(.top, 10)
+                .padding(.top, Spacing.m)
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, Spacing.s)
         return Section {
             if overall != nil {
                 NavigationLink(value: BudgetKey(kind: .month, scopeCategoryID: nil)) {
@@ -302,24 +301,22 @@ struct BudgetsView: View {
                 ForEach(rows) { budget in
                     let category = budgets.category(budget.scopeCategoryID)
                     NavigationLink(value: BudgetKey(kind: kind, scopeCategoryID: budget.scopeCategoryID)) {
-                        HStack(spacing: 12) {
-                            ScopeGlyph(categoryID: budget.scopeCategoryID, iconKey: category?.icon, name: budget.scopeLabel)
-                            VStack(spacing: 8) {
-                                AdaptiveRow {
-                                    Text(budget.scopeLabel)
-                                } trailing: {
-                                    SpentAgainst(spentCents: budgets.spent(kind, budget), budgetCents: budget.amountCents)
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                }
-                                BudgetBar(
-                                    spentCents: budgets.spent(kind, budget),
-                                    budgetCents: budget.amountCents,
-                                    pace: kind == .month ? budgets.budgetMonth.pace : nil
-                                )
-                            }
+                        TrailingRow {
+                            ScopeGlyph(categoryID: budget.scopeCategoryID, iconKey: category?.icon, color: category?.color, name: budget.scopeLabel)
+                        } content: {
+                            Text(budget.scopeLabel)
+                        } trailing: {
+                            SpentAgainst(spentCents: budgets.spent(kind, budget), budgetCents: budget.amountCents)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        } below: {
+                            BudgetBar(
+                                spentCents: budgets.spent(kind, budget),
+                                budgetCents: budget.amountCents,
+                                pace: kind == .month ? budgets.budgetMonth.pace : nil
+                            )
                         }
-                        .padding(.vertical, 4)
+                        .padding(.vertical, Spacing.xs)
                     }
                     .navigationLinkIndicatorVisibility(.hidden)
                 }
@@ -345,20 +342,19 @@ struct BudgetsView: View {
         let period = { (date: Date) in
             date.formatted(yearly ? Date.FormatStyle(timeZone: .gmt).year() : Date.FormatStyle(timeZone: .gmt).month(.abbreviated).year())
         }
-        return HStack(spacing: 12) {
-            ScopeGlyph(categoryID: template.category?.id, iconKey: template.category?.icon, name: Self.label(template))
-            VStack(alignment: .leading, spacing: 2) {
+        return TrailingRow {
+            ScopeGlyph(categoryID: template.category?.id, iconKey: template.category?.icon, color: template.category?.color, name: Self.label(template))
+        } content: {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(Self.label(template))
-                    .lineLimit(1)
-                HStack(spacing: 4) {
+                HStack(spacing: Spacing.xs) {
                     AmountText(template.amountCents, decimals: false)
                     Text("per \(yearly ? "year" : "month") · \(period(template.startsOn))\(template.endsOn.map { " – \(period($0))" } ?? " onward")")
                 }
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
             }
-            Spacer(minLength: 8)
+        } trailing: {
             Button {
                 removing = template
             } label: {
@@ -382,16 +378,17 @@ struct BudgetsView: View {
     }
 }
 
-/// "120 € of 300 €": spent against a budget, in whole euros.
+/// "120 € of 300 €": spent against a budget, in whole euros unless its card shows cents.
 struct SpentAgainst: View {
     let spentCents: Int
     let budgetCents: Int
+    var decimals = false
 
     var body: some View {
-        HStack(spacing: 4) {
-            AmountText(spentCents, decimals: false)
+        HStack(spacing: Spacing.xs) {
+            AmountText(spentCents, decimals: decimals)
             Text("of")
-            AmountText(budgetCents, decimals: false)
+            AmountText(budgetCents, decimals: decimals)
         }
     }
 }
@@ -403,11 +400,12 @@ struct ScopeGlyph: View {
 
     let categoryID: Int?
     let iconKey: String?
+    let color: Int?
     let name: String
 
     var body: some View {
         if let categoryID {
-            CategoryGlyph(categoryID: categoryID, iconKey: iconKey, name: name)
+            CategoryGlyph(categoryID: categoryID, iconKey: iconKey, name: name, color: color)
         } else {
             Image(systemName: "square.grid.2x2")
                 .font(.callout)
@@ -429,6 +427,9 @@ struct PaceChart: View {
     let month: CalendarMonth
     let height: CGFloat
 
+    /// A 150-point chart with its legend and padding, at the default text size.
+    static let slotHeight: CGFloat = 194
+
     private struct Point: Identifiable {
         let series: String
         let day: Int
@@ -445,7 +446,7 @@ struct PaceChart: View {
         let previous = data.compareDailySeries.filter { $0.day <= data.daysInMonth }.map {
             Point(series: "Previous month", day: $0.day, cents: $0.cumulativeCents)
         }
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.m) {
             Chart {
                 ForEach(even) { point in
                     line(point)
@@ -479,11 +480,7 @@ struct PaceChart: View {
                     }
                 }
             }
-            .chartYAxis {
-                AxisMarks(values: .automatic(desiredCount: 3)) { _ in
-                    AxisGridLine()
-                }
-            }
+            .amountYAxis()
             .frame(height: height)
 
             ChartLegend {

@@ -119,6 +119,7 @@ class NewTransactionPlan(BaseModel):
     title: str
     category_id: int | None
     tags: list[str]
+    notes: str | None = None
 
 
 class CreatePlan(BaseModel):
@@ -445,6 +446,8 @@ def _unique(values: list[int]) -> list[int]:
 
 def _tag_names(session: Session, user_id: int, names: list[str]) -> list[str]:
     """Unique names, spelled like the existing tag when there is one."""
+    if not names:
+        return []
     existing = {
         name.lower(): name
         for name in session.scalars(select(Tag.name).where(Tag.user_id == user_id))
@@ -519,6 +522,7 @@ class NewTransaction(BaseModel):
     title: str
     category_id: int | None = None
     tags: list[str] = Field(default_factory=list)
+    notes: str | None = None
 
 
 def propose_create(
@@ -548,6 +552,7 @@ def propose_create(
             else None
         )
         tags = _tag_names(reader.session, reader.user_id, new.tags)
+        notes = (new.notes or "").strip() or None
         plans.append(
             NewTransactionPlan(
                 date=new.date,
@@ -556,13 +561,18 @@ def propose_create(
                 title=title,
                 category_id=category.id if category else None,
                 tags=tags,
+                notes=notes,
             )
         )
         rows.append(
             ApprovalRow(
                 title=title,
                 detail=" · ".join(
-                    [category.name if category else "Uncategorized", *tags]
+                    [
+                        category.name if category else "Uncategorized",
+                        *tags,
+                        *([f"Notes: {notes}"] if notes else []),
+                    ]
                 ),
                 category=_category_card(category),
                 date=new.date,
@@ -621,94 +631,109 @@ def _edit_rows(
     ]
 
 
-def propose_edit(
-    reader: AssistantReader,
-    *,
-    transaction_ids: list[int],
-    category_id: int | None,
-    add_tags: list[str],
-    remove_tags: list[str],
-    title: str | None,
-    notes: str | None,
-) -> Proposal:
-    ids = _unique(transaction_ids)
-    if not ids:
+class TransactionEdit(BaseModel):
+    transaction_ids: list[int]
+    category_id: int | None = None
+    add_tags: list[str] = Field(default_factory=list)
+    remove_tags: list[str] = Field(default_factory=list)
+    title: str | None = None
+    notes: str | None = None
+
+
+def propose_edit(reader: AssistantReader, edits: list[TransactionEdit]) -> Proposal:
+    if not edits or not all(edit.transaction_ids for edit in edits):
         raise InvalidProposal("empty", "Name at least one transaction to edit.")
+    ids = [txn_id for edit in edits for txn_id in _unique(edit.transaction_ids)]
+    if len(set(ids)) != len(ids):
+        raise InvalidProposal(
+            "repeated", "Put each transaction in only one edit, with all its changes."
+        )
     if len(ids) > MAX_EDITED:
         raise InvalidProposal(
             "too_many", f"Edit at most {MAX_EDITED} transactions at once."
         )
-    new_title = title.strip() if title is not None else None
-    if new_title is not None and not 1 <= len(new_title) <= 200:
-        raise InvalidProposal("invalid_title", "A title needs 1 to 200 characters.")
-    # Empty notes remove them, as an empty Notes field does in the app.
-    new_notes = (notes.strip() or None) if notes is not None else None
-    added = _tag_names(reader.session, reader.user_id, add_tags)
-    removing = _tag_names(reader.session, reader.user_id, remove_tags)
-    removed = {tag.lower() for tag in removing}
-    if (
-        category_id is None
-        and not added
-        and not removed
-        and new_title is None
-        and notes is None
-    ):
-        raise InvalidProposal(
-            "no_change", "Say what to change: category, tags, title, or notes."
-        )
     categories = _categories(reader.session, reader.user_id)
-    transactions = _existing(reader.session, reader.user_id, ids)
+    transactions = {
+        txn.id: txn for txn in _existing(reader.session, reader.user_id, ids)
+    }
     rows: list[EditRow] = []
-    for txn in sorted(transactions, key=lambda txn: (txn.date, txn.id), reverse=True):
-        before = _classification(txn)
-        target = before.category_id
-        if category_id is not None:
-            target = _usable_category(categories, category_id, txn.type).id
-        kept = [tag for tag in before.tags if tag.lower() not in removed]
-        kept_lower = {tag.lower() for tag in kept}
-        after = Classification(
-            category_id=target,
-            tags=_sorted_tags(
-                kept + [tag for tag in added if tag.lower() not in kept_lower]
-            ),
-            title=new_title if new_title is not None else before.title,
-        )
-        notes_change = (
-            NotesChange(before=txn.description, after=new_notes)
-            if notes is not None and txn.description != new_notes
-            else None
-        )
-        if after != before or notes_change is not None:
-            rows.append(
-                EditRow(
-                    transaction_id=txn.id,
-                    date=txn.date,
-                    amount_cents=txn.amount_cents,
-                    before=before,
-                    after=after,
-                    notes=notes_change,
-                )
+    changes: list[str] = []
+    # A new tag named in two edits gets one spelling, as approval creates one tag.
+    spelled: dict[str, str] = {}
+    for edit in edits:
+        new_title = edit.title.strip() if edit.title is not None else None
+        if new_title is not None and not 1 <= len(new_title) <= 200:
+            raise InvalidProposal("invalid_title", "A title needs 1 to 200 characters.")
+        # Empty notes remove them, as an empty Notes field does in the app.
+        new_notes = (edit.notes.strip() or None) if edit.notes is not None else None
+        added = [
+            spelled.setdefault(tag.lower(), tag)
+            for tag in _tag_names(reader.session, reader.user_id, edit.add_tags)
+        ]
+        removing = _tag_names(reader.session, reader.user_id, edit.remove_tags)
+        removed = {tag.lower() for tag in removing}
+        if (
+            edit.category_id is None
+            and not added
+            and not removed
+            and new_title is None
+            and edit.notes is None
+        ):
+            raise InvalidProposal(
+                "no_change", "Say what to change: category, tags, title, or notes."
             )
+        for txn in (transactions[txn_id] for txn_id in _unique(edit.transaction_ids)):
+            before = _classification(txn)
+            target = before.category_id
+            if edit.category_id is not None:
+                target = _usable_category(categories, edit.category_id, txn.type).id
+            kept = [tag for tag in before.tags if tag.lower() not in removed]
+            kept_lower = {tag.lower() for tag in kept}
+            after = Classification(
+                category_id=target,
+                tags=_sorted_tags(
+                    kept + [tag for tag in added if tag.lower() not in kept_lower]
+                ),
+                title=new_title if new_title is not None else before.title,
+            )
+            notes_change = (
+                NotesChange(before=txn.description, after=new_notes)
+                if edit.notes is not None and txn.description != new_notes
+                else None
+            )
+            if after != before or notes_change is not None:
+                rows.append(
+                    EditRow(
+                        transaction_id=txn.id,
+                        date=txn.date,
+                        amount_cents=txn.amount_cents,
+                        before=before,
+                        after=after,
+                        notes=notes_change,
+                    )
+                )
+        # Each row shows its own changes when the edits differ.
+        if len(edits) == 1:
+            if edit.category_id is not None:
+                changes.append(f"Category {categories[edit.category_id].name}")
+            changes += [f"Add {tag}" for tag in added]
+            changes += [f"Remove {tag}" for tag in removing]
+            if new_title is not None:
+                changes.append(f"Title {new_title}")
+            if edit.notes is not None:
+                changes.append(f"Notes {new_notes}" if new_notes else "Remove notes")
     if not rows:
         raise InvalidProposal("no_change", "These transactions already look like that.")
-    changes: list[str] = []
-    if category_id is not None:
-        changes.append(f"Category {categories[category_id].name}")
-    changes += [f"Add {tag}" for tag in added]
-    changes += [f"Remove {tag}" for tag in removing]
-    if new_title is not None:
-        changes.append(f"Title {new_title}")
-    if notes is not None:
-        changes.append(f"Notes {new_notes}" if new_notes else "Remove notes")
+    rows.sort(key=lambda row: (row.date, row.transaction_id), reverse=True)
     count = len(rows)
     return Proposal(
         summary=f"Updated {_plural(count, 'transaction')}",
         card=ApprovalCard(
             title=f"Update {_plural(count, 'transaction')}",
-            meta=" · ".join(changes),
+            meta=" · ".join(changes) or None,
             verb="Update",
             done="Updated",
-            rows=_edit_rows(categories, {txn.id: txn for txn in transactions}, rows),
+            rows=_edit_rows(categories, transactions, rows),
         ),
         plan=EditPlan(rows=rows),
     )
@@ -1704,24 +1729,21 @@ class _Change(BaseModel):
 
 class CreateTransactions(_Change):
     """Add up to 20 transactions. Leave category_id empty when no category fits;
-    tags are names, and new names become new tags."""
+    tags are names, and new names become new tags. notes are optional."""
 
     kind: Literal["create_transactions"]
     transactions: list[NewTransaction]
 
 
 class EditTransactions(_Change):
-    """Change the category, tags, title, or notes of up to 200 transactions. Fields
-    left out or null stay as they are. notes replaces all of the notes, so read long
-    notes in full first, and "" removes them. New tag names become new tags."""
+    """Change the category, tags, title, or notes of up to 200 transactions. Each
+    edit sets its fields on its transactions; leave out the fields that stay as
+    they are. Use one edit per set of values, so one change can give each transaction its
+    own title or notes. notes replaces all of the notes, so read long notes in full
+    first, and "" removes them. New tag names become new tags."""
 
     kind: Literal["edit_transactions"]
-    transaction_ids: list[int]
-    category_id: int | None = None
-    add_tags: list[str] = Field(default_factory=list)
-    remove_tags: list[str] = Field(default_factory=list)
-    title: str | None = None
-    notes: str | None = None
+    edits: list[TransactionEdit]
 
 
 class TrashTransactions(_Change):
@@ -1832,15 +1854,7 @@ def propose_change(ctx: RunContext[AssistantReader], change: Change) -> dict[str
             case CreateTransactions():
                 return propose_create(reader, change.transactions)
             case EditTransactions():
-                return propose_edit(
-                    reader,
-                    transaction_ids=change.transaction_ids,
-                    category_id=change.category_id,
-                    add_tags=change.add_tags,
-                    remove_tags=change.remove_tags,
-                    title=change.title,
-                    notes=change.notes,
-                )
+                return propose_edit(reader, change.edits)
             case TrashTransactions():
                 return propose_trash(reader, change.transaction_ids)
             case AllocateReimbursement():
@@ -1941,6 +1955,7 @@ def _apply_create(
                         amount_cents=row.amount_cents,
                         category_id=row.category_id,
                         title=row.title,
+                        description=row.notes,
                         tags=row.tags,
                     ),
                     source="assistant",

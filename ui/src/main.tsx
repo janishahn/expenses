@@ -7,12 +7,17 @@ import "./index.css"
 import "./theme/tokens.css"
 import App from "./App"
 import { initThemeRuntime } from "./theme/runtime"
+import { ApiError } from "./app/api"
+import { syncTransactionDataAcrossTabs } from "./app/transactions"
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,
-      retry: 1,
+      gcTime: 20 * 60_000,
+      // A client error answers the same on a retry.
+      retry: (failureCount, error) => !(error instanceof ApiError && error.status < 500) && failureCount < 1,
+      // Focus alone does not refetch; returning to a hidden tab does, below.
       refetchOnWindowFocus: false,
       placeholderData: (previousData: unknown) => previousData,
     },
@@ -20,6 +25,17 @@ const queryClient = new QueryClient({
 })
 
 initThemeRuntime()
+syncTransactionDataAcrossTabs(queryClient)
+
+// A tab shown again, or a page restored from the back-forward cache, refreshes what it
+// shows once that is older than the stale time.
+const refreshStaleData = () => void queryClient.refetchQueries({ type: "active", stale: true })
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") refreshStaleData()
+})
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) refreshStaleData()
+})
 
 // Bottom sheets sit on the visible viewport, so an open on-screen keyboard does not cover them.
 const visualViewport = window.visualViewport

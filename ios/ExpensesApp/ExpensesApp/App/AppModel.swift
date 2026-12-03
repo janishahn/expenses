@@ -45,7 +45,7 @@ final class AppModel {
     private(set) var hasSession = false
     var identity: MobileAuthIdentity?
     var dashboard: DashboardResponse?
-    var dashboardPeriod = "this_month"
+    var dashboardPeriod = PeriodSelection.thisMonth
     var dashboardExcludedTagIDs: [Int] = []
     // Dashboard charts load beside the summary. nil means not loaded yet; a
     // failure stays inside its chart instead of replacing the dashboard.
@@ -66,6 +66,8 @@ final class AppModel {
     // The Categories and Tags screens' periods, which set their usage and sums.
     var categoriesPeriod = PeriodSelection.all
     var categories: CategoriesResponse?
+    // Every category's color, for rows that carry only a category's id.
+    var categoryOptions: [CategoryOption]?
     var tagsPeriod = PeriodSelection.all
     var tags: TagsResponse?
     var templates: TemplatesResponse?
@@ -89,6 +91,8 @@ final class AppModel {
     var assistantChatState: AssistantChatState = .ready
     var assistantChats: [AssistantChatSummary] = []
     var assistantSettings: AssistantSettings?
+    /// Whether the server's model may accept images; nil until the server says.
+    var assistantAcceptsImages: Bool?
     var isAssistantStreaming = false
     private var assistantStreamTask: Task<Void, Never>?
     // Each stream's number; a stream that is no longer the latest leaves the screen alone.
@@ -135,7 +139,7 @@ final class AppModel {
     var knownCategories: [CategorySummary] {
         if let categories {
             return categories.categories.map {
-                CategorySummary(id: $0.id, name: $0.name, type: $0.type.rawValue, icon: $0.icon)
+                CategorySummary(id: $0.id, name: $0.name, type: $0.type.rawValue, icon: $0.icon, color: $0.color)
             }
         }
         if let transactions {
@@ -148,9 +152,27 @@ final class AppModel {
         if let categories {
             return categories.categories
                 .filter { $0.archivedAt == nil }
-                .map { CategorySummary(id: $0.id, name: $0.name, type: $0.type.rawValue, icon: $0.icon) }
+                .map { CategorySummary(id: $0.id, name: $0.name, type: $0.type.rawValue, icon: $0.icon, color: $0.color) }
         }
         return knownCategories
+    }
+
+    /// The palette slot of a category known only by its id; nil, and so gray, until the
+    /// categories load or for no category.
+    func categoryColor(_ id: Int?) -> Int? {
+        guard let id else {
+            return nil
+        }
+        return categoryOptions?.first { $0.id == id }?.color ?? knownCategories.first { $0.id == id }?.color
+    }
+
+    func loadCategoryOptions() async {
+        guard let token else {
+            return
+        }
+        if let options = try? await apiClient.categoryOptions(token: token) {
+            categoryOptions = options.categories
+        }
     }
 
     // Tags to choose from; archived ones stay on the Tags screen.
@@ -432,7 +454,7 @@ final class AppModel {
         }
     }
 
-    func loadDashboard(period: String? = nil, excludedTagIDs: [Int]? = nil) async {
+    func loadDashboard(period: PeriodSelection? = nil, excludedTagIDs: [Int]? = nil) async {
         guard let token else {
             return
         }
@@ -507,7 +529,7 @@ final class AppModel {
         dashboardForecast = forecastResult
     }
 
-    func loadDashboardSpendingBands(period: String, excludedTagIDs: [Int]) async {
+    func loadDashboardSpendingBands(period: PeriodSelection, excludedTagIDs: [Int]) async {
         guard let token else {
             return
         }
@@ -702,6 +724,24 @@ final class AppModel {
         }
     }
 
+    func loadAssistantCapabilities() async {
+        guard let token else {
+            return
+        }
+        // Without an answer the composer stays as it was, without attachments.
+        if let capabilities = try? await apiClient.assistantCapabilities(token: token) {
+            assistantAcceptsImages = capabilities.images
+        }
+    }
+
+    /// A JPEG sent with a question, or nil when it can't be loaded.
+    func assistantImage(_ id: Int) async -> Data? {
+        guard let token else {
+            return nil
+        }
+        return try? await apiClient.assistantImage(id: id, token: token)
+    }
+
     func loadAssistantSettings() async {
         guard let token else {
             return
@@ -763,7 +803,7 @@ final class AppModel {
         assistantChatState = .ready
     }
 
-    func sendAssistantMessage(_ text: String) {
+    func sendAssistantMessage(_ text: String, images: [Data] = []) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !isAssistantStreaming, let token else {
             return
@@ -777,8 +817,18 @@ final class AppModel {
                 assistantTurns[turnIndex].items[itemIndex].state = .dismissed
             }
         }
-        assistantTurns.append(AssistantTurn(id: turnID, userText: trimmed, items: [], status: .streaming, live: true, received: false))
-        let body = AssistantMessageRequest(chatID: assistantChatID, message: trimmed)
+        assistantTurns.append(
+            AssistantTurn(
+                id: turnID,
+                userText: trimmed,
+                images: images.map(AssistantImage.attached),
+                items: [],
+                status: .streaming,
+                live: true,
+                received: false
+            )
+        )
+        let body = AssistantMessageRequest(chatID: assistantChatID, message: trimmed, images: images)
         streamAssistantTurn(turnID) { $0.assistantMessageStream(body, token: token) }
     }
 
@@ -790,7 +840,10 @@ final class AppModel {
         // A message the server never received has no turn to retry, so it is sent again.
         guard let chatID = assistantChatID, last.received else {
             assistantTurns.removeLast()
-            sendAssistantMessage(last.userText)
+            let images = last.images.compactMap { image -> Data? in
+                if case let .attached(data) = image { data } else { nil }
+            }
+            sendAssistantMessage(last.userText, images: images)
             return
         }
         assistantTurns[assistantTurns.count - 1].items = []
@@ -829,6 +882,7 @@ final class AppModel {
             AssistantTurn(
                 id: "turn-\(turn.id)",
                 userText: turn.userText,
+                images: turn.images.map(AssistantImage.saved),
                 items: turn.items,
                 status: assistantStatus(turn.status, message: turn.error),
                 live: false,
@@ -2188,6 +2242,9 @@ final class AppModel {
         guard identity?.authenticated == true else {
             return
         }
+        if categoryOptions == nil {
+            await loadCategoryOptions()
+        }
         if dashboard == nil {
             await loadDashboard(period: dashboardPeriod)
         }
@@ -2269,11 +2326,13 @@ final class AppModel {
         let tagsPeriod = tagsPeriod
         let ruleMining = aiFeatures.contains("rule_mining")
         async let loadedCategories = client.categories(period: categoriesPeriod, token: token)
+        async let loadedOptions = client.categoryOptions(token: token)
         async let loadedTags = client.tags(period: tagsPeriod, token: token)
         async let loadedTemplates = client.templates(token: token)
         async let loadedRules = client.rules(token: token)
         async let loadedSuggestions = ruleMining ? client.ruleSuggestions(token: token) : []
         categories = try await loadedCategories
+        categoryOptions = try await loadedOptions.categories
         tags = try await loadedTags
         templates = try await loadedTemplates
         rules = try await loadedRules
@@ -2334,6 +2393,7 @@ final class AppModel {
         deletedTransactions = nil
         categoriesPeriod = .all
         categories = nil
+        categoryOptions = nil
         tagsPeriod = .all
         tags = nil
         templates = nil

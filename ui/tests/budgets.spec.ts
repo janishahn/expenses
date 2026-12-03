@@ -148,7 +148,7 @@ test.describe("Budgets Page", () => {
     })
 
     await page.goto("/budgets")
-    await expect(page.getByText(`Annual · ${currentYear}`)).toBeVisible()
+    await expect(page.getByText("Annual", { exact: true })).toBeVisible()
     const existingRow = page.getByRole("listitem", { name: existingName })
     await expect(existingRow).toContainText(/4\.?\s?800\s?€/)
 

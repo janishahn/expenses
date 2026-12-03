@@ -470,8 +470,9 @@ def test_bank_row_resolution_and_suggestion_dismissal_migrations_backfill_and_ro
         ]
         conn.execute("PRAGMA foreign_keys = ON")
         conn.execute("""
-            INSERT INTO categories (id, user_id, name, type, "order", created_at, updated_at)
-            VALUES (2, 1, 'Other', 'expense', 0, '2026-10-01', '2026-10-01')
+            INSERT INTO categories (id, user_id, name, type, color, "order",
+                created_at, updated_at)
+            VALUES (2, 1, 'Other', 'expense', 2, 0, '2026-10-01', '2026-10-01')
         """)
         conn.execute(
             "UPDATE transactions SET category_suggestion_dismissed_id = 2 WHERE id = 1"
@@ -544,6 +545,76 @@ def test_llm_usage_backend_migration_backfills_runs_and_rolls_back(
     get_settings.cache_clear()
 
 
+def test_category_color_migration_spreads_slots_evenly_and_rolls_back(
+    monkeypatch, tmp_path: Path
+) -> None:
+    db_path = tmp_path / "migration.db"
+    monkeypatch.setenv("EXPENSES_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("EXPENSES_DATABASE_URL", f"sqlite:///{db_path}")
+    get_settings.cache_clear()
+    cfg = Config("alembic.ini")
+    command.upgrade(cfg, "202611281200")
+    # 19 expense and 3 income categories for user 1, 5 expense for user 2.
+    # Display order runs against id order, and one category is archived.
+    categories = [
+        (index + 1, 1, f"Expense {index}", "expense", 30 - index, None)
+        for index in range(19)
+    ]
+    categories[4] = (*categories[4][:5], "2026-11-01")
+    categories += [
+        (20 + index, 1, f"Income {index}", "income", 0, None) for index in range(3)
+    ]
+    categories += [
+        (30 + index, 2, f"Other {index}", "expense", 0, None) for index in range(5)
+    ]
+    with sqlite3.connect(db_path) as conn:
+        conn.executemany(
+            """
+            INSERT INTO categories (id, user_id, name, type, "order", archived_at,
+                created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, '2026-11-01', '2026-11-01')
+            """,
+            categories,
+        )
+        # A hex color that an older version could have stored is replaced too.
+        conn.execute("UPDATE categories SET color = '#ffffff' WHERE id = 19")
+
+    command.upgrade(cfg, "head")
+    with sqlite3.connect(db_path) as conn:
+        colors = dict(conn.execute("SELECT id, color FROM categories"))
+        # Display order: the expense with the lowest "order" (id 19) comes first.
+        assert [colors[19 - index] for index in range(10)] == [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            1,
+            2,
+        ]
+        for ids in (range(1, 20), range(20, 23), range(30, 35)):
+            used = [[colors[i] for i in ids].count(slot) for slot in range(1, 9)]
+            assert max(used) - min(used) <= 1
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE categories SET color = 9 WHERE id = 1")
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE categories SET color = NULL WHERE id = 1")
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE categories SET name = 'Expense 1' WHERE id = 1")
+
+    command.downgrade(cfg, "202611281200")
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute(
+            "SELECT COUNT(*) FROM categories WHERE color IS NULL"
+        ).fetchone() == (len(categories),)
+
+    command.upgrade(cfg, "head")
+    get_settings.cache_clear()
+
+
 def test_portfolio_migration_defaults_modules_and_cascades_user_data(
     monkeypatch, tmp_path: Path
 ) -> None:
@@ -552,7 +623,7 @@ def test_portfolio_migration_defaults_modules_and_cascades_user_data(
     monkeypatch.setenv("EXPENSES_DATABASE_URL", f"sqlite:///{db_path}")
     get_settings.cache_clear()
     cfg = Config("alembic.ini")
-    command.upgrade(cfg, "202611161200")
+    command.upgrade(cfg, "202612021200")
     with sqlite3.connect(db_path) as conn:
         conn.execute("""
             INSERT INTO users (id, username, password_hash, is_admin, created_at, updated_at)
@@ -614,7 +685,7 @@ def test_portfolio_migration_defaults_modules_and_cascades_user_data(
             assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone() == (0,)
         assert conn.execute("SELECT COUNT(*) FROM price_daily").fetchone() == (1,)
 
-    command.downgrade(cfg, "202611161200")
+    command.downgrade(cfg, "202612021200")
     with sqlite3.connect(db_path) as conn:
         tables = {
             row[0]

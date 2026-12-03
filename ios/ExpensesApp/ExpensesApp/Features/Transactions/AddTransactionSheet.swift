@@ -51,10 +51,10 @@ struct AddTransactionSheet: View {
         NavigationStack {
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: Spacing.xl) {
                         if let templates = model.templates?.templates, !templates.isEmpty {
                             ScrollView(.horizontal) {
-                                HStack(spacing: 8) {
+                                HStack(spacing: Spacing.s) {
                                     ForEach(templates) { template in
                                         Button {
                                             apply(template)
@@ -63,7 +63,8 @@ struct AddTransactionSheet: View {
                                                 CategoryGlyph(
                                                     categoryID: template.categoryID,
                                                     iconKey: template.category?.icon,
-                                                    name: template.category?.name ?? template.name
+                                                    name: template.category?.name ?? template.name,
+                                                    color: template.category?.color
                                                 )
                                                 .glyphColumn(18)
                                             }
@@ -114,8 +115,7 @@ struct AddTransactionSheet: View {
                                     .datePickerStyle(.graphical)
                                     .labelsHidden()
                                     .padding()
-                                    .frame(width: 340)
-                                    .presentationCompactAdaptation(.popover)
+                                    .popoverWidth()
                             }
 
                             Button {
@@ -123,7 +123,7 @@ struct AddTransactionSheet: View {
                             } label: {
                                 if let category {
                                     EntryChip(category.name, isSet: true) {
-                                        CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name)
+                                        CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                                             .glyphColumn(18)
                                     }
                                 } else {
@@ -196,7 +196,7 @@ struct AddTransactionSheet: View {
                             FieldError(formError)
                         }
                     }
-                    .padding(20)
+                    .padding(Spacing.xl)
                 }
                 .scrollDismissesKeyboard(.interactively)
             }
@@ -410,12 +410,14 @@ struct AddTransactionSheet: View {
 extension View {
     /// The floating add button at the bottom trailing edge of a tab's root list. It
     /// sits in the safe area, above the tab bar, and leaves with the root on a push.
+    /// It may cover a row at rest, but the list always scrolls its last row clear of it.
     func quickAddButton(shown: Bool = true) -> some View {
         safeAreaInset(edge: .bottom, alignment: .trailing) {
             if shown {
                 QuickAddButton()
             }
         }
+        .contentMargins(.bottom, shown ? Spacing.xxl : 0, for: .scrollContent)
     }
 }
 
@@ -440,8 +442,8 @@ private struct QuickAddButton: View {
             .buttonBorderShape(.circle)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .accessibilityLabel("Quick Add")
-            .padding(.trailing, 18)
-            .padding(.bottom, 8)
+            .padding(.trailing, Spacing.l)
+            .padding(.bottom, Spacing.s)
             .sheet(isPresented: $adding) {
                 AddTransactionSheet()
             }

@@ -1,9 +1,21 @@
 from datetime import date, datetime, timedelta
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
+from hypothesis import HealthCheck, example, given, settings
+from hypothesis import strategies as st
+from sqlalchemy import select
 
-from expenses.core.periods import add_months, month_start
+from expenses.core.periods import (
+    Period,
+    add_months,
+    month_end,
+    month_start,
+    previous_period,
+)
+from expenses.db.models import Category, Transaction, TransactionType
 from expenses.recurrence.engine import local_today
+from expenses.services.rollups import rebuild_monthly_rollups
 
 
 def _create_category(
@@ -154,6 +166,46 @@ def test_dashboard_tag_exclusions_filter_activity_but_keep_actual_balance(
     ).json()["months"]
     assert included_bands[-1]["total_cents"] == 9_000
     assert included_bands[-1]["balance_cents"] == unfiltered_bands[-1]["balance_cents"]
+
+    # Budgets cover whole categories, so a tag scope drops them; durables follow it.
+    assert (
+        api_client.post(
+            "/api/budgets/templates",
+            headers=csrf_headers,
+            json={
+                "frequency": "monthly",
+                "category_id": None,
+                "amount_cents": 200_000,
+                "starts_on": f"{today.year:04d}-{today.month:02d}-01",
+                "ends_on": None,
+            },
+        ).status_code
+        == 200
+    )
+    assert (
+        api_client.post(
+            f"/api/transactions/{vacation_id}/durable",
+            headers=csrf_headers,
+            json={"expected_lifespan_days": 730},
+        ).status_code
+        == 200
+    )
+
+    def durable_ids(query: str) -> set[int]:
+        dashboard = api_client.get(f"/api/dashboard?period=this_month{query}").json()
+        listed = api_client.get(f"/api/durable-purchases?{query}").json()["items"]
+        ids = {item["transaction_id"] for item in dashboard["durable_purchases"] or []}
+        assert ids == {item["transaction_id"] for item in listed}
+        return ids
+
+    assert durable_ids("") == {vacation_id}
+    assert durable_ids(f"&tags={vacation_tag_id}") == {vacation_id}
+    assert durable_ids(f"&exclude_tags={vacation_tag_id}") == set()
+    assert api_client.get("/api/dashboard?period=this_month").json()["budget_pace"]
+    for scope in (f"tags={vacation_tag_id}", f"exclude_tags={vacation_tag_id}"):
+        scoped = api_client.get(f"/api/dashboard?period=this_month&{scope}").json()
+        assert scoped["budget_pace"] is None
+        assert scoped["category_budget_pulse"] is None
 
     removed_type_filter = api_client.get("/api/dashboard?period=all&type=income")
     assert removed_type_filter.status_code == 200
@@ -427,6 +479,98 @@ def test_dashboard_compares_a_calendar_month_with_the_previous_month(
     # Oct 17-31 and Sep 2-Oct 1.
     assert deltas("2025-11-01", "2025-11-15")["expenses"] == 100_000
     assert deltas("2025-10-02", "2025-10-31")["expenses"] == -100_000
+
+
+_DAILY_CENTS = 1_000
+_LEDGER_START = date(2025, 6, 1)
+_LEDGER_END = date(2027, 5, 31)
+
+
+@example(  # 1-2 Dec compares with 1-2 Nov, not all of November.
+    start=date(2026, 12, 1), days=31, whole_months=1, today_offset=1
+)
+@example(  # 1-31 Mar on the 31st compares with all of February.
+    start=date(2026, 3, 1), days=31, whole_months=1, today_offset=30
+)
+@example(  # A full past month still compares with the full month before it.
+    start=date(2026, 11, 1), days=30, whole_months=1, today_offset=31
+)
+@example(  # A period that starts after today keeps the whole previous period.
+    start=date(2026, 12, 10), days=5, whole_months=0, today_offset=-8
+)
+@settings(
+    max_examples=60,
+    deadline=None,
+    suppress_health_check=[HealthCheck.function_scoped_fixture],
+)
+@given(
+    start=st.dates(min_value=date(2025, 11, 1), max_value=date(2026, 12, 31)),
+    days=st.integers(min_value=1, max_value=92),
+    whole_months=st.integers(min_value=0, max_value=3),
+    today_offset=st.integers(min_value=-10, max_value=100),
+)
+def test_dashboard_compares_only_as_many_days_as_have_passed(
+    api_client: TestClient,
+    csrf_headers: dict[str, str],
+    db_session,
+    start: date,
+    days: int,
+    whole_months: int,
+    today_offset: int,
+) -> None:
+    if not db_session.scalar(select(Transaction.id).limit(1)):
+        category_id = _create_category(api_client, csrf_headers, "Daily", "expense")
+        user_id = db_session.scalar(select(Category.user_id).limit(1))
+        day = _LEDGER_START
+        while day <= _LEDGER_END:
+            db_session.add(
+                Transaction(
+                    user_id=user_id,
+                    date=day,
+                    occurred_at=datetime.combine(day, datetime.min.time()),
+                    type=TransactionType.expense,
+                    amount_cents=_DAILY_CENTS,
+                    category_id=category_id,
+                    title="Daily",
+                )
+            )
+            day += timedelta(days=1)
+        db_session.flush()
+        rebuild_monthly_rollups(db_session, user_id)
+        db_session.commit()
+
+    if whole_months:
+        start = month_start(start.year, start.month)
+        last = add_months(start, whole_months - 1)
+        end = month_end(last.year, last.month)
+    else:
+        end = start + timedelta(days=days - 1)
+    today = start + timedelta(days=today_offset)
+    with patch("expenses.api.routes.local_today", return_value=today):
+        response = api_client.get(
+            f"/api/dashboard?period=custom&start={start}&end={end}"
+        )
+    assert response.status_code == 200
+    payload = response.json()
+
+    period_days = (end - start).days + 1
+    previous = previous_period(Period("custom", start, end))
+    previous_days = (previous.end - previous.start).days + 1
+    if start <= today <= end:
+        # Both sides cover the days so far, unless the previous period is shorter.
+        compared_days = min((today - start).days + 1, previous_days)
+        current_days = (today - start).days + 1
+    else:
+        compared_days = previous_days
+        current_days = period_days
+    assert payload["comparison_period"] == {
+        "start": previous.start.isoformat(),
+        "end": (previous.start + timedelta(days=compared_days - 1)).isoformat(),
+    }
+    assert payload["deltas"]["expenses"] == _DAILY_CENTS * (
+        current_days - compared_days
+    )
+    assert payload["deltas"]["income"] == 0
 
 
 def test_dashboard_rejects_malformed_and_out_of_range_query_values(

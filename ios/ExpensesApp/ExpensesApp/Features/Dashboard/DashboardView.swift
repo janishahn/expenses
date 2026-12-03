@@ -3,13 +3,11 @@ import SwiftUI
 
 struct DashboardView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var path: [Int]
     let openBudgets: () -> Void
     let openTransactions: () -> Void
-    @State private var selectedPeriod: DashboardPeriod = .thisMonth
+    @State private var selectedPeriod = PeriodSelection.thisMonth
     @State private var excludedTagIDs: Set<Int> = []
-    @State private var draftExcludedTagIDs: Set<Int> = []
     @State private var presentingFilters = false
     // What last loaded in full and when, so coming back to the tab within a minute does
     // not load it again. Edits on another device show after that minute.
@@ -20,7 +18,8 @@ struct DashboardView: View {
     // An edit to a transaction reloads the charts with the summary.
     private var reloadKey: String {
         let excluded = excludedTagIDs.sorted().map(String.init).joined(separator: ",")
-        return "\(selectedPeriod.rawValue)-\(excluded)-\(model.ledgerRevision)"
+        let range = selectedPeriod.range.map { "\($0.start)-\($0.end)" } ?? ""
+        return "\(selectedPeriod.slug)\(range)-\(excluded)-\(model.ledgerRevision)"
     }
 
     var body: some View {
@@ -28,12 +27,11 @@ struct DashboardView: View {
             List {
                 if !excludedTagIDs.isEmpty {
                     Section {
-                        HStack(spacing: 10) {
+                        HStack(spacing: Spacing.m) {
                             Button {
-                                draftExcludedTagIDs = excludedTagIDs
                                 presentingFilters = true
                             } label: {
-                                Label(excludedTagLabels.joined(separator: " · "), systemImage: "line.3.horizontal.decrease.circle.fill")
+                                Label("Excluding \(excludedTagNames.formatted(.list(type: .and)))", systemImage: "line.3.horizontal.decrease.circle.fill")
                                     .lineLimit(1)
                             }
                             .buttonStyle(.plain)
@@ -64,30 +62,34 @@ struct DashboardView: View {
                     }
                     .expensesRowBackground()
 
-                    Section {
-                        let budgets = dashboard.categoryBudgetPulse ?? []
-                        if budgets.isEmpty {
-                            Text("No category budgets this month")
-                                .foregroundStyle(.secondary)
-                        } else {
-                            ForEach(budgets) { budget in
-                                Button(action: openBudgets) {
-                                    BudgetPulseRow(
-                                        categoryID: budget.scopeCategoryID,
-                                        iconKey: categoriesByID[budget.scopeCategoryID]?.icon,
-                                        label: budget.scopeLabel,
-                                        spentCents: budget.spentCents,
-                                        budgetCents: budget.amountCents,
-                                        pace: pace
-                                    )
+                    // A budget covers all of a category's spending, so a tag filter hides it.
+                    if excludedTagIDs.isEmpty {
+                        Section {
+                            let budgets = dashboard.categoryBudgetPulse ?? []
+                            if budgets.isEmpty {
+                                Text("No category budgets this month")
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                ForEach(budgets) { budget in
+                                    Button(action: openBudgets) {
+                                        BudgetPulseRow(
+                                            categoryID: budget.scopeCategoryID,
+                                            iconKey: categoriesByID[budget.scopeCategoryID]?.icon,
+                                            color: model.categoryColor(budget.scopeCategoryID),
+                                            label: budget.scopeLabel,
+                                            spentCents: budget.spentCents,
+                                            budgetCents: budget.amountCents,
+                                            pace: pace
+                                        )
+                                    }
+                                    .tint(.primary)
                                 }
-                                .tint(.primary)
                             }
+                        } header: {
+                            SectionLink(title: "Budgets", destination: "Budgets", action: openBudgets)
                         }
-                    } header: {
-                        SectionLink(title: "Budgets", destination: "Budgets", action: openBudgets)
+                        .expensesRowBackground()
                     }
-                    .expensesRowBackground()
 
                     Section {
                         if dashboard.recent.isEmpty {
@@ -118,18 +120,18 @@ struct DashboardView: View {
                     Section("Durable purchases") {
                         let durable = dashboard.durablePurchases ?? []
                         if durable.isEmpty {
-                            Text("No durable purchases are being tracked")
+                            Text(excludedTagIDs.isEmpty ? "No durable purchases are being tracked" : "No durable purchases match the filter")
                                 .foregroundStyle(.secondary)
                         } else {
                             ForEach(durable) { item in
                                 Button {
                                     path.append(item.transactionID)
                                 } label: {
-                                    HStack(spacing: 12) {
-                                        CategoryGlyph(categoryID: item.category?.id, iconKey: item.category?.icon, name: item.category?.name)
+                                    TrailingRow {
+                                        CategoryGlyph(categoryID: item.category?.id, iconKey: item.category?.icon, name: item.category?.name, color: item.category?.color)
+                                    } content: {
                                         Text(item.title ?? "Untitled")
-                                            .lineLimit(1)
-                                        Spacer(minLength: 8)
+                                    } trailing: {
                                         // Past its expected lifespan, the count stands alone, as on the web.
                                         Text(item.daysOwned > item.expectedLifespanDays
                                             ? "\(item.daysOwned.formatted()) days"
@@ -164,51 +166,32 @@ struct DashboardView: View {
             .expensesScreenStyle()
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Menu {
-                        Picker("Period", selection: $selectedPeriod) {
-                            ForEach(DashboardPeriod.allCases) { period in
-                                Text(period.title).tag(period)
-                            }
-                        }
-                    } label: {
-                        Label("Period", systemImage: "calendar")
-                    }
+                    PeriodMenu(period: $selectedPeriod)
 
                     Button {
-                        draftExcludedTagIDs = excludedTagIDs
                         presentingFilters = true
                     } label: {
                         Label(
-                            "Exclude tags",
+                            "Filter",
                             systemImage: excludedTagIDs.isEmpty
                                 ? "line.3.horizontal.decrease"
                                 : "line.3.horizontal.decrease.circle.fill"
                         )
                     }
 
-                    Button {
-                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
-                            model.amountsHidden.toggle()
-                        }
+                    Menu {
+                        HideAmountsButton()
                     } label: {
-                        Label(model.amountsHidden ? "Show amounts" : "Hide amounts", systemImage: model.amountsHidden ? "eye" : "eye.slash")
+                        Label("More", systemImage: "ellipsis")
                     }
                 }
             }
-            .sensoryFeedback(.selection, trigger: selectedPeriod)
-            .sheet(isPresented: $presentingFilters, onDismiss: resetDraftFilters) {
-                DashboardFiltersSheet(
-                    excludedTagIDs: $draftExcludedTagIDs,
-                    tags: currentTags,
-                    onApply: {
-                        excludedTagIDs = draftExcludedTagIDs
-                    },
-                    onClear: {
-                        draftExcludedTagIDs = []
-                        excludedTagIDs = []
-                    }
-                )
-                .presentationDetents([.medium, .large])
+            .sheet(isPresented: $presentingFilters) {
+                FilterSheet(canClear: !excludedTagIDs.isEmpty) {
+                    excludedTagIDs = []
+                } content: {
+                    TagExclusionSection(tags: currentTags, selectedIDs: $excludedTagIDs, includedTagID: nil)
+                }
             }
             .task(id: model.ledgerRevision) {
                 let revision = model.ledgerRevision
@@ -243,107 +226,44 @@ struct DashboardView: View {
     }
 
     private var periodSubtitle: String {
-        let month = Date.FormatStyle.dateTime.month(.wide).year()
-        switch selectedPeriod {
-        case .thisMonth:
-            return Date.now.formatted(month)
-        case .lastMonth:
-            return Calendar.current.date(byAdding: .month, value: -1, to: .now)!.formatted(month)
-        case .all:
-            return selectedPeriod.title
-        }
+        selectedPeriod.title
     }
 
     private var currentTags: [TransactionTag] {
         model.dashboard?.tags ?? model.activeTags.map { TransactionTag(id: $0.id, name: $0.name) }
     }
 
-    private var excludedTagLabels: [String] {
+    private var excludedTagNames: [String] {
         excludedTagIDs.sorted().compactMap { id in
-            currentTags.first(where: { $0.id == id }).map { "Excluding: \($0.name)" }
+            currentTags.first(where: { $0.id == id })?.name
         }
     }
 
     private func loadPeriodData() async {
         let excluded = excludedTagIDs.sorted()
-        async let summary: Void = model.loadDashboard(period: selectedPeriod.rawValue, excludedTagIDs: excluded)
-        async let bands: Void = model.loadDashboardSpendingBands(period: selectedPeriod.rawValue, excludedTagIDs: excluded)
+        async let summary: Void = model.loadDashboard(period: selectedPeriod, excludedTagIDs: excluded)
+        async let bands: Void = model.loadDashboardSpendingBands(period: selectedPeriod, excludedTagIDs: excluded)
         _ = await (summary, bands)
     }
 
-    // Even spending pace through the budget month: today, or the final day of last month.
+    // Even spending pace through the budget month, as of the day the server counts the
+    // budgets to: the period's last day for a past month, its first for a future one,
+    // and otherwise today. Days decode as UTC midnight.
     private func budgetPace(for period: Period) -> Double {
-        var calendar = Calendar(identifier: .gregorian)
-        var asOf = Date.now
-        if period.slug == "last_month" {
-            // Date-only API values decode as midnight UTC.
-            calendar.timeZone = .gmt
-            asOf = period.end
-        }
-        let day = calendar.component(.day, from: asOf)
-        let days = calendar.range(of: .day, in: .month, for: asOf)!.count
-        return Double(day) / Double(days)
-    }
-
-    private func resetDraftFilters() {
-        draftExcludedTagIDs = excludedTagIDs
-    }
-}
-
-private struct DashboardFiltersSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @Binding var excludedTagIDs: Set<Int>
-    let tags: [TransactionTag]
-    var onApply: () -> Void
-    var onClear: () -> Void
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                TagExclusionSection(
-                    tags: tags,
-                    selectedIDs: $excludedTagIDs,
-                    includedTagID: nil
-                )
-            }
-            .navigationTitle("Dashboard Filters")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Reset") {
-                        onClear()
-                        dismiss()
-                    }
-                    .disabled(excludedTagIDs.isEmpty)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        onApply()
-                        dismiss()
-                    }
-                    .fontWeight(.semibold)
-                }
+        let parts = { (date: Date) in CalendarMonth.calendar.dateComponents([.year, .month, .day], from: date) }
+        let start = parts(period.start)
+        let end = parts(period.end)
+        let today = Calendar.gregorianDays.dateComponents([.year, .month, .day], from: .now)
+        let key = { (day: DateComponents) in [day.year!, day.month!, day.day!] }
+        var asOf = today
+        if start.year == end.year && start.month == end.month {
+            if key(end).lexicographicallyPrecedes(key(today)) {
+                asOf = end
+            } else if key(today).lexicographicallyPrecedes(key(start)) {
+                asOf = start
             }
         }
-    }
-}
-
-private enum DashboardPeriod: String, CaseIterable, Identifiable {
-    case thisMonth = "this_month"
-    case lastMonth = "last_month"
-    case all = "all"
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .thisMonth:
-            "This Month"
-        case .lastMonth:
-            "Last Month"
-        case .all:
-            "All Time"
-        }
+        return Double(asOf.day!) / Double(CalendarMonth(year: asOf.year!, month: asOf.month!).days)
     }
 }
 
@@ -362,11 +282,10 @@ private struct DashboardSummary: View {
                 .foregroundStyle(.secondary)
             AmountText(kpis.expenses)
                 .font(.title.weight(.semibold))
-                .padding(.vertical, 1)
-            if let deltas = dashboard.deltas {
-                HStack(spacing: 4) {
-                    AmountText(deltas.expenses, decimals: false, signed: true)
-                    Text("vs previous")
+            if let deltas = dashboard.deltas, let window = dashboard.comparisonPeriod {
+                HStack(spacing: Spacing.xs) {
+                    AmountText(deltas.expenses, signed: true)
+                    Text("vs \(AppFormatters.comparisonWindow(start: window.start, end: window.end))")
                 }
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -374,30 +293,30 @@ private struct DashboardSummary: View {
 
             if let budget = dashboard.budgetPace {
                 Divider()
-                    .padding(.vertical, 12)
+                    .padding(.vertical, Spacing.m)
                 overallBudget(budget)
             }
 
             Divider()
-                .padding(.vertical, 12)
+                .padding(.vertical, Spacing.m)
 
             // At large text sizes the three figures stack.
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 0) {
                     metrics(kpis.balance, kpis.income, net)
                 }
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: Spacing.s) {
                     metrics(kpis.balance, kpis.income, net)
                 }
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, Spacing.s)
     }
 
     @ViewBuilder
     private func metrics(_ balance: Int, _ income: Int, _ net: Int) -> some View {
         metric("Balance", AmountText(balance), .primary)
-        metric("Cash in", AmountText(income), .primary)
+        metric("Income", AmountText(income), .primary)
         metric("Net", AmountText(net, signed: true), net >= 0 ? ExpensesTheme.income(for: scheme) : .primary)
     }
 
@@ -406,18 +325,19 @@ private struct DashboardSummary: View {
             AdaptiveRow {
                 Text("Overall budget")
             } trailing: {
-                SpentAgainst(spentCents: budget.spentCents, budgetCents: budget.budgetCents)
+                // The card's other figures are exact, so these show cents too.
+                SpentAgainst(spentCents: budget.spentCents, budgetCents: budget.budgetCents, decimals: true)
             }
             .font(.subheadline)
             .foregroundStyle(.secondary)
 
             BudgetBar(spentCents: budget.spentCents, budgetCents: budget.budgetCents, pace: pace)
-                .padding(.top, 9)
+                .padding(.top, Spacing.s)
         }
     }
 
     private func metric(_ label: String, _ value: AmountText, _ color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: Spacing.xxs) {
             Text(label)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -476,13 +396,13 @@ private struct BalanceSection: View {
                 Text("Balance")
             } trailing: {
                 if case .success(let response) = history, !response.months.isEmpty, let final = projected.last {
-                    HStack(spacing: 4) {
+                    HStack(spacing: Spacing.xs) {
                         Text("likely")
                         AmountText(final.endBalanceCents, decimals: false)
                         Text("in \(CalendarMonth(final.month).shortTitle)")
                     }
+                    // The header is already secondary; a second dimming would fail contrast.
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
                 }
             }
         }
@@ -517,7 +437,7 @@ private struct BalanceSection: View {
                     yEnd: .value("High", range.high)
                 )
                 .foregroundStyle(Color.primary.opacity(0.07))
-                .accessibilityLabel("\(labels[range.index]) 80% range")
+                .accessibilityLabel("\(labels[range.index]) \(AppFormatters.percent(0.8)) range")
                 .accessibilityValue("\(model.amountString(range.low)) to \(model.amountString(range.high))")
             }
             ForEach(actualPoints) { point in
@@ -556,7 +476,7 @@ private struct BalanceSection: View {
             }
         }
         .frame(height: 150)
-        .padding(.vertical, 8)
+        .padding(.vertical, Spacing.s)
     }
 }
 
@@ -567,11 +487,17 @@ private struct SpendingBandsSection: View {
 
     let bands: Result<CategoryBandsResponse, APIErrorInfo>?
 
+    // A category, or Other for the smallest ones past the palette.
+    private enum Key: Hashable {
+        case category(Int?)
+        case other
+    }
+
     private struct LegendEntry: Identifiable {
-        let categoryID: Int?
+        let key: Key
         let name: String
         let totalCents: Int
-        var id: Int? { categoryID }
+        var id: Key { key }
     }
 
     var body: some View {
@@ -584,25 +510,34 @@ private struct SpendingBandsSection: View {
             case .success(let response) where !response.months.contains(where: { $0.totalCents > 0 }):
                 ChartMessage(text: "No spending in these months.")
             case .success(let response):
-                // A category keeps one hue in every month: the hues follow the legend's order.
                 let entries = legendEntries(response.months)
-                let colors = ExpensesTheme.categoryColors(entries.map(\.categoryID), for: scheme)
-                VStack(alignment: .leading, spacing: 10) {
-                    rows(response.months, colors: colors)
-                    legend(entries, colors: colors)
+                VStack(alignment: .leading, spacing: Spacing.m) {
+                    rows(response.months, kept: Set(entries.map(\.key)))
+                    legend(entries, inProgress: response.months.last.map { CalendarMonth($0.month) == .current } ?? false)
                 }
-                .padding(.vertical, 8)
+                .padding(.vertical, Spacing.s)
             }
         }
         .expensesRowBackground()
     }
 
+    private func color(_ key: Key) -> Color {
+        switch key {
+        case .category(let id):
+            ExpensesTheme.category(model.categoryColor(id), for: scheme)
+        case .other:
+            ExpensesTheme.category(nil, for: scheme)
+        }
+    }
+
     // One stacked track per month, scaled to the largest month, as on the web.
-    private func rows(_ months: [CategoryBandMonth], colors: [Int?: Color]) -> some View {
+    private func rows(_ months: [CategoryBandMonth], kept: Set<Key>) -> some View {
         let largest = CGFloat(max(1, months.map(\.totalCents).max() ?? 0))
-        return Grid(horizontalSpacing: 12, verticalSpacing: 10) {
+        return Grid(horizontalSpacing: Spacing.m, verticalSpacing: Spacing.m) {
             ForEach(months.reversed()) { month in
                 let segments = month.segments.filter { $0.amountCents > 0 }
+                let tracks = tracks(segments, kept: kept)
+                let inProgress = CalendarMonth(month.month) == .current
                 GridRow {
                     Text(CalendarMonth(month.month).shortTitle)
                         .foregroundStyle(.secondary)
@@ -610,15 +545,25 @@ private struct SpendingBandsSection: View {
                         .accessibilityLabel("\(CalendarMonth(month.month).shortTitle), \(model.amountString(month.totalCents))")
                         .accessibilityValue(segments.map { "\($0.name) \(model.amountString($0.amountCents))" }.joined(separator: ", "))
                     GeometryReader { geometry in
-                        let width = geometry.size.width - CGFloat(max(segments.count - 1, 0))
+                        let width = geometry.size.width - CGFloat(max(tracks.count - 1, 0))
+                        // A hairline between segments; the width above leaves one point per gap.
+                        // ast-grep-ignore: ios-spacing-scale
                         HStack(spacing: 1) {
-                            ForEach(segments, id: \.categoryID) { segment in
+                            ForEach(tracks, id: \.key) { track in
                                 Rectangle()
-                                    .fill(colors[segment.categoryID]!)
-                                    .frame(width: width * CGFloat(segment.amountCents) / largest)
+                                    .fill(color(track.key))
+                                    .frame(width: width * CGFloat(track.cents) / largest)
                             }
                         }
                         .clipShape(.rect(cornerRadius: 3))
+                        // The month in progress keeps its fill inside one dashed outline, as on the web.
+                        .overlay {
+                            if inProgress {
+                                RoundedRectangle(cornerRadius: 5)
+                                    .stroke(.secondary, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                                    .padding(-Spacing.xs)
+                            }
+                        }
                     }
                     .frame(height: 14)
                     .accessibilityHidden(true)
@@ -631,30 +576,54 @@ private struct SpendingBandsSection: View {
         .font(.subheadline)
     }
 
-    private func legendEntries(_ months: [CategoryBandMonth]) -> [LegendEntry] {
-        var entries: [Int?: LegendEntry] = [:]
-        var firstSeen: [Int?] = []
-        for segment in months.flatMap(\.segments) {
-            if entries[segment.categoryID] == nil {
-                firstSeen.append(segment.categoryID)
-            }
-            let total = (entries[segment.categoryID]?.totalCents ?? 0) + segment.amountCents
-            entries[segment.categoryID] = LegendEntry(categoryID: segment.categoryID, name: segment.name, totalCents: total)
-        }
-        // Ties keep their first order, as on the web, so the hues stay put between loads.
-        return firstSeen.enumerated()
-            .sorted { (entries[$0.element]!.totalCents, $1.offset) > (entries[$1.element]!.totalCents, $0.offset) }
-            .map { entries[$0.element]! }
+    // A month's segments in their order, with those past the legend's seven summed as Other at the end.
+    private func tracks(_ segments: [CategoryBandSegment], kept: Set<Key>) -> [(key: Key, cents: Int)] {
+        let own = segments.filter { kept.contains(.category($0.categoryID)) }.map { (key: Key.category($0.categoryID), cents: $0.amountCents) }
+        let other = segments.filter { !kept.contains(.category($0.categoryID)) }.reduce(0) { $0 + $1.amountCents }
+        return own + (other > 0 ? [(key: .other, cents: other)] : [])
     }
 
-    private func legend(_ entries: [LegendEntry], colors: [Int?: Color]) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: legendColumn), alignment: .leading)], alignment: .leading, spacing: 6) {
+    private func legendEntries(_ months: [CategoryBandMonth]) -> [LegendEntry] {
+        var entries: [Key: LegendEntry] = [:]
+        var firstSeen: [Key] = []
+        for segment in months.flatMap(\.segments) {
+            let key = Key.category(segment.categoryID)
+            if entries[key] == nil {
+                firstSeen.append(key)
+            }
+            let total = (entries[key]?.totalCents ?? 0) + segment.amountCents
+            entries[key] = LegendEntry(key: key, name: segment.name, totalCents: total)
+        }
+        // Ties keep their first order, as on the web, so the legend stays put between loads.
+        let sorted = firstSeen.enumerated()
+            .sorted { (entries[$0.element]!.totalCents, $1.offset) > (entries[$1.element]!.totalCents, $0.offset) }
+            .map { entries[$0.element]! }
+        guard sorted.count > chartCategoryLimit else {
+            return sorted
+        }
+        let otherCents = sorted.dropFirst(chartCategoryLimit).reduce(0) { $0 + $1.totalCents }
+        return Array(sorted.prefix(chartCategoryLimit)) + [LegendEntry(key: .other, name: "Other", totalCents: otherCents)]
+    }
+
+    private func legend(_ entries: [LegendEntry], inProgress: Bool) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: legendColumn), alignment: .leading)], alignment: .leading, spacing: Spacing.s) {
             ForEach(entries) { entry in
-                HStack(spacing: 6) {
+                HStack(spacing: Spacing.s) {
                     Circle()
-                        .fill(colors[entry.categoryID]!)
+                        .fill(color(entry.key))
                         .frame(width: 8, height: 8)
                     Text(entry.name)
+                        .lineLimit(1)
+                }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            }
+            if inProgress {
+                HStack(spacing: Spacing.s) {
+                    RoundedRectangle(cornerRadius: 2)
+                        .stroke(.secondary, style: StrokeStyle(lineWidth: 1, dash: [2, 1.5]))
+                        .frame(width: 8, height: 8)
+                    Text("In progress")
                         .lineLimit(1)
                 }
                 .font(.footnote)
@@ -665,6 +634,7 @@ private struct SpendingBandsSection: View {
 }
 
 private struct CategoryShareSection: View {
+    @Environment(AppModel.self) private var model
     @State private var showsIncome = false
 
     let donut: DashboardDonut
@@ -683,7 +653,7 @@ private struct CategoryShareSection: View {
                 ChartMessage(text: showsIncome ? "No income in this period." : "No spending in this period.")
             } else {
                 CategoryShareDonut(slices: items.map {
-                    .init(id: $0.id, categoryID: $0.categoryID, name: $0.name, cents: $0.amountCents, share: ($0.percent / 100).formatted(.percent.precision(.fractionLength(0))))
+                    .init(id: $0.id, categoryID: $0.categoryID, name: $0.name, color: model.categoryColor($0.categoryID), cents: $0.amountCents, share: AppFormatters.percent($0.percent / 100))
                 }) {
                     AmountText(total, decimals: false)
                         .font(.footnote.weight(.semibold))

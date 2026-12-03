@@ -27,7 +27,7 @@ struct AmountCondition: View {
     let max: Int?
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: Spacing.xs) {
             if let min, let max {
                 AmountText(min)
                 Text("–")
@@ -57,7 +57,7 @@ struct TitlePopover: View {
     let onDone: (MatchType, String) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        PopoverForm(confirm: confirm, action: save) {
             Picker("Match", selection: $matchType) {
                 ForEach(MatchType.allCases) { type in
                     Text(type.title).tag(type)
@@ -73,15 +73,7 @@ struct TitlePopover: View {
                 .submitLabel(.done)
                 .onSubmit(save)
                 .fieldError(error)
-            HStack {
-                Spacer()
-                Button(confirm, action: save)
-                    .fontWeight(.semibold)
-            }
         }
-        .padding()
-        .frame(width: 340)
-        .presentationCompactAdaptation(.popover)
         .onAppear {
             focused = true
         }
@@ -116,7 +108,7 @@ struct AmountRangePopover: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        PopoverForm(confirm: confirm, action: save) {
             LabeledContent("At least") {
                 TextField("Any", text: $minText)
                     .keyboardType(.decimalPad)
@@ -130,15 +122,7 @@ struct AmountRangePopover: View {
             if let error {
                 FieldError(error)
             }
-            HStack {
-                Spacer()
-                Button(confirm, action: save)
-                    .fontWeight(.semibold)
-            }
         }
-        .padding()
-        .frame(width: 340)
-        .presentationCompactAdaptation(.popover)
     }
 
     private func save() {
@@ -185,9 +169,9 @@ struct RulesView: View {
                 let suggestions = model.aiFeatures.contains("rule_mining") ? model.ruleSuggestions : []
                 if rules.rules.isEmpty && suggestions.isEmpty {
                     ContentUnavailableView {
-                        Label("No rules yet", systemImage: "wand.and.stars")
+                        Label("No rules yet", systemImage: "arrow.triangle.branch")
                     } actions: {
-                        Button("Add rule") {
+                        Button("Add Rule") {
                             adding = true
                         }
                     }
@@ -229,7 +213,7 @@ struct RulesView: View {
         .expensesScreenStyle()
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button("Add rule", systemImage: "plus") {
+                Button("Add Rule", systemImage: "plus") {
                     adding = true
                 }
                 .disabled(model.rules == nil)
@@ -266,23 +250,23 @@ struct RulesView: View {
                 let category = categories.first {
                     $0.name == suggestion.setCategoryName && (suggestion.transactionType == nil || $0.type == suggestion.transactionType?.rawValue)
                 }
-                HStack(spacing: 12) {
+                HStack(spacing: Spacing.m) {
                     Image(systemName: "lightbulb")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .glyphColumn()
                         .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: Spacing.xxs) {
                         Text("Title \(titleCondition(suggestion.matchType, suggestion.matchValue))")
                             .lineLimit(1)
-                        HStack(spacing: 4) {
+                        HStack(spacing: Spacing.xs) {
                             if let category {
                                 RuleCategoryLabel(category: category)
                             } else {
                                 Text(suggestion.setCategoryName ?? "Keep category")
                             }
                             Text("·")
-                            Text(suggestion.confidence.formatted(.percent.precision(.fractionLength(0))))
+                            Text(AppFormatters.percent(suggestion.confidence))
                                 .monospacedDigit()
                         }
                         .font(.subheadline)
@@ -341,9 +325,9 @@ struct RuleCategoryLabel: View {
     let category: CategorySummary
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: Spacing.xs) {
             Image(systemName: categorySymbolName(for: resolvedCategoryIconKey(category.icon, name: category.name)))
-                .foregroundStyle(ExpensesTheme.category(category.id, for: scheme))
+                .foregroundStyle(ExpensesTheme.category(category.color, for: scheme))
                 .accessibilityHidden(true)
             Text(category.name)
         }
@@ -356,17 +340,17 @@ private struct RuleListRow: View {
 
     var body: some View {
         let tags = rule.addTags + (rule.budgetExcludeTag.map { [$0.name] } ?? [])
-        HStack(spacing: 12) {
+        HStack(spacing: Spacing.m) {
             Text("\(rule.priority)")
                 .font(.subheadline)
                 .monospacedDigit()
                 .foregroundStyle(.tertiary)
                 .frame(minWidth: 32, alignment: .trailing)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(rule.name)
                     .lineLimit(1)
                     .foregroundStyle(rule.enabled ? .primary : .secondary)
-                HStack(spacing: 4) {
+                HStack(spacing: Spacing.xs) {
                     if let category = rule.setCategory {
                         RuleCategoryLabel(category: category)
                     } else {
@@ -428,7 +412,7 @@ private struct AddRuleSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: Spacing.xl) {
                     TextField("Name", text: $draft.name)
                         .font(.title3)
                         .focused($nameFocused)
@@ -492,7 +476,7 @@ private struct AddRuleSheet: View {
                         } label: {
                             if let category {
                                 EntryChip(category.name, isSet: true) {
-                                    CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name)
+                                    CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                                         .glyphColumn(18)
                                 }
                             } else {
@@ -559,7 +543,7 @@ private struct AddRuleSheet: View {
                         FieldError(formError)
                     }
                 }
-                .padding(20)
+                .padding(Spacing.xl)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(ExpensesTheme.surface(for: scheme))

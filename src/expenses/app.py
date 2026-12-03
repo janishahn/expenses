@@ -33,6 +33,14 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 FRONTEND_DIST_DIR = PROJECT_ROOT / "ui" / "dist"
 FRONTEND_ASSETS_DIR = FRONTEND_DIST_DIR / "assets"
 FRONTEND_INDEX_PATH = FRONTEND_DIST_DIR / "index.html"
+# Unhashed files Vite copies from ui/public to the dist root.
+FRONTEND_ROOT_FILES = {
+    "manifest.webmanifest": "application/manifest+json",
+    "apple-touch-icon.png": "image/png",
+    "icon-192.png": "image/png",
+    "icon-512.png": "image/png",
+    "expenses-mark.svg": "image/svg+xml",
+}
 
 
 class ImmutableStaticFiles(StaticFiles):
@@ -238,6 +246,15 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 def frontend_entry(frontend_path: str = "") -> Response:
     if frontend_path.startswith(("api/", "assets/")):
         raise HTTPException(status_code=404)
+    media_type = FRONTEND_ROOT_FILES.get(frontend_path)
+    if media_type is not None:
+        root_file = FRONTEND_DIST_DIR / frontend_path
+        if root_file.is_file():
+            return FileResponse(
+                root_file,
+                media_type=media_type,
+                headers={"Cache-Control": "public, max-age=86400"},
+            )
     return _frontend_index_response()
 
 

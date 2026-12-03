@@ -1,7 +1,8 @@
-import { useId, useState, type ReactNode } from "react"
+import { useContext, useId, useState, type ReactNode } from "react"
 import { DotsThreeIcon } from "@phosphor-icons/react/DotsThree"
 import clsx from "clsx"
-import { IconButton } from "./Button"
+import { Button, IconButton } from "./Button"
+import { TipOpen } from "./chart-pointer"
 import { EmptyState } from "./EmptyState"
 import { Menu, MenuItem } from "./Menu"
 import s from "./kit.module.css"
@@ -11,21 +12,22 @@ export type LegendEntry = {
   key: string
   label: ReactNode
   color: string
-  // How the series is drawn: a filled mark, a solid or dashed line, or a shaded area.
-  mark?: "box" | "line" | "dash" | "area"
+  // How the series is drawn: a filled mark, a solid or dashed line, a shaded area, or the
+  // unfilled dashed outline of the month in progress.
+  mark?: "box" | "line" | "dash" | "area" | "partial"
 }
 
 // The series or category under the pointer. Charts dim every other mark to 22 %.
 export type ChartFocus = { key: string | null; set: (key: string | null) => void }
 
-const markClass = { box: undefined, line: s.swatchLine, dash: s.swatchDash, area: s.swatchArea }
+const markClass = { box: undefined, line: s.swatchLine, dash: s.swatchDash, area: s.swatchArea, partial: s.partialMark }
 
 export function Swatch({ color, mark = "box" }: { color: string; mark?: LegendEntry["mark"] }) {
   return (
     <span
       aria-hidden="true"
       className={clsx(s.swatch, markClass[mark])}
-      style={mark === "dash" ? { color } : { background: color }}
+      style={mark === "dash" ? { color } : mark === "partial" ? undefined : { background: color }}
     />
   )
 }
@@ -153,15 +155,19 @@ export function ChartTable({
   )
 }
 
-// The floating box with a chart's exact values. Chart internals pass it as the
-// Recharts tooltip content, with position animation off.
+// The floating box with a chart's exact values. Pinned by a tap, it links to the
+// records behind the mark.
 export function ChartTooltip({
   title,
   rows,
+  actionLabel = "Transactions",
 }: {
   title?: ReactNode
   rows: Array<{ key: string; label: ReactNode; value: ReactNode; color?: string; mark?: LegendEntry["mark"] }>
+  // What the pinned tooltip's link opens.
+  actionLabel?: string
 }) {
+  const open = useContext(TipOpen)
   return (
     <div className={clsx(s.floatLayer, s.tip, s.chartTip)}>
       {title != null ? <div className={s.chartTipTitle}>{title}</div> : null}
@@ -172,6 +178,11 @@ export function ChartTooltip({
           <b>{row.value}</b>
         </div>
       ))}
+      {open ? (
+        <Button size="small" style={{ pointerEvents: "auto", justifySelf: "start", marginTop: 4 }} onClick={open}>
+          {actionLabel}
+        </Button>
+      ) : null}
     </div>
   )
 }

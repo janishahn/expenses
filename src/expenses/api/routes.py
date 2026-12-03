@@ -12,7 +12,7 @@ import tomllib
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from threading import Lock
-from typing import Literal, Optional
+from typing import Literal, Optional, cast
 from zoneinfo import ZoneInfo
 
 from fastapi import (
@@ -79,7 +79,13 @@ from expenses.core.app_logging import (
 )
 from expenses.core.config import get_settings
 from expenses.core.csrf import generate_csrf_token, validate_csrf_token
-from expenses.core.periods import Period, previous_period, resolve_period
+from expenses.core.periods import (
+    Period,
+    comparison_windows,
+    month_end,
+    month_start,
+    resolve_period,
+)
 from expenses.core.safe_regex import RegexRejected, safe_regex_search
 from expenses.db.models import (
     AutoCategorizationPreference,
@@ -1430,6 +1436,7 @@ def _serialize_transaction_item(txn: Transaction) -> dict[str, object]:
                 "name": txn.category.name,
                 "type": txn.category.type.value,
                 "icon": txn.category.icon,
+                "color": txn.category.color,
             }
             if txn.category
             else None
@@ -1457,6 +1464,7 @@ def _serialize_template_item(template) -> dict[str, object]:
                 "name": template.category.name,
                 "type": template.category.type.value,
                 "icon": template.category.icon,
+                "color": template.category.color,
             }
             if template.category
             else None
@@ -1761,6 +1769,7 @@ def api_categories(request: Request, db: Session = Depends(get_db)):
                 "name": category.name,
                 "type": category.type.value,
                 "icon": category.icon,
+                "color": category.color,
                 "order": category.order,
                 "archived_at": (
                     category.archived_at.isoformat() if category.archived_at else None
@@ -1785,6 +1794,7 @@ def api_category_options(request: Request, db: Session = Depends(get_db)):
                 "name": category.name,
                 "type": category.type.value,
                 "icon": category.icon,
+                "color": category.color,
                 "order": category.order,
                 "archived_at": (
                     category.archived_at.isoformat() if category.archived_at else None
@@ -1810,6 +1820,7 @@ def api_create_category(
         "name": category.name,
         "type": category.type.value,
         "icon": category.icon,
+        "color": category.color,
         "order": category.order,
         "archived_at": category.archived_at.isoformat()
         if category.archived_at
@@ -1836,6 +1847,7 @@ def api_update_category(
         "name": category.name,
         "type": category.type.value,
         "icon": category.icon,
+        "color": category.color,
         "order": category.order,
         "archived_at": category.archived_at.isoformat()
         if category.archived_at
@@ -2112,6 +2124,7 @@ def api_tag_detail(tag_id: int, request: Request, db: Session = Depends(get_db))
                         "name": txn.category.name,
                         "type": txn.category.type.value,
                         "icon": txn.category.icon,
+                        "color": txn.category.color,
                     }
                     if txn.category
                     else None
@@ -2365,6 +2378,7 @@ def api_budgets(request: Request, db: Session = Depends(get_db)):
                 "name": category.name,
                 "type": category.type.value,
                 "icon": category.icon,
+                "color": category.color,
                 "archived_at": (
                     category.archived_at.isoformat() if category.archived_at else None
                 ),
@@ -2380,6 +2394,7 @@ def api_budgets(request: Request, db: Session = Depends(get_db)):
                         "id": tmpl.category.id,
                         "name": tmpl.category.name,
                         "icon": tmpl.category.icon,
+                        "color": tmpl.category.color,
                     }
                     if tmpl.category
                     else None
@@ -2557,6 +2572,7 @@ def api_recurring_rules(request: Request, db: Session = Depends(get_db)):
                         "name": item.rule.category.name,
                         "type": item.rule.category.type.value,
                         "icon": item.rule.category.icon,
+                        "color": item.rule.category.color,
                     }
                     if item.rule.category
                     else None
@@ -2582,6 +2598,7 @@ def api_recurring_rules(request: Request, db: Session = Depends(get_db)):
                 "name": category.name,
                 "type": category.type.value,
                 "icon": category.icon,
+                "color": category.color,
             }
             for category in categories
         ],
@@ -2698,6 +2715,7 @@ def api_recurring_occurrences(
                     "name": rule.category.name,
                     "type": rule.category.type.value,
                     "icon": rule.category.icon,
+                    "color": rule.category.color,
                 }
                 if rule.category
                 else None
@@ -2722,6 +2740,7 @@ def api_recurring_occurrences(
                         "id": txn.category.id,
                         "name": txn.category.name,
                         "icon": txn.category.icon,
+                        "color": txn.category.color,
                     }
                     if txn.category
                     else None
@@ -2761,6 +2780,7 @@ def api_rules(request: Request, db: Session = Depends(get_db)):
                         "name": rule.set_category.name,
                         "type": rule.set_category.type.value,
                         "icon": rule.set_category.icon,
+                        "color": rule.set_category.color,
                     }
                     if rule.set_category
                     else None
@@ -2786,6 +2806,7 @@ def api_rules(request: Request, db: Session = Depends(get_db)):
                 "name": category.name,
                 "type": category.type.value,
                 "icon": category.icon,
+                "color": category.color,
             }
             for category in categories
         ],
@@ -4174,6 +4195,7 @@ def api_deleted_transactions(
                         "id": txn.category.id,
                         "name": txn.category.name,
                         "icon": txn.category.icon,
+                        "color": txn.category.color,
                     }
                     if txn.category
                     else None
@@ -4301,6 +4323,7 @@ def api_get_transaction(
                 "name": txn.category.name,
                 "type": txn.category.type.value,
                 "icon": txn.category.icon,
+                "color": txn.category.color,
             }
             if txn.category
             else None
@@ -5227,6 +5250,7 @@ def api_transactions(request: Request, db: Session = Depends(get_db)):
                 "name": category.name,
                 "type": category.type.value,
                 "icon": category.icon,
+                "color": category.color,
             }
             for category in categories
         ],
@@ -5330,6 +5354,7 @@ def api_uncategorized_transactions(request: Request, db: Session = Depends(get_d
                 "name": category.name,
                 "type": category.type.value,
                 "icon": category.icon,
+                "color": category.color,
             }
             for category in categories
         ],
@@ -5410,6 +5435,28 @@ def api_insights_budget_history(request: Request, db: Session = Depends(get_db))
     }
 
 
+def _full_month_expenses(
+    series: list[dict[str, object]], period: Period, today: date
+) -> list[int]:
+    """Spending of the charted months that are over and wholly in the period.
+
+    The month in progress and a month the period only partly covers never enter
+    the monthly average; All time also skips months without transactions.
+    """
+    expenses = []
+    for point in series:
+        first = month_start(cast(int, point["year"]), cast(int, point["month"]))
+        last = month_end(first.year, first.month)
+        if first < period.start or last > period.end or last >= today:
+            continue
+        if period.slug == "all" and not (
+            point["income_cents"] or point["expense_cents"]
+        ):
+            continue
+        expenses.append(cast(int, point["expense_cents"]))
+    return expenses
+
+
 @router.get("/api/insights", response_model=InsightsResponseOut)
 def api_insights(
     request: Request, spread_durables: bool = False, db: Session = Depends(get_db)
@@ -5429,6 +5476,7 @@ def api_insights(
         excluded_tag_ids=excluded_tag_ids,
         spread_durables=spread_durables,
     )
+    full_month_expenses = _full_month_expenses(series, period, local_today())
     totals = MetricsService(db, user_id=user_id).kpis(
         period, tag_ids=tag_ids, excluded_tag_ids=excluded_tag_ids
     )
@@ -5547,6 +5595,7 @@ def api_insights(
                 "name": category.name,
                 "type": category.type.value,
                 "icon": category.icon,
+                "color": category.color,
             }
             for category in all_categories
         ],
@@ -5571,6 +5620,14 @@ def api_insights(
         "income_cents": totals["income"],
         "expense_cents": totals["expenses"],
         "month_count": month_count,
+        "full_month_count": len(full_month_expenses),
+        # Rounded half up; spending is never negative.
+        "average_monthly_expense_cents": (
+            (2 * sum(full_month_expenses) + len(full_month_expenses))
+            // (2 * len(full_month_expenses))
+            if full_month_expenses
+            else None
+        ),
     }
 
 
@@ -5652,7 +5709,10 @@ def api_digest(request: Request, db: Session = Depends(get_db)):
 @router.get("/api/durable-purchases", response_model=DurablePurchasesResponseOut)
 def api_durable_purchases(request: Request, db: Session = Depends(get_db)):
     user_id = _require_current_user_id(request, db)
-    items = DurablePurchaseService(db, user_id=user_id).list_computed()
+    filters = filters_from_request(request)
+    items = DurablePurchaseService(db, user_id=user_id).list_computed(
+        tag_ids=filters.included_tag_ids, excluded_tag_ids=filters.excluded_tag_ids
+    )
     return {"items": items}
 
 
@@ -5721,9 +5781,21 @@ def api_dashboard(request: Request, db: Session = Depends(get_db)):
         actual_sparklines = metrics_service.kpi_sparklines(period)
         sparklines["balance"] = actual_sparklines["balance"]
     deltas = None
+    comparison_period = None
     duration_days = (period.end - period.start).days + 1
     if period.slug != "all" and duration_days <= 370:
-        prev_period = previous_period(period)
+        # A period in progress compares its days so far with as many days at the
+        # start of the previous period, never with the whole of it.
+        current_window, prev_period = comparison_windows(period, local_today())
+        current = (
+            kpis
+            if current_window == period
+            else metrics_service.kpis(
+                current_window,
+                tag_ids=included_tag_ids,
+                excluded_tag_ids=filters.excluded_tag_ids,
+            )
+        )
         prev = metrics_service.kpis(
             prev_period,
             tag_ids=included_tag_ids,
@@ -5734,29 +5806,43 @@ def api_dashboard(request: Request, db: Session = Depends(get_db)):
                 datetime.combine(prev_period.end, datetime.max.time())
             )
         deltas = {
-            "income": kpis["income"] - prev["income"],
-            "expenses": kpis["expenses"] - prev["expenses"],
+            "income": current["income"] - prev["income"],
+            "expenses": current["expenses"] - prev["expenses"],
             "balance": kpis["balance"] - prev["balance"],
         }
+        comparison_period = {
+            "start": prev_period.start.isoformat(),
+            "end": prev_period.end.isoformat(),
+        }
     recent = txn_service.list_for_period(period, filters, limit=10)
-    durable_items = DurablePurchaseService(db, user_id=user_id).list_computed()
-    active_durable = [item for item in durable_items if not item["ended"]][:10]
-    budget_service = BudgetService(db, user_id=user_id)
-    today = local_today()
-    # Monthly budgets track the selected period's month: a completed month is
-    # evaluated as of its final day (so pace reflects actual spend, not a
-    # partway projection) and a future month as of its first day, while periods
-    # spanning several months stay on the current month.
-    budget_as_of = today
-    if (period.start.year, period.start.month) == (period.end.year, period.end.month):
-        if period.end < today:
-            budget_as_of = period.end
-        elif period.start > today:
-            budget_as_of = period.start
-    budget_pace = budget_service.dashboard_budget_pace(today=budget_as_of)
-    category_budget_overview = budget_service.dashboard_category_budget_overview(
-        today=budget_as_of
+    durable_items = DurablePurchaseService(db, user_id=user_id).list_computed(
+        tag_ids=filters.included_tag_ids, excluded_tag_ids=filters.excluded_tag_ids
     )
+    active_durable = [item for item in durable_items if not item["ended"]][:10]
+    budget_pace = None
+    category_budget_overview = None
+    # A budget covers all of a category's spending, so a tag scope has no
+    # budget figures to show.
+    if not has_tag_scope:
+        budget_service = BudgetService(db, user_id=user_id)
+        today = local_today()
+        # Monthly budgets track the selected period's month: a completed month is
+        # evaluated as of its final day (so pace reflects actual spend, not a
+        # partway projection) and a future month as of its first day, while periods
+        # spanning several months stay on the current month.
+        budget_as_of = today
+        if (period.start.year, period.start.month) == (
+            period.end.year,
+            period.end.month,
+        ):
+            if period.end < today:
+                budget_as_of = period.end
+            elif period.start > today:
+                budget_as_of = period.start
+        budget_pace = budget_service.dashboard_budget_pace(today=budget_as_of)
+        category_budget_overview = budget_service.dashboard_category_budget_overview(
+            today=budget_as_of
+        )
 
     payload = {
         "period": {
@@ -5771,6 +5857,7 @@ def api_dashboard(request: Request, db: Session = Depends(get_db)):
         "kpis": kpis,
         "sparklines": sparklines,
         "deltas": deltas,
+        "comparison_period": comparison_period,
         "donut": donut_context,
         "recent": [
             {
@@ -5788,6 +5875,7 @@ def api_dashboard(request: Request, db: Session = Depends(get_db)):
                         "name": txn.category.name,
                         "type": txn.category.type.value,
                         "icon": txn.category.icon,
+                        "color": txn.category.color,
                     }
                     if txn.category
                     else None
@@ -5805,6 +5893,7 @@ def api_dashboard(request: Request, db: Session = Depends(get_db)):
                 "name": category.name,
                 "type": category.type.value,
                 "icon": category.icon,
+                "color": category.color,
             }
             for category in categories
         ],

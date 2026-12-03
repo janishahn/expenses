@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from "react"
+import { useRef, useState, type ReactElement } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { Icon } from "@phosphor-icons/react"
 import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react/ArrowCounterClockwise"
@@ -32,6 +32,7 @@ import type {
 } from "../app/api-types"
 import { formatShortDate } from "../app/format"
 import { invalidateTransactionData, shortDateLabel, useSettledSearch } from "../app/transactions"
+import { useCategoryColors } from "../app/category-colors"
 import { confirmDialog } from "../components/confirm"
 import { Amount } from "../components/ui/Amount"
 import { Button, IconButton } from "../components/ui/Button"
@@ -124,10 +125,10 @@ function IgnoreMenu({
   )
 }
 
-function ignoreTrigger(label = "Ignore") {
+function ignoreTrigger(disabled = false) {
   return (
-    <Button variant="ghost">
-      {label}
+    <Button variant="ghost" disabled={disabled}>
+      Ignore
       <CaretDownIcon aria-hidden="true" />
     </Button>
   )
@@ -152,6 +153,7 @@ function OpenRowPeek({
   onIgnore: (reason: string) => void
   onOtherReason: () => void
 }) {
+  const categoryColors = useCategoryColors()
   const [selected, setSelected] = useState<BankReconciliationTransaction | null>(
     row.status === "suggested" ? (row.candidates[0] ?? null) : null
   )
@@ -195,7 +197,7 @@ function OpenRowPeek({
           </Button>
         </>
       }
-      footerEnd={<IgnoreMenu trigger={ignoreTrigger()} onIgnore={onIgnore} onOtherReason={onOtherReason} />}
+      footerEnd={<IgnoreMenu trigger={ignoreTrigger(pending)} onIgnore={onIgnore} onOtherReason={onOtherReason} />}
     >
       <PeekHeadline title={title} figure={<BankAmount row={row} />} />
       <PropertyList>
@@ -216,6 +218,7 @@ function OpenRowPeek({
           placeholder={hasCandidates ? "Find another transaction" : "Find a transaction"}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
+          onClear={() => setQuery("")}
         />
         {listed.length ? (
           <RadioGroup
@@ -233,7 +236,7 @@ function OpenRowPeek({
                   onOpen={() => setSelected(item)}
                 >
                   <Radio value={String(item.id)} label={candidateTitle(item)} />
-                  <CategoryGlyph categoryId={item.category_id} icon={item.category_icon} name={item.category} />
+                  <CategoryGlyph color={categoryColors(item.category_id)} icon={item.category_icon} name={item.category} />
                   <Cell>{candidateTitle(item)}</Cell>
                   <Cell tone="faint">{dayDistance(item.date_delta_days)}</Cell>
                   <AmountCell>
@@ -314,6 +317,7 @@ function ResolvedRowPeek({
 // a statement covers one account, while the app may track several.
 // oxlint-disable-next-line complexity
 function ReconciliationPage() {
+  const categoryColors = useCategoryColors()
   const queryClient = useQueryClient()
   const isDesktop = useIsDesktop()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -328,7 +332,9 @@ function ReconciliationPage() {
   const [ignoring, setIgnoring] = useState<BankStatementRow | null>(null)
   const [reopening, setReopening] = useState<BankStatementRow | null>(null)
   const [dialogError, setDialogError] = useState<string | null>(null)
-  const [pending, setPending] = useState(false)
+  // Rows with an action on its way; only their buttons wait.
+  const [pendingIds, setPendingIds] = useState<ReadonlySet<number>>(new Set())
+  const actionQueue = useRef(Promise.resolve())
 
   const listParams = (forView: View, forPage: number, limit: number) => {
     const params = new URLSearchParams({ view: forView, page: String(forPage), limit: String(limit) })
@@ -423,31 +429,82 @@ function ReconciliationPage() {
     }
   }
 
-  // Runs one row action, then confirms it in a toast whose Undo runs `undo`.
+  // Resolved rows leave the cached page at once; a resolved row in the peek hands the peek to the
+  // next row still to review, or closes it.
+  const settleRows = (resolvedIds: number[]) => {
+    // The URL as it is now: the peek or filters may have moved while the action ran.
+    const current = new URLSearchParams(window.location.search)
+    const openId = Number(current.get("peek")) || null
+    const currentWithoutPeek = new URLSearchParams(current)
+    currentWithoutPeek.delete("peek")
+    const startedWithoutPeek = new URLSearchParams(searchParams)
+    startedWithoutPeek.delete("peek")
+    const sameFilter = currentWithoutPeek.toString() === startedWithoutPeek.toString()
+    const liveItems = queryClient.getQueryData<BankRowsPage>(["reconciliation", "rows", view, rowsParams])?.items ?? items
+    const liveShown =
+      view === "open" ? BANDS.flatMap((band) => liveItems.filter((row) => row.status === band.status)) : liveItems
+    if (sameFilter && openId !== null && resolvedIds.includes(openId)) {
+      const index = liveShown.findIndex((row) => row.id === openId)
+      const remaining = (entry: BankStatementRow) => !resolvedIds.includes(entry.id)
+      const next =
+        view === "open" && index >= 0
+          ? (liveShown.slice(index + 1).find(remaining) ?? liveShown.slice(0, index).reverse().find(remaining))
+          : undefined
+      if (next) current.set("peek", String(next.id))
+      else current.delete("peek")
+      setSearchParams(current, { replace: true })
+    }
+    queryClient.setQueryData<BankRowsPage>(["reconciliation", "rows", view, rowsParams], (data) => {
+      if (!data) return data
+      const kept = data.items.filter((row) => !resolvedIds.includes(row.id))
+      return { ...data, items: kept, total: data.total - (data.items.length - kept.length) }
+    })
+  }
+
+  // Serializes reconciliation mutations (including Undo) so two requests cannot race on one transaction.
+  const enqueue = async <T,>(task: () => Promise<T>): Promise<T> => {
+    const previous = actionQueue.current
+    let release!: () => void
+    actionQueue.current = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    try {
+      await previous
+      return await task()
+    } finally {
+      release()
+    }
+  }
+
+  // Runs one row action, then confirms it in a toast whose Undo runs `undo`. `rows` wait while it
+  // runs; `resolved` names the rows it took off this list, by default `rows`.
   // Returns the error message when the action fails.
   const act = async ({
-    row,
+    rows: acting,
     run,
     message,
     undo,
+    resolved,
     transactions = false,
   }: {
-    row: BankStatementRow | null
+    rows: BankStatementRow[]
     run: () => Promise<string | void>
     message: string
     undo: (() => Promise<unknown>) | null
+    resolved?: () => number[]
     transactions?: boolean
   }): Promise<string | null> => {
-    setPending(true)
+    const ids = acting.map((row) => row.id)
+    setPendingIds((current) => new Set([...current, ...ids]))
     let finalMessage = message
     try {
-      finalMessage = (await run()) || message
+      finalMessage = (await enqueue(run)) || message
     } catch (failure) {
       return getApiErrorMessage(failure, "Unable to update this bank row.")
     } finally {
-      setPending(false)
+      setPendingIds((current) => new Set([...current].filter((id) => !ids.includes(id))))
     }
-    if (row && peekId === row.id) closePeek()
+    settleRows(resolved ? resolved() : ids)
     refresh(transactions)
     showToast({
       message: finalMessage,
@@ -456,7 +513,7 @@ function ReconciliationPage() {
             label: "Undo",
             onClick: async () => {
               try {
-                await undo()
+                await enqueue(undo)
               } catch (failure) {
                 showToast({ message: getApiErrorMessage(failure, "Unable to undo the change.") })
               }
@@ -476,7 +533,7 @@ function ReconciliationPage() {
     let matchedId: number | undefined
     reportFailure(
       await act({
-        row,
+        rows: [row],
         run: async () => {
           matchedId = (await post(`${row.id}/accept-suggestion`)).transaction_id ?? undefined
         },
@@ -490,7 +547,7 @@ function ReconciliationPage() {
     let matches: Array<{ row_id: number; transaction_id: number }> = []
     reportFailure(
       await act({
-        row: band.find((row) => row.id === peekId) ?? null,
+        rows: band,
         run: async () => {
           const result = await apiFetch<{ matches: typeof matches }>("/api/reconciliation/bank-rows/accept-suggestions", {
             method: "POST",
@@ -500,6 +557,7 @@ function ReconciliationPage() {
           return `Matched ${plural(matches.length, "row")}.`
         },
         message: "Matched.",
+        resolved: () => matches.map((match) => match.row_id),
         undo: () =>
           reopenMany(
             matches.map((match) => ({
@@ -523,7 +581,7 @@ function ReconciliationPage() {
     let rowIds: number[] = []
     reportFailure(
       await act({
-        row: view === "open" ? (items.find((row) => row.id === peekId) ?? null) : null,
+        rows: view === "open" ? items : [],
         run: async () => {
           const result = await apiFetch<{ row_ids: number[] }>("/api/reconciliation/bank-rows/ignore-open", {
             method: "POST",
@@ -533,6 +591,8 @@ function ReconciliationPage() {
           return `Ignored ${plural(rowIds.length, "row")}.`
         },
         message: "Ignored.",
+        // Rows on other pages, or in the Resolved view, are not on this list.
+        resolved: () => (view === "open" ? rowIds : []),
         undo: () => reopenMany(rowIds.map((id) => ({ row_id: id, expected_resolution: "ignored" as const }))),
       })
     )
@@ -541,7 +601,7 @@ function ReconciliationPage() {
     let replacedAmount: number | undefined
     reportFailure(
       await act({
-        row,
+        rows: [row],
         run: async () => {
           const result = await post(`${row.id}/match-transaction`, {
             transaction_id: transaction.id,
@@ -558,7 +618,7 @@ function ReconciliationPage() {
   }
   const ignore = async (row: BankStatementRow, reason: string | null) =>
     act({
-      row,
+      rows: [row],
       run: () => post(`${row.id}/ignore`, { reason }).then(() => {}),
       message: reason ? `Ignored · ${reason}.` : "Ignored.",
       undo: () => reopen(row.id, { resolution: "ignored" }, false),
@@ -568,7 +628,7 @@ function ReconciliationPage() {
     setDialogError(null)
     let createdId: number | undefined
     const error = await act({
-      row,
+      rows: [row],
       run: async () => {
         const created = await post(`${row.id}/create-transaction`, payload)
         createdId = created.transaction_id ?? undefined
@@ -592,7 +652,7 @@ function ReconciliationPage() {
     const transaction = row.suggested_transaction
     const { resolution, ignore_reason: reason } = row
     const error = await act({
-      row,
+      rows: [row],
       // The shown outcome is passed too, so a row changed elsewhere since is left as it is.
       run: () =>
         reopen(row.id, resolution ? { resolution, transactionId: transaction?.id } : undefined, trashCreatedTransaction).then(
@@ -671,7 +731,7 @@ function ReconciliationPage() {
         <Cell hide="narrow">
           <CategoryGlyph
             inline
-            categoryId={row.suggested_transaction.category_id}
+            color={categoryColors(row.suggested_transaction.category_id)}
             icon={row.suggested_transaction.category_icon}
             name={row.suggested_transaction.category}
           />
@@ -688,9 +748,13 @@ function ReconciliationPage() {
       )}
       <Cell hide="mobile">
         <RowActions>
-          <IgnoreMenu trigger={ignoreTrigger()} onIgnore={(reason) => void ignore(row, reason).then(reportFailure)} onOtherReason={() => startIgnore(row)} />
+          <IgnoreMenu
+            trigger={ignoreTrigger(pendingIds.has(row.id))}
+            onIgnore={(reason) => void ignore(row, reason).then(reportFailure)}
+            onOtherReason={() => startIgnore(row)}
+          />
           {status === "suggested" ? (
-            <Button variant="quiet" disabled={pending} onClick={() => void matchSuggestion(row)}>
+            <Button variant="quiet" disabled={pendingIds.has(row.id)} onClick={() => void matchSuggestion(row)}>
               Match
             </Button>
           ) : status === "ambiguous" ? (
@@ -698,7 +762,7 @@ function ReconciliationPage() {
               Choose
             </Button>
           ) : (
-            <Button variant="quiet" onClick={() => startCreate(row)}>
+            <Button variant="quiet" disabled={pendingIds.has(row.id)} onClick={() => startCreate(row)}>
               Create…
             </Button>
           )}
@@ -726,7 +790,7 @@ function ReconciliationPage() {
           </Cell>
         ) : (
           <Cell hide="narrow">
-            <CategoryGlyph inline categoryId={transaction.category_id} icon={transaction.category_icon} name={transaction.category} />
+            <CategoryGlyph inline color={categoryColors(transaction.category_id)} icon={transaction.category_icon} name={transaction.category} />
             {candidateTitle(transaction)}
           </Cell>
         )}
@@ -750,7 +814,7 @@ function ReconciliationPage() {
           <Menu label="More actions" trigger={<IconButton icon={DotsThreeIcon} label="More actions" />}>
             <MenuItem
               icon={EyeSlashIcon}
-              disabled={!openTotal || pending || rows.isPlaceholderData}
+              disabled={!openTotal || pendingIds.size > 0 || rows.isPlaceholderData}
               end={openTotal || undefined}
               onSelect={() => void ignoreRemaining()}
             >
@@ -824,7 +888,7 @@ function ReconciliationPage() {
     >
       <PeekLayout
         main={
-          <List label={view === "open" ? "Bank rows to review" : "Resolved bank rows"} footer={footer}>
+          <List label={view === "open" ? "Bank rows to review" : "Resolved bank rows"} footer={footer} restoreScroll>
             {view === "open"
               ? BANDS.map((band) => {
                   const bandRows = items.filter((row) => row.status === band.status)
@@ -836,7 +900,12 @@ function ReconciliationPage() {
                       count={bandRows.length}
                       end={
                         band.status === "suggested" ? (
-                          <Button variant="ghost" icon={ChecksIcon} disabled={pending} onClick={() => void matchAll(bandRows)}>
+                          <Button
+                            variant="ghost"
+                            icon={ChecksIcon}
+                            disabled={bandRows.some((row) => pendingIds.has(row.id))}
+                            onClick={() => void matchAll(bandRows)}
+                          >
                             Match all
                           </Button>
                         ) : undefined
@@ -854,7 +923,7 @@ function ReconciliationPage() {
               <OpenRowPeek
                 key={peekRow.id}
                 row={peekRow}
-                pending={pending}
+                pending={pendingIds.has(peekRow.id)}
                 onClose={closePeek}
                 onMatch={(transaction, setAmount) => void matchTransaction(peekRow, transaction, setAmount)}
                 onCreate={() => startCreate(peekRow)}
@@ -865,7 +934,7 @@ function ReconciliationPage() {
               <ResolvedRowPeek
                 key={peekRow.id}
                 row={peekRow}
-                pending={pending}
+                pending={pendingIds.has(peekRow.id)}
                 onClose={closePeek}
                 onReopen={() => (peekRow.resolution === "created" ? setReopening(peekRow) : void reopenRow(peekRow, false))}
               />
@@ -893,7 +962,7 @@ function ReconciliationPage() {
         <CreateFromRowDialog
           key={creating.id}
           row={creating}
-          pending={pending}
+          pending={pendingIds.has(creating.id)}
           error={dialogError}
           onClose={() => setCreating(null)}
           onSubmit={(payload, receipt) => void createFromRow(creating, payload, receipt)}
@@ -903,7 +972,7 @@ function ReconciliationPage() {
         <IgnoreReasonDialog
           key={ignoring.id}
           row={ignoring}
-          pending={pending}
+          pending={pendingIds.has(ignoring.id)}
           error={dialogError}
           onClose={() => setIgnoring(null)}
           onSubmit={(reason) =>
@@ -917,7 +986,7 @@ function ReconciliationPage() {
       {reopening ? (
         <ReopenCreatedDialog
           transactionTitle={reopening.suggested_transaction ? candidateTitle(reopening.suggested_transaction) : bankRowTitle(reopening)}
-          pending={pending}
+          pending={pendingIds.has(reopening.id)}
           onClose={() => setReopening(null)}
           onReopen={(trash) => void reopenRow(reopening, trash)}
         />

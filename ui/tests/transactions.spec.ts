@@ -105,6 +105,7 @@ test.describe("Transactions Page", () => {
     })
 
     await page.goto(`/transactions?q=${marker}`)
+    await expect(page).toHaveTitle("Transactions · Expenses")
     const screenTitle = await page.title()
     await page.getByRole("button", { name: "More actions" }).click()
     await page.getByRole("menuitem", { name: "Print…" }).click()
@@ -120,8 +121,8 @@ test.describe("Transactions Page", () => {
     await expect(page.getByText(`Matching “${marker}”`)).toBeVisible()
     for (const [term, amount] of [
       ["Spent", "35,00 €"],
-      ["Cash in", "50,00 €"],
-      ["Net", "+ 15,00 €"],
+      ["Income", "50,00 €"],
+      ["Net", "+15,00 €"],
     ]) {
       await expect(page.getByRole("term").filter({ hasText: term }).locator("..")).toContainText(amount)
     }
@@ -316,9 +317,9 @@ test.describe("Transactions Page", () => {
     const list = page.getByRole("list", { name: "Transactions" })
     await expect(list.getByRole("listitem")).toHaveCount(4)
     await expect(list.getByText(/^Today$/)).toHaveCount(1)
-    await expect(list.getByText(/^Today$/).locator("..")).toContainText("− 4,00 €")
+    await expect(list.getByText(/^Today$/).locator("..")).toContainText("−4,00 €")
     await expect(list.getByText(/^Wed 11 Mar/)).toHaveCount(1)
-    await expect(list.getByText(/^Wed 11 Mar/).locator("..")).toContainText("− 15,00 €")
+    await expect(list.getByText(/^Wed 11 Mar/).locator("..")).toContainText("−15,00 €")
   })
 
   test("bulk actions skip a selected row that left the filtered list", async ({ page, request }) => {

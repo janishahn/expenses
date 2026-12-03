@@ -8,11 +8,13 @@ struct CategoryGlyph: View {
     let categoryID: Int?
     let iconKey: String?
     let name: String?
+    /// The category's palette slot.
+    let color: Int?
 
     var body: some View {
         Image(systemName: categoryID == nil ? uncategorizedSymbolName : categorySymbolName(for: resolvedCategoryIconKey(iconKey, name: name)))
             .font(.callout)
-            .foregroundStyle(ExpensesTheme.category(categoryID, for: scheme))
+            .foregroundStyle(ExpensesTheme.category(categoryID == nil ? nil : color, for: scheme))
             .glyphColumn()
             .accessibilityHidden(true)
     }

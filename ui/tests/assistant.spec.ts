@@ -13,7 +13,10 @@ import {
 // tests/e2e_ai_provider.py scripts the AI backend from the question: "slow", "long",
 // "fail once", "add lunch", the write scenarios, or the default turn with reasoning, a
 // note, one ledger read, and this answer.
-const ANSWER = "You spent **1 234,56 €** in May.\n\n- Groceries: 800,00 €\n- Rent: 434,56 €\n\nThat is less than in April. See [Budgets](page:budgets).\n\n![Chart](https://example.invalid/chart.png)"
+// A 1×1 PNG to attach to a question.
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64")
+
+const ANSWER = "You spent **1 234,56 €** in May.\n\n- Groceries: 800,00 €\n- Rent: 434,56 €\n\nThat is less than in April. See [Budgets](page:budgets) or [this offer](https://example.invalid/offer).\n\n![Chart](https://example.invalid/chart.png)"
 
 // The ledger footer shows "1–50 of 120" across pages, or only "3 transactions" on one page.
 const ledgerFooter = (page: Page) => page.getByText(/^(\d+–\d+ of \d+|\d+ transactions?)$/)
@@ -38,6 +41,10 @@ test.describe("Assistant", () => {
     await expect(userTurns(page).last()).toContainText(question)
     await expect(assistant).toContainText("You spent 1 234,56 € in May.")
     await expect(assistant.locator("strong")).toHaveText("1 234,56 €")
+    // In-app links stay links; links to other sites show as plain text.
+    await expect(assistant.getByRole("link", { name: "Budgets" })).toHaveAttribute("href", "/budgets")
+    await expect(assistant.getByText("this offer")).toBeVisible()
+    await expect(assistant.getByRole("link", { name: "this offer" })).toHaveCount(0)
     await expect(page.getByRole("button", { name: "Send" })).toBeVisible()
     await expect(page).toHaveURL(/\?chat=[0-9a-f]{32}$/)
 
@@ -50,7 +57,9 @@ test.describe("Assistant", () => {
     await expect(assistant.getByRole("img", { name: "Done" })).toHaveCount(2)
     const reasoning = assistant.getByRole("button", { name: /^Thought for \d+s$/ })
     await reasoning.click()
-    await expect(assistant.getByText("Checking May by category.")).toBeVisible()
+    await expect(assistant.getByText("Checking May by category")).toBeVisible()
+    await expect(assistant.getByText("the statement page")).toBeVisible()
+    await expect(assistant.getByRole("link", { name: "the statement page" })).toHaveCount(0)
 
     // Copy keeps the answer's Markdown source.
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
@@ -80,6 +89,19 @@ test.describe("Assistant", () => {
     await page.getByRole("menuitem").filter({ hasText: question }).click()
     await expect(userTurns(page).last()).toContainText(question)
     expect(chatIdFrom(page)).toBe(chatId)
+
+    // A question can carry images, which the model receives and the reopened chat shows.
+    await page.getByRole("button", { name: "New chat" }).click()
+    const chooser = page.waitForEvent("filechooser")
+    await page.getByRole("button", { name: "Attach images" }).click()
+    await (await chooser).setFiles({ name: "receipt.png", mimeType: "image/png", buffer: PNG })
+    await expect(page.getByRole("img", { name: "Attachment 1" })).toBeVisible()
+    await sendQuestion(page, unique("What is in this picture?"))
+    await expect(assistantTurns(page).last()).toContainText("I see 1 image.")
+    await page.reload()
+    const sent = userTurns(page).last().getByRole("img", { name: "Attachment 1" })
+    await expect(sent).toBeVisible()
+    await expect.poll(() => sent.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
   })
 
   test("applies an approved change, refreshes the ledger, links the new transaction, and dismisses a long card after listing every row", async ({ page }) => {

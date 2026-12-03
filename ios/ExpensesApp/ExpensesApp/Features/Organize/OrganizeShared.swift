@@ -36,7 +36,6 @@ struct SortMenu<Key: ListSortKey>: View {
         } label: {
             Label("Sort", systemImage: "arrow.up.arrow.down")
         }
-        .sensoryFeedback(.selection, trigger: sort)
     }
 }
 
@@ -54,9 +53,7 @@ struct ValuePopover: View {
     let onSave: (String) -> String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(title)
-                .font(.headline)
+        PopoverForm(title: title, confirm: confirm, action: save) {
             TextField(title, text: $text)
                 .font(.title3)
                 .keyboardType(keyboard)
@@ -67,15 +64,7 @@ struct ValuePopover: View {
                     error = nil
                 }
                 .fieldError(error)
-            HStack {
-                Spacer()
-                Button(confirm, action: save)
-                    .fontWeight(.semibold)
-            }
         }
-        .padding()
-        .frame(width: 340)
-        .presentationCompactAdaptation(.popover)
         .onAppear {
             focused = true
         }
@@ -102,13 +91,13 @@ struct IconPickerSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: cell), spacing: 8)], spacing: 8) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: cell), spacing: Spacing.s)], spacing: Spacing.s) {
                     ForEach(matches) { option in
                         Button {
                             onPick(option.key)
                             dismiss()
                         } label: {
-                            VStack(spacing: 6) {
+                            VStack(spacing: Spacing.s) {
                                 Image(systemName: option.symbolName)
                                     .font(.title3)
                                     .frame(height: 28)

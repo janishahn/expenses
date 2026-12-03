@@ -2,6 +2,18 @@
 // a deleted row, a closed peek or bulk bar, or a confirm dialog's removed opener.
 
 export const ROW = "[role='listitem']"
+export const CLICKABLE_ROW = "[role='listitem'][data-clickable]"
+
+// The row an arrow, Home, or End key moves to from `row`, or null for other keys.
+export function rovingTarget(rows: HTMLElement[], row: HTMLElement, key: string): HTMLElement | null {
+  const index = rows.indexOf(row)
+  if (index === -1) return null
+  if (key === "ArrowDown") return rows[Math.min(index + 1, rows.length - 1)]
+  if (key === "ArrowUp") return rows[Math.max(index - 1, 0)]
+  if (key === "Home") return rows[0]
+  if (key === "End") return rows[rows.length - 1]
+  return null
+}
 
 export type LastRow = { row: HTMLElement; index: number }
 
@@ -24,6 +36,8 @@ export function clearRowFocusRestorer(restore: () => void) {
   if (restoreLastList === restore) restoreLastList = null
 }
 
-export function restoreRowFocus() {
-  restoreLastList?.()
+export function restoreRowFocus(): boolean {
+  if (!restoreLastList) return false
+  restoreLastList()
+  return true
 }

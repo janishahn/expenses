@@ -5,6 +5,8 @@ import { useBottomLayer } from "./layout-state"
 import { useSheetDrag } from "./sheet-drag"
 import s from "./kit.module.css"
 
+const GRAB_AREA = { touchAction: "none", margin: "-12px -12px 0", padding: "16px 12px 8px" } as const
+
 // A mobile sheet anchored to the bottom edge. Menus and popovers use it below the desktop breakpoint.
 export function BottomSheet({
   open,
@@ -24,19 +26,26 @@ export function BottomSheet({
   onCloseAutoFocus?: (event: Event) => void
 }) {
   useBottomLayer(open)
-  const { ref: dragRef, handleProps: dragHandleProps } = useSheetDrag(true, () => onOpenChange(false))
+  const { ref: dragRef, overlayRef, handleProps: dragHandleProps } = useSheetDrag(true, () => onOpenChange(false))
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       {trigger ? <DialogPrimitive.Trigger asChild>{trigger}</DialogPrimitive.Trigger> : null}
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className={s.scrim} />
+        <DialogPrimitive.Overlay ref={overlayRef} className={s.scrim} />
         <DialogPrimitive.Content
           ref={dragRef}
           aria-describedby={undefined}
           className={clsx(s.floatLayer, s.dialog, s.dialogNarrow)}
           onCloseAutoFocus={onCloseAutoFocus}
+          onOpenAutoFocus={(event) => {
+            // On touch, focusing a picker's search field would open the keyboard over the list; the sheet takes focus instead.
+            if (!window.matchMedia("(pointer: coarse)").matches || !dragRef.current?.querySelector("input[role='combobox']")) return
+            event.preventDefault()
+            dragRef.current?.focus()
+          }}
         >
-          <div {...dragHandleProps}>
+          {/* The grab area spans the sheet's top edge and is 36px tall, so it is easy to catch. */}
+          <div {...dragHandleProps} style={GRAB_AREA}>
             <div className={s.grabber} />
             <DialogPrimitive.Title className="sr-only">{title}</DialogPrimitive.Title>
           </div>

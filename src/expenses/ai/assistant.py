@@ -22,11 +22,13 @@ from typing import Annotated, Any, Literal
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+from fastapi import UploadFile
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from pydantic.json_schema import SkipJsonSchema
 from pydantic_ai import Agent, AgentRunEvents, RunContext, Tool, UsageLimits
 from pydantic_ai.exceptions import ModelHTTPError, UsageLimitExceeded
 from pydantic_ai.messages import (
+    BinaryContent,
     DeferredToolRequestsEvent,
     FunctionToolCallEvent,
     FunctionToolResultEvent,
@@ -79,12 +81,14 @@ from expenses.ai.usage import (
     usage_metadata,
 )
 from expenses.core.app_logging import get_logger, log_event
+from expenses.core.body_limit import ASSISTANT_IMAGES
 from expenses.core.config import get_settings
 from expenses.core.response_model import OutModel
 from expenses.db.models import (
     AssistantAction,
     AssistantChat,
     AssistantTurn,
+    AssistantTurnImage,
     LLMJob,
     User,
 )
@@ -94,6 +98,8 @@ logger = get_logger("expenses.ai.assistant")
 # Text that grows past this or breaks a line is the answer, not a note about the next step.
 PROMOTE_AT = 160
 HISTORY_TURNS = 20
+# The latest images history sends again; older questions keep only their text.
+HISTORY_IMAGES = 8
 # Turns an opened chat shows, newest last, so a long-running chat stays light.
 CHAT_TURNS = 100
 # Lines a turn holds for a slow client before the run waits for it to catch up.
@@ -162,10 +168,18 @@ ITEMS = TypeAdapter(list[AssistantItem])
 
 
 class AssistantMessageIn(BaseModel):
+    """A question, sent as a form so it can carry images."""
+
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     chat_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
     message: str = Field(min_length=1, max_length=8_000)
+    images: list[UploadFile] = Field(default=[], max_length=ASSISTANT_IMAGES)
+
+
+class AssistantCapabilitiesOut(OutModel):
+    # False only when the model's backend says it accepts no images.
+    images: bool
 
 
 class AssistantChatSummaryOut(OutModel):
@@ -177,6 +191,8 @@ class AssistantChatSummaryOut(OutModel):
 class AssistantTurnOut(OutModel):
     id: int
     user_text: str
+    # The ids of the images sent with the question.
+    images: list[int]
     items: list[AssistantItem]
     status: TurnStatus
     error: str | None
@@ -222,6 +238,8 @@ class AssistantModel:
     # The configured backend's name and kind.
     backend: str
     llm_provider: str
+    # Whether the model accepts images; None when its backend doesn't say.
+    reads_images: bool | None = None
 
 
 def _item_id() -> str:
@@ -483,13 +501,27 @@ class _ReleasingToolset(WrapperToolset[AssistantReader]):
             ctx.deps.session.rollback()
 
 
-def _failure_message(error: Exception) -> str:
+def _failure_message(
+    error: Exception, *, images_from: Literal["question", "history"] | None
+) -> str:
     if isinstance(error, UsageLimitExceeded):
         return "This question needed too many steps. Try asking for less at once."
     if isinstance(error, ModelHTTPError) and error.status_code in (401, 403):
         return "The AI backend rejected the server's credentials."
     if isinstance(error, ModelHTTPError) and error.status_code == 429:
         return "The AI backend is busy or over its limit. Try again in a moment."
+    # Providers answer an image a model can't read with differing client errors.
+    if (
+        isinstance(error, ModelHTTPError)
+        and 400 <= error.status_code < 500
+        and error.status_code != 402
+    ):
+        if images_from == "question":
+            return "The Assistant's model doesn't accept images. Send the question without them."
+        # A question without images fails for other reasons too, so the error must
+        # name them.
+        if images_from == "history" and "image" in str(error.body).lower():
+            return "The Assistant's model doesn't accept the images earlier in this chat. Ask in a new chat."
     return "The Assistant couldn't finish this answer. Try again."
 
 
@@ -504,8 +536,12 @@ class TurnRequest:
     chat_id: str
     title: str
     user_text: str
+    # JPEGs sent with the question.
+    images: tuple[bytes, ...] = ()
     # Retry replaces this turn and every later one.
     replace_seq: int | None = None
+    # When the retried turn was saved; a different time means another save replaced it.
+    replace_saved_at: datetime | None = None
     # Continues this turn after the user decided its approval cards.
     continue_seq: int | None = None
     # Starts the chat. Any other turn whose chat is gone was deleted while it ran.
@@ -551,6 +587,13 @@ class AssistantService:
             .order_by(AssistantTurn.seq.desc())
             .limit(CHAT_TURNS)
         ).all()
+        images: dict[int, list[int]] = {}
+        for image_id, turn_id in self.session.execute(
+            select(AssistantTurnImage.id, AssistantTurnImage.turn_id)
+            .where(AssistantTurnImage.turn_id.in_([turn.id for turn in turns]))
+            .order_by(AssistantTurnImage.id)
+        ):
+            images.setdefault(turn_id, []).append(image_id)
         return AssistantChatOut(
             id=chat.id,
             title=chat.title,
@@ -559,6 +602,7 @@ class AssistantService:
                 AssistantTurnOut(
                     id=turn.id,
                     user_text=turn.user_text,
+                    images=images.get(turn.id, []),
                     items=ITEMS.validate_json(turn.items_json),
                     status=turn.status,
                     error=turn.error_message,
@@ -567,6 +611,20 @@ class AssistantService:
                 for turn in reversed(turns)
             ],
         )
+
+    def image(self, image_id: int) -> bytes:
+        data = self.session.scalar(
+            select(AssistantTurnImage.data)
+            .join(AssistantTurn, AssistantTurn.id == AssistantTurnImage.turn_id)
+            .join(AssistantChat, AssistantChat.id == AssistantTurn.chat_id)
+            .where(
+                AssistantTurnImage.id == image_id,
+                AssistantChat.user_id == self.user_id,
+            )
+        )
+        if data is None:
+            raise AssistantNotFoundError("Image not found")
+        return data
 
     def _last_turn(self, chat_id: str) -> AssistantTurn | None:
         return self.session.scalars(
@@ -665,19 +723,26 @@ class AssistantService:
         turn.messages_json = messages_json
         self.session.commit()
 
-    def new_turn(self, *, chat_id: str | None, text: str) -> TurnRequest:
+    def new_turn(
+        self, *, chat_id: str | None, text: str, images: tuple[bytes, ...] = ()
+    ) -> TurnRequest:
         if chat_id is None:
             return TurnRequest(
                 user_id=self.user_id,
                 chat_id=uuid4().hex,
                 title=_title(text),
                 user_text=text,
+                images=images,
                 new_chat=True,
             )
         chat = self.chat(chat_id)
         self._dismiss_pending(chat)
         return TurnRequest(
-            user_id=self.user_id, chat_id=chat.id, title=chat.title, user_text=text
+            user_id=self.user_id,
+            chat_id=chat.id,
+            title=chat.title,
+            user_text=text,
+            images=images,
         )
 
     def retry_turn(self, chat_id: str) -> TurnRequest:
@@ -698,7 +763,16 @@ class AssistantService:
             chat_id=chat.id,
             title=chat.title,
             user_text=last.user_text,
+            # Retry deletes the turn, so its images go with the request.
+            images=tuple(
+                self.session.scalars(
+                    select(AssistantTurnImage.data)
+                    .where(AssistantTurnImage.turn_id == last.id)
+                    .order_by(AssistantTurnImage.id)
+                )
+            ),
             replace_seq=last.seq,
+            replace_saved_at=last.created_at,
         )
 
     def decide(self, chat_id: str, item_id: str, *, approve: bool) -> TurnRequest:
@@ -814,18 +888,106 @@ def _with_tool_return(messages_json: str, part: ToolReturnPart) -> str:
     return ModelMessagesTypeAdapter.dump_json(messages).decode()
 
 
-def _history(
-    session: Session, chat_id: str, before_seq: int | None
+def _without_images(messages: list[ModelMessage]) -> list[ModelMessage]:
+    """The messages without the question's images, which the turn stores once."""
+    return [
+        replace(
+            message,
+            parts=[
+                replace(
+                    part,
+                    content=[
+                        content
+                        for content in part.content
+                        if not isinstance(content, BinaryContent)
+                    ],
+                )
+                if isinstance(part, UserPromptPart)
+                and not isinstance(part.content, str)
+                else part
+                for part in message.parts
+            ],
+        )
+        if isinstance(message, ModelRequest)
+        else message
+        for message in messages
+    ]
+
+
+def _with_images(
+    messages: list[ModelMessage], images: list[bytes]
 ) -> list[ModelMessage]:
-    query = select(AssistantTurn.messages_json).where(AssistantTurn.chat_id == chat_id)
+    """Puts a turn's images back after its question, which alone has list content."""
+    for index, message in enumerate(messages):
+        if not isinstance(message, ModelRequest):
+            continue
+        for part_index, part in enumerate(message.parts):
+            if isinstance(part, UserPromptPart) and not isinstance(part.content, str):
+                parts = list(message.parts)
+                parts[part_index] = replace(
+                    part,
+                    content=[
+                        *part.content,
+                        *(
+                            BinaryContent(data, media_type="image/jpeg")
+                            for data in images
+                        ),
+                    ],
+                )
+                return [
+                    *messages[:index],
+                    replace(message, parts=parts),
+                    *messages[index + 1 :],
+                ]
+    return messages
+
+
+def _turn_images(
+    session: Session, turn_ids: list[int], limit: int | None = None
+) -> dict[int, list[bytes]]:
+    """The turns' images in the order sent, only the latest `limit` of them."""
+    rows = session.execute(
+        select(AssistantTurnImage.turn_id, AssistantTurnImage.data)
+        .where(AssistantTurnImage.turn_id.in_(turn_ids))
+        .order_by(AssistantTurnImage.id.desc())
+        .limit(limit)
+    ).all()
+    images: dict[int, list[bytes]] = {}
+    for turn_id, data in reversed(rows):
+        images.setdefault(turn_id, []).append(data)
+    return images
+
+
+def _history(
+    session: Session, chat_id: str, before_seq: int | None, *, images: bool
+) -> list[ModelMessage]:
+    """The chat's recent turns as model messages, with their images unless the
+    model is known not to accept any."""
+    query = select(AssistantTurn.id, AssistantTurn.messages_json).where(
+        AssistantTurn.chat_id == chat_id
+    )
     if before_seq is not None:
         query = query.where(AssistantTurn.seq < before_seq)
-    rows = session.scalars(
+    rows = session.execute(
         query.order_by(AssistantTurn.seq.desc()).limit(HISTORY_TURNS)
     ).all()
+    turns = [
+        (turn_id, ModelMessagesTypeAdapter.validate_json(messages_json))
+        for turn_id, messages_json in reversed(rows)
+    ]
+    # A failed turn keeps its images for a retry, but has no question to carry them.
+    turn_images = (
+        _turn_images(
+            session, [turn_id for turn_id, turn in turns if turn], HISTORY_IMAGES
+        )
+        if images
+        else {}
+    )
     messages: list[ModelMessage] = []
-    for messages_json in reversed(rows):
-        messages.extend(ModelMessagesTypeAdapter.validate_json(messages_json))
+    for turn_id, turn in turns:
+        if turn_id in turn_images:
+            turn = _with_images(turn, turn_images[turn_id])
+        messages.extend(turn)
     return messages
 
 
@@ -834,12 +996,12 @@ def _seen_reference(history: list[ModelMessage]) -> dict[str, str]:
     seen: dict[str, str] = {}
     for message in history:
         for part in message.parts:
-            if (
-                isinstance(part, UserPromptPart)
-                and isinstance(part.content, str)
-                and part.content.startswith(REFERENCE_START)
-            ):
-                block = part.content.removeprefix(REFERENCE_START)
+            if not isinstance(part, UserPromptPart):
+                continue
+            # A question with images is a list that starts with its text.
+            text = part.content if isinstance(part.content, str) else part.content[0]
+            if isinstance(text, str) and text.startswith(REFERENCE_START):
+                block = text.removeprefix(REFERENCE_START)
                 block = block.split(REFERENCE_END, 1)[0]
                 seen.update(REFERENCE_SECTION.findall(block))
     return seen
@@ -907,8 +1069,11 @@ async def _run_turn(
         await put({"type": "start", "chat_id": request.chat_id, "title": request.title})
         prompt: str | None = request.user_text
         items: list[AssistantItem] = []
+        with_images = model.reads_images is not False
         if request.continue_seq is None:
-            history = _history(session, request.chat_id, request.replace_seq)
+            history = _history(
+                session, request.chat_id, request.replace_seq, images=with_images
+            )
         else:
             turn = _turn(session, request.chat_id, request.continue_seq)
             items = ITEMS.validate_json(turn.items_json)
@@ -919,9 +1084,16 @@ async def _run_turn(
                 await put({"type": "end", "status": "completed"})
                 return
             prompt = None
+            current = ModelMessagesTypeAdapter.validate_json(turn.messages_json)
+            if with_images and (
+                images := _turn_images(session, [turn.id]).get(turn.id)
+            ):
+                current = _with_images(current, images)
             history = [
-                *_history(session, request.chat_id, request.continue_seq),
-                *ModelMessagesTypeAdapter.validate_json(turn.messages_json),
+                *_history(
+                    session, request.chat_id, request.continue_seq, images=with_images
+                ),
+                *current,
             ]
         now = datetime.now(ZoneInfo(get_settings().timezone))
         deps = AssistantReader(session, user_id=request.user_id, now=now, client=client)
@@ -937,6 +1109,29 @@ async def _run_turn(
             }
             if changed:
                 prompt = f"{reference_block(changed)}\n\n{prompt}"
+        user_prompt: str | list[str | BinaryContent] | None = prompt
+        # A question with images stays a list even without them, which marks where
+        # history puts them back.
+        if prompt is not None and request.images:
+            user_prompt = [
+                prompt,
+                *(
+                    BinaryContent(data, media_type="image/jpeg")
+                    for data in request.images
+                    if with_images
+                ),
+            ]
+        images_from: Literal["question", "history"] | None = None
+        if request.images and with_images:
+            images_from = "question"
+        elif any(
+            isinstance(part, UserPromptPart)
+            and not isinstance(part.content, str)
+            and any(isinstance(content, BinaryContent) for content in part.content)
+            for message in history
+            for part in message.parts
+        ):
+            images_from = "history"
         # Returns the connection to the pool while the model runs; tools and the
         # save take one again.
         session.commit()
@@ -944,7 +1139,7 @@ async def _run_turn(
         started_at = datetime.utcnow()
         started = perf_counter()
         async with _agent(model).run_stream_events(
-            prompt,
+            user_prompt,
             deps=deps,
             message_history=history,
             usage_limits=UsageLimits(
@@ -977,7 +1172,11 @@ async def _run_turn(
                 usage = result.usage
         for event in stream.finish(status):
             await put(event)
-        failure = _failure_message(stream.error) if stream.error is not None else None
+        failure = (
+            _failure_message(stream.error, images_from=images_from)
+            if stream.error is not None
+            else None
+        )
         _save_turn(
             session,
             request,
@@ -1063,37 +1262,58 @@ def _save_turn(
         # Writing the chat first takes the write lock, so the reads below stay
         # current until this commits, even when another turn on it finishes now.
         session.flush()
-        # A change approved while a retry ran keeps the turn that shows it.
-        if request.replace_seq is not None and any(
-            isinstance(item, ApprovalItem) and item.state == "applied"
-            for items_json in session.scalars(
-                select(AssistantTurn.items_json).where(
+        # A change approved while a retry ran keeps the turn that shows it, and a
+        # turn saved again since the retry began keeps that save.
+        if request.replace_seq is not None and (
+            session.scalar(
+                select(AssistantTurn.created_at).where(
                     AssistantTurn.chat_id == chat.id,
-                    AssistantTurn.seq >= request.replace_seq,
+                    AssistantTurn.seq == request.replace_seq,
                 )
-            ).all()
-            for item in ITEMS.validate_json(items_json)
+            )
+            != request.replace_saved_at
+            or any(
+                isinstance(item, ApprovalItem) and item.state == "applied"
+                for items_json in session.scalars(
+                    select(AssistantTurn.items_json).where(
+                        AssistantTurn.chat_id == chat.id,
+                        AssistantTurn.seq >= request.replace_seq,
+                    )
+                ).all()
+                for item in ITEMS.validate_json(items_json)
+            )
         ):
             chat = None
     # A chat deleted while the turn ran stays deleted, and a retry that lost to an
-    # approval replaces nothing; only the usage is kept.
+    # approval or another save replaces nothing; only the usage is kept.
     if chat is not None:
         if request.continue_seq is not None:
             turn = _turn(session, chat.id, request.continue_seq)
             turn.items_json = ITEMS.dump_json(items).decode()
             turn.messages_json = ModelMessagesTypeAdapter.dump_json(
-                [*ModelMessagesTypeAdapter.validate_json(turn.messages_json), *messages]
+                [
+                    *ModelMessagesTypeAdapter.validate_json(turn.messages_json),
+                    *_without_images(messages),
+                ]
             ).decode()
             turn.status = status
             turn.error_message = failure
         else:
+            replaced: AssistantTurn | None = None
             if request.replace_seq is not None:
                 session.execute(
                     delete(AssistantTurn).where(
                         AssistantTurn.chat_id == chat.id,
-                        AssistantTurn.seq >= request.replace_seq,
+                        AssistantTurn.seq > request.replace_seq,
                     )
                 )
+                # The retried turn is rewritten in place, so its images keep their ids.
+                replaced = session.scalars(
+                    select(AssistantTurn).where(
+                        AssistantTurn.chat_id == chat.id,
+                        AssistantTurn.seq == request.replace_seq,
+                    )
+                ).one_or_none()
                 session.execute(
                     update(AssistantAction)
                     .where(
@@ -1110,17 +1330,24 @@ def _save_turn(
                     )
                 )
                 seq = (last_seq or 0) + 1
-            turn = AssistantTurn(
-                chat_id=chat.id,
-                seq=seq,
-                user_text=request.user_text,
-                items_json=ITEMS.dump_json(items).decode(),
-                messages_json=ModelMessagesTypeAdapter.dump_json(messages).decode(),
-                status=status,
-                error_message=failure,
-                created_at=now,
+            turn = replaced or AssistantTurn(
+                chat_id=chat.id, seq=seq, user_text=request.user_text
             )
-            session.add(turn)
+            turn.items_json = ITEMS.dump_json(items).decode()
+            turn.messages_json = ModelMessagesTypeAdapter.dump_json(
+                _without_images(messages)
+            ).decode()
+            turn.status = status
+            turn.error_message = failure
+            turn.created_at = now
+            if replaced is None:
+                session.add(turn)
+                if request.images:
+                    session.flush()
+                    session.add_all(
+                        AssistantTurnImage(turn_id=turn.id, data=data)
+                        for data in request.images
+                    )
         pending = {
             item.id: item
             for item in items

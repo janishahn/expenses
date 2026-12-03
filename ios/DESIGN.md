@@ -14,6 +14,17 @@ API contracts, and tests for those facts.
 - Use focused screens or sheets for detail and edit work instead of copying dense
   desktop layouts.
 - Keep finance data compact, legible, and scannable.
+- Tabs keep one toolbar order: period, filter or add, then More. Period menus are
+  the shared `PeriodMenu`, or its month steps where a screen runs by month. The
+  steps share one row at the top, ‹ Oct 2026 ›, and keep the menu open. Hide Amounts is the
+  last item of every More menu.
+- Filters open the shared filter sheet titled Filter. Changes apply live; Clear
+  keeps it open and Done closes it.
+- The floating add button may cover a row at rest, but every list that shows it
+  scrolls its last row clear of it. The room comes with the button's modifier;
+  nothing else moves around it.
+- A detail screen's head starts on the cards' edge, and the bar shows its title once
+  the head scrolls away.
 
 ## Liquid Glass and Surfaces
 
@@ -23,6 +34,9 @@ API contracts, and tests for those facts.
 - Use interactive glass only for interactive elements.
 - Prefer native material and animation APIs over custom blur stacks.
 - Use semantic color, spacing, and type to carry hierarchy before adding effects.
+- Keep colors, shadows, and materials in DesignSystem. Use native materials for
+  floating surfaces such as chart tooltips, not borders and shadows.
+- Dark cards sit a visible step above the page. Increase Contrast widens the step.
 
 ## Components and Data
 
@@ -30,7 +44,34 @@ API contracts, and tests for those facts.
   formatting, chips, form rows, and error details.
 - Use Swift Charts for native charts. Keep units, exact values, accessible labels,
   and a useful nonvisual reading of the data.
+- Mark the month in progress: tooltips say "so far", and the Dashboard spending
+  bands keep its fill inside one dashed outline with "In progress" in the
+  legend, as the web does. Other Swift Charts need no outline. Keep the month
+  out of averages and full-month comparisons.
 - Use monospaced digits for amounts and other data that benefits from alignment.
+- Write numbers as the web does: a true minus or a plus attached to the figure
+  (−4,20 €, +3 050,00 €), and a percent with a no-break space (43 %). Expenses
+  carry no sign. Format through `AppFormatters`, never ad hoc.
+- Within a card, every figure shares one precision: cents where the card shows
+  exact amounts, whole euros on budget screens and for projections.
+- Use the web's words: Income, Likely for projections, Today for the current point,
+  and On pace or Over pace for budgets. A comparison names its window from the
+  API, such as "vs 1–2 Nov" or "vs Nov".
+- A category's color is its stored palette slot. Rows that carry only a category id
+  look it up in the category options. Charts and legends show the seven largest
+  categories and fold the rest into one gray Other.
+- Rows have one anatomy, `TrailingRow`: glyph, title, trailing value, and an
+  optional line or bar below. The glyph and value sit on the title's first line;
+  the title truncates at the value, and the value never truncates.
+- Use Title Case for buttons, menu items, toggles in menus, alert buttons, and
+  navigation titles. Use sentence case for section headers, form rows, body text,
+  placeholders, empty-state titles, and descriptions.
+- Take padding and stack spacing from the `Spacing` scale in `Theme.swift`
+  (2, 4, 8, 12, 16, 20, 24). Snap a gap by its role; mark an optical one-off with
+  its reason.
+- Use text styles, never fixed font sizes, so text follows Dynamic Type.
+- A Dashboard tag filter hides Budgets and the overall budget and narrows
+  durable purchases, as on the web.
 - Show an expense at its net after reimbursements, with the reimbursement mark
   before the amount. Mute reimbursement income and give it the same mark, since
   its expense already counts it. Keep the charged amount in the row's
@@ -47,8 +88,9 @@ API contracts, and tests for those facts.
 - Keep touch targets large enough without making dense information hard to scan.
 - Keep loading, empty, failed, unavailable, disabled, and destructive states
   distinct.
-- Use haptics only for committed actions and clear state changes. Do not add them
-  to navigation, scrolling, or continuous updates. The one exception is scrubbing
+- Use haptics only for committed actions and clear state changes, such as a save,
+  a bulk edit, or a copy. Do not add them to navigation, scrolling, continuous
+  updates, or changes of period, filter, sort, or segment. The one exception is scrubbing
   the Insights daily calendar (touch and hold, then drag): it ticks once per day
   passed, like a picker's detents, harder on days with more spending.
 - Keep in-progress text readable without animation. Do not use fake percentages
@@ -72,3 +114,16 @@ API contracts, and tests for those facts.
 - Custom controls when a clear native control already fits.
 - Persisting transient progress or tool activity as settled content.
 - Hiding an action behind a swipe gesture with no visible alternative.
+
+## Review Checklist
+
+Check simulator screenshots before calling iOS UI work done:
+
+- The last row of every list with the add button scrolls clear of it.
+- No amount truncates; titles truncate at the value instead.
+- Row glyphs and trailing values sit on the title's first line.
+- Words follow the glossary, and numbers follow the number forms.
+- Buttons, menu items, and titles use Title Case; headers and body use sentence case.
+- Light and dark mode both read well, including card edges in dark mode.
+- The screen still works at the largest accessibility text size.
+- `ast-grep scan` reports nothing.

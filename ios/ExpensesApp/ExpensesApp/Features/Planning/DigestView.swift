@@ -34,11 +34,11 @@ struct DigestView: View {
         .expensesScreenStyle()
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button("Previous week", systemImage: "chevron.backward") {
+                Button("Previous Week", systemImage: "chevron.backward") {
                     step(by: -1)
                 }
                 .disabled(weekStart == nil)
-                Button("Next week", systemImage: "chevron.forward") {
+                Button("Next Week", systemImage: "chevron.forward") {
                     step(by: 1)
                 }
                 .disabled(!hasNextWeek)
@@ -108,10 +108,10 @@ struct DigestView: View {
                     } detail: {
                         Text(headline.transactionCount == 1 ? "1 transaction" : "\(headline.transactionCount) transactions")
                     }
-                    Metric("vs last week") {
+                    Metric("vs \(AppFormatters.comparisonWindow(start: headline.comparisonPeriod.start, end: headline.comparisonPeriod.end))") {
                         AmountText(headline.vsLastWeekCents, signed: true)
                     } detail: {
-                        HStack(spacing: 4) {
+                        HStack(spacing: Spacing.xs) {
                             AmountText(headline.totalSpentCents - headline.vsLastWeekCents)
                             Text("last week")
                         }
@@ -121,7 +121,7 @@ struct DigestView: View {
                     Metric("vs 4-week average") {
                         AmountText(headline.vsFourWeekAvgCents, signed: true)
                     } detail: {
-                        HStack(spacing: 4) {
+                        HStack(spacing: Spacing.xs) {
                             AmountText(headline.totalSpentCents - headline.vsFourWeekAvgCents)
                             Text("average")
                         }
@@ -135,7 +135,7 @@ struct DigestView: View {
                     }
                 }
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, Spacing.s)
         }
         .expensesRowBackground()
     }
@@ -147,7 +147,7 @@ struct DigestView: View {
                     .foregroundStyle(.secondary)
             } else {
                 WeekShareBar(categories: data.topCategories, totalCents: data.headline.totalSpentCents)
-                    .padding(.vertical, 6)
+                    .padding(.vertical, Spacing.s)
                 ForEach(data.topCategories) { category in
                     Button {
                         var query = TransactionQuery(period: .custom(start: AppFormatters.localDay(data.weekStart), end: AppFormatters.localDay(data.weekEnd)))
@@ -155,11 +155,11 @@ struct DigestView: View {
                         openTransactions(query)
                     } label: {
                         TrailingRow {
-                            CategoryGlyph(categoryID: category.categoryID, iconKey: category.icon, name: category.name)
+                            CategoryGlyph(categoryID: category.categoryID, iconKey: category.icon, name: category.name, color: category.color)
                         } content: {
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: Spacing.xxs) {
                                 Text(category.name)
-                                HStack(spacing: 4) {
+                                HStack(spacing: Spacing.xs) {
                                     if category.isAboveTrailing50 {
                                         Image(systemName: "arrow.up.right")
                                             .accessibilityLabel("Above its average")
@@ -196,6 +196,7 @@ struct DigestView: View {
                     BudgetPulseRow(
                         categoryID: budget.scopeCategoryID,
                         iconKey: model.knownCategories.first { $0.id == budget.scopeCategoryID }?.icon,
+                        color: model.categoryColor(budget.scopeCategoryID),
                         label: budget.scopeLabel,
                         spentCents: budget.spentCents,
                         budgetCents: budget.amountCents,
@@ -221,11 +222,11 @@ struct DigestView: View {
                     TransactionDetailView(transactionID: item.id)
                 } label: {
                     TrailingRow {
-                        CategoryGlyph(categoryID: item.category?.id, iconKey: item.category?.icon, name: item.category?.name)
+                        CategoryGlyph(categoryID: item.category?.id, iconKey: item.category?.icon, name: item.category?.name, color: item.category?.color)
                     } content: {
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: Spacing.xxs) {
                             Text(item.title.isEmpty ? item.category?.name ?? "Untitled" : item.title)
-                            HStack(spacing: 4) {
+                            HStack(spacing: Spacing.xs) {
                                 Text("avg")
                                 AmountText(item.trailingAvgCents, decimals: false)
                             }
@@ -262,6 +263,7 @@ struct DigestView: View {
                         categoryID: item.category?.id,
                         iconKey: item.category?.icon,
                         categoryName: item.category?.name,
+                        color: item.category?.color,
                         amountCents: item.amountCents,
                         income: item.type == "income"
                     )
@@ -283,23 +285,23 @@ private struct WeekShareBar: View {
     private struct Segment: Identifiable {
         let id: Int?
         let name: String
+        let color: Int?
         let cents: Int
     }
 
     var body: some View {
         let top = categories.reduce(0) { $0 + $1.amountCents }
         let total = max(totalCents, top)
-        let segments = categories.map { Segment(id: $0.categoryID, name: $0.name, cents: $0.amountCents) }
-            + (total > top ? [Segment(id: nil, name: "Other", cents: total - top)] : [])
-        let colors = ExpensesTheme.categoryColors(segments.map(\.id), for: scheme)
+        let segments = categories.map { Segment(id: $0.categoryID, name: $0.name, color: $0.color, cents: $0.amountCents) }
+            + (total > top ? [Segment(id: nil, name: "Other", color: nil, cents: total - top)] : [])
         // A week whose spending was all reimbursed has nothing to split.
         if total > 0 {
             GeometryReader { geometry in
-                let width = geometry.size.width - CGFloat(segments.count - 1) * 2
-                HStack(spacing: 2) {
+                let width = geometry.size.width - CGFloat(segments.count - 1) * Spacing.xxs
+                HStack(spacing: Spacing.xxs) {
                     ForEach(segments) { segment in
                         Rectangle()
-                            .fill(colors[segment.id]!)
+                            .fill(ExpensesTheme.category(segment.color, for: scheme))
                             .frame(width: width * CGFloat(segment.cents) / CGFloat(total))
                     }
                 }
@@ -308,7 +310,7 @@ private struct WeekShareBar: View {
             .clipShape(.capsule)
             .accessibilityElement()
             .accessibilityLabel("Spending this week by category")
-            .accessibilityValue(segments.map { "\($0.name) \(percent($0.cents, of: total))" }.joined(separator: ", "))
+            .accessibilityValue(segments.map { "\($0.name) \(AppFormatters.percent($0.cents, of: total))" }.joined(separator: ", "))
         }
     }
 }

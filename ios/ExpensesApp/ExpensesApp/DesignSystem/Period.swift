@@ -52,6 +52,11 @@ enum PeriodSelection: Hashable {
         return (min(start, end)..<max(start, end)).formatted(.interval.day().month(.abbreviated).year())
     }
 
+    /// "Oct 2026" for one calendar month, otherwise the full title.
+    var abbreviatedTitle: String {
+        monthOffset.map { CalendarMonth.current.adding($0).abbreviatedTitle } ?? title
+    }
+
     /// The neighbouring month, or nil when the period is not one calendar month.
     func stepped(by months: Int) -> PeriodSelection? {
         monthOffset.map { Self.month(offset: $0 + months) }
@@ -196,8 +201,6 @@ extension CalendarMonth {
 struct PeriodMenu: View {
     @Binding var period: PeriodSelection
     @State private var editingRange = false
-    // Only picks in this menu tick, not a period set elsewhere, such as by a drill-down.
-    @State private var picks = 0
 
     private var picked: Binding<PeriodSelection> {
         Binding(get: { period }, set: { pick($0) })
@@ -205,15 +208,10 @@ struct PeriodMenu: View {
 
     var body: some View {
         Menu {
-            Section {
-                Button("Previous Month", systemImage: "chevron.backward") {
-                    pick(period.stepped(by: -1) ?? period)
-                }
-                .disabled(period.stepped(by: -1) == nil)
-                Button("Next Month", systemImage: "chevron.forward") {
-                    pick(period.stepped(by: 1) ?? period)
-                }
-                .disabled(period.stepped(by: 1) == nil)
+            MonthSteps(title: period.abbreviatedTitle) { months in
+                period.stepped(by: months).map(pick)
+            } canStep: { months in
+                period.stepped(by: months) != nil
             }
             Picker("Period", selection: picked) {
                 Text("This Month").tag(PeriodSelection.thisMonth)
@@ -226,18 +224,43 @@ struct PeriodMenu: View {
         } label: {
             Label("Period", systemImage: "calendar")
         }
-        .sensoryFeedback(.selection, trigger: picks)
         .sheet(isPresented: $editingRange) {
             PeriodRangeSheet(period: picked)
         }
     }
 
     private func pick(_ next: PeriodSelection) {
-        guard next != period else {
-            return
+        if next != period {
+            period = next
         }
-        period = next
-        picks += 1
+    }
+}
+
+/// ‹ Oct 2026 › in one menu row. The menu stays open, so several taps step
+/// several months, and the label between the chevrons follows.
+struct MonthSteps: View {
+    let title: String
+    let step: (Int) -> Void
+    var canStep: (Int) -> Bool = { _ in true }
+
+    var body: some View {
+        ControlGroup {
+            button(-1, "chevron.backward")
+            Button(title) {}
+                .disabled(true)
+            button(1, "chevron.forward")
+        }
+        .menuActionDismissBehavior(.disabled)
+    }
+
+    // Menus read the chevrons as "Back" and "Forward" and drop any other label.
+    private func button(_ months: Int, _ image: String) -> some View {
+        Button {
+            step(months)
+        } label: {
+            Image(systemName: image)
+        }
+        .disabled(!canStep(months))
     }
 }
 

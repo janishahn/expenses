@@ -1,8 +1,8 @@
-import { useId, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
+import { useId, type CSSProperties, type PointerEvent, type ReactNode } from "react"
 import clsx from "clsx"
 import { usePrivacy } from "../../app/privacy"
 import type { ChartFocus } from "./ChartCard"
-import { pointerAt, useInlineSize, type PointerAt } from "./chart-pointer"
+import { TipOpen, useChartTip, useInlineSize, type PointerAt } from "./chart-pointer"
 import s from "./kit.module.css"
 
 // Chart bodies drawn inside a ChartCard. Marks under the pointer or a hovered legend
@@ -53,18 +53,16 @@ function runs(values: Array<number | null>): number[][] {
   return out
 }
 
-// The floating box beside the pointer.
-export function PointerTip({ at, children }: { at: PointerAt; children: ReactNode }) {
+// The floating box beside the pointer. `open` is a pinned touch tooltip's drill-down.
+export function PointerTip({ at, open, children }: { at: PointerAt; open?: () => void; children: ReactNode }) {
+  const dx = at.flip ? "calc(-100% - 14px)" : "14px"
+  const dy = at.above ? "calc(-100% - 14px)" : "14px"
   return (
     <div
       className={s.pointerTip}
-      style={{
-        left: at.x,
-        top: at.y,
-        transform: at.flip ? "translate(calc(-100% - 14px), 14px)" : "translate(14px, 14px)",
-      }}
+      style={{ left: at.x, top: at.y, transform: `translate(${dx}, ${dy})`, pointerEvents: open ? "auto" : undefined }}
     >
-      {children}
+      <TipOpen.Provider value={open ?? null}>{children}</TipOpen.Provider>
     </div>
   )
 }
@@ -120,8 +118,8 @@ export function LineChart({
   tooltip: (index: number) => ReactNode
 }) {
   const hidden = usePrivacy()
-  const root = useRef<HTMLDivElement>(null)
-  const [hover, setHover] = useState<{ index: number; at: PointerAt } | null>(null)
+  const seriesKey = series.map((entry) => `${entry.key}:${entry.values.join(",")}`).join("|")
+  const { root, tip: hover, down, move, leave, cancel } = useChartTip<number>(undefined, seriesKey)
   const clipId = useId()
   const H = height
   const n = labels.length
@@ -148,14 +146,14 @@ export function LineChart({
   const yLabels = ticks.map((tick) => (hidden ? "••••" : formatY ? formatY(tick) : String(tick)))
   const cut = partial ?? n
 
+  // A finger scrubs the line too; its tooltip stays until a tap outside the chart.
   const track = (event: PointerEvent<HTMLDivElement>) => {
-    if (!root.current) return
     const box = event.currentTarget.getBoundingClientRect()
     const ratio = (event.clientX - box.left) / box.width
-    const index = n > 1 ? Math.round(((ratio * W - 8) / (W - 16)) * (n - 1)) : 0
-    setHover({ index: Math.max(0, Math.min(n - 1, index)), at: pointerAt(event, root.current) })
+    const index = Math.max(0, Math.min(n - 1, n > 1 ? Math.round(((ratio * W - 8) / (W - 16)) * (n - 1)) : 0))
+    move(String(index), index, event, true)
   }
-  const active = hover?.index ?? idle
+  const active = hover?.item ?? idle
   // Thinned labels step from today's mark; the last point keeps one unless another sits close before it.
   const labelled = (index: number) => {
     const offset = (((index - (mark ?? 0)) % every) + every) % every
@@ -163,7 +161,12 @@ export function LineChart({
   }
 
   return (
-    <div ref={root} className={clsx(s.chartWrap, yAxis && s.chartWrapY)} style={yAxis ? yAxisStyle(yLabels) : undefined}>
+    <div
+      ref={root}
+      className={clsx(s.chartWrap, yAxis && s.chartWrapY)}
+      style={yAxis ? yAxisStyle(yLabels) : undefined}
+      onPointerDown={down}
+    >
       {yAxis ? (
         <div className={s.yax} style={{ height: H }} aria-hidden="true">
           {ticks.map((tick, index) => (
@@ -173,7 +176,7 @@ export function LineChart({
           ))}
         </div>
       ) : null}
-      <div className={s.plot} onPointerMove={track} onPointerDown={track} onPointerLeave={() => setHover(null)}>
+      <div className={s.plot} onPointerMove={track} onPointerDown={track} onPointerLeave={leave} onPointerCancel={cancel}>
         <svg className={s.chart} style={{ height: H }} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
           {ticks.map((tick) => (
             <line key={tick} x1={0} x2={W} y1={y(tick)} y2={y(tick)} stroke="var(--grid)" vectorEffect="non-scaling-stroke" />
@@ -214,6 +217,16 @@ export function LineChart({
               vectorEffect="non-scaling-stroke"
             />
           ) : null}
+          {hover ? (
+            <line
+              x1={x(hover.item)}
+              x2={x(hover.item)}
+              y1={0}
+              y2={H}
+              stroke="var(--ink-3)"
+              vectorEffect="non-scaling-stroke"
+            />
+          ) : null}
           {series.map((entry) =>
             runs(entry.values)
               .flatMap((run) => [
@@ -235,16 +248,6 @@ export function LineChart({
                 />
               ))
           )}
-          {hover ? (
-            <line
-              x1={x(hover.index)}
-              x2={x(hover.index)}
-              y1={0}
-              y2={H}
-              stroke="var(--ink-3)"
-              vectorEffect="non-scaling-stroke"
-            />
-          ) : null}
         </svg>
         {active !== undefined
           ? series.map((entry) => {
@@ -281,13 +284,14 @@ export function LineChart({
           ) : null
         )}
       </div>
-      {hover ? <PointerTip at={hover.at}>{tooltip(hover.index)}</PointerTip> : null}
+      {hover ? <PointerTip at={hover.at}>{tooltip(hover.item)}</PointerTip> : null}
     </div>
   )
 }
 
 export type BandSegment = { key: string; value: number; color: string }
-export type StackedRow = { key: string; label: ReactNode; total: ReactNode; segments: BandSegment[] }
+// `partial` marks the month in progress: its segments sit inside one dashed outline.
+export type StackedRow = { key: string; label: ReactNode; total: ReactNode; segments: BandSegment[]; partial?: boolean }
 
 // One horizontal band per period, its segments scaled against the largest period.
 export function StackedBands({
@@ -303,39 +307,50 @@ export function StackedBands({
   tooltip: (row: StackedRow, segment: BandSegment) => ReactNode
   onSelect?: (row: StackedRow, segment: BandSegment) => void
 }) {
-  const root = useRef<HTMLDivElement>(null)
-  const [hover, setHover] = useState<{ row: StackedRow; segment: BandSegment; at: PointerAt } | null>(null)
+  const rowsKey = rows.map((row) => `${row.key}:${row.segments.map((seg) => `${seg.key}=${seg.value}`).join(",")}`).join("|")
+  const { root, tip, down, move, leave, tap, open } = useChartTip<{ row: StackedRow; segment: BandSegment }>(
+    (hit) => focus.set(hit?.segment.key ?? null),
+    rowsKey
+  )
   return (
-    <div
-      ref={root}
-      className={s.bands}
-      onPointerLeave={() => {
-        setHover(null)
-        focus.set(null)
-      }}
-    >
+    <div ref={root} className={s.bands} onPointerDown={down} onPointerLeave={leave}>
       {rows.map((row) => (
         <div key={row.key} className={s.bandRow}>
           <span className={s.bandLabel}>{row.label}</span>
           <div className={s.track} aria-hidden="true">
-            {row.segments.map((segment) => (
-              <span
-                key={segment.key}
-                data-dim={dimmed(focus, segment.key) ? "" : undefined}
-                style={{ width: `${(segment.value / max) * 100}%`, background: segment.color }}
-                onPointerMove={(event) => {
-                  if (!root.current) return
-                  focus.set(segment.key)
-                  setHover({ row, segment, at: pointerAt(event, root.current) })
-                }}
-                onClick={onSelect ? () => onSelect(row, segment) : undefined}
-              />
-            ))}
+            {(() => {
+              const total = row.segments.reduce((sum, segment) => sum + segment.value, 0)
+              const segments = row.segments.map((segment) => {
+                const key = `${row.key}:${segment.key}`
+                // Inside the month-in-progress outline, widths are shares of the row.
+                const width = row.partial ? (total ? segment.value / total : 0) : segment.value / max
+                return (
+                  <span
+                    key={segment.key}
+                    data-dim={dimmed(focus, segment.key) ? "" : undefined}
+                    style={{ width: `${width * 100}%`, background: segment.color }}
+                    onPointerMove={(event) => move(key, { row, segment }, event)}
+                    onClick={(event) => tap(key, { row, segment }, event, onSelect && (() => onSelect(row, segment)))}
+                  />
+                )
+              })
+              return row.partial ? (
+                <span className={s.partialRun} style={{ width: `${(total / max) * 100}%` }}>
+                  {segments}
+                </span>
+              ) : (
+                segments
+              )
+            })()}
           </div>
           <span className={s.bandTotal}>{row.total}</span>
         </div>
       ))}
-      {hover ? <PointerTip at={hover.at}>{tooltip(hover.row, hover.segment)}</PointerTip> : null}
+      {tip ? (
+        <PointerTip at={tip.at} open={open}>
+          {tooltip(tip.item.row, tip.item.segment)}
+        </PointerTip>
+      ) : null}
     </div>
   )
 }
@@ -361,40 +376,34 @@ export function Donut({
   tooltip: (item: DonutItem) => ReactNode
   onSelect?: (item: DonutItem) => void
 }) {
-  const root = useRef<HTMLDivElement>(null)
-  const [hover, setHover] = useState<{ item: DonutItem; at: PointerAt } | null>(null)
+  const itemsKey = items.map((item) => `${item.key}:${item.value}`).join("|")
+  const { root, tip, down, move, leave, tap, open } = useChartTip<DonutItem>((item) => focus.set(item?.key ?? null), itemsKey)
   const total = items.reduce((sum, item) => sum + item.value, 0)
   const R = 70
   const L = 2 * Math.PI * R
   const lengths = items.map((item) => (total ? (item.value / total) * L : 0))
   const offsets = lengths.map((_, index) => lengths.slice(0, index).reduce((sum, length) => sum + length, 0))
-  const leave = () => {
-    setHover(null)
-    focus.set(null)
-  }
+  // A single share closes the ring; several leave a small gap after each.
+  const gap = items.length > 1 ? 1.5 : 0
   return (
-    <div ref={root} className={clsx(s.donutWrap, compact && s.donutCompact)}>
+    <div ref={root} className={clsx(s.donutWrap, compact && s.donutCompact)} onPointerDown={down}>
       <div className={s.donut} onPointerLeave={leave}>
         <svg width="180" height="180" viewBox="0 0 180 180" aria-hidden="true">
           {items.map((item, index) => (
-              <circle
-                key={item.key}
-                r={R}
-                cx={90}
-                cy={90}
-                fill="none"
-                stroke={item.color}
-                strokeWidth={22}
-                strokeDasharray={`${Math.max(lengths[index] - 1.5, 0)} ${L}`}
-                strokeDashoffset={-offsets[index]}
-                data-dim={dimmed(focus, item.key) ? "" : undefined}
-                onPointerMove={(event) => {
-                  if (!root.current) return
-                  focus.set(item.key)
-                  setHover({ item, at: pointerAt(event, root.current) })
-                }}
-                onClick={onSelect ? () => onSelect(item) : undefined}
-              />
+            <circle
+              key={item.key}
+              r={R}
+              cx={90}
+              cy={90}
+              fill="none"
+              stroke={item.color}
+              strokeWidth={22}
+              strokeDasharray={`${Math.max(lengths[index] - gap, 0)} ${L}`}
+              strokeDashoffset={-offsets[index]}
+              data-dim={dimmed(focus, item.key) ? "" : undefined}
+              onPointerMove={(event) => move(item.key, item, event)}
+              onClick={(event) => tap(item.key, item, event, onSelect && (() => onSelect(item)))}
+            />
           ))}
         </svg>
         <div className={s.donutCenter}>
@@ -404,28 +413,77 @@ export function Donut({
       </div>
       {compact ? (
         <div className={s.dlCompactWrap}>
-          <ShareList items={items.slice(0, 5)} focus={focus} onLeave={leave} />
+          <ShareList items={items.slice(0, 5)} focus={focus} onLeave={leave} onSelect={onSelect} />
           {items.length > 5 ? <div className={s.dlMore}>{items.length - 5} more</div> : null}
         </div>
       ) : (
-        <ShareList items={items} focus={focus} onLeave={leave} />
+        <ShareList items={items} focus={focus} onLeave={leave} onSelect={onSelect} />
       )}
-      {hover ? <PointerTip at={hover.at}>{tooltip(hover.item)}</PointerTip> : null}
+      {tip ? (
+        <PointerTip at={tip.at} open={open}>
+          {tooltip(tip.item)}
+        </PointerTip>
+      ) : null}
     </div>
   )
 }
 
+// A share's name as a button that opens its records: the keyboard path to the chart's drill-down.
+const shareButton: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  minWidth: 0,
+  maxWidth: "100%",
+  // A 24px target in the row's 4px padding.
+  margin: "-3px 0",
+  padding: "3px 0",
+  border: 0,
+  background: "transparent",
+  color: "inherit",
+  font: "inherit",
+  textAlign: "left",
+  cursor: "pointer",
+  outlineOffset: -2,
+}
+
 // Each share's name, amount, and percentage; hovering one dims the others in the chart.
-function ShareList({ items, focus, onLeave }: { items: DonutItem[]; focus: ChartFocus; onLeave: () => void }) {
+function ShareList({
+  items,
+  focus,
+  onLeave,
+  onSelect,
+}: {
+  items: DonutItem[]
+  focus: ChartFocus
+  onLeave: () => void
+  onSelect?: (item: DonutItem) => void
+}) {
   return (
     <div className={s.dl} role="list" onPointerLeave={onLeave}>
       {items.map((item) => {
         const dim = dimmed(focus, item.key) ? "" : undefined
+        const name = (
+          <>
+            <span aria-hidden="true" className={s.swatch} style={{ background: item.color }} />
+            <span className={s.dlLabel}>{item.label}</span>
+          </>
+        )
         return (
           <div key={item.key} role="listitem" className={s.dlRow} onPointerEnter={() => focus.set(item.key)}>
             <span className={s.dlName} data-dim={dim}>
-              <span aria-hidden="true" className={s.swatch} style={{ background: item.color }} />
-              <span className={s.dlLabel}>{item.label}</span>
+              {onSelect ? (
+                <button
+                  type="button"
+                  style={shareButton}
+                  onClick={() => onSelect(item)}
+                  onFocus={() => focus.set(item.key)}
+                  onBlur={() => focus.set(null)}
+                >
+                  {name}
+                </button>
+              ) : (
+                name
+              )}
             </span>
             <span className={s.dlAmount} data-dim={dim}>
               {item.amount}
@@ -452,32 +510,28 @@ export function ShareBar({
   tooltip: (item: DonutItem) => ReactNode
   onSelect?: (item: DonutItem) => void
 }) {
-  const root = useRef<HTMLDivElement>(null)
-  const [hover, setHover] = useState<{ item: DonutItem; at: PointerAt } | null>(null)
+  const itemsKey = items.map((item) => `${item.key}:${item.value}`).join("|")
+  const { root, tip, down, move, leave, tap, open } = useChartTip<DonutItem>((item) => focus.set(item?.key ?? null), itemsKey)
   const total = items.reduce((sum, item) => sum + item.value, 0)
-  const leave = () => {
-    setHover(null)
-    focus.set(null)
-  }
   return (
-    <div ref={root} className={s.shareBar}>
+    <div ref={root} className={s.shareBar} onPointerDown={down}>
       <div className={clsx(s.track, s.trackTall)} aria-hidden="true" onPointerLeave={leave}>
         {items.map((item) => (
           <span
             key={item.key}
             data-dim={dimmed(focus, item.key) ? "" : undefined}
             style={{ width: `${total ? (item.value / total) * 100 : 0}%`, background: item.color }}
-            onPointerMove={(event) => {
-              if (!root.current) return
-              focus.set(item.key)
-              setHover({ item, at: pointerAt(event, root.current) })
-            }}
-            onClick={onSelect ? () => onSelect(item) : undefined}
+            onPointerMove={(event) => move(item.key, item, event)}
+            onClick={(event) => tap(item.key, item, event, onSelect && (() => onSelect(item)))}
           />
         ))}
       </div>
-      <ShareList items={items} focus={focus} onLeave={leave} />
-      {hover ? <PointerTip at={hover.at}>{tooltip(hover.item)}</PointerTip> : null}
+      <ShareList items={items} focus={focus} onLeave={leave} onSelect={onSelect} />
+      {tip ? (
+        <PointerTip at={tip.at} open={open}>
+          {tooltip(tip.item)}
+        </PointerTip>
+      ) : null}
     </div>
   )
 }
@@ -513,6 +567,7 @@ export function ColumnChart({
   height = 150,
   formatY,
   focus,
+  partial,
   tooltip,
 }: {
   labels: string[]
@@ -520,13 +575,16 @@ export function ColumnChart({
   shortLabels?: string[]
   series: ColumnSeries[]
   height?: number
+  // The first index with incomplete values, such as the month in progress: its columns sit
+  // inside one dashed outline.
+  partial?: number
   formatY?: (value: number) => string
   focus?: ChartFocus
   tooltip: (index: number) => ReactNode
 }) {
   const hidden = usePrivacy()
-  const root = useRef<HTMLDivElement>(null)
-  const [hover, setHover] = useState<{ index: number; at: PointerAt } | null>(null)
+  const seriesKey = series.map((entry) => `${entry.key}:${entry.values.join(",")}`).join("|")
+  const { root, tip: hover, down, move, leave, tap } = useChartTip<number>(undefined, seriesKey)
   const totals = labels.map((_, index) => series.reduce((sum, entry) => sum + entry.values[index], 0))
   const top = Math.max(...totals, 0) * 1.06 || 1
   const ticks = niceTicks(0, top, 4)
@@ -540,7 +598,8 @@ export function ColumnChart({
       ref={root}
       className={clsx(s.chartWrap, s.chartWrapY)}
       style={yAxisStyle(yLabels)}
-      onPointerLeave={() => setHover(null)}
+      onPointerDown={down}
+      onPointerLeave={leave}
     >
       <div className={s.yax} style={{ height }} aria-hidden="true">
         {ticks.map((tick, index) => (
@@ -557,17 +616,31 @@ export function ColumnChart({
           {labels.map((_, index) => (
             <div
               key={index}
-              onPointerMove={(event) => {
-                if (root.current) setHover({ index, at: pointerAt(event, root.current) })
-              }}
+              onPointerMove={(event) => move(String(index), index, event)}
+              onClick={(event) => tap(String(index), index, event)}
             >
-              {series.map((entry) => (
-                <span
-                  key={entry.key}
-                  data-dim={dimmed(focus, entry.key) ? "" : undefined}
-                  style={{ height: `${(entry.values[index] / top) * 100}%`, background: entry.color }}
-                />
-              ))}
+              {(() => {
+                const inProgress = partial !== undefined && index >= partial
+                const total = series.reduce((sum, entry) => sum + entry.values[index], 0)
+                const segments = series.map((entry) => (
+                  <span
+                    key={entry.key}
+                    data-dim={dimmed(focus, entry.key) || (hover !== null && hover.item !== index) ? "" : undefined}
+                    // Inside the month-in-progress outline, heights are shares of the column.
+                    style={{
+                      height: `${(inProgress ? (total ? entry.values[index] / total : 0) : entry.values[index] / top) * 100}%`,
+                      background: entry.color,
+                    }}
+                  />
+                ))
+                return inProgress && total ? (
+                  <span className={s.partialRun} style={{ height: `${(total / top) * 100}%` }}>
+                    {segments}
+                  </span>
+                ) : (
+                  segments
+                )
+              })()}
             </div>
           ))}
         </div>
@@ -579,7 +652,7 @@ export function ColumnChart({
           </span>
         ))}
       </div>
-      {hover ? <PointerTip at={hover.at}>{tooltip(hover.index)}</PointerTip> : null}
+      {hover ? <PointerTip at={hover.at}>{tooltip(hover.item)}</PointerTip> : null}
     </div>
   )
 }
@@ -600,11 +673,10 @@ export function WeekdayBars({
   summary: ReactNode
   tooltip: (index: number) => ReactNode
 }) {
-  const root = useRef<HTMLDivElement>(null)
-  const [hover, setHover] = useState<{ index: number; at: PointerAt } | null>(null)
+  const { root, tip: hover, down, move, leave, tap } = useChartTip<number>(undefined, values.join(","))
   const max = Math.max(...values, 0) || 1
   return (
-    <div ref={root} className={s.chartWrap} onPointerLeave={() => setHover(null)}>
+    <div ref={root} className={s.chartWrap} onPointerDown={down} onPointerLeave={leave}>
       <div className={s.wkdHead}>
         <span className={s.muted}>{heading}</span>
         <span className={s.sp} />
@@ -614,11 +686,17 @@ export function WeekdayBars({
         {values.map((value, index) => (
           <div
             key={labels[index] + index}
-            onPointerMove={(event) => {
-              if (root.current) setHover({ index, at: pointerAt(event, root.current) })
-            }}
+            onPointerMove={(event) => move(String(index), index, event)}
+            onClick={(event) => tap(String(index), index, event)}
           >
-            <span className={clsx(marked.includes(index) && s.wkdMarked)} style={{ height: `${(value / max) * 100}%` }} />
+            <span
+              className={clsx(marked.includes(index) && s.wkdMarked)}
+              style={{
+                height: `${(value / max) * 100}%`,
+                opacity: hover !== null && hover.item !== index ? 0.22 : undefined,
+                transition: "opacity 120ms ease",
+              }}
+            />
           </div>
         ))}
       </div>
@@ -627,7 +705,7 @@ export function WeekdayBars({
           <span key={label + index}>{label}</span>
         ))}
       </div>
-      {hover ? <PointerTip at={hover.at}>{tooltip(hover.index)}</PointerTip> : null}
+      {hover ? <PointerTip at={hover.at}>{tooltip(hover.item)}</PointerTip> : null}
     </div>
   )
 }

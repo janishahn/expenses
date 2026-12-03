@@ -3,12 +3,21 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Callable
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import (
+    APIRouter,
+    Depends,
+    Form,
+    HTTPException,
+    Request,
+    Response,
+)
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from expenses.ai.assistant import (
+    AssistantCapabilitiesOut,
     AssistantChatOut,
     AssistantChatSummaryOut,
     AssistantConflictError,
@@ -22,9 +31,10 @@ from expenses.ai.assistant import (
     stream_turn,
 )
 from expenses.ai.assistant_tools import AssistantClient
-from expenses.ai.backends import build_model
+from expenses.ai.backends import build_model, reads_images
 from expenses.ai.client import LLMDisabledError, model_settings
-from expenses.ai.features import resolve
+from expenses.ai.features import ResolvedFeature, resolve
+from expenses.ai.service import model_image
 from expenses.api.ai_routes import no_store
 from expenses.api.routes import (
     _require_csrf,
@@ -41,16 +51,26 @@ router = APIRouter(
 )
 
 
-def get_assistant_model(db: Session = Depends(get_db)) -> AssistantModel:
+def _resolved(db: Session) -> ResolvedFeature:
     try:
-        resolved = resolve(db, "spending_chat")
+        return resolve(db, "spending_chat")
     except LLMDisabledError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+def get_assistant_model(
+    request: Request, db: Session = Depends(get_db)
+) -> AssistantModel:
+    # Checked before the model lookup, which may call the AI backend.
+    _require_current_user_id(request, db)
+    _require_csrf(request, db)
+    resolved = _resolved(db)
     return AssistantModel(
         model=build_model(resolved.backend, resolved.model),
         settings=model_settings(resolved, cache=True),
         backend=resolved.backend.name,
         llm_provider=resolved.backend.kind,
+        reads_images=reads_images(resolved.backend, resolved.model),
     )
 
 
@@ -91,6 +111,15 @@ def update_settings(
     return service.update_settings(data)
 
 
+@router.get("/capabilities", response_model=AssistantCapabilitiesOut)
+def capabilities(request: Request, db: Session = Depends(get_db)):
+    _require_current_user_id(request, db)
+    resolved = _resolved(db)
+    return AssistantCapabilitiesOut(
+        images=reads_images(resolved.backend, resolved.model) is not False
+    )
+
+
 @router.get("/chats", response_model=list[AssistantChatSummaryOut])
 def chats(request: Request, db: Session = Depends(get_db)):
     return _service(request, db).chats()
@@ -115,9 +144,32 @@ def delete_chat(chat_id: str, request: Request, db: Session = Depends(get_db)):
     return Response(status_code=204)
 
 
+@router.get(
+    "/images/{image_id}",
+    response_class=Response,
+    responses={200: {"content": {"image/jpeg": {}}}},
+)
+def image(image_id: int, request: Request, db: Session = Depends(get_db)):
+    try:
+        data = _service(request, db).image(image_id)
+    except AssistantNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    # A returned response skips the router's no_store header.
+    return Response(
+        data, media_type="image/jpeg", headers={"Cache-Control": "no-store"}
+    )
+
+
+def _refuse_images(model: AssistantModel) -> None:
+    if model.reads_images is False:
+        raise HTTPException(
+            status_code=400, detail="The Assistant's model doesn't accept images."
+        )
+
+
 @router.post("/messages/stream", response_class=StreamingResponse)
 def send_message(
-    data: AssistantMessageIn,
+    data: Annotated[AssistantMessageIn, Form(media_type="multipart/form-data")],
     request: Request,
     db: Session = Depends(get_db),
     model: AssistantModel = Depends(get_assistant_model),
@@ -125,8 +177,14 @@ def send_message(
 ):
     service = _service(request, db)
     _require_csrf(request, db)
+    if data.images:
+        _refuse_images(model)
     try:
-        turn = service.new_turn(chat_id=data.chat_id, text=data.message)
+        images = tuple(model_image(image.file) for image in data.images)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    try:
+        turn = service.new_turn(chat_id=data.chat_id, text=data.message, images=images)
     except AssistantNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     # The stream opens its own sessions; this one would hold a connection until it ends.
@@ -157,6 +215,8 @@ def retry(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except AssistantConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if turn.images:
+        _refuse_images(model)
     # The stream opens its own sessions; this one would hold a connection until it ends.
     db.close()
     return _stream(

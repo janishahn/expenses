@@ -9,13 +9,15 @@ import { useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch } from "../app/api"
 import type { components } from "../app/api-schema"
 import type { CategorySummary } from "../app/api-types"
-import { formatCount } from "../app/format"
+import { RANGE_LABEL, formatComparisonWindow, formatCount, formatPercent } from "../app/format"
 import { setPrivacy, usePrivacy } from "../app/privacy"
+import { foldCategories, useCategoryColors } from "../app/category-colors"
 import { TagFilterOptions, type TagMode } from "../components/TagFilterOptions"
-import { Amount } from "../components/ui/Amount"
+import { Amount, AmountRange } from "../components/ui/Amount"
 import { IconButton } from "../components/ui/Button"
 import { CategoryGlyph } from "../components/ui/CategoryGlyph"
-import { ChartCard, ChartTable, ChartTooltip, type LegendEntry } from "../components/ui/ChartCard"
+import { paceState } from "./budget-pace"
+import { ChartCard, ChartTable, ChartTooltip, TableLink, type LegendEntry } from "../components/ui/ChartCard"
 import { BudgetBar, CardRow, Donut, LineChart, StackedBands, type StackedRow } from "../components/ui/Charts"
 import { EmptyState } from "../components/ui/EmptyState"
 import { useIsDesktop } from "../components/ui/layout-state"
@@ -28,7 +30,7 @@ import { Pill } from "../components/ui/Pill"
 import { Popover } from "../components/ui/Popover"
 import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { MetricStrip, Sheet, SummaryCard, type Metric, type SummaryBudget } from "../components/ui/Sheet"
-import { neighbourCategoryColors } from "../components/ui/tokens"
+import { categoryColor } from "../components/ui/tokens"
 import { buildSearchParams } from "../lib/searchParams"
 import { canonicalizeTagScope, parseTagIds, serializeTagIds } from "../lib/tagFilters"
 
@@ -66,7 +68,7 @@ const MONTH_YEAR = new Intl.DateTimeFormat("en-US", { month: "short", year: "num
 
 const RECENT_COLUMNS: Columns = { columns: "18px minmax(0, 1fr) auto", mobileColumns: "18px minmax(0, 1fr) auto" }
 const DURABLE_COLUMNS: Columns = {
-  columns: "18px minmax(0, 1fr) 120px minmax(80px, 160px) 130px",
+  columns: "18px minmax(0, 1fr) 130px minmax(80px, 160px) 130px",
   mobileColumns: "18px minmax(0, 1fr) auto",
 }
 
@@ -105,6 +107,7 @@ function localIsoDate(date: Date): string {
 // oxlint-disable-next-line complexity
 function DashboardPage() {
   const navigate = useNavigate()
+  const categoryColors = useCategoryColors()
   const hidden = usePrivacy()
   const isDesktop = useIsDesktop()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -151,9 +154,10 @@ function DashboardPage() {
     queryKey: ["forecast", 6, "full"],
     queryFn: () => apiFetch<{ months: ForecastMonth[] }>("/api/forecast?horizon=6&mode=full"),
   })
+  const durableQuery = tagIds.length ? `${tagMode === "exclude" ? "exclude_tags" : "tags"}=${tagIds.join(",")}` : ""
   const durable = useQuery({
-    queryKey: ["durable-purchases"],
-    queryFn: () => apiFetch<{ items: DurablePurchase[] }>("/api/durable-purchases"),
+    queryKey: ["durable-purchases", durableQuery],
+    queryFn: () => apiFetch<{ items: DurablePurchase[] }>(`/api/durable-purchases?${durableQuery}`),
   })
 
   const setPeriod = (next: PeriodSelection) => setSearchParams(writePeriodToSearch(searchParams, next))
@@ -203,7 +207,7 @@ function DashboardPage() {
   }
   const categoriesById = new Map(data.categories.map((category) => [category.id, category]))
   // Chart marks open the ledger scoped to their slice, with Dashboard as the way back.
-  const openLedger = (categoryId: number | null, range: { start: string; end: string } | null) => {
+  const ledgerUrl = (categoryId: number | null, range: { start: string; end: string } | null) => {
     const params = new URLSearchParams()
     if (categoryId !== null) params.set("category", String(categoryId))
     if (range) {
@@ -221,24 +225,32 @@ function DashboardPage() {
       if (key === "tags" || key === "exclude_tags") params.set(key, value)
     }
     params.set("from", "dashboard")
-    navigate(`/transactions?${params.toString()}`)
+    return `/transactions?${params.toString()}`
   }
+  const openLedger = (categoryId: number | null, range: { start: string; end: string } | null) =>
+    navigate(ledgerUrl(categoryId, range))
 
   // Strip
   const { kpis, deltas } = data
-  const delta = (cents: number) => (
-    <>
-      <Amount cents={cents} kind="signed" decimals={false} /> vs previous
-    </>
-  )
+  // The change names the window it compares with; a period in progress compares as many days.
+  const comparedWith = data.comparison_period
+    ? formatComparisonWindow(data.comparison_period.start, data.comparison_period.end, Number(data.period.end.slice(0, 4)))
+    : null
+  // Nothing in either period has no change to show.
+  const delta = (current: number, cents: number) =>
+    comparedWith && (current !== 0 || cents !== 0) ? (
+      <>
+        <Amount cents={cents} kind="signed" decimals={false} /> vs {comparedWith}
+      </>
+    ) : undefined
   const today = localIsoDate(now)
   const balanceMetric: Metric = {
     label: "Balance",
     value: <Amount cents={kpis.balance} />,
     detail: data.period.end >= today ? "as of today" : `as of ${MONTH_YEAR.format(new Date(`${data.period.end}T00:00:00Z`))}`,
   }
-  const cashInMetric: Metric = { label: "Cash in", value: <Amount cents={kpis.income} />, detail: deltas ? delta(deltas.income) : undefined }
-  const spentMetric: Metric = { label: "Spent", value: <Amount cents={kpis.expenses} />, detail: deltas ? delta(deltas.expenses) : undefined }
+  const incomeMetric: Metric = { label: "Income", value: <Amount cents={kpis.income} />, detail: deltas ? delta(kpis.income, deltas.income) : undefined }
+  const spentMetric: Metric = { label: "Spent", value: <Amount cents={kpis.expenses} />, detail: deltas ? delta(kpis.expenses, deltas.expenses) : undefined }
   const netMetric: Metric = {
     label: "Net",
     value: (
@@ -248,9 +260,9 @@ function DashboardPage() {
         tone={kpis.income > kpis.expenses ? "income" : undefined}
       />
     ),
-    detail: deltas ? delta(deltas.income - deltas.expenses) : undefined,
+    detail: deltas ? delta(kpis.income - kpis.expenses, deltas.income - deltas.expenses) : undefined,
   }
-  const metrics = [balanceMetric, cashInMetric, spentMetric, netMetric]
+  const metrics = [balanceMetric, incomeMetric, spentMetric, netMetric]
   if (data.budget_pace) {
     metrics.push({
       label: "Budget pace",
@@ -261,7 +273,7 @@ function DashboardPage() {
             <Amount cents={-data.budget_pace.remaining_cents} decimals={false} tone="over" /> over
           </>
         ) : (
-          `${data.budget_pace.velocity_ratio.toFixed(2).replace(".", ",")}×`
+          paceState(data.budget_pace.velocity_ratio)
         ),
       detail: (
         <>
@@ -290,7 +302,7 @@ function DashboardPage() {
   const balanceLegend: LegendEntry[] = [
     { key: "actual", label: "Actual", color: "var(--ink)", mark: "line" },
     ...(projected.length ? [{ key: "likely", label: "Likely", color: "var(--ink-3)", mark: "dash" as const }] : []),
-    ...(rangeAvailable && showRange ? [{ key: "range", label: "80% range", color: "var(--band)", mark: "area" as const }] : []),
+    ...(rangeAvailable && showRange ? [{ key: "range", label: RANGE_LABEL, color: "var(--band)", mark: "area" as const }] : []),
   ]
   const balanceTip = (index: number) => {
     const projectedPoint = index > todayIndex ? projected[index - actual.length] : undefined
@@ -305,13 +317,8 @@ function DashboardPage() {
                   ? [
                       {
                         key: "range",
-                        label: "80% range",
-                        value: (
-                          <>
-                            <Amount cents={projectedPoint.end_balance_p10_cents ?? 0} decimals={false} /> to{" "}
-                            <Amount cents={projectedPoint.end_balance_p90_cents ?? 0} decimals={false} />
-                          </>
-                        ),
+                        label: RANGE_LABEL,
+                        value: <AmountRange low={projectedPoint.end_balance_p10_cents ?? 0} high={projectedPoint.end_balance_p90_cents ?? 0} />,
                       },
                     ]
                   : []),
@@ -323,7 +330,9 @@ function DashboardPage() {
   }
 
   // Spending by category: one band per month, newest first, scaled to the largest month.
-  const bandData = bands.data?.months ?? []
+  // Months before the records start take no band.
+  const bandMonthsAll = bands.data?.months ?? []
+  const bandData = bandMonthsAll.slice(Math.max(0, bandMonthsAll.findIndex((month) => month.total_cents > 0)))
   const bandMax = Math.max(1, ...bandData.map((month) => month.total_cents))
   const bandCategories = new Map<string, { id: number | null; label: string; total: number }>()
   for (const month of bandData) {
@@ -334,25 +343,39 @@ function DashboardPage() {
       bandCategories.set(key, entry)
     }
   }
-  // Colors follow the legend order, the largest category first.
-  const bandOrder = [...bandCategories.entries()].sort((a, b) => b[1].total - a[1].total)
-  const bandColors = neighbourCategoryColors(bandOrder.map(([, entry]) => entry.id))
-  const bandLegend: LegendEntry[] = bandOrder.map(([key, entry], index) => ({ key, label: entry.label, color: bandColors[index] }))
+  // The legend lists the largest categories first; the table keeps every category.
+  const bandOrder = [...bandCategories.entries()].filter(([, entry]) => entry.total > 0).sort((a, b) => b[1].total - a[1].total)
+  const bandFold = foldCategories(bandOrder, ([, entry]) => entry.id)
+  const bandNamed = new Set(bandFold.named.map(([key]) => key))
+  const bandLegend: LegendEntry[] = [
+    ...bandFold.named.map(([key, entry]) => ({ key, label: entry.label, color: categoryColor(categoryColors(entry.id)) })),
+    ...(bandFold.other.length ? [{ key: "other", label: "Other", color: categoryColor(null) }] : []),
+    ...(bandData.at(-1)?.month === today.slice(0, 7) ? [{ key: "partial", label: "In progress", color: "var(--ink-2)", mark: "partial" as const }] : []),
+  ]
   const bandColor = new Map(bandLegend.map((entry) => [entry.key, entry.color]))
-  const bandRows: StackedRow[] = [...bandData].reverse().map((month) => ({
-    key: month.month,
-    label: SHORT_MONTH.format(monthDate(month.month)),
-    total: <Amount cents={month.total_cents} />,
-    segments: month.segments
-      .filter((segment) => segment.amount_cents > 0)
-      // oxlint-disable-next-line typescript/no-non-null-assertion -- bandLegend has every category in bandData.
-      .map((segment) => ({ key: String(segment.category_id), value: segment.amount_cents, color: bandColor.get(String(segment.category_id))! })),
-  }))
+  const bandRows: StackedRow[] = [...bandData].reverse().map((month) => {
+    const spent = month.segments.filter((segment) => segment.amount_cents > 0)
+    const otherCents = spent.filter((segment) => !bandNamed.has(String(segment.category_id))).reduce((sum, segment) => sum + segment.amount_cents, 0)
+    return {
+      key: month.month,
+      label: SHORT_MONTH.format(monthDate(month.month)),
+      total: <Amount cents={month.total_cents} />,
+      partial: month.month === today.slice(0, 7),
+      segments: [
+        ...spent
+          .filter((segment) => bandNamed.has(String(segment.category_id)))
+          // oxlint-disable-next-line typescript/no-non-null-assertion -- bandLegend has every named category.
+          .map((segment) => ({ key: String(segment.category_id), value: segment.amount_cents, color: bandColor.get(String(segment.category_id))! })),
+        ...(otherCents ? [{ key: "other", value: otherCents, color: categoryColor(null) }] : []),
+      ],
+    }
+  })
 
   // Category share for the period.
   const shareItems = (shareType === "expense" ? data.donut.expense_breakdown : data.donut.income_breakdown) ?? []
   const shareTotal = shareItems.reduce((sum, item) => sum + item.amount_cents, 0)
-  const shareColors = neighbourCategoryColors(shareItems.map((item) => item.category_id))
+  const shareFold = foldCategories(shareItems, (item) => item.category_id)
+  const shareOtherCents = shareFold.other.reduce((sum, item) => sum + item.amount_cents, 0)
   const periodName = periodLabel(period, DEFAULT_PERIOD_PRESETS)
 
   // Budgets: the most urgent category budgets of the month, with even pace as of today.
@@ -390,8 +413,7 @@ function DashboardPage() {
               {overall.days_remaining > 0 ? (
                 <>
                   {" · "}
-                  <Amount cents={overall.daily_remaining_cents} decimals={false} />
-                  /day
+                  <Amount cents={overall.daily_remaining_cents} decimals={false} /> per day
                 </>
               ) : null}
             </>
@@ -445,11 +467,11 @@ function DashboardPage() {
         </>
       }
       legend={balanceLegend}
-      empty={history.isError ? "Balance history is unavailable." : actual.length ? undefined : history.isLoading ? "Loading…" : "No balance history yet."}
+      empty={history.isError ? "Balance history is unavailable" : actual.length ? undefined : history.isLoading ? "Loading…" : "No balance history yet"}
       table={
         <ChartTable
           label="Balance by month"
-          columns={["Month", "Actual", "Likely", "80% range"]}
+          columns={["Month", "Actual", "Likely", RANGE_LABEL]}
           rows={balanceLabels.map((label, index) => ({
             key: String(index),
             cells: [
@@ -500,7 +522,7 @@ function DashboardPage() {
               label={row.title || "Untitled"}
               onOpen={() => navigate(`/transactions?peek=${row.id}`)}
             >
-              <CategoryGlyph categoryId={row.category?.id} icon={row.category?.icon} name={row.category?.name} />
+              <CategoryGlyph color={row.category?.color} icon={row.category?.icon} name={row.category?.name} />
               <Cell>{row.title || "Untitled"}</Cell>
               <AmountCell>
                 <TransactionAmount row={row} />
@@ -529,7 +551,7 @@ function DashboardPage() {
       }
       menu={chartMenu("spending", true)}
       legend={bandLegend}
-      empty={bands.isError ? "Spending is unavailable." : bandData.some((month) => month.total_cents > 0) ? undefined : bands.isLoading ? "Loading…" : "No spending in these months."}
+      empty={bands.isError ? "Spending is unavailable" : bandData.some((month) => month.total_cents > 0) ? undefined : bands.isLoading ? "Loading…" : "No spending in these months"}
       table={
         <ChartTable
           label="Spending by category and month"
@@ -538,9 +560,16 @@ function DashboardPage() {
             key: month.month,
             cells: [
               MONTH_YEAR.format(monthDate(month.month)),
-              ...bandLegend.map((entry) => {
-                const segment = month.segments.find((item) => String(item.category_id) === entry.key)
-                return segment ? <Amount cents={segment.amount_cents} /> : "–"
+              ...bandOrder.map(([key]) => {
+                const segment = month.segments.find((item) => String(item.category_id) === key)
+                if (!segment) return "–"
+                return segment.category_id === null ? (
+                  <Amount cents={segment.amount_cents} />
+                ) : (
+                  <TableLink to={ledgerUrl(segment.category_id, monthBounds(month.month))}>
+                    <Amount cents={segment.amount_cents} />
+                  </TableLink>
+                )
               }),
               <Amount cents={month.total_cents} />,
             ],
@@ -554,16 +583,16 @@ function DashboardPage() {
           max={bandMax}
           focus={focus}
           tooltip={(row, segment) => {
-            const entry = bandCategories.get(segment.key)
+            const label = segment.key === "other" ? "Other" : bandCategories.get(segment.key)?.label
             return (
               <ChartTooltip
                 title={MONTH_YEAR.format(monthDate(row.key))}
-                rows={[{ key: segment.key, label: entry?.label, value: <Amount cents={segment.value} />, color: segment.color }]}
+                rows={[{ key: segment.key, label, value: <Amount cents={segment.value} />, color: segment.color }]}
               />
             )
           }}
           onSelect={(row, segment) =>
-            openLedger(segment.key === "null" ? null : Number(segment.key), monthBounds(row.key))
+            openLedger(["null", "other"].includes(segment.key) ? null : Number(segment.key), monthBounds(row.key))
           }
         />
       )}
@@ -584,14 +613,24 @@ function DashboardPage() {
         />
       }
       menu={chartMenu("share", true)}
-      empty={shareItems.length ? undefined : shareType === "expense" ? "No spending in this period." : "No income in this period."}
+      empty={shareItems.length ? undefined : shareType === "expense" ? "No spending in this period" : "No income in this period"}
       table={
         <ChartTable
           label="Category share"
           columns={["Category", "Amount", "Share"]}
           rows={shareItems.map((item) => ({
             key: String(item.category_id),
-            cells: [item.name, <Amount cents={item.amount_cents} />, `${Math.round(item.percent)} %`],
+            cells: [
+              item.name,
+              item.category_id === null ? (
+                <Amount cents={item.amount_cents} />
+              ) : (
+                <TableLink to={ledgerUrl(item.category_id, null)}>
+                  <Amount cents={item.amount_cents} />
+                </TableLink>
+              ),
+              formatPercent(item.percent, { share: true }),
+            ],
           }))}
         />
       }
@@ -599,26 +638,41 @@ function DashboardPage() {
       {(focus) => (
         <Donut
           focus={focus}
-          center={<Amount cents={shareTotal} decimals={false} />}
+          center={<Amount cents={shareTotal} />}
           centerLabel={isDesktop ? periodName : undefined}
           compact={!isDesktop}
-          items={shareItems.map((item, index) => ({
-            key: String(item.category_id),
-            label: item.name,
-            value: item.amount_cents,
-            color: shareColors[index],
-            amount: <Amount cents={item.amount_cents} />,
-            share: `${Math.round(item.percent)} %`,
-          }))}
+          items={[
+            ...shareFold.named.map((item) => ({
+              key: String(item.category_id),
+              label: item.name,
+              value: item.amount_cents,
+              color: categoryColor(categoryColors(item.category_id)),
+              amount: <Amount cents={item.amount_cents} />,
+              share: formatPercent(item.percent, { share: true }),
+            })),
+            ...(shareFold.other.length
+              ? [
+                  {
+                    key: "other",
+                    label: "Other",
+                    value: shareOtherCents,
+                    color: categoryColor(null),
+                    amount: <Amount cents={shareOtherCents} />,
+                    share: formatPercent(shareFold.other.reduce((sum, item) => sum + item.percent, 0), { share: true }),
+                  },
+                ]
+              : []),
+          ]}
           tooltip={(item) => (
             <ChartTooltip rows={[{ key: item.key, label: item.label, value: item.amount, color: item.color }]} />
           )}
-          onSelect={(item) => openLedger(item.key === "null" ? null : Number(item.key), null)}
+          onSelect={(item) => openLedger(["null", "other"].includes(item.key) ? null : Number(item.key), null)}
         />
       )}
     </ChartCard>
   )
-  const budgetsCard = (
+  // A budget covers all of a category's spending, so a tag filter hides it.
+  const budgetsCard = tagIds.length ? null : (
     <Sheet
       title="Budgets"
         actions={<IconButton icon={ArrowRightIcon} label="Open budgets" onClick={() => navigate("/budgets")} />}
@@ -632,11 +686,11 @@ function DashboardPage() {
                 <Row
                   key={budget.scope_category_id}
                   columns="18px 110px minmax(0, 1fr) 110px"
-                  mobileColumns="18px 92px minmax(0, 1fr) 84px"
+                  mobileColumns="18px minmax(0, 1fr) 72px 84px"
                   label={budget.scope_label}
                   onOpen={() => navigate("/budgets")}
                 >
-                  <CategoryGlyph categoryId={budget.scope_category_id} icon={category?.icon} name={budget.scope_label} />
+                  <CategoryGlyph color={category?.color} icon={category?.icon} name={budget.scope_label} />
                   <Cell>{budget.scope_label}</Cell>
                   <BudgetBar ratio={budget.spent_cents / budget.amount_cents} over={over} pace={pace} />
                   <Cell align="right" tone="muted">
@@ -709,7 +763,7 @@ function DashboardPage() {
         </>
       ) : (
         <>
-          <SummaryCard lead={spentMetric} budget={summaryBudget} metrics={[balanceMetric, cashInMetric, netMetric]} />
+          <SummaryCard lead={spentMetric} budget={summaryBudget} metrics={[balanceMetric, incomeMetric, netMetric]} />
           {budgetsCard}
           {recentCard}
           {balanceCard}
@@ -738,17 +792,16 @@ function DashboardPage() {
                   navigate(`/transactions/${item.transaction_id}`, { state: { returnTo: "/", returnLabel: "Dashboard" } })
                 }
               >
-                <CategoryGlyph categoryId={item.category?.id} icon={item.category?.icon} name={item.category?.name} />
+                <CategoryGlyph color={item.category?.color} icon={item.category?.icon} name={item.category?.name} />
                 <Cell>{item.title || "Untitled"}</Cell>
-                <Cell align="right" tone="muted" hide="mobile">
+                <Cell align="right" tone="muted">
                   {/* Past its lifespan or ended, an item shows what it cost per day it was owned. */}
-                  <Amount cents={Math.round(item.fully_amortized ? item.actual_cost_per_day_cents : item.cost_per_day_cents)} />
-                  /day
+                  <Amount cents={Math.round(item.fully_amortized ? item.actual_cost_per_day_cents : item.cost_per_day_cents)} /> per day
                 </Cell>
                 <Cell hide="mobile">
                   <BudgetBar ratio={item.percent_amortized / 100} />
                 </Cell>
-                <Cell align="right" tone="muted">
+                <Cell align="right" tone="muted" hide="mobile">
                   {item.days_owned > item.expected_lifespan_days
                     ? `${formatCount(item.days_owned)} days`
                     : `${formatCount(item.days_owned)} of ${formatCount(item.expected_lifespan_days)} days`}
@@ -757,7 +810,9 @@ function DashboardPage() {
             ))}
           </List>
         ) : (
-          <EmptyState inline>No durable purchases are being tracked</EmptyState>
+          <EmptyState inline>
+            {tagIds.length ? "No durable purchases match the filter" : "No durable purchases are being tracked"}
+          </EmptyState>
         )}
       </Sheet>
     </Panel>

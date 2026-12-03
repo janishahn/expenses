@@ -165,7 +165,7 @@ function AdjustmentForm({
   const submit = () => {
     if (full) return setError(`A scenario can have up to ${MAX_ADJUSTMENTS} adjustments.`)
     if (currency !== "EUR" && amount.includes("€")) return setError(`Enter the amount in ${currency}.`)
-    const cents = parseAmountCents(amount)
+    const cents = parseAmountCents(amount, currency)
     if (type === "remove_rule") {
       if (!ruleId) return setError("Select a rule to remove.")
       return onAdd({ id: newId(), type, rule_id: Number(ruleId) })
@@ -391,12 +391,12 @@ function ScenariosPage() {
   const difference = result?.result.impact.final_delta_cents ?? null
 
   const labels = [
-    "Now",
+    "Today",
     ...months.map((row, index) =>
       (isDesktop && (index === 0 || row.month.endsWith("-01")) ? MONTH_YEAR : SHORT_MONTH).format(monthDate(row.month))
     ),
   ]
-  const monthName = (index: number) => (index === 0 ? "Now" : MONTH_YEAR.format(monthDate(months[index - 1].month)))
+  const monthName = (index: number) => (index === 0 ? "Today" : MONTH_YEAR.format(monthDate(months[index - 1].month)))
   const lastName = lastMonth ? MONTH_YEAR.format(monthDate(lastMonth.month)) : null
 
   const metrics: Metric[] = [
@@ -532,9 +532,8 @@ function ScenariosPage() {
             label="Scenario model"
             value={mode}
             options={[
-              // Short on phones, like the horizon, so both fit beside it.
-              { value: "recurring", label: isDesktop ? "Recurring only" : "Recurring" },
-              { value: "full", label: isDesktop ? "With estimates" : "Estimates" },
+              { value: "recurring", label: "Recurring only" },
+              { value: "full", label: "With estimates" },
             ]}
             onChange={(next) => update({ mode: next })}
           />

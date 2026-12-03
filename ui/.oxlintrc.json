@@ -288,6 +288,7 @@
       }
     ],
     "design/no-raw-visual-classes": "error",
+    "design/icon-size": "error",
     "eqeqeq": [
       "error",
       "always",
@@ -362,6 +363,23 @@
     "unicorn/no-useless-undefined": "error"
   },
   "overrides": [
+    {
+      "files": [
+        "src/pages/**",
+        "src/app/**"
+      ],
+      "rules": {
+        "design/no-hand-formatted-numbers": "error"
+      }
+    },
+    {
+      "files": [
+        "src/app/format.ts"
+      ],
+      "rules": {
+        "design/no-hand-formatted-numbers": "off"
+      }
+    },
     {
       "files": [
         "tests/**/*.ts"

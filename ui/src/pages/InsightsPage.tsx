@@ -6,8 +6,9 @@ import { PackageIcon } from "@phosphor-icons/react/Package"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch } from "../app/api"
 import type { components } from "../app/api-schema"
-import { formatAmount, formatCount } from "../app/format"
+import { formatAmount, formatPercent } from "../app/format"
 import { dayLabel } from "../app/transactions"
+import { useCategoryColors } from "../app/category-colors"
 import { TagFilterOptions, type TagMode } from "../components/TagFilterOptions"
 import { Amount } from "../components/ui/Amount"
 import { IconButton } from "../components/ui/Button"
@@ -24,7 +25,7 @@ import { Popover } from "../components/ui/Popover"
 import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { MetricStrip, type Metric } from "../components/ui/Sheet"
 import { TagChip } from "../components/ui/TagChip"
-import { neighbourCategoryColors } from "../components/ui/tokens"
+import { categoryColor } from "../components/ui/tokens"
 import { buildSearchParams } from "../lib/searchParams"
 import { canonicalizeTagScope, parseTagIds, serializeTagIds } from "../lib/tagFilters"
 
@@ -101,17 +102,6 @@ function axisLabels(months: string[]): string[] {
   return months.map((month) => format.format(monthDate(month)))
 }
 
-function percentChange(ratio: number): string {
-  const rounded = Math.round(ratio * 100)
-  return rounded === 0 ? "0 %" : `${rounded > 0 ? "+" : "−"} ${formatCount(Math.abs(rounded))} %`
-}
-
-// "−2 221 %": grouped, with a real minus sign.
-function percent(ratio: number): string {
-  const rounded = Math.round(ratio * 100)
-  return `${rounded < 0 ? "−" : ""}${formatCount(Math.abs(rounded))} %`
-}
-
 function dayLevel(cents: number): CalendarLevel {
   return cents <= 0 ? 0 : cents < 2500 ? 1 : cents < 6000 ? 2 : cents < 12000 ? 3 : 4
 }
@@ -122,6 +112,7 @@ function sum(values: number[]): number {
 
 // oxlint-disable-next-line complexity
 function InsightsPage() {
+  const categoryColors = useCategoryColors()
   const navigate = useNavigate()
   const isDesktop = useIsDesktop()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -203,7 +194,6 @@ function InsightsPage() {
   const series = data.series
   const income = data.income_cents
   const spent = data.expense_cents
-  const months = data.month_count
   const saved = income - spent
   const recurring = data.recurring_cents
   const seriesMonths = series.map((point) => `${point.year}-${String(point.month).padStart(2, "0")}`)
@@ -217,29 +207,27 @@ function InsightsPage() {
   const spentFull = recurringFull + sum(splitFull.map((row) => row.other_cents))
 
   const metrics: Metric[] = [
-    {
-      label: "Income",
-      value: <Amount cents={income} />,
-      detail: months > 1 ? `${months} months` : undefined,
-    },
+    { label: "Income", value: <Amount cents={income} /> },
     {
       label: "Spent",
       value: <Amount cents={spent} />,
+      // The average covers full months only; the month in progress would lower it.
       detail:
-        months > 1 ? (
+        data.average_monthly_expense_cents != null ? (
           <>
-            <Amount cents={Math.round(spent / months)} /> per month
+            <Amount cents={data.average_monthly_expense_cents} /> per month · {data.full_month_count}{" "}
+            {data.full_month_count === 1 ? "full month" : "full months"}
           </>
         ) : undefined,
     },
     {
       label: "Saved",
       value: <Amount cents={saved} tone={saved > 0 ? "income" : undefined} />,
-      detail: income > 0 ? `${percent(saved / income)} of income` : undefined,
+      detail: income > 0 ? `${formatPercent(100 * saved / income)} of income` : undefined,
     },
     {
       label: "Recurring",
-      value: spent ? percent(recurring / spent) : "–",
+      value: spent ? formatPercent(100 * recurring / spent) : "–",
       detail: "of spending",
     },
   ]
@@ -255,15 +243,23 @@ function InsightsPage() {
   const flowEvery = seriesLabels.length <= 13 ? (isDesktop ? 1 : 3) : Math.ceil(seriesLabels.length / (isDesktop ? 6 : 3))
 
   // Rolling windows: the last 12 full months and the month in progress.
-  const splitLabels = axisLabels(split.data?.months ?? [])
-  const splitShort = (split.data?.months ?? []).map((month) => SHORT_MONTH.format(monthDate(month)).slice(0, 1))
+  // Months before the records start take no slot.
+  const splitStart = Math.max(0, (split.data?.rows ?? []).findIndex((row) => row.recurring_cents + row.other_cents > 0))
+  const splitRows = (split.data?.rows ?? []).slice(splitStart)
+  const splitLabels = axisLabels(splitRows.map((row) => row.month))
+  const splitShort = splitRows.map((row) => SHORT_MONTH.format(monthDate(row.month)).slice(0, 1))
+  const splitPartial = splitRows.at(-1)?.month === thisMonth ? splitRows.length - 1 : undefined
+  const splitLegend: LegendEntry[] = [
+    ...(splitRows.some((row) => row.recurring_cents) ? [{ key: "recurring", label: "Recurring", color: "var(--rec)" }] : []),
+    ...(splitRows.some((row) => row.other_cents) ? [{ key: "other", label: "Other", color: "var(--ink-2)" }] : []),
+    ...(splitPartial !== undefined ? [{ key: "partial", label: "In progress", color: "var(--ink-2)", mark: "partial" as const }] : []),
+  ]
 
   const gridMonths = grid.data?.months ?? []
   const gridLabels = monthLabels(gridMonths)
   const gridShort = gridMonths.map((month) => SHORT_MONTH.format(monthDate(month)).slice(0, 1))
   const lastFull = gridMonths.length > 1 ? gridMonths[gridMonths.length - 2] : null
-  const gridColors = neighbourCategoryColors((grid.data?.rows ?? []).map((row) => row.id))
-  const gridRows: MonthGridRow[] = (grid.data?.rows ?? []).map((row, index) => {
+  const gridRows: MonthGridRow[] = (grid.data?.rows ?? []).map((row) => {
     const full = row.values_cents.slice(0, -1)
     const average = sum(full) / (full.length || 1)
     const regular = full.filter((value) => value > 0).length >= 6
@@ -274,16 +270,18 @@ function InsightsPage() {
           <TagChip>{row.name}</TagChip>
         ) : (
           <>
-            <CategoryGlyph categoryId={row.id} icon={row.icon} name={row.name} inline color={gridColors[index]} />
+            <CategoryGlyph color={categoryColors(row.id)} icon={row.icon} name={row.name} inline />
             {row.name}
           </>
         ),
       values: row.values_cents,
-      color: gridKind === "tag" ? "var(--ink-2)" : gridColors[index],
+      color: gridKind === "tag" ? "var(--ink-2)" : categoryColor(categoryColors(row.id)),
       total: <Amount cents={sum(row.values_cents)} decimals={false} />,
-      change: regular && average ? percentChange((full[full.length - 1] - average) / average) : "–",
+      change: regular && average ? formatPercent((100 * (full[full.length - 1] - average)) / average, { signed: true }) : "–",
+      selectable: row.id != null,
     }
   })
+  const gridChangeLabel = lastFull ? `${SHORT_MONTH.format(monthDate(lastFull))} vs avg` : undefined
   const gridNames = new Map((grid.data?.rows ?? []).map((row) => [String(row.id), row]))
 
   const days = (() => {
@@ -318,7 +316,7 @@ function InsightsPage() {
         key: String(row.category_id),
         label: (
           <>
-            {row.category_id === null ? null : <CategoryGlyph categoryId={row.category_id} icon={row.icon} name={row.name} inline />}
+            {row.category_id === null ? null : <CategoryGlyph color={categoryColors(row.category_id)} icon={row.icon} name={row.name} inline />}
             {row.name}
           </>
         ),
@@ -366,9 +364,9 @@ function InsightsPage() {
       <CardRow>
         <ChartCard
           title="Income and expenses"
-          meta={income > 0 ? `${percent(Math.abs(saved) / income)} ${saved < 0 ? "overspent" : "saved"}` : undefined}
+          meta={income > 0 ? `${formatPercent(100 * Math.abs(saved) / income)} ${saved < 0 ? "overspent" : "saved"}` : undefined}
           legend={flowLegend}
-          empty={series.length ? undefined : "No transactions in this period."}
+          empty={series.length ? undefined : "No transactions in this period"}
           table={
             <ChartTable
               label="Income and expenses by month"
@@ -406,7 +404,7 @@ function InsightsPage() {
               tooltip={(index) => {
                 const point = series[index]
                 const pointSaved = point.income_cents - point.expense_cents
-                const share = point.income_cents > 0 ? ` (${percent(Math.abs(pointSaved) / point.income_cents)})` : ""
+                const share = point.income_cents > 0 ? ` (${formatPercent(100 * Math.abs(pointSaved) / point.income_cents)})` : ""
                 return (
                   <ChartTooltip
                     title={`${MONTH_YEAR.format(monthDate(seriesMonths[index]))}${index === seriesPartial ? " so far" : ""}`}
@@ -427,17 +425,14 @@ function InsightsPage() {
         </ChartCard>
         <ChartCard
           title="Recurring and other spending"
-          meta={spentFull ? `${percent(recurringFull / spentFull)} recurring` : undefined}
-          legend={[
-            { key: "recurring", label: "Recurring", color: "var(--rec)" },
-            { key: "other", label: "Other", color: "var(--ink-2)" },
-          ]}
-          empty={split.isError ? "Recurring spending is unavailable." : split.data ? undefined : "Loading…"}
+          meta={spentFull ? `${formatPercent(100 * recurringFull / spentFull)} recurring` : undefined}
+          legend={splitLegend}
+          empty={split.isError ? "Recurring spending is unavailable" : split.data ? undefined : "Loading…"}
           table={
             <ChartTable
               label="Recurring and other spending by month"
               columns={["Month", "Recurring", "Other"]}
-              rows={(split.data?.rows ?? []).map((row) => ({
+              rows={splitRows.map((row) => ({
                 key: row.month,
                 cells: [MONTH_YEAR.format(monthDate(row.month)), <Amount cents={row.recurring_cents} />, <Amount cents={row.other_cents} />],
               }))}
@@ -451,15 +446,16 @@ function InsightsPage() {
                 shortLabels={splitShort}
                 formatY={amountTick}
                 focus={focus}
+                partial={splitPartial}
                 series={[
-                  { key: "other", values: split.data.rows.map((row) => row.other_cents), color: "var(--ink-2)" },
-                  { key: "recurring", values: split.data.rows.map((row) => row.recurring_cents), color: "var(--rec)" },
+                  { key: "other", values: splitRows.map((row) => row.other_cents), color: "var(--ink-2)" },
+                  { key: "recurring", values: splitRows.map((row) => row.recurring_cents), color: "var(--rec)" },
                 ]}
                 tooltip={(index) => {
-                  const row = split.data.rows[index]
+                  const row = splitRows[index]
                   return (
                     <ChartTooltip
-                      title={`${MONTH_YEAR.format(monthDate(row.month))}${index === split.data.rows.length - 1 ? " so far" : ""}`}
+                      title={`${MONTH_YEAR.format(monthDate(row.month))}${index === splitPartial ? " so far" : ""}`}
                       rows={[
                         { key: "recurring", label: "Recurring", value: <Amount cents={row.recurring_cents} />, color: "var(--rec)" },
                         { key: "other", label: "Other", value: <Amount cents={row.other_cents} />, color: "var(--ink-2)" },
@@ -500,8 +496,13 @@ function InsightsPage() {
         table={
           <ChartTable
             label="Amounts by month"
-            columns={[gridKind === "tag" ? "Tag" : "Category", ...gridMonths.map((month) => MONTH_YEAR.format(monthDate(month))), "Total"]}
-            rows={(grid.data?.rows ?? []).map((row) => ({
+            columns={[
+              gridKind === "tag" ? "Tag" : "Category",
+              ...gridMonths.map((month) => MONTH_YEAR.format(monthDate(month))),
+              "Total",
+              ...(gridChangeLabel ? [gridChangeLabel] : []),
+            ]}
+            rows={(grid.data?.rows ?? []).map((row, rowIndex) => ({
               key: String(row.id),
               cells: [
                 row.name,
@@ -518,6 +519,7 @@ function InsightsPage() {
                   )
                 ),
                 <Amount cents={sum(row.values_cents)} decimals={false} />,
+                ...(gridChangeLabel ? [gridRows[rowIndex].change] : []),
               ],
             }))}
           />
@@ -529,14 +531,18 @@ function InsightsPage() {
             shortMonths={gridShort}
             rows={gridRows}
             totalLabel="Total"
-            changeLabel={lastFull ? `${SHORT_MONTH.format(monthDate(lastFull))} vs avg` : undefined}
+            changeLabel={gridChangeLabel}
             tooltip={(row, index) => {
               const source = gridNames.get(row.key)
               const current = index === gridMonths.length - 1
               return (
                 <ChartTooltip
                   title={`${source?.name} · ${MONTH_YEAR.format(monthDate(gridMonths[index]))}${current ? " so far" : ""}`}
-                  rows={[{ key: "amount", label: gridKind === "income" ? "Received" : "Spent", value: <Amount cents={row.values[index]} /> }]}
+                  rows={[
+                    { key: "amount", label: gridKind === "income" ? "Received" : "Spent", value: <Amount cents={row.values[index]} /> },
+                    // Mobile drops the change column, so the tooltip carries it.
+                    ...(gridChangeLabel ? [{ key: "change", label: gridChangeLabel, value: row.change }] : []),
+                  ]}
                 />
               )
             }}
@@ -551,7 +557,7 @@ function InsightsPage() {
       <ChartCard
         title="Daily spending"
         meta="without recurring"
-        empty={calendar.isError ? "Daily spending is unavailable." : days ? undefined : "Loading…"}
+        empty={calendar.isError ? "Daily spending is unavailable" : days ? undefined : "Loading…"}
         table={
           calendar.data && days ? (
             <>
@@ -614,7 +620,7 @@ function InsightsPage() {
                   heading="Average by weekday"
                   summary={
                     <>
-                      Weekends <b>{Math.round(calendar.data.weekend_share * 100)} %</b>
+                      Weekends <b>{formatPercent(calendar.data.weekend_share * 100)}</b>
                     </>
                   }
                   tooltip={(index) => (
@@ -672,6 +678,7 @@ function InsightsPage() {
               return (
                 <ChartTooltip
                   title={title}
+                  actionLabel="Budgets"
                   rows={
                     cell?.budget_cents == null
                       ? [{ key: "none", label: "No budget", value: "" }]
@@ -680,7 +687,7 @@ function InsightsPage() {
                             key: "spent",
                             // A zero budget has no share to show, only whether it was kept.
                             label: cell.budget_cents
-                              ? `${percent(cell.spent_cents / cell.budget_cents)} used`
+                              ? `${formatPercent(100 * cell.spent_cents / cell.budget_cents)} used`
                               : cell.spent_cents > 0
                                 ? "Over budget"
                                 : "Within budget",

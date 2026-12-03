@@ -20,6 +20,9 @@
   --focus: #3b5bdb;
   --primary-bg: #1c1c1a;
   --primary-fg: #ffffff;
+  /* Text and glyphs on --over and --focus fills. */
+  --on-over: #ffffff;
+  --on-focus: #ffffff;
   --float-edge: rgb(20 20 18 / 0.08);
   --float-shadow: 0 8px 24px rgb(20 20 18 / 0.1), 0 1px 3px rgb(20 20 18 / 0.08);
   --scrim: rgb(20 20 18 / 0.24);
@@ -33,7 +36,7 @@
   --overspent: rgb(184 58 38 / 0.1);
   --rec: color-mix(in srgb, var(--budget-fill) 38%, var(--sheet));
 
-  /* Category palette, assigned deterministically by category id. */
+  /* Category palette: a category stores its slot (1–8); Other folds the rest of a chart. */
   --cat-1: #5563d1;
   --cat-2: #278a5c;
   --cat-3: #c75f2a;
@@ -53,6 +56,23 @@
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
 
+  /* Type scale (DESIGN.md, Type and Numbers). ui/lint/css.js rejects any other font size. */
+  --text-12: 12px; /* metadata, labels, axes, chips */
+  --text-13: 13px; /* body and controls */
+  --text-14: 14px; /* Assistant conversation, mobile sheet menus */
+  --text-16: 16px; /* detail title; fields on touch screens, which iOS would zoom below 16px */
+  --text-22: 22px; /* metric value, full-view title */
+  --text-26: 26px; /* entry and detail amount */
+  /* Paper sizes for the printed ledger. */
+  --print-text-small: 8.5pt;
+  --print-text-body: 9.5pt;
+  --print-text-title: 17pt;
+
+  /* Icon sizes: chrome, the mobile tab bar, and the ✕ inside pills and chips. */
+  --icon-16: 16px;
+  --icon-20: 20px;
+  --icon-12: 12px;
+
   color-scheme: light;
 }
 
@@ -60,13 +80,13 @@ html[data-theme="dark"] {
   --canvas: #11100e;
   --panel: #181715;
   --sheet: #1f1d1a;
-  --day: #1b1a17;
+  --day: #292723;
   --float: #262420;
   --edge: 0 0 0 1px rgb(255 255 255 / 0.06);
   --line-soft: rgb(255 255 255 / 0.05);
   --ink: #eeebe6;
   --ink-2: #bdb8af;
-  --ink-3: #969087;
+  --ink-3: #a09a91;
   --control-edge: #77726a;
   --hover: rgb(255 255 255 / 0.04);
   --selected: rgb(255 255 255 / 0.08);
@@ -77,6 +97,8 @@ html[data-theme="dark"] {
   --focus: #7c95ff;
   --primary-bg: #eeebe6;
   --primary-fg: #121212;
+  --on-over: #181715;
+  --on-focus: #181715;
   --float-edge: rgb(255 255 255 / 0.08);
   --float-shadow: 0 10px 30px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.4);
   --scrim: rgb(0 0 0 / 0.5);

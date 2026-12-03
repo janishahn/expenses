@@ -6,11 +6,21 @@ struct CategoryShare: Identifiable {
     let id: String
     let categoryID: Int?
     let name: String
+    /// The category's palette slot; nil is gray.
+    let color: Int?
     let cents: Int
     let share: String
 }
 
-/// Category shares as a donut, with the five largest named beside it.
+/// At most this many categories keep their own color in a chart or legend; the rest
+/// share one gray Other.
+let chartCategoryLimit = 7
+
+// Other's id; the control character keeps it apart from any category name.
+private let otherShareID = "\u{0}other"
+
+/// Category shares as a donut, the largest seven by amount and the rest as Other, each
+/// named beside it.
 struct CategoryShareDonut<Center: View>: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -24,15 +34,15 @@ struct CategoryShareDonut<Center: View>: View {
     var body: some View {
         // At accessibility sizes the names go under the ring.
         let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 18))
-            : AnyLayout(HStackLayout(spacing: 18))
-        let colors = ExpensesTheme.categoryColors(slices.map(\.categoryID), for: scheme)
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.l))
+            : AnyLayout(HStackLayout(spacing: Spacing.l))
+        let shown = shownSlices
         layout {
-            Chart(slices) { slice in
+            Chart(shown) { slice in
                 SectorMark(angle: .value("Amount", slice.cents), innerRadius: .ratio(0.64), angularInset: 1)
-                    .foregroundStyle(colors[slice.categoryID]!)
+                    .foregroundStyle(ExpensesTheme.category(slice.color, for: scheme))
                     .accessibilityLabel(slice.name)
-                    .accessibilityValue(model.amountString(slice.cents))
+                    .accessibilityValue(accessibilityValue(slice))
             }
             .chartLegend(.hidden)
             .frame(width: diameter, height: diameter)
@@ -40,11 +50,11 @@ struct CategoryShareDonut<Center: View>: View {
                 center
             }
 
-            VStack(alignment: .leading, spacing: 5) {
-                ForEach(slices.prefix(5)) { slice in
-                    HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: Spacing.xs) {
+                ForEach(shown) { slice in
+                    HStack(spacing: Spacing.s) {
                         Circle()
-                            .fill(colors[slice.categoryID]!)
+                            .fill(ExpensesTheme.category(slice.color, for: scheme))
                             .frame(width: 8, height: 8)
                         Text(slice.name)
                             .lineLimit(1)
@@ -55,14 +65,34 @@ struct CategoryShareDonut<Center: View>: View {
                     }
                     .font(.subheadline)
                 }
-                if slices.count > 5 {
-                    Text("\(slices.count - 5) more")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, Spacing.s)
+    }
+
+    private var sorted: [CategoryShare] {
+        slices.sorted { $0.cents > $1.cents }
+    }
+
+    // The seven largest keep their color; the rest fold into Other.
+    private var shownSlices: [CategoryShare] {
+        let sorted = sorted
+        guard sorted.count > chartCategoryLimit else {
+            return sorted
+        }
+        let total = sorted.reduce(0) { $0 + $1.cents }
+        let otherCents = sorted.dropFirst(chartCategoryLimit).reduce(0) { $0 + $1.cents }
+        let other = CategoryShare(id: otherShareID, categoryID: nil, name: "Other", color: nil, cents: otherCents, share: AppFormatters.percent(otherCents, of: total))
+        return Array(sorted.prefix(chartCategoryLimit)) + [other]
+    }
+
+    // Other names what it holds, with each amount.
+    private func accessibilityValue(_ slice: CategoryShare) -> String {
+        guard slice.id == otherShareID else {
+            return model.amountString(slice.cents)
+        }
+        let folded = sorted.dropFirst(chartCategoryLimit).map { "\($0.name) \(model.amountString($0.cents))" }
+        return ([model.amountString(slice.cents)] + folded).joined(separator: ", ")
     }
 }
 
@@ -138,7 +168,7 @@ struct AdaptiveRow<Leading: View, Trailing: View>: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: alignment, spacing: 8) {
+            HStack(alignment: alignment, spacing: Spacing.s) {
                 leading
                 Spacer(minLength: 0)
                 // This line is only used when the figures fit whole, so a word between
@@ -146,7 +176,7 @@ struct AdaptiveRow<Leading: View, Trailing: View>: View {
                 trailing
                     .fixedSize()
             }
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
                 leading
                 trailing
             }
@@ -155,45 +185,67 @@ struct AdaptiveRow<Leading: View, Trailing: View>: View {
     }
 }
 
-/// A list row: an optional glyph, text, and an amount or control at the trailing edge.
-/// At accessibility sizes the trailing part moves under the text, the text wraps instead
-/// of truncating, and the glyph stays beside the first line, as in `LedgerRow`.
-struct TrailingRow<Glyph: View, Content: View, Trailing: View>: View {
+/// A list row: an optional glyph, the title, a value or control at the trailing edge,
+/// and optional content under the title, such as a budget's bar. The glyph and the
+/// trailing value sit on the title's first line; the title takes the room up to the
+/// value and truncates there. At accessibility sizes the trailing part moves under the
+/// title, and the title wraps instead of truncating.
+struct TrailingRow<Glyph: View, Content: View, Trailing: View, Below: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     private let glyph: Glyph
     private let content: Content
     private let trailing: Trailing
+    private let below: Below
 
-    init(@ViewBuilder glyph: () -> Glyph, @ViewBuilder content: () -> Content, @ViewBuilder trailing: () -> Trailing) {
+    init(
+        @ViewBuilder glyph: () -> Glyph,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder trailing: () -> Trailing,
+        @ViewBuilder below: () -> Below
+    ) {
         self.glyph = glyph()
         self.content = content()
         self.trailing = trailing()
+        self.below = below()
     }
 
     var body: some View {
         let stacked = typeSize.isAccessibilitySize
-        HStack(alignment: stacked ? .firstTextBaseline : .center, spacing: 12) {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.m) {
             glyph
-            if stacked {
-                VStack(alignment: .leading, spacing: 2) {
-                    content
-                        .lineLimit(3)
-                    trailing
+            VStack(alignment: .leading, spacing: Spacing.s) {
+                if stacked {
+                    VStack(alignment: .leading, spacing: Spacing.xxs) {
+                        content
+                            .lineLimit(3)
+                        trailing
+                    }
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: Spacing.m) {
+                        content
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        // The value keeps its full width; the title gives way.
+                        trailing
+                            .layoutPriority(1)
+                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                content
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                trailing
+                below
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
 
-extension TrailingRow where Glyph == EmptyView {
+extension TrailingRow where Below == EmptyView {
+    init(@ViewBuilder glyph: () -> Glyph, @ViewBuilder content: () -> Content, @ViewBuilder trailing: () -> Trailing) {
+        self.init(glyph: glyph, content: content, trailing: trailing, below: { EmptyView() })
+    }
+}
+
+extension TrailingRow where Glyph == EmptyView, Below == EmptyView {
     init(@ViewBuilder content: () -> Content, @ViewBuilder trailing: () -> Trailing) {
-        self.init(glyph: { EmptyView() }, content: content, trailing: trailing)
+        self.init(glyph: { EmptyView() }, content: content, trailing: trailing, below: { EmptyView() })
     }
 }
 
@@ -247,7 +299,7 @@ struct SectionLink: View {
 }
 
 /// Spent against a budget, with a tick at even pace through the period when it is
-/// under way.
+/// under way. The tick reaches past the bar without making it taller.
 struct BudgetBar: View {
     @Environment(\.colorScheme) private var scheme
 
@@ -263,23 +315,27 @@ struct BudgetBar: View {
     }
 
     var body: some View {
-        GeometryReader { geometry in
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(Color.primary.opacity(0.08))
-                Capsule()
-                    .fill(spentCents > budgetCents ? ExpensesTheme.expense(for: scheme) : Color.primary.opacity(0.55))
-                    .frame(width: geometry.size.width * min(max(ratio, 0), 1))
-                if let pace {
-                    Rectangle()
-                        .fill(Color.primary)
-                        .frame(width: 1.5, height: 11)
-                        .offset(x: geometry.size.width * pace - 0.75)
+        Capsule()
+            .fill(Color.primary.opacity(0.08))
+            .overlay(alignment: .leading) {
+                GeometryReader { geometry in
+                    Capsule()
+                        .fill(spentCents > budgetCents ? ExpensesTheme.expense(for: scheme) : Color.primary.opacity(0.55))
+                        .frame(width: geometry.size.width * min(max(ratio, 0), 1))
                 }
             }
-        }
-        .frame(height: 6)
-        .accessibilityHidden(true)
+            .overlay {
+                if let pace {
+                    GeometryReader { geometry in
+                        Capsule()
+                            .fill(Color.primary.opacity(0.4))
+                            .frame(width: 2, height: 10)
+                            .position(x: geometry.size.width * min(max(pace, 0), 1), y: geometry.size.height / 2)
+                    }
+                }
+            }
+            .frame(height: 6)
+            .accessibilityHidden(true)
     }
 }
 
@@ -289,6 +345,7 @@ struct BudgetPulseRow: View {
 
     let categoryID: Int?
     let iconKey: String?
+    let color: Int?
     let label: String
     let spentCents: Int
     let budgetCents: Int
@@ -296,24 +353,22 @@ struct BudgetPulseRow: View {
 
     var body: some View {
         let remaining = budgetCents - spentCents
-        HStack(spacing: 12) {
-            ScopeGlyph(categoryID: categoryID, iconKey: iconKey, name: label)
-            VStack(spacing: 8) {
-                AdaptiveRow {
-                    Text(label)
-                } trailing: {
-                    HStack(spacing: 4) {
-                        AmountText(abs(remaining), decimals: false)
-                            .foregroundStyle(remaining < 0 ? ExpensesTheme.expense(for: scheme) : .secondary)
-                        Text(remaining < 0 ? "over" : "left")
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                }
-                BudgetBar(spentCents: spentCents, budgetCents: budgetCents, pace: pace)
+        TrailingRow {
+            ScopeGlyph(categoryID: categoryID, iconKey: iconKey, color: color, name: label)
+        } content: {
+            Text(label)
+        } trailing: {
+            HStack(spacing: Spacing.xs) {
+                AmountText(abs(remaining), decimals: false)
+                    .foregroundStyle(remaining < 0 ? ExpensesTheme.expense(for: scheme) : .secondary)
+                Text(remaining < 0 ? "over" : "left")
             }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+        } below: {
+            BudgetBar(spentCents: spentCents, budgetCents: budgetCents, pace: pace)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, Spacing.xs)
         .contentShape(Rectangle())
     }
 }
@@ -325,7 +380,6 @@ struct BudgetPulseRow: View {
 struct LedgerRow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     enum Reimbursement {
         /// An expense paid back in part or full, with what was charged.
@@ -349,6 +403,7 @@ struct LedgerRow: View {
     let categoryID: Int?
     let iconKey: String?
     let categoryName: String?
+    let color: Int?
     let amountCents: Int
     let income: Bool
     let reimbursement: Reimbursement?
@@ -360,6 +415,7 @@ struct LedgerRow: View {
             categoryID: category?.id,
             iconKey: category?.icon,
             categoryName: category?.name,
+            color: category?.color,
             // Income's net is its amount.
             amountCents: transaction.netAmountCents,
             income: transaction.type == "income",
@@ -374,6 +430,7 @@ struct LedgerRow: View {
         categoryID: Int?,
         iconKey: String?,
         categoryName: String?,
+        color: Int?,
         amountCents: Int,
         income: Bool,
         reimbursement: Reimbursement? = nil
@@ -383,44 +440,36 @@ struct LedgerRow: View {
         self.categoryID = categoryID
         self.iconKey = iconKey
         self.categoryName = categoryName
+        self.color = color
         self.amountCents = amountCents
         self.income = income
         self.reimbursement = reimbursement
     }
 
     var body: some View {
-        // At accessibility sizes the title wraps and the amount moves under it.
-        let stacked = typeSize.isAccessibilitySize
-        HStack(alignment: stacked ? .firstTextBaseline : .center, spacing: 12) {
-            CategoryGlyph(categoryID: categoryID, iconKey: iconKey, name: categoryName)
+        TrailingRow {
+            CategoryGlyph(categoryID: categoryID, iconKey: iconKey, name: categoryName, color: color)
                 // The glyph is the row's only sign of its category.
                 .accessibilityRepresentation {
                     Text(categoryName ?? "Uncategorized")
                 }
-            VStack(alignment: .leading, spacing: 2) {
+        } content: {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(title)
-                    .lineLimit(stacked ? 3 : 1)
                 if let detail {
                     Text(detail)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                        .lineLimit(stacked ? 3 : 1)
-                }
-                if stacked {
-                    amount
                 }
             }
-            if !stacked {
-                Spacer(minLength: 8)
-                amount
-            }
+        } trailing: {
+            amount
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
 
     private var amount: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Spacing.s) {
             if let reimbursement {
                 Image(systemName: "arrow.left.arrow.right")
                     .font(.footnote)
@@ -474,11 +523,13 @@ extension View {
 /// A one-line state inside a chart or card: loading, unavailable, or empty.
 struct ChartMessage: View {
     let text: String
+    /// The chart's own height, so the card keeps its size when the chart arrives.
+    var minHeight: CGFloat = 120
 
     var body: some View {
         Text(text)
             .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, minHeight: 120)
+            .frame(maxWidth: .infinity, minHeight: minHeight)
     }
 }
 
@@ -529,6 +580,55 @@ struct UnavailableStateSection: View {
     }
 }
 
+/// A screen's filters in a sheet. Changes apply as they are made: Clear resets them
+/// and keeps the sheet open, and Done closes it.
+struct FilterSheet<Content: View>: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let canClear: Bool
+    let clear: () -> Void
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                content
+            }
+            .navigationTitle("Filter")
+            .navigationBarTitleDisplayMode(.inline)
+            .expensesScreenStyle()
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Clear", action: clear)
+                        .disabled(!canClear)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", role: .confirm) {
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+/// Hides or shows every amount. It is the last item of each tab's More menu.
+struct HideAmountsButton: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                model.amountsHidden.toggle()
+            }
+        } label: {
+            Label(model.amountsHidden ? "Show Amounts" : "Hide Amounts", systemImage: model.amountsHidden ? "eye" : "eye.slash")
+        }
+    }
+}
+
 struct TagExclusionSection: View {
     let tags: [TransactionTag]
     @Binding var selectedIDs: Set<Int>
@@ -575,7 +675,7 @@ struct Metric<Value: View, Detail: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: Spacing.xxs) {
             Text(label)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -600,8 +700,8 @@ struct MetricGrid<Rows: View>: View {
 
     var body: some View {
         let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
-            : AnyLayout(GridLayout(alignment: .topLeading, horizontalSpacing: 16, verticalSpacing: 16))
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.l))
+            : AnyLayout(GridLayout(alignment: .topLeading, horizontalSpacing: Spacing.l, verticalSpacing: Spacing.l))
         layout {
             rows
         }
@@ -610,27 +710,20 @@ struct MetricGrid<Rows: View>: View {
 
 /// The values at a chart's chosen point, floating over the chart.
 struct ChartTooltip<Rows: View>: View {
-    @Environment(\.colorScheme) private var scheme
-
     let title: String
     @ViewBuilder let rows: Rows
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
             Text(title)
                 .fontWeight(.semibold)
             rows
         }
         .font(.footnote)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(.horizontal, Spacing.m)
+        .padding(.vertical, Spacing.s)
         .fixedSize()
-        .background(ExpensesTheme.surface(for: scheme), in: .rect(cornerRadius: 10))
-        .overlay {
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(Color.primary.opacity(0.08))
-        }
-        .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
+        .background(.regularMaterial, in: .rect(cornerRadius: 10))
     }
 }
 
@@ -640,7 +733,7 @@ struct TooltipRow<Value: View>: View {
     @ViewBuilder let value: Value
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Spacing.s) {
             if let color {
                 Circle()
                     .fill(color)
@@ -691,7 +784,7 @@ struct ChartLegendItem: View {
     let mark: Mark
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Spacing.s) {
             switch mark {
             case .line:
                 Capsule()
@@ -723,20 +816,16 @@ struct ChartLegend<Items: View>: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 14) {
+            HStack(spacing: Spacing.l) {
                 items
             }
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Spacing.s) {
                 items
             }
         }
     }
 }
 
-/// "25 %": a share as a whole percent in the device's format.
-func percent(_ part: Int, of whole: Int) -> String {
-    (Double(part) / Double(whole)).formatted(.percent.precision(.fractionLength(0)))
-}
 
 /// A sign-in screen: the form sits mid-screen and its buttons in a bottom bar, within
 /// reach of a thumb. The bar rides above the keyboard.
@@ -747,20 +836,20 @@ struct AuthScreen<Content: View, Actions: View>: View {
     var body: some View {
         GeometryReader { proxy in
             ScrollView {
-                VStack(spacing: 24) {
+                VStack(spacing: Spacing.xxl) {
                     content
                 }
-                .padding(16)
+                .padding(Spacing.l)
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
             .scrollDismissesKeyboard(.interactively)
         }
         .safeAreaBar(edge: .bottom) {
-            VStack(spacing: 8) {
+            VStack(spacing: Spacing.s) {
                 actions
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 8)
+            .padding(.horizontal, Spacing.l)
+            .padding(.bottom, Spacing.s)
         }
         .background(ExpensesBackground())
     }
@@ -777,7 +866,7 @@ struct AuthCard<Rows: View>: View {
                 ForEach(subviews) { row in
                     if row.id != subviews.first?.id {
                         Divider()
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, Spacing.l)
                     }
                     row
                 }
@@ -829,7 +918,7 @@ extension View {
     /// A Form-height row on an `AuthCard`.
     func authRow() -> some View {
         padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.vertical, Spacing.m)
             .frame(minHeight: 52)
     }
 

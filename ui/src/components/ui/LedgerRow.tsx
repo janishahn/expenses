@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type FocusEvent, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, type FocusEvent, type KeyboardEvent, type ReactNode } from "react"
 import { ArrowsLeftRightIcon } from "@phosphor-icons/react/ArrowsLeftRight"
 import { MapPinIcon } from "@phosphor-icons/react/MapPin"
 import { PaperclipIcon } from "@phosphor-icons/react/Paperclip"
@@ -8,8 +8,9 @@ import { reimbursementOf, type AmountRow, type Reimbursement } from "../../app/t
 import { Amount } from "./Amount"
 import { Checkbox } from "./Checkbox"
 import { TagChips } from "./TagChip"
+import { ContextMenu } from "./Menu"
 import { columnAttrs, columnStyle, rowProps, type Columns, type RowProps } from "./row-layout"
-import { clearRowFocusRestorer, focusRow, ROW, setRowFocusRestorer, type LastRow } from "./row-focus"
+import { clearRowFocusRestorer, CLICKABLE_ROW, focusRow, ROW, rovingTarget, setRowFocusRestorer, type LastRow } from "./row-focus"
 import s from "./kit.module.css"
 
 export type { Columns }
@@ -82,16 +83,36 @@ export function List({
   useLayoutEffect(() => {
     if (document.activeElement === document.body && lastFocused.current?.isConnected === false) restore.current()
   })
+  // Tab stops once on the list's opening rows: the last row used, else the first. Arrows move between rows.
+  useLayoutEffect(() => {
+    const list = listRef.current
+    if (!list) return
+    const rows = [...list.querySelectorAll<HTMLElement>(CLICKABLE_ROW)]
+    const last = lastRow.current?.row
+    const active = last && rows.includes(last) ? last : rows[0]
+    for (const row of rows) row.tabIndex = row === active ? 0 : -1
+  })
   const onFocus = (event: FocusEvent<HTMLDivElement>) => {
     const row = (event.target as HTMLElement).closest<HTMLElement>(ROW)
     if (!row) return
     lastRow.current = { row, index: [...event.currentTarget.querySelectorAll(ROW)].indexOf(row) }
     setRowFocusRestorer(restore.current)
+    if (row.matches(CLICKABLE_ROW)) {
+      for (const other of event.currentTarget.querySelectorAll<HTMLElement>(CLICKABLE_ROW)) other.tabIndex = other === row ? 0 : -1
+    }
+  }
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const row = event.target as HTMLElement
+    if (!row.matches(CLICKABLE_ROW)) return
+    const next = rovingTarget([...event.currentTarget.querySelectorAll<HTMLElement>(CLICKABLE_ROW)], row, event.key)
+    if (!next) return
+    event.preventDefault()
+    next.focus()
   }
   return (
     <div ref={scrollRef} className={clsx(s.list, (!scroll || flat) && s.listStatic, flat && s.listFlat, hasSelection && s.hasSel)}>
-      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- The list hands focus to its first row. */}
-      <div ref={listRef} role="list" aria-label={label} onFocus={onFocus}>
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- The list hands focus to its first row and moves it between rows. */}
+      <div ref={listRef} role="list" aria-label={label} onFocus={onFocus} onKeyDown={onKeyDown}>
         {children}
       </div>
       {footer}
@@ -223,6 +244,10 @@ export function LedgerRow({
   selecting = false,
   onCheckedChange,
   onOpen,
+  contextMenu,
+  onPointerEnter,
+  onPointerDown,
+  onFocus,
 }: {
   glyph: ReactNode
   title: string
@@ -238,9 +263,27 @@ export function LedgerRow({
   selecting?: boolean
   onCheckedChange: (checked: boolean) => void
   onOpen: () => void
+  // Desktop right-click menu items.
+  contextMenu?: ReactNode
+  // Signs the row is about to open, such as for prefetching its peek.
+  onPointerEnter?: () => void
+  onPointerDown?: () => void
+  onFocus?: () => void
 }) {
-  return (
-    <Row {...LEDGER_COLUMNS} selected={selected || checked} onOpen={selecting ? () => onCheckedChange(!checked) : onOpen} label={title}>
+  const row = (
+    <div
+      className={s.row}
+      style={columnStyle(LEDGER_COLUMNS)}
+      {...rowProps({
+        ...LEDGER_COLUMNS,
+        selected: selected || checked,
+        onOpen: selecting ? () => onCheckedChange(!checked) : onOpen,
+        label: title,
+      })}
+      onPointerEnter={onPointerEnter}
+      onPointerDown={onPointerDown}
+      onFocus={onFocus}
+    >
       <RowLead glyph={glyph} title={title} checked={checked} selecting={selecting} onCheckedChange={onCheckedChange} />
       <span className={s.title}>{title}</span>
       <Cell tone="muted" hide="mobile">
@@ -255,8 +298,9 @@ export function LedgerRow({
         {reimbursement ? <ArrowsLeftRightIcon aria-label={REIMBURSEMENT_LABEL[reimbursement]} role="img" /> : null}
       </span>
       <AmountCell>{amount}</AmountCell>
-    </Row>
+    </div>
   )
+  return contextMenu ? <ContextMenu items={contextMenu}>{row}</ContextMenu> : row
 }
 
 // Small marker icons in a row, such as a tag excluded from budgets; each icon carries its own label.
@@ -299,7 +343,8 @@ export function TransactionAmount({ row, markerColumn = false }: { row: AmountRo
           <span className="sr-only"> charged</span>
         </s>
       ) : null}
-      <Amount cents={row.net_amount_cents} kind="expense" />
+      {/* A fully reimbursed expense costs nothing; its 0,00 € reads as secondary, like the reimbursement. */}
+      <Amount cents={row.net_amount_cents} kind="expense" tone={reimbursement && row.net_amount_cents === 0 ? "faint" : undefined} />
     </>
   )
 }

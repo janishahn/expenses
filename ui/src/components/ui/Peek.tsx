@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react"
+import { Component, Suspense, useEffect, useRef, type ReactNode } from "react"
 import { ArrowsOutSimpleIcon } from "@phosphor-icons/react/ArrowsOutSimple"
 import { CaretLeftIcon } from "@phosphor-icons/react/CaretLeft"
 import { CaretRightIcon } from "@phosphor-icons/react/CaretRight"
@@ -8,6 +8,8 @@ import { useNavigate } from "react-router-dom"
 import clsx from "clsx"
 import { IconButton } from "./Button"
 import { Menu } from "./Menu"
+import { restoreRowFocus } from "./row-focus"
+import { Status } from "./EmptyState"
 import s from "./kit.module.css"
 
 // The list and its docked peek, side by side. On mobile the peek replaces the list.
@@ -42,6 +44,8 @@ export function AsideLayout({ main, aside }: { main: ReactNode; aside: ReactNode
     </div>
   )
 }
+
+const FOCUSABLE = "button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])"
 
 const FLOATING_LAYER = "[data-radix-popper-content-wrapper], [role='dialog'], [role='alertdialog']"
 
@@ -78,8 +82,26 @@ export function Peek({
   children: ReactNode
 }) {
   const navigate = useNavigate()
+  const peekRef = useRef<HTMLElement>(null)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      // F6 moves focus between the list and the peek: into the peek's body, or back to the last row used.
+      if (event.key === "F6" && !floatingLayerOpen(event)) {
+        const peek = peekRef.current
+        if (!peek) return
+        event.preventDefault()
+        if (peek.contains(document.activeElement)) {
+          restoreRowFocus()
+          if (peek.contains(document.activeElement)) {
+            peek.previousElementSibling
+              ?.querySelector<HTMLElement>('[role="listitem"][data-selected], [role="listitem"][tabindex="0"]')
+              ?.focus()
+          }
+        } else {
+          ;(peek.querySelector<HTMLElement>(`.${s.pkBody} :is(${FOCUSABLE})`) ?? peek.querySelector<HTMLElement>(FOCUSABLE))?.focus()
+        }
+        return
+      }
       // Esc first closes menus, pickers, and dialogs; only then the peek.
       if (event.key !== "Escape" || floatingLayerOpen(event)) return
       onClose()
@@ -89,7 +111,7 @@ export function Peek({
   }, [onClose])
 
   return (
-    <aside className={s.peek} aria-label={title}>
+    <aside ref={peekRef} className={s.peek} aria-label={title}>
       <div className={s.pkBar}>
         <span className={s.pkCrumb}>
           <span>{parent}</span>
@@ -207,5 +229,52 @@ export function FullView({
       <div className={clsx(s.card, s.fullMain)}>{main}</div>
       {side ? <div className={clsx(s.card, s.fullSide)}>{side}</div> : null}
     </div>
+  )
+}
+
+class PeekErrorBoundary extends Component<
+  { parent: string; title: string; onClose: () => void; children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children
+    return (
+      <Peek parent={this.props.parent} title={this.props.title} onClose={this.props.onClose}>
+        <Status tone="bad">Couldn’t load this view.</Status>
+      </Peek>
+    )
+  }
+}
+
+// Keeps a closable peek shell mounted while a lazy peek chunk loads, and contains load failures.
+export function PeekLoader({
+  parent,
+  title,
+  onClose,
+  children,
+}: {
+  parent: string
+  title: string
+  onClose: () => void
+  children: ReactNode
+}) {
+  return (
+    <PeekErrorBoundary parent={parent} title={title} onClose={onClose}>
+      <Suspense
+        fallback={
+          <Peek parent={parent} title={title} onClose={onClose}>
+            <Status>Loading…</Status>
+          </Peek>
+        }
+      >
+        {children}
+      </Suspense>
+    </PeekErrorBoundary>
   )
 }

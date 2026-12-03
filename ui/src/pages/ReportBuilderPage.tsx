@@ -344,7 +344,7 @@ function ReportBuilderPage() {
         }
         wide={
           <PeekSection title="Notes">
-            <TextArea aria-label="Notes" placeholder="Shown at the top of the report" rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} />
+            <TextArea aria-label="Notes" placeholder="Tax year 2026, prepared for my accountant" rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} />
           </PeekSection>
         }
       />

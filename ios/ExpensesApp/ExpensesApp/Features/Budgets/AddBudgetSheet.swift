@@ -28,7 +28,7 @@ struct AddBudgetSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: Spacing.xl) {
                     EntryAmountField(text: $amount, income: false)
                         .focused($amountFocused)
                         .fieldError(amountError)
@@ -36,7 +36,7 @@ struct AddBudgetSheet: View {
                     ChipFlow {
                         Menu {
                             Picker("Category", selection: $categoryID) {
-                                Label("All expense categories", systemImage: "square.grid.2x2")
+                                Label("All Expense Categories", systemImage: "square.grid.2x2")
                                     .tag(Int?.none)
                                 ForEach(categories) { category in
                                     Label(category.name, systemImage: categorySymbolName(for: resolvedCategoryIconKey(category.icon, name: category.name)))
@@ -45,7 +45,7 @@ struct AddBudgetSheet: View {
                             }
                         } label: {
                             EntryChip(category?.name ?? "All expense categories", isSet: category != nil) {
-                                ScopeGlyph(categoryID: category?.id, iconKey: category?.icon, name: category?.name ?? "All expense categories")
+                                ScopeGlyph(categoryID: category?.id, iconKey: category?.icon, color: category?.color, name: category?.name ?? "All expense categories")
                                     .glyphColumn(18)
                             }
                         }
@@ -80,7 +80,7 @@ struct AddBudgetSheet: View {
                         FieldError(formError)
                     }
                 }
-                .padding(20)
+                .padding(Spacing.xl)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(ExpensesTheme.surface(for: scheme))
@@ -201,7 +201,7 @@ private struct PeriodPopover: View {
     private let years = Array((CalendarMonth.current.year - 10)...(CalendarMonth.current.year + 10))
 
     var body: some View {
-        VStack(spacing: 12) {
+        PopoverForm(title: nil, confirm: "Done", action: { onDone(value); dismiss() }) {
             HStack(spacing: 0) {
                 if !yearly {
                     Picker("Month", selection: Binding(get: { value.month }, set: { value = CalendarMonth(year: value.year, month: $0) })) {
@@ -219,23 +219,13 @@ private struct PeriodPopover: View {
                 .pickerStyle(.wheel)
             }
             .frame(height: 180)
-            HStack {
-                if let onClear {
-                    Button("No end") {
-                        onClear()
-                        dismiss()
-                    }
-                }
-                Spacer()
-                Button("Done") {
-                    onDone(value)
+        } secondary: {
+            if let onClear {
+                Button("No End") {
+                    onClear()
                     dismiss()
                 }
-                .fontWeight(.semibold)
             }
         }
-        .padding()
-        .frame(width: 320)
-        .presentationCompactAdaptation(.popover)
     }
 }

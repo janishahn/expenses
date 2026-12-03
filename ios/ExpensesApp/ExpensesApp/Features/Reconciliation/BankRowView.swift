@@ -31,7 +31,7 @@ struct BankRowView: View {
         ScrollViewReader { proxy in
             List {
                 Section {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: Spacing.xs) {
                         Text(row.title)
                             .font(.title2.weight(.semibold))
                         BankAmount(cents: row.amountCents, currency: row.currency)
@@ -87,7 +87,7 @@ struct BankRowView: View {
                 }
             }
         }
-        .navigationTitle("")
+        .detailTitle(row.title)
         .navigationBarTitleDisplayMode(.inline)
         .expensesScreenStyle()
         .modifier(CandidateSearch(enabled: !resolved, text: $search, isPresented: $searching, prompt: row.candidates.isEmpty ? "Find a transaction" : "Find another transaction"))
@@ -117,7 +117,7 @@ struct BankRowView: View {
                             prompt = .ignore(row)
                         }
                     } label: {
-                        Label("More actions", systemImage: "ellipsis")
+                        Label("More Actions", systemImage: "ellipsis")
                     }
                     .disabled(pending)
                 }
@@ -172,9 +172,9 @@ struct BankRowView: View {
             }
             if let selected, canSetAmount {
                 Toggle(isOn: $setAmount) {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: Spacing.xxs) {
                         Text("Set to bank amount")
-                        HStack(spacing: 4) {
+                        HStack(spacing: Spacing.xs) {
                             Text("Was")
                             AmountText(selected.amountCents)
                         }
@@ -191,7 +191,6 @@ struct BankRowView: View {
         }
         .id("match")
         .expensesRowBackground()
-        .sensoryFeedback(.selection, trigger: selected)
     }
 
     private func candidateLabel(_ transaction: BankReconciliationTransaction) -> some View {
@@ -201,6 +200,7 @@ struct BankRowView: View {
             categoryID: transaction.categoryID,
             iconKey: transaction.categoryIcon,
             categoryName: transaction.category,
+            color: model.categoryColor(transaction.categoryID),
             amountCents: transaction.amountCents,
             income: transaction.type == .income
         )

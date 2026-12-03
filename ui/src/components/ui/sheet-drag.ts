@@ -1,49 +1,91 @@
 import { useRef, type PointerEvent } from "react"
 
-// Mobile sheets dismiss on a downward flick or a long drag from their top row.
+type Drag = { id: number; startY: number; base: number; samples: { y: number; t: number }[] }
+
+// Release velocity is measured over this window, so a drag that slows before release does not fling.
+const VELOCITY_WINDOW = 80
+
+// The sheet's current vertical offset, mid-animation or mid-transition included.
+function visualOffset(el: HTMLElement) {
+  const transform = getComputedStyle(el).transform
+  return transform === "none" ? 0 : new DOMMatrix(transform).m42
+}
+
+// Mobile sheets dismiss on a downward flick or a long drag from their top row. Grabbing a sheet
+// while it opens or springs back continues from where it is.
 export function useSheetDrag(enabled: boolean, onDismiss: () => void) {
   const ref = useRef<HTMLDivElement | null>(null)
-  const start = useRef<{ y: number; t: number; id: number } | null>(null)
+  const overlayRef = useRef<HTMLDivElement | null>(null)
+  const drag = useRef<Drag | null>(null)
 
   const reset = () => {
     const el = ref.current
-    if (!el) return
-    el.style.transition = "transform 200ms var(--ease-drawer)"
-    el.style.transform = ""
+    if (el) {
+      el.style.transition = "transform 200ms var(--ease-drawer)"
+      el.style.transform = ""
+    }
+    const overlay = overlayRef.current
+    if (overlay) {
+      overlay.style.transition = "opacity 200ms var(--ease-drawer)"
+      overlay.style.opacity = ""
+    }
   }
 
   const handleProps = enabled
     ? {
         onPointerDown: (event: PointerEvent<HTMLElement>) => {
-          if (start.current || (event.target as HTMLElement).closest("button, input, a")) return
-          start.current = { y: event.clientY, t: event.timeStamp, id: event.pointerId }
+          const el = ref.current
+          // A closing sheet is left to finish its exit.
+          if (!el || el.dataset.state === "closed" || drag.current || (event.target as HTMLElement).closest("button, input, a")) return
+          const base = visualOffset(el)
+          el.getAnimations().forEach((animation) => animation.cancel())
+          el.style.transition = "none"
+          el.style.transform = base ? `translateY(${base}px)` : ""
+          const overlay = overlayRef.current
+          if (overlay) {
+            const opacity = getComputedStyle(overlay).opacity
+            overlay.getAnimations().forEach((animation) => animation.cancel())
+            overlay.style.transition = "none"
+            overlay.style.opacity = opacity
+          }
+          drag.current = { id: event.pointerId, startY: event.clientY, base, samples: [{ y: event.clientY, t: event.timeStamp }] }
           event.currentTarget.setPointerCapture(event.pointerId)
-          if (ref.current) ref.current.style.transition = "none"
         },
         onPointerMove: (event: PointerEvent<HTMLElement>) => {
-          if (!start.current || event.pointerId !== start.current.id || !ref.current) return
-          const dy = event.clientY - start.current.y
+          const current = drag.current
+          const el = ref.current
+          if (!current || event.pointerId !== current.id || !el) return
+          current.samples.push({ y: event.clientY, t: event.timeStamp })
+          while (current.samples.length > 2 && event.timeStamp - current.samples[0].t > VELOCITY_WINDOW) current.samples.shift()
+          const dy = current.base + event.clientY - current.startY
           // Dragging up is damped instead of stopped.
           const offset = dy > 0 ? dy : -Math.sqrt(-dy) * 2
-          ref.current.style.transform = `translateY(${offset}px)`
+          el.style.transform = `translateY(${offset}px)`
+          if (overlayRef.current) overlayRef.current.style.opacity = String(Math.max(0, 1 - Math.max(offset, 0) / el.offsetHeight))
         },
         onPointerUp: (event: PointerEvent<HTMLElement>) => {
-          if (!start.current || event.pointerId !== start.current.id) return
-          const dy = event.clientY - start.current.y
-          const velocity = dy / Math.max(event.timeStamp - start.current.t, 1)
-          start.current = null
-          if (dy > 120 || (dy > 12 && velocity > 0.11)) {
+          const current = drag.current
+          if (!current || event.pointerId !== current.id) return
+          drag.current = null
+          // A sheet caught mid-open and released without moving opens fully.
+          const moved = event.clientY - current.startY
+          const dy = moved > 4 ? current.base + moved : moved
+          const recent = current.samples.filter((sample) => event.timeStamp - sample.t <= VELOCITY_WINDOW)
+          const first = recent[0] ?? { y: event.clientY, t: event.timeStamp }
+          const velocity = (event.clientY - first.y) / Math.max(event.timeStamp - first.t, 1)
+          const distance = Math.min(120, (ref.current?.offsetHeight ?? 0) * 0.35)
+          if (dy > distance || (dy > 12 && velocity > 0.11)) {
             onDismiss()
           } else {
             reset()
           }
         },
         onPointerCancel: () => {
-          start.current = null
+          drag.current = null
           reset()
         },
       }
     : {}
 
-  return { ref, handleProps }
+  return { ref, overlayRef, handleProps }
 }

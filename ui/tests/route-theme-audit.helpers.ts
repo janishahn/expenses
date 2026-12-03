@@ -6,6 +6,7 @@ import {
   ensureCategory,
   getCsrfToken,
 } from "./helpers"
+import { layoutViolations } from "./layout-invariants"
 
 type AuditTheme = "light" | "dark"
 
@@ -88,6 +89,7 @@ async function checkSurface(
   const where = `${name} (${path}) in ${theme}`
   expect(rendered.colorScheme, where).toBe(theme)
   expect(rendered.overflow, where).toBeLessThanOrEqual(0)
+  expect(await layoutViolations(page, 24), where).toEqual([])
 }
 
 export async function runRouteThemeAudit(

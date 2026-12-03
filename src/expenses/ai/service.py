@@ -10,7 +10,7 @@ from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
 from time import perf_counter
-from typing import Any
+from typing import IO, Any
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import Connection, Engine, case, func, or_, select, update
@@ -67,7 +67,7 @@ RULE_MINING_PROMPT = "rule_mining_v2"
 RECEIPT_ITEMS_PROMPT = "receipt_items_v3"
 RECEIPT_PRODUCTS_PROMPT = "receipt_products_v1"
 # Long enough for small receipt print, small enough to keep the image's tokens low.
-RECEIPT_IMAGE_EDGE = 1600
+MODEL_IMAGE_EDGE = 1600
 RECEIPT_PRODUCT_NAMES = 300
 READABLE_RECEIPT_TYPES = frozenset({"image/jpeg", "image/png", "image/webp"})
 # A reading that failed with this error is tried again, at startup and each night.
@@ -192,7 +192,7 @@ class LLMAssistantService:
         output: ReceiptReadingOutput | None = None
         error: str | None = None
         try:
-            image = await asyncio.to_thread(_receipt_image, path)
+            image = await asyncio.to_thread(model_image, path)
             output, _ = await self._run_llm(
                 feature="receipt_items",
                 prompt_version=RECEIPT_ITEMS_PROMPT,
@@ -1203,22 +1203,25 @@ def run_nightly_receipt_jobs(bind: Engine | Connection) -> None:
     merge_products_for_users_with_new_readings(bind)
 
 
-def _receipt_image(path: Path) -> bytes:
-    """The receipt as a JPEG no longer than RECEIPT_IMAGE_EDGE on either side."""
+def model_image(source: Path | IO[bytes]) -> bytes:
+    """The image as a JPEG no longer than MODEL_IMAGE_EDGE on either side."""
     from PIL import Image, ImageOps, UnidentifiedImageError
 
     try:
-        with Image.open(path) as image:
+        with Image.open(source) as image:
             pixels = image.width * image.height
-            image.draft("RGB", (RECEIPT_IMAGE_EDGE, RECEIPT_IMAGE_EDGE))
+            image.draft("RGB", (MODEL_IMAGE_EDGE, MODEL_IMAGE_EDGE))
             # Baseline JPEGs decode at the reduced draft size. Progressive JPEGs
             # still buffer every source pixel while decoding.
             if not image.info.get("progressive"):
                 pixels = image.width * image.height
             if pixels > get_settings().receipt_thumbnail_max_pixels:
                 raise ValueError("The image is too large to read.")
-            rgb = ImageOps.exif_transpose(image).convert("RGB")
-            rgb.thumbnail((RECEIPT_IMAGE_EDGE, RECEIPT_IMAGE_EDGE))
+            rgba = ImageOps.exif_transpose(image).convert("RGBA")
+            rgba.thumbnail((MODEL_IMAGE_EDGE, MODEL_IMAGE_EDGE))
+            # JPEG has no transparency, so transparent areas turn white, like paper.
+            rgb = Image.new("RGB", rgba.size, "white")
+            rgb.paste(rgba, mask=rgba)
             out = BytesIO()
             rgb.save(out, format="JPEG", quality=85)
     except Image.DecompressionBombError as exc:

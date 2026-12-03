@@ -64,7 +64,82 @@ const noRawVisualClasses = {
   },
 }
 
+// DESIGN.md: three icon sizes, as constants, so a page cannot invent a fourth.
+const iconSize = {
+  meta: {
+    type: "problem",
+    docs: { description: "Size Phosphor icons with the ICON_SIZE constants." },
+  },
+  create(context) {
+    return {
+      JSXAttribute(node) {
+        if (node.name.type !== "JSXIdentifier" || node.name.name !== "size") return
+        const element = node.parent.name
+        if (element?.type !== "JSXIdentifier" || !/^[A-Z]\w*Icon$/.test(element.name)) return
+        const value = node.value?.type === "JSXExpressionContainer" ? node.value.expression : null
+        if (value?.type === "MemberExpression" && value.object.type === "Identifier" && value.object.name === "ICON_SIZE") return
+        context.report({
+          node,
+          message: "Icon size: use ICON_SIZE.chrome (16), ICON_SIZE.tab (20), or ICON_SIZE.chip (12) from components/ui/tokens.ts.",
+        })
+      },
+    }
+  },
+}
+
+const SIGN = /^[+\u2212-]\s?$/
+const FORMAT_HINT = "app/format.ts: formatPercent for percentages, formatSigned or formatAmount for signs, formatRatio, formatCurrency, or formatAmountInput."
+
+// Numbers are formatted in app/format.ts only, so every page writes percentages, signs and decimals
+// the same way ("43 %", "−4,20 €", "+12 %").
+const noHandFormattedNumbers = {
+  meta: {
+    type: "problem",
+    docs: { description: "Format percentages, signs and decimals with the helpers in app/format.ts." },
+  },
+  create(context) {
+    const report = (node, what) => context.report({ node, message: `${what}: use ${FORMAT_HINT}` })
+    return {
+      CallExpression(node) {
+        if (node.callee.type === "MemberExpression" && node.callee.property.name === "toFixed") report(node, "toFixed()")
+      },
+      TemplateLiteral(node) {
+        if (!node.expressions.length) return
+        const last = node.quasis[node.quasis.length - 1].value.cooked ?? ""
+        if (/^[\s\u00a0\u202f]*%/.test(last)) report(node, "A percent built in a template")
+        // A sign that opens the template, or follows a space: "+${amount}", "vs −${change}".
+        node.quasis.slice(0, -1).forEach((quasi, index) => {
+          const text = quasi.value.cooked ?? ""
+          if ((index === 0 && SIGN.test(text)) || /\s[+\u2212]\s?$/.test(text)) report(quasi, "A sign built in a template")
+        })
+      },
+      BinaryExpression(node) {
+        if (node.operator !== "+") return
+        for (const side of [node.left, node.right])
+          if (side.type === "Literal" && typeof side.value === "string" && (/^\s*%/.test(side.value) || SIGN.test(side.value)))
+            report(side, "A percent or sign concatenated to a number")
+      },
+      ConditionalExpression(node) {
+        for (const branch of [node.consequent, node.alternate])
+          if (branch.type === "Literal" && typeof branch.value === "string" && SIGN.test(branch.value)) report(branch, "A sign chosen by hand")
+      },
+      JSXText(node) {
+        const siblings = node.parent.children
+        const index = siblings.indexOf(node)
+        if (/^[\s\u00a0]*%/.test(node.value) && siblings[index - 1]?.type === "JSXExpressionContainer")
+          report(node, "A percent written after a number")
+        if (/^[+\u2212]$/.test(node.value) && siblings[index + 1]?.type === "JSXExpressionContainer")
+          report(node, "A sign written before a number")
+      },
+    }
+  },
+}
+
 export default {
   meta: { name: "design" },
-  rules: { "no-raw-visual-classes": noRawVisualClasses },
+  rules: {
+    "no-raw-visual-classes": noRawVisualClasses,
+    "icon-size": iconSize,
+    "no-hand-formatted-numbers": noHandFormattedNumbers,
+  },
 }

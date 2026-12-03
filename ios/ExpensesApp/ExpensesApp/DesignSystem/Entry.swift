@@ -40,10 +40,9 @@ struct ChipFlow: Layout {
     }
 }
 
-/// A capsule in the add sheet's chip row. A set chip has a light ink fill; an unset
-/// one is outlined.
+/// A capsule in the add sheet's chip row. A set chip has a stronger ink fill than an
+/// unset one; Increase Contrast also outlines the unset ones.
 struct EntryChip<Leading: View, Title: View>: View {
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
 
     let isSet: Bool
@@ -58,7 +57,7 @@ struct EntryChip<Leading: View, Title: View>: View {
     }
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Spacing.s) {
             leading
                 .foregroundStyle(.secondary)
             title
@@ -66,15 +65,14 @@ struct EntryChip<Leading: View, Title: View>: View {
         }
         .font(.subheadline)
         .foregroundStyle(.primary)
-        .padding(.horizontal, 12)
+        .padding(.horizontal, Spacing.m)
         .frame(minHeight: 34)
-        .background(
-            isSet ? Color.primary.opacity(scheme == .dark ? 0.08 : 0.07) : ExpensesTheme.surface(for: scheme),
-            in: .capsule
-        )
+        .background(Color.primary.opacity(isSet ? 0.12 : 0.05), in: .capsule)
         .overlay {
-            Capsule()
-                .strokeBorder(Color.primary.opacity(isSet ? 0 : contrast == .increased ? 0.45 : 0.14), lineWidth: 1)
+            if !isSet && contrast == .increased {
+                Capsule()
+                    .strokeBorder(Color.primary.opacity(0.45), lineWidth: 1)
+            }
         }
         // A 44-point touch target around the smaller capsule.
         .contentShape(Rectangle().inset(by: -5))
@@ -142,7 +140,7 @@ struct FieldError: View {
 extension View {
     /// Shows `message` under the view when there is one.
     func fieldError(_ message: String?) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
             self
             if let message {
                 FieldError(message)

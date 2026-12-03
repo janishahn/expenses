@@ -8,6 +8,7 @@ import {
   useState,
   type ChangeEvent,
   type FormEvent,
+  type ClipboardEvent,
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
@@ -22,14 +23,16 @@ import { ArrowDownIcon } from "@phosphor-icons/react/ArrowDown"
 import { ArrowUpIcon } from "@phosphor-icons/react/ArrowUp"
 import { CaretRightIcon } from "@phosphor-icons/react/CaretRight"
 import { CheckCircleIcon } from "@phosphor-icons/react/CheckCircle"
+import { ImageIcon } from "@phosphor-icons/react/Image"
 import { MinusCircleIcon } from "@phosphor-icons/react/MinusCircle"
 import { StopIcon } from "@phosphor-icons/react/Stop"
 import { WarningCircleIcon } from "@phosphor-icons/react/WarningCircle"
+import { XIcon } from "@phosphor-icons/react/X"
 import clsx from "clsx"
 import type { AssistantItem } from "../../app/api-types"
 import { maskedTextParts, maskTextAmounts, usePrivacy } from "../../app/privacy"
 import { Amount } from "./Amount"
-import { Button } from "./Button"
+import { Button, IconButton } from "./Button"
 import { UNCATEGORIZED } from "./nav"
 import { CategoryGlyph, UnknownGlyph } from "./CategoryGlyph"
 import { Status } from "./EmptyState"
@@ -83,6 +86,19 @@ export function ChatTurn({ id, from, reserve, children }: { id: string; from: "u
 export function ChatBubble({ enter = false, children }: { enter?: boolean; children: ReactNode }) {
   const [entering] = useState(enter)
   return <div className={clsx(s.bubble, entering && s.bubbleEnter)}>{children}</div>
+}
+
+// Images sent with a question; each opens at full size in a new tab.
+export function ChatImages({ sources }: { sources: string[] }) {
+  return (
+    <div className={s.chatImages}>
+      {sources.map((src, index) => (
+        <a key={src} href={src} target="_blank" rel="noreferrer">
+          <img src={src} alt={`Attachment ${index + 1}`} loading="lazy" />
+        </a>
+      ))}
+    </div>
+  )
 }
 
 // In privacy mode each amount in the text is covered like an Amount, at about its width.
@@ -237,8 +253,11 @@ const MARKDOWN_COMPONENTS: Components = {
       const path = PAGE_PATHS.get(href.slice(PAGE_PREFIX.length))
       return path ? <Link to={path}>{props.children}</Link> : props.children
     }
+    // Footnote references and their way back stay within the answer.
     // oxlint-disable-next-line jsx-a11y/anchor-has-content -- Markdown passes the link text in props.
-    return <a href={href} {...props} target="_blank" rel="noreferrer" />
+    if (href?.startsWith("#")) return <a href={href} {...props} />
+    // Answers can quote imported transaction text, so links to other sites stay plain text.
+    return props.children
   },
   // Answer headings rank below the page title and section headings.
   h1: heading("h3"),
@@ -381,7 +400,13 @@ function ActivityStep({ item, enter, working }: { item: ActivityItem; enter: boo
         ) : null}
         {item.kind === "thinking" && item.text && summaryOpen ? (
           <div className={clsx(s.md, s.stepDetail, s.stepSummary)}>
-            <Markdown remarkPlugins={REMARK_PLUGINS} rehypePlugins={privacy ? MASK_PLUGINS : undefined} disallowedElements={NO_IMAGES}>
+            <Markdown
+              remarkPlugins={REMARK_PLUGINS}
+              rehypePlugins={privacy ? MASK_PLUGINS : undefined}
+              components={MARKDOWN_COMPONENTS}
+              urlTransform={urlTransform}
+              disallowedElements={NO_IMAGES}
+            >
               {item.text}
             </Markdown>
           </div>
@@ -457,12 +482,15 @@ export function ChatApproval({
   item,
   enter,
   disabled,
+  categoryColor,
   onDecide,
 }: {
   item: ApprovalItem
   // Cards streamed on this page rise in; loaded chats show them as they are.
   enter: boolean
   disabled: boolean
+  // Rows carry only the category id; the page resolves its stored palette slot.
+  categoryColor: (categoryId: number) => number | null
   onDecide: (approve: boolean) => void
 }) {
   const [entering] = useState(enter)
@@ -504,7 +532,7 @@ export function ChatApproval({
         {rows.map((row, index) => (
           <div key={index} className={s.approvalRow}>
             {row.category ? (
-              <CategoryGlyph categoryId={row.category.id} icon={row.category.icon} name={row.category.name} />
+              <CategoryGlyph color={categoryColor(row.category.id)} icon={row.category.icon} name={row.category.name} />
             ) : row.date ? (
               // A transaction without a category yet; rows such as the overall budget have no glyph.
               <UnknownGlyph />
@@ -644,6 +672,8 @@ export function ChatRecentMenu({
 }
 
 const MAX_COMPOSER_HEIGHT = 160
+// Raster types only: a full-size preview opens on this origin, where an SVG could run script.
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"]
 
 // Enter sends and Shift+Enter starts a new line. While an answer streams, the send button stops it.
 export const ChatComposer = forwardRef<
@@ -660,9 +690,12 @@ export const ChatComposer = forwardRef<
     placeholder: string
     // Shown above the composer when the newest content is below the fold.
     onScrollToLatest?: () => void
+    // Present when the model accepts images: the images attached so far.
+    images?: { sources: string[]; full: boolean; onAdd: (files: File[]) => void; onRemove: (index: number) => void }
   }
->(function ChatComposer({ value, onChange, onSend, onStop, busy, disabled, label, placeholder, onScrollToLatest }, ref) {
+>(function ChatComposer({ value, onChange, onSend, onStop, busy, disabled, label, placeholder, onScrollToLatest, images }, ref) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
   useImperativeHandle(ref, () => inputRef.current as HTMLTextAreaElement)
 
   // The field grows with its text up to a limit, and shrinks back once the message is sent.
@@ -689,7 +722,40 @@ export const ChatComposer = forwardRef<
           </button>
         </Tooltip>
       ) : null}
-      <div className={s.cmp}>
+      <div className={s.cmp} data-images={images ? "" : undefined}>
+        {images && images.sources.length > 0 ? (
+          <div className={s.cmpImages}>
+            {images.sources.map((src, index) => (
+              <div key={src} className={s.cmpImage}>
+                <img src={src} alt={`Attachment ${index + 1}`} />
+                <IconButton
+                  icon={XIcon}
+                  size="small"
+                  label={`Remove attachment ${index + 1}`}
+                  className={s.cmpRemove}
+                  onClick={() => images.onRemove(index)}
+                />
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {images ? (
+          <>
+            <input
+              ref={fileRef}
+              type="file"
+              accept={IMAGE_TYPES.join(",")}
+              multiple
+              hidden
+              onChange={(event: ChangeEvent<HTMLInputElement>) => {
+                images.onAdd(Array.from(event.target.files ?? []).filter((file) => IMAGE_TYPES.includes(file.type)))
+                // Choosing the same file again still adds it.
+                event.target.value = ""
+              }}
+            />
+            <IconButton icon={ImageIcon} label="Attach images" disabled={disabled || images.full} onClick={() => fileRef.current?.click()} />
+          </>
+        ) : null}
         <textarea
           ref={inputRef}
           aria-label={label}
@@ -697,6 +763,12 @@ export const ChatComposer = forwardRef<
           rows={1}
           value={value}
           onChange={(event: ChangeEvent<HTMLTextAreaElement>) => onChange(event.target.value)}
+          onPaste={(event: ClipboardEvent<HTMLTextAreaElement>) => {
+            const pasted = Array.from(event.clipboardData.files).filter((file) => IMAGE_TYPES.includes(file.type))
+            if (!images || images.full || disabled || pasted.length === 0) return
+            event.preventDefault()
+            images.onAdd(pasted)
+          }}
           onKeyDown={(event: KeyboardEvent<HTMLTextAreaElement>) => {
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault()

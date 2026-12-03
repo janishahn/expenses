@@ -29,7 +29,13 @@ from sqlalchemy.orm import Session, aliased, joinedload, selectinload
 
 from expenses.core.app_logging import get_logger, log_event
 from expenses.core.config import get_settings
-from expenses.core.periods import Period, add_months, month_end, month_start
+from expenses.core.periods import (
+    Period,
+    add_months,
+    comparison_windows,
+    month_end,
+    month_start,
+)
 from expenses.core.safe_regex import (
     RegexBudget,
     RegexRejected,
@@ -970,6 +976,7 @@ class CategoryService:
             name=clean_name,
             type=data.type,
             icon=data.icon,
+            color=data.color,
             order=data.order,
         )
         self.session.add(category)
@@ -1026,6 +1033,8 @@ class CategoryService:
             raise ValueError("Category with this name already exists")
         category.name = name
         category.icon = data.icon
+        if data.color is not None:
+            category.color = data.color
         category.order = data.order
         self.session.commit()
         self.session.refresh(category)
@@ -1571,9 +1580,15 @@ class DurablePurchaseService:
             )
         )
 
-    def list_computed(self, *, today: date | None = None) -> list[dict[str, object]]:
+    def list_computed(
+        self,
+        *,
+        today: date | None = None,
+        tag_ids: tuple[int, ...] = (),
+        excluded_tag_ids: tuple[int, ...] = (),
+    ) -> list[dict[str, object]]:
         current_day = today or local_today()
-        rows = self.session.scalars(
+        stmt = (
             select(DurablePurchase)
             .options(
                 joinedload(DurablePurchase.transaction).joinedload(Transaction.category)
@@ -1585,7 +1600,11 @@ class DurablePurchaseService:
                 Transaction.deleted_at.is_(None),
                 Transaction.type == TransactionType.expense,
             )
-        ).all()
+        )
+        stmt = _apply_transaction_tag_scope(
+            stmt, Transaction, tag_ids=list(tag_ids), excluded_tag_ids=excluded_tag_ids
+        )
+        rows = self.session.scalars(stmt).all()
         TransactionService(self.session, self.user_id).hydrate_reimbursement_totals(
             [row.transaction for row in rows]
         )
@@ -1641,6 +1660,7 @@ class DurablePurchaseService:
                             "name": transaction.category.name,
                             "type": transaction.category.type.value,
                             "icon": transaction.category.icon,
+                            "color": transaction.category.color,
                         }
                         if transaction.category
                         else None
@@ -5197,10 +5217,7 @@ class InsightsService:
         limit: int = 8,
         spread_durables: bool = False,
     ) -> dict[str, list[dict[str, object]]]:
-        duration_days = (period.end - period.start).days + 1
-        prev_end = period.start - timedelta(days=1)
-        prev_start = prev_end - timedelta(days=duration_days - 1)
-        prev = Period("prev", prev_start, prev_end)
+        current, prev = comparison_windows(period, local_today())
 
         def totals_for(p: Period) -> dict[int, int]:
             gross_stmt = (
@@ -5286,7 +5303,7 @@ class InsightsService:
                 net[cid] = max(0, gross_amount - reimb.get(cid, 0))
             return net
 
-        cur_totals = totals_for(period)
+        cur_totals = totals_for(current)
         prev_totals = totals_for(prev)
 
         all_category_ids = set(cur_totals.keys()) | set(prev_totals.keys())
@@ -8304,6 +8321,13 @@ class BudgetService:
         source: str  # "override" | "template"
         source_id: int
 
+    @dataclass(frozen=True)
+    class RecurringCharge:
+        category_id: int
+        on: date
+        amount_cents: int
+        posted: bool
+
     def _active_templates_for_date(
         self, target: date, *, frequency: BudgetFrequency
     ) -> list[BudgetTemplate]:
@@ -8450,24 +8474,119 @@ class BudgetService:
         net_by_category[None] = sum(net_by_category.values())
         return net_by_category
 
+    def recurring_charges_for_month(
+        self, year: int, month: int
+    ) -> list["BudgetService.RecurringCharge"]:
+        """The month's recurring expenses: what rules posted, then what they are
+        still scheduled to post. Rules post every date before next_occurrence, so
+        the two never overlap."""
+        start = month_start(year, month)
+        end = month_end(year, month)
+        posted_rows = self.session.execute(
+            select(
+                Transaction.id,
+                Transaction.category_id,
+                Transaction.date,
+                Transaction.amount_cents,
+            ).where(
+                Transaction.user_id == self.user_id,
+                Transaction.deleted_at.is_(None),
+                Transaction.type == TransactionType.expense,
+                Transaction.origin_rule_id.is_not(None),
+                Transaction.date.between(start, end),
+                ~Transaction.tags.any(Tag.is_hidden_from_budget),
+            )
+        ).all()
+        reimbursed = ReimbursementService(
+            self.session, self.user_id
+        ).reimbursed_totals_for_expenses([row.id for row in posted_rows])
+        charges = [
+            BudgetService.RecurringCharge(
+                category_id=row.category_id,
+                on=row.date,
+                amount_cents=max(0, row.amount_cents - reimbursed.get(row.id, 0)),
+                posted=True,
+            )
+            for row in posted_rows
+        ]
+
+        # Manual rules post nothing themselves; their spend is entered by hand.
+        rules = self.session.scalars(
+            select(RecurringRule).where(
+                RecurringRule.user_id == self.user_id,
+                RecurringRule.type == TransactionType.expense,
+                RecurringRule.auto_post.is_(True),
+                RecurringRule.next_occurrence <= end,
+            )
+        ).all()
+        scheduled: list[tuple[RecurringRule, date]] = []
+        for rule in rules:
+            occurrence = rule.next_occurrence
+            while occurrence <= end:
+                if rule.end_date is not None and occurrence > rule.end_date:
+                    break
+                if occurrence >= start:
+                    scheduled.append((rule, occurrence))
+                next_occurrence = next_date_in_range(rule, occurrence)
+                if next_occurrence is None or next_occurrence <= occurrence:
+                    break
+                occurrence = next_occurrence
+        usd_dates = {
+            occurrence
+            for rule, occurrence in scheduled
+            if rule.currency_code == CurrencyCode.usd
+        }
+        fx_quotes = (
+            FxRateService(self.session).resolve_usd_to_eur_quotes(
+                usd_dates, allow_stale_cache=True, allow_static_fallback=True
+            )
+            if usd_dates
+            else {}
+        )
+        for rule, occurrence in scheduled:
+            amount = int(rule.amount_cents)
+            if rule.currency_code == CurrencyCode.usd:
+                amount = int(
+                    (Decimal(amount) * fx_quotes[occurrence].rate).quantize(
+                        Decimal("1"), rounding=ROUND_HALF_UP
+                    )
+                )
+            charges.append(
+                BudgetService.RecurringCharge(
+                    category_id=rule.category_id,
+                    on=occurrence,
+                    amount_cents=amount,
+                    posted=False,
+                )
+            )
+        return charges
+
     def progress_for_month(
         self, year: int, month: int, *, as_of: Optional[date] = None
     ) -> dict[Optional[int], dict[str, int]]:
         as_of_date = as_of or local_today()
         effective = self.effective_budgets_for_month(year, month)
+        if not effective:
+            return {}
         # Spend is counted to the same day as the pace, so a past week or a
         # future-dated expense does not count as spent before its date.
         spent_by_scope = self.spent_by_category_for_month(
             year, month, through=as_of_date
         )
         return self._derive_progress(
-            effective, spent_by_scope, year, month, as_of=as_of_date
+            effective,
+            spent_by_scope,
+            self.recurring_charges_for_month(year, month),
+            year,
+            month,
+            as_of=as_of_date,
         )
 
     def _derive_progress(
         self,
         effective: list["BudgetService.EffectiveBudget"],
         spent_by_scope: dict[Optional[int], int],
+        recurring: list["BudgetService.RecurringCharge"],
         year: int,
         month: int,
         *,
@@ -8489,24 +8608,34 @@ class BudgetService:
         for row in effective:
             spent = spent_by_scope.get(row.scope_category_id, 0)
             remaining = row.amount_cents - spent
-            expected_spend = (
-                row.amount_cents * (days_elapsed / days_in_month)
-                if days_in_month > 0
-                else 0.0
-            )
-            velocity_ratio = (spent / expected_spend) if expected_spend > 0 else 0.0
             if days_remaining > 0:
                 daily_remaining = int(round(remaining / days_remaining))
             else:
                 daily_remaining = remaining
-            if days_elapsed > 0:
-                projected_total = int(
-                    round(
-                        spent + (spent / days_elapsed) * (days_in_month - days_elapsed)
-                    )
-                )
-            else:
-                projected_total = spent
+            # Recurring spend is fixed for the month, so only the rest of the
+            # spend is extrapolated from its daily rate so far.
+            in_scope = [
+                charge
+                for charge in recurring
+                if row.scope_category_id in (None, charge.category_id)
+            ]
+            recurring_posted = sum(
+                charge.amount_cents
+                for charge in in_scope
+                if charge.posted and charge.on <= as_of_date
+            )
+            recurring_month = sum(charge.amount_cents for charge in in_scope)
+            variable_spent = max(0, spent - recurring_posted)
+            variable_projected = (
+                variable_spent / days_elapsed * days_in_month
+                if days_elapsed > 0
+                else 0.0
+            )
+            projected = recurring_month + variable_projected
+            projected_total = int(round(projected))
+            velocity_ratio = (
+                projected / row.amount_cents if row.amount_cents > 0 else 0.0
+            )
             progress[row.scope_category_id] = {
                 "spent_cents": spent,
                 "remaining_cents": remaining,
@@ -8659,11 +8788,17 @@ class BudgetService:
         if overall is None:
             return {}
 
+        recurring = self.recurring_charges_for_month(current.year, current.month)
         spent_by_scope = self.spent_by_category_for_month(
             current.year, current.month, through=current
         )
         overall_progress = self._derive_progress(
-            effective, spent_by_scope, current.year, current.month, as_of=current
+            effective,
+            spent_by_scope,
+            recurring,
+            current.year,
+            current.month,
+            as_of=current,
         ).get(None)
         if overall_progress is None:
             return {}
@@ -8671,9 +8806,13 @@ class BudgetService:
         sparkline_values: list[float] = []
         for offset in range(6, -1, -1):
             target = current - timedelta(days=offset)
+            # Each day's pace uses the spend up to that day.
             row = self._derive_progress(
                 effective,
-                spent_by_scope,
+                self.spent_by_category_for_month(
+                    current.year, current.month, through=target
+                ),
+                recurring,
                 current.year,
                 current.month,
                 as_of=target,
@@ -8699,11 +8838,18 @@ class BudgetService:
     ) -> dict[str, object]:
         current = today or local_today()
         effective = self.effective_budgets_for_month(current.year, current.month)
+        if not effective:
+            return {}
         spent_by_scope = self.spent_by_category_for_month(
             current.year, current.month, through=current
         )
         progress = self._derive_progress(
-            effective, spent_by_scope, current.year, current.month, as_of=current
+            effective,
+            spent_by_scope,
+            self.recurring_charges_for_month(current.year, current.month),
+            current.year,
+            current.month,
+            as_of=current,
         )
 
         rows = []
@@ -8948,13 +9094,41 @@ class DigestService:
             limit=100_000,
         )
 
-        current_total = sum(int(txn.net_amount_cents) for txn in current_expenses)
-        previous_total = sum(int(txn.net_amount_cents) for txn in previous_expenses)
+        current_amounts = [
+            (txn.date, int(txn.net_amount_cents)) for txn in current_expenses
+        ]
+        current_total = sum(amount for _, amount in current_amounts)
+        # A week in progress compares its days so far with the same weekdays of
+        # earlier weeks, never with whole weeks.
+        today = local_today()
+        compared_days = (
+            7 if today < week_start else min(7, (today - week_start).days + 1)
+        )
+        compared_total = sum(
+            amount
+            for day, amount in current_amounts
+            if (day - week_start).days < compared_days
+        )
+        previous_total = sum(
+            int(txn.net_amount_cents)
+            for txn in previous_expenses
+            if (txn.date - previous_week_start).days < compared_days
+        )
         trailing_weekly_avg = int(
-            round(sum(int(txn.net_amount_cents) for txn in trailing_expenses) / 4)
+            round(
+                sum(
+                    int(txn.net_amount_cents)
+                    for txn in trailing_expenses
+                    if (txn.date - trailing_start).days % 7 < compared_days
+                )
+                / 4
+            )
         )
 
-        categories = CategoryService(self.session, self.user_id).list_all()
+        # Archived categories too: last week's spending can still sit in one.
+        categories = CategoryService(self.session, self.user_id).list_all(
+            include_archived=True
+        )
         category_map = {category.id: category for category in categories}
 
         current_by_category: dict[int, int] = {}
@@ -8976,14 +9150,15 @@ class DigestService:
         top_categories = []
         top_amount = current_by_category[top_category_ids[0]] if top_category_ids else 0
         for category_id in top_category_ids:
-            category = category_map.get(category_id)
+            category = category_map[category_id]
             amount = int(current_by_category.get(category_id, 0))
             trailing_avg = int(round(trailing_by_category.get(category_id, 0) / 4))
             top_categories.append(
                 {
                     "category_id": category_id,
-                    "name": category.name if category else "Unknown",
-                    "icon": category.icon if category else None,
+                    "name": category.name,
+                    "icon": category.icon,
+                    "color": category.color,
                     "amount_cents": amount,
                     "bar_percent": (amount / top_amount * 100)
                     if top_amount > 0
@@ -9031,6 +9206,7 @@ class DigestService:
                         "id": txn.category.id,
                         "name": txn.category.name,
                         "icon": txn.category.icon,
+                        "color": txn.category.color,
                     }
                     if txn.category
                     else None,
@@ -9082,6 +9258,7 @@ class DigestService:
                         "id": txn.category.id,
                         "name": txn.category.name,
                         "icon": txn.category.icon,
+                        "color": txn.category.color,
                     }
                     if txn.category
                     else None,
@@ -9137,9 +9314,15 @@ class DigestService:
             "week_end": week_end.isoformat(),
             "headline": {
                 "total_spent_cents": current_total,
-                "vs_last_week_cents": current_total - previous_total,
-                "vs_four_week_avg_cents": current_total - trailing_weekly_avg,
+                "vs_last_week_cents": compared_total - previous_total,
+                "vs_four_week_avg_cents": compared_total - trailing_weekly_avg,
                 "transaction_count": len(current_expenses),
+                "comparison_period": {
+                    "start": previous_week_start.isoformat(),
+                    "end": (
+                        previous_week_start + timedelta(days=compared_days - 1)
+                    ).isoformat(),
+                },
             },
             "top_categories": top_categories,
             "budget_pulse": budget_pulse,

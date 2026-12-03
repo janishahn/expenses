@@ -1,13 +1,24 @@
 import Foundation
 
-struct AssistantMessageRequest: Encodable {
+/// A question, sent as a form so it can carry images.
+struct AssistantMessageRequest {
     let chatID: String?
     let message: String
+    /// JPEGs sent with the question.
+    let images: [Data]
+}
 
-    enum CodingKeys: String, CodingKey {
-        case chatID = "chat_id"
-        case message
-    }
+/// What the server's Assistant model accepts.
+struct AssistantCapabilities: Decodable {
+    /// False only when the model's backend says it accepts no images.
+    let images: Bool
+}
+
+/// An image shown with a question. One attached on this device keeps its JPEG, so a
+/// question the server never received can be sent again.
+enum AssistantImage: Hashable {
+    case attached(Data)
+    case saved(Int)
 }
 
 /// How long the server keeps chats after their last message.
@@ -189,13 +200,15 @@ struct AssistantChat: Decodable {
     struct Turn: Decodable {
         let id: Int
         let userText: String
+        /// The ids of the images sent with the question.
+        let images: [Int]
         let items: [AssistantItem]
         let status: AssistantTurnStatus
         /// A failed turn's reason, as its stream showed it.
         let error: String?
 
         enum CodingKeys: String, CodingKey {
-            case id, items, status, error
+            case id, images, items, status, error
             case userText = "user_text"
         }
     }
@@ -215,6 +228,7 @@ struct AssistantTurn: Identifiable, Equatable {
 
     let id: String
     let userText: String
+    let images: [AssistantImage]
     var items: [AssistantItem]
     var status: Status
     /// Streamed while the screen was open, so new answer text fades in.

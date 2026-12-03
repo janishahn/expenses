@@ -143,7 +143,7 @@ struct WhatIfView: View {
                         }
                     }
                 } label: {
-                    Label("Add adjustment", systemImage: "plus")
+                    Label("Add Adjustment", systemImage: "plus")
                 }
             }
         }
@@ -177,6 +177,8 @@ struct WhatIfView: View {
         } ?? [:]
         return Section {
             if scenarioFailed {
+                // An error message, so it reads as a sentence.
+                // ast-grep-ignore: ios-title-case
                 Label("Unable to calculate this scenario.", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(ExpensesTheme.expense(for: scheme))
             }
@@ -195,7 +197,7 @@ struct WhatIfView: View {
             if let result, result.adjustments.count > 1 {
                 let total = result.response.impact.finalDeltaCents
                 // Lines up with the adjustments' titles and amounts.
-                HStack(spacing: 12) {
+                HStack(spacing: Spacing.m) {
                     TrailingRow {
                         Image(systemName: "plus")
                             .glyphColumn()
@@ -218,7 +220,6 @@ struct WhatIfView: View {
                 if result != nil {
                     Text("Over \(options.horizon) months")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
                 }
             }
         }
@@ -302,7 +303,7 @@ private struct WhatIfMetricsSection: View {
                     }
                 }
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, Spacing.s)
         }
         .expensesRowBackground()
     }
@@ -323,7 +324,7 @@ private struct WhatIfBalanceSection: View {
 
     var body: some View {
         Section("Balance") {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Spacing.m) {
                 chart
                 ChartLegend {
                     if scenario != nil {
@@ -335,18 +336,18 @@ private struct WhatIfBalanceSection: View {
                     }
                 }
             }
-            .padding(.vertical, 8)
+            .padding(.vertical, Spacing.s)
         }
         .expensesRowBackground()
     }
 
     private func title(_ index: Int) -> String {
-        index == 0 ? "Now" : CalendarMonth(months[index - 1].month).abbreviatedTitle
+        index == 0 ? "Today" : CalendarMonth(months[index - 1].month).abbreviatedTitle
     }
 
     private var chart: some View {
         let last = baseline.count - 1
-        let labels = ["Now"] + months.map { CalendarMonth($0.month).shortTitle }
+        let labels = ["Today"] + months.map { CalendarMonth($0.month).shortTitle }
         return Chart {
             if let scenario {
                 ForEach(baseline.indices, id: \.self) { index in
@@ -378,7 +379,7 @@ private struct WhatIfBalanceSection: View {
                 RuleMark(x: .value("Month", selected))
                     .foregroundStyle(Color.secondary.opacity(0.5))
                     .lineStyle(StrokeStyle(lineWidth: 1))
-                    .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                    .annotation(position: .top, spacing: Spacing.xs, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
                         // Annotations render outside this view's environment.
                         ChartTooltip(title: title(selected)) {
                             if let scenario {
@@ -418,21 +419,21 @@ private struct AdjustmentRow: View {
 
     var body: some View {
         let kind = AdjustmentKind(rawValue: adjustment.type)!
-        HStack(spacing: 12) {
+        HStack(spacing: Spacing.m) {
             TrailingRow {
                 Image(systemName: kind.systemImage)
                     .foregroundStyle(.secondary)
                     .glyphColumn()
                     .accessibilityHidden(true)
             } content: {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: Spacing.xxs) {
                     Text(title(kind))
                         .lineLimit(2)
                     ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 4) {
+                        HStack(spacing: Spacing.xs) {
                             detail(kind, separator: " ·")
                         }
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: Spacing.xxs) {
                             detail(kind, separator: "")
                         }
                     }
@@ -529,7 +530,7 @@ private struct AdjustmentSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: Spacing.xl) {
                     if kind != .removeRule {
                         EntryAmountField(text: $amount, income: named && income, prompt: AppFormatters.amount(0, currencyCode: currencyCode))
                             .focused($amountFocused)
@@ -576,7 +577,7 @@ private struct AdjustmentSheet: View {
                         FieldError(choiceError)
                     }
                 }
-                .padding(20)
+                .padding(Spacing.xl)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(ExpensesTheme.surface(for: scheme))
@@ -628,7 +629,7 @@ private struct AdjustmentSheet: View {
         } label: {
             if let rule {
                 EntryChip(rule.name ?? "Recurring rule", isSet: true) {
-                    CategoryGlyph(categoryID: rule.categoryID, iconKey: rule.category?.icon, name: rule.category?.name)
+                    CategoryGlyph(categoryID: rule.categoryID, iconKey: rule.category?.icon, name: rule.category?.name, color: rule.category?.color)
                         .glyphColumn(18)
                 }
             } else {
@@ -651,7 +652,7 @@ private struct AdjustmentSheet: View {
         } label: {
             if let category {
                 EntryChip(category.name, isSet: true) {
-                    CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name)
+                    CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                         .glyphColumn(18)
                 }
             } else {

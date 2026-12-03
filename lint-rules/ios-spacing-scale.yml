@@ -1,0 +1,44 @@
+id: ios-spacing-scale
+language: swift
+files:
+  - ios/**/*.swift
+ignores:
+  - ios/**/DesignSystem/**
+severity: error
+message: Padding and stack spacing come from the Theme spacing scale.
+note: >-
+  Use the `Spacing` step for the gap's role (DesignSystem/Theme.swift): `xxs` (2)
+  between stacked lines of text, `xs` (4), `s` (8), `m` (12), `l` (16), `xl` (20)
+  or `xxl` (24). Zero needs no step. For an optical one-off, say why in a comment
+  and put `// ast-grep-ignore: ios-spacing-scale` on the line above it.
+rule:
+  kind: value_argument
+  has:
+    field: value
+    any:
+      - kind: integer_literal
+      - kind: real_literal
+      - kind: prefix_expression
+        has:
+          any:
+            - kind: integer_literal
+            - kind: real_literal
+  not:
+    has:
+      field: value
+      regex: ^0$
+  any:
+    - has:
+        field: name
+        regex: ^(spacing|horizontalSpacing|verticalSpacing)$
+    - inside:
+        kind: value_arguments
+        inside:
+          kind: call_suffix
+          follows:
+            kind: navigation_expression
+            has:
+              field: suffix
+              has:
+                field: suffix
+                regex: ^padding$

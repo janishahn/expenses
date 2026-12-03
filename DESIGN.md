@@ -63,16 +63,18 @@ overspent, failed, destructive.
 | `canvas` | `#eaeae7` | `#11100e` | Window, sidebar |
 | `panel` | `#f5f5f3` | `#181715` | Page panel |
 | `sheet` | `#ffffff` | `#1f1d1a` | Cards, lists, peek |
-| `day` | `#f2f2f0` | `#1b1a17` | Day bands, receipt preview, map placeholder |
+| `day` | `#f2f2f0` | `#292723` | Day bands, receipt preview, map placeholder |
 | `float` | `#ffffff` | `#262420` | Floating layers |
 | `seg-bg` | `#ececea` | white at 6% | Segmented control track, the Assistant's question bubble |
 | `ink` | `#1c1c1a` | `#eeebe6` | Primary text, primary button fill |
 | `ink-2` | `#55554f` | `#bdb8af` | Secondary text, labels, all text on canvas |
-| `ink-3` | `#6b6b65` | `#969087` | Tertiary text and icons. Never on canvas. |
+| `ink-3` | `#6b6b65` | `#a09a91` | Tertiary text and icons. Never on canvas. |
 | `control-edge` | `#86867f` | `#77726a` | Checkbox, switch, and field boundaries |
 | `income` | `#18704a` | `#4cc38a` | Income amounts |
 | `over` | `#b83a26` | `#f07a63` | Over budget, errors, destructive |
 | `focus` | `#3b5bdb` | `#7c95ff` | Focus ring, checked state, links |
+| `on-over` | `#ffffff` | `#181715` | Text and icons on an `over` fill, such as a destructive button |
+| `on-focus` | `#ffffff` | `#181715` | Text and icons on a `focus` fill, such as a checked checkbox |
 | `hover` | ink at 3.5% | white at 4% | Hover fill |
 | `selected` | ink at 7% | white at 8% | Selected row, active nav, active segment |
 | `band` | ink at 7% | white at 8% | Forecast and scenario ranges in charts |
@@ -84,34 +86,57 @@ Light is near-neutral; dark is warm. Both are authored, not inverted. Text must
 reach 4.5:1 on every surface it can appear on. Light `ink-3` misses that on
 canvas, so `ink-3` is never used there.
 
-Category colors are a provisional palette. Each must reach 3:1 against `sheet`
-as an icon glyph and as a chart mark. Assign them deterministically by category.
-In a chart or legend, a category whose color matches the one before it in
-displayed order takes the next palette color, so neighbors differ.
+Category colors are stored identity. Each category keeps one palette slot
+(1–8) everywhere, on web and iOS; `color` comes from the API, and records that
+carry only a category id look it up in the category options, which include
+archived categories. A new category takes the slot least used by active
+categories of its type, the lowest on a tie. Create and edit show the eight
+swatches, so the user can choose another. Two categories may share a slot;
+their names tell them apart. Each slot reaches 3:1 against `sheet` as an icon
+glyph and as a chart mark.
 
-| Category | Light | Dark |
-| --- | --- | --- |
-| Housing | `#5563d1` | `#7b86e8` |
-| Groceries | `#278a5c` | `#45b882` |
-| Restaurants | `#c75f2a` | `#ec8a57` |
-| Shopping | `#c2508a` | `#d872a6` |
-| Travel | `#21879c` | `#45b5cc` |
-| Utilities | `#a8801a` | `#e0bb4a` |
-| Transport | `#7a5bd0` | `#9a80e6` |
-| Home | `#9a6a22` | `#c99645` |
-| Other | `#86867f` | `#77776f` |
+Charts and legends that list categories name the seven largest by value and
+fold the rest, with Uncategorized, into one Other in `cat-other`. The chart's
+table keeps every category with its exact amount.
+
+| Slot | Name | Light | Dark |
+| --- | --- | --- | --- |
+| 1 | Indigo | `#5563d1` | `#7b86e8` |
+| 2 | Green | `#278a5c` | `#45b882` |
+| 3 | Orange | `#c75f2a` | `#ec8a57` |
+| 4 | Pink | `#c2508a` | `#d872a6` |
+| 5 | Teal | `#21879c` | `#45b5cc` |
+| 6 | Ochre | `#a8801a` | `#e0bb4a` |
+| 7 | Violet | `#7a5bd0` | `#9a80e6` |
+| 8 | Brown | `#9a6a22` | `#c99645` |
+| Other | Gray | `#86867f` | `#77776f` |
 
 These tokens, the money colors, and number formatting are shared with iOS.
 
 ## Type and Numbers
 
 - System font stack everywhere. No monospace, including amounts.
-- Sizes: 12px metadata, 13px body and controls, 16px detail title, 22px metric
-  value, 26–30px entry and detail amount. Weights 400, 500, and 600 only.
+- Sizes come from the `--text-*` tokens only: 12px metadata, 13px body and
+  controls, 14px Assistant answers and mobile sheet menus, 16px detail title
+  and touch fields, 22px metric value, 26px entry and detail amount. Print uses
+  the `--print-text-*` tokens.
+- Weights 400, 500, and 600 only. Selection and current state never change the
+  weight.
 - Sentence case. No uppercase labels.
 - Amounts use tabular figures. Expenses are ink with no sign. Income is
   `income` with a leading `+`. Never color an expense red.
-- Phosphor regular icons at 16px in chrome, 20px in the mobile tab bar.
+- Signs touch the figure: `+` for income and increases, `−` (U+2212) for
+  negatives and decreases ("−1.699 €", "+5 %").
+- Percent is the number, a no-break space, then `%` ("43 %", "80 % range"). A
+  non-zero share that rounds to 0 reads "<1 %".
+- A range is one figure ("51.102–57.164 €") and never wraps. Amounts never
+  truncate; a row drops a column before it cuts an amount.
+- Numbers come from `ui/src/app/format.ts` (`formatAmount`, `formatSigned`,
+  `formatPercent`, `formatRatio`). Pages never build them by hand.
+- Phosphor regular icons in three sizes, from the `--icon-*` tokens and
+  `ICON_SIZE`: 16px in chrome, including the `+` in buttons; 20px in the
+  mobile tab bar; 12px only for the ✕ in pills and chips. The checkbox's check
+  mark belongs to its 14px box and stays at 10px.
 
 ## Controls
 
@@ -244,9 +269,9 @@ Chart styles:
 - Spending by category: one stacked horizontal band per period, 1px gaps between
   segments, period total at the right.
 - Balance: an `ink` line for actual balances; the likely projection dashed in
-  `ink-3`; the forecast's 80% range (p10 to p90) as a `band` area; a dotted
+  `ink-3`; the forecast's 80 % range (p10 to p90) as a `band` area; a dotted
   vertical mark at today; a hover guide line. The legend reads Actual, Likely,
-  80% range. The tooltip shows the likely value and the range for projected
+  80 % range. The tooltip shows the likely value and the range for projected
   months. The card title carries the likely end value ("likely 31.690 € in
   Apr"). ⋯ holds "Show forecast range" (on by default) and "Open in Forecast".
 - Forecast and What If use the same balance anatomy. What If shades the
@@ -282,12 +307,16 @@ Data integrity:
 
 - Every chart answers a financial question, shows units, and keeps exact values
   in tooltips or "Show as table".
-- The current month is in progress. Mark it with a 1px dashed `ink-2` outline,
-  keep it out of shading scales and averages, and never compare it with full
-  months. Change columns compare the last full month with the average of full
+- The current month is in progress. Columns and bands keep its fill inside
+  one 1px dashed `ink-2` outline, month-grid cells keep their fill inside that
+  outline, and the legend names it "In progress". Keep it out of shading
+  scales and averages, and never compare it with full months. Change columns compare the last full month with the average of full
   months ("Sep vs avg").
 - A row with values in fewer than half of its full months is irregular; its
-  change column shows "–".
+  change column shows "–". Mobile drops the change column, so the tooltip and
+  table carry it.
+- Months before the records start take no slot. A series with no data leaves
+  the legend. A breakdown drops categories with nothing in them.
 - Recurring means posted by a recurring rule. Day-level charts use the booking
   date, never the time, because generated transactions carry a placeholder
   time.
@@ -301,19 +330,22 @@ Data integrity:
 Each page is a metric strip (optional), cards or one list, and a peek. The
 pages below fix the structure; the current pages show the content.
 
-- **Dashboard.** Strip: Balance, Cash in, Spent, Net, Budget pace. Then Balance
+- **Dashboard.** Strip: Balance, Income, Spent, Net, Budget pace (the state,
+  with the ratio as its detail). Each change names its window. Then Balance
   and Recent side by side, Spending by category full width, Category share and
   Budgets side by side, Durable purchases. No create action. The header holds
   the privacy toggle. On mobile a summary card replaces the strip: Spent with its
   comparison, the overall budget (bar, left and per day, likely total) when one
-  is set, then Balance, Cash in, and Net in one row. Then Budgets, Recent,
+  is set, then Balance, Income, and Net in one row. Then Budgets, Recent,
   Balance, Spending by category, Category share as a small ring with its five
-  largest shares, and Durable purchases.
+  largest shares, and Durable purchases. A tag filter reaches every card but
+  the balance: durable purchases follow it, and Budgets and the budget pace
+  hide, since a budget covers all of a category's spending.
 - **Printing Transactions.** ⋯ › Print… and Cmd+P load every row for the
   current period and filters, then open the print dialog with a paper ledger:
   the app name and print time, the title, period, and filters, then a
   Description, Category, and Amount table whose headings repeat on each page,
-  with day rows that never split across pages, and the server's Spent, Cash in,
+  with day rows that never split across pages, and the server's Spent, Income,
   and Net under a double rule. Paper is always light, and hidden amounts stay
   hidden.
 - **Budgets.** View row: month control. Strip: Overall budget, Spent, Left,
@@ -323,13 +355,13 @@ pages below fix the structure; the current pages show the content.
   when it exceeds the limit), daily allowance, the pace chart, and top spending
   days.
 - **Forecast.** View row: horizon and model segmented controls. Strip: balance
-  at the horizon with its 80% range, average monthly net, and Below zero (the
+  at the horizon with its 80 % range, average monthly net, and Below zero (the
   first month at risk, or "Not expected"). Balance chart with a dashed
   recurring-only line and an ⓘ naming the model, then a monthly outlook list;
   a month's peek splits Recurring, Estimated, and One-time.
 - **What If.** Strip: baseline, scenario, difference. Scenario chart, impact
   table, and an Adjustments card with an Add menu.
-- **Insights.** One view. View row: the period control, a Spread durables toggle that counts each durable's cost per day of its life, and Filter. Then a strip (Income, Spent, Saved with its share of income,
+- **Insights.** One view. View row: the period control, a Spread durables toggle that counts each durable's cost per day of its life, and Filter. Then a strip (Income, Spent with its average per full month, Saved with its share of income,
   Recurring with its share of spending), then Income and expenses beside the
   Recurring split, the month grid ("By month", with Expenses, Income, and Tags
   segments), Daily spending (the day calendar without recurring, beside
@@ -446,6 +478,24 @@ sublines, menu-item descriptions, page intros, and "Learn more" prose. Titles ar
 plain nouns ("Budgets", not "Your budgets at a glance"). Placeholders are a field
 name or a real example, never an instruction.
 
+## Glossary
+
+One name per figure, on every page and on iOS.
+
+| Use | Never |
+| --- | --- |
+| Income | Cash in |
+| Likely: the forecast's central projection | Expected |
+| Recurring only: the forecast line from recurring rules alone | |
+| Today: the current day in charts and controls | Now |
+| On pace, Over pace: a budget's only states. Over pace once spending runs more than 10 % ahead of even pace | Under pace, At risk, Behind |
+| vs and the window compared, from `comparison_period`: "vs 1–2 Nov", "vs Nov", "vs 3–9 Nov 2025" | vs previous, vs last period |
+| In progress: the month not yet over, in legends; tooltips add "so far" | Partial |
+| Other: the categories a chart folds together | |
+
+A period in progress compares with as many days at the start of the previous
+period. The Digest names its window the same way.
+
 ## Motion
 
 Motion is functional. If an action happens many times a day, it does not animate.
@@ -457,8 +507,9 @@ decorative exceptions.
 | Hover, list navigation, page navigation, drill-in | None |
 | Menus and popovers | 150–180ms opacity and scale from 0.97, from the trigger, `cubic-bezier(0.23, 1, 0.32, 1)`; exit faster than enter |
 | Tooltips | Delay the first one; later ones open instantly |
-| Peek, sheets, bulk bar | 200–260ms, `cubic-bezier(0.32, 0.72, 0, 1)`; sheets dismiss on a flick |
-| Charts | Re-animate only when the range changes (about 220ms); dimming 120ms; nothing on load |
+| Peek, mobile bulk bar | None; the peek opens many times a day, and the mobile bulk bar swaps with the tab bar |
+| Sheets, desktop bulk bar | 200–260ms (bulk bar 220ms), `cubic-bezier(0.32, 0.72, 0, 1)`; sheets dismiss on a flick and can be caught mid-motion |
+| Charts | Hover dimming 120ms; nothing on load or range change |
 | Press | `scale(0.98)` |
 | 404 calendar | Cells fill in week by week once (about 2s, opacity and scale from 0.3); a few light cells then fade in and out slowly |
 | Server receipt | Feeds up from the slot in line steps once (about 1.3s); each dot fades and scales in; on an answer, feeds out, tears off with a slight tilt, and fades |
@@ -483,16 +534,42 @@ movement; the working highlight becomes a slow fade.
 
 - Text meets 4.5:1; component boundaries and meaningful graphics meet 3:1.
 - Keep focus visible and restore it after dialogs, sheets, and popovers close.
-- Support the keyboard (standard browser behavior plus Esc and Enter), screen
-  readers, reduced motion, increased contrast, and forced colors.
-- Touch targets are at least 44 by 44px. A compact control may use a larger
-  non-overlapping hit area.
+- Support the keyboard, screen readers, reduced motion, increased contrast, and
+  forced colors. Beyond standard browser behavior and Esc: `↑`/`↓` move through
+  list rows, `Enter` opens the peek, `F6` switches focus between list and peek,
+  `/` focuses search, Shift-click selects a range, and `⌘Z`/`Ctrl+Z` triggers
+  the Undo of a visible toast.
+- Hit targets are at least 24 by 24px on desktop and 44 by 44px on touch. A
+  compact control may use a larger hit area. Hit areas never overlap.
+- Rings and outlines are never clipped: a scroller or clipping box pads by at
+  least the ring's width.
+- Content revealed on hover is always visible on touch: hide it only inside
+  `(hover: hover) and (pointer: fine)`.
 - Keep content in the viewport at supported widths and at 200% zoom.
 - Keep loading, empty, failed, unavailable, disabled, selected, and destructive
   states distinct.
 - Preserve entered data after failed mutations and show readable server errors.
 - Use the shared confirmation dialog for destructive actions, never native
   browser prompts.
+
+## Review checklist
+
+Before a web change lands, check each affected surface at desktop and mobile
+widths, light and dark:
+
+1. Every amount is whole, untruncated, and formatted by `format.ts`.
+2. Signs touch their figures; percents carry a no-break space.
+3. Each figure uses its Glossary name, and a comparison names its window.
+4. Type sizes, weights, and icon sizes come from the tokens.
+5. Every control reaches its hit target, and no two hit areas overlap.
+6. Icon-only buttons centre their glyph and have a name and a tooltip.
+7. Focus rings and outlines show in full, including at a scroller's edge.
+8. Nothing that hover reveals is missing on touch.
+9. Charts name at most seven categories, mark the month in progress, and keep
+   exact values in the table.
+10. Copy adds no explanation the layout or labels already give.
+
+`uv run ui-shots` saves every route in each layout and scheme for this pass.
 
 ## Enforcement
 
@@ -501,14 +578,14 @@ movement; the working highlight becomes a slow fade.
 `ChartCard` with the charts `LineChart`, `ColumnChart`, `StackedBands`, `Donut`,
 `BudgetBar`, and `WeekdayBars` and the grids `MonthGrid`, `BudgetGrid`, and
 `DayCalendar`, `LedgerRow`, `DayBand`, `MetricStrip` with its mobile `SummaryCard`, `ViewRow`, `PeriodControl`,
-`MonthPicker`, `Menu`, `Popover`, `Tooltip`, `Dialog`, `EntryDialog`,
+`MonthPicker`, `Menu` with its right-click `ContextMenu`, `Popover`, `Tooltip`, `Dialog`, `EntryDialog`,
 `BottomSheet`, `BulkBar`, `Peek` with its `PeekLayout` and `AsideLayout`,
 `PropertyList`, `SettingsShell`, `Notes`, `ReceiptSection`, `ReceiptViewer`,
-`LocationMap`, `PrintLedger`, `Amount`,
+`LocationMap`, `PrintLedger`, `Amount` with its `AmountRange`,
 `CategoryGlyph`, `SuggestionBox`, the Assistant's `ChatThread`, `ChatTurn`,
 `ChatBubble`, `ChatMarkdown`, `ChatActivity`, `ChatActions`, `ChatRecent`,
 `ChatRecentMenu`, `ChatApproval`, and `ChatComposer`, and the controls `Button`, `IconButton`, `SegmentedControl`,
-`Switch`, `Checkbox`, `Radio`, `Pill`, `TagChip`, `SortMenu`, `TextField`,
+`Switch`, `Checkbox`, `Radio` with its category `PaletteRadio`, `Pill`, `TagChip`, `SortMenu`, `TextField`,
 `Field`, `Combobox`, `EmptyState`, `Status`, and `Toast`. Confirmations are a
 `Dialog` variant; loading and failed pages are `Panel` variants, and a failed page
 shows `ServerReceipt` while the server does not answer. A visual difference is a variant on the
@@ -525,8 +602,26 @@ change to this document.
 - Local rule `design/no-raw-visual-classes` (`ui/lint/design.js`): classes come
   from the kit's CSS module, so a literal class name is an error everywhere,
   except Tailwind's `sr-only`. Tailwind supplies only the CSS reset.
+- Local rule `design/icon-size`: a Phosphor icon's `size` is an `ICON_SIZE`
+  constant.
+- Local rule `design/no-hand-formatted-numbers`, in `src/pages/` and
+  `src/app/` outside `format.ts`: no `toFixed`, no percent or sign built in a
+  template, concatenation, or JSX text.
 - Keep `react/exhaustive-deps`, `rules-of-hooks`, `only-export-components`, and
   the TypeScript rules.
+
+**CSS check.** `ui/lint/css.js` runs with `npm run lint` and rejects, in every
+stylesheet under `ui/src/`: a font size that is not a `--text-*` or
+`--print-text-*` token; a weight other than 400, 500, or 600; a weight change
+on a selected, current, pressed, or checked selector; `:hover` outside
+`@media (hover: hover)`; content hidden at rest that only hover reveals;
+`transition: all`; `ease-in`; and `scale(0)`.
+
+**Layout checks.** The desktop route theme audit and the mobile surface
+contracts measure every canonical surface: no truncated element holds an
+amount, icon-only buttons centre their glyph within 0.5px, every control
+reaches 24px on desktop and 44px on mobile, and no two hit areas overlap
+(`ui/tests/layout-invariants.ts`).
 
 **Visual snapshots.** Playwright baselines cover the dashboard, transactions
 with peek, add dialog, and budgets in light and dark at desktop and mobile

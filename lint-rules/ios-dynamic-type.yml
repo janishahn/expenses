@@ -1,0 +1,23 @@
+id: ios-dynamic-type
+language: swift
+files:
+  - ios/**/*.swift
+ignores:
+  - ios/**/DesignSystem/**
+severity: error
+message: A fixed-size system font does not follow Dynamic Type.
+note: >-
+  Use a text style such as `.body` or `.footnote`, with `.weight()` or
+  `.monospacedDigit()` as needed. Add a shared style in DesignSystem when a
+  fixed size is truly required.
+rule:
+  kind: call_suffix
+  follows:
+    regex: (^|\.)system$
+  has:
+    kind: value_arguments
+    has:
+      kind: value_argument
+      has:
+        field: name
+        regex: ^size$

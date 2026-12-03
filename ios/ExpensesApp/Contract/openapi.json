@@ -1278,6 +1278,19 @@
         "title": "ApprovalRow",
         "type": "object"
       },
+      "AssistantCapabilitiesOut": {
+        "properties": {
+          "images": {
+            "title": "Images",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "images"
+        ],
+        "title": "AssistantCapabilitiesOut",
+        "type": "object"
+      },
       "AssistantChatOut": {
         "properties": {
           "id": {
@@ -1357,6 +1370,7 @@
       },
       "AssistantMessageIn": {
         "additionalProperties": false,
+        "description": "A question, sent as a form so it can carry images.",
         "properties": {
           "chat_id": {
             "anyOf": [
@@ -1369,6 +1383,16 @@
               }
             ],
             "title": "Chat Id"
+          },
+          "images": {
+            "default": [],
+            "items": {
+              "contentMediaType": "application/octet-stream",
+              "type": "string"
+            },
+            "maxItems": 4,
+            "title": "Images",
+            "type": "array"
           },
           "message": {
             "maxLength": 8000,
@@ -1438,6 +1462,13 @@
             "title": "Id",
             "type": "integer"
           },
+          "images": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Images",
+            "type": "array"
+          },
           "items": {
             "items": {
               "discriminator": {
@@ -1488,6 +1519,7 @@
         "required": [
           "id",
           "user_text",
+          "images",
           "items",
           "status",
           "error",
@@ -2880,6 +2912,12 @@
             ],
             "title": "Archived At"
           },
+          "color": {
+            "maximum": 8.0,
+            "minimum": 1.0,
+            "title": "Color",
+            "type": "integer"
+          },
           "icon": {
             "anyOf": [
               {
@@ -2909,6 +2947,7 @@
           "name",
           "type",
           "icon",
+          "color",
           "archived_at"
         ],
         "title": "BudgetCategoryOut",
@@ -3845,6 +3884,19 @@
       },
       "CategoryIn": {
         "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
           "icon": {
             "anyOf": [
               {
@@ -3892,6 +3944,12 @@
               }
             ],
             "title": "Archived At"
+          },
+          "color": {
+            "maximum": 8.0,
+            "minimum": 1.0,
+            "title": "Color",
+            "type": "integer"
           },
           "expense_cents": {
             "default": 0,
@@ -3948,6 +4006,7 @@
           "name",
           "type",
           "icon",
+          "color",
           "archived_at",
           "order",
           "usage_count",
@@ -4005,6 +4064,12 @@
             ],
             "title": "Archived At"
           },
+          "color": {
+            "maximum": 8.0,
+            "minimum": 1.0,
+            "title": "Color",
+            "type": "integer"
+          },
           "icon": {
             "anyOf": [
               {
@@ -4045,6 +4110,7 @@
           "name",
           "type",
           "icon",
+          "color",
           "archived_at",
           "order"
         ],
@@ -4084,6 +4150,12 @@
       },
       "CategorySummaryOut": {
         "properties": {
+          "color": {
+            "maximum": 8.0,
+            "minimum": 1.0,
+            "title": "Color",
+            "type": "integer"
+          },
           "icon": {
             "anyOf": [
               {
@@ -4119,13 +4191,27 @@
           "id",
           "name",
           "type",
-          "icon"
+          "icon",
+          "color"
         ],
         "title": "CategorySummaryOut",
         "type": "object"
       },
       "CategoryUpdateIn": {
         "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
           "icon": {
             "anyOf": [
               {
@@ -4566,6 +4652,16 @@
               }
             ]
           },
+          "comparison_period": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DateRangeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "deltas": {
             "anyOf": [
               {
@@ -4626,6 +4722,7 @@
           "kpis",
           "sparklines",
           "deltas",
+          "comparison_period",
           "donut",
           "recent",
           "categories",
@@ -4680,6 +4777,26 @@
           "balance"
         ],
         "title": "DashboardSparklinesOut",
+        "type": "object"
+      },
+      "DateRangeOut": {
+        "properties": {
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "DateRangeOut",
         "type": "object"
       },
       "DeletedTransactionOut": {
@@ -4853,6 +4970,12 @@
             "title": "Category Id",
             "type": "integer"
           },
+          "color": {
+            "maximum": 8.0,
+            "minimum": 1.0,
+            "title": "Color",
+            "type": "integer"
+          },
           "icon": {
             "anyOf": [
               {
@@ -4881,6 +5004,7 @@
           "category_id",
           "name",
           "icon",
+          "color",
           "amount_cents",
           "bar_percent",
           "trailing_weekly_avg_cents",
@@ -4891,6 +5015,12 @@
       },
       "DigestCategoryRefOut": {
         "properties": {
+          "color": {
+            "maximum": 8.0,
+            "minimum": 1.0,
+            "title": "Color",
+            "type": "integer"
+          },
           "icon": {
             "anyOf": [
               {
@@ -4914,13 +5044,17 @@
         "required": [
           "id",
           "name",
-          "icon"
+          "icon",
+          "color"
         ],
         "title": "DigestCategoryRefOut",
         "type": "object"
       },
       "DigestHeadlineOut": {
         "properties": {
+          "comparison_period": {
+            "$ref": "#/components/schemas/DateRangeOut"
+          },
           "total_spent_cents": {
             "title": "Total Spent Cents",
             "type": "integer"
@@ -4942,7 +5076,8 @@
           "total_spent_cents",
           "vs_last_week_cents",
           "vs_four_week_avg_cents",
-          "transaction_count"
+          "transaction_count",
+          "comparison_period"
         ],
         "title": "DigestHeadlineOut",
         "type": "object"
@@ -6323,6 +6458,12 @@
       },
       "InsightsCategoryOut": {
         "properties": {
+          "color": {
+            "maximum": 8.0,
+            "minimum": 1.0,
+            "title": "Color",
+            "type": "integer"
+          },
           "icon": {
             "anyOf": [
               {
@@ -6355,7 +6496,8 @@
           "id",
           "name",
           "type",
-          "icon"
+          "icon",
+          "color"
         ],
         "title": "InsightsCategoryOut",
         "type": "object"
@@ -6780,6 +6922,17 @@
       },
       "InsightsResponseOut": {
         "properties": {
+          "average_monthly_expense_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Monthly Expense Cents"
+          },
           "budget_effective": {
             "items": {
               "$ref": "#/components/schemas/InsightsBudgetEffectiveOut"
@@ -6821,6 +6974,10 @@
           },
           "filters": {
             "$ref": "#/components/schemas/InsightsFiltersOut"
+          },
+          "full_month_count": {
+            "title": "Full Month Count",
+            "type": "integer"
           },
           "income_breakdown": {
             "items": {
@@ -6902,7 +7059,9 @@
           "recurring_cents",
           "income_cents",
           "expense_cents",
-          "month_count"
+          "month_count",
+          "full_month_count",
+          "average_monthly_expense_cents"
         ],
         "title": "InsightsResponseOut",
         "type": "object"
@@ -9600,6 +9759,12 @@
       },
       "RecurringRuleCategoryOut": {
         "properties": {
+          "color": {
+            "maximum": 8.0,
+            "minimum": 1.0,
+            "title": "Color",
+            "type": "integer"
+          },
           "icon": {
             "anyOf": [
               {
@@ -9635,7 +9800,8 @@
           "id",
           "name",
           "type",
-          "icon"
+          "icon",
+          "color"
         ],
         "title": "RecurringRuleCategoryOut",
         "type": "object"
@@ -13866,6 +14032,24 @@
         "summary": "Api Ai Triage Transaction"
       }
     },
+    "/api/assistant/capabilities": {
+      "get": {
+        "operationId": "capabilities_api_assistant_capabilities_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantCapabilitiesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Capabilities"
+      }
+    },
     "/api/assistant/chats": {
       "get": {
         "operationId": "chats_api_assistant_chats_get",
@@ -14031,12 +14215,47 @@
         "summary": "Retry"
       }
     },
+    "/api/assistant/images/{image_id}": {
+      "get": {
+        "operationId": "image_api_assistant_images__image_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "image_id",
+            "required": true,
+            "schema": {
+              "title": "Image Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Image"
+      }
+    },
     "/api/assistant/messages/stream": {
       "post": {
         "operationId": "send_message_api_assistant_messages_stream_post",
         "requestBody": {
           "content": {
-            "application/json": {
+            "multipart/form-data": {
               "schema": {
                 "$ref": "#/components/schemas/AssistantMessageIn"
               }

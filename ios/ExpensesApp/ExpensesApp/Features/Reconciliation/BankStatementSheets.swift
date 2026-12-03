@@ -160,7 +160,7 @@ struct ImportStatementSheet: View {
             // A statement can hold identical rows, so the rows' ids may repeat.
             ForEach(Array(fresh.prefix(3).enumerated()), id: \.offset) { _, row in
                 TrailingRow {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: Spacing.xxs) {
                         Text(row.title)
                         Text(AppFormatters.shortDay(AppFormatters.localDay(row.bookingDate)))
                             .font(.subheadline)
@@ -279,7 +279,7 @@ struct CreateFromBankRowSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: Spacing.xl) {
                     BankAmount(cents: row.amountCents, currency: row.currency)
                         .font(.largeTitle.weight(.semibold))
 
@@ -301,8 +301,7 @@ struct CreateFromBankRowSheet: View {
                                 .datePickerStyle(.graphical)
                                 .labelsHidden()
                                 .padding()
-                                .frame(width: 340)
-                                .presentationCompactAdaptation(.popover)
+                                .popoverWidth()
                         }
                         .accessibilityLabel("Date")
                         .accessibilityValue(AppFormatters.shortDay(date))
@@ -312,7 +311,7 @@ struct CreateFromBankRowSheet: View {
                         } label: {
                             if let category {
                                 EntryChip(category.name, isSet: true) {
-                                    CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name)
+                                    CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                                         .glyphColumn(18)
                                 }
                             } else {
@@ -353,7 +352,7 @@ struct CreateFromBankRowSheet: View {
                         FieldError(formError)
                     }
                 }
-                .padding(20)
+                .padding(Spacing.xl)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(ExpensesTheme.surface(for: scheme))

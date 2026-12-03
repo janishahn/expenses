@@ -47,6 +47,26 @@ def previous_period(period: Period) -> Period:
     return Period("prev", prev_end - timedelta(days=days - 1), prev_end)
 
 
+def comparison_windows(period: Period, today: date) -> tuple[Period, Period]:
+    """The part of `period` to compare and the earlier window to compare it with.
+
+    A period that contains today is in progress: its days so far compare with
+    the same number of days at the start of the previous period, clamped to that
+    period's length (1–31 Mar on the 31st compares with all of February). Any
+    other period compares whole with `previous_period`.
+    """
+    previous = previous_period(period)
+    if not period.start <= today <= period.end:
+        return period, previous
+    elapsed = (today - period.start).days + 1
+    previous_days = (previous.end - previous.start).days + 1
+    compared_end = previous.start + timedelta(days=min(elapsed, previous_days) - 1)
+    return (
+        Period(period.slug, period.start, today),
+        Period("prev", previous.start, compared_end),
+    )
+
+
 def resolve_period(
     period: Optional[str],
     start: Optional[str],

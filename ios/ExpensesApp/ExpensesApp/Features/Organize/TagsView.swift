@@ -80,7 +80,7 @@ struct TagsView: View {
                     ContentUnavailableView {
                         Label("No tags yet", systemImage: "tag")
                     } actions: {
-                        Button("Add tag") {
+                        Button("Add Tag") {
                             adding = true
                         }
                     }
@@ -107,7 +107,7 @@ struct TagsView: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 PeriodMenu(period: $model.tagsPeriod)
                 SortMenu(sort: $sort)
-                Button("Add tag", systemImage: "plus") {
+                Button("Add Tag", systemImage: "plus") {
                     adding = true
                 }
             }
@@ -181,8 +181,8 @@ private struct TagListRow: View {
                 .glyphColumn()
                 .accessibilityHidden(true)
         } content: {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
+                HStack(spacing: Spacing.s) {
                     Text(tag.name)
                         .foregroundStyle(tag.archivedAt == nil ? .primary : .secondary)
                     if tag.isHiddenFromBudget {
@@ -197,7 +197,7 @@ private struct TagListRow: View {
                     .foregroundStyle(.secondary)
             }
         } trailing: {
-            VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
+            VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: Spacing.xxs) {
                 if tag.expenseCents == 0 && tag.incomeCents > 0 {
                     AmountText(tag.incomeCents, signed: true)
                         .foregroundStyle(ExpensesTheme.income(for: scheme))
@@ -236,35 +236,30 @@ struct AutoAddPopover: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        PopoverForm(title: nil, confirm: confirm, action: save) {
             DatePicker("From", selection: $start, displayedComponents: .date)
             DatePicker("Until", selection: $end, displayedComponents: .date)
             if let error {
                 FieldError(error)
             }
-            HStack {
-                if let onTurnOff {
-                    Button("Turn Off") {
-                        onTurnOff()
-                        dismiss()
-                    }
-                }
-                Spacer()
-                Button(confirm) {
-                    let period = TagAutoAttachPeriod(start: AppFormatters.isoDay(start), end: AppFormatters.isoDay(end))
-                    guard period.end >= period.start else {
-                        error = "The end must not be before the start."
-                        return
-                    }
-                    onDone(period)
+        } secondary: {
+            if let onTurnOff {
+                Button("Turn Off") {
+                    onTurnOff()
                     dismiss()
                 }
-                .fontWeight(.semibold)
             }
         }
-        .padding()
-        .frame(width: 340)
-        .presentationCompactAdaptation(.popover)
+    }
+
+    private func save() {
+        let period = TagAutoAttachPeriod(start: AppFormatters.isoDay(start), end: AppFormatters.isoDay(end))
+        guard period.end >= period.start else {
+            error = "The end must not be before the start."
+            return
+        }
+        onDone(period)
+        dismiss()
     }
 }
 
@@ -288,7 +283,7 @@ private struct AddTagSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: Spacing.xl) {
                     TextField("Name", text: $name)
                         .font(.title3)
                         .focused($nameFocused)
@@ -327,7 +322,7 @@ private struct AddTagSheet: View {
                         FieldError(formError)
                     }
                 }
-                .padding(20)
+                .padding(Spacing.xl)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(ExpensesTheme.surface(for: scheme))

@@ -14,6 +14,8 @@ DEFAULT_MAX_BODY_BYTES = 1024 * 1024
 # Room for the multipart boundaries, part headers, and small form fields of an upload.
 MULTIPART_OVERHEAD_BYTES = 64 * 1024
 TOO_LARGE_DETAIL = "Request body is too large"
+# The most images one Assistant question carries.
+ASSISTANT_IMAGES = 4
 
 # Upload routes accept their advertised file limit; each route checks the file exactly.
 UPLOAD_LIMITS: tuple[tuple[re.Pattern[str], Callable[[Settings], int]], ...] = (
@@ -32,6 +34,10 @@ UPLOAD_LIMITS: tuple[tuple[re.Pattern[str], Callable[[Settings], int]], ...] = (
     (
         re.compile(r"/api/transactions/\d+/attachments"),
         lambda settings: settings.receipt_max_bytes,
+    ),
+    (
+        re.compile(r"/api/assistant/messages/stream"),
+        lambda settings: ASSISTANT_IMAGES * settings.receipt_max_bytes,
     ),
 )
 

@@ -14,6 +14,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `POST /api/portfolio/instruments` adds a security by ISIN and looks up its Xetra listing on Yahoo in the request; with `yahoo_symbol` it checks and uses that listing instead, for everyone holding the security; once a security has a listing, only someone holding it can change it. After the response, a booking dated before a security's first stored close, or a successful lookup of a booked security, fetches its earlier closes. During Xetra hours, today's holdings, performance, and net worth use Yahoo's price from about 15 minutes ago, and `GET /api/portfolio/intraday?range=1d|5d` gives the portfolio value every 15 minutes for the 1D and 1W charts.
 - Expenses and the portfolio can each be switched on or off per user with `PUT /api/portfolio/preferences`; one must stay on. The signed-in user in `/api/auth/*` and `/api/mobile/auth/*` responses carries `expenses_enabled` and `portfolio_enabled`. Existing users keep expenses on and the portfolio off.
 
+## [0.9.7] - 2026-12-03
+
+### Changed
+- A period in progress compares with the same days of the previous period, and the label names that window, such as "vs 1–2 Nov". Dashboard and digest responses add `comparison_period`.
+- Budget pace no longer extrapolates spending posted by recurring rules, so rent posted on the 1st no longer reads as far over pace on the 2nd. The Insights average counts only full months, and Reconcile's "To review" count matches its rows.
+- Categories store one of 8 color slots. Migration `202612021200` spreads existing categories across them, new categories get the least-used slot, and the web and iOS apps offer 8 swatches. Charts show the top 7 categories and fold the rest into Other. The portable export moves to format version 2.
+- A Dashboard tag filter applies to every card except the balance. Durable purchases follow it, and Budgets and budget pace hide while it is set, since a budget covers all of a category's spending. `GET /api/durable-purchases` accepts `tags` and `exclude_tags`.
+- Amounts use one form everywhere, including Assistant answers and PDFs: the sign touches the figure (−4,20 €), and percentages carry a no-break space (43 %). The web and iOS apps share one set of terms: Income, Likely, Today, On pace and Over pace.
+- The web and iOS layouts are tidier. Totals line up with their columns, dates and amounts no longer truncate, touch targets are larger, and controls that only appeared on hover show on touch screens. On iOS, every list scrolls past the add button, and period menus step through months from one row and stay open while you step.
+- The container image is built on Debian 13 (trixie) instead of Debian 12, with Python 3.12.16 and OpenSSL 3.5. The previous base image tag no longer received updates. Outbound HTTPS, such as calls to AI backends and exchange-rate sources, now offers hybrid post-quantum key exchange (X25519MLKEM768).
+
+## [0.9.6] - 2026-12-03
+
+### Changed
+- Releases publish themselves. Merging a pull request that sets a new version in `pyproject.toml` builds, smoke-tests and pushes the container image, then creates the `vX.Y.Z` tag and the GitHub Release with the version's changelog section as notes. The Release workflow no longer starts on tag pushes, and a manual run takes no `tag` input: run it on `main` to finish a failed release, or on the latest release's tag to push its image again. `uv run release X.Y.Z` opens the release pull request and starts the Full tests run on it.
+
+## [0.9.5] - 2026-12-01
+
+### Added
+- The web app can be installed as an app: it serves a web app manifest and home-screen icons. The server returns `manifest.webmanifest`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, and `expenses-mark.svg` from the built UI without a sign-in.
+- On desktop, rows can open a right-click menu. `↑`/`↓` move through the list, `Enter` opens the peek, `F6` switches between list and peek, `/` focuses search, Shift-click selects a range, and `⌘Z`/`Ctrl+Z` undoes while an Undo toast shows.
+- Amount fields accept pasted amounts with a currency, such as `1 234,56 €`, and simple arithmetic, such as `12,50+4,20` or `3*(4,50+1)`, rounded to the cent.
+- A transaction change made in one browser tab updates the app's other open tabs.
+
+### Changed
+- Dark mode raises contrast: tertiary text is lighter, day bands stand apart from the list, and text on red and blue buttons and checked checkboxes is dark.
+- On touch screens, charts show their tooltip while you drag a finger across them. A sheet being dragged or settling can be caught and moved again.
+- Pages and the transaction peek load their code ahead of use, so they open faster.
+
+## [0.9.4] - 2026-12-01
+
+### Changed
+- The Assistant fits more of a request into one approval card. Transactions it adds can carry notes, and one edit card can give each transaction its own title, notes, category, or tags. Before, it added transactions and then proposed their notes on a second card, and it proposed one card for each distinct title or note. Rows on approval cards wrap on desktop web and iOS instead of cutting off, so a whole note shows before you approve.
+- The web app's routing library, React Router, moves from 7.18.2 to 7.18.7. The update adds URL checks on client-side navigation and redirects.
+
+## [0.9.3] - 2026-11-30
+
+### Security
+- Assistant answers on the web and iOS show links to other sites as plain text; links to pages and transactions in Expenses still open. Answers can quote imported bank text, which a payer controls. Transaction notes on the web no longer load images, for the same reason.
+
+## [0.9.2] - 2026-11-28
+
+### Added
+- A question to the Assistant can carry up to four images, on the web (attach or paste) and on iOS (Photo Library or camera). The attach button shows unless the model's backend says the model accepts no images: Anthropic and OpenRouter report this for each model, and an OpenAI-compatible server can list `architecture.input_modalities` the same way. OpenAI does not report it, so its models always show the button. A model that turns an image down ends the turn with a message that it doesn't accept images. Images are stored once with their chat, as JPEGs no longer than 1600 px, and the latest eight are sent again with the chat's history; they are deleted with the chat. `POST /api/assistant/messages/stream` now takes a form (`chat_id`, `message`, `images`) instead of JSON, `GET /api/assistant/capabilities` says whether to offer images, `GET /api/assistant/images/{id}` returns one, and turns add `images`. An iOS app from before this release can't send Assistant messages to this server.
+
 ### Changed
 - The Full tests workflow no longer repeats the fast gate, which Fast tests already run on every pull request. It splits the Playwright suite across four parallel jobs and caches the browsers, so a run takes about a third of the time. Backend and browser tests hash passwords with 1000 iterations instead of 600 000, and `fast-tests` gives pytest one worker per logical CPU.
 
@@ -728,7 +773,13 @@ Initial public source-available release.
 - Optional, disabled-by-default LLM assistance through an OpenAI-compatible endpoint.
 - Docker and bare-metal deployment paths, with a recommended Tailscale tailnet serving model.
 
-[Unreleased]: https://github.com/janishahn/expenses/compare/v0.9.1...HEAD
+[Unreleased]: https://github.com/janishahn/expenses/compare/v0.9.7...HEAD
+[0.9.7]: https://github.com/janishahn/expenses/compare/v0.9.6...v0.9.7
+[0.9.6]: https://github.com/janishahn/expenses/compare/v0.9.5...v0.9.6
+[0.9.5]: https://github.com/janishahn/expenses/compare/v0.9.4...v0.9.5
+[0.9.4]: https://github.com/janishahn/expenses/compare/v0.9.3...v0.9.4
+[0.9.3]: https://github.com/janishahn/expenses/compare/v0.9.2...v0.9.3
+[0.9.2]: https://github.com/janishahn/expenses/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/janishahn/expenses/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/janishahn/expenses/compare/v0.8.12...v0.9.0
 [0.8.12]: https://github.com/janishahn/expenses/compare/v0.8.11...v0.8.12

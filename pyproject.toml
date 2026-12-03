@@ -1,6 +1,6 @@
 [project]
 name = "expenses"
-version = "0.9.1"
+version = "0.9.7"
 description = "A lightweight, mobile-first expense tracker"
 readme = "README.md"
 license = "PolyForm-Noncommercial-1.0.0"
@@ -39,6 +39,8 @@ migrations = "expenses.cli.migrations:main"
 fast-tests = "expenses.cli.test:fast_tests"
 full-tests = "expenses.cli.test:full_tests"
 mock-db = "expenses.cli.mock_db:main"
+release = "expenses.cli.release:main"
+ui-shots = "expenses.cli.ui_shots:main"
 
 [dependency-groups]
 dev = [

@@ -38,7 +38,7 @@ struct TemplatesView: View {
                     ContentUnavailableView {
                         Label("No templates yet", systemImage: "bolt")
                     } actions: {
-                        Button("Add template") {
+                        Button("Add Template") {
                             adding = true
                         }
                     }
@@ -81,7 +81,7 @@ struct TemplatesView: View {
                 if model.templates?.templates.isEmpty == false {
                     EditButton()
                 }
-                Button("Add template", systemImage: "plus") {
+                Button("Add Template", systemImage: "plus") {
                     adding = true
                 }
             }
@@ -108,9 +108,9 @@ private struct TemplateListRow: View {
             .filter { !$0.isEmpty }
             .joined(separator: " · ")
         TrailingRow {
-            CategoryGlyph(categoryID: template.category?.id, iconKey: template.category?.icon, name: template.category?.name)
+            CategoryGlyph(categoryID: template.category?.id, iconKey: template.category?.icon, name: template.category?.name, color: template.category?.color)
         } content: {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(template.name)
                 if !detail.isEmpty {
                     Text(detail)
@@ -155,7 +155,7 @@ private struct AddTemplateSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: Spacing.xl) {
                     EntryAmountField(text: $amount, income: type == .income, prompt: "Variable amount")
                         .fieldError(amountError)
 
@@ -186,7 +186,7 @@ private struct AddTemplateSheet: View {
                         FieldError(formError)
                     }
                 }
-                .padding(20)
+                .padding(Spacing.xl)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(ExpensesTheme.surface(for: scheme))
@@ -252,7 +252,7 @@ private struct AddTemplateSheet: View {
         } label: {
             if let category {
                 EntryChip(category.name, isSet: true) {
-                    CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name)
+                    CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                         .glyphColumn(18)
                 }
             } else {

@@ -2,7 +2,9 @@ import asyncio
 import json
 import tempfile
 import threading
+from dataclasses import replace
 from datetime import date, datetime, timedelta
+from io import BytesIO
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -10,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.messages import (
+    BinaryContent,
     ModelMessage,
     ModelMessagesTypeAdapter,
     TextPart,
@@ -39,6 +42,7 @@ from expenses.ai.assistant_actions import (
     InvalidProposal,
     NewCategory,
     NewTransaction,
+    TransactionEdit,
     apply_action,
     propose_allocate,
     propose_archive,
@@ -108,6 +112,8 @@ def _configure_backend(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _enable_chat(monkeypatch: pytest.MonkeyPatch) -> None:
     _configure_backend(monkeypatch)
+    # The backend doesn't say whether the model accepts images.
+    monkeypatch.setattr(assistant_routes, "reads_images", lambda backend, model: None)
     sessions = app_main.app.dependency_overrides[app_main.get_db]()
     session = next(sessions)
     session.add(
@@ -296,7 +302,7 @@ def test_sql_query_reads_only_the_users_rows_with_net_amounts() -> None:
         }
         assert reader.sql_query(
             sql="select 123456 as total_cents, -5 as change_cents, 'x' as odd_cents"
-        )["rows"] == [[123_456, "1 234,56", -5, "-0,05", "x", None]]
+        )["rows"] == [[123_456, "1 234,56", -5, "−0,05", "x", None]]
         fuzzy = reader.sql_query(
             sql="select title from transactions where fuzzy(title, 'grocerry run')"
         )
@@ -376,7 +382,7 @@ def test_sql_query_reads_receipt_items_in_euro_with_their_transaction() -> None:
 
     assert result["rows"] == [
         ["Rewe", "2026-06-05", "Eier", "item", 299, "2,99"],
-        ["Rewe", "2026-06-05", "Rabatt", "discount", -50, "-0,50"],
+        ["Rewe", "2026-06-05", "Rabatt", "discount", -50, "−0,50"],
         ["Whole Foods", "2026-06-06", "Eggs", "item", 900, "9,00"],
     ]
 
@@ -444,7 +450,7 @@ def test_reader_reports_budgets_balance_and_reference() -> None:
         }
         assert budgets[ids["groceries_id"]]["remaining_cents"] == 4_000
         assert budgets[ids["leisure_id"]]["remaining_cents"] == -6_000
-        assert budgets[ids["leisure_id"]]["remaining"] == "-60,00"
+        assert budgets[ids["leisure_id"]]["remaining"] == "−60,00"
 
         history = reader.get_balance(months_back=2, months_ahead=0)
         assert [row["month"] for row in history["history"]] == ["2026-05", "2026-06"]
@@ -577,7 +583,7 @@ def test_assistant_route_streams_and_saves_a_turn(
         "POST",
         "/api/assistant/messages/stream",
         headers=csrf_headers,
-        json={"message": "What did I spend most on?"},
+        data={"message": "What did I spend most on?"},
     ) as response:
         assert response.status_code == 200
         # GZipMiddleware would withhold every line until the turn ends.
@@ -611,6 +617,217 @@ def test_assistant_route_streams_and_saves_a_turn(
         job.chat_id,
     ) == ("spending_chat", "completed", 1, "test", events[0]["chat_id"])
     assert "What did I spend most on?" not in (job.input_json or "")
+
+
+def _png() -> bytes:
+    from PIL import Image
+
+    out = BytesIO()
+    Image.new("RGB", (8, 4), "red").save(out, format="PNG")
+    return out.getvalue()
+
+
+def _image_counts(messages: list[ModelMessage]) -> list[int]:
+    """How many images each question with images carries."""
+    return [
+        sum(isinstance(content, BinaryContent) for content in part.content)
+        for message in messages
+        for part in message.parts
+        if isinstance(part, UserPromptPart) and not isinstance(part.content, str)
+    ]
+
+
+def test_assistant_keeps_images_for_retries_and_later_turns(
+    api_client: TestClient,
+    csrf_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _enable_chat(monkeypatch)
+    seen: list[list[int]] = []
+
+    async def stream(messages, info):
+        seen.append(_image_counts(messages))
+        yield "A receipt."
+
+    sessions = app_main.app.dependency_overrides[app_main.get_db]
+    db_engine = next(sessions()).get_bind()
+    factory = sessionmaker(bind=db_engine, autoflush=False, expire_on_commit=False)
+    app_main.app.dependency_overrides[assistant_routes.get_assistant_model] = (
+        lambda: _test_model(stream)
+    )
+    app_main.app.dependency_overrides[assistant_routes.get_stream_session_factory] = (
+        lambda: factory
+    )
+
+    def run(path: str, **request) -> list[dict]:
+        with api_client.stream(
+            "POST", path, headers=csrf_headers, **request
+        ) as response:
+            assert response.status_code == 200
+            return [json.loads(line) for line in response.iter_lines() if line.strip()]
+
+    images = [("images", (f"{name}.png", _png(), "image/png")) for name in "ab"]
+    events = run(
+        "/api/assistant/messages/stream",
+        data={"message": "What is this?"},
+        files=images,
+    )
+    chat_id = events[0]["chat_id"]
+    sent = api_client.get(f"/api/assistant/chats/{chat_id}").json()["turns"][0]
+    run(f"/api/assistant/chats/{chat_id}/retry/stream")
+    run(
+        "/api/assistant/messages/stream",
+        data={"chat_id": chat_id, "message": "And the total?"},
+    )
+
+    # The question, its retry, and the next turn's history each carry both images.
+    assert seen == [[2], [2], [2]]
+    first, second = api_client.get(f"/api/assistant/chats/{chat_id}").json()["turns"]
+    # The retry kept the images, so the links shown before it still work.
+    assert first["images"] == sent["images"]
+    assert len(first["images"]) == 2
+    assert second["images"] == []
+    image_path = f"/api/assistant/images/{first['images'][0]}"
+    image = api_client.get(image_path)
+    assert image.headers["content-type"] == "image/jpeg"
+    assert image.content.startswith(b"\xff\xd8")
+    with factory() as session:
+        session.add(User(id=2, username="other", password_hash="unused"))
+        session.flush()
+        session.query(AssistantChat).update({AssistantChat.user_id: 2})
+        session.commit()
+    # Another user's chat images stay hidden.
+    assert api_client.get(image_path).status_code == 404
+    with factory() as session:
+        session.query(AssistantChat).update({AssistantChat.user_id: 1})
+        session.commit()
+    # Each image is stored once, beside the messages.
+    with factory() as session:
+        stored = session.scalars(select(AssistantTurn.messages_json)).all()
+    assert not any("image/jpeg" in messages for messages in stored)
+
+    # A model switched to one that takes no images won't answer the question without them.
+    app_main.app.dependency_overrides[assistant_routes.get_assistant_model] = (
+        lambda: replace(_test_model(stream), reads_images=False)
+    )
+    with factory() as session:
+        session.query(AssistantTurn).filter(AssistantTurn.seq == 2).delete()
+        session.commit()
+    refused = api_client.post(
+        f"/api/assistant/chats/{chat_id}/retry/stream", headers=csrf_headers
+    )
+    assert refused.status_code == 400
+    api_client.delete(f"/api/assistant/chats/{chat_id}", headers=csrf_headers)
+    assert api_client.get(image_path).status_code == 404
+
+
+def test_assistant_history_skips_images_of_failed_turns(
+    api_client: TestClient,
+    csrf_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _enable_chat(monkeypatch)
+    seen: list[list[int]] = []
+
+    async def stream(messages, info):
+        seen.append(_image_counts(messages))
+        if seen[-1][-1:] == [4]:
+            raise ModelHTTPError(status_code=500, model_name="test-model")
+        yield "A receipt."
+
+    sessions = app_main.app.dependency_overrides[app_main.get_db]
+    db_engine = next(sessions()).get_bind()
+    app_main.app.dependency_overrides[assistant_routes.get_assistant_model] = (
+        lambda: _test_model(stream)
+    )
+    app_main.app.dependency_overrides[assistant_routes.get_stream_session_factory] = (
+        lambda: sessionmaker(bind=db_engine, expire_on_commit=False)
+    )
+
+    def ask(chat_id: str | None, count: int) -> str:
+        with api_client.stream(
+            "POST",
+            "/api/assistant/messages/stream",
+            headers=csrf_headers,
+            data={
+                "message": "What is this?",
+                **({"chat_id": chat_id} if chat_id else {}),
+            },
+            files=[("images", (f"{n}.png", _png(), "image/png")) for n in range(count)],
+        ) as response:
+            lines = [json.loads(line) for line in response.iter_lines() if line.strip()]
+        return lines[0]["chat_id"]
+
+    chat_id = ask(None, 1)
+    ask(chat_id, 4)
+    ask(chat_id, 4)
+    ask(chat_id, 0)
+
+    # The failed turns' eight images don't push out the answered turn's image.
+    assert seen[-1] == [1]
+
+
+def test_assistant_reports_a_model_that_doesnt_accept_images(
+    api_client: TestClient,
+    csrf_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _enable_chat(monkeypatch)
+    assert api_client.get("/api/assistant/capabilities").json() == {"images": True}
+    monkeypatch.setattr(assistant_routes, "reads_images", lambda backend, model: False)
+    assert api_client.get("/api/assistant/capabilities").json() == {"images": False}
+
+    error = ModelHTTPError(
+        status_code=400,
+        model_name="test-model",
+        body={"error": {"message": "This model does not support image input."}},
+    )
+
+    async def stream(messages, info):
+        raise error
+        yield
+
+    sessions = app_main.app.dependency_overrides[app_main.get_db]
+    db_engine = next(sessions()).get_bind()
+    app_main.app.dependency_overrides[assistant_routes.get_stream_session_factory] = (
+        lambda: sessionmaker(bind=db_engine, expire_on_commit=False)
+    )
+    question = {
+        "data": {"message": "What is this?"},
+        "files": [("images", ("a.png", _png(), "image/png"))],
+    }
+    # A model known not to accept images refuses them before the turn starts.
+    app_main.app.dependency_overrides[assistant_routes.get_assistant_model] = (
+        lambda: replace(_test_model(stream), reads_images=False)
+    )
+    refused = api_client.post(
+        "/api/assistant/messages/stream", headers=csrf_headers, **question
+    )
+    assert refused.status_code == 400
+    assert refused.json()["detail"] == "The Assistant's model doesn't accept images."
+
+    # A model whose backend doesn't say fails the turn when it rejects them.
+    app_main.app.dependency_overrides[assistant_routes.get_assistant_model] = (
+        lambda: _test_model(stream)
+    )
+    with api_client.stream(
+        "POST", "/api/assistant/messages/stream", headers=csrf_headers, **question
+    ) as response:
+        events = [json.loads(line) for line in response.iter_lines() if line.strip()]
+    assert events[-1] == {
+        "type": "end",
+        "status": "failed",
+        "message": "The Assistant's model doesn't accept images. "
+        "Send the question without them.",
+    }
+    error = ModelHTTPError(status_code=402, model_name="test-model", body="No credits")
+    with api_client.stream(
+        "POST", "/api/assistant/messages/stream", headers=csrf_headers, **question
+    ) as response:
+        events = [json.loads(line) for line in response.iter_lines() if line.strip()]
+    assert (
+        events[-1]["message"] == "The Assistant couldn't finish this answer. Try again."
+    )
 
 
 def test_assistant_allows_mobile_bearer_without_csrf(
@@ -648,7 +865,7 @@ def test_assistant_allows_mobile_bearer_without_csrf(
         "POST",
         "/api/assistant/messages/stream",
         headers={"Authorization": f"Bearer {token}"},
-        json={"message": "How does my spending look?"},
+        data={"message": "How does my spending look?"},
     ) as response:
         assert response.status_code == 200
         events = [json.loads(line) for line in response.iter_lines() if line.strip()]
@@ -686,7 +903,7 @@ def test_assistant_chats_belong_to_their_user(
     other = api_client.post(
         "/api/assistant/messages/stream",
         headers=csrf_headers,
-        json={"chat_id": "b" * 32, "message": "Hi"},
+        data={"chat_id": "b" * 32, "message": "Hi"},
     )
     assert other.status_code == 404
     assert (
@@ -852,6 +1069,33 @@ async def test_assistant_follow_up_and_retry_use_earlier_turns() -> None:
         ("First question", "Answer 1."),
         ("Second question", "Answer 3."),
     ]
+
+
+@pytest.mark.anyio
+async def test_assistant_drops_a_retry_whose_turn_was_saved_again() -> None:
+    factory = _session_factory()
+    answers = 0
+
+    async def stream(messages, info):
+        nonlocal answers
+        answers += 1
+        yield f"Answer {answers}."
+
+    first = await _collect(factory, stream, "Question")
+    chat_id = first[0]["chat_id"]
+    with factory() as session:
+        stale = AssistantService(session, user_id=1).retry_turn(chat_id)
+        newer = AssistantService(session, user_id=1).retry_turn(chat_id)
+    for retry in (newer, stale):
+        async for _ in stream_turn(
+            retry, model=_test_model(stream), session_factory=factory, client="web"
+        ):
+            pass
+
+    with factory() as session:
+        [turn] = AssistantService(session, user_id=1).chat_out(chat_id).turns
+    # The retry that started before the other one saved doesn't overwrite it.
+    assert turn.items[0].text == "Answer 2."
 
 
 @pytest.mark.anyio
@@ -1446,8 +1690,12 @@ async def test_assistant_does_not_apply_a_change_the_data_outgrew() -> None:
             "propose_change",
             {
                 "kind": "edit_transactions",
-                "transaction_ids": [supermarket.id],
-                "category_id": ids["leisure_id"],
+                "edits": [
+                    {
+                        "transaction_ids": [supermarket.id],
+                        "category_id": ids["leisure_id"],
+                    }
+                ],
             },
             "call-1",
         )
@@ -1511,12 +1759,12 @@ def test_assistant_proposals_refuse_what_they_cannot_do_exactly() -> None:
             refused(
                 lambda: propose_edit(
                     reader,
-                    transaction_ids=[supermarket.id],
-                    category_id=salary.id,
-                    add_tags=[],
-                    remove_tags=[],
-                    title=None,
-                    notes=None,
+                    [
+                        TransactionEdit(
+                            transaction_ids=[supermarket.id],
+                            category_id=salary.id,
+                        )
+                    ],
                 )
             )
             == "category_type"
@@ -1526,15 +1774,27 @@ def test_assistant_proposals_refuse_what_they_cannot_do_exactly() -> None:
             refused(
                 lambda: propose_edit(
                     reader,
-                    transaction_ids=[supermarket.id],
-                    category_id=None,
-                    add_tags=["food"],
-                    remove_tags=[],
-                    title=None,
-                    notes=None,
+                    [
+                        TransactionEdit(
+                            transaction_ids=[supermarket.id],
+                            add_tags=["food"],
+                        )
+                    ],
                 )
             )
             == "no_change"
+        )
+        assert (
+            refused(
+                lambda: propose_edit(
+                    reader,
+                    [
+                        TransactionEdit(transaction_ids=[supermarket.id], title="A"),
+                        TransactionEdit(transaction_ids=[supermarket.id], notes="B"),
+                    ],
+                )
+            )
+            == "repeated"
         )
 
 
@@ -1581,41 +1841,64 @@ def test_assistant_undo_restores_the_exact_earlier_state() -> None:
                 for row in budgets.effective_budgets_for_month(2026, 7)
             }
 
-        created = _apply_proposal(
-            session,
-            propose_create(
-                reader,
-                [
-                    NewTransaction(
-                        date=date(2026, 6, 26),
-                        kind="expense",
-                        amount_cents=4_200,
-                        title="Taxi",
-                        tags=["Trip"],
-                    )
-                ],
-            ),
+        create = propose_create(
+            reader,
+            [
+                NewTransaction(
+                    date=date(2026, 6, 26),
+                    kind="expense",
+                    amount_cents=4_200,
+                    title="Taxi",
+                    tags=["Trip"],
+                    notes=" Late flight ",
+                )
+            ],
         )
+        assert create.card.rows[0].detail == "Uncategorized · Trip · Notes: Late flight"
+        created = _apply_proposal(session, create)
+        assert classification("Taxi")[2] == "Late flight"
         supermarket = session.scalars(
             select(Transaction).where(Transaction.title == "Weekly supermarket")
         ).one()
+        big_run = session.scalars(
+            select(Transaction).where(Transaction.title == "Big grocery run")
+        ).one()
+        # One card gives each transaction its own changes.
         edit = propose_edit(
             reader,
-            transaction_ids=[supermarket.id],
-            category_id=ids["leisure_id"],
-            add_tags=["trip"],
-            remove_tags=["Food"],
-            title=None,
-            notes=" Split with Anna ",
+            [
+                TransactionEdit(
+                    transaction_ids=[supermarket.id],
+                    category_id=ids["leisure_id"],
+                    add_tags=["trip", "Festival"],
+                    remove_tags=["Food"],
+                    notes=" Split with Anna ",
+                ),
+                TransactionEdit(
+                    transaction_ids=[big_run.id],
+                    add_tags=["festival"],
+                    title="Costco",
+                    notes="Stock-up",
+                ),
+            ],
         )
-        assert edit.card.rows[0].detail == (
-            "Groceries → Free time · +Trip · −Food · Notes: Split with Anna"
-        )
+        assert edit.card.meta is None
+        assert {row.title: row.detail for row in edit.card.rows} == {
+            "Weekly supermarket": (
+                "Groceries → Free time · +Festival · +Trip · −Food · Notes: Split with Anna"
+            ),
+            "Big grocery run": "+Festival · Renamed to Costco · Notes: Stock-up",
+        }
         edited = _apply_proposal(session, edit)
         assert classification("Weekly supermarket") == (
             ids["leisure_id"],
-            ["Trip"],
+            ["Festival", "Trip"],
             "Split with Anna",
+        )
+        assert classification("Costco") == (
+            ids["groceries_id"],
+            ["Festival", "Food"],
+            "Stock-up",
         )
         # An amount edited after the change doesn't block undoing it.
         supermarket.amount_cents += 100
@@ -1666,20 +1949,22 @@ def test_assistant_undo_restores_the_exact_earlier_state() -> None:
         for action in (edited, created):
             _apply_proposal(session, propose_undo(reader, action.id))
 
+        assert classification("Big grocery run") == (
+            ids["groceries_id"],
+            ["Food"],
+            None,
+        )
         # An edit saved before notes could change still undoes.
-        big_run = session.scalars(
-            select(Transaction).where(Transaction.title == "Big grocery run")
-        ).one()
         tagged = _apply_proposal(
             session,
             propose_edit(
                 reader,
-                transaction_ids=[big_run.id],
-                category_id=None,
-                add_tags=["Bulk"],
-                remove_tags=[],
-                title=None,
-                notes=None,
+                [
+                    TransactionEdit(
+                        transaction_ids=[big_run.id],
+                        add_tags=["Bulk"],
+                    )
+                ],
             ),
         )
         tagged.undo_json = tagged.undo_json.replace(',"notes":null', "")
@@ -1838,12 +2123,12 @@ def test_assistant_changes_untitled_transactions_and_keeps_them_untitled() -> No
 
         edit = propose_edit(
             reader,
-            transaction_ids=[untitled.id],
-            category_id=ids["leisure_id"],
-            add_tags=[],
-            remove_tags=[],
-            title=None,
-            notes=None,
+            [
+                TransactionEdit(
+                    transaction_ids=[untitled.id],
+                    category_id=ids["leisure_id"],
+                )
+            ],
         )
         assert edit.card.rows[0].title == "Groceries"
         edited = _apply_proposal(session, edit)
@@ -2097,12 +2382,12 @@ def test_assistant_approvals_refuse_amounts_changed_since_the_card() -> None:
         ids = _seed_trip(session)
         proposal = propose_edit(
             _reader(session),
-            transaction_ids=[ids["hotel_id"]],
-            category_id=None,
-            add_tags=["Trip"],
-            remove_tags=[],
-            title=None,
-            notes=None,
+            [
+                TransactionEdit(
+                    transaction_ids=[ids["hotel_id"]],
+                    add_tags=["Trip"],
+                )
+            ],
         )
         # The card showed 116,80 €.
         session.get(Transaction, ids["hotel_id"]).amount_cents = 12_000
@@ -2148,12 +2433,12 @@ def test_assistant_approvals_refuse_amounts_changed_since_the_card() -> None:
         )
         proposal = propose_edit(
             _reader(session),
-            transaction_ids=[ids["hotel_id"]],
-            category_id=lodging.id,
-            add_tags=[],
-            remove_tags=[],
-            title=None,
-            notes=None,
+            [
+                TransactionEdit(
+                    transaction_ids=[ids["hotel_id"]],
+                    category_id=lodging.id,
+                )
+            ],
         )
         categories.archive(lodging.id)
 

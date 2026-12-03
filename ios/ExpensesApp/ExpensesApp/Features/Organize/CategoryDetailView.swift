@@ -24,6 +24,7 @@ struct CategoryDetailView: View {
     private enum Field: CaseIterable, Hashable {
         case name
         case icon
+        case color
         case order
     }
 
@@ -51,7 +52,7 @@ struct CategoryDetailView: View {
                 LoadingStateSection(title: "Loading category")
             }
         }
-        .navigationTitle("")
+        .detailTitle(nameDraft)
         .navigationBarTitleDisplayMode(.inline)
         .expensesScreenStyle()
         .toolbar {
@@ -72,7 +73,7 @@ struct CategoryDetailView: View {
                             }
                         }
                     } label: {
-                        Label("More actions", systemImage: "ellipsis")
+                        Label("More Actions", systemImage: "ellipsis")
                     }
                 }
             }
@@ -164,8 +165,8 @@ struct CategoryDetailView: View {
                 choosingIcon = true
             } label: {
                 LabeledContent("Icon") {
-                    HStack(spacing: 4) {
-                        CategoryGlyph(categoryID: category.id, iconKey: shown.icon, name: shown.name)
+                    HStack(spacing: Spacing.xs) {
+                        CategoryGlyph(categoryID: category.id, iconKey: shown.icon, name: shown.name, color: shown.color)
                         Text(categoryIconLabel(resolvedCategoryIconKey(shown.icon, name: shown.name)))
                             .foregroundStyle(.primary)
                     }
@@ -173,6 +174,16 @@ struct CategoryDetailView: View {
             }
             .tint(.primary)
             .fieldError(saves.errors[.icon])
+
+            VStack(alignment: .leading, spacing: Spacing.s) {
+                Text("Color")
+                CategoryColorPicker(selection: Binding(get: { shown.color }, set: { color in
+                    if let color, color != shown.color || saves.errors[.color] != nil {
+                        save(.color) { $0.color = color }
+                    }
+                }))
+            }
+            .fieldError(saves.errors[.color])
 
             Button {
                 choosingOrder = true
@@ -198,7 +209,7 @@ struct CategoryDetailView: View {
             .fieldError(saves.errors[.order])
 
             LabeledContent(model.categoriesPeriod.title) {
-                HStack(spacing: 4) {
+                HStack(spacing: Spacing.xs) {
                     Text(usesText(category.usageCount))
                     if sum != 0 {
                         Text("·")
@@ -239,6 +250,7 @@ struct CategoryDetailView: View {
                             categoryID: categoryID,
                             iconKey: shown.icon,
                             categoryName: shown.name,
+                            color: shown.color,
                             amountCents: item.netAmountCents,
                             income: item.type == "income",
                             reimbursement: LedgerRow.Reimbursement(item)

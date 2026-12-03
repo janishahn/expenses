@@ -11,7 +11,7 @@ import type { components } from "../app/api-schema"
 import { useAuth } from "../app/auth"
 import { copyText } from "../app/clipboard"
 import { formatShortDate, formatShortDateTime } from "../app/format"
-import { amountInput, parseAmountCents } from "../app/transactions"
+import { amountInput, parseSignedAmountCents } from "../app/transactions"
 import AutoCategorizationSettings, { type AutoCategorizationSettingsData } from "../components/AutoCategorizationSettings"
 import { confirmDialog } from "../components/confirm"
 import { Amount } from "../components/ui/Amount"
@@ -80,9 +80,7 @@ const PREVIEW_ROWS = 15
 
 // A balance may be negative, written with "-" or the "−" the app displays.
 function parseBalance(raw: string): number | null {
-  const sign = /^\s*[-−]/
-  const cents = parseAmountCents(raw.replace(sign, ""))
-  return cents === null ? null : sign.test(raw) ? -cents : cents
+  return parseSignedAmountCents(raw)
 }
 
 function ProfileCard() {
@@ -151,7 +149,7 @@ function IngestTokenCard({ token }: { token: IngestTokenMetadata | null }) {
             rotate.mutate()
           }}
         >
-          {token ? "Rotate" : "Create"}
+          {token ? "Rotate token" : "Create token"}
         </Button>
         {token ? (
           <Button
@@ -402,7 +400,7 @@ function SnapshotsCard({ data }: { data: SettingsPayload }) {
             ))}
           </List>
         ) : (
-          <EmptyState inline>No snapshots yet.</EmptyState>
+          <EmptyState inline>No snapshots yet</EmptyState>
         )}
         {remove.error ? <SettingRow label={<FieldError>{getApiErrorMessage(remove.error, "Unable to delete the snapshot.")}</FieldError>} /> : null}
       </Sheet>
@@ -503,7 +501,7 @@ function CsvImportCard() {
             ))}
           </List>
         ) : (
-          <EmptyState inline>The file has no rows to import.</EmptyState>
+          <EmptyState inline>The file has no rows to import</EmptyState>
         )
       ) : null}
       {result && result.rows.length > PREVIEW_ROWS ? (

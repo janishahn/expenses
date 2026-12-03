@@ -58,7 +58,7 @@ struct InsightsView: View {
             }
             .environment(\.defaultMinListRowHeight, 28)
             .navigationTitle("Insights")
-            .navigationSubtitle(([query.period.title] + [query.tagSummary(tags), spreadDurables ? "Durables spread" : nil].compactMap { $0 }).joined(separator: " · "))
+            .navigationSubtitle(([query.period.title] + [query.tagSummary(tags), spreadDurables ? "durables spread" : nil].compactMap { $0 }).joined(separator: ", "))
             .expensesScreenStyle()
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -67,6 +67,11 @@ struct InsightsView: View {
                         presentingFilter = true
                     } label: {
                         Label("Filter", systemImage: query.tagIDs.isEmpty ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+                    }
+                    Menu {
+                        HideAmountsButton()
+                    } label: {
+                        Label("More", systemImage: "ellipsis")
                     }
                 }
             }
@@ -154,39 +159,20 @@ struct InsightsView: View {
 
 /// Whether durables are spread, and tags to include or exclude. Changes apply as they are made.
 private struct InsightsFilterSheet: View {
-    @Environment(\.dismiss) private var dismiss
     @Binding var query: TransactionQuery
     @Binding var spreadDurables: Bool
     let tags: [TransactionTag]
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Toggle("Spread durables", isOn: $spreadDurables)
-                }
-                .expensesRowBackground()
-                TagFilterSection(mode: $query.tagMode, ids: $query.tagIDs, tags: tags)
+        FilterSheet(canClear: !query.tagIDs.isEmpty) {
+            query.tagIDs = []
+        } content: {
+            Section {
+                Toggle("Spread durables", isOn: $spreadDurables)
             }
-            .navigationTitle("Filter")
-            .navigationBarTitleDisplayMode(.inline)
-            .expensesScreenStyle()
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Clear") {
-                        query.tagIDs = []
-                    }
-                    .disabled(query.tagIDs.isEmpty)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done", role: .confirm) {
-                        dismiss()
-                    }
-                }
-            }
-            .sensoryFeedback(.selection, trigger: query)
+            .expensesRowBackground()
+            TagFilterSection(mode: $query.tagMode, ids: $query.tagIDs, tags: tags)
         }
-        .presentationDetents([.medium, .large])
     }
 }
 
@@ -199,7 +185,7 @@ private struct MetricsSection: View {
         Section {
             // At large text sizes the four figures stack.
             ViewThatFits(in: .horizontal) {
-                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 16) {
+                Grid(alignment: .leading, horizontalSpacing: Spacing.l, verticalSpacing: Spacing.l) {
                     GridRow {
                         income
                         spent
@@ -209,14 +195,14 @@ private struct MetricsSection: View {
                         recurring
                     }
                 }
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: Spacing.l) {
                     income
                     spent
                     saved
                     recurring
                 }
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, Spacing.s)
         }
         .expensesRowBackground()
     }
@@ -235,9 +221,10 @@ private struct MetricsSection: View {
         Metric("Spent") {
             AmountText(data.expenseCents)
         } detail: {
-            if data.monthCount > 1 {
-                HStack(spacing: 4) {
-                    AmountText(Int((Double(data.expenseCents) / Double(data.monthCount)).rounded()))
+            // The month in progress would lower the average, so it covers full months only.
+            if data.monthCount > 1, let average = data.averageMonthlyExpenseCents {
+                HStack(spacing: Spacing.xs) {
+                    AmountText(average)
                     Text("per month")
                 }
             }
@@ -251,14 +238,14 @@ private struct MetricsSection: View {
                 .foregroundStyle(saved > 0 ? ExpensesTheme.income(for: scheme) : .primary)
         } detail: {
             if data.incomeCents > 0 {
-                Text("\(percent(saved, of: data.incomeCents)) of income")
+                Text("\(AppFormatters.percent(saved, of: data.incomeCents)) of income")
             }
         }
     }
 
     private var recurring: some View {
         Metric("Recurring") {
-            Text(data.expenseCents > 0 ? percent(data.recurringCents, of: data.expenseCents) : "–")
+            Text(data.expenseCents > 0 ? AppFormatters.percent(data.recurringCents, of: data.expenseCents) : "–")
         } detail: {
             if data.expenseCents > 0 {
                 Text("of spending")
@@ -281,7 +268,7 @@ private struct IncomeExpensesSection: View {
             if series.isEmpty {
                 ChartMessage(text: "No transactions in this period.")
             } else {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: Spacing.m) {
                     chart
                     ChartLegend {
                         ChartLegendItem(title: "Income", color: ExpensesTheme.income(for: scheme), mark: .line)
@@ -292,7 +279,7 @@ private struct IncomeExpensesSection: View {
                         }
                     }
                 }
-                .padding(.vertical, 8)
+                .padding(.vertical, Spacing.s)
             }
         }
         .expensesRowBackground()
@@ -381,7 +368,7 @@ private struct IncomeExpensesSection: View {
                 RuleMark(x: .value("Month", selected))
                     .foregroundStyle(Color.secondary.opacity(0.5))
                     .lineStyle(StrokeStyle(lineWidth: 1))
-                    .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                    .annotation(position: .top, spacing: Spacing.xs, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
                         // Annotations render outside this view's environment.
                         tooltip(series[selected], month: months[selected], partial: selected == partial)
                             .environment(model)
@@ -427,7 +414,7 @@ private struct IncomeExpensesSection: View {
 
     private func tooltip(_ point: InsightsMonthlySeriesPoint, month: CalendarMonth, partial: Bool) -> some View {
         let saved = point.incomeCents - point.expenseCents
-        let share = point.incomeCents > 0 ? " (\(percent(abs(saved), of: point.incomeCents)))" : ""
+        let share = point.incomeCents > 0 ? " (\(AppFormatters.percent(abs(saved), of: point.incomeCents)))" : ""
         return ChartTooltip(title: partial ? "\(month.title) so far" : month.title) {
             TooltipRow(label: "Income", color: ExpensesTheme.income(for: scheme)) {
                 AmountText(point.incomeCents)
@@ -457,31 +444,17 @@ private struct RecurringSection: View {
             case .failure:
                 ChartMessage(text: "Recurring spending is unavailable.")
             case .success(let data):
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: Spacing.m) {
                     chart(data.rows)
                     ChartLegend {
                         ChartLegendItem(title: "Recurring", color: ExpensesTheme.recurring(for: scheme), mark: .area)
                         ChartLegendItem(title: "Other", color: otherColor, mark: .area)
                     }
                 }
-                .padding(.vertical, 8)
+                .padding(.vertical, Spacing.s)
             }
         } header: {
-            AdaptiveRow(alignment: .firstTextBaseline) {
-                Text("Recurring spending")
-            } trailing: {
-                // The full months only; the current one is still under way.
-                if case .success(let data) = split {
-                    let full = data.rows.dropLast()
-                    let recurring = full.reduce(0) { $0 + $1.recurringCents }
-                    let spent = recurring + full.reduce(0) { $0 + $1.otherCents }
-                    if spent > 0 {
-                        Text("\(percent(recurring, of: spent)) of spending")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
+            Text("Recurring spending")
         }
         .expensesRowBackground()
     }
@@ -508,7 +481,7 @@ private struct RecurringSection: View {
             if let selected, let row = rows.first(where: { $0.month == selected }) {
                 RuleMark(x: .value("Month", selected))
                     .foregroundStyle(.clear)
-                    .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                    .annotation(position: .top, spacing: Spacing.xs, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
                         let month = CalendarMonth(row.month)
                         ChartTooltip(title: row.month == current ? "\(month.title) so far" : month.title) {
                             TooltipRow(label: "Recurring", color: ExpensesTheme.recurring(for: scheme)) {
@@ -568,7 +541,6 @@ private struct MonthGridSection: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .sensoryFeedback(.selection, trigger: kind)
 
             switch grid {
             case nil:
@@ -578,17 +550,16 @@ private struct MonthGridSection: View {
             case .success(let data) where data.rows.isEmpty:
                 ChartMessage(text: kind == .tag ? "No tagged spending in these months." : "Nothing in these months.")
             case .success(let data):
-                let colors = ExpensesTheme.categoryColors(data.rows.map(\.id), for: scheme)
                 MonthHeads(months: data.months, total: "Total")
                 ForEach(data.rows) { row in
                     NavigationLink(value: MonthGridRoute(kind: kind, months: data.months, row: row)) {
-                        line(row, color: kind == .tag ? Color.primary : colors[row.id]!)
+                        line(row, color: kind == .tag ? Color.primary : ExpensesTheme.category(model.categoryColor(row.id), for: scheme))
                     }
                     .navigationLinkIndicatorVisibility(.hidden)
                     .listRowInsets(gridRowInsets)
                 }
-                ChipFlow(spacing: 10) {
-                    HStack(spacing: 4) {
+                ChipFlow(spacing: Spacing.m) {
+                    HStack(spacing: Spacing.xs) {
                         Text("Lowest")
                         ForEach([0.1, 0.26, 0.42, 0.58, 0.75], id: \.self) { share in
                             RoundedRectangle(cornerRadius: 2)
@@ -597,7 +568,7 @@ private struct MonthGridSection: View {
                         }
                         Text("Highest")
                     }
-                    HStack(spacing: 4) {
+                    HStack(spacing: Spacing.xs) {
                         InProgressMark()
                             .frame(width: 10, height: 10)
                         Text("In progress")
@@ -605,7 +576,7 @@ private struct MonthGridSection: View {
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .padding(.vertical, 4)
+                .padding(.vertical, Spacing.xs)
                 .accessibilityHidden(true)
             }
         }
@@ -619,7 +590,7 @@ private struct MonthGridSection: View {
         let high = full.max() ?? 0
         let total = row.valuesCents.reduce(0, +)
         return GridLine(count: row.valuesCents.count) {
-            HStack(spacing: 5) {
+            HStack(spacing: Spacing.xs) {
                 if kind != .tag {
                     Image(systemName: categorySymbolName(for: resolvedCategoryIconKey(row.icon, name: row.name)))
                         .font(.caption2)
@@ -729,7 +700,7 @@ private struct DailySpendingSection: View {
                 let days = DayGrid(data)
                 let index = days.dates.indices.first { days.dates[$0] == selected && days.amounts[$0] != nil } ?? days.today
                 grid(days, selected: index)
-                    .padding(.vertical, 6)
+                    .padding(.vertical, Spacing.s)
                 dayRow(days, index: index)
                 levelLegend
                 weekdays(data)
@@ -740,7 +711,6 @@ private struct DailySpendingSection: View {
             } trailing: {
                 Text("without recurring")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
             }
         }
         .expensesRowBackground()
@@ -766,7 +736,7 @@ private struct DailySpendingSection: View {
     }
 
     private func grid(_ days: DayGrid, selected: Int) -> some View {
-        HStack(alignment: .top, spacing: 6) {
+        HStack(alignment: .top, spacing: Spacing.s) {
             VStack(alignment: .leading, spacing: Self.gap) {
                 Color.clear
                     .frame(height: 14)
@@ -802,7 +772,7 @@ private struct DailySpendingSection: View {
                                             if index == selected {
                                                 RoundedRectangle(cornerRadius: 3)
                                                     .stroke(Color.primary, lineWidth: 1.5)
-                                                    .padding(-2)
+                                                    .padding(-Spacing.xxs)
                                             }
                                         }
                                 }
@@ -815,7 +785,7 @@ private struct DailySpendingSection: View {
                     })
                     .gesture(DayScrub { select(days, at: $0) })
                 }
-                .padding(2)
+                .padding(Spacing.xxs)
             }
             .defaultScrollAnchor(.trailing)
             .scrollIndicators(.hidden)
@@ -874,9 +844,9 @@ private struct DailySpendingSection: View {
             "\(AppFormatters.euros(6000, decimals: false))–\(AppFormatters.euros(12000, decimals: false))",
             "\(AppFormatters.euros(12000, decimals: false)) or more",
         ]
-        return ChipFlow(spacing: 10) {
+        return ChipFlow(spacing: Spacing.m) {
             ForEach(labels.indices, id: \.self) { level in
-                HStack(spacing: 5) {
+                HStack(spacing: Spacing.xs) {
                     RoundedRectangle(cornerRadius: 2)
                         .fill(Color.primary.opacity(level == 0 ? 0.08 : Self.levels[level - 1]))
                         .frame(width: 10, height: 10)
@@ -886,19 +856,19 @@ private struct DailySpendingSection: View {
         }
         .font(.caption)
         .foregroundStyle(.secondary)
-        .padding(.vertical, 4)
+        .padding(.vertical, Spacing.xs)
         .accessibilityHidden(true)
     }
 
     private func weekdays(_ data: InsightsDayCalendarResponse) -> some View {
         let symbols = Calendar.current.standaloneWeekdaySymbols
         let names = Array(symbols[1...] + symbols[..<1])
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: Spacing.m) {
             HStack {
                 Text("Average by weekday")
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text("Weekends \(data.weekendShare.formatted(.percent.precision(.fractionLength(0))))")
+                Text("Weekends \(AppFormatters.percent(data.weekendShare))")
             }
             .font(.subheadline)
             Chart {
@@ -922,7 +892,7 @@ private struct DailySpendingSection: View {
             .chartYAxis(.hidden)
             .frame(height: 80)
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, Spacing.s)
     }
 }
 
@@ -1017,7 +987,7 @@ private struct BudgetHistorySection: View {
                     .navigationLinkIndicatorVisibility(.hidden)
                     .listRowInsets(gridRowInsets)
                 }
-                ChipFlow(spacing: 10) {
+                ChipFlow(spacing: Spacing.m) {
                     legend("Within") { mark(over: false) }
                     legend("Over") { mark(over: true) }
                     legend("In progress") { InProgressMark() }
@@ -1025,7 +995,7 @@ private struct BudgetHistorySection: View {
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .padding(.vertical, 4)
+                .padding(.vertical, Spacing.xs)
                 .accessibilityHidden(true)
             }
         } header: {
@@ -1042,11 +1012,11 @@ private struct BudgetHistorySection: View {
         let full = row.cells.dropLast().filter { $0.budgetCents != nil }
         let within = full.filter { $0.spentCents <= $0.budgetCents! }.count
         return GridLine(count: row.cells.count) {
-            HStack(spacing: 5) {
+            HStack(spacing: Spacing.xs) {
                 if let categoryID = row.categoryID {
                     Image(systemName: categorySymbolName(for: resolvedCategoryIconKey(row.icon, name: row.name)))
                         .font(.caption2)
-                        .foregroundStyle(ExpensesTheme.category(categoryID, for: scheme))
+                        .foregroundStyle(ExpensesTheme.category(model.categoryColor(categoryID), for: scheme))
                         .glyphColumn(14, relativeTo: .caption2)
                 }
                 Text(row.name)
@@ -1093,7 +1063,7 @@ private struct BudgetHistorySection: View {
     }
 
     private func legend<Mark: View>(_ title: String, @ViewBuilder mark: () -> Mark) -> some View {
-        HStack(spacing: 5) {
+        HStack(spacing: Spacing.xs) {
             mark()
                 .frame(width: 10, height: 10)
             Text(title)
@@ -1137,7 +1107,7 @@ private struct BudgetHistoryRowView: View {
     }
 }
 
-private let gridRowInsets = EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16)
+private let gridRowInsets = EdgeInsets(top: Spacing.xs, leading: Spacing.l, bottom: Spacing.xs, trailing: Spacing.l)
 
 /// A grid line: a name, one cell per month, and a total, in fixed columns so that the
 /// lines of a grid align.
@@ -1153,13 +1123,13 @@ private struct GridLine<Name: View, Cell: View, Total: View>: View {
         // At accessibility sizes the name and total take their own lines above the months,
         // the same in every line of the grid.
         if typeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Spacing.xs) {
                 name
                 total
                 cells
             }
         } else {
-            HStack(spacing: 3) {
+            HStack(spacing: Spacing.xs) {
                 name
                     .frame(width: 96, alignment: .leading)
                 cells
@@ -1172,7 +1142,7 @@ private struct GridLine<Name: View, Cell: View, Total: View>: View {
     }
 
     private var cells: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: Spacing.xs) {
             ForEach(0..<count, id: \.self) { index in
                 cell(index)
                     .frame(maxWidth: .infinity)

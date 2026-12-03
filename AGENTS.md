@@ -21,9 +21,11 @@ unnecessary background work.
 - For native iOS appearance or interaction changes, read `ios/DESIGN.md`.
 - For browser tests, coverage, or test infrastructure, read `TESTING.md`.
 - Update `README.md` only when its documented setup, behavior, or commands change.
-- Add an entry under `CHANGELOG.md` `[Unreleased]` for operator-visible behavior,
-  setup, API, workflow, or dependency changes. Skip internal chores and docs-only
-  changes.
+- Open and merge pull requests with
+  `git push -u origin HEAD && gh pr create --fill && gh pr merge --auto --squash`;
+  GitHub merges once Fast tests pass. The PR title becomes the squash commit and
+  the release notes source, so write it as a user-facing sentence. Do not edit
+  `CHANGELOG.md` in feature PRs; the release writes it.
 - Use `releasing.md` only when the user asks to prepare or publish a release.
 
 ## Verification
@@ -35,6 +37,12 @@ unnecessary background work.
   and code changes prepared for a pull request.
 - When web behavior or layout changes, also run focused Playwright specs for
   each affected web layout.
+- Before calling web or iOS UI work done, look at the affected screens in light
+  and dark on each layout (`uv run ui-shots` for web, the simulator for iOS) and
+  go through the review checklist in `DESIGN.md` or `ios/DESIGN.md`.
+- Run device builds with `-allowProvisioningUpdates` only while the Mac is
+  unlocked. On a locked Mac, Xcode drops the signed-in Apple ID, so build from
+  a cached profile instead.
 - Shut down iOS simulators once you no longer need them
   (`xcrun simctl shutdown <udid>`), so none keep running in the background.
 - Use `uv run full-tests` for release candidates, shared browser or startup

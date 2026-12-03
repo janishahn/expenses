@@ -10,7 +10,7 @@ export type CategoryListItem = Schemas["CategoryListItemOut"]
 // `/api/categories/options` and `/api/tags/options`, which the schema leaves out: every
 // category or tag without the period totals and usage counts of the list endpoints.
 export type CategoriesResponse = {
-  categories: Pick<CategoryListItem, "id" | "name" | "type" | "icon" | "order" | "archived_at">[]
+  categories: Pick<CategoryListItem, "id" | "name" | "type" | "icon" | "color" | "order" | "archived_at">[]
 }
 
 export type TemplatesResponse = Schemas["TemplatesResponseOut"]
@@ -89,6 +89,7 @@ export type BankStatementPreviewResponse = Schemas["BankStatementPreviewResponse
 export type AssistantChatSummary = Schemas["AssistantChatSummaryOut"]
 export type AssistantTurn = Schemas["AssistantTurnOut"]
 export type AssistantChat = Schemas["AssistantChatOut"]
+export type AssistantCapabilities = Schemas["AssistantCapabilitiesOut"]
 export type AssistantTurnStatus = AssistantTurn["status"]
 export type AssistantItem = AssistantTurn["items"][number]
 // The approve button, such as Add, is verb, and done is the state after it, such as Added.

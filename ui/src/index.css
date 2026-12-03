@@ -21,16 +21,4 @@
   label:has(input[type="radio"]) {
     cursor: pointer;
   }
-
-  button:disabled,
-  [role="button"][aria-disabled="true"],
-  [role="menuitem"][aria-disabled="true"],
-  [role="tab"][aria-disabled="true"],
-  input[type="checkbox"]:disabled,
-  input[type="radio"]:disabled,
-  input[type="file"]:disabled::file-selector-button,
-  label:has(input[type="checkbox"]:disabled),
-  label:has(input[type="radio"]:disabled) {
-    cursor: not-allowed;
-  }
 }

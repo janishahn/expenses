@@ -87,6 +87,7 @@ stops predictions and scheduled training without changing existing transactions.
 - **Reconcile** compares a Commerzbank transaction CSV with your ledger and guides you through unresolved rows.
 - **Assistant** answers questions about your spending when an admin turns it on. It can also propose new
   transactions, edits, reimbursement allocations, and budgets, which change nothing until you approve them.
+  A question can carry images when the model accepts them.
   The server keeps chats for 14 days after the last message; change this in **Settings → Assistant**.
 - **Templates, categories, and tags** make frequent entries quick to create and old entries easier to find. Tags can be archived without losing historical assignments and hidden from filter menus independently.
 
@@ -216,6 +217,8 @@ uv run dev
 ```
 
 Create the sample database with `uv run mock-db`. It adds a local demo user with the username and password `test`.
+
+Run `uv run ui-shots` to save light and dark, desktop and mobile screenshots of every web route to `test-results/ui-shots` (needs `npm --prefix ui run build` or `--build`).
 
 For a private preview on your current Tailscale network, run `uv run dev --tailnet`. Add `--detach` to keep it running after the terminal closes, then stop it with `uv run dev --tailnet --stop`.
 

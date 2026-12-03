@@ -6,11 +6,19 @@ struct Period: Codable, Equatable {
     let end: Date
 }
 
+/// Calendar days from `start` through `end`.
+struct DateRange: Codable, Equatable {
+    let start: Date
+    let end: Date
+}
+
 struct CategorySummary: Codable, Equatable, Identifiable {
     let id: Int
     let name: String
     let type: String?
     let icon: String?
+    /// The category's palette slot, 1 to 8.
+    let color: Int
 }
 
 struct CategoryListItem: Codable, Equatable, Identifiable {
@@ -18,6 +26,7 @@ struct CategoryListItem: Codable, Equatable, Identifiable {
     let name: String
     let type: TransactionKind
     let icon: String?
+    let color: Int
     let archivedAt: Date?
     let order: Int
     let usageCount: Int
@@ -29,6 +38,7 @@ struct CategoryListItem: Codable, Equatable, Identifiable {
         case name
         case type
         case icon
+        case color
         case archivedAt = "archived_at"
         case order
         case usageCount = "usage_count"
@@ -40,6 +50,18 @@ struct CategoryListItem: Codable, Equatable, Identifiable {
 struct CategoriesResponse: Codable, Equatable {
     let period: Period
     let categories: [CategoryListItem]
+}
+
+/// Every category with its color, archived ones too, for rows that carry only a
+/// category's id.
+struct CategoryOption: Codable, Equatable, Identifiable {
+    let id: Int
+    let name: String
+    let color: Int
+}
+
+struct CategoryOptionsResponse: Codable, Equatable {
+    let categories: [CategoryOption]
 }
 
 struct TransactionTag: Codable, Equatable, Identifiable {
@@ -309,6 +331,7 @@ struct BudgetCategory: Codable, Equatable, Identifiable {
     let name: String
     let type: String
     let icon: String?
+    let color: Int
     let archivedAt: Date?
 
     enum CodingKeys: String, CodingKey {
@@ -316,6 +339,7 @@ struct BudgetCategory: Codable, Equatable, Identifiable {
         case name
         case type
         case icon
+        case color
         case archivedAt = "archived_at"
     }
 }
@@ -504,12 +528,15 @@ struct DigestHeadline: Codable, Equatable {
     let vsLastWeekCents: Int
     let vsFourWeekAvgCents: Int
     let transactionCount: Int
+    /// The days of last week `vsLastWeekCents` compares with.
+    let comparisonPeriod: DateRange
 
     enum CodingKeys: String, CodingKey {
         case totalSpentCents = "total_spent_cents"
         case vsLastWeekCents = "vs_last_week_cents"
         case vsFourWeekAvgCents = "vs_four_week_avg_cents"
         case transactionCount = "transaction_count"
+        case comparisonPeriod = "comparison_period"
     }
 }
 
@@ -518,6 +545,7 @@ struct DigestCategory: Codable, Equatable, Identifiable {
     let categoryID: Int
     let name: String
     let icon: String?
+    let color: Int
     let amountCents: Int
     let trailingWeeklyAvgCents: Int
     let isAboveTrailing50: Bool
@@ -526,6 +554,7 @@ struct DigestCategory: Codable, Equatable, Identifiable {
         case categoryID = "category_id"
         case name
         case icon
+        case color
         case amountCents = "amount_cents"
         case trailingWeeklyAvgCents = "trailing_weekly_avg_cents"
         case isAboveTrailing50 = "is_above_trailing_50"
@@ -553,6 +582,7 @@ struct DigestCategoryReference: Codable, Equatable, Identifiable {
     let id: Int
     let name: String
     let icon: String?
+    let color: Int
 }
 
 struct DigestUnusualTransaction: Codable, Equatable, Identifiable {
@@ -1120,18 +1150,21 @@ struct CategoryCreateRequest: Codable, Equatable {
     let name: String
     let type: TransactionKind
     let icon: String?
+    /// Nil lets the server pick the slot its categories of this type use least.
+    let color: Int?
     let order: Int
 }
 
 struct CategoryUpdateRequest: Codable, Equatable {
     var name: String
     var icon: String?
+    var color: Int
     var order: Int
 }
 
 extension CategoryUpdateRequest {
     init(_ category: CategoryListItem) {
-        self.init(name: category.name, icon: category.icon, order: category.order)
+        self.init(name: category.name, icon: category.icon, color: category.color, order: category.order)
     }
 }
 
@@ -1803,12 +1836,13 @@ struct TransactionQuery: Equatable {
     }
 
     /// "Only Travel" or "Excluding 2 tags", or nil without a tag filter.
+    /// "only Work" or "excluding 2 tags", for a subtitle after the period.
     func tagSummary(_ tags: [TransactionTag]) -> String? {
         if tagIDs.isEmpty {
             return nil
         }
         let names = tagIDs.count == 1 ? tags.first { tagIDs.contains($0.id) }?.name ?? "1 tag" : "\(tagIDs.count) tags"
-        return tagMode == .include ? "Only \(names)" : "Excluding \(names)"
+        return tagMode == .include ? "only \(names)" : "excluding \(names)"
     }
 
     var queryItems: [URLQueryItem] {
@@ -2085,6 +2119,8 @@ struct DashboardResponse: Codable, Equatable {
     let period: Period
     let kpis: DashboardKPIs
     let deltas: DashboardKPIs?
+    /// The days `deltas` compare with, as many as the period has had so far.
+    let comparisonPeriod: DateRange?
     let donut: DashboardDonut
     let recent: [TransactionListItem]
     let categories: [CategorySummary]
@@ -2097,6 +2133,7 @@ struct DashboardResponse: Codable, Equatable {
         case period
         case kpis
         case deltas
+        case comparisonPeriod = "comparison_period"
         case donut
         case recent
         case categories
@@ -2231,6 +2268,9 @@ struct InsightsResponse: Codable, Equatable {
     let expenseCents: Int
     let recurringCents: Int
     let monthCount: Int
+    /// Spending per month over the period's months that are over, or nil when none is.
+    let averageMonthlyExpenseCents: Int?
+    let fullMonthCount: Int
 
     enum CodingKeys: String, CodingKey {
         case tags
@@ -2239,6 +2279,8 @@ struct InsightsResponse: Codable, Equatable {
         case expenseCents = "expense_cents"
         case recurringCents = "recurring_cents"
         case monthCount = "month_count"
+        case averageMonthlyExpenseCents = "average_monthly_expense_cents"
+        case fullMonthCount = "full_month_count"
     }
 }
 

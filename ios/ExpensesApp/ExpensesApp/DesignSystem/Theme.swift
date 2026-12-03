@@ -1,6 +1,26 @@
 import SwiftUI
 import UIKit
 
+/// The spacing scale for padding and stack spacing. Each step has one role, so the
+/// same gap reads the same everywhere.
+enum Spacing {
+    /// 2: between stacked lines of text, such as a title and its detail, and other
+    /// hairline gaps.
+    static let xxs: CGFloat = 2
+    /// 4: between a figure and its words, such as "120 € of 300 €".
+    static let xs: CGFloat = 4
+    /// 8: between an icon and its label, and around a chart or summary in its row.
+    static let s: CGFloat = 8
+    /// 12: between a row's glyph, title and value, and between a chart and its legend.
+    static let m: CGFloat = 12
+    /// 16: between groups inside a card, and the screen's side margin.
+    static let l: CGFloat = 16
+    /// 20: around a sheet's form.
+    static let xl: CGFloat = 20
+    /// 24: between the blocks of a screen, such as messages in a chat.
+    static let xxl: CGFloat = 24
+}
+
 // Colors from the web design tokens (DESIGN.md), so both apps read as one product.
 enum ExpensesTheme {
     static func accent(for scheme: ColorScheme) -> Color {
@@ -20,8 +40,23 @@ enum ExpensesTheme {
         scheme == .dark ? Color(rgb: 0x7C95FF) : Color(rgb: 0x3B5BDB)
     }
 
+    // Cards and list rows. In dark mode they sit a clearer step above the page than the
+    // web's sheet, which has an edge ring to set it apart. Increase Contrast widens the
+    // step in both modes.
     static func surface(for scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(rgb: 0x1F1D1A) : Color(rgb: 0xFFFFFF)
+        Color(uiColor: UIColor { traits in
+            UIColor(rgb: surfaceRGB(dark: scheme == .dark, increased: traits.accessibilityContrast == .high))
+        })
+    }
+
+    /// The surface color for UIKit appearance, such as the switch knob, which follows the
+    /// trait collection.
+    static let surfaceUIColor = UIColor { traits in
+        UIColor(rgb: surfaceRGB(dark: traits.userInterfaceStyle == .dark, increased: traits.accessibilityContrast == .high))
+    }
+
+    private static func surfaceRGB(dark: Bool, increased: Bool) -> UInt32 {
+        dark ? (increased ? 0x2E2B27 : 0x262421) : 0xFFFFFF
     }
 
     // Recurring spending and within-budget marks: a light ink.
@@ -35,39 +70,31 @@ enum ExpensesTheme {
     }
 
     static func background(for scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(rgb: 0x181715) : Color(rgb: 0xF5F5F3)
+        Color(uiColor: UIColor { traits in
+            let increased = traits.accessibilityContrast == .high
+            return UIColor(rgb: scheme == .dark ? (increased ? 0x100F0E : 0x181715) : (increased ? 0xEBEBE8 : 0xF5F5F3))
+        })
     }
 
-    // The web's categoryColor: eight hues by category id, gray for uncategorized.
-    static func category(_ id: Int?, for scheme: ColorScheme) -> Color {
-        guard let id else {
+    /// A category's stored palette slot, 1 to 8, as the web colors it; gray for no
+    /// category and for Other.
+    static func category(_ slot: Int?, for scheme: ColorScheme) -> Color {
+        guard let slot else {
             return scheme == .dark ? Color(rgb: 0x77776F) : Color(rgb: 0x86867F)
         }
         let palette = categoryPalette(for: scheme)
-        return Color(rgb: palette[abs(id) % palette.count])
+        return Color(rgb: palette[(slot - 1) % palette.count])
     }
 
-    /// Hues for categories a chart or legend shows in this order, by the web's rule: a
-    /// category whose hue matches the one before it takes the next hue.
-    static func categoryColors(_ ids: [Int?], for scheme: ColorScheme) -> [Int?: Color] {
+    /// The category hues as a plain series palette, for charts whose series are not
+    /// categories.
+    static func series(_ index: Int, for scheme: ColorScheme) -> Color {
         let palette = categoryPalette(for: scheme)
-        var colors: [Int?: Color] = [:]
-        var previous: Int?
-        for id in ids {
-            guard let id else {
-                colors[nil] = category(nil, for: scheme)
-                previous = nil
-                continue
-            }
-            var index = abs(id) % palette.count
-            if index == previous {
-                index = (index + 1) % palette.count
-            }
-            colors[id] = Color(rgb: palette[index])
-            previous = index
-        }
-        return colors
+        return Color(rgb: palette[index % palette.count])
     }
+
+    /// Names of the palette slots, in order, for VoiceOver.
+    static let categoryColorNames = ["Indigo", "Green", "Orange", "Pink", "Teal", "Ochre", "Violet", "Brown"]
 
     private static func categoryPalette(for scheme: ColorScheme) -> [UInt32] {
         scheme == .dark
@@ -82,6 +109,17 @@ private extension Color {
             red: Double((rgb >> 16) & 0xFF) / 255,
             green: Double((rgb >> 8) & 0xFF) / 255,
             blue: Double(rgb & 0xFF) / 255
+        )
+    }
+}
+
+private extension UIColor {
+    convenience init(rgb: UInt32) {
+        self.init(
+            red: CGFloat((rgb >> 16) & 0xFF) / 255,
+            green: CGFloat((rgb >> 8) & 0xFF) / 255,
+            blue: CGFloat(rgb & 0xFF) / 255,
+            alpha: 1
         )
     }
 }
@@ -115,8 +153,8 @@ struct ExpensesScreenStyle: ViewModifier {
     func body(content: Content) -> some View {
         content
             .scrollContentBackground(.hidden)
-            .contentMargins(.top, 8, for: .scrollContent)
-            .listSectionSpacing(16)
+            .contentMargins(.top, Spacing.s, for: .scrollContent)
+            .listSectionSpacing(Spacing.l)
             .background(ExpensesBackground())
     }
 }
@@ -140,13 +178,35 @@ extension View {
     }
 
     /// The name and amount at the top of a detail screen, on the background and in line
-    /// with the cards' edges. The row spans the screen, so the cards' rounded corner
-    /// doesn't clip the first letter.
+    /// with the cards' edges and the back button, 16 points in on a phone. The row spans
+    /// the screen, so the cards' rounded corner doesn't clip the first letter.
     func detailHeadSection() -> some View {
         listRowBackground(Color.clear)
             .listSectionMargins(.horizontal, 0)
-            .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+            .listRowInsets(EdgeInsets(top: 0, leading: Spacing.l, bottom: 0, trailing: Spacing.l))
             .listRowSeparator(.hidden)
             .listSectionSeparator(.hidden)
+    }
+
+    /// A detail screen's title, shown in the bar once the head that holds it has scrolled
+    /// away, so the bar is never blank and never repeats the head.
+    func detailTitle(_ title: String) -> some View {
+        modifier(DetailTitle(title: title))
+    }
+}
+
+private struct DetailTitle: ViewModifier {
+    let title: String
+    @State private var headHidden = false
+
+    func body(content: Content) -> some View {
+        content
+            .navigationTitle(headHidden ? title : "")
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                // About the height of a head's name and amount.
+                geometry.contentOffset.y + geometry.contentInsets.top > 60
+            } action: { _, hidden in
+                headHidden = hidden
+            }
     }
 }
