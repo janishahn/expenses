@@ -1,8 +1,11 @@
+import runpy
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import datetime, time
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -11,12 +14,17 @@ from expenses.auth.security import verify_password
 from expenses.cli.mock_db import _seed
 from expenses.core.config import get_settings
 from expenses.db.models import (
+    Instrument,
+    PriceDaily,
     Transaction,
     User,
 )
 from expenses.db.session import Base
+from expenses.services import market_data
 from expenses.services.bank_reconciliation import BankReconciliationService
 from expenses.services.main import BalanceAnchorService, DurablePurchaseService
+from expenses.services.portfolio import analytics
+from expenses.services.portfolio.valuation import PriceBook
 
 
 @contextmanager
@@ -137,3 +145,60 @@ def test_mock_db_seed_counts_only_reconcile_rows_it_lists(
         "ambiguous",
         "missing",
     }
+
+
+def test_mock_db_seed_portfolio_matches_the_offline_market(
+    tmp_path, monkeypatch
+) -> None:
+    today = mock_db.date(2026, 12, 3)
+    monkeypatch.setattr("expenses.services.main.local_today", lambda: today)
+    # After Xetra's close, so the sync asks for today's close as well.
+    monkeypatch.setattr(
+        market_data,
+        "_now",
+        lambda: datetime.combine(today, time(20), ZoneInfo("Europe/Berlin")),
+    )
+    hook = runpy.run_path(str(Path(__file__).parent / "e2e_market_provider.py"))
+
+    with seeded_session(tmp_path, monkeypatch) as session:
+
+        def stored() -> tuple[list, list]:
+            prices = select(PriceDaily.instrument_id, PriceDaily.trade_date)
+            instruments = select(
+                Instrument.isin,
+                Instrument.symbol_status,
+                Instrument.prices_synced_through,
+                Instrument.last_split_on,
+                Instrument.has_logo,
+            )
+            return (
+                session.execute(
+                    prices.add_columns(PriceDaily.close_micros).order_by(
+                        PriceDaily.instrument_id, PriceDaily.trade_date
+                    )
+                ).all(),
+                session.execute(instruments.order_by(Instrument.isin)).all(),
+            )
+
+        seeded = stored()
+        session.rollback()
+        statuses: list[int] = []
+        with hook["client"]() as client:
+            client.event_hooks["response"].append(
+                lambda response: statuses.append(response.status_code)
+            )
+            market_data.run_market_daily_sync(session.get_bind(), client=client)
+        # The fake knows every seeded listing and serves the seeded closes.
+        assert statuses
+        assert set(statuses) == {200}
+        assert stored() == seeded
+
+        ledger = analytics.load_ledger(session, 1)
+        held = analytics.holdings(
+            ledger, PriceBook.load(session, 1, ledger.instrument_ids), today
+        )
+
+    stale = next(s for s in mock_db.DEMO_SECURITIES if s.stale)
+    assert [h.instrument.isin for h in held.holdings if h.price.stale] == [stale.isin]
+    assert [u.instrument.isin for u in held.unpriced] == [mock_db.DEMO_UNPRICED_ISIN]
+    assert all(h.pending_split is None for h in held.holdings)
