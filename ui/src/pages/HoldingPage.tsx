@@ -29,6 +29,7 @@ import {
   useDepots,
   useHoldings,
 } from "../app/portfolio"
+import { usePrivacy } from "../app/privacy"
 import { shortDateLabel } from "../app/transactions"
 import { Amount, Gain } from "../components/ui/Amount"
 import { Button, IconButton, LinkButton } from "../components/ui/Button"
@@ -140,7 +141,14 @@ function pricePlot(
   }
   if (range === "1d") return null
   const start = rangeStart(range)
-  const points = thinned(history.prices.filter((price) => !start || price.on >= start))
+  const all = history.prices.filter((price) => !start || price.on >= start)
+  // Thinning keeps each trade's close, so its marker and table row keep the trade's day.
+  const tradeCloses = bookingIndexes(
+    all.map((price) => price.on),
+    bookings,
+    false
+  )
+  const points = thinned(all, 600, (index) => tradeCloses.has(index))
   if (!points.length) return null
   const dates = points.map((point) => point.on)
   const values = points.map((point) => point.price_micros)
@@ -509,6 +517,8 @@ type HoldingDialog = { kind: "booking"; booking?: PortfolioTransaction; draft?: 
 // oxlint-disable-next-line complexity
 function HoldingPage() {
   const isDesktop = useIsDesktop()
+  // Prices format through formatPricePrivate, so the page renders again when privacy mode changes.
+  usePrivacy()
   const instrumentId = Number(useParams().instrumentId)
   const [dialog, setDialog] = useState<HoldingDialog>(null)
   const history = useQuery({
@@ -563,6 +573,12 @@ function HoldingPage() {
   const metrics = holdingMetrics(name, holding, unpriced, dividendsCents, dividendCount, sales)
   const split = holding?.pending_split
   const firstDepot = holding?.accounts[0]?.account_id
+  // The depots still without a split booking since the split; the form names one only when it is clear.
+  const unsplit = split
+    ? (holding?.accounts ?? [])
+        .map((account) => account.account_id)
+        .filter((id) => !bookings.data.some((entry) => entry.kind === "split" && entry.account_id === id && entry.occurred_on >= split.on))
+    : []
 
   return (
     <Panel
@@ -593,7 +609,7 @@ function HoldingPage() {
                   kind: "booking",
                   draft: {
                     isin: instrument.isin,
-                    account_id: firstDepot,
+                    account_id: unsplit.length === 1 ? unsplit[0] : null,
                     kind: "split",
                     occurred_on: split.on,
                     split_numerator: numerator,

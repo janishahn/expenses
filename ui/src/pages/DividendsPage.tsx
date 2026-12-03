@@ -347,18 +347,20 @@ function DividendsPage() {
   const allDividends = bookings.data.filter((booking) => booking.kind === "dividend")
   const net = dividends.data.months.filter((month) => month.year === year).reduce((sum, month) => sum + month.net_cents, 0)
   const compared = previousWindow(year, today)
-  const previous = allDividends
-    .filter((booking) => booking.occurred_on >= compared.start && booking.occurred_on <= compared.end)
-    .reduce((sum, booking) => sum + booking.net_cents, 0)
+  const netBetween = (start: string, end: string) =>
+    allDividends.filter((booking) => booking.occurred_on >= start && booking.occurred_on <= end).reduce((sum, booking) => sum + booking.net_cents, 0)
+  const previous = netBetween(compared.start, compared.end)
+  // The change compares equal windows, so a payment booked ahead of today stays out of it.
+  const current = netBetween(`${year}-01-01`, year === Number(today.slice(0, 4)) ? today : `${year}-12-31`)
   const feeYear = feesTaxes.data.years.find((entry) => entry.year === year)
   const dividendsMetric: Metric = {
     label: "Dividends",
     value: <Amount cents={net} />,
     // Nothing in either window has no change to show.
     detail:
-      net || previous ? (
+      current || previous ? (
         <>
-          <Amount cents={net - previous} kind="signed" decimals={false} /> vs{" "}
+          <Amount cents={current - previous} kind="signed" decimals={false} /> vs{" "}
           {/* A whole year names just the year, as a whole month names just the month. */}
           {compared.start.endsWith("-01-01") && compared.end.endsWith("-12-31")
             ? compared.start.slice(0, 4)

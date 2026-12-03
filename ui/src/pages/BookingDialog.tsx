@@ -29,7 +29,8 @@ import { showToast } from "../components/ui/toast-store"
 import { DepotDialog } from "./DepotSettings"
 
 // Fields a new booking starts with, such as the security and kind when booking a split from a holding.
-export type BookingDraft = Partial<PortfolioTransactionIn>
+// A depot of null asks the user to choose one; left out, the likely depot is preselected.
+export type BookingDraft = Partial<Omit<PortfolioTransactionIn, "account_id">> & { account_id?: number | null }
 
 type Kind = PortfolioTransactionKind
 type Rule = "required" | "optional" | "forbidden"
@@ -84,12 +85,13 @@ function startForm(start: BookingDraft): Form {
     isin: start.isin ?? "",
     shares: start.quantity_e8 ? decimalUnitsInput(start.quantity_e8, SHARE_PLACES) : "",
     price: start.price_micros ? decimalUnitsInput(start.price_micros, PRICE_PLACES) : "",
-    gross: start.gross_cents ? amountInput(start.gross_cents) : null,
+    // A stored booking keeps its gross, zero included; a new one follows shares × price.
+    gross: start.gross_cents != null ? amountInput(start.gross_cents) : null,
     fee: centsText(start.fee_cents),
     tax: centsText(start.tax_cents),
     net: centsText(start.net_cents ? Math.abs(start.net_cents) : 0),
     ratio: start.split_numerator && start.split_denominator ? `${start.split_numerator}:${start.split_denominator}` : "",
-    carriedCost: centsText(start.carried_cost_cents),
+    carriedCost: start.carried_cost_cents != null ? amountInput(start.carried_cost_cents) : "",
     acquired: start.carried_acquired_on ?? "",
     note: start.note ?? "",
   }
@@ -448,8 +450,8 @@ export function BookingDialog({
 
   // Until the user picks one, the depot and security follow the data as it loads. The depot of the
   // latest booking is the likely one for the next.
-  const [chosenAccount, setAccountId] = useState<number | null>(start.account_id ?? null)
-  const accountId = chosenAccount ?? likelyDepot(bookings.data, depots.data)
+  const [chosenAccount, setAccountId] = useState<number | null | undefined>(start.account_id)
+  const accountId = chosenAccount === undefined ? likelyDepot(bookings.data, depots.data) : chosenAccount
   const [chosenSecurity, setSecurity] = useState<string | null>(null)
   const security = chosenSecurity ?? securityChoice(start.isin, instruments)
 

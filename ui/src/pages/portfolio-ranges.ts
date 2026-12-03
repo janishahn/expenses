@@ -17,7 +17,11 @@ export function parseRange(value: string | null, fallback: ChartRange): ChartRan
 }
 
 function shifted(today: Date, { days = 0, months = 0, years = 0 }): string {
-  return localIsoDate(new Date(today.getFullYear() - years, today.getMonth() - months, today.getDate() - days))
+  const year = today.getFullYear() - years
+  const month = today.getMonth() - months
+  // The same day of the earlier month, or its last day when that month is shorter: 31 Mar → 28 Feb.
+  const day = Math.min(today.getDate(), new Date(year, month + 1, 0).getDate())
+  return localIsoDate(new Date(year, month, day - days))
 }
 
 // The day whose closing value a range compares with: a change "since" that day. None for Max.
@@ -86,10 +90,10 @@ export function timeAxis(times: string[]): { labels: string[]; ticks: number[] }
   return { labels, ticks }
 }
 
-// At most about `max` of the points, evenly spaced, always with the last: long ranges stay light to
-// draw, and every drawn point is a real one.
-export function thinned<T>(points: T[], max = 600): T[] {
+// At most about `max` of the points, evenly spaced, always with the last and those `keep` names:
+// long ranges stay light to draw, and every drawn point is a real one.
+export function thinned<T>(points: T[], max = 600, keep?: (index: number) => boolean): T[] {
   if (points.length <= max) return points
   const step = Math.ceil(points.length / max)
-  return points.filter((_, index) => index % step === 0 || index === points.length - 1)
+  return points.filter((_, index) => index % step === 0 || index === points.length - 1 || keep?.(index))
 }

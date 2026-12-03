@@ -56,9 +56,12 @@ export function bookingTitle(booking: PortfolioTransaction, accounts: PortfolioA
   return booking.instrument ? instrumentName(booking.instrument) : depotName(accounts, booking.account_id)
 }
 
-// The depot a new booking or import most likely goes to: the latest booking's, else the first active one.
+// The depot a new booking or import most likely goes to: the latest booking's while it is active,
+// else the first active one.
 export function likelyDepot(bookings: PortfolioTransaction[] | undefined, accounts: PortfolioAccount[] | undefined): number | null {
-  return bookings?.[0]?.account_id ?? accounts?.find((account) => !account.archived_at)?.id ?? null
+  const active = (accounts ?? []).filter((account) => !account.archived_at)
+  const latest = bookings?.[0]?.account_id
+  return active.find((account) => account.id === latest)?.id ?? active[0]?.id ?? null
 }
 
 export function holdingPath(instrumentId: number): string {
@@ -136,13 +139,17 @@ export function changeDay(priceDates: string[]): string {
 }
 
 // A decimal typed by the user as an integer of `places` decimal places, exactly: "238,15" with 6
-// places is 238150000. Commas are decimal marks and dots group thousands; a lone dot is a decimal
-// mark unless it reads as grouping ("1.500"), which is ambiguous and refused. None when the text is
-// not a non-negative number or has more decimals than `places`.
+// places is 238150000. With both marks, the last is the decimal mark and the other groups thousands
+// ("1.234,56", "1,234.56"); a lone comma is a decimal mark, and so is a lone dot unless it reads as
+// grouping ("1.500"), which is ambiguous and refused. None when the text is not a non-negative number
+// or has more decimals than `places`.
 export function parseScaled(raw: string, places: number): number | null {
   // \s covers the no-break spaces of grouped figures.
   let text = raw.replace(/[\s€]/g, "")
-  if (text.includes(",")) text = text.replace(/\./g, "").replace(",", ".")
+  const comma = text.lastIndexOf(",")
+  const dot = text.lastIndexOf(".")
+  if (comma >= 0 && dot > comma) text = text.replace(/,/g, "")
+  else if (comma >= 0) text = text.replace(/\./g, "").replace(",", ".")
   else if (/^\d{1,3}(\.\d{3})+$/.test(text)) return null
   const match = /^(\d+)(?:\.(\d*))?$/.exec(text)
   if (!match) return null

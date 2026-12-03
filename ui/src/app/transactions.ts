@@ -41,9 +41,9 @@ type TransactionInvalidation = { tagsChanged: boolean }
 function invalidateLocalTransactionData(queryClient: QueryClient, { tagsChanged }: TransactionInvalidation) {
   void queryClient.invalidateQueries({
     predicate: ({ queryKey: [root, scope] }) =>
-      typeof root === "string" &&
-      TRANSACTION_QUERY_ROOTS.has(root) &&
-      (scope !== "options" || (root === "tags" && tagsChanged)),
+      // Net worth adds the ledger balance to the portfolio.
+      (root === "portfolio" && scope === "net-worth") ||
+      (typeof root === "string" && TRANSACTION_QUERY_ROOTS.has(root) && (scope !== "options" || (root === "tags" && tagsChanged))),
     // A hidden tab only marks its data stale; it refetches once it is shown again.
     refetchType: document.visibilityState === "hidden" ? "none" : "active",
   })

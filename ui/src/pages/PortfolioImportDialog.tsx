@@ -101,6 +101,8 @@ function ImportPreview({ data, files, depot }: { data: PortfolioImportPreview; f
   )
 }
 
+type Batch = { files: File[]; accountId: number }
+
 // Broker PDFs or one CSV file into a depot: choose, preview the bookings they hold, then import the
 // new ones. Files the reader cannot use are named with the reason; row errors block the import.
 export function PortfolioImportDialog({ onClose }: { onClose: () => void }) {
@@ -112,17 +114,18 @@ export function PortfolioImportDialog({ onClose }: { onClose: () => void }) {
   const accountId = chosenAccount ?? likelyDepot(bookings.data, depots.data)
   const [depotError, setDepotError] = useState<string | null>(null)
   const [addingDepot, setAddingDepot] = useState(false)
-  const [files, setFiles] = useState<File[] | null>(null)
+  // The files keep the depot they were previewed for, so the import goes where the preview showed.
+  const [batch, setBatch] = useState<Batch | null>(null)
 
-  const upload = <T,>(path: "preview" | "commit", chosen: File[]) => {
+  const upload = <T,>(path: "preview" | "commit", { files, accountId: depot }: Batch) => {
     const form = new FormData()
-    form.append("account_id", String(accountId))
-    for (const file of chosen) form.append("files", file)
+    form.append("account_id", String(depot))
+    for (const file of files) form.append("files", file)
     return apiFetchFormData<T>(`/api/portfolio/imports/${path}`, { method: "POST", body: form })
   }
-  const preview = useMutation({ mutationFn: (chosen: File[]) => upload<PortfolioImportPreview>("preview", chosen) })
+  const preview = useMutation({ mutationFn: (next: Batch) => upload<PortfolioImportPreview>("preview", next) })
   const commit = useMutation({
-    mutationFn: (chosen: File[]) => upload<PortfolioImportResult>("commit", chosen),
+    mutationFn: (next: Batch) => upload<PortfolioImportResult>("commit", next),
     onSuccess: async (result) => {
       const parts = [`Imported ${plural(result.imported_count, "booking")}`]
       if (result.duplicate_count) parts.push(`${formatCount(result.duplicate_count)} already imported`)
@@ -133,7 +136,7 @@ export function PortfolioImportDialog({ onClose }: { onClose: () => void }) {
     },
   })
   const pending = preview.isPending || commit.isPending
-  const data = files ? preview.data : undefined
+  const data = batch ? preview.data : undefined
   // The same upload was imported meanwhile: its counts are stale, so it is previewed again.
   const stale = isApiErrorStatus(commit.error, 409)
 
@@ -142,19 +145,20 @@ export function PortfolioImportDialog({ onClose }: { onClose: () => void }) {
       setDepotError("Choose a depot.")
       return
     }
-    setFiles(chosen)
+    const next = { files: chosen, accountId }
+    setBatch(next)
     commit.reset()
-    preview.mutate(chosen)
+    preview.mutate(next)
   }
   const chooseOther = () => {
-    setFiles(null)
+    setBatch(null)
     preview.reset()
     commit.reset()
   }
   const previewAgain = () => {
-    if (!files) return
+    if (!batch) return
     commit.reset()
-    preview.mutate(files)
+    preview.mutate(batch)
   }
   const failure = failureMessage(preview.error, commit.error)
 
@@ -190,9 +194,9 @@ export function PortfolioImportDialog({ onClose }: { onClose: () => void }) {
             ) : (
               <Button
                 variant="primary"
-                disabled={!data || !files || pending || data.new_count === 0}
+                disabled={!data || !batch || pending || data.new_count === 0}
                 aria-busy={commit.isPending || undefined}
-                onClick={() => files && commit.mutate(files)}
+                onClick={() => batch && commit.mutate(batch)}
               >
                 {commit.isPending ? "Importing…" : data ? `Import ${plural(data.new_count, "booking")}` : "Import"}
               </Button>
@@ -200,8 +204,8 @@ export function PortfolioImportDialog({ onClose }: { onClose: () => void }) {
           </>
         }
       >
-        {data && files ? (
-          <ImportPreview data={data} files={files} depot={depotName(depots.data, accountId ?? 0)} />
+        {data && batch ? (
+          <ImportPreview data={data} files={batch.files} depot={depotName(depots.data, batch.accountId)} />
         ) : (
           <FieldGrid narrow>
             <DepotField
