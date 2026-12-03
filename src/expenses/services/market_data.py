@@ -35,11 +35,11 @@ from expenses.infra.market_data import MarketDataError, new_client, openfigi, ya
 logger = get_logger("expenses.market_data")
 
 BERLIN = ZoneInfo("Europe/Berlin")
-# Yahoo's daily bar for today is final once its exchange has closed: Xetra
-# after the closing auction, other European exchanges (Frankfurt trades the
-# longest) by 22:00.
-_XETRA_CLOSED_AT = time(17, 45)
-_OTHER_EXCHANGES_CLOSED_AT = time(22, 0)
+# Yahoo's daily bar for today is final once its exchange has closed and
+# Yahoo's 15-minute delay has passed: Xetra's closing auction ends about 17:35,
+# other European exchanges (Frankfurt trades the longest) by 22:00.
+_XETRA_CLOSED_AT = time(17, 55)
+_OTHER_EXCHANGES_CLOSED_AT = time(22, 20)
 # Intraday prices lag about 15 minutes, so the window ends 20 minutes after Xetra.
 _INTRADAY_START = time(9, 0)
 _INTRADAY_END = time(17, 55)
@@ -669,9 +669,12 @@ def _intraday_cached(
         ]
         for symbol in due:
             _intraday_requested[(range_, symbol)] = now
-    if due:
+    if due and client is not None:
+        _refresh_intraday(due, range_, client)
+    elif due:
+        # The worker owns its client, so it may outlive this request.
         refresh = threading.Thread(
-            target=_refresh_intraday, args=(due, range_, client), daemon=True
+            target=_refresh_intraday, args=(due, range_, None), daemon=True
         )
         refresh.start()
         refresh.join(_INTRADAY_WAIT_SECS)

@@ -256,7 +256,7 @@ def test_backfill_stores_unadjusted_closes_of_finished_days(engine, market, cloc
             "4:1",
         )
 
-        clock.now = _at(date(2026, 12, 3), 17, 50)  # after Xetra's close
+        clock.now = _at(date(2026, 12, 3), 18)  # Xetra's close is final
         market_data.backfill_prices(db, instrument, client=client)
 
         assert _closes(db, instrument)[date(2026, 12, 3)] == 103_500_000
