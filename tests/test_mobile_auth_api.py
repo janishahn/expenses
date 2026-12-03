@@ -63,7 +63,13 @@ def test_mobile_setup_issues_device_token_without_web_cookie(
     assert setup.status_code == 200
     payload = setup.json()
     assert payload["authenticated"] is True
-    assert payload["user"] == {"id": 1, "username": "bootstrap", "is_admin": True}
+    assert payload["user"] == {
+        "id": 1,
+        "username": "bootstrap",
+        "is_admin": True,
+        "expenses_enabled": True,
+        "portfolio_enabled": False,
+    }
     assert payload["token"]
     assert payload["session"]["device_id"] == "iphone-1"
     assert payload["session"]["device_name"] == "Test iPhone"
@@ -77,6 +83,8 @@ def test_mobile_setup_issues_device_token_without_web_cookie(
         "id": 1,
         "username": "bootstrap",
         "is_admin": True,
+        "expenses_enabled": True,
+        "portfolio_enabled": False,
     }
 
 

@@ -199,6 +199,9 @@ class User(Base, TimestampMixin):
         cascade="all, delete-orphan",
         uselist=False,
     )
+    portfolio_preference: Mapped["PortfolioPreference | None"] = relationship(
+        "PortfolioPreference", uselist=False, viewonly=True
+    )
 
 
 class AuthSession(Base, TimestampMixin):

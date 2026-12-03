@@ -111,6 +111,8 @@ class AuthUserOut(OutModel):
     id: int
     username: str
     is_admin: bool
+    expenses_enabled: bool
+    portfolio_enabled: bool
 
 
 class MobileAuthIdentityOut(OutModel):
@@ -2031,3 +2033,138 @@ class ReceiptAttachmentOut(OutModel):
 
 class ReceiptAttachmentsResponseOut(OutModel):
     attachments: list[ReceiptAttachmentOut]
+
+
+# Portfolio. Quantities are units of 1e-8 shares, prices micros (1e-6 EUR); both
+# stay below 2**53 so clients' floating-point numbers hold them exactly.
+MAX_QUANTITY_E8 = 10**15
+MAX_PRICE_MICROS = 10**13
+
+PortfolioTransactionKind = Literal[
+    "buy", "sell", "dividend", "fee", "tax", "transfer_in", "transfer_out", "split"
+]
+InstrumentKind = Literal["stock", "etf", "fund", "etc", "other"]
+SymbolStatus = Literal["pending", "resolved", "unresolved"]
+PortfolioSource = Literal["manual", "csv", "consorsbank_csv", "ing_pdf"]
+
+
+class PortfolioPreferencesIn(BaseModel):
+    expenses_enabled: bool
+    portfolio_enabled: bool
+
+    @model_validator(mode="after")
+    def keep_one_module(self):
+        if not (self.expenses_enabled or self.portfolio_enabled):
+            raise ValueError("At least one of expenses and portfolio must stay on")
+        return self
+
+
+class PortfolioPreferencesOut(OutModel):
+    expenses_enabled: bool
+    portfolio_enabled: bool
+
+
+class PortfolioAccountIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    institution: Optional[str] = Field(None, max_length=120)
+
+    @model_validator(mode="after")
+    def strip_text(self):
+        self.name = self.name.strip()
+        if not self.name:
+            raise ValueError("Depot name cannot be blank")
+        self.institution = (self.institution or "").strip() or None
+        return self
+
+
+class PortfolioAccountOut(OutModel):
+    id: int
+    name: str
+    institution: Optional[str] = None
+    archived_at: Optional[datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PortfolioAccountsOut(OutModel):
+    accounts: list[PortfolioAccountOut]
+
+
+class PortfolioInstrumentOut(OutModel):
+    id: int
+    isin: str
+    # Null until symbol resolution finds them.
+    name: Optional[str] = None
+    kind: Optional[InstrumentKind] = None
+    yahoo_symbol: Optional[str] = None
+    symbol_status: SymbolStatus
+    # A split Yahoo reported; the holding needs a split transaction on or after it.
+    last_split_on: Optional[date] = None
+    last_split_ratio: Optional[str] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PortfolioTransactionIn(BaseModel):
+    """One booking. net_cents is the broker's signed cash effect and is authoritative."""
+
+    account_id: int
+    kind: PortfolioTransactionKind
+    occurred_on: date = Field(..., ge=MIN_LEDGER_DATE, le=MAX_LEDGER_DATE)
+    isin: Optional[str] = Field(None, max_length=20)
+    quantity_e8: Optional[int] = Field(None, ge=1, le=MAX_QUANTITY_E8)
+    price_micros: Optional[int] = Field(None, ge=1, le=MAX_PRICE_MICROS)
+    gross_cents: int = Field(0, ge=0, le=MAX_AMOUNT_CENTS)
+    fee_cents: int = Field(0, ge=0, le=MAX_AMOUNT_CENTS)
+    tax_cents: int = Field(0, ge=-MAX_AMOUNT_CENTS, le=MAX_AMOUNT_CENTS)
+    net_cents: int = Field(0, ge=-MAX_AMOUNT_CENTS, le=MAX_AMOUNT_CENTS)
+    split_numerator: Optional[int] = Field(None, ge=1, le=1_000_000)
+    split_denominator: Optional[int] = Field(None, ge=1, le=1_000_000)
+    carried_cost_cents: Optional[int] = Field(None, ge=0, le=MAX_AMOUNT_CENTS)
+    carried_acquired_on: Optional[date] = Field(
+        None, ge=MIN_LEDGER_DATE, le=MAX_LEDGER_DATE
+    )
+    note: Optional[str] = Field(None, max_length=2000)
+
+
+class PortfolioTransactionOut(OutModel):
+    id: int
+    account_id: int
+    kind: PortfolioTransactionKind
+    occurred_on: date
+    instrument: Optional[PortfolioInstrumentOut] = None
+    quantity_e8: Optional[int] = None
+    price_micros: Optional[int] = None
+    gross_cents: int
+    fee_cents: int
+    tax_cents: int
+    net_cents: int
+    split_numerator: Optional[int] = None
+    split_denominator: Optional[int] = None
+    carried_cost_cents: Optional[int] = None
+    carried_acquired_on: Optional[date] = None
+    source: PortfolioSource
+    note: Optional[str] = None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PortfolioTransactionsOut(OutModel):
+    transactions: list[PortfolioTransactionOut]
+
+
+class PortfolioManualPriceIn(BaseModel):
+    price_date: date = Field(..., ge=MIN_LEDGER_DATE, le=MAX_LEDGER_DATE)
+    price_micros: int = Field(..., ge=1, le=MAX_PRICE_MICROS)
+
+
+class PortfolioManualPriceOut(OutModel):
+    price_date: date
+    price_micros: int
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PortfolioManualPricesOut(OutModel):
+    prices: list[PortfolioManualPriceOut]

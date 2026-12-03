@@ -478,10 +478,14 @@ def _is_bootstrap_required(db: Session) -> bool:
 
 
 def _serialize_auth_user(user: User) -> dict[str, object]:
+    # No preference row means the defaults: expenses on, portfolio off.
+    modules = user.portfolio_preference
     return {
         "id": user.id,
         "username": user.username,
         "is_admin": user.is_admin,
+        "expenses_enabled": modules.expenses_enabled if modules else True,
+        "portfolio_enabled": modules.portfolio_enabled if modules else False,
     }
 
 

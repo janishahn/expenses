@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Portfolio tracking, API only for now. Depots (`/api/portfolio/accounts`) hold a ledger of buys, sells, dividends, fees, taxes, transfers, and splits (`/api/portfolio/transactions`), with securities given by ISIN. Holdings follow first in, first out per depot, as German tax law does. A booking or edit that would sell more than a depot holds at that date is refused, and so is deleting a depot that still has bookings. Manual prices per security are set under `/api/portfolio/instruments/{id}/manual-prices`. The portable export includes depots, bookings, and manual prices with each security's ISIN.
+- Expenses and the portfolio can each be switched on or off per user with `PUT /api/portfolio/preferences`; one must stay on. The signed-in user in `/api/auth/*` and `/api/mobile/auth/*` responses carries `expenses_enabled` and `portfolio_enabled`. Existing users keep expenses on and the portfolio off.
+
 ### Changed
 - The Full tests workflow no longer repeats the fast gate, which Fast tests already run on every pull request. It splits the Playwright suite across four parallel jobs and caches the browsers, so a run takes about a third of the time. Backend and browser tests hash passwords with 1000 iterations instead of 600 000, and `fast-tests` gives pytest one worker per logical CPU.
 

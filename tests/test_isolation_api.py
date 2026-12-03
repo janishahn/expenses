@@ -796,3 +796,112 @@ def test_report_and_attachment_downloads_are_user_scoped(
     assert bootstrap_report.content == b"pdf-for-1"
 
     assert captured_user_ids == [2, 1]
+
+
+def test_portfolio_data_is_user_scoped(anonymous_api_client: TestClient) -> None:
+    client = anonymous_api_client
+    _setup_bootstrap(client)
+    headers = _csrf_headers(client)
+    depot = client.post(
+        "/api/portfolio/accounts", headers=headers, json={"name": "Depot"}
+    )
+    assert depot.status_code == 200
+    depot_id = depot.json()["id"]
+    buy = client.post(
+        "/api/portfolio/transactions",
+        headers=headers,
+        json={
+            "account_id": depot_id,
+            "kind": "buy",
+            "occurred_on": "2026-01-05",
+            "isin": "IE00B4L5Y983",
+            "quantity_e8": 1_000_000_000,
+            "price_micros": 100_000_000,
+            "gross_cents": 100_000,
+            "net_cents": -100_000,
+        },
+    )
+    assert buy.status_code == 200
+    buy_id = buy.json()["id"]
+    instrument_id = buy.json()["instrument"]["id"]
+    price = client.put(
+        f"/api/portfolio/instruments/{instrument_id}/manual-prices",
+        headers=headers,
+        json={"price_date": "2026-01-06", "price_micros": 101_000_000},
+    )
+    assert price.status_code == 200
+    preferences = client.put(
+        "/api/portfolio/preferences",
+        headers=headers,
+        json={"expenses_enabled": True, "portfolio_enabled": True},
+    )
+    assert preferences.status_code == 200
+
+    client.cookies.clear()
+    _signup(client, "member", "member-pass")
+    _login(client, "member", "member-pass")
+    headers = _csrf_headers(client)
+
+    assert client.get("/api/portfolio/accounts").json() == {"accounts": []}
+    assert client.get("/api/portfolio/transactions").json() == {"transactions": []}
+    assert client.get("/api/portfolio/preferences").json() == {
+        "expenses_enabled": True,
+        "portfolio_enabled": False,
+    }
+    member_depot = client.post(
+        "/api/portfolio/accounts", headers=headers, json={"name": "Depot"}
+    )
+    assert member_depot.status_code == 200
+    foreign_requests = [
+        client.put(
+            f"/api/portfolio/accounts/{depot_id}", headers=headers, json={"name": "X"}
+        ),
+        client.post(f"/api/portfolio/accounts/{depot_id}/archive", headers=headers),
+        client.delete(f"/api/portfolio/accounts/{depot_id}", headers=headers),
+        client.delete(f"/api/portfolio/transactions/{buy_id}", headers=headers),
+        client.put(
+            f"/api/portfolio/transactions/{buy_id}",
+            headers=headers,
+            json={
+                "account_id": member_depot.json()["id"],
+                "kind": "fee",
+                "occurred_on": "2026-01-05",
+                "fee_cents": 100,
+                "net_cents": -100,
+            },
+        ),
+        client.post(
+            "/api/portfolio/transactions",
+            headers=headers,
+            json={
+                "account_id": depot_id,
+                "kind": "fee",
+                "occurred_on": "2026-01-05",
+                "fee_cents": 100,
+                "net_cents": -100,
+            },
+        ),
+        client.get(f"/api/portfolio/instruments/{instrument_id}/manual-prices"),
+        client.put(
+            f"/api/portfolio/instruments/{instrument_id}/manual-prices",
+            headers=headers,
+            json={"price_date": "2026-01-06", "price_micros": 1},
+        ),
+        client.delete(
+            f"/api/portfolio/instruments/{instrument_id}/manual-prices/2026-01-06",
+            headers=headers,
+        ),
+    ]
+    assert [response.status_code for response in foreign_requests] == [404] * len(
+        foreign_requests
+    )
+
+    client.cookies.clear()
+    _login(client, "bootstrap", "bootstrap-pass")
+    [owner_buy] = client.get("/api/portfolio/transactions").json()["transactions"]
+    assert (owner_buy["id"], owner_buy["kind"]) == (buy_id, "buy")
+    owner_prices = client.get(
+        f"/api/portfolio/instruments/{instrument_id}/manual-prices"
+    ).json()["prices"]
+    assert owner_prices == [{"price_date": "2026-01-06", "price_micros": 101_000_000}]
+    assert client.get("/api/auth/me").json()["user"]["portfolio_enabled"] is True

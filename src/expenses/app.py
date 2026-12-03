@@ -9,7 +9,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from expenses.api import ai_routes, assistant_routes, routes
+from expenses.api import ai_routes, assistant_routes, portfolio_routes, routes
 from expenses.core.app_logging import (
     current_request_id,
     get_logger,
@@ -82,6 +82,7 @@ app.include_router(routes.router)
 
 app.include_router(ai_routes.router)
 app.include_router(assistant_routes.router)
+app.include_router(portfolio_routes.router)
 get_db = routes.get_db
 _SENSITIVE_VALIDATION_FIELDS = {
     "authorization",
