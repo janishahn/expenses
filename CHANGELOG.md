@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.7] - 2026-12-03
+
+### Changed
+- A period in progress compares with the same days of the previous period, and the label names that window, such as "vs 1–2 Nov". Dashboard and digest responses add `comparison_period`.
+- Budget pace no longer extrapolates spending posted by recurring rules, so rent posted on the 1st no longer reads as far over pace on the 2nd. The Insights average counts only full months, and Reconcile's "To review" count matches its rows.
+- Categories store one of 8 color slots. Migration `202612021200` spreads existing categories across them, new categories get the least-used slot, and the web and iOS apps offer 8 swatches. Charts show the top 7 categories and fold the rest into Other. The portable export moves to format version 2.
+- A Dashboard tag filter applies to every card except the balance. Durable purchases follow it, and Budgets and budget pace hide while it is set, since a budget covers all of a category's spending. `GET /api/durable-purchases` accepts `tags` and `exclude_tags`.
+- Amounts use one form everywhere, including Assistant answers and PDFs: the sign touches the figure (−4,20 €), and percentages carry a no-break space (43 %). The web and iOS apps share one set of terms: Income, Likely, Today, On pace and Over pace.
+- The web and iOS layouts are tidier. Totals line up with their columns, dates and amounts no longer truncate, touch targets are larger, and controls that only appeared on hover show on touch screens. On iOS, every list scrolls past the add button, and period menus step through months from one row and stay open while you step.
+- The container image is built on Debian 13 (trixie) instead of Debian 12, with Python 3.12.16 and OpenSSL 3.5. The previous base image tag no longer received updates. Outbound HTTPS, such as calls to AI backends and exchange-rate sources, now offers hybrid post-quantum key exchange (X25519MLKEM768).
+
 ## [0.9.6] - 2026-12-03
 
 ### Changed
@@ -755,7 +766,8 @@ Initial public source-available release.
 - Optional, disabled-by-default LLM assistance through an OpenAI-compatible endpoint.
 - Docker and bare-metal deployment paths, with a recommended Tailscale tailnet serving model.
 
-[Unreleased]: https://github.com/janishahn/expenses/compare/v0.9.6...HEAD
+[Unreleased]: https://github.com/janishahn/expenses/compare/v0.9.7...HEAD
+[0.9.7]: https://github.com/janishahn/expenses/compare/v0.9.6...v0.9.7
 [0.9.6]: https://github.com/janishahn/expenses/compare/v0.9.5...v0.9.6
 [0.9.5]: https://github.com/janishahn/expenses/compare/v0.9.4...v0.9.5
 [0.9.4]: https://github.com/janishahn/expenses/compare/v0.9.3...v0.9.4
