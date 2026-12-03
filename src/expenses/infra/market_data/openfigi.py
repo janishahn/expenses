@@ -29,6 +29,7 @@ class _Listing(BaseModel):
 class _Job(BaseModel):
     # A job without data carries a warning ("No identifier found.") or an error.
     data: list[_Listing] | None = None
+    error: str | None = None
 
 
 _JOBS = TypeAdapter(list[_Job])
@@ -57,6 +58,10 @@ def map_isins(client: httpx.Client, isins: list[str]) -> dict[str, list[FigiList
         if len(jobs) != len(batch):
             raise MarketDataError("OpenFIGI answered a different number of jobs")
         for isin, job in zip(batch, jobs, strict=True):
+            # Errors include transient ones ("There was an error while
+            # processing this request."), so they never mean "no listing".
+            if job.error is not None:
+                raise MarketDataError(f"OpenFIGI could not map {isin}: {job.error}")
             out[isin] = [
                 FigiListing(
                     ticker=listing.ticker,
