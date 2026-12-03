@@ -1,0 +1,241 @@
+import { useState } from "react"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { WarningIcon } from "@phosphor-icons/react/Warning"
+import { apiFetchFormData, getApiErrorMessage, isApiErrorStatus } from "../app/api"
+import type { PortfolioImportPreview, PortfolioImportResult } from "../app/api-types"
+import { formatCount, formatDateRange } from "../app/format"
+import {
+  BOOKING_KIND_LABEL,
+  bookedInstruments,
+  depotName,
+  instrumentName,
+  invalidatePortfolio,
+  likelyDepot,
+  useBookings,
+  useDepots,
+} from "../app/portfolio"
+import { shortDateLabel } from "../app/transactions"
+import { Button } from "../components/ui/Button"
+import { Dialog } from "../components/ui/Dialog"
+import { Status } from "../components/ui/EmptyState"
+import { FileDrop } from "../components/ui/FileDrop"
+import { useIsDesktop } from "../components/ui/layout-state"
+import { AmountCell, Cell, List, ListFooter, Row, type Columns } from "../components/ui/LedgerRow"
+import { Property, PropertyList } from "../components/ui/PropertyList"
+import { Field, FieldError, FieldGrid } from "../components/ui/TextField"
+import { showToast } from "../components/ui/toast-store"
+import { BookingAmount, DepotField } from "./BookingDialog"
+import { DepotDialog } from "./DepotSettings"
+
+const PREVIEW_COLUMNS: Columns = { columns: "56px minmax(0, 1fr) auto" }
+const PREVIEW_ROWS = 3
+const PREVIEW_ERRORS = 5
+
+const plural = (count: number, word: string) => `${formatCount(count)} ${word}${count === 1 ? "" : "s"}`
+
+// "5 PDFs", or the CSV file's name.
+function filesLabel(files: File[]): string {
+  return files.length === 1 && files[0].name.toLowerCase().endsWith(".csv") ? files[0].name : plural(files.length, "PDF")
+}
+
+// The server's reason. A proxy may answer 413 with a page of its own, so that fallback names the cause.
+function failureMessage(previewError: Error | null, commitError: Error | null): string | null {
+  const failed = previewError ?? commitError
+  if (!failed) return null
+  if (isApiErrorStatus(failed, 413)) return getApiErrorMessage(failed, "These files are too large to upload at once. Import fewer files.")
+  return getApiErrorMessage(failed, previewError ? "Unable to read these files." : "Unable to import these files.")
+}
+
+// What an upload holds: depot, files and their dates, new and already imported counts, the files
+// skipped and why, errors that block the import, then the first new bookings.
+function ImportPreview({ data, files, depot }: { data: PortfolioImportPreview; files: File[]; depot: string }) {
+  const bookings = useBookings()
+  const names = new Map(bookedInstruments(bookings.data).map((instrument) => [instrument.isin, instrumentName(instrument)]))
+  const fresh = data.rows.filter((row) => !row.duplicate)
+  const dates = data.rows.map((row) => row.occurred_on).sort()
+  return (
+    <>
+      <PropertyList>
+        <Property label="Depot">{depot}</Property>
+        <Property label="Files">
+          {dates.length ? `${filesLabel(files)} · ${formatDateRange(dates[0], dates[dates.length - 1])}` : filesLabel(files)}
+        </Property>
+        {data.errors.length ? null : (
+          <Property label="New">
+            {formatCount(data.new_count)}
+            {data.duplicate_count ? ` · ${formatCount(data.duplicate_count)} already imported` : ""}
+          </Property>
+        )}
+      </PropertyList>
+      {data.errors.slice(0, PREVIEW_ERRORS).map((message, index) => (
+        <Status key={index} icon={WarningIcon} tone="bad" wrap>
+          {message}
+        </Status>
+      ))}
+      {data.errors.length > PREVIEW_ERRORS ? <Status>{plural(data.errors.length - PREVIEW_ERRORS, "more problem")}</Status> : null}
+      {data.skipped.map((skipped, index) => (
+        <Status key={index} icon={WarningIcon} tone="bad" wrap>
+          {`${skipped.file_name}: ${skipped.reason}`}
+        </Status>
+      ))}
+      {data.errors.length ? null : fresh.length ? (
+        <List
+          flat
+          label="New bookings"
+          footer={fresh.length > PREVIEW_ROWS ? <ListFooter>{plural(fresh.length - PREVIEW_ROWS, "more booking")}</ListFooter> : null}
+        >
+          {fresh.slice(0, PREVIEW_ROWS).map((row, index) => (
+            <Row key={index} {...PREVIEW_COLUMNS}>
+              <Cell tone="muted">{shortDateLabel(row.occurred_on)}</Cell>
+              <Cell>{row.isin ? `${BOOKING_KIND_LABEL[row.kind]} · ${names.get(row.isin) ?? row.isin}` : BOOKING_KIND_LABEL[row.kind]}</Cell>
+              <AmountCell>
+                <BookingAmount booking={row} />
+              </AmountCell>
+            </Row>
+          ))}
+        </List>
+      ) : data.duplicate_count ? (
+        <Status>Every booking in these files was imported before.</Status>
+      ) : null}
+    </>
+  )
+}
+
+// Broker PDFs or one CSV file into a depot: choose, preview the bookings they hold, then import the
+// new ones. Files the reader cannot use are named with the reason; row errors block the import.
+export function PortfolioImportDialog({ onClose }: { onClose: () => void }) {
+  const queryClient = useQueryClient()
+  const isDesktop = useIsDesktop()
+  const depots = useDepots()
+  const bookings = useBookings()
+  const [chosenAccount, setAccountId] = useState<number | null>(null)
+  const accountId = chosenAccount ?? likelyDepot(bookings.data, depots.data)
+  const [depotError, setDepotError] = useState<string | null>(null)
+  const [addingDepot, setAddingDepot] = useState(false)
+  const [files, setFiles] = useState<File[] | null>(null)
+
+  const upload = <T,>(path: "preview" | "commit", chosen: File[]) => {
+    const form = new FormData()
+    form.append("account_id", String(accountId))
+    for (const file of chosen) form.append("files", file)
+    return apiFetchFormData<T>(`/api/portfolio/imports/${path}`, { method: "POST", body: form })
+  }
+  const preview = useMutation({ mutationFn: (chosen: File[]) => upload<PortfolioImportPreview>("preview", chosen) })
+  const commit = useMutation({
+    mutationFn: (chosen: File[]) => upload<PortfolioImportResult>("commit", chosen),
+    onSuccess: async (result) => {
+      const parts = [`Imported ${plural(result.imported_count, "booking")}`]
+      if (result.duplicate_count) parts.push(`${formatCount(result.duplicate_count)} already imported`)
+      if (result.skipped.length) parts.push(`${plural(result.skipped.length, "file")} skipped`)
+      showToast({ message: parts.join(" · ") })
+      await invalidatePortfolio(queryClient)
+      onClose()
+    },
+  })
+  const pending = preview.isPending || commit.isPending
+  const data = files ? preview.data : undefined
+  // The same upload was imported meanwhile: its counts are stale, so it is previewed again.
+  const stale = isApiErrorStatus(commit.error, 409)
+
+  const choose = (chosen: File[]) => {
+    if (accountId === null) {
+      setDepotError("Choose a depot.")
+      return
+    }
+    setFiles(chosen)
+    commit.reset()
+    preview.mutate(chosen)
+  }
+  const chooseOther = () => {
+    setFiles(null)
+    preview.reset()
+    commit.reset()
+  }
+  const previewAgain = () => {
+    if (!files) return
+    commit.reset()
+    preview.mutate(files)
+  }
+  const failure = failureMessage(preview.error, commit.error)
+
+  return (
+    <>
+      <Dialog
+        open
+        onOpenChange={(next) => {
+          if (!next && !pending) onClose()
+        }}
+        title="Import bookings"
+        size="narrow"
+        footerStart={
+          data && !data.errors.length ? (
+            <Button variant="ghost" disabled={pending} onClick={chooseOther}>
+              Choose other files
+            </Button>
+          ) : undefined
+        }
+        footer={
+          <>
+            <Button variant="ghost" disabled={pending} onClick={onClose}>
+              Cancel
+            </Button>
+            {data?.errors.length ? (
+              <Button variant="primary" onClick={chooseOther}>
+                Choose other files
+              </Button>
+            ) : stale ? (
+              <Button variant="primary" disabled={pending} onClick={previewAgain}>
+                Preview again
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                disabled={!data || !files || pending || data.new_count === 0}
+                aria-busy={commit.isPending || undefined}
+                onClick={() => files && commit.mutate(files)}
+              >
+                {commit.isPending ? "Importing…" : data ? `Import ${plural(data.new_count, "booking")}` : "Import"}
+              </Button>
+            )}
+          </>
+        }
+      >
+        {data && files ? (
+          <ImportPreview data={data} files={files} depot={depotName(depots.data, accountId ?? 0)} />
+        ) : (
+          <FieldGrid narrow>
+            <DepotField
+              accountId={accountId}
+              error={depotError}
+              onChange={(id) => {
+                setAccountId(id)
+                setDepotError(null)
+              }}
+              onNew={() => setAddingDepot(true)}
+            />
+            <Field label="Files">
+              <FileDrop multiple accept=".pdf,.csv,application/pdf,text/csv" label="Broker PDFs or a CSV file" disabled={pending} onFiles={choose}>
+                {preview.isPending
+                  ? "Reading the files…"
+                  : isDesktop
+                    ? "Drop broker PDFs or a CSV file, or choose them"
+                    : "Choose broker PDFs or a CSV file"}
+              </FileDrop>
+            </Field>
+          </FieldGrid>
+        )}
+        {failure ? <FieldError>{failure}</FieldError> : null}
+      </Dialog>
+      {addingDepot ? (
+        <DepotDialog
+          depot={null}
+          onClose={() => setAddingDepot(false)}
+          onSaved={(saved) => {
+            setAccountId(saved.id)
+            setDepotError(null)
+          }}
+        />
+      ) : null}
+    </>
+  )
+}
