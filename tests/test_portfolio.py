@@ -552,6 +552,14 @@ def test_valuation_reports_exact_amounts(
     assert holdings["value_cents"] == 72_000
     later = client.get("/api/portfolio/holdings", params={"as_of": "2026-01-20"}).json()
     assert later["holdings"][0]["price"]["stale"] is True
+    history = client.get(
+        f"/api/portfolio/instruments/{instrument_id}/prices",
+        params={"start": days[4]},
+    ).json()["prices"]
+    assert history == [
+        {"on": days[4], "price_micros": 115_000_000, "source": "close"},
+        {"on": days[5], "price_micros": 120_000_000, "source": "close"},
+    ]
 
     sales = client.get("/api/portfolio/realized-gains").json()
     assert [

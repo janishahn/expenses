@@ -1618,6 +1618,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portfolio/instruments/{instrument_id}/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Price History
+         * @description Daily prices for the holding chart; bookings give its buy and sell markers.
+         */
+        get: operations["get_price_history_api_portfolio_instruments__instrument_id__prices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portfolio/net-worth": {
         parameters: {
             query?: never;
@@ -5574,6 +5594,12 @@ export interface components {
             /** Portfolio Enabled */
             portfolio_enabled: boolean;
         };
+        /** PortfolioPriceHistoryOut */
+        PortfolioPriceHistoryOut: {
+            instrument: components["schemas"]["PortfolioInstrumentOut"];
+            /** Prices */
+            prices: components["schemas"]["PortfolioPricePointOut"][];
+        };
         /** PortfolioPriceOut */
         PortfolioPriceOut: {
             /** At */
@@ -5592,6 +5618,21 @@ export interface components {
             source: "manual" | "close" | "intraday";
             /** Stale */
             stale: boolean;
+        };
+        /** PortfolioPricePointOut */
+        PortfolioPricePointOut: {
+            /**
+             * On
+             * Format: date
+             */
+            on: string;
+            /** Price Micros */
+            price_micros: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "manual" | "close";
         };
         /** PortfolioRealizedGainOut */
         PortfolioRealizedGainOut: {
@@ -9830,6 +9871,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_price_history_api_portfolio_instruments__instrument_id__prices_get: {
+        parameters: {
+            query?: {
+                start?: string | null;
+                end?: string | null;
+            };
+            header?: never;
+            path: {
+                instrument_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioPriceHistoryOut"];
                 };
             };
             /** @description Validation Error */

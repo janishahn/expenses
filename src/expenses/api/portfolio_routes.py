@@ -32,6 +32,7 @@ from expenses.schemas import (
     PortfolioPerformanceOut,
     PortfolioPreferencesIn,
     PortfolioPreferencesOut,
+    PortfolioPriceHistoryOut,
     PortfolioRealizedGainsOut,
     PortfolioTransactionIn,
     PortfolioTransactionOut,
@@ -282,6 +283,30 @@ def list_manual_prices(
         .order_by(PortfolioManualPrice.price_date.desc())
     )
     return {"prices": list(prices)}
+
+
+@router.get(
+    "/instruments/{instrument_id}/prices", response_model=PortfolioPriceHistoryOut
+)
+def get_price_history(
+    instrument_id: int,
+    start: Optional[date] = None,
+    end: Optional[date] = None,
+    user_id: int = Depends(current_user_id),
+    db: Session = Depends(get_db),
+):
+    """Daily prices for the holding chart; bookings give its buy and sell markers."""
+    try:
+        instrument = ledger.user_instrument(db, user_id, instrument_id)
+    except PortfolioNotFoundError as exc:
+        raise _not_found(exc) from exc
+    book = PriceBook.load(db, user_id, {instrument_id})
+    prices = [
+        quote
+        for quote in book.observations(instrument_id)
+        if (start is None or quote.on >= start) and (end is None or quote.on <= end)
+    ]
+    return {"instrument": instrument, "prices": prices}
 
 
 @router.put(

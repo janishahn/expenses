@@ -2323,3 +2323,18 @@ class PortfolioNetWorthOut(OutModel):
     points: list[PortfolioNetWorthPointOut]
     stale: list[PortfolioInstrumentOut]
     unpriced: list[PortfolioUnpricedOut]
+
+
+class PortfolioPricePointOut(OutModel):
+    on: date
+    price_micros: int
+    source: Literal["manual", "close"]
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PortfolioPriceHistoryOut(OutModel):
+    instrument: PortfolioInstrumentOut
+    # One price per day that has one, oldest first; a manual price replaces
+    # the close of its day.
+    prices: list[PortfolioPricePointOut]
