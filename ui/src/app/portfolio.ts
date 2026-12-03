@@ -49,6 +49,16 @@ export function depotName(accounts: PortfolioAccount[] | undefined, accountId: n
   return accounts?.find((account) => account.id === accountId)?.name ?? "Depot"
 }
 
+// A booking's name in a list: its security, or for a fee or tax without one, its depot.
+export function bookingTitle(booking: PortfolioTransaction, accounts: PortfolioAccount[] | undefined): string {
+  return booking.instrument ? instrumentName(booking.instrument) : depotName(accounts, booking.account_id)
+}
+
+// The depot a new booking or import most likely goes to: the latest booking's, else the first active one.
+export function likelyDepot(bookings: PortfolioTransaction[] | undefined, accounts: PortfolioAccount[] | undefined): number | null {
+  return bookings?.[0]?.account_id ?? accounts?.find((account) => !account.archived_at)?.id ?? null
+}
+
 export function holdingPath(instrumentId: number): string {
   return `/portfolio/holdings/${instrumentId}`
 }
@@ -80,6 +90,53 @@ export function useBookings(filter: { accountId?: number; instrumentId?: number 
       apiFetch<{ transactions: PortfolioTransaction[] }>(`/api/portfolio/transactions${query ? `?${query}` : ""}`),
     select: (data) => data.transactions,
   })
+}
+
+// The securities a user's bookings name, by name; also those sold off, which holdings leave out.
+export function bookedInstruments(bookings: PortfolioTransaction[] | undefined): PortfolioInstrument[] {
+  const byId = new Map<number, PortfolioInstrument>()
+  for (const booking of bookings ?? []) {
+    if (booking.instrument) byId.set(booking.instrument.id, booking.instrument)
+  }
+  return [...byId.values()].sort((a, b) => instrumentName(a).localeCompare(instrumentName(b)))
+}
+
+const PLAIN_DECIMAL = /^(\d+([.,]\d+)?|[.,]\d+)$/
+const GERMAN_GROUPED = /^\d{1,3}(\.\d{3})+(,\d+)?$/
+const ENGLISH_GROUPED = /^\d{1,3}(,\d{3})+(\.\d+)?$/
+// One separator before exactly three digits reads as a thousand or as a fraction.
+const AMBIGUOUS_DECIMAL = /^[1-9]\d{0,2}[.,]\d{3}$/
+
+// A positive number typed in German (1.234,5) or English (1,234.5) notation, as an exact whole
+// count of 10^-places units: shares in 1e-8, prices in micros. String math, so no float error.
+// "1,500" is refused as ambiguous, as in the generic CSV import.
+export function parseDecimalUnits(raw: string, places: number): number | "ambiguous" | "precision" | null {
+  const clean = raw.replace(/\s/g, "")
+  if (AMBIGUOUS_DECIMAL.test(clean)) return "ambiguous"
+  let parts: string[]
+  if (PLAIN_DECIMAL.test(clean)) parts = clean.split(/[.,]/)
+  else if (GERMAN_GROUPED.test(clean)) parts = clean.replace(/\./g, "").split(",")
+  else if (ENGLISH_GROUPED.test(clean)) parts = clean.replace(/,/g, "").split(".")
+  else return null
+  const [whole, fraction = ""] = parts
+  if (fraction.replace(/0+$/, "").length > places) return "precision"
+  const units = Number(`${whole || "0"}${fraction.padEnd(places, "0").slice(0, places)}`)
+  return Number.isSafeInteger(units) ? units : null
+}
+
+// Units of 10^-places as a field value, "1234,5678", that parseDecimalUnits reads back the same:
+// three decimals after a small whole part gain a zero ("1,1250"), since "1,125" is ambiguous.
+export function decimalUnitsInput(units: number, places: number): string {
+  const digits = String(units).padStart(places + 1, "0")
+  const whole = digits.slice(0, -places)
+  const fraction = digits.slice(-places).replace(/0+$/, "")
+  if (!fraction) return whole
+  return `${whole},${fraction.length === 3 && whole !== "0" && whole.length <= 3 ? `${fraction}0` : fraction}`
+}
+
+// Shares × price in cents, rounded half up; the product of 1e-8 shares and micros passes 2^53.
+export function marketValueCents(quantityE8: number, priceMicros: number): number {
+  return Number((BigInt(quantityE8) * BigInt(priceMicros) + 500_000_000_000n) / 1_000_000_000_000n)
 }
 
 // Today in the browser's time zone, as YYYY-MM-DD.
