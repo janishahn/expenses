@@ -432,7 +432,10 @@ def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsO
         value_cents=total_value,
         cost_cents=total_cost,
         unrealized_gain_cents=total_value - total_cost,
-        day_change_cents=sum(holding.day_change_cents or 0 for holding in held),
+        # Stale prices changed on an earlier day, not this one.
+        day_change_cents=sum(
+            holding.day_change_cents or 0 for holding in held if not holding.price.stale
+        ),
         holdings=held,
         accounts=[
             PortfolioAccountValueOut(account_id=account_id, value_cents=value)

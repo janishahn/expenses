@@ -797,8 +797,12 @@ def test_valuation_reports_exact_amounts(
         (row["instrument"]["isin"], row["cost_cents"]) for row in holdings["unpriced"]
     ] == [(_OTHER_ISIN, 5_000)]
     assert holdings["value_cents"] == 72_000
+    assert holdings["day_change_cents"] == 3_000
     later = client.get("/api/portfolio/holdings", params={"as_of": "2026-01-20"}).json()
-    assert later["holdings"][0]["price"]["stale"] is True
+    [stale] = later["holdings"]
+    assert stale["price"]["stale"] is True
+    # The total leaves out the change of a stale price.
+    assert (stale["day_change_cents"], later["day_change_cents"]) == (3_000, 0)
     history = client.get(
         f"/api/portfolio/instruments/{instrument_id}/prices",
         params={"start": days[4]},
