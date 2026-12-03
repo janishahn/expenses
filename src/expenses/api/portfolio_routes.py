@@ -51,6 +51,7 @@ from expenses.schemas import (
     PortfolioImportRowOut,
     PortfolioImportSkippedOut,
     PortfolioInstrumentIn,
+    PortfolioInstrumentIntradayOut,
     PortfolioInstrumentOut,
     PortfolioIntradayOut,
     PortfolioManualPriceIn,
@@ -481,14 +482,70 @@ def get_price_history(
 ):
     """Daily prices for the holding chart; bookings give its buy and sell markers.
 
-    Prices start a week before the user's first booking or manual price, where
-    a history fetched for them alone would, so earlier closes fetched for
-    another user's bookings stay hidden.
+    Prices start a week before the user's first booking or manual price (see
+    `_shown_from`).
     """
     try:
         instrument = ledger.user_instrument(db, user_id, instrument_id)
     except PortfolioNotFoundError as exc:
         raise _not_found(exc) from exc
+    start = max(start or date.min, _shown_from(db, user_id, instrument_id))
+    book = PriceBook.load(db, user_id, {instrument_id})
+    prices = [
+        quote
+        for quote in book.observations(instrument_id)
+        if quote.on >= start and (end is None or quote.on <= end)
+    ]
+    return {"instrument": instrument, "prices": prices}
+
+
+@router.get(
+    "/instruments/{instrument_id}/intraday",
+    response_model=PortfolioInstrumentIntradayOut,
+)
+def get_instrument_intraday(
+    instrument_id: int,
+    range_: Literal["1d", "5d"] = Query("1d", alias="range"),
+    user_id: int = Depends(current_user_id),
+    db: Session = Depends(get_db),
+):
+    """Prices every 15 minutes for the holding chart's 1D and 1W, delayed.
+
+    Shown from the same date as the daily prices.
+    """
+    try:
+        instrument = ledger.user_instrument(db, user_id, instrument_id)
+    except PortfolioNotFoundError as exc:
+        raise _not_found(exc) from exc
+    symbol = instrument.yahoo_symbol
+    if instrument.symbol_status != "resolved" or symbol is None:
+        return {"range": range_, "points": []}
+    shown_from = _shown_from(db, user_id, instrument_id)
+    points = [
+        (at, price)
+        for at, price in sorted(
+            market_data.intraday_series([symbol], range_).get(symbol, [])
+        )
+        if at.astimezone(market_data.BERLIN).date() >= shown_from
+    ]
+    if range_ == "1d" and points:
+        # The cache may still hold an earlier session.
+        last_day = points[-1][0].astimezone(market_data.BERLIN).date()
+        points = [
+            (at, price)
+            for at, price in points
+            if at.astimezone(market_data.BERLIN).date() == last_day
+        ]
+    return {
+        "range": range_,
+        "points": [{"at": at, "price_micros": price} for at, price in points],
+    }
+
+
+def _shown_from(db: Session, user_id: int, instrument_id: int) -> date:
+    """A week before the user's first booking or manual price of an instrument,
+    where a history fetched for them alone would start, so earlier prices
+    fetched for another user's bookings stay hidden."""
     first_used = min(
         day
         for day in (
@@ -505,14 +562,7 @@ def get_price_history(
         )
         if day is not None
     )
-    start = max(start or date.min, first_used - _HISTORY_LEAD)
-    book = PriceBook.load(db, user_id, {instrument_id})
-    prices = [
-        quote
-        for quote in book.observations(instrument_id)
-        if quote.on >= start and (end is None or quote.on <= end)
-    ]
-    return {"instrument": instrument, "prices": prices}
+    return first_used - _HISTORY_LEAD
 
 
 @router.put(
