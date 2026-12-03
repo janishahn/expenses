@@ -342,6 +342,7 @@ class PortfolioPreferenceExport(ExportModel):
     user_id: int
     portfolio_enabled: bool
     expenses_enabled: bool
+    phone_tabs: list[str] | None
 
 
 class PortfolioAccountExport(ExportModel):
@@ -882,6 +883,9 @@ class PortableExportService:
                 user_id=row.user_id,
                 portfolio_enabled=row.portfolio_enabled,
                 expenses_enabled=row.expenses_enabled,
+                phone_tabs=json.loads(row.phone_tabs_json)
+                if row.phone_tabs_json is not None
+                else None,
             )
 
     def _portfolio_account_rows(self) -> Iterator[PortfolioAccountExport]:

@@ -67,6 +67,7 @@ def upgrade() -> None:
         sa.Column(
             "expenses_enabled", sa.Boolean(), nullable=False, server_default=sa.true()
         ),
+        sa.Column("phone_tabs_json", sa.Text(), nullable=True),
         sa.CheckConstraint(
             "portfolio_enabled OR expenses_enabled",
             name="ck_portfolio_preferences_one_module",

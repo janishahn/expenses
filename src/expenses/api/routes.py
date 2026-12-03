@@ -492,6 +492,9 @@ def _serialize_auth_user(user: User) -> dict[str, object]:
         "is_admin": user.is_admin,
         "expenses_enabled": modules.expenses_enabled if modules else True,
         "portfolio_enabled": modules.portfolio_enabled if modules else False,
+        "phone_tabs": json.loads(modules.phone_tabs_json)
+        if modules and modules.phone_tabs_json is not None
+        else None,
     }
 
 

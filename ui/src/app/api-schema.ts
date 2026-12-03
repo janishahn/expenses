@@ -3416,6 +3416,8 @@ export interface components {
             id: number;
             /** Is Admin */
             is_admin: boolean;
+            /** Phone Tabs */
+            phone_tabs: ("dashboard" | "transactions" | "budgets" | "insights" | "forecast" | "recurring" | "templates" | "rules" | "categories" | "tags" | "what-if" | "reconcile" | "reports" | "digest" | "assistant" | "portfolio" | "portfolio-activity" | "portfolio-dividends")[] | null;
             /** Portfolio Enabled */
             portfolio_enabled: boolean;
             /** Username */
@@ -5875,6 +5877,8 @@ export interface components {
         PortfolioPreferencesIn: {
             /** Expenses Enabled */
             expenses_enabled: boolean;
+            /** Phone Tabs */
+            phone_tabs: ("dashboard" | "transactions" | "budgets" | "insights" | "forecast" | "recurring" | "templates" | "rules" | "categories" | "tags" | "what-if" | "reconcile" | "reports" | "digest" | "assistant" | "portfolio" | "portfolio-activity" | "portfolio-dividends")[] | null;
             /** Portfolio Enabled */
             portfolio_enabled: boolean;
         };
@@ -5882,6 +5886,8 @@ export interface components {
         PortfolioPreferencesOut: {
             /** Expenses Enabled */
             expenses_enabled: boolean;
+            /** Phone Tabs */
+            phone_tabs: ("dashboard" | "transactions" | "budgets" | "insights" | "forecast" | "recurring" | "templates" | "rules" | "categories" | "tags" | "what-if" | "reconcile" | "reports" | "digest" | "assistant" | "portfolio" | "portfolio-activity" | "portfolio-dividends")[] | null;
             /** Portfolio Enabled */
             portfolio_enabled: boolean;
         };

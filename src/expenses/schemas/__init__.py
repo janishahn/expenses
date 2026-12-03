@@ -108,12 +108,37 @@ class MobileSessionOut(OutModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+# Destinations a user can put in the phone tab bar. More stays last, outside it;
+# clients hide destinations of a module that is off.
+PhoneTab = Literal[
+    "dashboard",
+    "transactions",
+    "budgets",
+    "insights",
+    "forecast",
+    "recurring",
+    "templates",
+    "rules",
+    "categories",
+    "tags",
+    "what-if",
+    "reconcile",
+    "reports",
+    "digest",
+    "assistant",
+    "portfolio",
+    "portfolio-activity",
+    "portfolio-dividends",
+]
+
+
 class AuthUserOut(OutModel):
     id: int
     username: str
     is_admin: bool
     expenses_enabled: bool
     portfolio_enabled: bool
+    phone_tabs: Optional[list[PhoneTab]]
 
 
 class MobileAuthIdentityOut(OutModel):
@@ -2083,17 +2108,24 @@ PortfolioImportSource = Literal["csv", "consorsbank_pdf", "ing_pdf"]
 class PortfolioPreferencesIn(BaseModel):
     expenses_enabled: bool
     portfolio_enabled: bool
+    # The phone tab bar in order; null for the default.
+    phone_tabs: Optional[list[PhoneTab]] = Field(..., min_length=1, max_length=4)
 
     @model_validator(mode="after")
     def keep_one_module(self):
         if not (self.expenses_enabled or self.portfolio_enabled):
             raise ValueError("At least one of expenses and portfolio must stay on")
+        if self.phone_tabs is not None and len(set(self.phone_tabs)) != len(
+            self.phone_tabs
+        ):
+            raise ValueError("Each tab may appear once")
         return self
 
 
 class PortfolioPreferencesOut(OutModel):
     expenses_enabled: bool
     portfolio_enabled: bool
+    phone_tabs: Optional[list[PhoneTab]]
 
 
 class PortfolioAccountIn(BaseModel):

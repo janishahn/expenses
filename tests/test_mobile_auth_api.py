@@ -69,6 +69,7 @@ def test_mobile_setup_issues_device_token_without_web_cookie(
         "is_admin": True,
         "expenses_enabled": True,
         "portfolio_enabled": False,
+        "phone_tabs": None,
     }
     assert payload["token"]
     assert payload["session"]["device_id"] == "iphone-1"
@@ -85,6 +86,7 @@ def test_mobile_setup_issues_device_token_without_web_cookie(
         "is_admin": True,
         "expenses_enabled": True,
         "portfolio_enabled": False,
+        "phone_tabs": None,
     }
 
 

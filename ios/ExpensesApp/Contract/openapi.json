@@ -1564,6 +1564,40 @@
             "title": "Is Admin",
             "type": "boolean"
           },
+          "phone_tabs": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "dashboard",
+                    "transactions",
+                    "budgets",
+                    "insights",
+                    "forecast",
+                    "recurring",
+                    "templates",
+                    "rules",
+                    "categories",
+                    "tags",
+                    "what-if",
+                    "reconcile",
+                    "reports",
+                    "digest",
+                    "assistant",
+                    "portfolio",
+                    "portfolio-activity",
+                    "portfolio-dividends"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Tabs"
+          },
           "portfolio_enabled": {
             "title": "Portfolio Enabled",
             "type": "boolean"
@@ -1578,7 +1612,8 @@
           "username",
           "is_admin",
           "expenses_enabled",
-          "portfolio_enabled"
+          "portfolio_enabled",
+          "phone_tabs"
         ],
         "title": "AuthUserOut",
         "type": "object"
@@ -8946,6 +8981,42 @@
             "title": "Expenses Enabled",
             "type": "boolean"
           },
+          "phone_tabs": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "dashboard",
+                    "transactions",
+                    "budgets",
+                    "insights",
+                    "forecast",
+                    "recurring",
+                    "templates",
+                    "rules",
+                    "categories",
+                    "tags",
+                    "what-if",
+                    "reconcile",
+                    "reports",
+                    "digest",
+                    "assistant",
+                    "portfolio",
+                    "portfolio-activity",
+                    "portfolio-dividends"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 4,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Tabs"
+          },
           "portfolio_enabled": {
             "title": "Portfolio Enabled",
             "type": "boolean"
@@ -8953,7 +9024,8 @@
         },
         "required": [
           "expenses_enabled",
-          "portfolio_enabled"
+          "portfolio_enabled",
+          "phone_tabs"
         ],
         "title": "PortfolioPreferencesIn",
         "type": "object"
@@ -8964,6 +9036,40 @@
             "title": "Expenses Enabled",
             "type": "boolean"
           },
+          "phone_tabs": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "dashboard",
+                    "transactions",
+                    "budgets",
+                    "insights",
+                    "forecast",
+                    "recurring",
+                    "templates",
+                    "rules",
+                    "categories",
+                    "tags",
+                    "what-if",
+                    "reconcile",
+                    "reports",
+                    "digest",
+                    "assistant",
+                    "portfolio",
+                    "portfolio-activity",
+                    "portfolio-dividends"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Tabs"
+          },
           "portfolio_enabled": {
             "title": "Portfolio Enabled",
             "type": "boolean"
@@ -8971,7 +9077,8 @@
         },
         "required": [
           "expenses_enabled",
-          "portfolio_enabled"
+          "portfolio_enabled",
+          "phone_tabs"
         ],
         "title": "PortfolioPreferencesOut",
         "type": "object"

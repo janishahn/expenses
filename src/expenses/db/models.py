@@ -1134,7 +1134,8 @@ class PriceDaily(Base):
 
 
 class PortfolioPreference(Base):
-    """Module switches. No row means expenses on, portfolio off."""
+    """Module switches and the phone tab bar. No row means expenses on, portfolio
+    off, and the default tabs."""
 
     __tablename__ = "portfolio_preferences"
     __table_args__ = (
@@ -1153,6 +1154,8 @@ class PortfolioPreference(Base):
     expenses_enabled: Mapped[bool] = mapped_column(
         Boolean, default=True, nullable=False
     )
+    # A JSON list of tab ids in order; null for the default.
+    phone_tabs_json: Mapped[Optional[str]] = mapped_column(Text)
 
 
 class PortfolioAccount(Base):

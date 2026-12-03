@@ -67,6 +67,7 @@ def test_setup_creates_bootstrap_admin_user_one_and_is_one_time(
             "is_admin": True,
             "expenses_enabled": True,
             "portfolio_enabled": False,
+            "phone_tabs": None,
         },
     }
 
@@ -87,6 +88,7 @@ def test_setup_creates_bootstrap_admin_user_one_and_is_one_time(
             "is_admin": True,
             "expenses_enabled": True,
             "portfolio_enabled": False,
+            "phone_tabs": None,
         },
     }
 
@@ -105,6 +107,7 @@ def test_setup_creates_bootstrap_admin_user_one_and_is_one_time(
             "is_admin": True,
             "expenses_enabled": True,
             "portfolio_enabled": False,
+            "phone_tabs": None,
         },
     }
 
@@ -152,6 +155,7 @@ def test_signup_login_duplicate_and_authenticated_signup_denial(
             "is_admin": False,
             "expenses_enabled": True,
             "portfolio_enabled": False,
+            "phone_tabs": None,
             "id": 2,
         },
     }
@@ -183,6 +187,7 @@ def test_signup_login_duplicate_and_authenticated_signup_denial(
             "is_admin": False,
             "expenses_enabled": True,
             "portfolio_enabled": False,
+            "phone_tabs": None,
         },
     }
 
@@ -196,6 +201,7 @@ def test_signup_login_duplicate_and_authenticated_signup_denial(
             "is_admin": False,
             "expenses_enabled": True,
             "portfolio_enabled": False,
+            "phone_tabs": None,
         },
     }
 
@@ -214,6 +220,7 @@ def test_signup_login_duplicate_and_authenticated_signup_denial(
             "is_admin": False,
             "expenses_enabled": True,
             "portfolio_enabled": False,
+            "phone_tabs": None,
         },
     }
 
@@ -271,6 +278,7 @@ def test_authenticated_mutation_rejects_missing_bogus_and_wrong_session_csrf(
             "is_admin": True,
             "expenses_enabled": True,
             "portfolio_enabled": False,
+            "phone_tabs": None,
         },
     }
 
@@ -310,6 +318,7 @@ def test_authenticated_mutation_rejects_missing_bogus_and_wrong_session_csrf(
             "is_admin": False,
             "expenses_enabled": True,
             "portfolio_enabled": False,
+            "phone_tabs": None,
         },
     }
 

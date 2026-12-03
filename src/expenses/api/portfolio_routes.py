@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, date, datetime, timedelta
 from typing import Literal, Optional
 
@@ -99,11 +100,10 @@ def get_preferences(
 ):
     preference = db.get(PortfolioPreference, user_id)
     if preference is None:
-        return PortfolioPreferencesOut(expenses_enabled=True, portfolio_enabled=False)
-    return PortfolioPreferencesOut(
-        expenses_enabled=preference.expenses_enabled,
-        portfolio_enabled=preference.portfolio_enabled,
-    )
+        return PortfolioPreferencesOut(
+            expenses_enabled=True, portfolio_enabled=False, phone_tabs=None
+        )
+    return _preferences_out(preference)
 
 
 @router.put("/preferences", response_model=PortfolioPreferencesOut)
@@ -118,10 +118,20 @@ def update_preferences(
         db.add(preference)
     preference.expenses_enabled = data.expenses_enabled
     preference.portfolio_enabled = data.portfolio_enabled
+    preference.phone_tabs_json = (
+        None if data.phone_tabs is None else json.dumps(data.phone_tabs)
+    )
     db.commit()
+    return _preferences_out(preference)
+
+
+def _preferences_out(preference: PortfolioPreference) -> PortfolioPreferencesOut:
     return PortfolioPreferencesOut(
         expenses_enabled=preference.expenses_enabled,
         portfolio_enabled=preference.portfolio_enabled,
+        phone_tabs=json.loads(preference.phone_tabs_json)
+        if preference.phone_tabs_json is not None
+        else None,
     )
 
 
