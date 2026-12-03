@@ -21,6 +21,8 @@ _COLUMNS = {
     "tax": {"tax", "taxes", "steuer", "steuern"},
     "net": {"net", "netto", "betrag"},
     "note": {"note", "notes", "notiz"},
+    # Optional: keeps equal fills from separate files apart in the import hash.
+    "reference": {"reference", "order", "ordernummer", "auftragsnummer"},
 }
 _REQUIRED = ("date", "kind", "net")
 _KINDS: dict[str, PortfolioTransactionKind] = {
@@ -123,6 +125,7 @@ def _draft(values: dict[str, str]) -> Draft:
         tax_cents=_amount(values.get("tax", ""), "tax"),
         net_cents=exact(parse_decimal(values["net"], "net amount"), 2, "net amount"),
         note=values.get("note") or None,
+        reference=values.get("reference", ""),
     )
 
 

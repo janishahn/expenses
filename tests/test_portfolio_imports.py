@@ -108,6 +108,20 @@ def test_csv_errors_name_their_row_and_block_the_commit(db):
     assert imports.read_csv(two_nets, account_id=account.id, max_rows=10).errors == [
         "The CSV file has several columns for net"
     ]
+    # Equal fills from separate files stay apart by their order numbers.
+    fills = [
+        f"date;isin;kind;quantity;price;gross;net;order\n"
+        f"2026-01-02;{SAP};buy;1;100;100;-100;{order}\n".encode()
+        for order in ("A-1", "A-2")
+    ]
+    hashes = {
+        imports.read_csv(fill, account_id=account.id, max_rows=10)
+        .bookings[0]
+        .import_hash
+        for fill in fills
+    }
+    assert len(hashes) == 2
+
     no_gross = f"Datum;ISIN;Art;Steuer;Netto\n01.02.2026;{SAP};Dividende;2;8\n"
     assert imports.read_csv(
         no_gross.encode(), account_id=account.id, max_rows=10
