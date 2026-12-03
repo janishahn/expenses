@@ -25,6 +25,8 @@ test.describe("Portfolio dividends", () => {
     await book({ kind: "dividend", occurred_on: `${year}-01-01`, isin: SECOND, gross_cents: 500, net_cents: 500 })
     await book({ kind: "fee", occurred_on: `${year}-01-01`, fee_cents: 250, net_cents: -250 })
     await book({ kind: "dividend", occurred_on: `${year - 1}-01-01`, isin: FIRST, gross_cents: 400, net_cents: 400 })
+    // After 15 June, so outside the comparison window.
+    await book({ kind: "dividend", occurred_on: `${year - 1}-07-01`, isin: SECOND, gross_cents: 300, net_cents: 300 })
     await request.dispose()
 
     await page.goto("/portfolio/dividends")
@@ -57,8 +59,9 @@ test.describe("Portfolio dividends", () => {
 
     await page.getByRole("button", { name: "Previous year" }).click()
     await expect(page.getByRole("group", { name: "Year" })).toContainText(String(year - 1))
-    await expect(dividends).toContainText(eur("4,00 €"))
-    await expect(payments.getByRole("listitem")).toHaveCount(1)
+    await expect(dividends).toContainText(eur("7,00 €"))
+    await expect(payments.getByRole("listitem")).toHaveCount(2)
     await expect(payments.getByRole("listitem", { name: FIRST })).toContainText(eur("+4,00 €"))
+    await expect(payments.getByRole("listitem", { name: SECOND })).toContainText(eur("+3,00 €"))
   })
 })

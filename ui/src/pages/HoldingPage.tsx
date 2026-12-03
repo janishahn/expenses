@@ -489,9 +489,13 @@ function SecurityCard({
           {instrument.kind ? INSTRUMENT_KIND_LABEL[instrument.kind] : "Unknown"}
         </Property>
         {holding ? (
-          <Property label={holding.accounts.length > 1 ? "Depots" : "Depot"}>
-            {holding.accounts.map((account) => depotName(depots, account.account_id)).join(", ")}
-          </Property>
+          <>
+            <Property label={holding.accounts.length > 1 ? "Depots" : "Depot"}>
+              {holding.accounts.map((account) => depotName(depots, account.account_id)).join(", ")}
+            </Property>
+            {/* Phones leave share counts out of the lots, so the total is here. */}
+            <Property label="Shares">{formatQuantity(holding.quantity_e8)}</Property>
+          </>
         ) : null}
         {latestManual ? (
           <Property label="Own price">
@@ -642,14 +646,14 @@ function HoldingPage() {
   // A new booking starts in an active depot that holds the security, else the likely one.
   const firstDepot = heldIn.find((id) => depots.data?.some((depot) => depot.id === id && !depot.archived_at))
   // As the server's warning: depots that held shares on the day before the split and booked no
-  // split from then to today.
-  const today = localIsoDate()
+  // split from then to the server's today.
+  const asOf = holdings.data.as_of
   const unsplit = split
     ? heldIn.filter(
         (id) =>
           heldBefore(bookings.data, id, split.on) &&
           !bookings.data.some(
-            (entry) => entry.kind === "split" && entry.account_id === id && entry.occurred_on >= split.on && entry.occurred_on <= today
+            (entry) => entry.kind === "split" && entry.account_id === id && entry.occurred_on >= split.on && entry.occurred_on <= asOf
           )
       )
     : []
