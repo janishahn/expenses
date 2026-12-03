@@ -317,14 +317,17 @@ Chart styles:
   line. Range control 1D, 1W, 1M, YTD, 1Y, Max; 1D and 1W draw delayed
   intraday values, the others daily ones. The lead names the range's gain and
   time-weighted return with its window ("+1.204 € · +4,1 % since 3 Dec
-  2025"); 1D shows today's change. Long ranges draw at most about 600 real
-  points, never interpolated ones.
+  2025"); 1D shows the day's change, named "today" or by its date before the
+  market opens. Long ranges draw at most about 600 real points, never
+  interpolated ones. An axis of months across more than a year names the year
+  at January.
 - Price: an `ink` line of one security's price with the same ranges, buys as
   `ink` dots and sells as `ink` rings on their day's price. The legend reads
   Price, Buy, Sell; the table lists each day's bookings.
 - Allocation: a donut by Holding, Kind, or Depot (a segmented control in the
   header), with the seven largest slices and Other; the table lists every
-  slice. Selecting a holding opens it.
+  slice. Holdings and depots take palette colors by size, so named slices
+  never share one. Selecting a holding opens it.
 - Net worth: Net worth in `ink`, Portfolio and Balance in two category colors,
   from the first booking. It shows only when both modules are on.
 - Y-axis labels appear on full-page analysis charts (Insights, Forecast, What
@@ -401,19 +404,19 @@ pages below fix the structure; the current pages show the content.
   modules are on; on mobile the cards stack in that order. Holdings rows:
   security glyph (the company logo when there is one), name, depot ("2
   depots" for several), shares, price (with its date before it when older than
-  five weekdays), today's change in percent, unrealized gain, and value; mobile
-  rows keep name, today, and value. Securities without any price follow in an
-  Unpriced band with dashes. Sort: Value, Today, Unrealized, Name. A row opens
+  five weekdays), the day's change in percent, unrealized gain, and value;
+  mobile rows keep name, day, and value. Securities without any price follow
+  in an Unpriced band with dashes. Sort: Value, Day, Unrealized, Name. A row opens
   the holding. Without bookings the page is one empty state that opens
   Activity.
 - **Holding.** Breadcrumb Portfolio › name; ⋯ holds Add booking, Set price…,
-  and Change symbol…. Strip: Value (with today's change, or the price's date
+  and Change symbol…. Strip: Value (with the day's change, or the price's date
   when it is old), Unrealized gain (its return on the cost), Dividends (net,
   with the payment count), Realized gain (with the sale count). Then the
-  price chart, Lots beside Bookings, and Security. Lots lists open lots per
-  depot oldest first (acquired, depot, shares, cost, value, unrealized) and a
-  Realized band of sales. Bookings shows the latest seven and links to the
-  security's Activity. Security lists ISIN, Yahoo symbol with its lookup state
+  price chart, Lots beside Bookings, and Security. Lots lists the seven oldest
+  open lots (acquired, depot, shares, cost, value, unrealized), then all of
+  them on request, and a Realized band of sales. Bookings shows the latest
+  seven and links to the security's Activity. Security lists ISIN, Yahoo symbol with its lookup state
   and Change, kind, depots, and the latest own price. A split Yahoo reports
   but no booking records shows as a warning row above the strip with Book
   split. Changing the symbol warns that it changes for everyone holding the

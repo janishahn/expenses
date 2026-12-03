@@ -1226,7 +1226,7 @@ button.actHead { cursor: pointer; }
   .dgChips { row-gap: 18px; }
   .ib::before { inset: -8px; }
   /* The input reaches past its 30px frame to a 44px target. */
-  .input input { height: calc(100% + 14px); margin-block: -7px; }
+  .input input, .input select { height: calc(100% + 14px); margin-block: -7px; }
   .viewrow .input input { height: calc(100% + 18px); margin-block: -9px; }
   /* Two 44px hit areas need 16px between their 28px boxes. */
   .barActions, .pkBar, .ch, .acts, .msgActions, .vwBar, .rcap, .lfoot { column-gap: 16px; }

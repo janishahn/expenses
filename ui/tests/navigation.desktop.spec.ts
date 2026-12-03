@@ -82,4 +82,30 @@ test.describe("Navigation", () => {
     await expect(page).toHaveURL("/")
     await expect(page.locator("main h1")).toContainText("Dashboard")
   })
+
+  test("follows the module switches in navigation, routes and settings", async ({ page }) => {
+    await page.goto("/")
+    await loginAsIsolatedUser(page)
+    await page.goto("/settings/modules")
+    const expenses = page.getByRole("switch", { name: "Expenses" })
+    const portfolio = page.getByRole("switch", { name: "Portfolio" })
+    await portfolio.click()
+    await expect(portfolio).toBeChecked()
+    await expenses.click()
+    await expect(expenses).not.toBeChecked()
+    // One module always stays on.
+    await expect(portfolio).toBeDisabled()
+    await expect(page.getByRole("link", { name: "Depots" })).toBeVisible()
+    await expect(page.getByRole("link", { name: "Categorization" })).toHaveCount(0)
+
+    await page.goto("/")
+    await expect(page).toHaveURL(/\/portfolio$/)
+    const sidebar = page.getByRole("complementary", { name: "Application navigation" })
+    for (const name of ["Portfolio", "Activity", "Dividends"]) {
+      await expect(sidebar.getByRole("link", { name, exact: true })).toBeVisible()
+    }
+    await expect(sidebar.getByRole("link", { name: "Dashboard", exact: true })).toHaveCount(0)
+    await page.goto("/transactions")
+    await expect(page).toHaveURL(/\/portfolio$/)
+  })
 })

@@ -267,6 +267,8 @@ export async function createBooking(
     net_cents?: number
     split_numerator?: number
     split_denominator?: number
+    carried_cost_cents?: number
+    carried_acquired_on?: string
   }
 ): Promise<{ id: number; instrument: { id: number } | null }> {
   const response = await request.post("/api/portfolio/transactions", {
@@ -289,4 +291,33 @@ export async function setManualPrice(
     data: { price_date: priceDate, price_micros: priceMicros },
   })
   expect(response.ok()).toBeTruthy()
+}
+
+// A security's holding once the server has looked up its symbol and stored its prices, which it
+// does in the background after the first booking.
+export async function waitForPricedHolding(
+  request: APIRequestContext,
+  isin: string
+): Promise<{ instrument: { id: number; name: string }; value_cents: number }> {
+  type Holding = { instrument: { id: number; isin: string; name: string }; value_cents: number }
+  let found: Holding | undefined
+  await expect
+    .poll(
+      async () => {
+        const response = await request.get("/api/portfolio/holdings")
+        const payload = (await response.json()) as { holdings: Holding[] }
+        found = payload.holdings.find((holding) => holding.instrument.isin === isin)
+        return Boolean(found)
+      },
+      { timeout: 30_000 }
+    )
+    .toBe(true)
+  return found!
+}
+
+// YYYY-MM-DD for a day this many days before today, in the browser's time zone.
+export function isoDaysAgo(days: number): string {
+  const date = new Date()
+  date.setDate(date.getDate() - days)
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-")
 }
