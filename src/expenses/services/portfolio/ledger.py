@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_EVEN, Decimal
 
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from expenses.db.models import (
@@ -299,11 +299,16 @@ def depot_transactions(db: Session, account_id: int) -> list[PortfolioTransactio
     )
 
 
-def _check_depots(db: Session, account_ids: set[int]) -> None:
+def _check_depots(
+    db: Session, account_ids: set[int], booking: PortfolioTransaction | None = None
+) -> None:
     # The flush takes SQLite's write lock, which is held until commit. Reloading
-    # then replays what is stored, including another request's committed edit.
+    # then replays what is stored, including another request's committed edit,
+    # such as moving the booking to another depot.
     db.flush()
     db.expire_all()
+    if booking is not None:
+        account_ids = account_ids | {booking.account_id}
     for account_id in account_ids:
         replay_depot(depot_transactions(db, account_id))
 
@@ -350,11 +355,18 @@ def update_transaction(
     txn = user_transaction(db, user_id, transaction_id)
     previous_account_id = txn.account_id
     _assign(db, user_id, txn, data)
-    _check_depots(db, {previous_account_id, txn.account_id})
+    _check_depots(db, {previous_account_id}, txn)
     return txn
 
 
 def delete_transaction(db: Session, user_id: int, transaction_id: int) -> None:
-    txn = user_transaction(db, user_id, transaction_id)
-    db.delete(txn)
-    _check_depots(db, {txn.account_id})
+    # The depot as stored when the row goes, even if another request moved it.
+    account_id = db.execute(
+        delete(PortfolioTransaction)
+        .where(PortfolioTransaction.id == transaction_id)
+        .where(PortfolioTransaction.user_id == user_id)
+        .returning(PortfolioTransaction.account_id)
+    ).scalar_one_or_none()
+    if account_id is None:
+        raise PortfolioNotFoundError("Transaction not found")
+    _check_depots(db, {account_id})
