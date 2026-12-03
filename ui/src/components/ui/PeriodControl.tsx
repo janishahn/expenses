@@ -208,17 +208,30 @@ export function MonthPicker({
   )
 }
 
-// One week for week-scoped pages such as the Digest: ‹ 12 – 18 Oct 2026 ›.
-export function WeekStepper({ label, onStep }: { label: string; onStep: (direction: -1 | 1) => void }) {
+// One week or year for pages scoped to one, such as the Digest: ‹ 12 – 18 Oct 2026 ›, ‹ 2026 ›.
+// An arrow that would step past the data is disabled.
+export function WeekStepper({
+  label,
+  onStep,
+  unit = "week",
+  previousDisabled = false,
+  nextDisabled = false,
+}: {
+  label: string
+  onStep: (direction: -1 | 1) => void
+  unit?: "week" | "year"
+  previousDisabled?: boolean
+  nextDisabled?: boolean
+}) {
   return (
-    <span role="group" aria-label="Week" className={clsx(s.pill, s.pillStepper)}>
-      <button type="button" className={s.pillStep} aria-label="Previous week" onClick={() => onStep(-1)}>
+    <span role="group" aria-label={unit === "year" ? "Year" : "Week"} className={clsx(s.pill, s.pillStepper)}>
+      <button type="button" className={s.pillStep} aria-label={`Previous ${unit}`} disabled={previousDisabled} onClick={() => onStep(-1)}>
         <CaretLeftIcon aria-hidden="true" />
       </button>
       <span className={s.pillInner}>
         <span className={s.pillLabel}>{label}</span>
       </span>
-      <button type="button" className={s.pillStep} aria-label="Next week" onClick={() => onStep(1)}>
+      <button type="button" className={s.pillStep} aria-label={`Next ${unit}`} disabled={nextDisabled} onClick={() => onStep(1)}>
         <CaretRightIcon aria-hidden="true" />
       </button>
     </span>
