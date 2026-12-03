@@ -105,13 +105,17 @@ export function MonthGrid({
     <div ref={root} className={s.chartWrap} onPointerDown={down} onPointerLeave={leave}>
       {cells}
       <div className={s.scale} aria-hidden="true">
-        <span>Lowest</span>
-        {[10, 26, 42, 58, 75].map((share) => (
-          <i key={share} style={{ background: `color-mix(in srgb, var(--ink-2) ${share}%, var(--sheet))` }} />
-        ))}
-        <span>Highest month in each row</span>
-        <i className={s.hmNow} />
-        <span>In progress</span>
+        <span className={s.scaleItem}>
+          Lowest
+          {[10, 26, 42, 58, 75].map((share) => (
+            <i key={share} style={{ background: `color-mix(in srgb, var(--ink-2) ${share}%, var(--sheet))` }} />
+          ))}
+          Highest month in each row
+        </span>
+        <span className={s.scaleItem}>
+          <i className={s.hmNow} />
+          In progress
+        </span>
       </div>
       {tip ? (
         <PointerTip at={tip.at} open={open}>
@@ -182,14 +186,22 @@ export function BudgetGrid({
     <div ref={root} className={s.chartWrap} onPointerDown={down} onPointerLeave={leave}>
       {cells}
       <div className={s.scale} aria-hidden="true">
-        <i className={s.bc} />
-        <span>Within</span>
-        <i className={clsx(s.bc, s.bcOver)} />
-        <span>Over</span>
-        <i className={clsx(s.bc, s.hmNow)} />
-        <span>In progress, not counted</span>
-        <i className={clsx(s.bc, s.bcNone)} />
-        <span>No budget</span>
+        <span className={s.scaleItem}>
+          <i className={s.bc} />
+          Within
+        </span>
+        <span className={s.scaleItem}>
+          <i className={clsx(s.bc, s.bcOver)} />
+          Over
+        </span>
+        <span className={s.scaleItem}>
+          <i className={clsx(s.bc, s.hmNow)} />
+          In progress, not counted
+        </span>
+        <span className={s.scaleItem}>
+          <i className={clsx(s.bc, s.bcNone)} />
+          No budget
+        </span>
       </div>
       {tip ? (
         <PointerTip at={tip.at} open={open}>

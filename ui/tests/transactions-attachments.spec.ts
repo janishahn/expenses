@@ -36,7 +36,7 @@ test.describe("Transaction receipts", () => {
     await expect(item("Milch")).toContainText("H-MILCH 3,5% · 2 × 1,19 €")
     await expect(item("Milch")).toContainText("2,38 €")
     await expect(item("Bananen")).toContainText("BANANEN · 0,532 kg × 1,99 €")
-    await expect(item("Rabatt")).toContainText("− 0,50 €")
+    await expect(item("Rabatt")).toContainText("−0,50 €")
     await expect(peek.getByText("Items cover 6,18 € of 10,00 €")).toBeVisible()
     await expect(peek.getByText("Reading receipt…")).toHaveCount(0)
 

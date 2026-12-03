@@ -9,7 +9,6 @@ enum TransactionsRoute: Hashable {
 struct TransactionsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var path: [TransactionsRoute]
     @Binding var selecting: Bool
     @State private var search = ""
@@ -51,8 +50,6 @@ struct TransactionsView: View {
             }
             .checkedTint()
             .quickAddButton(shown: !selecting)
-            // Room under the last row, so the add button never sits on its amount.
-            .contentMargins(.bottom, selecting ? 0 : 24, for: .scrollContent)
             .environment(\.editMode, .constant(selecting ? .active : .inactive))
             .navigationTitle(selecting ? "\(selectionCount) Selected" : "Transactions")
             .navigationSubtitle(selecting ? "" : subtitle)
@@ -86,13 +83,7 @@ struct TransactionsView: View {
                                 Task { await exportCSV() }
                             }
                             Divider()
-                            Button {
-                                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
-                                    model.amountsHidden.toggle()
-                                }
-                            } label: {
-                                Label(model.amountsHidden ? "Show amounts" : "Hide amounts", systemImage: model.amountsHidden ? "eye" : "eye.slash")
-                            }
+                            HideAmountsButton()
                         } label: {
                             Label("More", systemImage: "ellipsis")
                         }
@@ -141,7 +132,7 @@ struct TransactionsView: View {
             .sheet(item: $bulkSheet) { sheet in
                 switch sheet {
                 case .category:
-                    CategoryPickerSheet(title: "Set category", categories: model.activeKnownCategories) { category in
+                    CategoryPickerSheet(title: "Set Category", categories: model.activeKnownCategories) { category in
                         Task {
                             await prepareBulk(
                                 BulkOperationRequest(setCategoryID: category.id, tagPatch: nil, lifecycle: "none"),
@@ -217,7 +208,7 @@ struct TransactionsView: View {
                     }
                 }
                 Divider()
-                Button("Clear tags", systemImage: "eraser") {
+                Button("Clear Tags", systemImage: "eraser") {
                     Task {
                         await prepareBulk(
                             BulkOperationRequest(setCategoryID: nil, tagPatch: BulkTagPatchRequest(mode: "clear", tags: []), lifecycle: "none"),
@@ -297,7 +288,7 @@ struct TransactionsView: View {
                 ContentUnavailableView {
                     Label("No matching transactions", systemImage: "calendar")
                 } actions: {
-                    Button("Show all time") {
+                    Button("Show All Time") {
                         model.transactionQuery.period = .all
                     }
                 }
@@ -308,12 +299,12 @@ struct TransactionsView: View {
         .listRowBackground(Color.clear)
     }
 
-    // "October 2026 · Expenses · Groceries"
+    // "October 2026, expenses, Groceries"
     private var subtitle: String {
         let query = model.transactionQuery
         var parts = [query.period.title]
         if let type = query.type {
-            parts.append(type == .income ? "Income" : "Expenses")
+            parts.append(type == .income ? "income" : "expenses")
         }
         if let categoryID = query.categoryID {
             parts.append(model.knownCategories.first { $0.id == categoryID }?.name ?? "1 category")
@@ -321,7 +312,7 @@ struct TransactionsView: View {
         if let tags = query.tagSummary(model.transactions?.tags ?? []) {
             parts.append(tags)
         }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: ", ")
     }
 
     private var loadedIDs: Set<Int> {
@@ -499,11 +490,11 @@ private enum TagPatchMode: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .add:
-            "Add tags"
+            "Add Tags"
         case .remove:
-            "Remove tags"
+            "Remove Tags"
         case .replace:
-            "Replace tags"
+            "Replace Tags"
         }
     }
 
@@ -553,58 +544,39 @@ private struct CSVFile: FileDocument {
 
 /// Type, category and tags. Changes apply as they are made.
 private struct TransactionFilterSheet: View {
-    @Environment(\.dismiss) private var dismiss
     @Binding var query: TransactionQuery
     let categories: [CategorySummary]
     let tags: [TransactionTag]
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Picker("Type", selection: $query.type) {
-                        Text("All").tag(TransactionKind?.none)
-                        Text("Expense").tag(TransactionKind?.some(.expense))
-                        Text("Income").tag(TransactionKind?.some(.income))
-                    }
-                    .pickerStyle(.segmented)
+        FilterSheet(canClear: query.hasFilters) {
+            query = TransactionQuery(period: query.period, search: query.search)
+        } content: {
+            Section {
+                Picker("Type", selection: $query.type) {
+                    Text("All").tag(TransactionKind?.none)
+                    Text("Expense").tag(TransactionKind?.some(.expense))
+                    Text("Income").tag(TransactionKind?.some(.income))
+                }
+                .pickerStyle(.segmented)
 
-                    Picker("Category", selection: $query.categoryID) {
-                        Text("All categories").tag(Int?.none)
-                        ForEach(categories) { category in
-                            Label {
-                                Text(category.name)
-                            } icon: {
-                                CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name)
-                            }
-                            .tag(Optional(category.id))
+                Picker("Category", selection: $query.categoryID) {
+                    Text("All categories").tag(Int?.none)
+                    ForEach(categories) { category in
+                        Label {
+                            Text(category.name)
+                        } icon: {
+                            CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                         }
+                        .tag(Optional(category.id))
                     }
-                    .pickerStyle(.navigationLink)
                 }
-                .expensesRowBackground()
+                .pickerStyle(.navigationLink)
+            }
+            .expensesRowBackground()
 
-                TagFilterSection(mode: $query.tagMode, ids: $query.tagIDs, tags: tags)
-            }
-            .navigationTitle("Filter")
-            .navigationBarTitleDisplayMode(.inline)
-            .expensesScreenStyle()
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Clear") {
-                        query = TransactionQuery(period: query.period, search: query.search)
-                    }
-                    .disabled(!query.hasFilters)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done", role: .confirm) {
-                        dismiss()
-                    }
-                }
-            }
-            .sensoryFeedback(.selection, trigger: query)
+            TagFilterSection(mode: $query.tagMode, ids: $query.tagIDs, tags: tags)
         }
-        .presentationDetents([.medium, .large])
     }
 }
 

@@ -343,7 +343,8 @@ export function TransactionAmount({ row, markerColumn = false }: { row: AmountRo
           <span className="sr-only"> charged</span>
         </s>
       ) : null}
-      <Amount cents={row.net_amount_cents} kind="expense" />
+      {/* A fully reimbursed expense costs nothing; its 0,00 € reads as secondary, like the reimbursement. */}
+      <Amount cents={row.net_amount_cents} kind="expense" tone={reimbursement && row.net_amount_cents === 0 ? "faint" : undefined} />
     </>
   )
 }

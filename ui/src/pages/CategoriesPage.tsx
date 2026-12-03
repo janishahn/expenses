@@ -8,7 +8,7 @@ import { PlusIcon } from "@phosphor-icons/react/Plus"
 import { ShapesIcon } from "@phosphor-icons/react/Shapes"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch, getApiErrorMessage } from "../app/api"
-import type { CategoryListItem, TransactionsResponse } from "../app/api-types"
+import type { CategoriesResponse, CategoryListItem, TransactionsResponse } from "../app/api-types"
 import type { components } from "../app/api-schema"
 import { formatShortDate } from "../app/format"
 import { useQueuedSave } from "../app/queued-save"
@@ -30,19 +30,21 @@ import { Peek, PeekHeadline, PeekLayout, PeekSection } from "../components/ui/Pe
 import { PeriodControl } from "../components/ui/PeriodControl"
 import { DEFAULT_PERIOD_PRESETS, periodFromSearch, periodLabel, writePeriodToSearch, type PeriodSelection } from "../components/ui/period"
 import { Pill } from "../components/ui/Pill"
+import { PaletteRadio } from "../components/ui/Radio"
 import { InlineText, Property, PropertyButton, PropertyList } from "../components/ui/PropertyList"
 import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { SortMenu, type SortDirection, type SortKey } from "../components/ui/SortMenu"
 import { showToast } from "../components/ui/toast-store"
+import { CATEGORY_PALETTE } from "../components/ui/tokens"
 import { buildSearchParams } from "../lib/searchParams"
 
 type CategoriesPageResponse = {
   period: { slug: string; start: string; end: string }
   categories: CategoryListItem[]
 }
-type CategoryField = "name" | "icon" | "order"
+type CategoryField = "name" | "icon" | "color" | "order"
 // The body of PUT /api/categories/{id}; the type is fixed once created.
-type CategoryPayload = components["schemas"]["CategoryUpdateIn"]
+type CategoryPayload = Omit<components["schemas"]["CategoryUpdateIn"], "color"> & { color: number }
 type SortField = "usage" | "name"
 
 const DEFAULT_PERIOD: PeriodSelection = { slug: "all" }
@@ -54,7 +56,7 @@ const SORT_KEYS: ReadonlyArray<SortKey<SortField>> = [
 ]
 
 function categoryPayload(category: CategoryListItem): CategoryPayload {
-  return { name: category.name, icon: category.icon ?? DEFAULT_CATEGORY_ICON_KEY, order: category.order ?? 0 }
+  return { name: category.name, icon: category.icon ?? DEFAULT_CATEGORY_ICON_KEY, color: category.color, order: category.order ?? 0 }
 }
 
 const ORDER_ERROR = "Enter a whole number."
@@ -82,11 +84,25 @@ function invalidateCategories(queryClient: ReturnType<typeof useQueryClient>) {
   void queryClient.invalidateQueries({ queryKey: ["categories"] })
 }
 
+// The slot the server gives a new category without one: the least used by active categories
+// of its type, the lowest on a tie.
+function leastUsedSlot(categories: CategoriesResponse["categories"], type: "expense" | "income"): number {
+  const counts = Array.from({ length: CATEGORY_PALETTE.length }, () => 0)
+  for (const category of categories) if (category.type === type && !category.archived_at) counts[category.color - 1] += 1
+  return counts.indexOf(Math.min(...counts)) + 1
+}
+
 function AddCategoryDialog({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient()
   const [type, setType] = useState<"expense" | "income">("expense")
   const [name, setName] = useState("")
   const [icon, setIcon] = useState(DEFAULT_CATEGORY_ICON_KEY)
+  const [chosenColor, setChosenColor] = useState<number | null>(null)
+  const options = useQuery({
+    queryKey: ["categories", "options"],
+    queryFn: () => apiFetch<CategoriesResponse>("/api/categories/options"),
+  })
+  const color = chosenColor ?? leastUsedSlot(options.data?.categories ?? [], type)
   const [order, setOrder] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const create = useMutation({
@@ -101,7 +117,8 @@ function AddCategoryDialog({ onClose }: { onClose: () => void }) {
   const submit = () => {
     setError(null)
     if (!name.trim()) return setError("Enter a category name.")
-    create.mutate({ name: name.trim(), type, icon, order })
+    // Before the options load, the server picks the same least-used slot.
+    create.mutate({ name: name.trim(), type, icon, color: chosenColor ?? (options.data ? color : undefined), order })
   }
   return (
     <EntryDialog
@@ -132,7 +149,7 @@ function AddCategoryDialog({ onClose }: { onClose: () => void }) {
           value={icon}
           onChange={setIcon}
           trigger={
-            <Pill leading={<CategoryGlyph categoryId={null} icon={icon} name={name} />} aria-label={`Icon ${categoryIconName(icon)}`}>
+            <Pill leading={<CategoryGlyph color={color} icon={icon} name={name} />} aria-label={`Icon ${categoryIconName(icon)}`}>
               {icon === DEFAULT_CATEGORY_ICON_KEY ? "Icon" : categoryIconName(icon)}
             </Pill>
           }
@@ -154,6 +171,7 @@ function AddCategoryDialog({ onClose }: { onClose: () => void }) {
             </Pill>
           }
         />
+        <PaletteRadio label="Color" value={color} onValueChange={setChosenColor} />
       </EntryChips>
     </EntryDialog>
   )
@@ -282,11 +300,14 @@ function CategoryPeek({
             }}
             trigger={
               <PropertyButton>
-                <CategoryGlyph categoryId={category.id} icon={category.icon} name={category.name} />
+                <CategoryGlyph color={category.color} icon={category.icon} name={category.name} />
                 {categoryIconName(category.icon)}
               </PropertyButton>
             }
           />
+        </Property>
+        <Property label="Color" error={errors.color}>
+          <PaletteRadio label="Color" value={category.color} onValueChange={(color) => void save("color", { color })} />
         </Property>
         <Property label="Order" editable error={errors.order}>
           <ValuePopover
@@ -433,7 +454,7 @@ function CategoriesPage() {
             selected={category.id === peekId}
             onOpen={() => update({ peek: String(category.id) })}
           >
-            <CategoryGlyph categoryId={category.id} icon={category.icon} name={category.name} />
+            <CategoryGlyph color={category.color} icon={category.icon} name={category.name} />
             <Cell strong>{category.name}</Cell>
             <Cell align="right" tone="muted">
               {category.archived_at

@@ -3476,6 +3476,8 @@ export interface components {
         BudgetCategoryOut: {
             /** Archived At */
             archived_at: string | null;
+            /** Color */
+            color: number;
             /** Icon */
             icon: string | null;
             /** Id */
@@ -3785,6 +3787,8 @@ export interface components {
         };
         /** CategoryIn */
         CategoryIn: {
+            /** Color */
+            color?: number | null;
             /** Icon */
             icon?: string | null;
             /** Name */
@@ -3800,6 +3804,8 @@ export interface components {
         CategoryListItemOut: {
             /** Archived At */
             archived_at: string | null;
+            /** Color */
+            color: number;
             /**
              * Expense Cents
              * @default 0
@@ -3844,6 +3850,8 @@ export interface components {
         CategoryOut: {
             /** Archived At */
             archived_at: string | null;
+            /** Color */
+            color: number;
             /** Icon */
             icon: string | null;
             /** Id */
@@ -3869,6 +3877,8 @@ export interface components {
         };
         /** CategorySummaryOut */
         CategorySummaryOut: {
+            /** Color */
+            color: number;
             /** Icon */
             icon: string | null;
             /** Id */
@@ -3880,6 +3890,8 @@ export interface components {
         };
         /** CategoryUpdateIn */
         CategoryUpdateIn: {
+            /** Color */
+            color?: number | null;
             /** Icon */
             icon?: string | null;
             /** Name */
@@ -4025,6 +4037,7 @@ export interface components {
             /** Category Budget Pulse */
             category_budget_pulse: components["schemas"]["DashboardCategoryBudgetPulseOut"][] | null;
             category_budget_summary: components["schemas"]["DashboardCategoryBudgetSummaryOut"] | null;
+            comparison_period: components["schemas"]["DateRangeOut"] | null;
             deltas: components["schemas"]["DashboardDeltasOut"] | null;
             donut: components["schemas"]["DashboardDonutOut"];
             /** Durable Purchases */
@@ -4046,6 +4059,19 @@ export interface components {
             expenses: string | null;
             /** Income */
             income: string | null;
+        };
+        /** DateRangeOut */
+        DateRangeOut: {
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
         };
         /** DeletedTransactionOut */
         DeletedTransactionOut: {
@@ -4104,6 +4130,8 @@ export interface components {
             bar_percent: number;
             /** Category Id */
             category_id: number;
+            /** Color */
+            color: number;
             /** Icon */
             icon: string | null;
             /** Is Above Trailing 50 */
@@ -4115,6 +4143,8 @@ export interface components {
         };
         /** DigestCategoryRefOut */
         DigestCategoryRefOut: {
+            /** Color */
+            color: number;
             /** Icon */
             icon: string | null;
             /** Id */
@@ -4124,6 +4154,7 @@ export interface components {
         };
         /** DigestHeadlineOut */
         DigestHeadlineOut: {
+            comparison_period: components["schemas"]["DateRangeOut"];
             /** Total Spent Cents */
             total_spent_cents: number;
             /** Transaction Count */
@@ -4600,6 +4631,8 @@ export interface components {
         };
         /** InsightsCategoryOut */
         InsightsCategoryOut: {
+            /** Color */
+            color: number;
             /** Icon */
             icon: string | null;
             /** Id */
@@ -4759,6 +4792,8 @@ export interface components {
         };
         /** InsightsResponseOut */
         InsightsResponseOut: {
+            /** Average Monthly Expense Cents */
+            average_monthly_expense_cents: number | null;
             /** Budget Effective */
             budget_effective: components["schemas"]["InsightsBudgetEffectiveOut"][];
             /** Budget Month */
@@ -4775,6 +4810,8 @@ export interface components {
             /** Expense Cents */
             expense_cents: number;
             filters: components["schemas"]["InsightsFiltersOut"];
+            /** Full Month Count */
+            full_month_count: number;
             /** Income Breakdown */
             income_breakdown: components["schemas"]["BreakdownItemOut"][];
             /** Income Cents */
@@ -5213,6 +5250,8 @@ export interface components {
         };
         /** RecurringRuleCategoryOut */
         RecurringRuleCategoryOut: {
+            /** Color */
+            color: number;
             /** Icon */
             icon: string | null;
             /** Id */

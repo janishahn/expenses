@@ -97,7 +97,7 @@ struct ReportsView: View {
                                 previewURL = file.url
                             } label: {
                                 Label {
-                                    VStack(alignment: .leading, spacing: 2) {
+                                    VStack(alignment: .leading, spacing: Spacing.xxs) {
                                         Text(file.name)
                                             .lineLimit(1)
                                         Text("Generated \(AppFormatters.time(file.at))")
@@ -400,7 +400,6 @@ private struct ChoiceList: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .expensesScreenStyle()
-        .sensoryFeedback(.selection, trigger: selection)
     }
 }
 

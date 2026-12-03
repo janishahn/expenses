@@ -261,9 +261,7 @@ def test_usd_rule_catch_up_posts_every_occurrence_with_uncached_rates(
     Base.metadata.create_all(engine)
     session_local = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     with session_local() as session:
-        category = Category(
-            user_id=1, name="Subs", type=TransactionType.expense, color="#fff"
-        )
+        category = Category(user_id=1, name="Subs", type=TransactionType.expense)
         session.add(category)
         session.flush()
         # An earlier-due EUR rule makes the run hold the write lock first.

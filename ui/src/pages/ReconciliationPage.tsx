@@ -32,6 +32,7 @@ import type {
 } from "../app/api-types"
 import { formatShortDate } from "../app/format"
 import { invalidateTransactionData, shortDateLabel, useSettledSearch } from "../app/transactions"
+import { useCategoryColors } from "../app/category-colors"
 import { confirmDialog } from "../components/confirm"
 import { Amount } from "../components/ui/Amount"
 import { Button, IconButton } from "../components/ui/Button"
@@ -152,6 +153,7 @@ function OpenRowPeek({
   onIgnore: (reason: string) => void
   onOtherReason: () => void
 }) {
+  const categoryColors = useCategoryColors()
   const [selected, setSelected] = useState<BankReconciliationTransaction | null>(
     row.status === "suggested" ? (row.candidates[0] ?? null) : null
   )
@@ -216,6 +218,7 @@ function OpenRowPeek({
           placeholder={hasCandidates ? "Find another transaction" : "Find a transaction"}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
+          onClear={() => setQuery("")}
         />
         {listed.length ? (
           <RadioGroup
@@ -233,7 +236,7 @@ function OpenRowPeek({
                   onOpen={() => setSelected(item)}
                 >
                   <Radio value={String(item.id)} label={candidateTitle(item)} />
-                  <CategoryGlyph categoryId={item.category_id} icon={item.category_icon} name={item.category} />
+                  <CategoryGlyph color={categoryColors(item.category_id)} icon={item.category_icon} name={item.category} />
                   <Cell>{candidateTitle(item)}</Cell>
                   <Cell tone="faint">{dayDistance(item.date_delta_days)}</Cell>
                   <AmountCell>
@@ -314,6 +317,7 @@ function ResolvedRowPeek({
 // a statement covers one account, while the app may track several.
 // oxlint-disable-next-line complexity
 function ReconciliationPage() {
+  const categoryColors = useCategoryColors()
   const queryClient = useQueryClient()
   const isDesktop = useIsDesktop()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -727,7 +731,7 @@ function ReconciliationPage() {
         <Cell hide="narrow">
           <CategoryGlyph
             inline
-            categoryId={row.suggested_transaction.category_id}
+            color={categoryColors(row.suggested_transaction.category_id)}
             icon={row.suggested_transaction.category_icon}
             name={row.suggested_transaction.category}
           />
@@ -786,7 +790,7 @@ function ReconciliationPage() {
           </Cell>
         ) : (
           <Cell hide="narrow">
-            <CategoryGlyph inline categoryId={transaction.category_id} icon={transaction.category_icon} name={transaction.category} />
+            <CategoryGlyph inline color={categoryColors(transaction.category_id)} icon={transaction.category_icon} name={transaction.category} />
             {candidateTitle(transaction)}
           </Cell>
         )}

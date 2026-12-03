@@ -28,7 +28,7 @@ struct AdminHealthView: View {
                                 Text(health.cpuTempCelsius.map { "\($0.formatted(.number.precision(.fractionLength(0...1)))) °C" } ?? "Not available")
                             } detail: {}
                             Metric("Load") {
-                                Text("\(health.cpuLoadPercent.formatted(.number.precision(.fractionLength(0...1)))) %")
+                                Text(AppFormatters.percent(health.cpuLoadPercent / 100, decimals: 1))
                             } detail: {}
                         }
                         GridRow {
@@ -45,7 +45,7 @@ struct AdminHealthView: View {
                         }
                     }
                     .monospacedDigit()
-                    .padding(.vertical, 6)
+                    .padding(.vertical, Spacing.s)
                 }
                 .expensesRowBackground()
 

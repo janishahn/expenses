@@ -92,9 +92,9 @@ test.describe("Dashboard Page", () => {
     await isolated.request.dispose()
 
     await page.goto("/?period=last_month")
-    await expect(metric(page, "Cash in")).toContainText(eur("2.000,00 €"))
+    await expect(metric(page, "Income")).toContainText(eur("2.000,00 €"))
     await expect(metric(page, "Spent")).toContainText("500,00 €")
-    await expect(metric(page, "Net")).toContainText(eur("+ 1.500,00 €"))
+    await expect(metric(page, "Net")).toContainText(eur("+1.500,00 €"))
     await expect(metric(page, "Balance")).toContainText(eur("1.500,00 €"))
     await expect(metric(page, "Balance")).toContainText(
       `as of ${SHORT_MONTHS[lastMonth.slice(5)]} ${lastMonth.slice(0, 4)}`,
@@ -103,9 +103,10 @@ test.describe("Dashboard Page", () => {
     await page.getByRole("button", { name: /^Period:/ }).click()
     await page.getByRole("menuitemcheckbox", { name: "This month" }).click()
     await expect(page).toHaveURL(/period=this_month/)
-    await expect(metric(page, "Cash in")).toContainText("0,00 €")
+    await expect(metric(page, "Income")).toContainText("0,00 €")
     await expect(metric(page, "Spent")).toContainText("120,00 €")
-    await expect(metric(page, "Spent")).toContainText("vs previous")
+    // This month is in progress, so it compares with as many days of last month.
+    await expect(metric(page, "Spent")).toContainText(/vs \d+(–\d+)? [A-Z][a-z]{2}/)
     await expect(metric(page, "Balance")).toContainText(eur("1.380,00 €"))
     await expect(metric(page, "Balance")).toContainText("as of today")
 

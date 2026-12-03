@@ -27,7 +27,7 @@ struct DiagnosticsView: View {
                     }
                 } label: {
                     HStack {
-                        Text("Test connection")
+                        Text("Test Connection")
                         Spacer()
                         if testing {
                             ProgressView()
@@ -38,7 +38,7 @@ struct DiagnosticsView: View {
                     }
                 }
                 .disabled(testing)
-                Button("Use local server") {
+                Button("Use Local Server") {
                     server = ExpensesAppStorage.defaultLocalBackendURL
                     confirmingSwitch = serverChanged
                 }

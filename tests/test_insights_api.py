@@ -1,4 +1,5 @@
 from datetime import date, datetime, timedelta
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from sqlalchemy import update
@@ -298,6 +299,52 @@ def test_insights_totals_cover_the_exact_period(
     # All time averages over the months with transactions, not the gaps between them.
     all_time = api_client.get("/api/insights?period=all").json()
     assert (all_time["expense_cents"], all_time["month_count"]) == (107_000, 2)
+
+    # The monthly average leaves out the month in progress and months the
+    # period covers only in part.
+    whole_october = api_client.get(
+        "/api/insights?period=custom&start=2025-10-01&end=2025-10-31"
+    ).json()
+    assert (
+        whole_october["full_month_count"],
+        whole_october["average_monthly_expense_cents"],
+    ) == (1, 105_000)
+    assert (partial["full_month_count"], partial["average_monthly_expense_cents"]) == (
+        0,
+        None,
+    )
+    for day, amount_cents in (
+        ("2026-09-20", 4_001),
+        ("2026-11-05", 3_000),
+        ("2026-12-01", 90_000),
+    ):
+        _transaction(
+            api_client,
+            csrf_headers,
+            amount_cents=amount_cents,
+            title="Later",
+            on=date.fromisoformat(day),
+            category_id=category_id,
+        )
+    with patch("expenses.api.routes.local_today", return_value=date(2026, 12, 2)):
+        all_time = api_client.get("/api/insights?period=all").json()
+        mid_month = api_client.get(
+            "/api/insights?period=custom&start=2026-09-15&end=2026-12-31"
+        ).json()
+    # The charted months with spending, September and November, without the
+    # month in progress; October 2025 lies before the twelve charted months.
+    assert (
+        all_time["full_month_count"],
+        all_time["average_monthly_expense_cents"],
+    ) == (
+        2,
+        3_501,
+    )
+    # October and November; September starts before the period.
+    assert (
+        mid_month["full_month_count"],
+        mid_month["average_monthly_expense_cents"],
+    ) == (2, 1_500)
 
 
 def test_month_grid_returns_thirteen_months_per_category_income_and_tag(

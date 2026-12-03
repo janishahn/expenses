@@ -145,7 +145,7 @@ struct UncategorizedView: View {
             }
         }
         .sheet(item: $choosingFor) { choice in
-            CategoryPickerSheet(title: "Set category", categories: targets(for: choice)) { category in
+            CategoryPickerSheet(title: "Set Category", categories: targets(for: choice)) { category in
                 switch choice {
                 case let .row(row):
                     Task { await categorize([row.id], categoryID: category.id) }
@@ -173,11 +173,12 @@ struct UncategorizedView: View {
         return LedgerRow(
             title: row.transaction.title ?? "Untitled",
             detail: suggested.map { category in
-                "\(day) · \(category.name) · \((row.suggestion?.confidence ?? 0).formatted(.percent.precision(.fractionLength(0))))"
+                "\(day) · \(category.name) · \(AppFormatters.percent(row.suggestion?.confidence ?? 0))"
             } ?? day,
             categoryID: suggested?.id,
             iconKey: suggested?.icon,
             categoryName: suggested?.name,
+            color: suggested?.color,
             amountCents: row.transaction.amountCents,
             income: row.transaction.type == "income"
         )
@@ -191,7 +192,7 @@ struct UncategorizedView: View {
                 ContentUnavailableView {
                     Label("No matching transactions", systemImage: "magnifyingglass")
                 } actions: {
-                    Button("Clear search") {
+                    Button("Clear Search") {
                         search = ""
                         model.uncategorizedQuery.search = ""
                     }
@@ -200,7 +201,7 @@ struct UncategorizedView: View {
                 ContentUnavailableView {
                     Label("No matching transactions", systemImage: "calendar")
                 } actions: {
-                    Button("Show all time") {
+                    Button("Show All Time") {
                         model.uncategorizedQuery.period = .all
                     }
                 }

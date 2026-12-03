@@ -53,7 +53,7 @@ struct TagDetailView: View {
                 LoadingStateSection(title: "Loading tag")
             }
         }
-        .navigationTitle("")
+        .detailTitle(nameDraft)
         .navigationBarTitleDisplayMode(.inline)
         .expensesScreenStyle()
         .toolbar {
@@ -77,7 +77,7 @@ struct TagDetailView: View {
                             deleting = true
                         }
                     } label: {
-                        Label("More actions", systemImage: "ellipsis")
+                        Label("More Actions", systemImage: "ellipsis")
                     }
                 }
             }
@@ -150,7 +150,7 @@ struct TagDetailView: View {
 
     private func head(_ tag: TagRow) -> some View {
         Section {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Spacing.xs) {
                 TextField("Name", text: $nameDraft, axis: .vertical)
                     .focused($nameFocused)
                     .detailNameField($nameDraft) { nameFocused = false }
@@ -158,7 +158,7 @@ struct TagDetailView: View {
                 // At accessibility sizes the label goes under the amount.
                 let layout = typeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
-                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Spacing.s))
                 layout {
                     AmountText(tag.expenseCents)
                         .font(.largeTitle.weight(.semibold))
@@ -166,7 +166,7 @@ struct TagDetailView: View {
                         .foregroundStyle(.secondary)
                 }
                 if tag.incomeCents > 0 {
-                    HStack(spacing: 4) {
+                    HStack(spacing: Spacing.xs) {
                         AmountText(tag.incomeCents, signed: true)
                             .foregroundStyle(ExpensesTheme.income(for: scheme))
                         Text("income")
@@ -269,7 +269,7 @@ struct TagDetailView: View {
             let total = items.reduce(0) { $0 + $1.amountCents }
             Section(title) {
                 CategoryShareDonut(slices: items.map {
-                    CategoryShare(id: String($0.id), categoryID: $0.id, name: $0.name, cents: $0.amountCents, share: ($0.percent / 100).formatted(.percent.precision(.fractionLength(0))))
+                    CategoryShare(id: String($0.id), categoryID: $0.id, name: $0.name, color: model.categoryColor($0.id), cents: $0.amountCents, share: AppFormatters.percent($0.percent / 100))
                 }) {
                     AmountText(total, decimals: false)
                         .font(.footnote.weight(.semibold))

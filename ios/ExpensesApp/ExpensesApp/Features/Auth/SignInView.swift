@@ -61,7 +61,7 @@ struct SignInView: View {
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
 
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: Spacing.l) {
                 AuthCard {
                     TextField("Server address", text: $server)
                         .keyboardType(.URL)
@@ -90,7 +90,7 @@ struct SignInView: View {
                     }
                 }
 
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: Spacing.s) {
                     AuthCard {
                         TextField("Username", text: $username)
                             .textContentType(.username)
@@ -118,7 +118,7 @@ struct SignInView: View {
                     if model.status != nil, let error = model.lastError {
                         Text(error.message)
                             .foregroundStyle(ExpensesTheme.expense(for: scheme))
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, Spacing.l)
                     }
                 }
             }

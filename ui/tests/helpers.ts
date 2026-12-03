@@ -89,11 +89,12 @@ export async function createCategory(
   request: APIRequestContext,
   csrfToken: string,
   type: "income" | "expense",
-  name: string
+  name: string,
+  color?: number
 ): Promise<number> {
   const response = await request.post("/api/categories", {
     headers: { "X-CSRF-Token": csrfToken },
-    data: { name, type, order: 0 },
+    data: { name, type, order: 0, color },
   })
   expect(response.ok()).toBeTruthy()
   return ((await response.json()) as { id: number }).id

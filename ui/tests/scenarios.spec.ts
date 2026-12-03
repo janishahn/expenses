@@ -114,7 +114,7 @@ test.describe("Scenarios Page", () => {
       table.getByRole("row").filter({ has: page.getByRole("rowheader", { name: month }) }),
     ).toContainText(/300,00\s?€/)
     await expect(
-      table.getByRole("row").filter({ has: page.getByRole("rowheader", { name: "Now" }) }),
+      table.getByRole("row").filter({ has: page.getByRole("rowheader", { name: "Today" }) }),
     ).toContainText(/0,00\s?€/)
 
     const impact = page.getByRole("list", { name: "Impact by adjustment" })

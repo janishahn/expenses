@@ -15,6 +15,7 @@ from expenses.db.models import (
     User,
 )
 from expenses.db.session import Base
+from expenses.services.bank_reconciliation import BankReconciliationService
 from expenses.services.main import BalanceAnchorService, DurablePurchaseService
 
 
@@ -119,3 +120,20 @@ def test_mock_db_seed_leaves_later_current_month_schedule_unposted(
     assert "Salary transfer - ACME GmbH" in titles_today
     assert "Rent - Sonnenallee apartment" not in titles_today
     assert "Farmers market" not in titles_today
+
+
+def test_mock_db_seed_counts_only_reconcile_rows_it_lists(
+    tmp_path, monkeypatch
+) -> None:
+    with seeded_session(tmp_path, monkeypatch) as session:
+        open_rows = BankReconciliationService(session, user_id=1).list_rows(
+            view="open", outcome=None, account=None, page=1, limit=50
+        )
+
+    # The To review count and its three bands come from the same rows.
+    assert open_rows["total"] == len(open_rows["items"]) > 0
+    assert {row["status"] for row in open_rows["items"]} <= {
+        "suggested",
+        "ambiguous",
+        "missing",
+    }

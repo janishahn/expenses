@@ -34,7 +34,7 @@ struct CategorizationSettingsView: View {
                         choosingThreshold = true
                     } label: {
                         LabeledContent("Minimum confidence") {
-                            Text(threshold.formatted(.percent.precision(.fractionLength(0...2))))
+                            Text(AppFormatters.percent(threshold, decimals: 2))
                                 .monospacedDigit()
                                 .foregroundStyle(.primary)
                         }
@@ -138,6 +138,8 @@ struct CategorizationSettingsView: View {
                         .foregroundStyle(ExpensesTheme.expense(for: scheme))
                 }
             case .untrained:
+                // A status line, so it reads as a sentence.
+                // ast-grep-ignore: ios-title-case
                 Label("Waiting for the first training", systemImage: "hourglass")
             }
         }

@@ -21,7 +21,7 @@ struct AccountSettingsView: View {
             if let user = model.identity?.user {
                 Section {
                     LabeledContent("Username", value: user.username)
-                    Button("Sign out", role: .destructive) {
+                    Button("Sign Out", role: .destructive) {
                         confirmingSignOut = true
                     }
                     if let signOutError {
@@ -52,7 +52,7 @@ struct AccountSettingsView: View {
         }
         .alert("Sign out?", isPresented: $confirmingSignOut) {
             Button("Cancel", role: .cancel) {}
-            Button("Sign out", role: .destructive) {
+            Button("Sign Out", role: .destructive) {
                 Task { await signOut() }
             }
         }
@@ -92,7 +92,7 @@ struct AccountSettingsView: View {
 
             if let newToken {
                 HStack {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: Spacing.xs) {
                         Text(newToken)
                             .textSelection(.enabled)
                         Text("Copy the new token now. It is shown once.")
@@ -100,7 +100,7 @@ struct AccountSettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 8)
-                    Button("Copy token", systemImage: "doc.on.doc") {
+                    Button("Copy Token", systemImage: "doc.on.doc") {
                         UIPasteboard.general.string = newToken
                         copiedToken += 1
                     }
@@ -116,7 +116,7 @@ struct AccountSettingsView: View {
             .disabled(tokenBusy)
 
             if token != nil {
-                Button("Revoke token", role: .destructive) {
+                Button("Revoke Token", role: .destructive) {
                     revokingToken = true
                 }
                 .disabled(tokenBusy)
@@ -133,7 +133,7 @@ struct AccountSettingsView: View {
         Section("Devices") {
             ForEach(activeSessions) { session in
                 HStack {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: Spacing.xxs) {
                         Text(session.deviceName)
                         Text(sessionDetail(session))
                             .font(.subheadline)

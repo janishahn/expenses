@@ -28,7 +28,6 @@ def test_recurring_engine_idempotent_posts():
             user_id=1,
             name="Rent",
             type=TransactionType.expense,
-            color="#ffffff",
         )
         session.add(category)
         session.flush()
@@ -103,7 +102,6 @@ def test_recurring_engine_posts_usd_rule_with_historical_rate(monkeypatch):
             user_id=1,
             name="USD Expense",
             type=TransactionType.expense,
-            color="#ffffff",
         )
         session.add(category)
         session.flush()
@@ -160,7 +158,6 @@ def test_recurring_engine_does_not_advance_on_fx_failure(monkeypatch):
             user_id=1,
             name="USD Expense",
             type=TransactionType.expense,
-            color="#ffffff",
         )
         session.add(category)
         session.flush()
@@ -201,7 +198,6 @@ def test_post_due_rules_continues_when_one_rule_hits_db_error(monkeypatch):
             user_id=1,
             name="Subscriptions",
             type=TransactionType.expense,
-            color="#ffffff",
         )
         session.add(category)
         session.flush()
@@ -282,13 +278,11 @@ def test_scheduler_style_catch_up_posts_for_multiple_users():
             user_id=1,
             name="Admin recurring",
             type=TransactionType.expense,
-            color="#ffffff",
         )
         category_member = Category(
             user_id=2,
             name="Member recurring",
             type=TransactionType.expense,
-            color="#ffffff",
         )
         session.add_all([category_admin, category_member])
         session.flush()
@@ -467,9 +461,7 @@ def test_catch_up_with_weekend_shift_posts_each_month():
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
     with Session(engine) as session:
-        category = Category(
-            user_id=1, name="Rent", type=TransactionType.expense, color="#ffffff"
-        )
+        category = Category(user_id=1, name="Rent", type=TransactionType.expense)
         session.add(category)
         session.flush()
         rule = _schedule_rule(date(2024, 1, 31))
@@ -502,9 +494,7 @@ def test_post_due_rules_skips_rule_that_cannot_advance():
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
     with Session(engine) as session:
-        category = Category(
-            user_id=1, name="Subs", type=TransactionType.expense, color="#ffffff"
-        )
+        category = Category(user_id=1, name="Subs", type=TransactionType.expense)
         session.add(category)
         session.flush()
         for user_id, name, unit, count, start in [
@@ -575,9 +565,7 @@ def _start_app_with_rules(monkeypatch, tmp_path, rules: list[dict]) -> Session:
     Base.metadata.create_all(engine)
     session_local = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     with session_local() as session:
-        category = Category(
-            user_id=1, name="Subs", type=TransactionType.expense, color="#ffffff"
-        )
+        category = Category(user_id=1, name="Subs", type=TransactionType.expense)
         session.add(category)
         session.flush()
         for values in rules:

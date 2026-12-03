@@ -380,7 +380,7 @@ function UncategorizedInboxPage() {
       trigger={
         suggested ? (
           <Pill
-            leading={<CategoryGlyph categoryId={suggested.id} icon={suggested.icon} name={suggested.name} inline />}
+            leading={<CategoryGlyph color={suggested.color} icon={suggested.icon} name={suggested.name} inline />}
             aria-label={`Suggested category ${suggested.name}, change`}
           >
             {suggested.name}
@@ -422,6 +422,7 @@ function UncategorizedInboxPage() {
             placeholder="Search"
             value={searchQuery}
             onChange={(event) => updateList({ q: event.target.value || null }, true)}
+            onClear={() => updateList({ q: null }, true)}
           />
         </ViewRow>
       }
@@ -498,7 +499,7 @@ function UncategorizedInboxPage() {
                     glyph={
                       suggestion ? (
                         <CategoryGlyph
-                          categoryId={suggestion.category.id}
+                          color={suggestion.category.color}
                           icon={suggestion.category.icon}
                           name={suggestion.category.name}
                         />
@@ -564,7 +565,7 @@ function UncategorizedInboxPage() {
                     <SuggestionBox
                       leading={
                         <CategoryGlyph
-                          categoryId={peekSuggestion.category.id}
+                          color={peekSuggestion.category.color}
                           icon={peekSuggestion.category.icon}
                           name={peekSuggestion.category.name}
                         />

@@ -10,7 +10,7 @@ import { Navigate, useParams } from "react-router-dom"
 import { apiFetch, getApiErrorMessage } from "../app/api"
 import type { components } from "../app/api-schema"
 import type { AIUsagePeriod } from "../app/api-types"
-import { formatCount, formatShortDate, formatShortDateTime } from "../app/format"
+import { formatCount, formatPercent, formatShortDate, formatShortDateTime } from "../app/format"
 import AISettingsPanel from "../components/AISettingsPanel"
 import { confirmDialog } from "../components/confirm"
 import { Button, LinkButton } from "../components/ui/Button"
@@ -129,7 +129,7 @@ function HealthSection() {
       <MetricStrip
         metrics={[
           { label: "CPU temperature", value: data.cpu_temp_celsius === null ? "Not available" : `${DECIMAL.format(data.cpu_temp_celsius)} °C` },
-          { label: "Load", value: `${DECIMAL.format(data.cpu_load_percent)} %` },
+          { label: "Load", value: formatPercent(data.cpu_load_percent) },
           { label: "Memory", value: gigabytes(data.ram_used_bytes), detail: `of ${gigabytes(data.ram_total_bytes)}` },
           { label: "Disk", value: gigabytes(data.disk_used_bytes), detail: `of ${gigabytes(data.disk_total_bytes)}` },
         ]}
@@ -347,6 +347,10 @@ function LogsSection({ selected, onSelect }: { selected: LogEntry | null; onSele
         setSearch(event.target.value)
         reset()
       }}
+      onClear={() => {
+        setSearch("")
+        reset()
+      }}
     />
   )
 
@@ -375,7 +379,7 @@ function LogsSection({ selected, onSelect }: { selected: LogEntry | null; onSele
           label="Log entries"
           footer={
             entries.length === 0 ? (
-              <EmptyState inline>No matching log entries.</EmptyState>
+              <EmptyState inline>No matching log entries</EmptyState>
             ) : logs.data.next_cursor ? (
               <ListFooter>
                 <Button variant="ghost" onClick={() => setCursor(logs.data.next_cursor)}>

@@ -28,6 +28,7 @@ struct TrashView: View {
                                 categoryID: row.category?.id,
                                 iconKey: row.category?.icon,
                                 categoryName: row.category?.name,
+                                color: row.category?.color,
                                 amountCents: row.amountCents,
                                 income: row.type == "income"
                             )

@@ -114,7 +114,7 @@ struct LegacyImportView: View {
                 }
             }
             .monospacedDigit()
-            .padding(.vertical, 6)
+            .padding(.vertical, Spacing.s)
         }
         .expensesRowBackground()
 
@@ -162,7 +162,7 @@ struct LegacyImportView: View {
             Section("Recurring rules") {
                 ForEach(data.recurringRows) { row in
                     HStack(alignment: .firstTextBaseline) {
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: Spacing.xxs) {
                             Text(row.description)
                             Text(recurringDetail(row))
                                 .font(.subheadline)

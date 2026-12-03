@@ -118,8 +118,8 @@ function RecurringOccurrencesPage() {
               >
                 <Cell tone="muted">{occurrence.occurrence_date ? fullDate(occurrence.occurrence_date) : "–"}</Cell>
                 <CategoryGlyph
-                  categoryId={category?.id}
-                  icon={category?.id === rule.category?.id ? rule.category?.icon : null}
+                  color={category?.color}
+                  icon={category?.icon}
                   name={category?.name}
                 />
                 <Cell>{occurrence.title ?? label}</Cell>
@@ -132,7 +132,7 @@ function RecurringOccurrencesPage() {
         </List>
       ) : (
         <Sheet>
-          <EmptyState inline>No occurrences posted yet.</EmptyState>
+          <EmptyState inline>No occurrences posted yet</EmptyState>
         </Sheet>
       )}
     </Panel>

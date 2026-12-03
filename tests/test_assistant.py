@@ -302,7 +302,7 @@ def test_sql_query_reads_only_the_users_rows_with_net_amounts() -> None:
         }
         assert reader.sql_query(
             sql="select 123456 as total_cents, -5 as change_cents, 'x' as odd_cents"
-        )["rows"] == [[123_456, "1 234,56", -5, "-0,05", "x", None]]
+        )["rows"] == [[123_456, "1 234,56", -5, "−0,05", "x", None]]
         fuzzy = reader.sql_query(
             sql="select title from transactions where fuzzy(title, 'grocerry run')"
         )
@@ -382,7 +382,7 @@ def test_sql_query_reads_receipt_items_in_euro_with_their_transaction() -> None:
 
     assert result["rows"] == [
         ["Rewe", "2026-06-05", "Eier", "item", 299, "2,99"],
-        ["Rewe", "2026-06-05", "Rabatt", "discount", -50, "-0,50"],
+        ["Rewe", "2026-06-05", "Rabatt", "discount", -50, "−0,50"],
         ["Whole Foods", "2026-06-06", "Eggs", "item", 900, "9,00"],
     ]
 
@@ -450,7 +450,7 @@ def test_reader_reports_budgets_balance_and_reference() -> None:
         }
         assert budgets[ids["groceries_id"]]["remaining_cents"] == 4_000
         assert budgets[ids["leisure_id"]]["remaining_cents"] == -6_000
-        assert budgets[ids["leisure_id"]]["remaining"] == "-60,00"
+        assert budgets[ids["leisure_id"]]["remaining"] == "−60,00"
 
         history = reader.get_balance(months_back=2, months_ahead=0)
         assert [row["month"] for row in history["history"]] == ["2026-05", "2026-06"]

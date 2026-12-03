@@ -40,6 +40,7 @@ fast-tests = "expenses.cli.test:fast_tests"
 full-tests = "expenses.cli.test:full_tests"
 mock-db = "expenses.cli.mock_db:main"
 release = "expenses.cli.release:main"
+ui-shots = "expenses.cli.ui_shots:main"
 
 [dependency-groups]
 dev = [

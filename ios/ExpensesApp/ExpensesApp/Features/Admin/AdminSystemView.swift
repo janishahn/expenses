@@ -46,7 +46,7 @@ struct AdminSystemView: View {
 
     // A path is too long to sit beside its label.
     private func file(_ title: String, detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: Spacing.xxs) {
             Text(title)
             Text(detail)
                 .font(.subheadline)

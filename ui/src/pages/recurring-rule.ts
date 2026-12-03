@@ -58,7 +58,7 @@ export type OccurrencesResponse = {
     id: number
     occurrence_date: string | null
     amount_cents: number
-    category: { id: number; name: string } | null
+    category: CategorySummary | null
     title: string | null
     created_at: string | null
   }>

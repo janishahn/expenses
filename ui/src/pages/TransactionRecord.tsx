@@ -462,7 +462,7 @@ export function TransactionProperties({
             <PropertyButton empty={!category}>
               {category ? (
                 <>
-                  <CategoryGlyph categoryId={category.id} icon={category.icon} name={category.name} />
+                  <CategoryGlyph color={category.color} icon={category.icon} name={category.name} />
                   {category.name}
                 </>
               ) : (
@@ -810,6 +810,7 @@ function AllocationSearch({ record }: { record: TransactionRecordState }) {
         placeholder="Search"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
+        onClear={() => setQuery("")}
       />
       {search.isError ? <FieldError>{getApiErrorMessage(search.error, "Unable to search expenses.")}</FieldError> : null}
       {results.length ? (

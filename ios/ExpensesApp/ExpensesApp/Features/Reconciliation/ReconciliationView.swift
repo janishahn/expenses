@@ -236,15 +236,14 @@ struct ReconciliationView: View {
             }
         } header: {
             AdaptiveRow(alignment: .firstTextBaseline) {
-                HStack(spacing: 6) {
+                HStack(spacing: Spacing.s) {
                     Text(band.title)
                     Text("\(rows.count)")
                         .monospacedDigit()
-                        .foregroundStyle(.secondary)
                 }
             } trailing: {
                 if band == .suggested {
-                    Button("Match all") {
+                    Button("Match All") {
                         matchingAll = rows
                     }
                     .disabled(pending)
@@ -286,7 +285,7 @@ struct ReconciliationView: View {
                 ContentUnavailableView {
                     Label("No bank statements", systemImage: "building.columns")
                 } actions: {
-                    Button("Import statement") {
+                    Button("Import Statement") {
                         importing = true
                     }
                 }
@@ -294,7 +293,7 @@ struct ReconciliationView: View {
                 ContentUnavailableView {
                     Label("Nothing to review", systemImage: "checkmark.circle")
                 } actions: {
-                    Button("Show resolved") {
+                    Button("Show Resolved") {
                         resolved = true
                     }
                 }
@@ -559,7 +558,7 @@ private struct BankRowLabel: View {
                 .glyphColumn()
                 .accessibilityHidden(true)
         } content: {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(row.title)
                 Text(detail)
                     .font(.subheadline)

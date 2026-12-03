@@ -46,7 +46,7 @@ struct TemplateDetailView: View {
                 LoadingStateSection(title: "Loading template")
             }
         }
-        .navigationTitle("")
+        .detailTitle(nameDraft)
         .navigationBarTitleDisplayMode(.inline)
         .expensesScreenStyle()
         .toolbar {
@@ -57,7 +57,7 @@ struct TemplateDetailView: View {
                             deleting = true
                         }
                     } label: {
-                        Label("More actions", systemImage: "ellipsis")
+                        Label("More Actions", systemImage: "ellipsis")
                     }
                 }
             }
@@ -134,8 +134,8 @@ struct TemplateDetailView: View {
             } label: {
                 LabeledContent("Category") {
                     if let category = categories(shown.type).first(where: { $0.id == shown.categoryID }) ?? template.category {
-                        HStack(spacing: 4) {
-                            CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name)
+                        HStack(spacing: Spacing.xs) {
+                            CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                             Text(category.name)
                                 .foregroundStyle(.primary)
                         }

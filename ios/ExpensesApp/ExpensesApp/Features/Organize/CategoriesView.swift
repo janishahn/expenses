@@ -40,7 +40,7 @@ struct CategoriesView: View {
                     ContentUnavailableView {
                         Label("No categories yet", systemImage: "square.on.circle")
                     } actions: {
-                        Button("Add category") {
+                        Button("Add Category") {
                             adding = true
                         }
                     }
@@ -69,7 +69,7 @@ struct CategoriesView: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 PeriodMenu(period: $model.categoriesPeriod)
                 SortMenu(sort: $sort)
-                Button("Add category", systemImage: "plus") {
+                Button("Add Category", systemImage: "plus") {
                     adding = true
                 }
             }
@@ -91,7 +91,7 @@ struct CategoriesView: View {
                         CategoryDetailView(categoryID: category.id, openTransactions: openTransactions)
                     } label: {
                         TrailingRow {
-                            CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name)
+                            CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                         } content: {
                             Text(category.name)
                                 .foregroundStyle(category.archivedAt == nil ? .primary : .secondary)
@@ -135,6 +135,8 @@ private struct AddCategorySheet: View {
     @State private var type = TransactionKind.expense
     @State private var name = ""
     @State private var icon = defaultCategoryIconKey
+    // Nil until chosen, so the server picks the color its categories of this type use least.
+    @State private var color: Int?
     @State private var order = 0
     @State private var choosingIcon = false
     @State private var choosingOrder = false
@@ -146,7 +148,7 @@ private struct AddCategorySheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: Spacing.xl) {
                     TextField("Name", text: $name)
                         .font(.title3)
                         .focused($nameFocused)
@@ -181,11 +183,15 @@ private struct AddCategorySheet: View {
                     }
                     .buttonStyle(.plain)
 
+                    CategoryColorPicker(selection: $color)
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel("Color")
+
                     if let formError {
                         FieldError(formError)
                     }
                 }
-                .padding(20)
+                .padding(Spacing.xl)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(ExpensesTheme.surface(for: scheme))
@@ -220,7 +226,7 @@ private struct AddCategorySheet: View {
     }
 
     private var hasInput: Bool {
-        !name.isEmpty || icon != defaultCategoryIconKey || order != 0
+        !name.isEmpty || icon != defaultCategoryIconKey || color != nil || order != 0
     }
 
     private func submit() async {
@@ -232,7 +238,7 @@ private struct AddCategorySheet: View {
         }
         saving = true
         defer { saving = false }
-        if await model.createCategory(CategoryCreateRequest(name: trimmed, type: type, icon: icon, order: order)) {
+        if await model.createCategory(CategoryCreateRequest(name: trimmed, type: type, icon: icon, color: color, order: order)) {
             dismiss()
         } else {
             formError = model.lastError?.message ?? "Unable to create category."

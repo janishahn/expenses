@@ -36,7 +36,7 @@
   --overspent: rgb(184 58 38 / 0.1);
   --rec: color-mix(in srgb, var(--budget-fill) 38%, var(--sheet));
 
-  /* Category palette, assigned deterministically by category id. */
+  /* Category palette: a category stores its slot (1–8); Other folds the rest of a chart. */
   --cat-1: #5563d1;
   --cat-2: #278a5c;
   --cat-3: #c75f2a;
@@ -55,6 +55,23 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+
+  /* Type scale (DESIGN.md, Type and Numbers). ui/lint/css.js rejects any other font size. */
+  --text-12: 12px; /* metadata, labels, axes, chips */
+  --text-13: 13px; /* body and controls */
+  --text-14: 14px; /* Assistant conversation, mobile sheet menus */
+  --text-16: 16px; /* detail title; fields on touch screens, which iOS would zoom below 16px */
+  --text-22: 22px; /* metric value, full-view title */
+  --text-26: 26px; /* entry and detail amount */
+  /* Paper sizes for the printed ledger. */
+  --print-text-small: 8.5pt;
+  --print-text-body: 9.5pt;
+  --print-text-title: 17pt;
+
+  /* Icon sizes: chrome, the mobile tab bar, and the ✕ inside pills and chips. */
+  --icon-16: 16px;
+  --icon-20: 20px;
+  --icon-12: 12px;
 
   color-scheme: light;
 }

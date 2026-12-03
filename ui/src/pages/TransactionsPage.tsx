@@ -523,6 +523,7 @@ function TransactionsPage() {
       placeholder="Search"
       value={searchQuery}
       onChange={(event) => updateList({ q: event.target.value || null }, true)}
+      onClear={() => updateList({ q: null }, true)}
       onBlur={() => setSearchOpen(false)}
       onKeyDown={(event) => {
         if (event.key !== "Escape") return
@@ -577,7 +578,7 @@ function TransactionsPage() {
           icon={categoryFilter ? undefined : ShapesIcon}
           leading={
             categoryFilter ? (
-              <CategoryGlyph categoryId={categoryFilter.id} icon={categoryFilter.icon} name={categoryFilter.name} />
+              <CategoryGlyph color={categoryFilter.color} icon={categoryFilter.icon} name={categoryFilter.name} />
             ) : undefined
           }
           set={Boolean(categoryFilter)}
@@ -781,7 +782,7 @@ function TransactionsPage() {
                 {group.rows.map((row) => (
                   <LedgerRow
                     key={row.id}
-                    glyph={<CategoryGlyph categoryId={row.category?.id} icon={row.category?.icon} name={row.category?.name} />}
+                    glyph={<CategoryGlyph color={row.category?.color} icon={row.category?.icon} name={row.category?.name} />}
                     title={rowTitle(row)}
                     category={row.category?.name ?? "Uncategorized"}
                     tags={row.tags.map((tag) => tag.name)}

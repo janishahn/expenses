@@ -47,13 +47,13 @@ struct RuleDetailView: View {
                 then(rule, shown, rules: rules)
                 matchesSection
             } else if model.rules != nil {
-                ContentUnavailableView("This rule no longer exists", systemImage: "wand.and.stars")
+                ContentUnavailableView("This rule no longer exists", systemImage: "arrow.triangle.branch")
                     .listRowBackground(Color.clear)
             } else {
                 LoadingStateSection(title: "Loading rule")
             }
         }
-        .navigationTitle("")
+        .detailTitle(nameDraft)
         .navigationBarTitleDisplayMode(.inline)
         .expensesScreenStyle()
         .toolbar {
@@ -64,7 +64,7 @@ struct RuleDetailView: View {
                             deleting = true
                         }
                     } label: {
-                        Label("More actions", systemImage: "ellipsis")
+                        Label("More Actions", systemImage: "ellipsis")
                     }
                 }
             }
@@ -242,8 +242,8 @@ struct RuleDetailView: View {
             } label: {
                 LabeledContent("Category") {
                     if let category {
-                        HStack(spacing: 4) {
-                            CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name)
+                        HStack(spacing: Spacing.xs) {
+                            CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                             Text(category.name)
                                 .foregroundStyle(.primary)
                         }
@@ -387,10 +387,10 @@ private struct MatchRow: View {
 
     var body: some View {
         TrailingRow {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(match.title ?? "Untitled")
                 if match.beforeCategory != match.afterCategory {
-                    HStack(spacing: 4) {
+                    HStack(spacing: Spacing.xs) {
                         Text(match.beforeCategory)
                         Image(systemName: "arrow.right")
                             .accessibilityLabel("to")

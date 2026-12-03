@@ -7,13 +7,53 @@ enum AppFormatters {
         return formatter.string(from: amount) ?? "EUR \(cents)"
     }
 
-    // A sign on either side of zero, as the web shows changes and nets.
+    // A sign on either side of zero, as the web shows changes and nets: "+3 050,00 €".
     static func signedEuros(_ cents: Int, decimals: Bool = true) -> String {
         sign(cents) + euros(abs(cents), decimals: decimals)
     }
 
+    /// A true minus or a plus, attached to the figure that follows.
     static func sign(_ cents: Int) -> String {
-        cents < 0 ? "\u{2212} " : cents > 0 ? "+ " : ""
+        cents < 0 ? "\u{2212}" : cents > 0 ? "+" : ""
+    }
+
+    /// "43 %": a share as a percent with a no-break space before the sign, as the web
+    /// writes it. `fraction` is 0.43 for 43 %.
+    static func percent(_ fraction: Double, decimals: Int = 0) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "de_DE")
+        formatter.numberStyle = .decimal
+        formatter.minusSign = "\u{2212}"
+        formatter.maximumFractionDigits = decimals
+        formatter.minimumFractionDigits = 0
+        return (formatter.string(from: NSNumber(value: fraction * 100)) ?? "\(Int((fraction * 100).rounded()))") + "\u{00A0}%"
+    }
+
+    /// "25 %": `part` as a whole percent of `whole`.
+    static func percent(_ part: Int, of whole: Int) -> String {
+        percent(Double(part) / Double(whole))
+    }
+
+    /// The window a figure is compared with: "1–2 Nov", "28 Oct–3 Nov", or "Nov" for a
+    /// whole month, with the year when it is not the current one. Days decode as UTC
+    /// midnight, so they read in UTC.
+    static func comparisonWindow(start: Date, end: Date) -> String {
+        let calendar = CalendarMonth.calendar
+        let currentYear = Calendar.gregorianDays.component(.year, from: .now)
+        let first = calendar.dateComponents([.year, .month, .day], from: start)
+        let last = calendar.dateComponents([.year, .month, .day], from: end)
+        let month = Date.FormatStyle(timeZone: .gmt).month(.abbreviated)
+        let year = { (parts: DateComponents) in parts.year == currentYear ? "" : " \(parts.year!)" }
+        let monthLength = calendar.range(of: .day, in: .month, for: start)!.count
+        if first.year == last.year && first.month == last.month {
+            if first.day == 1 && last.day == monthLength {
+                return start.formatted(month) + year(first)
+            }
+            let days = first.day == last.day ? "\(first.day!)" : "\(first.day!)–\(last.day!)"
+            return "\(days) \(start.formatted(month))\(year(first))"
+        }
+        let startYear = first.year == last.year ? "" : year(first)
+        return "\(first.day!) \(start.formatted(month))\(startYear)–\(last.day!) \(end.formatted(month))\(year(last))"
     }
 
     static func amount(_ cents: Int, currencyCode: String) -> String {
@@ -23,6 +63,7 @@ enum AppFormatters {
         let formatter = NumberFormatter()
         formatter.numberStyle = .currency
         formatter.currencyCode = currencyCode
+        formatter.minusSign = "\u{2212}"
         formatter.maximumFractionDigits = 2
         formatter.minimumFractionDigits = 2
         let amount = NSDecimalNumber(value: Double(cents) / 100.0)
@@ -119,14 +160,16 @@ enum AppFormatters {
         date.formatted(date: .omitted, time: .shortened)
     }
 
-    // Euros read "1 234,56 €" on every device, as the web and the Assistant's text write them.
-    // The spaces don't break, so an amount stays on one line inside wrapping text.
+    // Euros read "1 234,56 €" and "−4,20 €" on every device, as the web and the Assistant's
+    // text write them. The spaces don't break, so an amount stays on one line inside
+    // wrapping text.
     private static let currencyFormatter: NumberFormatter = {
         let formatter = NumberFormatter()
         formatter.locale = Locale(identifier: "de_DE")
         formatter.numberStyle = .currency
         formatter.currencyCode = "EUR"
         formatter.currencyGroupingSeparator = "\u{00A0}"
+        formatter.minusSign = "\u{2212}"
         formatter.maximumFractionDigits = 2
         formatter.minimumFractionDigits = 2
         return formatter
@@ -138,6 +181,7 @@ enum AppFormatters {
         formatter.numberStyle = .currency
         formatter.currencyCode = "EUR"
         formatter.currencyGroupingSeparator = "\u{00A0}"
+        formatter.minusSign = "\u{2212}"
         formatter.maximumFractionDigits = 0
         // Halves round away from zero, as the web's Intl formatting does.
         formatter.roundingMode = .halfUp

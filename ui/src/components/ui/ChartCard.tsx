@@ -12,21 +12,22 @@ export type LegendEntry = {
   key: string
   label: ReactNode
   color: string
-  // How the series is drawn: a filled mark, a solid or dashed line, or a shaded area.
-  mark?: "box" | "line" | "dash" | "area"
+  // How the series is drawn: a filled mark, a solid or dashed line, a shaded area, or the
+  // unfilled dashed outline of the month in progress.
+  mark?: "box" | "line" | "dash" | "area" | "partial"
 }
 
 // The series or category under the pointer. Charts dim every other mark to 22 %.
 export type ChartFocus = { key: string | null; set: (key: string | null) => void }
 
-const markClass = { box: undefined, line: s.swatchLine, dash: s.swatchDash, area: s.swatchArea }
+const markClass = { box: undefined, line: s.swatchLine, dash: s.swatchDash, area: s.swatchArea, partial: s.partialMark }
 
 export function Swatch({ color, mark = "box" }: { color: string; mark?: LegendEntry["mark"] }) {
   return (
     <span
       aria-hidden="true"
       className={clsx(s.swatch, markClass[mark])}
-      style={mark === "dash" ? { color } : { background: color }}
+      style={mark === "dash" ? { color } : mark === "partial" ? undefined : { background: color }}
     />
   )
 }

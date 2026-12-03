@@ -18,6 +18,7 @@ import { apiFetch, getApiErrorMessage } from "../app/api"
 import type { components } from "../app/api-schema"
 import type { CategorySummary } from "../app/api-types"
 import { useAuth } from "../app/auth"
+import { formatPercent } from "../app/format"
 import { useQueuedSave } from "../app/queued-save"
 import { amountInput, parseAmountCents } from "../app/transactions"
 import { confirmDialog } from "../components/confirm"
@@ -43,6 +44,7 @@ import { Switch } from "../components/ui/Switch"
 import { TagChip } from "../components/ui/TagChip"
 import { Field, FieldError, Select, TextField } from "../components/ui/TextField"
 import { showToast } from "../components/ui/toast-store"
+import { ICON_SIZE } from "../components/ui/tokens"
 import { buildSearchParams } from "../lib/searchParams"
 
 type MatchType = "contains" | "starts_with" | "equals" | "regex"
@@ -224,7 +226,7 @@ function RuleCategoryPicker({
         ...ordered.map((category) => ({
           value: category.id,
           label: category.name,
-          leading: <CategoryGlyph categoryId={category.id} icon={category.icon} name={category.name} />,
+          leading: <CategoryGlyph color={category.color} icon={category.icon} name={category.name} />,
           group: appliesTo ? undefined : category.type === "income" ? "Income" : "Expense",
         })),
       ]}
@@ -512,7 +514,7 @@ function AddRuleDialog({ data, onClose }: { data: RulesResponse; onClose: () => 
           trigger={
             <Pill
               icon={category ? undefined : ShapesIcon}
-              leading={category ? <CategoryGlyph categoryId={category.id} icon={category.icon} name={category.name} /> : undefined}
+              leading={category ? <CategoryGlyph color={category.color} icon={category.icon} name={category.name} /> : undefined}
               set={Boolean(category)}
               aria-label={`Set category ${category?.name ?? "none"}`}
             >
@@ -709,7 +711,7 @@ function RulePeek({ rule: stored, data, onClose }: { rule: RuleRow; data: RulesR
                 <PropertyButton empty={!category}>
                   {category ? (
                     <>
-                      <CategoryGlyph categoryId={category.id} icon={category.icon} name={category.name} />
+                      <CategoryGlyph color={category.color} icon={category.icon} name={category.name} />
                       {category.name}
                     </>
                   ) : (
@@ -771,7 +773,7 @@ function RulePeek({ rule: stored, data, onClose }: { rule: RuleRow; data: RulesR
                 <Cell tone="muted">
                   {match.before_category === match.after_category ? null : (
                     <>
-                      {match.before_category} <ArrowRightIcon size={12} role="img" aria-label="to" /> {match.after_category}
+                      {match.before_category} <ArrowRightIcon size={ICON_SIZE.chrome} role="img" aria-label="to" /> {match.after_category}
                     </>
                   )}
                 </Cell>
@@ -818,11 +820,11 @@ function SuggestionRows({ suggestions, categories }: { suggestions: RuleSuggesti
             <IconGlyph icon={LightbulbIcon} />
             <Cell>Title {titleCondition(suggestion.match_type, suggestion.match_value)}</Cell>
             <Cell>
-              {category ? <CategoryGlyph categoryId={category.id} icon={category.icon} name={category.name} inline /> : null}
+              {category ? <CategoryGlyph color={category.color} icon={category.icon} name={category.name} inline /> : null}
               {suggestion.set_category_name ?? <Cell tone="faint">Keep category</Cell>}
             </Cell>
             <Cell align="right" tone="faint" hide="mobile">
-              {Math.round(suggestion.confidence * 100)} %
+              {formatPercent(suggestion.confidence * 100)}
             </Cell>
             <RowActions>
               <IconButton
@@ -916,7 +918,7 @@ function RulesPage() {
                 {rule.set_category ? (
                   <>
                     <CategoryGlyph
-                      categoryId={rule.set_category.id}
+                      color={rule.set_category.color}
                       icon={rule.set_category.icon}
                       name={rule.set_category.name}
                       inline
