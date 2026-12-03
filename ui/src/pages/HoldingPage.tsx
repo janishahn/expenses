@@ -51,10 +51,11 @@ import { ManualPriceDialog, SymbolDialog } from "./HoldingDialogs"
 import { RANGE_OPTIONS, dayAxis, parseRange, rangeStart, thinned, timeAxis, type ChartRange } from "./portfolio-ranges"
 
 const PORTFOLIO_CRUMB = [{ label: "Portfolio", to: "/portfolio" }]
-// Fixed widths on phones too, so each column lines up with its heading.
+// Fixed widths on phones too, so each column lines up with its heading. Phones keep three columns,
+// which hold a full date and six-figure amounts at 375px.
 const LOT_COLUMNS: Columns = {
   columns: "84px minmax(0, 1fr) 72px 88px 88px 88px",
-  mobileColumns: "minmax(0, 1fr) 52px 80px 80px",
+  mobileColumns: "minmax(0, 1fr) 96px 96px",
 }
 const SALE_COLUMNS: Columns = {
   columns: "minmax(84px, 1fr) 72px 88px 88px 88px 72px",
@@ -305,7 +306,9 @@ function LotsCard({
           <ListHead {...LOT_COLUMNS}>
             <span>Acquired</span>
             <Cell hide="mobile">Depot</Cell>
-            <Cell align="right">Shares</Cell>
+            <Cell align="right" hide="mobile">
+              Shares
+            </Cell>
             <Cell align="right" hide="mobile">
               Cost
             </Cell>
@@ -331,7 +334,9 @@ function LotsCard({
                 <Cell tone="muted" hide="mobile">
                   {depotName(depots, lot.accountId)}
                 </Cell>
-                <Cell align="right">{formatQuantity(lot.quantity_e8)}</Cell>
+                <Cell align="right" hide="mobile">
+                  {formatQuantity(lot.quantity_e8)}
+                </Cell>
                 <Cell align="right" hide="mobile">
                   <Amount cents={lot.cost_cents} />
                 </Cell>

@@ -420,9 +420,8 @@ pages below fix the structure; the current pages show the content.
   screen), then Bookings beside Security. Lots lists the seven oldest open
   lots (acquired, depot, shares, cost, value, unrealized), then all of them on
   request, and a Realized band of sales (sold, shares, proceeds, cost, gain,
-  tax); a sale opens its booking. Mobile lots keep acquired, shares, value, and
-  unrealized; mobile sales keep sold, proceeds, and gain (the cost is their
-  difference). Bookings shows the latest seven and links to the security's
+  tax); a sale opens its booking. Mobile lots keep acquired, value, and unrealized;
+  mobile sales keep sold, proceeds, and gain (the cost is their difference). Bookings shows the latest seven and links to the security's
   Activity. Security lists ISIN, Yahoo symbol with its lookup state
   and Change, kind, depots, and the latest own price. A split Yahoo reports
   but no booking records shows as a warning row above the strip with Book
