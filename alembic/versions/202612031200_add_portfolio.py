@@ -127,7 +127,7 @@ def upgrade() -> None:
             name="ck_portfolio_transactions_kind",
         ),
         sa.CheckConstraint(
-            "source in ('manual', 'csv', 'consorsbank_csv', 'ing_pdf')",
+            "source in ('manual', 'csv', 'consorsbank_pdf', 'ing_pdf')",
             name="ck_portfolio_transactions_source",
         ),
         sa.CheckConstraint(

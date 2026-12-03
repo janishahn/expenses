@@ -1193,7 +1193,7 @@ class PortfolioTransaction(Base):
             name="ck_portfolio_transactions_kind",
         ),
         CheckConstraint(
-            "source in ('manual', 'csv', 'consorsbank_csv', 'ing_pdf')",
+            "source in ('manual', 'csv', 'consorsbank_pdf', 'ing_pdf')",
             name="ck_portfolio_transactions_source",
         ),
         CheckConstraint(

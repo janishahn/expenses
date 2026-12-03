@@ -5967,7 +5967,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "manual" | "csv" | "consorsbank_csv" | "ing_pdf";
+            source: "manual" | "csv" | "consorsbank_pdf" | "ing_pdf";
             /** Split Denominator */
             split_denominator: number | null;
             /** Split Numerator */

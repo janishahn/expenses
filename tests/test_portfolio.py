@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
+from sqlalchemy import select
 from test_market_data import FakeMarket, _at
 
 from expenses.api import portfolio_routes
@@ -12,11 +13,14 @@ from expenses.db.models import (
     BalanceAnchor,
     Category,
     Instrument,
+    PortfolioAccount,
     PortfolioTransaction,
     PriceDaily,
     Transaction,
     TransactionType,
+    User,
 )
+from expenses.schemas import PortfolioTransactionIn
 from expenses.services import market_data
 from expenses.services.main import BalanceAnchorService
 from expenses.services.market_data import IntradayQuote
@@ -26,7 +30,11 @@ from expenses.services.portfolio.analytics import (
     irr,
     performance,
 )
-from expenses.services.portfolio.ledger import LedgerError, replay_depot
+from expenses.services.portfolio.ledger import (
+    LedgerError,
+    create_transactions,
+    replay_depot,
+)
 from expenses.services.portfolio.valuation import PriceBook, Quote
 
 _START = date(2024, 1, 2)
@@ -214,6 +222,45 @@ def test_selling_more_than_held_is_refused(steps) -> None:
 
 def _booking(account_id: int, kind: str, occurred_on: str, **fields) -> dict:
     return {"account_id": account_id, "kind": kind, "occurred_on": occurred_on} | fields
+
+
+def test_imported_bookings_are_checked_together(db_session) -> None:
+    user_id = db_session.scalar(select(User.id))
+    depot = PortfolioAccount(user_id=user_id, name="Imported")
+    db_session.add(depot)
+    db_session.flush()
+
+    def row(kind: str, day: str, shares: int, net_cents: int, import_hash: str):
+        booking = _booking(
+            depot.id,
+            kind,
+            day,
+            isin=_ISIN,
+            quantity_e8=shares * 10**8,
+            price_micros=100_000_000,
+            gross_cents=abs(net_cents),
+            net_cents=net_cents,
+        )
+        return PortfolioTransactionIn.model_validate(booking), "csv", import_hash
+
+    # A file may list a sale before the buy it sells from.
+    created = create_transactions(
+        db_session,
+        user_id,
+        [
+            row("sell", "2026-01-10", 1, 10_000, "b"),
+            row("buy", "2026-01-05", 2, -20_000, "a"),
+        ],
+    )
+    assert [(txn.kind, txn.source, txn.import_hash) for txn in created] == [
+        ("sell", "csv", "b"),
+        ("buy", "csv", "a"),
+    ]
+    with pytest.raises(LedgerError):
+        create_transactions(
+            db_session, user_id, [row("sell", "2026-01-20", 5, 50_000, "c")]
+        )
+    db_session.rollback()
 
 
 def test_ledger_edits_never_leave_a_depot_short(
