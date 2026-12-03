@@ -1149,7 +1149,7 @@ class PortfolioTransaction(Base):
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
     account_id: Mapped[int] = mapped_column(
-        ForeignKey("portfolio_accounts.id", ondelete="CASCADE"), nullable=False
+        ForeignKey("portfolio_accounts.id"), nullable=False
     )
     kind: Mapped[str] = mapped_column(String(12), nullable=False)
     occurred_on: Mapped[date] = mapped_column(Date, nullable=False)

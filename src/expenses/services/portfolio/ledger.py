@@ -185,6 +185,29 @@ def _take_fifo(lots: deque[Lot], txn: PortfolioTransaction) -> int:
     return cost
 
 
+def _split(lots: deque[Lot], numerator: int, denominator: int) -> None:
+    """Scale the position, rounded to 1e-8 shares, keeping each lot's cost.
+
+    The position is rounded once and the rounding shared out by largest
+    remainder, so lots that each round down never lose a share between them.
+    """
+    exact = [Decimal(lot.quantity_e8) * numerator / denominator for lot in lots]
+    held = sum(lot.quantity_e8 for lot in lots)
+    target = int(
+        (Decimal(held) * numerator / denominator).quantize(
+            Decimal(1), rounding=ROUND_HALF_EVEN
+        )
+    )
+    scaled = [int(value) for value in exact]
+    by_remainder = sorted(
+        range(len(lots)), key=lambda index: exact[index] - scaled[index], reverse=True
+    )
+    for index in by_remainder[: target - sum(scaled)]:
+        scaled[index] += 1
+    for lot, quantity in zip(lots, scaled, strict=True):
+        lot.quantity_e8 = quantity
+
+
 def replay_depot(transactions: Iterable[PortfolioTransaction]) -> DepotReplay:
     """Replay one depot's bookings in ledger order. Raises LedgerError on a short."""
     replay = DepotReplay()
@@ -199,20 +222,21 @@ def replay_depot(transactions: Iterable[PortfolioTransaction]) -> DepotReplay:
             assert txn.quantity_e8 is not None
             assert txn.carried_acquired_on is not None
             assert txn.carried_cost_cents is not None
-            lots.append(
-                Lot(txn.carried_acquired_on, txn.quantity_e8, txn.carried_cost_cents)
+            # FIFO goes by acquisition date, so an older lot moves ahead of
+            # later buys. Buys arrive in date order and need no sorting.
+            position = sum(
+                1 for lot in lots if lot.acquired_on <= txn.carried_acquired_on
+            )
+            lots.insert(
+                position,
+                Lot(txn.carried_acquired_on, txn.quantity_e8, txn.carried_cost_cents),
             )
         elif txn.kind in ("sell", "transfer_out"):
             replay.disposals.append(Disposal(txn, _take_fifo(lots, txn)))
         elif txn.kind == "split":
             assert txn.split_numerator is not None
             assert txn.split_denominator is not None
-            for lot in lots:
-                split = Decimal(lot.quantity_e8) * txn.split_numerator
-                split /= txn.split_denominator
-                lot.quantity_e8 = int(
-                    split.quantize(Decimal(1), rounding=ROUND_HALF_EVEN)
-                )
+            _split(lots, txn.split_numerator, txn.split_denominator)
     return replay
 
 
@@ -271,7 +295,10 @@ def depot_transactions(db: Session, account_id: int) -> list[PortfolioTransactio
 
 
 def _check_depots(db: Session, account_ids: set[int]) -> None:
+    # The flush takes SQLite's write lock, which is held until commit. Reloading
+    # then replays what is stored, including another request's committed edit.
     db.flush()
+    db.expire_all()
     for account_id in account_ids:
         replay_depot(depot_transactions(db, account_id))
 

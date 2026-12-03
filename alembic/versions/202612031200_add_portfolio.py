@@ -98,7 +98,7 @@ def upgrade() -> None:
         sa.Column(
             "account_id",
             sa.Integer(),
-            sa.ForeignKey("portfolio_accounts.id", ondelete="CASCADE"),
+            sa.ForeignKey("portfolio_accounts.id"),
             nullable=False,
         ),
         sa.Column("kind", sa.String(12), nullable=False),

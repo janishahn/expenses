@@ -174,18 +174,15 @@ def delete_account(
         account = ledger.user_account(db, user_id, account_id)
     except PortfolioNotFoundError as exc:
         raise _not_found(exc) from exc
-    has_transactions = db.scalar(
-        select(PortfolioTransaction.id)
-        .where(PortfolioTransaction.account_id == account.id)
-        .limit(1)
-    )
-    if has_transactions is not None:
+    db.delete(account)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
         raise HTTPException(
             status_code=409,
             detail="This depot has transactions. Archive it, or delete them first.",
-        )
-    db.delete(account)
-    db.commit()
+        ) from exc
     return {"status": "ok"}
 
 

@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from decimal import ROUND_HALF_EVEN, Decimal
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,8 +14,9 @@ _ISIN = "IE00B4L5Y983"
 _OTHER_ISIN = "DE0005933931"
 
 # One step: (kind, instrument 0 or 1, size). A buy's size is its quantity and
-# cost; a sell's is the share of the holding it sells, in thousandths; a
-# split's is its ratio.
+# cost; a sell's is the share of the holding it sells, in thousandths, and its
+# proceeds; a split's is its ratio; a transfer in's is its quantity, carried
+# cost, and how many days before arrival it was bought.
 _steps = st.lists(
     st.one_of(
         st.tuples(
@@ -32,21 +34,34 @@ _steps = st.lists(
             st.integers(0, 1),
             st.tuples(st.integers(1, 20), st.integers(1, 20)),
         ),
+        st.tuples(
+            st.just("transfer_in"),
+            st.integers(0, 1),
+            st.tuples(
+                st.integers(1, 10**12), st.integers(0, 10**9), st.integers(0, 400)
+            ),
+        ),
     ),
     max_size=25,
 )
 
 
-def _ledger(steps) -> list[PortfolioTransaction]:
-    """Bookings for the steps, selling only what a plain running total holds."""
+def _scaled(quantity: int, numerator: int, denominator: int) -> int:
+    exact = Decimal(quantity) * numerator / denominator
+    return int(exact.quantize(Decimal(1), rounding=ROUND_HALF_EVEN))
+
+
+def _ledger(steps) -> tuple[list[PortfolioTransaction], list[int]]:
+    """Bookings for the steps and the quantity a plain running total holds."""
     held = [0, 0]
     ledger = []
-    for index, (kind, instrument, (first, second)) in enumerate(steps):
+    for index, (kind, instrument, size) in enumerate(steps):
+        occurred_on = _START + timedelta(days=index)
         txn = PortfolioTransaction(
             id=index + 1,
             account_id=1,
             kind=kind,
-            occurred_on=_START + timedelta(days=index),
+            occurred_on=occurred_on,
             instrument_id=instrument + 1,
             gross_cents=0,
             fee_cents=0,
@@ -54,61 +69,78 @@ def _ledger(steps) -> list[PortfolioTransaction]:
             net_cents=0,
         )
         if kind == "buy":
-            txn.quantity_e8, txn.net_cents = first, -second
-            held[instrument] += first
+            txn.quantity_e8, txn.net_cents = size[0], -size[1]
+            held[instrument] += size[0]
         elif kind == "sell":
-            quantity = held[instrument] * first // 1000
+            quantity = held[instrument] * size[0] // 1000
             if quantity == 0:
                 continue
-            txn.quantity_e8, txn.net_cents = quantity, second
+            txn.quantity_e8, txn.net_cents = quantity, size[1]
             held[instrument] -= quantity
-        else:
-            if first == second:
+        elif kind == "split":
+            if size[0] == size[1]:
                 continue
-            txn.split_numerator, txn.split_denominator = first, second
-            # Lots round separately, so a later sell could exceed their sum.
-            held[instrument] = 0
+            txn.split_numerator, txn.split_denominator = size
+            held[instrument] = _scaled(held[instrument], *size)
+        else:
+            txn.quantity_e8, txn.carried_cost_cents = size[0], size[1]
+            txn.carried_acquired_on = occurred_on - timedelta(days=size[2])
+            held[instrument] += size[0]
         ledger.append(txn)
-    return ledger
+    return ledger, held
 
 
+# Three one-share lots after a 1:3 reverse split still make one share.
+@example(
+    steps=[
+        ("buy", 0, (10**8, 7)),
+        ("buy", 0, (10**8, 7)),
+        ("buy", 0, (10**8, 7)),
+        ("split", 0, (1, 3)),
+        ("sell", 0, (1000, 5)),
+    ]
+)
 @example(steps=[("buy", 0, (3, 100)), ("sell", 0, (334, 50)), ("sell", 0, (500, 1))])
-@example(steps=[("buy", 0, (1, 7)), ("buy", 0, (1, 7)), ("split", 0, (1, 3))])
+@example(steps=[("buy", 0, (10**8, 20_000)), ("transfer_in", 0, (10**8, 10_000, 30))])
 @settings(max_examples=300, deadline=None)
 @given(steps=_steps)
 def test_fifo_lots_keep_quantity_and_cost(steps) -> None:
-    ledger = _ledger(steps)
+    ledger, held = _ledger(steps)
     replay = replay_depot(ledger)
 
     for instrument_id in (1, 2):
         bookings = [txn for txn in ledger if txn.instrument_id == instrument_id]
-        lots = replay.lots.get(instrument_id, [])
+        lots = list(replay.lots.get(instrument_id, []))
         disposals = [
             disposal
             for disposal in replay.disposals
             if disposal.transaction.instrument_id == instrument_id
         ]
-        bought_cost = sum(-txn.net_cents for txn in bookings if txn.kind == "buy")
+        assert sum(lot.quantity_e8 for lot in lots) == held[instrument_id - 1]
+        # First in, first out goes by acquisition date, also for transfers.
+        assert [lot.acquired_on for lot in lots] == sorted(
+            lot.acquired_on for lot in lots
+        )
+        added_cost = sum(-txn.net_cents for txn in bookings if txn.kind == "buy")
+        added_cost += sum(
+            txn.carried_cost_cents or 0 for txn in bookings if txn.kind == "transfer_in"
+        )
         # Cost only moves between open lots and sells: none is lost or made up,
         # also across splits.
         assert (
             sum(lot.cost_cents for lot in lots)
             + sum(disposal.cost_cents for disposal in disposals)
-            == bought_cost
+            == added_cost
         )
         for disposal in disposals:
             txn = disposal.transaction
             assert disposal.realized_gain_cents == txn.net_cents - disposal.cost_cents
-        if not any(txn.kind == "split" for txn in bookings):
-            bought = sum(txn.quantity_e8 for txn in bookings if txn.kind == "buy")
-            sold = sum(txn.quantity_e8 for txn in bookings if txn.kind == "sell")
-            assert sum(lot.quantity_e8 for lot in lots) == bought - sold
 
 
 @settings(max_examples=200, deadline=None)
 @given(steps=_steps, ratio=st.tuples(st.integers(1, 20), st.integers(1, 20)))
 def test_split_keeps_total_cost_and_scales_quantity(steps, ratio) -> None:
-    ledger = _ledger(steps)
+    ledger, _ = _ledger(steps)
     numerator, denominator = ratio
     if numerator == denominator:
         return
@@ -131,17 +163,18 @@ def test_split_keeps_total_cost_and_scales_quantity(steps, ratio) -> None:
     after = list(replay_depot([*ledger, split]).lots.get(1, []))
 
     assert [lot.cost_cents for lot in after] == costs_before
+    assert sum(lot.quantity_e8 for lot in after) == _scaled(
+        sum(quantities_before), numerator, denominator
+    )
     for lot, quantity in zip(after, quantities_before, strict=True):
-        # Each lot rounds to whole 1e-8 shares.
-        assert abs(lot.quantity_e8 * denominator - quantity * numerator) * 2 <= (
-            denominator
-        )
+        # Each lot stays within one 1e-8 share of its exact new quantity.
+        assert abs(lot.quantity_e8 * denominator - quantity * numerator) < denominator
 
 
 @given(steps=_steps)
 @settings(max_examples=100, deadline=None)
 def test_selling_more_than_held_is_refused(steps) -> None:
-    ledger = _ledger(steps)
+    ledger, _ = _ledger(steps)
     held = sum(lot.quantity_e8 for lot in replay_depot(ledger).lots.get(1, []))
     oversell = PortfolioTransaction(
         id=len(steps) + 1,
