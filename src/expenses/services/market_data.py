@@ -655,11 +655,20 @@ def _intraday_cached(
     wanted = list(dict.fromkeys(symbols))
     now = _now()
     in_hours = now.weekday() < 5 and _INTRADAY_START <= now.time() < _INTRADAY_END
+    # The end of the latest session that has closed.
+    closed_on = now.date()
+    if now.time() < _INTRADAY_END:
+        closed_on -= timedelta(days=1)
+    while closed_on.weekday() >= 5:
+        closed_on -= timedelta(days=1)
+    last_close = datetime.combine(closed_on, _INTRADAY_END, now.tzinfo)
     # During trading hours an entry is fetched again after the TTL. Outside
-    # them prices do not move, so only a symbol without an entry is fetched,
-    # such as after a restart. A failed or missing symbol keeps its previous
-    # entry and waits a full TTL. Due symbols are marked under the lock and
-    # fetched outside it: other requests meanwhile get the previous entry.
+    # them prices do not move, so an entry fetched after the latest close
+    # stays until the next session; an older one, or a symbol without an
+    # entry (such as after a restart), is fetched once. A failed or missing
+    # symbol keeps its previous entry and waits a full TTL. Due symbols are
+    # marked under the lock and fetched outside it: other requests meanwhile
+    # get the previous entry.
     with _intraday_lock:
         due = [
             symbol
@@ -667,7 +676,11 @@ def _intraday_cached(
             if (requested := _intraday_requested.get((range_, symbol))) is None
             or (
                 now - requested >= INTRADAY_TTL
-                and (in_hours or (range_, symbol) not in _intraday)
+                and (
+                    in_hours
+                    or requested < last_close
+                    or (range_, symbol) not in _intraday
+                )
             )
         ]
         for symbol in due:
