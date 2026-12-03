@@ -17,7 +17,7 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 import httpx
-from sqlalchemy import case, delete, func, or_, select, update
+from sqlalchemy import ColumnElement, case, delete, func, or_, select, true, update
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Engine
@@ -35,13 +35,18 @@ from expenses.infra.market_data import MarketDataError, new_client, openfigi, ya
 logger = get_logger("expenses.market_data")
 
 BERLIN = ZoneInfo("Europe/Berlin")
-# Yahoo's daily bar for today is final once Xetra's closing auction is over.
+# Yahoo's daily bar for today is final once its exchange has closed: Xetra
+# after the closing auction, other European exchanges (Frankfurt trades the
+# longest) by 22:00.
 _XETRA_CLOSED_AT = time(17, 45)
+_OTHER_EXCHANGES_CLOSED_AT = time(22, 0)
 # Intraday prices lag about 15 minutes, so the window ends 20 minutes after Xetra.
 _INTRADAY_START = time(9, 0)
 _INTRADAY_END = time(17, 55)
 INTRADAY_TTL = timedelta(minutes=15)
 _INTRADAY_TIMEOUT_SECS = 5.0
+# A page waits this long for a refresh; a slower one finishes in the background.
+_INTRADAY_WAIT_SECS = 2.0
 SYNC_PACE_SECS = 1.0
 # The nightly job refetches this overlap to absorb late corrections.
 _SYNC_OVERLAP = timedelta(days=5)
@@ -103,34 +108,50 @@ def resolve_instrument(
 
     Sets the symbol, status (resolved or unresolved), name, kind and check
     time. Raises MarketDataError when OpenFIGI or Yahoo cannot be reached;
-    the instrument is then left unchanged.
+    the instrument is then left unchanged, as it is when another request
+    changed it during the lookup.
     """
+    status, symbol = instrument.symbol_status, instrument.yahoo_symbol
     listings = openfigi.map_isins(client, [instrument.isin]).get(instrument.isin)
     if listings is None:
         raise MarketDataError(f"OpenFIGI could not map {instrument.isin}")
     found = _find_symbol(
         client, instrument.isin, listings, _latest_buy(db, instrument.id)
     )
-    _apply_resolution(db, instrument, found, listings)
+    if _claim(
+        db,
+        instrument,
+        Instrument.symbol_status == status,
+        Instrument.yahoo_symbol.is_not_distinct_from(symbol),
+    ):
+        _apply_resolution(db, instrument, found, listings)
 
 
 def set_instrument_symbol(
-    db: Session, instrument: Instrument, symbol: str, *, client: httpx.Client
+    db: Session,
+    instrument: Instrument,
+    symbol: str,
+    *,
+    user_id: int,
+    client: httpx.Client,
 ) -> None:
-    """Point the instrument at a Yahoo symbol the user chose.
+    """Point the instrument at a Yahoo symbol that user `user_id` chose.
 
-    The symbol passes the same validation as an automatic one, or this raises
-    SymbolValidationError. Stored closes are replaced by the new listing's
-    history. Raises MarketDataError when Yahoo cannot be reached.
+    The symbol passes the same validation as an automatic one, checked against
+    that user's own latest buy, or this raises SymbolValidationError. Stored
+    closes are replaced by the new listing's history. Raises MarketDataError
+    when Yahoo cannot be reached.
     """
     symbol = symbol.strip().upper()
-    chart = _validate(client, symbol, _latest_buy(db, instrument.id))
+    chart = _validate(client, symbol, _latest_buy(db, instrument.id, user_id=user_id))
     earliest = _earliest_transaction(db, instrument.id)
     history = (
         _fetch_history(client, symbol, earliest - _BACKFILL_LEAD)
         if earliest is not None
         else None
     )
+    # The user's choice wins over changes made during the fetch.
+    _claim(db, instrument)
     _set_symbol(db, instrument, symbol)
     instrument.symbol_status = "resolved"
     if instrument.name is None and chart.name:
@@ -220,6 +241,27 @@ def _apply_resolution(
         instrument.kind = kind
 
 
+def _claim(
+    db: Session, instrument: Instrument, *unchanged: ColumnElement[bool]
+) -> bool:
+    """Lock the instrument's row for this transaction and reload it.
+
+    Called after the HTTP calls: the update takes SQLite's write lock and checks
+    `unchanged` in one step, so changes made during the fetch are seen and
+    never overwritten. False when `unchanged` no longer holds.
+    """
+    db.flush()
+    claimed = db.scalar(
+        update(Instrument)
+        .where(Instrument.id == instrument.id, *unchanged)
+        .values(symbol_checked_at=Instrument.symbol_checked_at)
+        .returning(Instrument.id),
+        execution_options={"synchronize_session": False},
+    )
+    db.refresh(instrument)
+    return claimed is not None
+
+
 def _set_symbol(db: Session, instrument: Instrument, symbol: str | None) -> None:
     if symbol != instrument.yahoo_symbol:
         # Closes of another listing must not mix with the new one's.
@@ -257,13 +299,17 @@ def _euros(micros: int) -> str:
     return f"{Decimal(micros).scaleb(-6).normalize():f}"
 
 
-def _latest_buy(db: Session, instrument_id: int) -> _Buy | None:
+def _latest_buy(
+    db: Session, instrument_id: int, *, user_id: int | None = None
+) -> _Buy | None:
+    """The latest buy of the instrument, of one user or of anyone."""
     row = db.execute(
         select(PortfolioTransaction.occurred_on, PortfolioTransaction.price_micros)
         .where(
             PortfolioTransaction.instrument_id == instrument_id,
             PortfolioTransaction.kind == "buy",
             PortfolioTransaction.price_micros > 0,
+            PortfolioTransaction.user_id == user_id if user_id is not None else true(),
         )
         .order_by(
             PortfolioTransaction.occurred_on.desc(), PortfolioTransaction.id.desc()
@@ -368,7 +414,9 @@ def run_market_daily_sync(bind: Engine, *, client: httpx.Client | None = None) -
         for instrument_id, found in resolutions.items():
             instrument = db.get(Instrument, instrument_id)
             # Skip instruments that changed meanwhile, such as by a user's symbol.
-            if instrument is None or instrument.symbol_status != "pending":
+            if instrument is None or not _claim(
+                db, instrument, Instrument.symbol_status == "pending"
+            ):
                 continue
             _apply_resolution(db, instrument, found, listings[instrument.isin])
             if found is not None:
@@ -492,9 +540,10 @@ def _earliest_transaction(db: Session, instrument_id: int) -> date | None:
 def _fetch_history(client: httpx.Client, symbol: str, start: date) -> _History:
     now = _now()
     # Never store a day that is still trading.
-    through = (
-        now.date() if now.time() >= _XETRA_CLOSED_AT else now.date() - timedelta(days=1)
+    closed_at = (
+        _XETRA_CLOSED_AT if symbol.endswith(".DE") else _OTHER_EXCHANGES_CLOSED_AT
     )
+    through = now.date() if now.time() >= closed_at else now.date() - timedelta(days=1)
     # Yahoo adjusts earlier closes for every split up to now, so the request
     # runs through today to include the events of today's splits as well.
     chart = yahoo.fetch_daily_chart(client, symbol, start, now.date())
@@ -513,26 +562,16 @@ def _store_history(
     db: Session, instrument: Instrument, symbol: str, history: _History, earliest: date
 ) -> bool:
     """Store fetched closes; False if the instrument moved off `symbol` meanwhile."""
-    db.flush()
-    newest = max(history.closes, default=None)
-    # Updating the row first takes SQLite's write lock and checks the symbol in
-    # one step, so a listing set during the fetch never gets the old one's prices.
-    claimed = db.scalar(
-        update(Instrument)
-        .where(Instrument.id == instrument.id, Instrument.yahoo_symbol == symbol)
-        .values(
-            # Only as far as Yahoo delivered, so days a stale response lacks
-            # are fetched again.
-            prices_synced_through=newest
-            if newest is not None
-            else Instrument.prices_synced_through
-        )
-        .returning(Instrument.id),
-        execution_options={"synchronize_session": False},
-    )
-    if claimed is None:
+    if not _claim(db, instrument, Instrument.yahoo_symbol == symbol):
         return False
-    db.refresh(instrument)
+    # The cursor follows the newest close received, so days a stale response
+    # lacks are fetched again.
+    newest = max(history.closes, default=None)
+    if newest is not None and (
+        instrument.prices_synced_through is None
+        or newest > instrument.prices_synced_through
+    ):
+        instrument.prices_synced_through = newest
     if history.closes:
         insert = (
             postgresql_insert
@@ -631,7 +670,11 @@ def _intraday_cached(
         for symbol in due:
             _intraday_requested[(range_, symbol)] = now
     if due:
-        _refresh_intraday(due, range_, client)
+        refresh = threading.Thread(
+            target=_refresh_intraday, args=(due, range_, client), daemon=True
+        )
+        refresh.start()
+        refresh.join(_INTRADAY_WAIT_SECS)
     return {
         symbol: series
         for symbol in wanted

@@ -369,7 +369,10 @@ def test_set_instrument_symbol_validates_then_replaces_history(engine, market, c
     market.listing("NEW.F", {date(2026, 11, 30): 99.0, date(2026, 12, 2): 101.0})
     with Session(engine) as db, market.client() as client:
         instrument = _instrument(db, yahoo_symbol="OLD.DE", symbol_status="resolved")
-        _trade(db, _user(db), instrument, date(2026, 11, 30), price="98")
+        alice = _user(db)
+        _trade(db, alice, instrument, date(2026, 11, 30), price="98")
+        # Another user's later buy is neither checked nor revealed.
+        _trade(db, _user(db, "bob"), instrument, date(2026, 12, 1), price="500")
         old_closes = {date(2026, 11, 28): 1_000_000, date(2026, 11, 30): 1_000_000}
         db.add_all(
             PriceDaily(instrument_id=instrument.id, trade_date=day, close_micros=close)
@@ -377,11 +380,15 @@ def test_set_instrument_symbol_validates_then_replaces_history(engine, market, c
         )
 
         with pytest.raises(SymbolValidationError, match="USD"):
-            market_data.set_instrument_symbol(db, instrument, "NEW.PA", client=client)
+            market_data.set_instrument_symbol(
+                db, instrument, "NEW.PA", user_id=alice.user_id, client=client
+            )
         assert instrument.yahoo_symbol == "OLD.DE"
         assert _closes(db, instrument) == old_closes
 
-        market_data.set_instrument_symbol(db, instrument, " new.f ", client=client)
+        market_data.set_instrument_symbol(
+            db, instrument, " new.f ", user_id=alice.user_id, client=client
+        )
 
         assert instrument.yahoo_symbol == "NEW.F"
         assert _closes(db, instrument) == {
