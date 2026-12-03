@@ -431,10 +431,16 @@ def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsO
             )
         )
     held.sort(key=lambda holding: -holding.value_cents)
-    # The day's change counts only prices of the latest day: an older price
-    # changed on an earlier day, and a stale one long ago.
+    # The day's change counts only prices of the latest day with a change: an
+    # older price changed on an earlier day, a stale one long ago, and a first
+    # price has nothing to change from.
     change_on = max(
-        (holding.price.on for holding in held if not holding.price.stale), default=None
+        (
+            holding.price.on
+            for holding in held
+            if not holding.price.stale and holding.day_change_cents is not None
+        ),
+        default=None,
     )
     total_value = sum(holding.value_cents for holding in held)
     total_cost = sum(holding.cost_cents for holding in held)
@@ -448,6 +454,7 @@ def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsO
             for holding in held
             if holding.price.on == change_on
         ),
+        day_change_on=change_on,
         holdings=held,
         accounts=[
             PortfolioAccountValueOut(account_id=account_id, value_cents=value)

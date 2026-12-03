@@ -8271,6 +8271,18 @@
             "title": "Day Change Cents",
             "type": "integer"
           },
+          "day_change_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Change On"
+          },
           "holdings": {
             "items": {
               "$ref": "#/components/schemas/PortfolioHoldingOut"
@@ -8307,6 +8319,7 @@
           "cost_cents",
           "unrealized_gain_cents",
           "day_change_cents",
+          "day_change_on",
           "holdings",
           "accounts",
           "kinds",

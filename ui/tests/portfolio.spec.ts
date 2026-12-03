@@ -99,6 +99,7 @@ test.describe("Portfolio", () => {
 
     // A price saved by mistake can be taken back.
     await security.getByRole("button", { name: "Remove" }).click()
+    await page.getByRole("dialog", { name: "Remove this price?" }).getByRole("button", { name: "Remove" }).click()
     await expect(metric(page, "Value")).toContainText("No price yet")
     await expect(security).not.toContainText("Own price")
   })

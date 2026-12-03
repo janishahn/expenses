@@ -2314,8 +2314,10 @@ class PortfolioHoldingsOut(OutModel):
     value_cents: int
     cost_cents: int
     unrealized_gain_cents: int
-    # The change of the holdings priced on the latest price day.
+    # The change of the holdings priced on `day_change_on`, the latest price day
+    # with a change; null without one.
     day_change_cents: int
+    day_change_on: Optional[date] = None
     holdings: list[PortfolioHoldingOut]
     accounts: list[PortfolioAccountValueOut]
     kinds: list[PortfolioKindValueOut]

@@ -5671,6 +5671,8 @@ export interface components {
             cost_cents: number;
             /** Day Change Cents */
             day_change_cents: number;
+            /** Day Change On */
+            day_change_on: string | null;
             /** Holdings */
             holdings: components["schemas"]["PortfolioHoldingOut"][];
             /** Kinds */

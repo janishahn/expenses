@@ -48,6 +48,7 @@ import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { SettingRow } from "../components/ui/SettingsShell"
 import { MetricStrip, Sheet, SummaryCard, type Metric } from "../components/ui/Sheet"
 import { showToast } from "../components/ui/toast-store"
+import { confirmDialog } from "../components/confirm"
 import { BookingDialog, type BookingDraft } from "./BookingDialog"
 import { ManualPriceDialog, SymbolDialog } from "./HoldingDialogs"
 import { RANGE_OPTIONS, dayAxis, parseRange, rangeStart, thinned, timeAxis, type ChartRange } from "./portfolio-ranges"
@@ -207,9 +208,16 @@ function PriceCard({
     setSearchParams(params, { replace: true })
   }
   const price = holding?.price
-  const meta = price ? (
+  // The latest quote as quoted, like the chart. The holding's price is in the shares held, which
+  // differ from the quote's after a split booked since; an intraday price is never before one.
+  const quoted = history.prices[history.prices.length - 1]
+  const meta = price?.at ? (
     <>
-      {formatPricePrivate(price.price_micros)} · {price.at ? formatClockTime(price.at) : shortDateLabel(price.on)}
+      {formatPricePrivate(price.price_micros)} · {formatClockTime(price.at)}
+    </>
+  ) : price && quoted ? (
+    <>
+      {formatPricePrivate(quoted.price_micros)} · {shortDateLabel(quoted.on)}
     </>
   ) : undefined
   // A booking on a day without a price of its own, such as a Saturday, sits on the price before it
@@ -514,7 +522,14 @@ function SecurityCard({
                 variant="ghost"
                 size="small"
                 disabled={removeManual.isPending}
-                onClick={() => removeManual.mutate(latestManual.price_date)}
+                onClick={async () => {
+                  const confirmed = await confirmDialog({
+                    title: "Remove this price?",
+                    description: `Your price of ${formatPricePrivate(latestManual.price_micros)} on ${formatShortDate(latestManual.price_date)}.`,
+                    confirmLabel: "Remove",
+                  })
+                  if (confirmed) removeManual.mutate(latestManual.price_date)
+                }}
               >
                 Remove
               </Button>

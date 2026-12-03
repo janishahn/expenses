@@ -120,7 +120,7 @@ function ChangeLine({
       <>
         <Gain cents={holdings.day_change_cents} />
         {before > 0 ? <> · {formatPercent((holdings.day_change_cents / before) * 100, { signed: true, tenths: true })}</> : null}{" "}
-        {changeDay(holdings.holdings.filter((holding) => !holding.price.stale).map((holding) => holding.price.on))}
+        {changeDay(holdings.day_change_on ? [holdings.day_change_on] : [])}
       </>
     )
   }

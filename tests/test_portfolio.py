@@ -504,10 +504,17 @@ def test_the_day_change_counts_only_the_latest_prices() -> None:
     second = Instrument(
         id=2, isin=_OTHER_ISIN, symbol_status="resolved", has_logo=False
     )
-    days = [_START + timedelta(days=day) for day in range(3)]
+    third = Instrument(
+        id=3, isin="DE0007164600", symbol_status="unresolved", has_logo=False
+    )
+    days = [_START + timedelta(days=day) for day in range(4)]
     ledger = Ledger(
-        [_buy_one(1, first, days[0]), _buy_one(2, second, days[0])],
-        {1: first, 2: second},
+        [
+            _buy_one(1, first, days[0]),
+            _buy_one(2, second, days[0]),
+            _buy_one(3, third, days[0]),
+        ],
+        {1: first, 2: second, 3: third},
     )
     book = PriceBook(
         {
@@ -521,14 +528,17 @@ def test_the_day_change_counts_only_the_latest_prices() -> None:
                 days[0]: Quote(100_000_000, days[0], "close"),
                 days[1]: Quote(120_000_000, days[1], "close"),
             },
+            # A first own price, later still: nothing to change from.
+            3: {days[3]: Quote(90_000_000, days[3], "manual")},
         }
     )
-    result = holdings(ledger, book, days[2])
-    assert sorted(holding.day_change_cents for holding in result.holdings) == [
+    result = holdings(ledger, book, days[3])
+    assert sorted((holding.day_change_cents or 0) for holding in result.holdings) == [
+        0,
         500,
         2_000,
     ]
-    assert result.day_change_cents == 500
+    assert (result.day_change_cents, result.day_change_on) == (500, days[2])
 
 
 def _priced(
