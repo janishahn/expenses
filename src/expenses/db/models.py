@@ -4,6 +4,7 @@ from enum import Enum
 from typing import Optional
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     Column,
@@ -1025,3 +1026,169 @@ class ReceiptItem(Base):
     attachment: Mapped[ReceiptAttachment] = relationship(
         "ReceiptAttachment", back_populates="items"
     )
+
+
+class Instrument(Base):
+    """A security by ISIN, shared by all users. Name and kind stay null until known."""
+
+    __tablename__ = "instruments"
+    __table_args__ = (
+        UniqueConstraint("isin", name="uq_instruments_isin"),
+        CheckConstraint(
+            "kind IS NULL OR kind in ('stock', 'etf', 'fund', 'etc', 'other')",
+            name="ck_instruments_kind",
+        ),
+        CheckConstraint(
+            "symbol_status in ('pending', 'resolved', 'unresolved')",
+            name="ck_instruments_symbol_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    isin: Mapped[str] = mapped_column(String(12), nullable=False)
+    name: Mapped[Optional[str]] = mapped_column(String(200))
+    kind: Mapped[Optional[str]] = mapped_column(String(10))
+    yahoo_symbol: Mapped[Optional[str]] = mapped_column(String(32))
+    symbol_status: Mapped[str] = mapped_column(
+        String(12), nullable=False, default="pending"
+    )
+    symbol_checked_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    prices_synced_through: Mapped[Optional[date]] = mapped_column(Date)
+    last_split_on: Mapped[Optional[date]] = mapped_column(Date)
+    # Text like "4:1": new shares per old shares.
+    last_split_ratio: Mapped[Optional[str]] = mapped_column(String(20))
+
+
+class PriceDaily(Base):
+    """Unadjusted daily closing price of an instrument's Yahoo listing, in EUR micros."""
+
+    __tablename__ = "price_daily"
+    __table_args__ = (CheckConstraint("close_micros > 0", name="ck_price_daily_close"),)
+
+    instrument_id: Mapped[int] = mapped_column(
+        ForeignKey("instruments.id", ondelete="CASCADE"), primary_key=True
+    )
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    close_micros: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+
+class PortfolioPreference(Base):
+    """Module switches. No row means expenses on, portfolio off."""
+
+    __tablename__ = "portfolio_preferences"
+    __table_args__ = (
+        CheckConstraint(
+            "portfolio_enabled OR expenses_enabled",
+            name="ck_portfolio_preferences_one_module",
+        ),
+    )
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    portfolio_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
+    expenses_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=True, nullable=False
+    )
+
+
+class PortfolioAccount(Base):
+    """A depot. Its transactions are recorded against it; cash lives elsewhere."""
+
+    __tablename__ = "portfolio_accounts"
+    __table_args__ = (
+        UniqueConstraint("user_id", "name", name="uq_portfolio_accounts_user_name"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    institution: Mapped[Optional[str]] = mapped_column(String(120))
+    archived_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+
+
+class PortfolioTransaction(Base):
+    """One booking in a depot, the source of truth for holdings and performance.
+
+    gross, fee and tax are magnitudes (tax is negative for a refund). net_cents is
+    the broker's signed cash effect on the settlement account and is authoritative.
+    """
+
+    __tablename__ = "portfolio_transactions"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id", "import_hash", name="uq_portfolio_transactions_user_hash"
+        ),
+        Index("ix_portfolio_transactions_user_date", "user_id", "occurred_on"),
+        Index("ix_portfolio_transactions_account_date", "account_id", "occurred_on"),
+        Index("ix_portfolio_transactions_instrument", "instrument_id"),
+        CheckConstraint(
+            "kind in ('buy', 'sell', 'dividend', 'fee', 'tax', "
+            "'transfer_in', 'transfer_out', 'split')",
+            name="ck_portfolio_transactions_kind",
+        ),
+        CheckConstraint(
+            "source in ('manual', 'csv', 'consorsbank_csv', 'ing_pdf')",
+            name="ck_portfolio_transactions_source",
+        ),
+        CheckConstraint(
+            "gross_cents >= 0 AND fee_cents >= 0",
+            name="ck_portfolio_transactions_magnitudes",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("portfolio_accounts.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(12), nullable=False)
+    occurred_on: Mapped[date] = mapped_column(Date, nullable=False)
+    instrument_id: Mapped[Optional[int]] = mapped_column(ForeignKey("instruments.id"))
+    quantity_e8: Mapped[Optional[int]] = mapped_column(BigInteger)
+    price_micros: Mapped[Optional[int]] = mapped_column(BigInteger)
+    gross_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    fee_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    tax_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    net_cents: Mapped[int] = mapped_column(Integer, nullable=False)
+    split_numerator: Mapped[Optional[int]] = mapped_column(Integer)
+    split_denominator: Mapped[Optional[int]] = mapped_column(Integer)
+    carried_cost_cents: Mapped[Optional[int]] = mapped_column(Integer)
+    carried_acquired_on: Mapped[Optional[date]] = mapped_column(Date)
+    source: Mapped[str] = mapped_column(String(20), nullable=False, default="manual")
+    import_hash: Mapped[Optional[str]] = mapped_column(String(64))
+    note: Mapped[Optional[str]] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    instrument: Mapped[Optional[Instrument]] = relationship("Instrument")
+
+
+class PortfolioManualPrice(Base):
+    """A user's own price for an instrument on a date; it overrides stored closes."""
+
+    __tablename__ = "portfolio_manual_prices"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "instrument_id",
+            "price_date",
+            name="uq_portfolio_manual_prices_user_instrument_date",
+        ),
+        CheckConstraint("price_micros > 0", name="ck_portfolio_manual_prices_price"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    instrument_id: Mapped[int] = mapped_column(
+        ForeignKey("instruments.id"), nullable=False
+    )
+    price_date: Mapped[date] = mapped_column(Date, nullable=False)
+    price_micros: Mapped[int] = mapped_column(BigInteger, nullable=False)

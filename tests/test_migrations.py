@@ -542,3 +542,83 @@ def test_llm_usage_backend_migration_backfills_runs_and_rolls_back(
 
     command.upgrade(cfg, "head")
     get_settings.cache_clear()
+
+
+def test_portfolio_migration_defaults_modules_and_cascades_user_data(
+    monkeypatch, tmp_path: Path
+) -> None:
+    db_path = tmp_path / "migration.db"
+    monkeypatch.setenv("EXPENSES_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("EXPENSES_DATABASE_URL", f"sqlite:///{db_path}")
+    get_settings.cache_clear()
+    cfg = Config("alembic.ini")
+    command.upgrade(cfg, "202611161200")
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("""
+            INSERT INTO users (id, username, password_hash, is_admin, created_at, updated_at)
+            VALUES (1, 'test', 'unused', 0, '2026-12-01', '2026-12-01')
+        """)
+
+    command.upgrade(cfg, "head")
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("PRAGMA foreign_keys = ON")
+        assert conn.execute(
+            "SELECT COUNT(*) FROM portfolio_preferences"
+        ).fetchone() == (0,)
+        conn.execute("INSERT INTO portfolio_preferences (user_id) VALUES (1)")
+        assert conn.execute(
+            "SELECT portfolio_enabled, expenses_enabled FROM portfolio_preferences"
+        ).fetchone() == (0, 1)
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "UPDATE portfolio_preferences SET expenses_enabled = 0 WHERE user_id = 1"
+            )
+        conn.execute("INSERT INTO instruments (id, isin) VALUES (1, 'IE00B4L5Y983')")
+        assert conn.execute("SELECT symbol_status FROM instruments").fetchone() == (
+            "pending",
+        )
+        conn.execute("INSERT INTO price_daily VALUES (1, '2026-12-01', 101250000)")
+        conn.execute(
+            "INSERT INTO portfolio_accounts (id, user_id, name) VALUES (1, 1, 'Depot')"
+        )
+        for row_id, import_hash in ((1, None), (2, None), (3, "h")):
+            conn.execute(
+                """
+                INSERT INTO portfolio_transactions (id, user_id, account_id, kind,
+                    occurred_on, instrument_id, quantity_e8, net_cents, import_hash,
+                    created_at)
+                VALUES (?, 1, 1, 'buy', '2026-12-01', 1, 100000000, -10125, ?,
+                    '2026-12-01')
+                """,
+                (row_id, import_hash),
+            )
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                """
+                INSERT INTO portfolio_transactions (user_id, account_id, kind,
+                    occurred_on, net_cents, import_hash, created_at)
+                VALUES (1, 1, 'fee', '2026-12-01', -100, 'h', '2026-12-01')
+                """
+            )
+        conn.execute(
+            "INSERT INTO portfolio_manual_prices (user_id, instrument_id, price_date, "
+            "price_micros) VALUES (1, 1, '2026-12-01', 100000000)"
+        )
+        conn.execute("DELETE FROM users WHERE id = 1")
+        for table in (
+            "portfolio_preferences",
+            "portfolio_accounts",
+            "portfolio_transactions",
+            "portfolio_manual_prices",
+        ):
+            assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone() == (0,)
+        assert conn.execute("SELECT COUNT(*) FROM price_daily").fetchone() == (1,)
+
+    command.downgrade(cfg, "202611161200")
+    with sqlite3.connect(db_path) as conn:
+        tables = {
+            row[0]
+            for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        assert not {"instruments", "price_daily", "portfolio_transactions"} & tables
+    get_settings.cache_clear()

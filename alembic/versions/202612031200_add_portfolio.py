@@ -1,0 +1,186 @@
+"""Add portfolio tracking: instruments, daily prices, depots and their ledger.
+
+Existing users get no preferences row, which means expenses on and portfolio off.
+"""
+
+import sqlalchemy as sa
+
+from alembic import op
+
+revision = "202612031200"
+down_revision = "202611161200"
+branch_labels = None
+depends_on = None
+
+
+def upgrade() -> None:
+    op.create_table(
+        "instruments",
+        sa.Column("id", sa.Integer(), primary_key=True),
+        sa.Column("isin", sa.String(12), nullable=False),
+        sa.Column("name", sa.String(200)),
+        sa.Column("kind", sa.String(10)),
+        sa.Column("yahoo_symbol", sa.String(32)),
+        sa.Column(
+            "symbol_status", sa.String(12), nullable=False, server_default="pending"
+        ),
+        sa.Column("symbol_checked_at", sa.DateTime()),
+        sa.Column("prices_synced_through", sa.Date()),
+        sa.Column("last_split_on", sa.Date()),
+        sa.Column("last_split_ratio", sa.String(20)),
+        sa.UniqueConstraint("isin", name="uq_instruments_isin"),
+        sa.CheckConstraint(
+            "kind IS NULL OR kind in ('stock', 'etf', 'fund', 'etc', 'other')",
+            name="ck_instruments_kind",
+        ),
+        sa.CheckConstraint(
+            "symbol_status in ('pending', 'resolved', 'unresolved')",
+            name="ck_instruments_symbol_status",
+        ),
+    )
+    op.create_table(
+        "price_daily",
+        sa.Column(
+            "instrument_id",
+            sa.Integer(),
+            sa.ForeignKey("instruments.id", ondelete="CASCADE"),
+            primary_key=True,
+        ),
+        sa.Column("trade_date", sa.Date(), primary_key=True),
+        sa.Column("close_micros", sa.BigInteger(), nullable=False),
+        sa.CheckConstraint("close_micros > 0", name="ck_price_daily_close"),
+    )
+    op.create_table(
+        "portfolio_preferences",
+        sa.Column(
+            "user_id",
+            sa.Integer(),
+            sa.ForeignKey("users.id", ondelete="CASCADE"),
+            primary_key=True,
+        ),
+        sa.Column(
+            "portfolio_enabled",
+            sa.Boolean(),
+            nullable=False,
+            server_default=sa.false(),
+        ),
+        sa.Column(
+            "expenses_enabled", sa.Boolean(), nullable=False, server_default=sa.true()
+        ),
+        sa.CheckConstraint(
+            "portfolio_enabled OR expenses_enabled",
+            name="ck_portfolio_preferences_one_module",
+        ),
+    )
+    op.create_table(
+        "portfolio_accounts",
+        sa.Column("id", sa.Integer(), primary_key=True),
+        sa.Column(
+            "user_id",
+            sa.Integer(),
+            sa.ForeignKey("users.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column("name", sa.String(120), nullable=False),
+        sa.Column("institution", sa.String(120)),
+        sa.Column("archived_at", sa.DateTime()),
+        sa.UniqueConstraint("user_id", "name", name="uq_portfolio_accounts_user_name"),
+    )
+    op.create_table(
+        "portfolio_transactions",
+        sa.Column("id", sa.Integer(), primary_key=True),
+        sa.Column(
+            "user_id",
+            sa.Integer(),
+            sa.ForeignKey("users.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column(
+            "account_id",
+            sa.Integer(),
+            sa.ForeignKey("portfolio_accounts.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column("kind", sa.String(12), nullable=False),
+        sa.Column("occurred_on", sa.Date(), nullable=False),
+        sa.Column("instrument_id", sa.Integer(), sa.ForeignKey("instruments.id")),
+        sa.Column("quantity_e8", sa.BigInteger()),
+        sa.Column("price_micros", sa.BigInteger()),
+        sa.Column("gross_cents", sa.Integer(), nullable=False, server_default="0"),
+        sa.Column("fee_cents", sa.Integer(), nullable=False, server_default="0"),
+        sa.Column("tax_cents", sa.Integer(), nullable=False, server_default="0"),
+        sa.Column("net_cents", sa.Integer(), nullable=False),
+        sa.Column("split_numerator", sa.Integer()),
+        sa.Column("split_denominator", sa.Integer()),
+        sa.Column("carried_cost_cents", sa.Integer()),
+        sa.Column("carried_acquired_on", sa.Date()),
+        sa.Column("source", sa.String(20), nullable=False, server_default="manual"),
+        sa.Column("import_hash", sa.String(64)),
+        sa.Column("note", sa.Text()),
+        sa.Column("created_at", sa.DateTime(), nullable=False),
+        sa.UniqueConstraint(
+            "user_id", "import_hash", name="uq_portfolio_transactions_user_hash"
+        ),
+        sa.CheckConstraint(
+            "kind in ('buy', 'sell', 'dividend', 'fee', 'tax', "
+            "'transfer_in', 'transfer_out', 'split')",
+            name="ck_portfolio_transactions_kind",
+        ),
+        sa.CheckConstraint(
+            "source in ('manual', 'csv', 'consorsbank_csv', 'ing_pdf')",
+            name="ck_portfolio_transactions_source",
+        ),
+        sa.CheckConstraint(
+            "gross_cents >= 0 AND fee_cents >= 0",
+            name="ck_portfolio_transactions_magnitudes",
+        ),
+    )
+    op.create_index(
+        "ix_portfolio_transactions_user_date",
+        "portfolio_transactions",
+        ["user_id", "occurred_on"],
+    )
+    op.create_index(
+        "ix_portfolio_transactions_account_date",
+        "portfolio_transactions",
+        ["account_id", "occurred_on"],
+    )
+    op.create_index(
+        "ix_portfolio_transactions_instrument",
+        "portfolio_transactions",
+        ["instrument_id"],
+    )
+    op.create_table(
+        "portfolio_manual_prices",
+        sa.Column("id", sa.Integer(), primary_key=True),
+        sa.Column(
+            "user_id",
+            sa.Integer(),
+            sa.ForeignKey("users.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column(
+            "instrument_id",
+            sa.Integer(),
+            sa.ForeignKey("instruments.id"),
+            nullable=False,
+        ),
+        sa.Column("price_date", sa.Date(), nullable=False),
+        sa.Column("price_micros", sa.BigInteger(), nullable=False),
+        sa.UniqueConstraint(
+            "user_id",
+            "instrument_id",
+            "price_date",
+            name="uq_portfolio_manual_prices_user_instrument_date",
+        ),
+        sa.CheckConstraint("price_micros > 0", name="ck_portfolio_manual_prices_price"),
+    )
+
+
+def downgrade() -> None:
+    op.drop_table("portfolio_manual_prices")
+    op.drop_table("portfolio_transactions")
+    op.drop_table("portfolio_accounts")
+    op.drop_table("portfolio_preferences")
+    op.drop_table("price_daily")
+    op.drop_table("instruments")

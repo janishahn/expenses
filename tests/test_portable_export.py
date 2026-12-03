@@ -22,8 +22,11 @@ from expenses.db.models import (
     Category,
     CurrencyCode,
     DurablePurchase,
+    Instrument,
     IntervalUnit,
     MonthDayPolicy,
+    PortfolioAccount,
+    PortfolioTransaction,
     ReceiptAttachment,
     ReceiptItem,
     RecurringRule,
@@ -279,6 +282,26 @@ def test_portable_export_zip_is_self_describing_and_includes_rare_fields(
             )
         )
         session.commit()
+        instrument = Instrument(isin="IE00B4L5Y983", symbol_status="pending")
+        depot = PortfolioAccount(user_id=1, name="Depot", institution="Broker")
+        session.add_all([instrument, depot])
+        session.flush()
+        session.add(
+            PortfolioTransaction(
+                user_id=1,
+                account_id=depot.id,
+                kind="buy",
+                occurred_on=date(2026, 1, 15),
+                instrument_id=instrument.id,
+                quantity_e8=150_000_000,
+                price_micros=101_250_000,
+                gross_cents=15_188,
+                fee_cents=495,
+                net_cents=-15_683,
+                created_at=datetime(2026, 1, 15, 9, 0),
+            )
+        )
+        session.commit()
 
         output_path = tmp_path / "portable.zip"
         PortableExportService(session, user_id=1).write_zip(
@@ -353,6 +376,13 @@ def test_portable_export_zip_is_self_describing_and_includes_rare_fields(
             assert bank_rows[0]["resolution"] == "ignored"
             assert bank_rows[0]["resolved_at"] == "2026-01-14T08:00:00"
             assert bank_rows[0]["ignore_reason"] == "Duplicate of a card slip"
+
+            assert "price_daily" in manifest["excluded_internal_tables"]
+            portfolio_rows = _read_ndjson(archive, "data/portfolio_transactions.ndjson")
+            assert [
+                (row["isin"], row["quantity_e8"], row["net_cents"])
+                for row in portfolio_rows
+            ] == [("IE00B4L5Y983", 150_000_000, -15_683)]
 
             durables = _read_ndjson(archive, "data/durable_purchases.ndjson")
             assert durables[0]["ended_on"] == "2026-09-30"
