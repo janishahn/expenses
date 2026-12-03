@@ -8976,10 +8976,18 @@
         "type": "object"
       },
       "PortfolioPreferencesIn": {
+        "description": "Fields left out keep their value.",
         "properties": {
           "expenses_enabled": {
-            "title": "Expenses Enabled",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expenses Enabled"
           },
           "phone_tabs": {
             "anyOf": [
@@ -9018,15 +9026,17 @@
             "title": "Phone Tabs"
           },
           "portfolio_enabled": {
-            "title": "Portfolio Enabled",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portfolio Enabled"
           }
         },
-        "required": [
-          "expenses_enabled",
-          "portfolio_enabled",
-          "phone_tabs"
-        ],
         "title": "PortfolioPreferencesIn",
         "type": "object"
       },

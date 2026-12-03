@@ -114,13 +114,24 @@ def update_preferences(
 ):
     preference = db.get(PortfolioPreference, user_id)
     if preference is None:
-        preference = PortfolioPreference(user_id=user_id)
+        preference = PortfolioPreference(
+            user_id=user_id, expenses_enabled=True, portfolio_enabled=False
+        )
         db.add(preference)
-    preference.expenses_enabled = data.expenses_enabled
-    preference.portfolio_enabled = data.portfolio_enabled
-    preference.phone_tabs_json = (
-        None if data.phone_tabs is None else json.dumps(data.phone_tabs)
-    )
+    # The schema refuses null for the switches, so None means left out.
+    if data.expenses_enabled is not None:
+        preference.expenses_enabled = data.expenses_enabled
+    if data.portfolio_enabled is not None:
+        preference.portfolio_enabled = data.portfolio_enabled
+    if "phone_tabs" in data.model_fields_set:
+        preference.phone_tabs_json = (
+            None if data.phone_tabs is None else json.dumps(data.phone_tabs)
+        )
+    if not (preference.expenses_enabled or preference.portfolio_enabled):
+        raise HTTPException(
+            status_code=422,
+            detail="At least one of expenses and portfolio must stay on",
+        )
     db.commit()
     return _preferences_out(preference)
 

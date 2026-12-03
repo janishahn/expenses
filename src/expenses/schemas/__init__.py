@@ -2106,15 +2106,20 @@ PortfolioImportSource = Literal["csv", "consorsbank_pdf", "ing_pdf"]
 
 
 class PortfolioPreferencesIn(BaseModel):
-    expenses_enabled: bool
-    portfolio_enabled: bool
+    """Fields left out keep their value."""
+
+    expenses_enabled: Optional[bool] = None
+    portfolio_enabled: Optional[bool] = None
     # The phone tab bar in order; null for the default.
-    phone_tabs: Optional[list[PhoneTab]] = Field(..., min_length=1, max_length=4)
+    phone_tabs: Optional[list[PhoneTab]] = Field(
+        default=None, min_length=1, max_length=4
+    )
 
     @model_validator(mode="after")
-    def keep_one_module(self):
-        if not (self.expenses_enabled or self.portfolio_enabled):
-            raise ValueError("At least one of expenses and portfolio must stay on")
+    def check(self):
+        for name in ("expenses_enabled", "portfolio_enabled"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"{name} can't be null")
         if self.phone_tabs is not None and len(set(self.phone_tabs)) != len(
             self.phone_tabs
         ):

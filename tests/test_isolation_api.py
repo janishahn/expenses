@@ -847,7 +847,7 @@ def test_portfolio_data_is_user_scoped(
     preferences = client.put(
         "/api/portfolio/preferences",
         headers=headers,
-        json={"expenses_enabled": True, "portfolio_enabled": True, "phone_tabs": None},
+        json={"expenses_enabled": True, "portfolio_enabled": True},
     )
     assert preferences.status_code == 200
     # Closes and a split, as the sync job stores them for the owner's buy.

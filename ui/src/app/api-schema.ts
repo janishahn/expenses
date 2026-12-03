@@ -5873,14 +5873,17 @@ export interface components {
             /** Value Cents */
             value_cents: number;
         };
-        /** PortfolioPreferencesIn */
+        /**
+         * PortfolioPreferencesIn
+         * @description Fields left out keep their value.
+         */
         PortfolioPreferencesIn: {
             /** Expenses Enabled */
-            expenses_enabled: boolean;
+            expenses_enabled?: boolean | null;
             /** Phone Tabs */
-            phone_tabs: ("dashboard" | "transactions" | "budgets" | "insights" | "forecast" | "recurring" | "templates" | "rules" | "categories" | "tags" | "what-if" | "reconcile" | "reports" | "digest" | "assistant" | "portfolio" | "portfolio-activity" | "portfolio-dividends")[] | null;
+            phone_tabs?: ("dashboard" | "transactions" | "budgets" | "insights" | "forecast" | "recurring" | "templates" | "rules" | "categories" | "tags" | "what-if" | "reconcile" | "reports" | "digest" | "assistant" | "portfolio" | "portfolio-activity" | "portfolio-dividends")[] | null;
             /** Portfolio Enabled */
-            portfolio_enabled: boolean;
+            portfolio_enabled?: boolean | null;
         };
         /** PortfolioPreferencesOut */
         PortfolioPreferencesOut: {

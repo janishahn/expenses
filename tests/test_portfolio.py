@@ -384,11 +384,7 @@ def test_ledger_edits_never_leave_a_depot_short(
         client.put(
             "/api/portfolio/preferences",
             headers=headers,
-            json={
-                "expenses_enabled": False,
-                "portfolio_enabled": False,
-                "phone_tabs": None,
-            },
+            json={"expenses_enabled": False, "portfolio_enabled": False},
         ).status_code
         == 422
     )
@@ -397,23 +393,35 @@ def test_ledger_edits_never_leave_a_depot_short(
 def test_the_phone_tab_bar_is_stored_per_user(
     api_client: TestClient, csrf_headers: dict[str, str]
 ) -> None:
-    def put(phone_tabs):
+    def put(body: dict):
         return api_client.put(
-            "/api/portfolio/preferences",
-            headers=csrf_headers,
-            json={
-                "expenses_enabled": True,
-                "portfolio_enabled": True,
-                "phone_tabs": phone_tabs,
-            },
+            "/api/portfolio/preferences", headers=csrf_headers, json=body
         )
 
     tabs = ["portfolio", "dashboard", "portfolio-dividends"]
-    assert put(tabs).json()["phone_tabs"] == tabs
+    assert put({"phone_tabs": tabs}).json() == {
+        "expenses_enabled": True,
+        "portfolio_enabled": False,
+        "phone_tabs": tabs,
+    }
+    # Fields left out keep their value.
+    assert put({"portfolio_enabled": True}).json()["phone_tabs"] == tabs
+    assert put({"expenses_enabled": False}).status_code == 200
     assert api_client.get("/api/auth/me").json()["user"]["phone_tabs"] == tabs
-    for refused in ([], ["dashboard"] * 2, ["settings"], tabs + ["budgets", "tags"]):
+    for refused in (
+        {"phone_tabs": []},
+        {"phone_tabs": ["dashboard"] * 2},
+        {"phone_tabs": ["settings"]},
+        {"phone_tabs": [*tabs, "budgets", "tags"]},
+        {"expenses_enabled": None},
+        {"portfolio_enabled": False},  # the last module on
+    ):
         assert put(refused).status_code == 422
-    assert put(None).json()["phone_tabs"] is None
+    assert put({"phone_tabs": None}).json() == {
+        "expenses_enabled": False,
+        "portfolio_enabled": True,
+        "phone_tabs": None,
+    }
 
 
 def _priced(
@@ -800,7 +808,7 @@ def test_valuation_reports_exact_amounts(
     client.put(
         "/api/portfolio/preferences",
         headers=headers,
-        json={"expenses_enabled": True, "portfolio_enabled": True, "phone_tabs": None},
+        json={"expenses_enabled": True, "portfolio_enabled": True},
     )
     net_worth = client.get(net_worth_path, params={"end": days[5]}).json()
     assert net_worth["points"][0]["date"] == days[0]
