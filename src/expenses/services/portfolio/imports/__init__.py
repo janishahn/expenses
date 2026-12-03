@@ -79,9 +79,13 @@ class ImportPreview:
 
 @dataclass(frozen=True)
 class ImportResult:
-    imported_count: int
+    imported: list[ImportedBooking]  # the stored ones, in ledger order
     duplicate_count: int
     skipped: list[SkippedDocument]
+
+    @property
+    def imported_count(self) -> int:
+        return len(self.imported)
 
 
 class ImportRejectedError(ValueError):
@@ -159,7 +163,7 @@ def commit_import(db: Session, user_id: int, parsed: ParsedImport) -> ImportResu
         ],
     )
     return ImportResult(
-        imported_count=len(planned),
+        imported=[imported for imported, _ in planned],
         duplicate_count=len(parsed.bookings) - len(planned),
         skipped=parsed.skipped,
     )

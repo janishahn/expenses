@@ -110,7 +110,7 @@ def test_csv_errors_name_their_row_and_block_the_commit(db):
     ]
     # Equal fills from separate files stay apart by their order numbers.
     fills = [
-        f"date;isin;kind;quantity;price;gross;net;order\n"
+        f"date;isin;kind;quantity;price;gross;net;order_number\n"
         f"2026-01-02;{SAP};buy;1;100;100;-100;{order}\n".encode()
         for order in ("A-1", "A-2")
     ]
@@ -134,6 +134,7 @@ def test_csv_errors_name_their_row_and_block_the_commit(db):
         # An unquoted English amount splits at its thousands separator.
         (f"2026-01-02,{APPLE},buy,1,1005,1005.00,0,-1,005.00", "more cells"),
         (f'2026-01-02,{APPLE},buy,1,10,10,0,"-10', "unexpected end"),
+        (f"03/08/2026,{APPLE},buy,1,10,10,0,-10", "use DD.MM.YYYY or YYYY-MM-DD"),
     ],
 )
 def test_csv_rows_that_dont_fit_the_columns_are_errors(row, error):
@@ -397,6 +398,13 @@ def test_statements_read_into_bookings(parse, text, expected):
             consorsbank.parse,
             f"Consorsbank\nVorabpauschale\n{WORLD}\nValuta 02.01.2026\n",
             "Vorabpauschale without tax",
+        ),
+        (
+            # The dividend prints its amount above its label.
+            consorsbank.parse,
+            CONSORSBANK_BUY + f"Dividendengutschrift\n{SAP}\nBrutto 10,00 EUR\n"
+            "10,00 EUR\nNetto zugunsten IBAN DE00 1234\nValuta 20.03.2026\n",
+            "Several statements in one file",
         ),
         (
             ing.parse,

@@ -177,14 +177,17 @@ def held_positions(ledger: Ledger, day: date) -> dict[tuple[int, int], int]:
     }
 
 
-def _symbols(ledger: Ledger, instrument_ids: set[int]) -> dict[str, int]:
-    return {
-        instrument.yahoo_symbol: instrument_id
-        for instrument_id, instrument in ledger.instruments.items()
-        if instrument_id in instrument_ids
-        and instrument.symbol_status == "resolved"
-        and instrument.yahoo_symbol
-    }
+def _symbols(ledger: Ledger, instrument_ids: set[int]) -> dict[str, list[int]]:
+    """The instruments listed under each Yahoo symbol; several ISINs may share one."""
+    symbols: dict[str, list[int]] = defaultdict(list)
+    for instrument_id, instrument in ledger.instruments.items():
+        if (
+            instrument_id in instrument_ids
+            and instrument.symbol_status == "resolved"
+            and instrument.yahoo_symbol
+        ):
+            symbols[instrument.yahoo_symbol].append(instrument_id)
+    return dict(symbols)
 
 
 def live_quotes(ledger: Ledger, today: date) -> dict[int, Quote]:
@@ -201,9 +204,10 @@ def live_quotes(ledger: Ledger, today: date) -> dict[int, Quote]:
         on = quote.price_at.astimezone(market_data.BERLIN).date()
         # Not only today's: east of Berlin, the date changes during the session.
         if on <= today:
-            live[symbols[symbol]] = Quote(
-                quote.price_micros, on, "intraday", quote.price_at
-            )
+            for instrument_id in symbols[symbol]:
+                live[instrument_id] = Quote(
+                    quote.price_micros, on, "intraday", quote.price_at
+                )
     return live
 
 
@@ -245,9 +249,10 @@ def intraday(
         for at, price in sorted(points):
             day = at.astimezone(market_data.BERLIN).date()
             if day >= since:
-                times, prices = sessions[(symbols[symbol], day)]
-                times.append(at)
-                prices.append(price)
+                for instrument_id in symbols[symbol]:
+                    times, prices = sessions[(instrument_id, day)]
+                    times.append(at)
+                    prices.append(price)
     moments = sorted({at for times, _ in sessions.values() for at in times})
     if range_ == "1d" and moments:
         # Cached symbols may still hold an earlier session.

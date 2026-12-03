@@ -54,15 +54,23 @@ def parse(text: str) -> Draft:
         )
     if find(r"^Kurs +[\d.,]+ *%|Letzte Fälligkeit|Stückzinsen", text):
         raise SkipDocument("Bonds are not supported")
+    # Some dividend statements print an amount on the line above a label
+    # without one.
+    paired = re.sub(
+        rf"^({NUMBER} [A-Z]{{3}}) *\n(?!.*{NUMBER} [A-Z]{{3}} *$)(.+?) *$",
+        r"\2 \1",
+        text,
+        flags=re.M,
+    )
     the_total(
         rf"^(?:Netto )?(?:zulasten|zugunsten)\b.* EUR *$|^Netto in EUR\b"
         rf"|^Wert +{DATE} +EUR\b",
-        text,
+        paired,
     )
     if trade := find(_TRADE, text):
         return _trade(text, trade)
     if find(r"^(?i:Dividendengutschrift|Ertragsgutschrift)\b", text):
-        return _dividend(text)
+        return _dividend(paired)
     if find(r"^Vorabpauschale *$", text):
         return _vorabpauschale(text)
     raise SkipDocument("Unsupported Consorsbank document")
@@ -119,14 +127,6 @@ def _trade(text: str, trade: re.Match[str]) -> Draft:
 
 
 def _dividend(text: str) -> Draft:
-    # Some dividend statements print an amount on the line above a label
-    # without one.
-    text = re.sub(
-        rf"^({NUMBER} [A-Z]{{3}}) *\n(?!.*{NUMBER} [A-Z]{{3}} *$)(.+?) *$",
-        r"\2 \1",
-        text,
-        flags=re.M,
-    )
     isin = only_isin(text)
     gross = find(rf"^Brutto(?: in EUR)? +({NUMBER}) EUR *$", text)
     net = the_total(rf"^Netto (?:in EUR|zugunsten\b.*?) ?({NUMBER}) EUR *$", text)

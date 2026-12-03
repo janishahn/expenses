@@ -769,7 +769,7 @@ def commit_portfolio_import(
             detail="This upload was imported meanwhile. Preview it again.",
         ) from exc
     first_booked: dict[str, date] = {}
-    for imported in parsed.bookings:
+    for imported in result.imported:
         isin = imported.booking.isin
         if isin is not None:
             day = imported.booking.occurred_on

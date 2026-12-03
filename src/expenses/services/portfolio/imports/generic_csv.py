@@ -22,7 +22,13 @@ _COLUMNS = {
     "net": {"net", "netto", "betrag"},
     "note": {"note", "notes", "notiz"},
     # Optional: keeps equal fills from separate files apart in the import hash.
-    "reference": {"reference", "order", "ordernummer", "auftragsnummer"},
+    "reference": {
+        "reference",
+        "order",
+        "ordernumber",
+        "ordernummer",
+        "auftragsnummer",
+    },
 }
 _REQUIRED = ("date", "kind", "net")
 _KINDS: dict[str, PortfolioTransactionKind] = {
@@ -134,12 +140,13 @@ def _amount(value: str, what: str) -> int:
 
 
 def _date(value: str) -> date:
-    for pattern in ("%d.%m.%Y", "%Y-%m-%d", "%d/%m/%Y"):
+    # No slash dates: 03/08/2026 is March or August depending on who wrote it.
+    for pattern in ("%d.%m.%Y", "%Y-%m-%d"):
         try:
             return datetime.strptime(value, pattern).date()
         except ValueError:
             continue
-    raise ValueError(f"Invalid date '{value}'")
+    raise ValueError(f"Invalid date '{value}'; use DD.MM.YYYY or YYYY-MM-DD")
 
 
 def _normalize(header: str) -> str:
