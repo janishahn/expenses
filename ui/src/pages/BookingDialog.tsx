@@ -14,7 +14,7 @@ import {
   likelyDepot,
   localIsoDate,
   marketValueCents,
-  parseDecimalUnits,
+  parseScaled,
   useBookings,
   useDepots,
 } from "../app/portfolio"
@@ -98,21 +98,16 @@ function startForm(start: BookingDraft): Form {
 // Gross follows shares × price until it is typed in.
 function grossText(form: Form): string {
   if (form.gross !== null) return form.gross
-  const shares = parseDecimalUnits(form.shares, SHARE_PLACES)
-  const price = parseDecimalUnits(form.price, PRICE_PLACES)
-  return typeof shares === "number" && typeof price === "number" && shares > 0 && price > 0
-    ? amountInput(marketValueCents(shares, price))
-    : ""
+  const shares = parseScaled(form.shares, SHARE_PLACES)
+  const price = parseScaled(form.price, PRICE_PLACES)
+  return shares && price ? amountInput(marketValueCents(shares, price)) : ""
 }
 
 function readDecimal(raw: string, places: number, rule: Rule, missing: string): Read<number | null> {
   if (rule === "forbidden" || (rule === "optional" && !raw.trim())) return { value: null }
   if (!raw.trim()) return { value: null, error: missing }
-  const parsed = parseDecimalUnits(raw, places)
-  if (parsed === "ambiguous") return { value: null, error: "Write it with more or fewer decimals, such as 1,5 or 1500." }
-  if (parsed === "precision") return { value: null, error: `Use at most ${places} decimals.` }
-  if (parsed === null || parsed <= 0) return { value: null, error: "Enter a number above 0, such as 1,5." }
-  return { value: parsed }
+  const parsed = parseScaled(raw, places)
+  return parsed ? { value: parsed } : { value: null, error: `Enter a number above 0 with at most ${places} decimals, such as 1,5.` }
 }
 
 function readAmount(raw: string, missing: string | null): Read<number> {

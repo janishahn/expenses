@@ -12,7 +12,8 @@ import { StackIcon } from "@phosphor-icons/react/Stack"
 import { UploadSimpleIcon } from "@phosphor-icons/react/UploadSimple"
 import { useSearchParams } from "react-router-dom"
 import type { PortfolioAccount, PortfolioTransaction, PortfolioTransactionKind } from "../app/api-types"
-import { formatCount, formatPrice, formatQuantity } from "../app/format"
+import { formatCount, formatPricePrivate, formatQuantity } from "../app/format"
+import { usePrivacy } from "../app/privacy"
 import {
   BOOKING_KIND_LABEL,
   bookedInstruments,
@@ -135,7 +136,7 @@ function ActivityRow({
       <Cell tone="muted">{BOOKING_KIND_LABEL[booking.kind]}</Cell>
       <Cell align="right" tone="muted" hide="narrow">
         {booking.quantity_e8 && booking.price_micros
-          ? `${formatQuantity(booking.quantity_e8)} × ${formatPrice(booking.price_micros)}`
+          ? `${formatQuantity(booking.quantity_e8)} × ${formatPricePrivate(booking.price_micros)}`
           : null}
       </Cell>
       <Cell tone="muted" hide="narrow">
@@ -268,6 +269,8 @@ function FilterPills({
 
 function PortfolioActivityPage() {
   const isDesktop = useIsDesktop()
+  // Prices hide with amounts; rows read privacy as they render.
+  usePrivacy()
   const bookings = useBookings()
   const depots = useDepots()
   const [searchParams, setSearchParams] = useSearchParams()

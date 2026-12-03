@@ -102,37 +102,11 @@ export function bookedInstruments(bookings: PortfolioTransaction[] | undefined):
   return [...byId.values()].sort((a, b) => instrumentName(a).localeCompare(instrumentName(b)))
 }
 
-const PLAIN_DECIMAL = /^(\d+([.,]\d+)?|[.,]\d+)$/
-const GERMAN_GROUPED = /^\d{1,3}(\.\d{3})+(,\d+)?$/
-const ENGLISH_GROUPED = /^\d{1,3}(,\d{3})+(\.\d+)?$/
-// One separator before exactly three digits reads as a thousand or as a fraction.
-const AMBIGUOUS_DECIMAL = /^[1-9]\d{0,2}[.,]\d{3}$/
-
-// A positive number typed in German (1.234,5) or English (1,234.5) notation, as an exact whole
-// count of 10^-places units: shares in 1e-8, prices in micros. String math, so no float error.
-// "1,500" is refused as ambiguous, as in the generic CSV import.
-export function parseDecimalUnits(raw: string, places: number): number | "ambiguous" | "precision" | null {
-  const clean = raw.replace(/\s/g, "")
-  if (AMBIGUOUS_DECIMAL.test(clean)) return "ambiguous"
-  let parts: string[]
-  if (PLAIN_DECIMAL.test(clean)) parts = clean.split(/[.,]/)
-  else if (GERMAN_GROUPED.test(clean)) parts = clean.replace(/\./g, "").split(",")
-  else if (ENGLISH_GROUPED.test(clean)) parts = clean.replace(/,/g, "").split(".")
-  else return null
-  const [whole, fraction = ""] = parts
-  if (fraction.replace(/0+$/, "").length > places) return "precision"
-  const units = Number(`${whole || "0"}${fraction.padEnd(places, "0").slice(0, places)}`)
-  return Number.isSafeInteger(units) ? units : null
-}
-
-// Units of 10^-places as a field value, "1234,5678", that parseDecimalUnits reads back the same:
-// three decimals after a small whole part gain a zero ("1,1250"), since "1,125" is ambiguous.
+// Units of 10^-places as a field value that parseScaled reads back the same: "1234,5678".
 export function decimalUnitsInput(units: number, places: number): string {
   const digits = String(units).padStart(places + 1, "0")
-  const whole = digits.slice(0, -places)
   const fraction = digits.slice(-places).replace(/0+$/, "")
-  if (!fraction) return whole
-  return `${whole},${fraction.length === 3 && whole !== "0" && whole.length <= 3 ? `${fraction}0` : fraction}`
+  return fraction ? `${digits.slice(0, -places)},${fraction}` : digits.slice(0, -places)
 }
 
 // Shares × price in cents, rounded half up; the product of 1e-8 shares and micros passes 2^53.
