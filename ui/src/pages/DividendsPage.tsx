@@ -121,7 +121,10 @@ function DividendChart({
   const legend: LegendEntry[] = [
     ...named.map((row) => ({ key: String(row.instrument.id), label: instrumentName(row.instrument), color: categoryColor(instrumentSlot(row.instrument)) })),
     ...(rest.length ? [{ key: "other", label: "Other", color: categoryColor(null) }] : []),
-    ...(data.partial !== undefined ? [{ key: "partial", label: "In progress", color: "var(--ink-2)", mark: "partial" as const }] : []),
+    // An empty period in progress draws no outline, so the legend leaves it out.
+    ...(data.partial !== undefined && data.totals[data.partial]
+      ? [{ key: "partial", label: "In progress", color: "var(--ink-2)", mark: "partial" as const }]
+      : []),
   ]
   // Series stack top to bottom: Other on top, the largest at the base.
   const series: ColumnSeries[] = [
