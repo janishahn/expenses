@@ -8596,6 +8596,10 @@
       },
       "PortfolioInstrumentOut": {
         "properties": {
+          "has_logo": {
+            "title": "Has Logo",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -8660,7 +8664,8 @@
           "name",
           "kind",
           "yahoo_symbol",
-          "symbol_status"
+          "symbol_status",
+          "has_logo"
         ],
         "title": "PortfolioInstrumentOut",
         "type": "object"
@@ -17030,6 +17035,45 @@
           }
         },
         "summary": "Get Instrument Intraday"
+      }
+    },
+    "/api/portfolio/instruments/{instrument_id}/logo": {
+      "get": {
+        "description": "The security's logo as PNG. A stored logo never changes.",
+        "operationId": "instrument_logo_api_portfolio_instruments__instrument_id__logo_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instrument_id",
+            "required": true,
+            "schema": {
+              "title": "Instrument Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {}
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Instrument Logo"
       }
     },
     "/api/portfolio/instruments/{instrument_id}/manual-prices": {
