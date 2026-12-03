@@ -21,6 +21,7 @@ import {
   BOOKING_KIND_LABEL,
   INSTRUMENT_KIND_LABEL,
   PORTFOLIO_KEY,
+  changeDay,
   depotName,
   instrumentName,
   localIsoDate,
@@ -49,18 +50,19 @@ import { RANGE_OPTIONS, dayAxis, parseRange, rangeStart, thinned, timeAxis, type
 
 const PORTFOLIO_CRUMB = [{ label: "Portfolio", to: "/portfolio" }]
 const LOT_COLUMNS: Columns = {
-  columns: "minmax(96px, 1fr) minmax(0, 1fr) 88px 112px 112px 112px",
+  columns: "84px minmax(0, 1fr) 72px 88px 88px 88px",
   mobileColumns: "minmax(0, 1fr) auto auto auto",
 }
 const SALE_COLUMNS: Columns = {
-  columns: "minmax(96px, 1fr) 88px 112px 112px 112px 96px",
+  columns: "minmax(84px, 1fr) 72px 88px 88px 88px 72px",
   mobileColumns: "minmax(0, 1fr) auto auto auto",
 }
 const BOOKING_COLUMNS: Columns = {
   columns: "96px 88px minmax(0, 1fr) auto",
-  mobileColumns: "minmax(0, 1fr) auto",
+  mobileColumns: "auto minmax(0, 1fr) auto",
 }
-const BOOKINGS_SHOWN = 7
+// Lots and bookings show this many at first; a savings plan adds a lot every month.
+const ROWS_SHOWN = 7
 const FULL_DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
 const DATE_TIME = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
 const PRICE_LEGEND: LegendEntry[] = [
@@ -271,6 +273,8 @@ function LotsCard({
     .flatMap((account) => account.lots.map((lot, index) => ({ ...lot, key: `${account.account_id}-${index}`, accountId: account.account_id })))
     .sort((a, b) => a.acquired_on.localeCompare(b.acquired_on))
   const taxOf = (transactionId: number) => bookings.find((booking) => booking.id === transactionId)?.tax_cents ?? 0
+  const [expanded, setExpanded] = useState(false)
+  const shownLots = expanded ? lots : lots.slice(0, ROWS_SHOWN)
   return (
     <Sheet title="Lots" meta={lots.length} body="flush">
       {lots.length ? (
@@ -285,8 +289,20 @@ function LotsCard({
             <Cell align="right">Value</Cell>
             <Cell align="right">Unrealized</Cell>
           </ListHead>
-          <List flat label="Lots">
-            {lots.map((lot) => (
+          <List
+            flat
+            label="Lots"
+            footer={
+              shownLots.length < lots.length ? (
+                <ListFooter>
+                  <Button variant="ghost" size="small" onClick={() => setExpanded(true)}>
+                    All {lots.length} lots
+                  </Button>
+                </ListFooter>
+              ) : null
+            }
+          >
+            {shownLots.map((lot) => (
               <Row key={lot.key} {...LOT_COLUMNS}>
                 <Cell>{formatShortDate(lot.acquired_on)}</Cell>
                 <Cell tone="muted" hide="mobile">
@@ -366,7 +382,7 @@ function BookingsCard({
           flat
           label="Bookings"
           footer={
-            bookings.length > BOOKINGS_SHOWN ? (
+            bookings.length > ROWS_SHOWN ? (
               <ListFooter>
                 <LinkButton to={`/portfolio/activity?security=${instrumentId}`} variant="ghost" size="small">
                   All {bookings.length} bookings
@@ -375,13 +391,13 @@ function BookingsCard({
             ) : null
           }
         >
-          {bookings.slice(0, BOOKINGS_SHOWN).map((booking) => (
+          {bookings.slice(0, ROWS_SHOWN).map((booking) => (
             <Row key={booking.id} {...BOOKING_COLUMNS} label={`${BOOKING_KIND_LABEL[booking.kind]} ${formatShortDate(booking.occurred_on)}`} onOpen={() => onOpen(booking)}>
+              <Cell tone="muted">{formatShortDate(booking.occurred_on)}</Cell>
+              <Cell>{BOOKING_KIND_LABEL[booking.kind]}</Cell>
               <Cell tone="muted" hide="mobile">
-                {formatShortDate(booking.occurred_on)}
+                {bookingDetail(booking)}
               </Cell>
-              <Cell hide="mobile">{BOOKING_KIND_LABEL[booking.kind]}</Cell>
-              <Cell tone="muted">{bookingDetail(booking)}</Cell>
               <AmountCell>
                 <BookingAmount booking={booking} />
               </AmountCell>
@@ -464,7 +480,7 @@ function holdingMetrics(
           `Price of ${formatShortDate(holding.price.on)}`
         ) : holding.day_change_cents !== null ? (
           <>
-            <Gain cents={holding.day_change_cents} /> today
+            <Gain cents={holding.day_change_cents} /> {changeDay([holding.price.on])}
           </>
         ) : undefined
       ) : unpriced ? (

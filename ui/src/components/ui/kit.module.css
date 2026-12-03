@@ -523,6 +523,8 @@
 .acts { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
 .glyph { display: inline-grid; place-items: center; flex: none; }
 .glyph svg { width: var(--icon-16); height: var(--icon-16); }
+/* A company logo, round like an avatar. */
+.logo { width: var(--icon-16); height: var(--icon-16); border-radius: 50%; object-fit: cover; }
 .glyphInline { vertical-align: -3px; margin-right: 6px; }
 .glyphInline svg { width: var(--icon-16); height: var(--icon-16); }
 .title { min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -19,11 +19,11 @@ import { formatPercent, formatPricePrivate, formatQuantity, formatShortDate } fr
 import {
   INSTRUMENT_KIND_LABEL,
   PORTFOLIO_KEY,
+  changeDay,
   dayChangePercent,
   depotName,
   holdingPath,
   instrumentName,
-  instrumentSlot,
   useBookings,
   useDepots,
   useHoldings,
@@ -58,7 +58,7 @@ const DATE_TIME = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "num
 type SortField = "value" | "name" | "today" | "unrealized"
 const SORT_KEYS: ReadonlyArray<SortKey<SortField>> = [
   { key: "value", label: "Value", directions: { asc: "Lowest first", desc: "Highest first" }, defaultDirection: "desc" },
-  { key: "today", label: "Today", directions: { asc: "Lowest first", desc: "Highest first" }, defaultDirection: "desc" },
+  { key: "today", label: "Day", directions: { asc: "Lowest first", desc: "Highest first" }, defaultDirection: "desc" },
   { key: "unrealized", label: "Unrealized", directions: { asc: "Lowest first", desc: "Highest first" }, defaultDirection: "desc" },
   { key: "name", label: "Name", directions: { asc: "A to Z", desc: "Z to A" }, defaultDirection: "asc" },
 ]
@@ -119,7 +119,8 @@ function ChangeLine({
     return (
       <>
         <Gain cents={holdings.day_change_cents} />
-        {before > 0 ? <> · {formatPercent((holdings.day_change_cents / before) * 100, { signed: true, tenths: true })}</> : null} today
+        {before > 0 ? <> · {formatPercent((holdings.day_change_cents / before) * 100, { signed: true, tenths: true })}</> : null}{" "}
+        {changeDay(holdings.holdings.filter((holding) => !holding.price.stale).map((holding) => holding.price.on))}
       </>
     )
   }
@@ -237,14 +238,17 @@ function AllocationCard({ holdings, depots }: { holdings: PortfolioHoldings; dep
   const total = holdings.value_cents
   const share = (value: number) => formatPercent(total ? (value / total) * 100 : 0, { share: true })
   type Slice = { key: string; label: string; value: number; slot: number | null }
+  // Holdings and depots take palette slots by size, so the named slices never share a color.
   const slices: Slice[] =
     by === "holding"
-      ? holdings.holdings.map((holding) => ({
-          key: String(holding.instrument.id),
-          label: instrumentName(holding.instrument),
-          value: holding.value_cents,
-          slot: instrumentSlot(holding.instrument),
-        }))
+      ? [...holdings.holdings]
+          .sort((a, b) => b.value_cents - a.value_cents)
+          .map((holding, index) => ({
+            key: String(holding.instrument.id),
+            label: instrumentName(holding.instrument),
+            value: holding.value_cents,
+            slot: index + 1,
+          }))
       : by === "kind"
         ? holdings.kinds.map((entry) => ({
             key: entry.kind ?? "unknown",
@@ -254,11 +258,11 @@ function AllocationCard({ holdings, depots }: { holdings: PortfolioHoldings; dep
           }))
         : [...holdings.accounts]
             .sort((a, b) => b.value_cents - a.value_cents)
-            .map((entry) => ({
+            .map((entry, index) => ({
               key: String(entry.account_id),
               label: depotName(depots, entry.account_id),
               value: entry.value_cents,
-              slot: ((entry.account_id - 1) % 8) + 1,
+              slot: (index % 8) + 1,
             }))
   // The chart names the seven largest holdings and folds the rest; the table keeps every one.
   const shown: Slice[] =
@@ -352,7 +356,7 @@ function HoldingsCard({ holdings, depots }: { holdings: PortfolioHoldings; depot
             <Cell align="right" hide="mobile">
               Price
             </Cell>
-            <Cell align="right">Today</Cell>
+            <Cell align="right">Day</Cell>
             <Cell align="right" hide="mobile">
               Unrealized
             </Cell>
@@ -368,7 +372,7 @@ function HoldingsCard({ holdings, depots }: { holdings: PortfolioHoldings; depot
                   label={instrumentName(holding.instrument)}
                   onOpen={() => navigate(holdingPath(holding.instrument.id))}
                 >
-                  <InstrumentGlyph slot={instrumentSlot(holding.instrument)} kind={holding.instrument.kind} />
+                  <InstrumentGlyph instrument={holding.instrument} />
                   <Cell>{instrumentName(holding.instrument)}</Cell>
                   <Cell tone="muted" hide="narrow">
                     {depotsLabel(holding, depots)}
@@ -398,7 +402,7 @@ function HoldingsCard({ holdings, depots }: { holdings: PortfolioHoldings; depot
                 label={instrumentName(entry.instrument)}
                 onOpen={() => navigate(holdingPath(entry.instrument.id))}
               >
-                <InstrumentGlyph slot={instrumentSlot(entry.instrument)} kind={entry.instrument.kind} />
+                <InstrumentGlyph instrument={entry.instrument} />
                 <Cell>{instrumentName(entry.instrument)}</Cell>
                 <Cell tone="muted" hide="narrow" />
                 <Cell align="right" hide="narrow">

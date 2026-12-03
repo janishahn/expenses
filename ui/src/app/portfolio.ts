@@ -1,5 +1,6 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query"
 import { apiFetch } from "./api"
+import { shortDateLabel } from "./transactions"
 import type {
   PortfolioAccount,
   PortfolioHolding,
@@ -94,6 +95,13 @@ export function dayChangePercent(holding: Pick<PortfolioHolding, "value_cents" |
   if (holding.day_change_cents === null || holding.price.stale) return null
   const before = holding.value_cents - holding.day_change_cents
   return before > 0 ? (holding.day_change_cents / before) * 100 : null
+}
+
+// Names the day of a price change: "today", or the date of the latest price, such as before the
+// market opens.
+export function changeDay(priceDates: string[]): string {
+  const latest = priceDates.reduce((last, date) => (date > last ? date : last), "")
+  return !latest || latest === localIsoDate() ? "today" : `on ${shortDateLabel(latest)}`
 }
 
 // A decimal typed by the user as an integer of `places` decimal places, exactly: "238,15" with 6

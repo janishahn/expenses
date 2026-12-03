@@ -62,7 +62,8 @@ export function dayAxis(dates: string[]): { labels: string[]; ticks: number[] } 
   const labels = dates.map((date) => {
     const parsed = new Date(`${date}T00:00:00Z`)
     if (unit === "year") return String(parsed.getUTCFullYear())
-    if (unit === "month") return MONTH.format(parsed)
+    // Past a year, January names its year so repeated months stay apart.
+    if (unit === "month") return spanDays > 366 && parsed.getUTCMonth() === 0 ? String(parsed.getUTCFullYear()) : MONTH.format(parsed)
     return DAY_MONTH.format(parsed)
   })
   // Days every week from the first; months and years where a new one starts.
