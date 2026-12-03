@@ -2280,6 +2280,7 @@ class PortfolioHoldingOut(OutModel):
     quantity_e8: int
     # First-in-first-out cost of the shares held.
     cost_cents: int
+    # In the units of the shares held: a split booked since the price divides it.
     price: PortfolioPriceOut
     value_cents: int
     unrealized_gain_cents: int
@@ -2313,6 +2314,7 @@ class PortfolioHoldingsOut(OutModel):
     value_cents: int
     cost_cents: int
     unrealized_gain_cents: int
+    # The change of the holdings priced on the latest price day.
     day_change_cents: int
     holdings: list[PortfolioHoldingOut]
     accounts: list[PortfolioAccountValueOut]

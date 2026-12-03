@@ -1,9 +1,9 @@
 import { useState } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { DotsThreeIcon } from "@phosphor-icons/react/DotsThree"
 import { WarningIcon } from "@phosphor-icons/react/Warning"
 import { useParams, useSearchParams } from "react-router-dom"
-import { apiFetch, isApiErrorStatus } from "../app/api"
+import { apiFetch, getApiErrorMessage, isApiErrorStatus } from "../app/api"
 import type {
   PortfolioAccount,
   PortfolioDividends,
@@ -25,6 +25,7 @@ import {
   changeDay,
   depotName,
   instrumentName,
+  invalidatePortfolio,
   localIsoDate,
   useBookings,
   useDepots,
@@ -46,6 +47,7 @@ import { Property, PropertyList } from "../components/ui/PropertyList"
 import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { SettingRow } from "../components/ui/SettingsShell"
 import { MetricStrip, Sheet, SummaryCard, type Metric } from "../components/ui/Sheet"
+import { showToast } from "../components/ui/toast-store"
 import { BookingDialog, type BookingDraft } from "./BookingDialog"
 import { ManualPriceDialog, SymbolDialog } from "./HoldingDialogs"
 import { RANGE_OPTIONS, dayAxis, parseRange, rangeStart, thinned, timeAxis, type ChartRange } from "./portfolio-ranges"
@@ -472,7 +474,14 @@ function SecurityCard({
   manualPrices: PortfolioManualPrice[]
   onChangeSymbol: () => void
 }) {
+  const queryClient = useQueryClient()
   const latestManual = manualPrices[0]
+  const removeManual = useMutation({
+    mutationFn: (priceDate: string) =>
+      apiFetch(`/api/portfolio/instruments/${instrument.id}/manual-prices/${priceDate}`, { method: "DELETE" }),
+    onSuccess: () => invalidatePortfolio(queryClient),
+    onError: (failure) => showToast({ message: getApiErrorMessage(failure, "Unable to remove the price.") }),
+  })
   return (
     <Sheet title="Security">
       <PropertyList>
@@ -498,8 +507,18 @@ function SecurityCard({
           </>
         ) : null}
         {latestManual ? (
-          <Property label="Own price">
-            {formatPricePrivate(latestManual.price_micros)} · {formatShortDate(latestManual.price_date)}
+          <Property label="Own price" editable>
+            <span>
+              {formatPricePrivate(latestManual.price_micros)} · {formatShortDate(latestManual.price_date)}{" "}
+              <Button
+                variant="ghost"
+                size="small"
+                disabled={removeManual.isPending}
+                onClick={() => removeManual.mutate(latestManual.price_date)}
+              >
+                Remove
+              </Button>
+            </span>
           </Property>
         ) : null}
       </PropertyList>

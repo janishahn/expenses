@@ -10,7 +10,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_EVEN, Decimal
 from functools import cached_property
 from itertools import accumulate
 from math import gcd
@@ -154,9 +154,15 @@ def _ratio(numerator: int, denominator: int) -> float | None:
     return float(Decimal(numerator) / denominator)
 
 
-def _price_out(quote: Quote, as_of: date) -> PortfolioPriceOut:
+def _price_out(
+    quote: Quote, as_of: date, split: tuple[int, int] = (1, 1)
+) -> PortfolioPriceOut:
+    """`split` puts the price in the units of the shares held now, as in
+    `value_cents`: after a 4:1 split booked since the price, a quarter of it."""
+    numerator, denominator = split
+    price = Decimal(quote.price_micros) * denominator / numerator
     return PortfolioPriceOut(
-        price_micros=quote.price_micros,
+        price_micros=int(price.quantize(Decimal(1), rounding=ROUND_HALF_EVEN)),
         on=quote.on,
         at=quote.at,
         source=quote.source,
@@ -413,7 +419,7 @@ def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsO
                 instrument=_instrument_out(instrument),
                 quantity_e8=quantity,
                 cost_cents=cost,
-                price=_price_out(quote, as_of),
+                price=_price_out(quote, as_of, split),
                 value_cents=value,
                 unrealized_gain_cents=value - cost,
                 unrealized_return=_ratio(value - cost, cost),
@@ -425,6 +431,11 @@ def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsO
             )
         )
     held.sort(key=lambda holding: -holding.value_cents)
+    # The day's change counts only prices of the latest day: an older price
+    # changed on an earlier day, and a stale one long ago.
+    change_on = max(
+        (holding.price.on for holding in held if not holding.price.stale), default=None
+    )
     total_value = sum(holding.value_cents for holding in held)
     total_cost = sum(holding.cost_cents for holding in held)
     return PortfolioHoldingsOut(
@@ -432,9 +443,10 @@ def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsO
         value_cents=total_value,
         cost_cents=total_cost,
         unrealized_gain_cents=total_value - total_cost,
-        # Stale prices changed on an earlier day, not this one.
         day_change_cents=sum(
-            holding.day_change_cents or 0 for holding in held if not holding.price.stale
+            holding.day_change_cents or 0
+            for holding in held
+            if holding.price.on == change_on
         ),
         holdings=held,
         accounts=[

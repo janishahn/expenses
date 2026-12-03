@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { WarningIcon } from "@phosphor-icons/react/Warning"
 import { apiFetchFormData, getApiErrorMessage, isApiErrorStatus } from "../app/api"
 import type { PortfolioImportPreview, PortfolioImportResult } from "../app/api-types"
-import { formatCount, formatDateRange } from "../app/format"
+import { formatCount, formatDateRange, formatPricePrivate, formatQuantity } from "../app/format"
 import {
   BOOKING_KIND_LABEL,
   bookedInstruments,
@@ -88,7 +88,10 @@ function ImportPreview({ data, files, depot }: { data: PortfolioImportPreview; f
           {fresh.slice(0, PREVIEW_ROWS).map((row, index) => (
             <Row key={index} {...PREVIEW_COLUMNS}>
               <Cell tone="muted">{shortDateLabel(row.occurred_on)}</Cell>
-              <Cell>{row.isin ? `${BOOKING_KIND_LABEL[row.kind]} · ${names.get(row.isin) ?? row.isin}` : BOOKING_KIND_LABEL[row.kind]}</Cell>
+              <Cell wrap>
+                {row.isin ? `${BOOKING_KIND_LABEL[row.kind]} · ${names.get(row.isin) ?? row.isin}` : BOOKING_KIND_LABEL[row.kind]}
+                {row.quantity_e8 && row.price_micros ? ` · ${formatQuantity(row.quantity_e8)} × ${formatPricePrivate(row.price_micros)}` : null}
+              </Cell>
               <AmountCell>
                 <BookingAmount booking={row} />
               </AmountCell>

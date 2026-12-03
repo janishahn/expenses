@@ -443,6 +443,8 @@ function NetWorthCard() {
   const points = thinned(netWorth.data?.points ?? [])
   const axis = dayAxis(points.map((point) => point.date))
   const last = points[points.length - 1]
+  // Holdings without any price count as nothing, so say they are missing.
+  const unpriced = netWorth.data?.unpriced.length ?? 0
   const lines = [
     { key: "total", label: "Net worth", color: "var(--ink)", value: (index: number) => points[index].total_cents },
     { key: "portfolio", label: "Portfolio", color: "var(--cat-1)", value: (index: number) => points[index].portfolio_cents },
@@ -452,7 +454,14 @@ function NetWorthCard() {
   return (
     <ChartCard
       title="Net worth"
-      meta={last ? <><Amount cents={last.total_cents} decimals={false} /> today</> : undefined}
+      meta={
+        last ? (
+          <>
+            <Amount cents={last.total_cents} decimals={false} /> today
+            {unpriced ? ` · without ${unpriced === 1 ? "1 unpriced holding" : `${unpriced} unpriced holdings`}` : null}
+          </>
+        ) : undefined
+      }
       legend={lines.map((line) => ({ key: line.key, label: line.label, color: line.color, mark: "line" as const }))}
       empty={netWorth.isLoading ? "Loading…" : netWorth.isError ? "Net worth is unavailable" : points.length ? undefined : "No bookings yet"}
       table={

@@ -93,7 +93,13 @@ test.describe("Portfolio", () => {
     const lots = page.getByRole("list", { name: "Lots" })
     await expect(lots.getByRole("listitem")).toHaveCount(1)
     await expect(lots.getByRole("listitem")).toContainText(euros(18_750))
-    await expect(page.getByRole("region", { name: "Security" })).toContainText(/12,50\s€/)
+    const security = page.getByRole("region", { name: "Security" })
+    await expect(security).toContainText(/12,50\s€/)
     await expectAccessible(page)
+
+    // A price saved by mistake can be taken back.
+    await security.getByRole("button", { name: "Remove" }).click()
+    await expect(metric(page, "Value")).toContainText("No price yet")
+    await expect(security).not.toContainText("Own price")
   })
 })

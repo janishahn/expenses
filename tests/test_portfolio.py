@@ -459,6 +459,78 @@ def test_lots_add_up_to_the_depot_value() -> None:
     ]
 
 
+def _buy_one(txn_id: int, instrument: Instrument, day: date) -> PortfolioTransaction:
+    """One share at 100 EUR."""
+    return PortfolioTransaction(
+        id=txn_id,
+        account_id=1,
+        kind="buy",
+        occurred_on=day,
+        instrument_id=instrument.id,
+        instrument=instrument,
+        quantity_e8=10**8,
+        price_micros=100_000_000,
+        gross_cents=10_000,
+        fee_cents=0,
+        tax_cents=0,
+        net_cents=-10_000,
+    )
+
+
+def test_a_holding_shows_its_price_in_the_shares_held() -> None:
+    instrument = Instrument(id=1, isin=_ISIN, symbol_status="resolved", has_logo=False)
+    split_on = _START + timedelta(days=1)
+    split = _no_cash(
+        id=2,
+        account_id=1,
+        kind="split",
+        occurred_on=split_on,
+        split_numerator=4,
+        split_denominator=1,
+    )
+    ledger = Ledger([_buy_one(1, instrument, _START), split], {1: instrument})
+    # Booked before a close after the split arrives.
+    book = PriceBook({1: {_START: Quote(100_000_000, _START, "close")}})
+    [held] = holdings(ledger, book, split_on).holdings
+    assert (held.quantity_e8, held.price.price_micros, held.value_cents) == (
+        4 * 10**8,
+        25_000_000,
+        10_000,
+    )
+
+
+def test_the_day_change_counts_only_the_latest_prices() -> None:
+    first = Instrument(id=1, isin=_ISIN, symbol_status="resolved", has_logo=False)
+    second = Instrument(
+        id=2, isin=_OTHER_ISIN, symbol_status="resolved", has_logo=False
+    )
+    days = [_START + timedelta(days=day) for day in range(3)]
+    ledger = Ledger(
+        [_buy_one(1, first, days[0]), _buy_one(2, second, days[0])],
+        {1: first, 2: second},
+    )
+    book = PriceBook(
+        {
+            # 5 EUR up on the latest day.
+            1: {
+                days[0]: Quote(100_000_000, days[0], "close"),
+                days[2]: Quote(105_000_000, days[2], "close"),
+            },
+            # 20 EUR up the day before, with no price since.
+            2: {
+                days[0]: Quote(100_000_000, days[0], "close"),
+                days[1]: Quote(120_000_000, days[1], "close"),
+            },
+        }
+    )
+    result = holdings(ledger, book, days[2])
+    assert sorted(holding.day_change_cents for holding in result.holdings) == [
+        500,
+        2_000,
+    ]
+    assert result.day_change_cents == 500
+
+
 def _priced(
     closes: list[int], extra: tuple[int, int] | None
 ) -> tuple[Ledger, PriceBook]:
