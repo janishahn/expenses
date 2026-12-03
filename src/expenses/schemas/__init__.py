@@ -2130,6 +2130,8 @@ class PortfolioInstrumentOut(OutModel):
     kind: Optional[InstrumentKind] = None
     yahoo_symbol: Optional[str] = None
     symbol_status: SymbolStatus
+    # Served by GET /api/portfolio/instruments/{id}/logo.
+    has_logo: bool
 
     model_config = ConfigDict(from_attributes=True)
 

@@ -28,6 +28,8 @@ def upgrade() -> None:
         sa.Column("prices_synced_through", sa.Date()),
         sa.Column("last_split_on", sa.Date()),
         sa.Column("last_split_ratio", sa.String(20)),
+        sa.Column("logo_png", sa.LargeBinary()),
+        sa.Column("logo_checked_at", sa.DateTime()),
         sa.UniqueConstraint("isin", name="uq_instruments_isin"),
         sa.CheckConstraint(
             "kind IS NULL OR kind in ('stock', 'etf', 'fund', 'etc', 'other')",

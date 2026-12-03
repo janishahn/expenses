@@ -30,7 +30,13 @@ from expenses.db.models import (
     PortfolioTransaction,
     PriceDaily,
 )
-from expenses.infra.market_data import MarketDataError, new_client, openfigi, yahoo
+from expenses.infra.market_data import (
+    MarketDataError,
+    new_client,
+    openfigi,
+    parqet,
+    yahoo,
+)
 
 logger = get_logger("expenses.market_data")
 
@@ -57,6 +63,8 @@ _RECENT = timedelta(days=7)
 # Amsterdam, Milan.
 _EXCHANGE_PREFERENCE = (".DE", ".F", ".PA", ".AS", ".MI")
 _NAME_MAX = 200
+# A security without a logo is asked for one again after this long.
+LOGO_RETRY_AFTER = timedelta(days=30)
 
 _FIGI_KINDS = {
     "Common Stock": "stock",
@@ -353,7 +361,12 @@ def run_market_daily_sync(bind: Engine, *, client: httpx.Client | None = None) -
             ).tuples()
         ]
         tracked = _tracked_instruments(db)
-    if not pending and not tracked:
+        logos_due = list(
+            db.execute(
+                select(Instrument.id, Instrument.isin).where(_logo_due(_utc_now()))
+            ).tuples()
+        )
+    if not pending and not tracked and not logos_due:
         log_event(logger, logging.INFO, "market_daily_sync_completed", instruments=0)
         return
 
@@ -361,6 +374,7 @@ def run_market_daily_sync(bind: Engine, *, client: httpx.Client | None = None) -
     listings: dict[str, list[openfigi.FigiListing]] = {}
     resolutions: dict[int, tuple[str, yahoo.DailyChart] | None] = {}
     histories: dict[int, tuple[str, _History, date]] = {}
+    logos: dict[int, bytes | None] = {}
     with (
         nullcontext(client)
         if client is not None
@@ -409,6 +423,12 @@ def run_market_daily_sync(bind: Engine, *, client: httpx.Client | None = None) -
                 continue
             histories[item.instrument_id] = (symbol, history, item.earliest)
 
+        for instrument_id, isin in logos_due:
+            try:
+                logos[instrument_id] = parqet.fetch_logo(http, isin)
+            except MarketDataError:
+                failed += 1
+
     resolved = unresolved = synced = 0
     with Session(bind) as db, db.begin():
         for instrument_id, found in resolutions.items():
@@ -429,6 +449,9 @@ def run_market_daily_sync(bind: Engine, *, client: httpx.Client | None = None) -
                 db, instrument, symbol, history, earliest
             ):
                 synced += 1
+        checked_at = _utc_now()
+        for instrument_id, png in logos.items():
+            _store_logo(db, instrument_id, png, checked_at)
 
     log_event(
         logger,
@@ -438,6 +461,7 @@ def run_market_daily_sync(bind: Engine, *, client: httpx.Client | None = None) -
         resolved=resolved,
         unresolved=unresolved,
         synced=synced,
+        logos=sum(png is not None for png in logos.values()),
         failed=failed,
         duration_secs=round((_now() - started).total_seconds(), 1),
     )
@@ -605,6 +629,64 @@ def _store_history(
         instrument.last_split_on = split.on
         instrument.last_split_ratio = split.ratio
     return True
+
+
+# Logos
+
+
+def fetch_instrument_logo(
+    db: Session, instrument: Instrument, *, client: httpx.Client
+) -> None:
+    """Fetch and store the instrument's logo when one is due. Doesn't commit.
+
+    Logos are decoration: when Parqet can't be reached, the sync job tries
+    again later.
+    """
+    if (
+        db.scalar(
+            select(Instrument.id).where(
+                Instrument.id == instrument.id, _logo_due(_utc_now())
+            )
+        )
+        is None
+    ):
+        return
+    try:
+        png = parqet.fetch_logo(client, instrument.isin)
+    except MarketDataError as exc:
+        log_event(
+            logger,
+            logging.WARNING,
+            "market_logo_fetch_failed",
+            isin=instrument.isin,
+            reason=str(exc),
+        )
+        return
+    _store_logo(db, instrument.id, png, _utc_now())
+    db.expire(instrument)
+
+
+def _logo_due(now: datetime) -> ColumnElement[bool]:
+    """No logo stored, and never asked for one or not for LOGO_RETRY_AFTER."""
+    return Instrument.logo_png.is_(None) & or_(
+        Instrument.logo_checked_at.is_(None),
+        Instrument.logo_checked_at <= now - LOGO_RETRY_AFTER,
+    )
+
+
+def _store_logo(
+    db: Session, instrument_id: int, png: bytes | None, checked_at: datetime
+) -> None:
+    # A logo stored meanwhile stays.
+    db.execute(
+        update(Instrument)
+        .where(Instrument.id == instrument_id, Instrument.logo_png.is_(None))
+        .values(logo_png=png, logo_checked_at=checked_at)
+    )
+
+
+def _utc_now() -> datetime:
+    return _now().astimezone(timezone.utc).replace(tzinfo=None)
 
 
 # Intraday cache (plan §6)

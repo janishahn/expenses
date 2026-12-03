@@ -395,7 +395,7 @@ def _priced(
 ) -> tuple[Ledger, PriceBook]:
     """One instrument: ten shares bought at the first close, and an optional
     extra trade of (day, signed whole shares) at that day's close, no fees."""
-    instrument = Instrument(id=1, isin=_ISIN, symbol_status="resolved")
+    instrument = Instrument(id=1, isin=_ISIN, symbol_status="resolved", has_logo=False)
     trades = [(0, 10), *([extra] if extra else [])]
     ledger = []
     for index, (day, shares) in enumerate(trades):

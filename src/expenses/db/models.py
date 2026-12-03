@@ -28,7 +28,13 @@ from sqlalchemy import (
 from sqlalchemy import (
     Enum as SAEnum,
 )
-from sqlalchemy.orm import Mapped, Session, mapped_column, relationship
+from sqlalchemy.orm import (
+    Mapped,
+    Session,
+    column_property,
+    mapped_column,
+    relationship,
+)
 
 from expenses.db.session import Base
 
@@ -1118,6 +1124,11 @@ class Instrument(Base):
     last_split_on: Mapped[Optional[date]] = mapped_column(Date)
     # Text like "4:1": new shares per old shares.
     last_split_ratio: Mapped[Optional[str]] = mapped_column(String(20))
+    # The issuer's logo as PNG, fetched by ISIN and kept once found; loaded
+    # only when read.
+    logo_png: Mapped[Optional[bytes]] = mapped_column(LargeBinary, deferred=True)
+    logo_checked_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    has_logo: Mapped[bool] = column_property(logo_png.is_not(None))
 
 
 class PriceDaily(Base):

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from datetime import UTC, date, datetime, timedelta
 from typing import Literal, Optional
 
@@ -14,6 +15,7 @@ from fastapi import (
     HTTPException,
     Query,
     Request,
+    Response,
     UploadFile,
 )
 from sqlalchemy import Connection, Engine, func, select
@@ -303,6 +305,8 @@ def _fetch_history(bind: Engine | Connection, instrument_id: int) -> None:
                     market_data.resolve_instrument(db, instrument, client=client)
                     # No write lock may wait on the history fetch.
                     db.commit()
+                market_data.fetch_instrument_logo(db, instrument, client=client)
+                db.commit()
                 market_data.backfill_prices(db, instrument, client=client)
             db.commit()
         except MarketDataError as exc:
@@ -376,6 +380,32 @@ def list_manual_prices(
         .order_by(PortfolioManualPrice.price_date.desc())
     )
     return {"prices": list(prices)}
+
+
+@router.get(
+    "/instruments/{instrument_id}/logo",
+    response_class=Response,
+    responses={200: {"content": {"image/png": {}}}, 404: {}},
+)
+def instrument_logo(
+    instrument_id: int,
+    request: Request,
+    user_id: int = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> Response:
+    """The security's logo as PNG. A stored logo never changes."""
+    try:
+        instrument = ledger.user_instrument(db, user_id, instrument_id)
+    except PortfolioNotFoundError as exc:
+        raise _not_found(exc) from exc
+    png = instrument.logo_png
+    if png is None:
+        raise HTTPException(status_code=404, detail="No logo for this security")
+    etag = f'"{hashlib.sha256(png).hexdigest()[:32]}"'
+    headers = {"ETag": etag, "Cache-Control": "private, max-age=31536000, immutable"}
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=headers)
+    return Response(content=png, media_type="image/png", headers=headers)
 
 
 @router.post("/instruments", response_model=PortfolioInstrumentOut)
