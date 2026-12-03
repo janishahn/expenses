@@ -370,7 +370,8 @@ def _priced(
 )
 def test_trading_at_the_close_without_fees_keeps_ttwror(closes, data) -> None:
     day = data.draw(st.integers(1, len(closes) - 1))
-    shares = data.draw(st.integers(-10, 50).filter(bool))
+    # Selling all ten shares would leave nothing to earn a return on.
+    shares = data.draw(st.integers(-9, 50).filter(bool))
     end = _START + timedelta(days=len(closes) - 1)
 
     def returns(extra):
@@ -405,11 +406,18 @@ def test_irr_solves_its_own_equation(flows, end_day, end_value) -> None:
     days = (end - min(day for day, _ in nonzero)).days
     assert annualized == (days >= 365)
     growth = (1 + rate) ** (days / 365) - 1 if annualized else rate
-    terms = [
-        amount * (1 + growth) ** ((end - day).days / days) for day, amount in nonzero
-    ]
-    scale = sum(abs(term) for term in terms) + end_value
-    assert abs(sum(terms) - end_value) <= 1e-6 * scale
+
+    def surplus(base: float) -> float:
+        terms = [amount * base ** ((end - day).days / days) for day, amount in nonzero]
+        return sum(terms) - end_value
+
+    base = 1 + growth
+    scale = sum(abs(amount) for _, amount in nonzero) + end_value
+    # Near -100 % the equation is too steep for floats to reach 0; there the
+    # rate must still sit between a positive and a negative surplus.
+    assert abs(surplus(base)) <= 1e-6 * scale or (
+        (surplus(base * (1 - 1e-9)) > 0) != (surplus(base * (1 + 1e-9)) > 0)
+    )
     if flows == [(0, 10_000)] and end_day == 365:
         assert abs(rate - 0.1) < 1e-9
 
