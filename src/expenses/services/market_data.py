@@ -17,7 +17,7 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 import httpx
-from sqlalchemy import case, delete, func, or_, select
+from sqlalchemy import case, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Engine
@@ -84,9 +84,9 @@ class _Buy:
 
 @dataclass(frozen=True)
 class _History:
+    # Closes of finished days only.
     closes: dict[date, int]
     splits: list[yahoo.Split]
-    through: date
 
 
 def _now() -> datetime:
@@ -105,7 +105,9 @@ def resolve_instrument(
     time. Raises MarketDataError when OpenFIGI or Yahoo cannot be reached;
     the instrument is then left unchanged.
     """
-    listings = openfigi.map_isins(client, [instrument.isin])[instrument.isin]
+    listings = openfigi.map_isins(client, [instrument.isin]).get(instrument.isin)
+    if listings is None:
+        raise MarketDataError(f"OpenFIGI could not map {instrument.isin}")
     found = _find_symbol(
         client, instrument.isin, listings, _latest_buy(db, instrument.id)
     )
@@ -136,7 +138,7 @@ def set_instrument_symbol(
     if instrument.kind is None:
         instrument.kind = _kind(None, chart.instrument_type)
     if history is not None and earliest is not None:
-        _store_history(db, instrument, history, earliest)
+        _store_history(db, instrument, symbol, history, earliest)
 
 
 def _find_symbol(
@@ -283,15 +285,12 @@ def backfill_prices(
     Does nothing for an instrument without a resolved symbol or transactions.
     Raises MarketDataError when Yahoo cannot be reached.
     """
+    symbol = instrument.yahoo_symbol
     earliest = _earliest_transaction(db, instrument.id)
-    if (
-        instrument.symbol_status != "resolved"
-        or instrument.yahoo_symbol is None
-        or earliest is None
-    ):
+    if instrument.symbol_status != "resolved" or symbol is None or earliest is None:
         return
-    history = _fetch_history(client, instrument.yahoo_symbol, earliest - _BACKFILL_LEAD)
-    _store_history(db, instrument, history, earliest)
+    history = _fetch_history(client, symbol, earliest - _BACKFILL_LEAD)
+    _store_history(db, instrument, symbol, history, earliest)
 
 
 def run_market_daily_sync(bind: Engine, *, client: httpx.Client | None = None) -> None:
@@ -322,12 +321,11 @@ def run_market_daily_sync(bind: Engine, *, client: httpx.Client | None = None) -
         else new_client(pace_secs=SYNC_PACE_SECS)
     ) as http:
         if pending:
-            try:
-                listings = openfigi.map_isins(http, [isin for _, isin, _ in pending])
-            except MarketDataError:
-                failed += len(pending)
-                pending = []
+            listings = openfigi.map_isins(http, [isin for _, isin, _ in pending])
         for instrument_id, isin, buy in pending:
+            if isin not in listings:
+                failed += 1
+                continue
             try:
                 resolutions[instrument_id] = _find_symbol(
                     http, isin, listings[isin], buy
@@ -350,7 +348,11 @@ def run_market_daily_sync(bind: Engine, *, client: httpx.Client | None = None) -
                 continue
             if needs_backfill:
                 start = item.earliest - _BACKFILL_LEAD
-            elif item.held and item.synced_through is not None:
+            # A closed position gets one more catch-up for days it was held
+            # after the last sync.
+            elif item.synced_through is not None and (
+                item.held or item.latest > item.synced_through
+            ):
                 start = item.synced_through - _SYNC_OVERLAP
             else:
                 continue
@@ -375,10 +377,10 @@ def run_market_daily_sync(bind: Engine, *, client: httpx.Client | None = None) -
                 unresolved += 1
         for instrument_id, (symbol, history, earliest) in histories.items():
             instrument = db.get(Instrument, instrument_id)
-            if instrument is None or instrument.yahoo_symbol != symbol:
-                continue
-            _store_history(db, instrument, history, earliest)
-            synced += 1
+            if instrument is not None and _store_history(
+                db, instrument, symbol, history, earliest
+            ):
+                synced += 1
 
     log_event(
         logger,
@@ -399,6 +401,7 @@ class _Tracked:
     symbol: str | None
     synced_through: date | None
     earliest: date
+    latest: date
     first_close: date | None
     held: bool
 
@@ -413,8 +416,12 @@ def _tracked_instruments(db: Session) -> list[_Tracked]:
         .join(PortfolioPreference, PortfolioPreference.user_id == tx.user_id)
         .where(enabled, tx.instrument_id.is_not(None))
     )
-    earliest = (
-        select(tx.instrument_id, func.min(tx.occurred_on).label("on"))
+    dates = (
+        select(
+            tx.instrument_id,
+            func.min(tx.occurred_on).label("earliest"),
+            func.max(tx.occurred_on).label("latest"),
+        )
         .where(tx.instrument_id.is_not(None))
         .group_by(tx.instrument_id)
         .subquery()
@@ -448,10 +455,11 @@ def _tracked_instruments(db: Session) -> list[_Tracked]:
             Instrument.id,
             Instrument.yahoo_symbol,
             Instrument.prices_synced_through,
-            earliest.c.on,
+            dates.c.earliest,
+            dates.c.latest,
             first_close.c.on,
         )
-        .join(earliest, earliest.c.instrument_id == Instrument.id)
+        .join(dates, dates.c.instrument_id == Instrument.id)
         .outerjoin(first_close, first_close.c.instrument_id == Instrument.id)
         .where(
             Instrument.id.in_(tracked_ids),
@@ -464,11 +472,12 @@ def _tracked_instruments(db: Session) -> list[_Tracked]:
             instrument_id=instrument_id,
             symbol=symbol,
             synced_through=synced_through,
-            earliest=earliest_on,
+            earliest=earliest,
+            latest=latest,
             first_close=first_close_on,
             held=instrument_id in held,
         )
-        for instrument_id, symbol, synced_through, earliest_on, first_close_on in rows
+        for instrument_id, symbol, synced_through, earliest, latest, first_close_on in rows
     ]
 
 
@@ -491,16 +500,39 @@ def _fetch_history(client: httpx.Client, symbol: str, start: date) -> _History:
     chart = yahoo.fetch_daily_chart(client, symbol, start, now.date())
     if chart is None:
         raise MarketDataError(f"Yahoo has no data for {symbol}")
+    # A listing whose currency changed since validation must not store as EUR.
+    if chart.currency != "EUR":
+        raise MarketDataError(f"Yahoo quotes {symbol} in {chart.currency}, not EUR")
     return _History(
         closes={day: close for day, close in chart.closes.items() if day <= through},
         splits=chart.splits,
-        through=through,
     )
 
 
 def _store_history(
-    db: Session, instrument: Instrument, history: _History, earliest: date
-) -> None:
+    db: Session, instrument: Instrument, symbol: str, history: _History, earliest: date
+) -> bool:
+    """Store fetched closes; False if the instrument moved off `symbol` meanwhile."""
+    db.flush()
+    newest = max(history.closes, default=None)
+    # Updating the row first takes SQLite's write lock and checks the symbol in
+    # one step, so a listing set during the fetch never gets the old one's prices.
+    claimed = db.scalar(
+        update(Instrument)
+        .where(Instrument.id == instrument.id, Instrument.yahoo_symbol == symbol)
+        .values(
+            # Only as far as Yahoo delivered, so days a stale response lacks
+            # are fetched again.
+            prices_synced_through=newest
+            if newest is not None
+            else Instrument.prices_synced_through
+        )
+        .returning(Instrument.id),
+        execution_options={"synchronize_session": False},
+    )
+    if claimed is None:
+        return False
+    db.refresh(instrument)
     if history.closes:
         insert = (
             postgresql_insert
@@ -533,7 +565,7 @@ def _store_history(
     ):
         instrument.last_split_on = split.on
         instrument.last_split_ratio = split.ratio
-    instrument.prices_synced_through = history.through
+    return True
 
 
 # Intraday cache (plan §6)
@@ -581,9 +613,12 @@ def _intraday_cached(
     client: httpx.Client | None,
 ) -> dict[str, yahoo.IntradaySeries]:
     wanted = list(dict.fromkeys(symbols))
+    now = _now()
+    in_hours = now.weekday() < 5 and _INTRADAY_START <= now.time() < _INTRADAY_END
+    # Due symbols are marked under the lock and fetched outside it: other
+    # requests meanwhile get the previous entry instead of waiting on Yahoo. A
+    # failed or missing symbol keeps its previous entry and waits a full TTL.
     with _intraday_lock:
-        now = _now()
-        in_hours = now.weekday() < 5 and _INTRADAY_START <= now.time() < _INTRADAY_END
         due = [
             symbol
             for symbol in wanted
@@ -593,24 +628,20 @@ def _intraday_cached(
                 or now - requested >= INTRADAY_TTL
             )
         ]
-        if due:
-            _refresh_intraday(due, range_, client, now)
-        return {
-            symbol: _intraday[(range_, symbol)]
-            for symbol in wanted
-            if (range_, symbol) in _intraday
-        }
+        for symbol in due:
+            _intraday_requested[(range_, symbol)] = now
+    if due:
+        _refresh_intraday(due, range_, client)
+    return {
+        symbol: series
+        for symbol in wanted
+        if (series := _intraday.get((range_, symbol))) is not None
+    }
 
 
 def _refresh_intraday(
-    symbols: list[str],
-    range_: Literal["1d", "5d"],
-    client: httpx.Client | None,
-    now: datetime,
+    symbols: list[str], range_: Literal["1d", "5d"], client: httpx.Client | None
 ) -> None:
-    # A failed or missing symbol keeps its previous entry and waits a full TTL.
-    for symbol in symbols:
-        _intraday_requested[(range_, symbol)] = now
     with (
         nullcontext(client)
         if client is not None

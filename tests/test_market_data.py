@@ -46,7 +46,7 @@ class FakeMarket:
         self.spark: dict[str, dict[str, Any]] = {}
         self.figi: dict[str, list[dict[str, str]]] = {}
         self.search: dict[str, list[str]] = {}
-        self.down = False
+        self.yahoo_down = False
         self.requests: list[httpx.Request] = []
 
     def listing(
@@ -76,9 +76,9 @@ class FakeMarket:
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
-        if self.down:
-            return httpx.Response(503)
         path, params = request.url.path, request.url.params
+        if self.yahoo_down and request.url.host != "api.openfigi.com":
+            return httpx.Response(503)
         if request.url.host == "api.openfigi.com":
             return httpx.Response(
                 200,
@@ -356,7 +356,7 @@ def test_resolution_leaves_instrument_pending_when_yahoo_is_down(
     market.figi[ISIN] = [{"ticker": "AAA", "securityType": "ETP"}]
     with Session(engine) as db, market.client() as client:
         instrument = _instrument(db)
-        market.down = True
+        market.yahoo_down = True
 
         with pytest.raises(MarketDataError):
             market_data.resolve_instrument(db, instrument, client=client)
@@ -370,18 +370,16 @@ def test_set_instrument_symbol_validates_then_replaces_history(engine, market, c
     with Session(engine) as db, market.client() as client:
         instrument = _instrument(db, yahoo_symbol="OLD.DE", symbol_status="resolved")
         _trade(db, _user(db), instrument, date(2026, 11, 30), price="98")
-        db.add(
-            PriceDaily(
-                instrument_id=instrument.id,
-                trade_date=date(2026, 11, 30),
-                close_micros=1_000_000,
-            )
+        old_closes = {date(2026, 11, 28): 1_000_000, date(2026, 11, 30): 1_000_000}
+        db.add_all(
+            PriceDaily(instrument_id=instrument.id, trade_date=day, close_micros=close)
+            for day, close in old_closes.items()
         )
 
         with pytest.raises(SymbolValidationError, match="USD"):
             market_data.set_instrument_symbol(db, instrument, "NEW.PA", client=client)
         assert instrument.yahoo_symbol == "OLD.DE"
-        assert _closes(db, instrument) == {date(2026, 11, 30): 1_000_000}
+        assert _closes(db, instrument) == old_closes
 
         market_data.set_instrument_symbol(db, instrument, " new.f ", client=client)
 
@@ -403,6 +401,8 @@ def test_daily_sync_catches_up_and_skips_closed_positions(engine, market, clock)
     market.listing("EARLY.DE", {date(2026, 11, d): 30.0 for d in (5, 20, 30)})
     market.listing("NEW.DE", {date(2026, 11, 26): 40.0, date(2026, 12, 3): 41.0})
     market.figi["XX0000000004"] = [{"ticker": "NEW", "securityType": "ETP"}]
+    # Yahoo now quotes this resolved listing in another currency.
+    market.listing("FLIP.DE", dict.fromkeys(days, 50.0), currency="GBP")
     with Session(engine, expire_on_commit=False) as db:
         account = _user(db)
         synced = {"symbol_status": "resolved", "prices_synced_through": days[2]}
@@ -410,13 +410,15 @@ def test_daily_sync_catches_up_and_skips_closed_positions(engine, market, clock)
         sold = _instrument(db, "XX0000000002", yahoo_symbol="SOLD.DE", **synced)
         early = _instrument(db, "XX0000000003", yahoo_symbol="EARLY.DE", **synced)
         new = _instrument(db, "XX0000000004")
+        flip = _instrument(db, "XX0000000005", yahoo_symbol="FLIP.DE", **synced)
         _trade(db, account, open_, date(2026, 11, 20))
         _trade(db, account, sold, date(2026, 11, 20))
         _trade(db, account, sold, date(2026, 11, 25), kind="sell")
         # An earlier transaction arrives after its prices were synced.
         _trade(db, account, early, date(2026, 11, 10))
         _trade(db, _user(db, "bob"), new, date(2026, 11, 26), price="40")
-        for instrument in (open_, sold, early):
+        _trade(db, account, flip, date(2026, 11, 20))
+        for instrument in (open_, sold, early, flip):
             db.add_all(
                 PriceDaily(instrument_id=instrument.id, trade_date=day, close_micros=1)
                 for day in days[:3]
@@ -428,7 +430,7 @@ def test_daily_sync_catches_up_and_skips_closed_positions(engine, market, clock)
 
     with Session(engine) as db:
         # The 5-day overlap rewrites late corrections but not older closes.
-        assert _closes(db, open_) == {days[0]: 1} | dict.fromkeys(days[1:], 10000000)
+        assert _closes(db, open_) == {days[0]: 1} | dict.fromkeys(days[1:], 10_000_000)
         assert not market.chart_requests("SOLD.DE")
         assert _closes(db, sold) == dict.fromkeys(days[:3], 1)
         assert _closes(db, early) == {
@@ -443,14 +445,17 @@ def test_daily_sync_catches_up_and_skips_closed_positions(engine, market, clock)
             date(2026, 11, 26): 40_000_000,
             date(2026, 12, 3): 41_000_000,
         }
+        assert _closes(db, flip) == dict.fromkeys(days[:3], 1)
+        # Each cursor stops at the newest close received.
         synced_through = db.scalars(
             select(Instrument.prices_synced_through).order_by(Instrument.id)
         ).all()
         assert synced_through == [
             date(2026, 12, 3),
             date(2026, 11, 30),
+            date(2026, 11, 30),
             date(2026, 12, 3),
-            date(2026, 12, 3),
+            date(2026, 11, 30),
         ]
 
 
@@ -498,7 +503,7 @@ def test_intraday_cache_refreshes_only_during_xetra_hours(market, clock):
         assert spark_requests() == 2
 
         # A failed fetch serves the previous entry and waits a full TTL.
-        market.down = True
+        market.yahoo_down = True
         clock.now += timedelta(minutes=15)
         assert market_data.intraday_series(["AAA.DE"], "1d", client=client)["AAA.DE"][
             -1
@@ -508,7 +513,7 @@ def test_intraday_cache_refreshes_only_during_xetra_hours(market, clock):
         assert spark_requests() == 3
 
         # After hours nothing is fetched; the cache is served as it is.
-        market.down = False
+        market.yahoo_down = False
         clock.now = _at(today, 18, 30)
         assert "AAA.DE" in market_data.intraday_quotes(["AAA.DE"], client=client)
         assert market_data.intraday_series(["AAA.DE"], "5d", client=client) == {}
