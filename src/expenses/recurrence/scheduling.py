@@ -18,6 +18,7 @@ from expenses.db.models import LLMJob
 from expenses.db.session import engine, session_scope
 from expenses.services import RecurringRuleService
 from expenses.services.auto_categorization import train_due_users
+from expenses.services.market_data import run_market_daily_sync
 
 logger = get_logger("expenses.scheduler")
 
@@ -93,6 +94,20 @@ class SchedulerManager:
             max_instances=1,
         )
 
+        # Weekday evenings after Xetra's close, and once right away at startup.
+        self.scheduler.add_job(
+            run_market_daily_sync,
+            CronTrigger(
+                day_of_week="mon-fri", hour=22, minute=30, timezone="Europe/Berlin"
+            ),
+            args=[engine],
+            id="market_daily_sync",
+            replace_existing=True,
+            next_run_time=datetime.now(self.scheduler.timezone),
+            max_instances=1,
+            misfire_grace_time=3600,
+        )
+
         trigger = CronTrigger(hour=3, minute=15)
         self.scheduler.add_job(
             self._run_job,
@@ -150,6 +165,7 @@ class SchedulerManager:
             llm_trace_prune_trigger="04:10",
             assistant_chat_prune_trigger="04:20",
             receipt_nightly_trigger="04:30",
+            market_daily_sync_trigger="mon-fri 22:30 Europe/Berlin",
             safety_net_hours=1,
         )
 

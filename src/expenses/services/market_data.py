@@ -1,0 +1,634 @@
+"""Prices for portfolio instruments: symbol resolution, daily closes and an
+in-memory intraday cache.
+
+Daily closes come from Yahoo and are stored unadjusted in price_daily; intraday
+prices never touch the disk. Every function makes its HTTP calls before it
+writes, so no SQLite write lock is held while waiting on Yahoo. Callers commit.
+"""
+
+import logging
+import threading
+from collections.abc import Iterable, Iterator
+from contextlib import nullcontext
+from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta, timezone
+from decimal import Decimal
+from typing import Literal
+from zoneinfo import ZoneInfo
+
+import httpx
+from sqlalchemy import case, delete, func, or_, select
+from sqlalchemy.dialects.postgresql import insert as postgresql_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session
+
+from expenses.core.app_logging import get_logger, log_event
+from expenses.db.models import (
+    Instrument,
+    PortfolioPreference,
+    PortfolioTransaction,
+    PriceDaily,
+)
+from expenses.infra.market_data import MarketDataError, new_client, openfigi, yahoo
+
+logger = get_logger("expenses.market_data")
+
+BERLIN = ZoneInfo("Europe/Berlin")
+# Yahoo's daily bar for today is final once Xetra's closing auction is over.
+_XETRA_CLOSED_AT = time(17, 45)
+# Intraday prices lag about 15 minutes, so the window ends 20 minutes after Xetra.
+_INTRADAY_START = time(9, 0)
+_INTRADAY_END = time(17, 55)
+INTRADAY_TTL = timedelta(minutes=15)
+_INTRADAY_TIMEOUT_SECS = 5.0
+SYNC_PACE_SECS = 1.0
+# The nightly job refetches this overlap to absorb late corrections.
+_SYNC_OVERLAP = timedelta(days=5)
+# A backfill starts a week early, so the first transaction day has a close.
+_BACKFILL_LEAD = timedelta(days=7)
+_RECENT = timedelta(days=7)
+# Search results are tried on EUR exchanges first: Xetra, Frankfurt, Paris,
+# Amsterdam, Milan.
+_EXCHANGE_PREFERENCE = (".DE", ".F", ".PA", ".AS", ".MI")
+_NAME_MAX = 200
+
+_FIGI_KINDS = {
+    "Common Stock": "stock",
+    "Preferred Stock": "stock",
+    "Depositary Receipt": "stock",
+    "REIT": "stock",
+    "Open-End Fund": "fund",
+    "Closed-End Fund": "fund",
+}
+_YAHOO_KINDS = {"EQUITY": "stock", "ETF": "etf", "MUTUALFUND": "fund"}
+
+
+class SymbolValidationError(Exception):
+    """A Yahoo symbol is not a usable EUR listing; the message says why."""
+
+
+@dataclass(frozen=True)
+class IntradayQuote:
+    price_micros: int
+    # Time of the last trade, aware UTC.
+    price_at: datetime
+    previous_close_micros: int | None
+
+
+@dataclass(frozen=True)
+class _Buy:
+    on: date
+    price_micros: int
+
+
+@dataclass(frozen=True)
+class _History:
+    closes: dict[date, int]
+    splits: list[yahoo.Split]
+    through: date
+
+
+def _now() -> datetime:
+    return datetime.now(BERLIN)
+
+
+# Symbol resolution (plan §4)
+
+
+def resolve_instrument(
+    db: Session, instrument: Instrument, *, client: httpx.Client
+) -> None:
+    """Find and validate the instrument's Yahoo symbol.
+
+    Sets the symbol, status (resolved or unresolved), name, kind and check
+    time. Raises MarketDataError when OpenFIGI or Yahoo cannot be reached;
+    the instrument is then left unchanged.
+    """
+    listings = openfigi.map_isins(client, [instrument.isin])[instrument.isin]
+    found = _find_symbol(
+        client, instrument.isin, listings, _latest_buy(db, instrument.id)
+    )
+    _apply_resolution(db, instrument, found, listings)
+
+
+def set_instrument_symbol(
+    db: Session, instrument: Instrument, symbol: str, *, client: httpx.Client
+) -> None:
+    """Point the instrument at a Yahoo symbol the user chose.
+
+    The symbol passes the same validation as an automatic one, or this raises
+    SymbolValidationError. Stored closes are replaced by the new listing's
+    history. Raises MarketDataError when Yahoo cannot be reached.
+    """
+    symbol = symbol.strip().upper()
+    chart = _validate(client, symbol, _latest_buy(db, instrument.id))
+    earliest = _earliest_transaction(db, instrument.id)
+    history = (
+        _fetch_history(client, symbol, earliest - _BACKFILL_LEAD)
+        if earliest is not None
+        else None
+    )
+    _set_symbol(db, instrument, symbol)
+    instrument.symbol_status = "resolved"
+    if instrument.name is None and chart.name:
+        instrument.name = chart.name[:_NAME_MAX]
+    if instrument.kind is None:
+        instrument.kind = _kind(None, chart.instrument_type)
+    if history is not None and earliest is not None:
+        _store_history(db, instrument, history, earliest)
+
+
+def _find_symbol(
+    client: httpx.Client,
+    isin: str,
+    listings: list[openfigi.FigiListing],
+    buy: _Buy | None,
+) -> tuple[str, yahoo.DailyChart] | None:
+    def candidates() -> Iterator[str]:
+        yield from (f"{listing.ticker}.DE" for listing in listings)
+        yield from sorted(yahoo.search_symbols(client, isin), key=_exchange_rank)
+
+    tried: set[str] = set()
+    for symbol in candidates():
+        if symbol in tried:
+            continue
+        tried.add(symbol)
+        try:
+            return symbol, _validate(client, symbol, buy)
+        except SymbolValidationError:
+            continue
+    return None
+
+
+def _validate(client: httpx.Client, symbol: str, buy: _Buy | None) -> yahoo.DailyChart:
+    if not yahoo.SYMBOL_PATTERN.fullmatch(symbol):
+        raise SymbolValidationError(
+            "A Yahoo symbol has up to 32 letters, digits, dots, dashes, ^ or =."
+        )
+    now = _now()
+    today = now.date()
+    # From the latest buy through today, so later splits are in the response.
+    since = min(buy.on, today) if buy is not None else today
+    chart = yahoo.fetch_daily_chart(client, symbol, since - _RECENT, today)
+    if chart is None:
+        raise SymbolValidationError(f"Yahoo has no data for {symbol}.")
+    if chart.currency != "EUR":
+        raise SymbolValidationError(
+            f"{symbol} is quoted in {chart.currency or 'an unknown currency'}, not EUR."
+        )
+    if chart.market_time is None or chart.market_time < now - _RECENT:
+        raise SymbolValidationError(f"{symbol} has not traded in the last 7 days.")
+    if buy is not None:
+        close_on = max((day for day in chart.closes if day <= buy.on), default=None)
+        if close_on is None:
+            raise SymbolValidationError(
+                f"{symbol} has no price for {buy.on.isoformat()}, the latest buy."
+            )
+        close = chart.closes[close_on]
+        # Catches a wrong listing or unit, such as pence.
+        if abs(close - buy.price_micros) * 4 > buy.price_micros:
+            raise SymbolValidationError(
+                f"{symbol} closed at {_euros(close)} EUR on {close_on.isoformat()}, "
+                f"more than 25% away from the latest buy at "
+                f"{_euros(buy.price_micros)} EUR."
+            )
+    return chart
+
+
+def _apply_resolution(
+    db: Session,
+    instrument: Instrument,
+    found: tuple[str, yahoo.DailyChart] | None,
+    listings: list[openfigi.FigiListing],
+) -> None:
+    symbol, chart = found if found is not None else (None, None)
+    _set_symbol(db, instrument, symbol)
+    instrument.symbol_status = "resolved" if symbol is not None else "unresolved"
+    name = (chart.name if chart is not None else None) or next(
+        (listing.name for listing in listings if listing.name), None
+    )
+    if name:
+        instrument.name = name[:_NAME_MAX]
+    kind = _kind(
+        listings[0].security_type if listings else None,
+        chart.instrument_type if chart is not None else None,
+    )
+    if kind is not None:
+        instrument.kind = kind
+
+
+def _set_symbol(db: Session, instrument: Instrument, symbol: str | None) -> None:
+    if symbol != instrument.yahoo_symbol:
+        # Closes of another listing must not mix with the new one's.
+        db.execute(delete(PriceDaily).where(PriceDaily.instrument_id == instrument.id))
+        instrument.yahoo_symbol = symbol
+        instrument.prices_synced_through = None
+        instrument.last_split_on = None
+        instrument.last_split_ratio = None
+    instrument.symbol_checked_at = _now().astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def _kind(figi_type: str | None, yahoo_type: str | None) -> str | None:
+    if figi_type == "ETP":
+        # OpenFIGI calls ETFs and ETCs both ETP; Yahoo lists ETCs as EQUITY.
+        return "etc" if yahoo_type == "EQUITY" else "etf"
+    if figi_type is not None:
+        return _FIGI_KINDS.get(figi_type, "other")
+    if yahoo_type is not None:
+        return _YAHOO_KINDS.get(yahoo_type, "other")
+    return None
+
+
+def _exchange_rank(symbol: str) -> int:
+    return next(
+        (
+            rank
+            for rank, suffix in enumerate(_EXCHANGE_PREFERENCE)
+            if symbol.endswith(suffix)
+        ),
+        len(_EXCHANGE_PREFERENCE),
+    )
+
+
+def _euros(micros: int) -> str:
+    return f"{Decimal(micros).scaleb(-6).normalize():f}"
+
+
+def _latest_buy(db: Session, instrument_id: int) -> _Buy | None:
+    row = db.execute(
+        select(PortfolioTransaction.occurred_on, PortfolioTransaction.price_micros)
+        .where(
+            PortfolioTransaction.instrument_id == instrument_id,
+            PortfolioTransaction.kind == "buy",
+            PortfolioTransaction.price_micros > 0,
+        )
+        .order_by(
+            PortfolioTransaction.occurred_on.desc(), PortfolioTransaction.id.desc()
+        )
+        .limit(1)
+    ).first()
+    return _Buy(on=row[0], price_micros=row[1]) if row is not None else None
+
+
+# Daily closes (plan §6)
+
+
+def backfill_prices(
+    db: Session, instrument: Instrument, *, client: httpx.Client
+) -> None:
+    """Fetch closes from a week before the instrument's earliest transaction (of
+    any user) through the last finished trading day.
+
+    Does nothing for an instrument without a resolved symbol or transactions.
+    Raises MarketDataError when Yahoo cannot be reached.
+    """
+    earliest = _earliest_transaction(db, instrument.id)
+    if (
+        instrument.symbol_status != "resolved"
+        or instrument.yahoo_symbol is None
+        or earliest is None
+    ):
+        return
+    history = _fetch_history(client, instrument.yahoo_symbol, earliest - _BACKFILL_LEAD)
+    _store_history(db, instrument, history, earliest)
+
+
+def run_market_daily_sync(bind: Engine, *, client: httpx.Client | None = None) -> None:
+    """The nightly job: resolve pending instruments, then fetch new daily closes
+    for tracked instruments, and store everything in one transaction."""
+    started = _now()
+    with Session(bind) as db:
+        pending = [
+            (instrument_id, isin, _latest_buy(db, instrument_id))
+            for instrument_id, isin in db.execute(
+                select(Instrument.id, Instrument.isin).where(
+                    Instrument.symbol_status == "pending"
+                )
+            ).tuples()
+        ]
+        tracked = _tracked_instruments(db)
+    if not pending and not tracked:
+        log_event(logger, logging.INFO, "market_daily_sync_completed", instruments=0)
+        return
+
+    failed = 0
+    listings: dict[str, list[openfigi.FigiListing]] = {}
+    resolutions: dict[int, tuple[str, yahoo.DailyChart] | None] = {}
+    histories: dict[int, tuple[str, _History, date]] = {}
+    with (
+        nullcontext(client)
+        if client is not None
+        else new_client(pace_secs=SYNC_PACE_SECS)
+    ) as http:
+        if pending:
+            try:
+                listings = openfigi.map_isins(http, [isin for _, isin, _ in pending])
+            except MarketDataError:
+                failed += len(pending)
+                pending = []
+        for instrument_id, isin, buy in pending:
+            try:
+                resolutions[instrument_id] = _find_symbol(
+                    http, isin, listings[isin], buy
+                )
+            except MarketDataError:
+                failed += 1
+
+        for item in tracked:
+            symbol = item.symbol
+            needs_backfill = (
+                item.synced_through is None
+                or item.first_close is None
+                or item.earliest < item.first_close
+            )
+            if item.instrument_id in resolutions:
+                found = resolutions[item.instrument_id]
+                symbol = found[0] if found is not None else None
+                needs_backfill = True
+            if symbol is None:
+                continue
+            if needs_backfill:
+                start = item.earliest - _BACKFILL_LEAD
+            elif item.held and item.synced_through is not None:
+                start = item.synced_through - _SYNC_OVERLAP
+            else:
+                continue
+            try:
+                history = _fetch_history(http, symbol, start)
+            except MarketDataError:
+                failed += 1
+                continue
+            histories[item.instrument_id] = (symbol, history, item.earliest)
+
+    resolved = unresolved = synced = 0
+    with Session(bind) as db, db.begin():
+        for instrument_id, found in resolutions.items():
+            instrument = db.get(Instrument, instrument_id)
+            # Skip instruments that changed meanwhile, such as by a user's symbol.
+            if instrument is None or instrument.symbol_status != "pending":
+                continue
+            _apply_resolution(db, instrument, found, listings[instrument.isin])
+            if found is not None:
+                resolved += 1
+            else:
+                unresolved += 1
+        for instrument_id, (symbol, history, earliest) in histories.items():
+            instrument = db.get(Instrument, instrument_id)
+            if instrument is None or instrument.yahoo_symbol != symbol:
+                continue
+            _store_history(db, instrument, history, earliest)
+            synced += 1
+
+    log_event(
+        logger,
+        logging.INFO,
+        "market_daily_sync_completed",
+        instruments=len(tracked),
+        resolved=resolved,
+        unresolved=unresolved,
+        synced=synced,
+        failed=failed,
+        duration_secs=round((_now() - started).total_seconds(), 1),
+    )
+
+
+@dataclass(frozen=True)
+class _Tracked:
+    instrument_id: int
+    symbol: str | None
+    synced_through: date | None
+    earliest: date
+    first_close: date | None
+    held: bool
+
+
+def _tracked_instruments(db: Session) -> list[_Tracked]:
+    """Instruments in the ledgers of users with the portfolio enabled, except
+    unresolved ones."""
+    tx = PortfolioTransaction
+    enabled = PortfolioPreference.portfolio_enabled.is_(True)
+    tracked_ids = (
+        select(tx.instrument_id)
+        .join(PortfolioPreference, PortfolioPreference.user_id == tx.user_id)
+        .where(enabled, tx.instrument_id.is_not(None))
+    )
+    earliest = (
+        select(tx.instrument_id, func.min(tx.occurred_on).label("on"))
+        .where(tx.instrument_id.is_not(None))
+        .group_by(tx.instrument_id)
+        .subquery()
+    )
+    first_close = (
+        select(PriceDaily.instrument_id, func.min(PriceDaily.trade_date).label("on"))
+        .group_by(PriceDaily.instrument_id)
+        .subquery()
+    )
+    # Safe side without lot logic: a position counts as open unless every
+    # depot's bought minus sold quantity is zero or less and no split is booked.
+    quantity = func.sum(
+        case(
+            (tx.kind.in_(("buy", "transfer_in")), tx.quantity_e8),
+            (tx.kind.in_(("sell", "transfer_out")), -tx.quantity_e8),
+            else_=0,
+        )
+    )
+    splits = func.sum(case((tx.kind == "split", 1), else_=0))
+    held = set(
+        db.scalars(
+            select(tx.instrument_id)
+            .join(PortfolioPreference, PortfolioPreference.user_id == tx.user_id)
+            .where(enabled, tx.instrument_id.is_not(None))
+            .group_by(tx.user_id, tx.account_id, tx.instrument_id)
+            .having(or_(quantity > 0, splits > 0))
+        )
+    )
+    rows = db.execute(
+        select(
+            Instrument.id,
+            Instrument.yahoo_symbol,
+            Instrument.prices_synced_through,
+            earliest.c.on,
+            first_close.c.on,
+        )
+        .join(earliest, earliest.c.instrument_id == Instrument.id)
+        .outerjoin(first_close, first_close.c.instrument_id == Instrument.id)
+        .where(
+            Instrument.id.in_(tracked_ids),
+            Instrument.symbol_status.in_(("pending", "resolved")),
+        )
+        .order_by(Instrument.id)
+    ).tuples()
+    return [
+        _Tracked(
+            instrument_id=instrument_id,
+            symbol=symbol,
+            synced_through=synced_through,
+            earliest=earliest_on,
+            first_close=first_close_on,
+            held=instrument_id in held,
+        )
+        for instrument_id, symbol, synced_through, earliest_on, first_close_on in rows
+    ]
+
+
+def _earliest_transaction(db: Session, instrument_id: int) -> date | None:
+    return db.scalar(
+        select(func.min(PortfolioTransaction.occurred_on)).where(
+            PortfolioTransaction.instrument_id == instrument_id
+        )
+    )
+
+
+def _fetch_history(client: httpx.Client, symbol: str, start: date) -> _History:
+    now = _now()
+    # Never store a day that is still trading.
+    through = (
+        now.date() if now.time() >= _XETRA_CLOSED_AT else now.date() - timedelta(days=1)
+    )
+    # Yahoo adjusts earlier closes for every split up to now, so the request
+    # runs through today to include the events of today's splits as well.
+    chart = yahoo.fetch_daily_chart(client, symbol, start, now.date())
+    if chart is None:
+        raise MarketDataError(f"Yahoo has no data for {symbol}")
+    return _History(
+        closes={day: close for day, close in chart.closes.items() if day <= through},
+        splits=chart.splits,
+        through=through,
+    )
+
+
+def _store_history(
+    db: Session, instrument: Instrument, history: _History, earliest: date
+) -> None:
+    if history.closes:
+        insert = (
+            postgresql_insert
+            if db.get_bind().dialect.name == "postgresql"
+            else sqlite_insert
+        )
+        stmt = insert(PriceDaily)
+        db.execute(
+            stmt.on_conflict_do_update(
+                index_elements=[PriceDaily.instrument_id, PriceDaily.trade_date],
+                set_={"close_micros": stmt.excluded.close_micros},
+                # Rewriting unchanged rows of the overlap would only wear the SD card.
+                where=PriceDaily.close_micros != stmt.excluded.close_micros,
+            ),
+            [
+                {
+                    "instrument_id": instrument.id,
+                    "trade_date": day,
+                    "close_micros": close,
+                }
+                for day, close in sorted(history.closes.items())
+            ],
+        )
+    # A split before anyone held the instrument needs no hint.
+    split = next(
+        (split for split in reversed(history.splits) if split.on > earliest), None
+    )
+    if split is not None and (
+        instrument.last_split_on is None or split.on > instrument.last_split_on
+    ):
+        instrument.last_split_on = split.on
+        instrument.last_split_ratio = split.ratio
+    instrument.prices_synced_through = history.through
+
+
+# Intraday cache (plan §6)
+
+# (range, symbol) -> latest series, and when it was last requested.
+_intraday: dict[tuple[str, str], yahoo.IntradaySeries] = {}
+_intraday_requested: dict[tuple[str, str], datetime] = {}
+_intraday_lock = threading.Lock()
+
+
+def intraday_quotes(
+    symbols: Iterable[str], *, client: httpx.Client | None = None
+) -> dict[str, IntradayQuote]:
+    """Latest delayed price per symbol, from cache or Yahoo during Xetra hours.
+
+    Symbols without a known price are missing from the result.
+    """
+    return {
+        symbol: IntradayQuote(
+            price_micros=series.points[-1][1],
+            price_at=series.points[-1][0],
+            previous_close_micros=series.previous_close_micros,
+        )
+        for symbol, series in _intraday_cached(symbols, "1d", client).items()
+    }
+
+
+def intraday_series(
+    symbols: Iterable[str],
+    range_: Literal["1d", "5d"],
+    *,
+    client: httpx.Client | None = None,
+) -> dict[str, list[tuple[datetime, int]]]:
+    """15-minute (time, price micros) points per symbol for the last 1 or 5
+    trading days, from cache or Yahoo during Xetra hours."""
+    return {
+        symbol: series.points
+        for symbol, series in _intraday_cached(symbols, range_, client).items()
+    }
+
+
+def _intraday_cached(
+    symbols: Iterable[str],
+    range_: Literal["1d", "5d"],
+    client: httpx.Client | None,
+) -> dict[str, yahoo.IntradaySeries]:
+    wanted = list(dict.fromkeys(symbols))
+    with _intraday_lock:
+        now = _now()
+        in_hours = now.weekday() < 5 and _INTRADAY_START <= now.time() < _INTRADAY_END
+        due = [
+            symbol
+            for symbol in wanted
+            if in_hours
+            and (
+                (requested := _intraday_requested.get((range_, symbol))) is None
+                or now - requested >= INTRADAY_TTL
+            )
+        ]
+        if due:
+            _refresh_intraday(due, range_, client, now)
+        return {
+            symbol: _intraday[(range_, symbol)]
+            for symbol in wanted
+            if (range_, symbol) in _intraday
+        }
+
+
+def _refresh_intraday(
+    symbols: list[str],
+    range_: Literal["1d", "5d"],
+    client: httpx.Client | None,
+    now: datetime,
+) -> None:
+    # A failed or missing symbol keeps its previous entry and waits a full TTL.
+    for symbol in symbols:
+        _intraday_requested[(range_, symbol)] = now
+    with (
+        nullcontext(client)
+        if client is not None
+        else new_client(timeout=_INTRADAY_TIMEOUT_SECS)
+    ) as http:
+        for start in range(0, len(symbols), yahoo.SPARK_MAX_SYMBOLS):
+            batch = symbols[start : start + yahoo.SPARK_MAX_SYMBOLS]
+            try:
+                fetched = yahoo.fetch_spark(http, batch, range_)
+            except MarketDataError as exc:
+                log_event(
+                    logger,
+                    logging.WARNING,
+                    "market_intraday_fetch_failed",
+                    range=range_,
+                    symbols=len(batch),
+                    reason=str(exc),
+                )
+                continue
+            for symbol, series in fetched.items():
+                _intraday[(range_, symbol)] = series
