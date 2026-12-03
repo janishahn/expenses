@@ -49,6 +49,7 @@ async function startBackend(): Promise<Backend> {
     "import socket",
     "import uvicorn",
     'import runpy; runpy.run_path("tests/e2e_ai_provider.py")["install"]()',
+    // Offline OpenFIGI, Yahoo and Parqet; after the AI stub, whose URL the settings read on import.
     'runpy.run_path("tests/e2e_market_provider.py")["install"]()',
     'sock = socket.create_server(("127.0.0.1", 0))',
     'print(f"EXPENSES_E2E_PORT={sock.getsockname()[1]}", flush=True)',

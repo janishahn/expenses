@@ -324,6 +324,9 @@ Chart styles:
 - Price: an `ink` line of one security's price with the same ranges, buys as
   `ink` dots and sells as `ink` rings on their day's price. The legend reads
   Price, Buy, Sell; the table lists each day's bookings.
+- Dividends: monthly or yearly stacked columns by security, the seven largest
+  named by size in palette order, Other on top; the table adds a Total
+  row.
 - Allocation: a donut by Holding, Kind, or Depot (a segmented control in the
   header), with the seven largest slices and Other; the table lists every
   slice. Holdings and depots take palette colors by size, so named slices
@@ -421,6 +424,29 @@ pages below fix the structure; the current pages show the content.
   but no booking records shows as a warning row above the strip with Book
   split. Changing the symbol warns that it changes for everyone holding the
   security.
+- **Portfolio activity.** The header holds search, Import (an icon on
+  mobile), and Add booking ("Add" on mobile). View row: Period, Kind, Depot,
+  and Security pills, kept in the URL. One ledger list of bookings with day
+  bands carrying the day's net; a row shows the security (or the depot for a
+  fee or tax without one), kind, shares × price, depot, and the net amount,
+  with a mark for imported rows. Paying out is ink without a sign, receiving
+  is `income` with `+`, a split shows its ratio ("4:1"), and a transfer its
+  shares. A row opens the booking dialog; the context menu holds Edit and
+  Delete. Pages hold about 100 rows and break only between days.
+- **Booking dialog.** The kind first, then only the fields that kind holds.
+  The net amount is typed as the broker's figure without a sign; the kind
+  signs it. Gross follows shares × price until it is typed. A refund is a
+  negative tax. Delete sits at the footer's start.
+- **Portfolio import.** Choose a depot and drop broker PDFs or one CSV file;
+  a preview lists each file with its date range, new and already imported
+  counts, and the first three bookings with "N more bookings" before "Import
+  12 bookings".
+- **Dividends.** View row: a year stepper. Strip: Dividends (net, against the
+  same days a year earlier, or "vs 2025" for a whole year), Taxes, and Fees
+  of the year, each with its booking count. Then columns by security (the
+  seven largest named, Other on top) with a Month/Year control, and Payments
+  in month bands. On mobile the summary card drops the counts and payment
+  rows keep the security and amount.
 - **Recurring.** Views: Commitments (strip, Expenses and Income bands) and Audit
   (annual totals, Annual mix donut, true-cost list). The peek holds the
   schedule, Cost, Upcoming, and Posted sections.

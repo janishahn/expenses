@@ -1,0 +1,154 @@
+import type { APIRequestContext, Page } from "@playwright/test"
+import { expect, test } from "./fixtures"
+import { createDepot, loginAsIsolatedUser, setModules } from "./helpers"
+
+test.describe.configure({ mode: "parallel" })
+
+// A real ISIN the offline market does not list, so its name stays the ISIN.
+const ISIN = "DE0005933931"
+
+type Stored = { id: number; kind: string; quantity_e8: number | null; price_micros: number | null; gross_cents: number; fee_cents: number; net_cents: number }
+
+async function signIn(page: Page): Promise<{ request: APIRequestContext; depotId: number }> {
+  await page.goto("/")
+  const { request, csrfToken } = await loginAsIsolatedUser(page)
+  await setModules(request, csrfToken, { portfolio_enabled: true })
+  const depotId = await createDepot(request, csrfToken, "Consorsbank")
+  return { request, depotId }
+}
+
+async function stored(request: APIRequestContext): Promise<Stored[]> {
+  const response = await request.get("/api/portfolio/transactions")
+  expect(response.ok()).toBeTruthy()
+  return ((await response.json()) as { transactions: Stored[] }).transactions
+}
+
+// Amounts group thousands with a narrow space and end in a no-break space and €.
+function eur(text: string): RegExp {
+  return new RegExp(text.replace("+", "\\+").replace("−", "\\u2212").replace(/ /g, "\\s"))
+}
+
+test.describe("Portfolio activity", () => {
+  test("adds, edits and deletes a booking and keeps the input of a refused one", async ({ page }) => {
+    const { request } = await signIn(page)
+    await page.goto("/portfolio/activity")
+    await expect(page.getByText("No bookings yet")).toBeVisible()
+
+    await page.getByRole("button", { name: "Add booking" }).click()
+    let dialog = page.getByRole("dialog", { name: "Add booking" })
+    await dialog.getByLabel("Date").fill("2026-11-02")
+    await dialog.getByLabel("Security").selectOption({ label: "Other ISIN…" })
+    await dialog.getByLabel("ISIN").fill(ISIN)
+    await dialog.getByLabel("Shares").fill("1,5")
+    await dialog.getByLabel("Price").fill("100,125")
+    // Gross follows shares × price, rounded to the cent, until it is typed in.
+    await expect(dialog.getByLabel("Gross")).toHaveValue("150,19")
+    await dialog.getByLabel("Fee").fill("1")
+    await dialog.getByRole("button", { name: "Add booking" }).click()
+    await expect(dialog.getByText("Enter the net amount.")).toBeVisible()
+    await dialog.getByLabel("Net").fill("151,19")
+    await dialog.getByRole("button", { name: "Add booking" }).click()
+    await expect(dialog).toHaveCount(0)
+
+    // The net is entered as a figure; a buy stores it as money paid.
+    expect(await stored(request)).toEqual([
+      expect.objectContaining({
+        kind: "buy",
+        quantity_e8: 150_000_000,
+        price_micros: 100_125_000,
+        gross_cents: 15_019,
+        fee_cents: 100,
+        net_cents: -15_119,
+      }),
+    ])
+    const list = page.getByRole("list", { name: "Bookings" })
+    const row = list.getByRole("listitem", { name: ISIN })
+    await expect(row).toContainText("Buy")
+    await expect(row).toContainText(eur("151,19 €"))
+    await expect(list.getByText(eur("−151,19 €"))).toBeVisible()
+
+    // Selling more than the depot holds is refused; the dialog keeps what was typed.
+    await page.getByRole("button", { name: "Add booking" }).click()
+    dialog = page.getByRole("dialog", { name: "Add booking" })
+    await dialog.getByLabel("Kind").selectOption("sell")
+    await dialog.getByLabel("Date").fill("2026-11-03")
+    await dialog.getByLabel("Security").selectOption({ label: ISIN })
+    await dialog.getByLabel("Shares").fill("5")
+    await dialog.getByLabel("Price").fill("110")
+    await dialog.getByLabel("Net").fill("549")
+    await dialog.getByRole("button", { name: "Add booking" }).click()
+    await expect(dialog.getByRole("alert")).toContainText("exceeds the 1.5 held")
+    await expect(dialog.getByLabel("Shares")).toHaveValue("5")
+    await expect(dialog.getByLabel("Net")).toHaveValue("549")
+    await dialog.getByRole("button", { name: "Cancel" }).click()
+    await expect(dialog).toHaveCount(0)
+
+    await row.click()
+    dialog = page.getByRole("dialog", { name: "Edit booking" })
+    await expect(dialog.getByLabel("Security")).toHaveValue(/\d+/)
+    await expect(dialog.getByLabel("Price")).toHaveValue("100,125")
+    await dialog.getByLabel("Net").fill("152")
+    await dialog.getByRole("button", { name: "Save" }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(await stored(request)).toEqual([expect.objectContaining({ price_micros: 100_125_000, net_cents: -15_200 })])
+    await expect(row).toContainText(eur("152,00 €"))
+
+    await row.click({ button: "right" })
+    await page.getByRole("menuitem", { name: "Delete" }).click()
+    await page.getByRole("dialog", { name: "Delete this booking?" }).getByRole("button", { name: "Delete" }).click()
+    await expect(page.getByText("No bookings yet")).toBeVisible()
+    expect(await stored(request)).toEqual([])
+    await request.dispose()
+  })
+
+  test("imports a generic CSV after a preview and finds it imported on the second upload", async ({ page }) => {
+    const { request } = await signIn(page)
+    await page.goto("/portfolio/activity")
+    const csv = {
+      name: "depot.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(
+        ["date;isin;kind;quantity;price;gross;fee;tax;net", `2026-11-02;${ISIN};buy;2;50;100;1;0;-101`, `2026-11-20;${ISIN};dividend;;;3,50;0;0,90;2,60`].join("\n")
+      ),
+    }
+
+    const open = async () => {
+      await page.getByRole("button", { name: "Import", exact: true }).click()
+      const dialog = page.getByRole("dialog", { name: "Import bookings" })
+      await expect(dialog.getByLabel("Depot")).toHaveValue(/\d+/)
+      return dialog
+    }
+
+    let dialog = await open()
+    // A CSV and PDFs together are refused with the server's reason.
+    await dialog.getByLabel("Broker PDFs or a CSV file").setInputFiles([csv, { name: "statement.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") }])
+    await expect(dialog.getByRole("alert")).toHaveText("Upload one CSV file, or PDF statements.")
+
+    await dialog.getByLabel("Broker PDFs or a CSV file").setInputFiles(csv)
+    await expect(dialog.getByText("depot.csv · 2 – 20 Nov 2026")).toBeVisible()
+    const preview = dialog.getByRole("list", { name: "New bookings" })
+    await expect(preview.getByRole("listitem")).toHaveCount(2)
+    await expect(preview.getByRole("listitem").first()).toContainText(`Buy · ${ISIN}`)
+    await expect(preview.getByRole("listitem").nth(1)).toContainText(eur("+2,60 €"))
+    await dialog.getByRole("button", { name: "Import 2 bookings" }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.getByText("Imported 2 bookings")).toBeVisible()
+
+    const rows = page.getByRole("list", { name: "Bookings" }).getByRole("listitem")
+    await expect(rows).toHaveCount(2)
+    await expect(rows.first().getByRole("img", { name: "Imported from a CSV file" })).toBeVisible()
+    expect((await stored(request)).map((booking) => [booking.kind, booking.net_cents])).toEqual([
+      ["dividend", 260],
+      ["buy", -10_100],
+    ])
+
+    dialog = await open()
+    await dialog.getByLabel("Broker PDFs or a CSV file").setInputFiles(csv)
+    await expect(dialog.getByText("0 · 2 already imported")).toBeVisible()
+    await expect(dialog.getByText("Every booking in these files was imported before.")).toBeVisible()
+    await expect(dialog.getByRole("button", { name: "Import 0 bookings" })).toBeDisabled()
+    await dialog.getByRole("button", { name: "Cancel" }).click()
+    expect(await stored(request)).toHaveLength(2)
+    await request.dispose()
+  })
+})

@@ -51,6 +51,16 @@ export function depotName(accounts: PortfolioAccount[] | undefined, accountId: n
   return accounts?.find((account) => account.id === accountId)?.name ?? "Depot"
 }
 
+// A booking's name in a list: its security, or for a fee or tax without one, its depot.
+export function bookingTitle(booking: PortfolioTransaction, accounts: PortfolioAccount[] | undefined): string {
+  return booking.instrument ? instrumentName(booking.instrument) : depotName(accounts, booking.account_id)
+}
+
+// The depot a new booking or import most likely goes to: the latest booking's, else the first active one.
+export function likelyDepot(bookings: PortfolioTransaction[] | undefined, accounts: PortfolioAccount[] | undefined): number | null {
+  return bookings?.[0]?.account_id ?? accounts?.find((account) => !account.archived_at)?.id ?? null
+}
+
 export function holdingPath(instrumentId: number): string {
   return `/portfolio/holdings/${instrumentId}`
 }
@@ -82,6 +92,27 @@ export function useBookings(filter: { accountId?: number; instrumentId?: number 
       apiFetch<{ transactions: PortfolioTransaction[] }>(`/api/portfolio/transactions${query ? `?${query}` : ""}`),
     select: (data) => data.transactions,
   })
+}
+
+// The securities a user's bookings name, by name; also those sold off, which holdings leave out.
+export function bookedInstruments(bookings: PortfolioTransaction[] | undefined): PortfolioInstrument[] {
+  const byId = new Map<number, PortfolioInstrument>()
+  for (const booking of bookings ?? []) {
+    if (booking.instrument) byId.set(booking.instrument.id, booking.instrument)
+  }
+  return [...byId.values()].sort((a, b) => instrumentName(a).localeCompare(instrumentName(b)))
+}
+
+// Units of 10^-places as a field value that parseScaled reads back the same: "1234,5678".
+export function decimalUnitsInput(units: number, places: number): string {
+  const digits = String(units).padStart(places + 1, "0")
+  const fraction = digits.slice(-places).replace(/0+$/, "")
+  return fraction ? `${digits.slice(0, -places)},${fraction}` : digits.slice(0, -places)
+}
+
+// Shares × price in cents, rounded half up; the product of 1e-8 shares and micros passes 2^53.
+export function marketValueCents(quantityE8: number, priceMicros: number): number {
+  return Number((BigInt(quantityE8) * BigInt(priceMicros) + 500_000_000_000n) / 1_000_000_000_000n)
 }
 
 // Today in the browser's time zone, as YYYY-MM-DD.

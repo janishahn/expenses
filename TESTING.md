@@ -73,7 +73,7 @@ A bug fix does not add a test for its one case by default.
 
 ### Browser tests
 
-- The Playwright suite has a budget of 125 test definitions. A change that would take the suite past the budget removes or merges at least as many tests as it adds.
+- The Playwright suite has a budget of 128 test definitions. A change that would take the suite past the budget removes or merges at least as many tests as it adds.
 - Each product surface has one desktop journey that crosses the browser, FastAPI API, service, and temporary database. Request interception is reserved for deterministic failure injection, external resources, and paid or nondeterministic providers.
 - A mobile spec covers only interactions that differ on mobile, such as sheets, the tab bar, and Select mode. Mobile behavior belongs in `*.mobile.spec.ts`, and tests use the controls actually visible in that layout.
 - Canonical authenticated routes are scanned for automatically detectable structural WCAG A/AA violations and browser runtime errors. Mobile routes additionally assert that the document does not overflow horizontally. Axe color-contrast checks are excluded because translucent and chart surfaces require design-token and screenshot review instead of computed-background inference.
