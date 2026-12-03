@@ -11,6 +11,7 @@ import {
   instrumentName,
   invalidatePortfolio,
   likelyDepot,
+  refreshAfterLookup,
   useBookings,
   useDepots,
 } from "../app/portfolio"
@@ -132,6 +133,7 @@ export function PortfolioImportDialog({ onClose }: { onClose: () => void }) {
       if (result.skipped.length) parts.push(`${plural(result.skipped.length, "file")} skipped`)
       showToast({ message: parts.join(" · ") })
       await invalidatePortfolio(queryClient)
+      if (result.imported_count) refreshAfterLookup(queryClient)
       onClose()
     },
   })

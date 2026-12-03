@@ -11,6 +11,7 @@ import type { components } from "../app/api-schema"
 import { useAuth, useModules } from "../app/auth"
 import { copyText } from "../app/clipboard"
 import { formatShortDate, formatShortDateTime } from "../app/format"
+import { PORTFOLIO_KEY } from "../app/portfolio"
 import { amountInput, parseSignedAmountCents } from "../app/transactions"
 import AutoCategorizationSettings, { type AutoCategorizationSettingsData } from "../components/AutoCategorizationSettings"
 import { confirmDialog } from "../components/confirm"
@@ -243,11 +244,12 @@ function AssistantCard() {
   )
 }
 
-// Snapshots set the balances that Dashboard and Forecast show.
+// Snapshots set the balances that Dashboard, Forecast and the portfolio's net worth show.
 function invalidateSnapshotViews(queryClient: QueryClient) {
   for (const key of ["settings", "dashboard", "forecast"]) {
     void queryClient.invalidateQueries({ queryKey: [key] })
   }
+  void queryClient.invalidateQueries({ queryKey: [...PORTFOLIO_KEY, "net-worth"] })
 }
 
 function SnapshotDialog({ anchor, onClose }: { anchor: BalanceAnchor | null; onClose: () => void }) {
@@ -448,6 +450,7 @@ function CsvImportCard() {
       setFile(null)
       preview.reset()
       void queryClient.invalidateQueries({ queryKey: ["transactions"] })
+      void queryClient.invalidateQueries({ queryKey: [...PORTFOLIO_KEY, "net-worth"] })
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] })
     },
   })

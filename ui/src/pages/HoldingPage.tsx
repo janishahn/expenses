@@ -190,6 +190,8 @@ function PriceCard({
     queryKey: [...PORTFOLIO_KEY, "instrument-intraday", instrumentId, intradayRange],
     queryFn: () => apiFetch<PortfolioInstrumentIntraday>(`/api/portfolio/instruments/${instrumentId}/intraday?range=${intradayRange}`),
     enabled: intradayRange !== null,
+    // Another range's or security's prices never stand in while these load.
+    placeholderData: undefined,
   })
   const plot = pricePlot(range, history, intradayRange ? intraday.data : undefined, bookings)
   const setRange = (next: ChartRange) => {
@@ -203,7 +205,13 @@ function PriceCard({
       {formatPricePrivate(price.price_micros)} · {price.at ? formatClockTime(price.at) : shortDateLabel(price.on)}
     </>
   ) : undefined
-  const bookingLine = (booking: PortfolioTransaction) => `${BOOKING_KIND_LABEL[booking.kind]} ${bookingDetail(booking) ?? ""}`.trim()
+  // A booking on a day without a price of its own, such as a Saturday, sits on the price before it
+  // and names its own day.
+  const bookingLabel = (booking: PortfolioTransaction, index: number) =>
+    plot && booking.occurred_on !== plot.dates[index]
+      ? `${BOOKING_KIND_LABEL[booking.kind]} on ${shortDateLabel(booking.occurred_on)}`
+      : BOOKING_KIND_LABEL[booking.kind]
+  const bookingLine = (booking: PortfolioTransaction, index: number) => `${bookingLabel(booking, index)} ${bookingDetail(booking) ?? ""}`.trim()
   return (
     <ChartCard
       title="Price"
@@ -227,7 +235,7 @@ function PriceCard({
             columns={["Date", "Price", "Bookings"]}
             rows={plot.values.map((value, index) => ({
               key: String(index),
-              cells: [plot.pointLabel(index), formatPricePrivate(value), (plot.bookingsAt.get(index) ?? []).map(bookingLine).join(", ") || "–"],
+              cells: [plot.pointLabel(index), formatPricePrivate(value), (plot.bookingsAt.get(index) ?? []).map((booking) => bookingLine(booking, index)).join(", ") || "–"],
             }))}
           />
         ) : null
@@ -251,7 +259,7 @@ function PriceCard({
                   { key: "close", label: "Price", value: formatPricePrivate(plot.values[index]), color: "var(--ink)", mark: "line" },
                   ...(plot.bookingsAt.get(index) ?? []).map((booking) => ({
                     key: String(booking.id),
-                    label: BOOKING_KIND_LABEL[booking.kind],
+                    label: bookingLabel(booking, index),
                     value: bookingDetail(booking) ?? "",
                     color: "var(--ink)",
                     mark: booking.kind === "sell" ? ("ring" as const) : ("dot" as const),
@@ -268,11 +276,13 @@ function PriceCard({
 
 function LotsCard({
   holding,
+  unpriced,
   sales,
   bookings,
   depots,
 }: {
   holding: PortfolioHolding | undefined
+  unpriced: boolean
   sales: PortfolioRealizedGains["sales"]
   bookings: PortfolioTransaction[]
   depots: PortfolioAccount[] | undefined
@@ -331,7 +341,7 @@ function LotsCard({
           </List>
         </>
       ) : (
-        <EmptyState inline>No open lots</EmptyState>
+        <EmptyState inline>{unpriced ? "Lots show once the security has a price" : "No open lots"}</EmptyState>
       )}
       {sales.length ? (
         <>
@@ -525,6 +535,8 @@ function HoldingPage() {
     queryKey: [...PORTFOLIO_KEY, "prices", instrumentId],
     queryFn: () => apiFetch<PortfolioPriceHistory>(`/api/portfolio/instruments/${instrumentId}/prices`),
     enabled: Number.isInteger(instrumentId),
+    // Another security's prices never stand in while these load.
+    placeholderData: undefined,
     retry: (count, error) => !isApiErrorStatus(error, 404) && count < 2,
   })
   const holdings = useHoldings()
@@ -542,6 +554,7 @@ function HoldingPage() {
     queryKey: [...PORTFOLIO_KEY, "manual-prices", instrumentId],
     queryFn: () => apiFetch<{ prices: PortfolioManualPrice[] }>(`/api/portfolio/instruments/${instrumentId}/manual-prices`),
     enabled: history.isSuccess,
+    placeholderData: undefined,
   })
 
   if (!Number.isInteger(instrumentId) || isApiErrorStatus(history.error, 404)) {
@@ -572,12 +585,16 @@ function HoldingPage() {
   const dividendCount = bookings.data.filter((booking) => booking.kind === "dividend").length
   const metrics = holdingMetrics(name, holding, unpriced, dividendsCents, dividendCount, sales)
   const split = holding?.pending_split
-  const firstDepot = holding?.accounts[0]?.account_id
-  // The depots still without a split booking since the split; the form names one only when it is clear.
+  const heldIn = (holding?.accounts ?? []).map((account) => account.account_id)
+  // A new booking starts in an active depot that holds the security, else the likely one.
+  const firstDepot = heldIn.find((id) => depots.data?.some((depot) => depot.id === id && !depot.archived_at))
+  // As the server's warning: depots that held shares before the split and booked none since.
   const unsplit = split
-    ? (holding?.accounts ?? [])
-        .map((account) => account.account_id)
-        .filter((id) => !bookings.data.some((entry) => entry.kind === "split" && entry.account_id === id && entry.occurred_on >= split.on))
+    ? heldIn.filter(
+        (id) =>
+          bookings.data.some((entry) => entry.account_id === id && entry.occurred_on < split.on) &&
+          !bookings.data.some((entry) => entry.kind === "split" && entry.account_id === id && entry.occurred_on >= split.on)
+      )
     : []
 
   return (
@@ -609,7 +626,7 @@ function HoldingPage() {
                   kind: "booking",
                   draft: {
                     isin: instrument.isin,
-                    account_id: unsplit.length === 1 ? unsplit[0] : null,
+                    account_id: unsplit[0] ?? null,
                     kind: "split",
                     occurred_on: split.on,
                     split_numerator: numerator,
@@ -630,7 +647,7 @@ function HoldingPage() {
       )}
       <PriceCard instrumentId={instrumentId} holding={holding} history={history.data} bookings={bookings.data} />
       <CardRow>
-        <LotsCard holding={holding} sales={sales} bookings={bookings.data} depots={depots.data} />
+        <LotsCard holding={holding} unpriced={Boolean(unpriced)} sales={sales} bookings={bookings.data} depots={depots.data} />
         <BookingsCard instrumentId={instrumentId} bookings={bookings.data} onOpen={(booking) => setDialog({ kind: "booking", booking })} />
       </CardRow>
       <SecurityCard

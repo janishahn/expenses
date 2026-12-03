@@ -15,6 +15,7 @@ import {
   localIsoDate,
   marketValueCents,
   parseScaled,
+  refreshAfterLookup,
   useBookings,
   useDepots,
 } from "../app/portfolio"
@@ -463,8 +464,9 @@ export function BookingDialog({
         method: booking ? "PUT" : "POST",
         body: JSON.stringify(payload),
       }),
-    onSuccess: async () => {
+    onSuccess: async (saved) => {
       await invalidatePortfolio(queryClient)
+      if (saved.instrument?.symbol_status === "pending") refreshAfterLookup(queryClient)
       onClose()
     },
   })

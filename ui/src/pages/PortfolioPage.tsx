@@ -148,11 +148,14 @@ function ValueCard({ holdings, range, onRange }: { holdings: PortfolioHoldings; 
     queryKey: [...PORTFOLIO_KEY, "intraday", intradayRange],
     queryFn: () => apiFetch<PortfolioIntraday>(`/api/portfolio/intraday?range=${intradayRange}`),
     enabled: intradayRange !== null,
+    // Another range's values never stand in while this one loads.
+    placeholderData: undefined,
   })
   const performance = useQuery({
     queryKey: [...PORTFOLIO_KEY, "performance", start],
     queryFn: () => apiFetch<PortfolioPerformance>(`/api/portfolio/performance${start ? `?start=${start}` : ""}`),
     enabled: range !== "1d",
+    placeholderData: undefined,
   })
 
   // 1W falls back to daily values when there are no intraday points, such as after a restart.

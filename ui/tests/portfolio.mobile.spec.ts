@@ -49,7 +49,7 @@ test.describe("Portfolio (mobile)", () => {
     await expect(tabLinks(page)).toHaveText(["Dashboard", "Transactions", "Budgets", "Insights"])
   })
 
-  test("portfolio and holding pages fit the phone and stay accessible", async ({ page }) => {
+  test("portfolio pages fit the phone and stay accessible", async ({ page }) => {
     await page.goto("/")
     const { request, csrfToken } = await loginAsIsolatedUser(page)
     await setModules(request, csrfToken, { portfolio_enabled: true })
@@ -74,5 +74,12 @@ test.describe("Portfolio (mobile)", () => {
     await page.getByRole("list", { name: "Holdings" }).getByRole("listitem", { name: holding.instrument.name }).click()
     await expect(page.getByRole("region", { name: "Lots" })).toBeVisible()
     await expectFitsThePhone(page)
+
+    for (const path of ["/portfolio/activity", "/portfolio/dividends", "/settings/depots"]) {
+      await page.goto(path)
+      await page.waitForLoadState("networkidle")
+      await expect(page.getByTestId("route-loading")).toHaveCount(0)
+      await expectFitsThePhone(page)
+    }
   })
 })
