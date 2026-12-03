@@ -61,6 +61,11 @@ def parse(text: str) -> Draft:
         )
     if find(r"^Kurs +[\d.,]+ *%|Letzte Fälligkeit|Stückzinsen", text):
         raise SkipDocument("Bonds are not supported")
+    the_total(
+        rf"^(?:Netto )?(?:zulasten|zugunsten)\b.* EUR *$|^Netto in EUR\b"
+        rf"|^Wert +{DATE} +EUR\b",
+        text,
+    )
     if trade := find(_TRADE, text):
         return _trade(text, trade)
     if find(r"^(?i:Dividendengutschrift|Ertragsgutschrift)\b", text):

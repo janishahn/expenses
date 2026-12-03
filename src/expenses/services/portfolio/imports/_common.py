@@ -31,8 +31,9 @@ class Draft:
     reference: str = ""
 
 
-# A German number as statements print it: 1.590,05, 24,63, 8 or ,94.
-NUMBER = r"(?<![\d.,])(?:(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?|,\d+)"
+# A German number as statements print it: 1.590,05, 24,63, 8 or ,94; never the
+# start of a number grouped by spaces, such as 1 008,24.
+NUMBER = r"(?<![\d.,])(?:(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?|,\d+)(?! \d)"
 DATE = r"\d{2}\.\d{2}\.\d{4}"
 _ISIN_CANDIDATE = re.compile(r"\b[A-Z]{2}[A-Z0-9]{9}[0-9]\b")
 # Words that mark a line about a tax. A parser must read every such line as a

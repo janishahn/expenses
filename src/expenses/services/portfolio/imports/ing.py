@@ -54,6 +54,7 @@ def parse(text: str) -> Draft:
         )
     if find(rf"^Nominale +EUR\b|^Kurs +{NUMBER} *%|^Stückzinsen\b", text):
         raise SkipDocument("Bonds are not supported")
+    the_total(r"^(?:Endbetrag|Gesamtbetrag zu Ihren)\b", text)
     if title := find(r"^Wertpapierabrechnung +(.+?) *$", text):
         if title[1].startswith("Kauf"):
             return _trade(text, "buy")
@@ -76,7 +77,9 @@ def _trade(text: str, kind: Literal["buy", "sell"]) -> Draft:
     converted = find(rf"^umger\. zum Devisenkurs +EUR +({NUMBER})", text)
     value = find(rf"^Kurswert +EUR +({NUMBER})", text)
     discount = find(rf"^Rabatt +EUR +- ?({NUMBER})", text)
-    net = the_total(rf"^Endbetrag(?: zu Ihren (Lasten|Gunsten))? +EUR +{_SIGNED}", text)
+    net = the_total(
+        rf"^Endbetrag(?: zu Ihren (Lasten|Gunsten))? +EUR +{_SIGNED} *$", text
+    )
     if price and price[1] != "EUR" and not converted:
         raise SkipDocument("Foreign-currency trade without amounts in EUR")
     if not (executed and quantity and price and (converted or value) and net):
@@ -111,7 +114,9 @@ def _trade(text: str, kind: Literal["buy", "sell"]) -> Draft:
 
 def _dividend(text: str) -> Draft:
     isin = only_isin(text)
-    net = the_total(rf"^Gesamtbetrag zu Ihren (Gunsten|Lasten) +EUR +{_SIGNED}", text)
+    net = the_total(
+        rf"^Gesamtbetrag zu Ihren (Gunsten|Lasten) +EUR +{_SIGNED} *$", text
+    )
     if net is None:
         raise SkipDocument("Unrecognized layout")
     if net[1] == "Lasten" or net[2]:
@@ -145,7 +150,9 @@ def _dividend(text: str) -> Draft:
 
 
 def _vorabpauschale(text: str) -> Draft:
-    net = the_total(rf"^Gesamtbetrag zu Ihren (Gunsten|Lasten) +EUR +{_SIGNED}", text)
+    net = the_total(
+        rf"^Gesamtbetrag zu Ihren (Gunsten|Lasten) +EUR +{_SIGNED} *$", text
+    )
     if net is None:
         raise SkipDocument("Unrecognized layout")
     tax_cents = _taxes(text, net.start())

@@ -21,7 +21,7 @@ def read_statement(
     """The booking a statement PDF holds. Raises SkipDocument with the reason."""
     text = _text(content)
     # BNP Paribas Wealth Management sends Consorsbank's statements.
-    is_consorsbank = "Consorsbank" in text or "BNP Paribas" in text
+    is_consorsbank = "Consorsbank" in text or "BNP Paribas Wealth Management" in text
     is_ing = "ING-DiBa" in text
     if is_consorsbank and not is_ing:
         return "consorsbank_pdf", consorsbank.parse(text)

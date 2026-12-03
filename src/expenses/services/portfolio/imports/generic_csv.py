@@ -60,11 +60,13 @@ def parse_csv(
         header = [_normalize(cell) for cell in next(rows)]
     except csv.Error as exc:
         return [], [f"Row 1: {exc}"]
-    columns = {
-        name: header.index(match)
-        for name, aliases in _COLUMNS.items()
-        if (match := next((cell for cell in header if cell in aliases), None))
-    }
+    columns: dict[str, int] = {}
+    for index, cell in enumerate(header):
+        name = next((name for name, names in _COLUMNS.items() if cell in names), None)
+        if name in columns:
+            return [], [f"The CSV file has several columns for {name}"]
+        if name is not None:
+            columns[name] = index
     missing = [name for name in _REQUIRED if name not in columns]
     if missing:
         return [], [f"The CSV file needs the columns {', '.join(missing)}"]

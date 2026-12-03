@@ -104,6 +104,11 @@ def test_csv_errors_name_their_row_and_block_the_commit(db):
     too_long = imports.read_csv(content, account_id=account.id, max_rows=2)
     assert too_long.errors[-1] == "More than 2 rows"
 
+    two_nets = "Datum;Art;Betrag;Netto\n01.02.2026;Dividende;10,00;8,00\n".encode()
+    assert imports.read_csv(two_nets, account_id=account.id, max_rows=10).errors == [
+        "The CSV file has several columns for net"
+    ]
+
 
 @pytest.mark.parametrize(
     ("row", "error"),
@@ -218,6 +223,7 @@ ING_SAVINGS_PLAN_BUY = f"""ING-DiBa AG · 60628 Frankfurt am Main
 Wertpapierabrechnung Kauf aus Sparplan
 Ordernummer 77700012.001
 ISIN (WKN) {SAP} (716460)
+Wertpapierbezeichnung BNP Paribas Easy Muster
 Nominale Stück 2,50
 Kurs EUR 120,00
 Ausführungstag 02.06.2026
@@ -365,6 +371,16 @@ def test_statements_read_into_bookings(parse, text, expected):
             ing.parse,
             ING_SAVINGS_PLAN_BUY + ING_SAVINGS_PLAN_BUY.replace("77700012", "77700013"),
             "Several statements in one file",
+        ),
+        (
+            ing.parse,
+            ING_SAVINGS_PLAN_BUY + ING_FOREIGN_DIVIDEND.replace(APPLE, SAP),
+            "Several statements in one file",
+        ),
+        (
+            ing.parse,
+            ING_FOREIGN_DIVIDEND.replace("EUR 8,24", "EUR 1 008,24"),
+            "Unrecognized layout",
         ),
     ],
 )
