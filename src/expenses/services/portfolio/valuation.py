@@ -10,7 +10,6 @@ them, and an instrument with no observation at all is unpriced.
 from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Literal
 
 from sqlalchemy import select
@@ -34,10 +33,20 @@ class Quote:
     at: datetime | None = None
 
 
-def value_cents(quantity_e8: int, price_micros: int) -> int:
-    """Value of a quantity at a price, to the nearest cent."""
-    value = Decimal(quantity_e8) * price_micros / 10**12
-    return int(value.quantize(Decimal(1), rounding=ROUND_HALF_EVEN))
+def value_cents(
+    quantity_e8: int, price_micros: int, split: tuple[int, int] = (1, 1)
+) -> int:
+    """Value of a quantity at a price, to the nearest cent (half to even).
+
+    `split` is the ratio of the splits booked after the price's date, which puts
+    the price in the units of the quantity: a 4:1 split divides it by 4.
+    """
+    numerator, denominator = split
+    scale = numerator * 10**12
+    whole, rest = divmod(quantity_e8 * price_micros * denominator, scale)
+    if 2 * rest > scale or (2 * rest == scale and whole % 2):
+        whole += 1
+    return whole
 
 
 def is_stale(price_on: date, as_of: date) -> bool:

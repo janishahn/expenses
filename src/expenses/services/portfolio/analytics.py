@@ -11,13 +11,21 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from functools import cached_property
+from itertools import accumulate
 from typing import Literal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from expenses.core.periods import month_end
-from expenses.db.models import Instrument, PortfolioTransaction
+from expenses.db.models import (
+    BalanceAnchor,
+    Instrument,
+    PortfolioTransaction,
+    Transaction,
+    TransactionType,
+)
 from expenses.schemas import (
     PortfolioAccountValueOut,
     PortfolioDividendMonthOut,
@@ -36,14 +44,15 @@ from expenses.schemas import (
     PortfolioNetWorthPointOut,
     PortfolioPerformanceOut,
     PortfolioPerformancePointOut,
+    PortfolioPricedFromOut,
     PortfolioPriceOut,
     PortfolioRealizedGainOut,
     PortfolioRealizedGainsOut,
     PortfolioRealizedYearOut,
+    PortfolioStaleOut,
     PortfolioUnpricedOut,
 )
 from expenses.services import market_data
-from expenses.services.main import BalanceAnchorService
 from expenses.services.portfolio.ledger import DepotReplay, replay_depot
 from expenses.services.portfolio.valuation import (
     PriceBook,
@@ -71,6 +80,33 @@ class Ledger:
         return {
             account_id: replay_depot(txns) for account_id, txns in by_account.items()
         }
+
+    @cached_property
+    def splits(self) -> dict[tuple[int, int], list[tuple[date, int, int]]]:
+        """(date, numerator, denominator) of the splits per (depot, instrument)."""
+        splits: dict[tuple[int, int], list[tuple[date, int, int]]] = defaultdict(list)
+        for txn in self.transactions:
+            if txn.kind == "split":
+                assert txn.instrument_id is not None
+                assert txn.split_numerator is not None
+                assert txn.split_denominator is not None
+                splits[(txn.account_id, txn.instrument_id)].append(
+                    (txn.occurred_on, txn.split_numerator, txn.split_denominator)
+                )
+        return splits
+
+    def split_since(
+        self, position: tuple[int, int], after: date, through: date
+    ) -> tuple[int, int]:
+        """The ratio of a depot's splits of an instrument after one date, through
+        another: `value_cents` takes it to value that day's shares at an older
+        price."""
+        numerator = denominator = 1
+        for day, split_numerator, split_denominator in self.splits.get(position, ()):
+            if after < day <= through:
+                numerator *= split_numerator
+                denominator *= split_denominator
+        return numerator, denominator
 
 
 def load_ledger(db: Session, user_id: int) -> Ledger:
@@ -130,7 +166,10 @@ def _symbols(ledger: Ledger, instrument_ids: set[int]) -> dict[str, int]:
 
 
 def live_quotes(ledger: Ledger, today: date) -> dict[int, Quote]:
-    """Today's delayed intraday prices of the instruments held today."""
+    """The latest delayed intraday prices of the instruments held today.
+
+    A stored close of the same day takes precedence (see `PriceBook`).
+    """
     held = {instrument_id for _, instrument_id in held_positions(ledger, today)}
     symbols = _symbols(ledger, held)
     if not symbols:
@@ -138,7 +177,8 @@ def live_quotes(ledger: Ledger, today: date) -> dict[int, Quote]:
     live = {}
     for symbol, quote in market_data.intraday_quotes(symbols).items():
         on = quote.price_at.astimezone(market_data.BERLIN).date()
-        if on == today:
+        # Not only today's: east of Berlin, the date changes during the session.
+        if on <= today:
             live[symbols[symbol]] = Quote(
                 quote.price_micros, on, "intraday", quote.price_at
             )
@@ -148,11 +188,12 @@ def live_quotes(ledger: Ledger, today: date) -> dict[int, Quote]:
 def intraday(
     ledger: Ledger, book: PriceBook, today: date, range_: Literal["1d", "5d"]
 ) -> PortfolioIntradayOut:
-    """Portfolio value at each 15-minute point of the last trading day or week.
+    """Portfolio value at each 15-minute point of the last session or week.
 
-    A position counts at its instrument's last point at or before the time, and
-    before its first point (or without intraday prices) at its latest price
-    before that day. Quantities are those held at the end of each point's day.
+    A position counts at its instrument's last point at or before the time on
+    that day, before that day's first point at the latest price before the day,
+    and on a day without points at the latest price on or before it, which
+    `holdings` also uses. Quantities are those held at the end of each day.
     """
     days = 1 if range_ == "1d" else 7
     held: set[int] = set()
@@ -161,37 +202,49 @@ def intraday(
         held.update(instrument_id for _, instrument_id in positions)
     symbols = _symbols(ledger, held)
     fetched = market_data.intraday_series(symbols, range_)
-    series = {symbols[symbol]: points for symbol, points in fetched.items()}
-    times = {
-        instrument_id: [at for at, _ in points]
-        for instrument_id, points in series.items()
-    }
-
-    def value_at(at: datetime | None, day: date) -> int:
-        value = 0
-        for (_, instrument_id), quantity in held_positions_on(day).items():
-            index = (
-                bisect_right(times.get(instrument_id, []), at) - 1
-                if at is not None
-                else -1
-            )
-            if index >= 0:
-                price = series[instrument_id][index][1]
-            elif (before := book.previous(instrument_id, day)) is not None:
-                price = before.price_micros
-            else:
-                continue
-            value += value_cents(quantity, price)
-        return value
-
+    # Times and prices per (instrument, Berlin day).
+    sessions: dict[tuple[int, date], tuple[list[datetime], list[int]]] = defaultdict(
+        lambda: ([], [])
+    )
+    for symbol, points in fetched.items():
+        for at, price in sorted(points):
+            times, prices = sessions[
+                (symbols[symbol], at.astimezone(market_data.BERLIN).date())
+            ]
+            times.append(at)
+            prices.append(price)
+    moments = sorted({at for points in fetched.values() for at, _ in points})
+    if range_ == "1d" and moments:
+        # Cached symbols may still hold an earlier session.
+        last_day = moments[-1].astimezone(market_data.BERLIN).date()
+        moments = [
+            at for at in moments if at.astimezone(market_data.BERLIN).date() == last_day
+        ]
     positions_by_day: dict[date, dict[tuple[int, int], int]] = {}
 
-    def held_positions_on(day: date) -> dict[tuple[int, int], int]:
+    def value_at(at: datetime | None, day: date) -> int:
+        """The value at a time of the day; at its start when `at` is None."""
         if day not in positions_by_day:
             positions_by_day[day] = held_positions(ledger, day)
-        return positions_by_day[day]
+        value = 0
+        for position, quantity in positions_by_day[day].items():
+            instrument_id = position[1]
+            times, prices = sessions.get((instrument_id, day), ([], []))
+            index = bisect_right(times, at) - 1 if at is not None else -1
+            if index >= 0:
+                value += value_cents(quantity, prices[index])
+                continue
+            quote = book.previous(instrument_id, day) if at is None or times else None
+            if quote is None:
+                quote = book.quote(instrument_id, day)
+            if quote is not None:
+                value += value_cents(
+                    quantity,
+                    quote.price_micros,
+                    ledger.split_since(position, quote.on, day),
+                )
+        return value
 
-    moments = sorted({at for points in series.values() for at, _ in points})
     points = [
         PortfolioIntradayPointOut(
             at=at, value_cents=value_at(at, at.astimezone(market_data.BERLIN).date())
@@ -218,21 +271,19 @@ def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsO
             if quantity > 0:
                 cost = sum(lot.cost_cents for lot in lots)
                 positions[instrument_id].append((account_id, quantity, cost))
-    split_bookings: dict[int, list[date]] = defaultdict(list)
-    held_by_day: dict[date, set[int]] = {}
+    held_by_day: dict[date, dict[tuple[int, int], int]] = {}
 
-    def held_before(instrument_id: int, day: date) -> bool:
-        """Whether the user held the instrument at the end of the previous day."""
-        before = day - timedelta(days=1)
+    def missing_split(position: tuple[int, int], split_on: date | None) -> bool:
+        """Whether the depot held the instrument into Yahoo's latest split
+        without booking a split since."""
+        if split_on is None or split_on > as_of:
+            return False
+        before = split_on - timedelta(days=1)
         if before not in held_by_day:
-            held_by_day[before] = {
-                held_id for _, held_id in held_positions(ledger, before)
-            }
-        return instrument_id in held_by_day[before]
-
-    for txn in ledger.transactions:
-        if txn.kind == "split" and txn.instrument_id is not None:
-            split_bookings[txn.instrument_id].append(txn.occurred_on)
+            held_by_day[before] = held_positions(ledger, before)
+        return position in held_by_day[before] and not any(
+            split_on <= day <= as_of for day, _, _ in ledger.splits.get(position, ())
+        )
 
     held: list[PortfolioHoldingOut] = []
     unpriced: list[PortfolioUnpricedOut] = []
@@ -258,7 +309,11 @@ def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsO
                 account_id=account_id,
                 quantity_e8=account_quantity,
                 cost_cents=account_cost,
-                value_cents=value_cents(account_quantity, quote.price_micros),
+                value_cents=value_cents(
+                    account_quantity,
+                    quote.price_micros,
+                    ledger.split_since((account_id, instrument_id), quote.on, as_of),
+                ),
             )
             for account_id, account_quantity, account_cost in rows
         ]
@@ -269,10 +324,15 @@ def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsO
         day_change = None
         if previous is not None:
             day_change = value - sum(
-                value_cents(account.quantity_e8, previous.price_micros)
+                value_cents(
+                    account.quantity_e8,
+                    previous.price_micros,
+                    ledger.split_since(
+                        (account.account_id, instrument_id), previous.on, as_of
+                    ),
+                )
                 for account in accounts
             )
-        split_on = instrument.last_split_on
         held.append(
             PortfolioHoldingOut(
                 instrument=_instrument_out(instrument),
@@ -283,9 +343,12 @@ def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsO
                 unrealized_gain_cents=value - cost,
                 unrealized_return=_ratio(value - cost, cost),
                 day_change_cents=day_change,
-                split_pending=split_on is not None
-                and not any(day >= split_on for day in split_bookings[instrument_id])
-                and held_before(instrument_id, split_on),
+                split_pending=any(
+                    missing_split(
+                        (account.account_id, instrument_id), instrument.last_split_on
+                    )
+                    for account in accounts
+                ),
                 accounts=accounts,
             )
         )
@@ -315,18 +378,62 @@ def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsO
 class DayValue:
     day: date
     value_cents: int
-    # External flow: money paid into the depots that day (negative when paid out).
+    # Money paid into the depots that day (negative when paid out), plan §7.
     flow_cents: int
+    # The flow the returns use: an instrument's first price stands in for its
+    # earlier bookings (see `value_series`).
+    measured_flow_cents: int
     # The day's time-weighted return.
     day_return: Decimal
+
+
+_TRANSFERS = ("transfer_in", "transfer_out")
+
+
+def _worth(
+    ledger: Ledger,
+    quote: Quote,
+    position: tuple[int, int],
+    quantity_e8: int,
+    counted_on: date,
+    day: date,
+) -> int:
+    """The value on `day` of a quantity in the share units of `counted_on`."""
+    since_count = ledger.split_since(position, counted_on, day)
+    since_quote = ledger.split_since(position, quote.on, day)
+    return value_cents(
+        quantity_e8,
+        quote.price_micros,
+        (since_quote[0] * since_count[1], since_quote[1] * since_count[0]),
+    )
+
+
+def _paid_in(
+    ledger: Ledger, txn: PortfolioTransaction, quotes: dict[int, Quote], day: date
+) -> int:
+    """Money a booking paid in on `day`; a transfer at the shares' value."""
+    if txn.kind not in _TRANSFERS:
+        return -txn.net_cents
+    assert txn.instrument_id is not None
+    assert txn.quantity_e8 is not None
+    moved = _worth(
+        ledger,
+        quotes[txn.instrument_id],
+        (txn.account_id, txn.instrument_id),
+        txn.quantity_e8,
+        txn.occurred_on,
+        day,
+    )
+    return moved if txn.kind == "transfer_in" else -moved
 
 
 def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]:
     """Daily values and flows from the first booking to `end` (plan §7).
 
-    An instrument counts from its first price on. Before that its bookings are
-    left out, and on that day the shares already held enter at that price, as a
-    transfer in would, so a missing price never shows as a loss or a gain.
+    An instrument counts from its first price on. On that day its earlier
+    bookings' flows count, and for the returns the shares then held enter at
+    that price instead, as a transfer in would, so a missing price never shows
+    as a loss or a gain.
     """
     if not ledger.transactions:
         return []
@@ -349,44 +456,55 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]:
         return first is not None and first <= day
 
     held: dict[tuple[int, int], int] = {}
+    # Bookings of instruments not priced yet, per instrument.
+    waiting: dict[int, list[PortfolioTransaction]] = defaultdict(list)
     series: list[DayValue] = []
     previous_value = 0
     day = min(bookings)
     while day <= end:
-        prices = {
-            instrument_id: quote.price_micros
+        quotes = {
+            instrument_id: quote
             for instrument_id in ledger.instrument_ids
             if counted(instrument_id, day)
             and (quote := book.quote(instrument_id, day)) is not None
         }
-        flow = 0
-        for (_, instrument_id), quantity in held.items():
+        flow = measured = 0
+        for position, quantity in held.items():
+            if counted_from[position[1]] == day:
+                measured += _worth(
+                    ledger,
+                    quotes[position[1]],
+                    position,
+                    quantity,
+                    day - timedelta(days=1),
+                    day,
+                )
+        for instrument_id, waited in list(waiting.items()):
             if counted_from[instrument_id] == day:
-                flow += value_cents(quantity, prices[instrument_id])
+                flow += sum(_paid_in(ledger, txn, quotes, day) for txn in waited)
+                del waiting[instrument_id]
         for account_id, instrument_id, quantity in moves.get(day, []):
             held[(account_id, instrument_id)] = quantity
         for txn in bookings.get(day, []):
-            if not counted(txn.instrument_id, day):
-                continue
-            if txn.kind in ("transfer_in", "transfer_out"):
-                assert txn.instrument_id is not None
-                assert txn.quantity_e8 is not None
-                moved = value_cents(txn.quantity_e8, prices[txn.instrument_id])
-                flow += moved if txn.kind == "transfer_in" else -moved
+            if counted(txn.instrument_id, day):
+                amount = _paid_in(ledger, txn, quotes, day)
+                flow += amount
+                measured += amount
             else:
-                flow -= txn.net_cents
+                assert txn.instrument_id is not None
+                waiting[txn.instrument_id].append(txn)
         value = sum(
-            value_cents(quantity, prices[instrument_id])
-            for (_, instrument_id), quantity in held.items()
-            if instrument_id in prices
+            _worth(ledger, quotes[position[1]], position, quantity, day, day)
+            for position, quantity in held.items()
+            if position[1] in quotes
         )
         if previous_value > 0:
-            day_return = Decimal(value - flow) / previous_value - 1
-        elif flow > 0:
-            day_return = Decimal(value) / flow - 1
+            day_return = Decimal(value - measured) / previous_value - 1
+        elif measured > 0:
+            day_return = Decimal(value) / measured - 1
         else:
             day_return = Decimal(0)
-        series.append(DayValue(day, value, flow, day_return))
+        series.append(DayValue(day, value, flow, measured, day_return))
         previous_value = value
         day += timedelta(days=1)
     return series
@@ -399,7 +517,7 @@ def irr(
 
     Flows are money paid in (negative when paid out). Returns the rate and
     whether it is annualized, which it is only over a year or more; None when
-    no rate solves the equation within (-100 %, +100 000 %) of the period.
+    no growth over the period between -100 % and a factor of 10**15 solves it.
     """
     dated = [(day, amount) for day, amount in flows if amount]
     if not dated:
@@ -419,8 +537,10 @@ def irr(
 
     low, high = -1 + 1e-12, 1000.0
     low_surplus = surplus(low)
-    if (low_surplus > 0) == (surplus(high) > 0):
-        return None
+    while (low_surplus > 0) == (surplus(high) > 0):
+        if high >= 10**15:
+            return None
+        high *= 1000
     for _ in range(100):
         middle = (low + high) / 2
         if (surplus(middle) > 0) == (low_surplus > 0):
@@ -431,6 +551,31 @@ def irr(
     if days < 365:
         return growth, False
     return (1 + growth) ** (365 / days) - 1, True
+
+
+def _stale(held: PortfolioHoldingsOut) -> list[PortfolioStaleOut]:
+    return [
+        PortfolioStaleOut(instrument=holding.instrument, price_on=holding.price.on)
+        for holding in held.holdings
+        if holding.price.stale
+    ]
+
+
+def _priced_from(ledger: Ledger, book: PriceBook) -> list[PortfolioPricedFromOut]:
+    """Securities first priced after their first booking (see `value_series`)."""
+    first_booked: dict[int, date] = {}
+    for txn in ledger.transactions:
+        if txn.instrument_id is not None:
+            booked = first_booked.get(txn.instrument_id)
+            if booked is None or txn.occurred_on < booked:
+                first_booked[txn.instrument_id] = txn.occurred_on
+    return [
+        PortfolioPricedFromOut(
+            instrument=_instrument_out(ledger.instruments[instrument_id]), on=first
+        )
+        for instrument_id, booked in sorted(first_booked.items())
+        if (first := book.first_on(instrument_id)) is not None and first > booked
+    ]
 
 
 def performance(
@@ -461,7 +606,7 @@ def performance(
     flows = sum(point.flow_cents for point in in_range)
     money_weighted = irr(
         [(start - timedelta(days=1), start_value)]
-        + [(point.day, point.flow_cents) for point in in_range],
+        + [(point.day, point.measured_flow_cents) for point in in_range],
         end,
         end_value,
     )
@@ -477,12 +622,9 @@ def performance(
         irr=money_weighted[0] if money_weighted else None,
         irr_annualized=money_weighted[1] if money_weighted else False,
         points=points,
-        stale=[
-            holding.instrument
-            for holding in holdings_now.holdings
-            if holding.price.stale
-        ],
+        stale=_stale(holdings_now),
         unpriced=holdings_now.unpriced,
+        priced_from=_priced_from(ledger, book),
     )
 
 
@@ -570,10 +712,7 @@ def fees_and_taxes(ledger: Ledger) -> PortfolioFeesTaxesOut:
 
 
 def net_worth_dates(start: date, end: date) -> list[date]:
-    """Every day over a year at most, else month ends and the end date.
-
-    The expense balance query adds two columns per date, and SQLite allows 2000.
-    """
+    """Every day over a year at most, else month ends and the end date."""
     if (end - start).days <= 366:
         return [
             start + timedelta(days=offset) for offset in range((end - start).days + 1)
@@ -586,6 +725,62 @@ def net_worth_dates(start: date, end: date) -> list[date]:
     return [*days, end]
 
 
+def expense_balances(db: Session, user_id: int, days: list[date]) -> list[int]:
+    """The expense balance at the end of each of the ascending days.
+
+    The rule of `BalanceAnchorService.balances_as_of`: the latest balance
+    snapshot at or before the time, plus income and minus expenses after it.
+    Computed in one pass instead of two SQL columns per day.
+    """
+    ends = [datetime.combine(day, time.max) for day in days]
+    earliest = datetime(1970, 1, 1)
+    anchors = db.execute(
+        select(BalanceAnchor.as_of_at, BalanceAnchor.balance_cents)
+        .where(BalanceAnchor.user_id == user_id, BalanceAnchor.as_of_at <= ends[-1])
+        .order_by(BalanceAnchor.as_of_at, BalanceAnchor.id)
+    ).all()
+    anchor_times = [anchor.as_of_at for anchor in anchors]
+
+    def anchor_at(moment: datetime) -> tuple[datetime, int]:
+        index = bisect_right(anchor_times, moment) - 1
+        if index < 0:
+            return earliest, 0
+        return anchors[index].as_of_at, anchors[index].balance_cents
+
+    rows = db.execute(
+        select(Transaction.occurred_at, Transaction.type, Transaction.amount_cents)
+        .where(
+            Transaction.user_id == user_id,
+            Transaction.deleted_at.is_(None),
+            Transaction.type.in_((TransactionType.income, TransactionType.expense)),
+            Transaction.occurred_at > anchor_at(ends[0])[0],
+            Transaction.occurred_at <= ends[-1],
+        )
+        .order_by(Transaction.occurred_at)
+    ).all()
+    times = [row.occurred_at for row in rows]
+    totals = list(
+        accumulate(
+            (
+                row.amount_cents
+                if row.type == TransactionType.income
+                else -row.amount_cents
+                for row in rows
+            ),
+            initial=0,
+        )
+    )
+    balances = []
+    for moment in ends:
+        since, balance = anchor_at(moment)
+        balances.append(
+            balance
+            + totals[bisect_right(times, moment)]
+            - totals[bisect_right(times, since)]
+        )
+    return balances
+
+
 def net_worth(
     db: Session,
     user_id: int,
@@ -596,9 +791,7 @@ def net_worth(
 ) -> PortfolioNetWorthOut:
     """The expense balance plus the portfolio value at the end of each day."""
     days = net_worth_dates(start, end)
-    balances = BalanceAnchorService(db, user_id=user_id).balances_as_of(
-        [datetime.combine(day, time.max) for day in days]
-    )
+    balances = expense_balances(db, user_id, days)
     values = {point.day: point.value_cents for point in value_series(ledger, book, end)}
     points = []
     for day, balance in zip(days, balances, strict=True):
@@ -614,10 +807,6 @@ def net_worth(
     holdings_now = holdings(ledger, book, end)
     return PortfolioNetWorthOut(
         points=points,
-        stale=[
-            holding.instrument
-            for holding in holdings_now.holdings
-            if holding.price.stale
-        ],
+        stale=_stale(holdings_now),
         unpriced=holdings_now.unpriced,
     )

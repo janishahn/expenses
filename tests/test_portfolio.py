@@ -1,17 +1,31 @@
-from datetime import UTC, date, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
 
 import pytest
 from fastapi.testclient import TestClient
-from hypothesis import example, given, settings
+from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 from test_market_data import FakeMarket, _at
 
 from expenses.api import portfolio_routes
-from expenses.db.models import Instrument, PortfolioTransaction, PriceDaily
+from expenses.db.models import (
+    BalanceAnchor,
+    Category,
+    Instrument,
+    PortfolioTransaction,
+    PriceDaily,
+    Transaction,
+    TransactionType,
+)
 from expenses.services import market_data
+from expenses.services.main import BalanceAnchorService
 from expenses.services.market_data import IntradayQuote
-from expenses.services.portfolio.analytics import Ledger, irr, performance
+from expenses.services.portfolio.analytics import (
+    Ledger,
+    expense_balances,
+    irr,
+    performance,
+)
 from expenses.services.portfolio.ledger import LedgerError, replay_depot
 from expenses.services.portfolio.valuation import PriceBook, Quote
 
@@ -385,6 +399,68 @@ def test_trading_at_the_close_without_fees_keeps_ttwror(closes, data) -> None:
     assert returns((day, shares)) == returns(None)
 
 
+# A 4:1 split booked before Yahoo has the day's close.
+@example(closes=[10**8, 10**8, 10**8], day=1, ratio=(4, 1), close_missing=True)
+@settings(max_examples=200, deadline=None)
+@given(
+    closes=st.lists(
+        st.integers(1, 10**5).map(lambda cents: cents * 10**4), min_size=2, max_size=40
+    ),
+    day=st.integers(1, 39),
+    ratio=st.sampled_from([(2, 1), (4, 1), (5, 1), (10, 1), (1, 2), (1, 5), (1, 10)]),
+    close_missing=st.booleans(),
+)
+def test_a_split_changes_no_value_or_return(closes, day, ratio, close_missing) -> None:
+    day = min(day, len(closes) - 1)
+    split_on = _START + timedelta(days=day)
+    end = _START + timedelta(days=len(closes) - 1)
+
+    def points(split: bool) -> list[tuple[int, float]]:
+        ledger, book = _priced(closes, None)
+        if split:
+            numerator, denominator = ratio
+            ledger.transactions.append(
+                PortfolioTransaction(
+                    id=2,
+                    account_id=1,
+                    kind="split",
+                    occurred_on=split_on,
+                    instrument_id=1,
+                    split_numerator=numerator,
+                    split_denominator=denominator,
+                    gross_cents=0,
+                    fee_cents=0,
+                    tax_cents=0,
+                    net_cents=0,
+                )
+            )
+            # Closes from the split on are in the new shares.
+            book = PriceBook(
+                {
+                    1: {
+                        quote.on: Quote(
+                            quote.price_micros * denominator // numerator
+                            if quote.on >= split_on
+                            else quote.price_micros,
+                            quote.on,
+                            "close",
+                        )
+                        for quote in book.observations(1)
+                    }
+                }
+            )
+        if close_missing:
+            book = PriceBook(
+                {1: {q.on: q for q in book.observations(1) if q.on != split_on}}
+            )
+        return [
+            (point.value_cents, point.ttwror)
+            for point in performance(ledger, book, None, end).points
+        ]
+
+    assert points(True) == points(False)
+
+
 # Ten per cent over exactly one year.
 @example(flows=[(0, 10_000)], end_day=365, end_value=11_000)
 @settings(max_examples=300, deadline=None)
@@ -598,8 +674,8 @@ def test_valuation_reports_exact_amounts(
         "ttwror": None,
         "gain_cents": 14_000,
     }
-    # A first price enters the shares already held at that price, so the gain
-    # stays the same.
+    # From its first price on, a security's earlier buy counts as paid in, so
+    # its gain since shows.
     response = client.put(
         f"/api/portfolio/instruments/{unpriced['instrument']['id']}/manual-prices",
         headers=headers,
@@ -609,9 +685,9 @@ def test_valuation_reports_exact_amounts(
     assert last_point() | {"ttwror": None} == {
         "date": days[5],
         "value_cents": 77_200,
-        "invested_cents": 63_200,
+        "invested_cents": 63_000,
         "ttwror": None,
-        "gain_cents": 14_000,
+        "gain_cents": 14_200,
     }
 
     net_worth_path = "/api/portfolio/net-worth"
@@ -629,6 +705,66 @@ def test_valuation_reports_exact_amounts(
         "portfolio_cents": 77_200,
         "total_cents": 77_200,
     }
+    earlier = client.get(net_worth_path, params={"start": "2026-01-01", "end": days[5]})
+    assert earlier.json()["points"][0] | {"balance_cents": 0} == {
+        "date": "2026-01-01",
+        "balance_cents": 0,
+        "portfolio_cents": 0,
+        "total_cents": 0,
+    }
+
+    # Yahoo reports a 2:1 split, booked in the main depot only and before the
+    # day's close is stored: the eight main shares are worth the four before.
+    split_day = "2026-01-13"
+    book(
+        _booking(
+            main,
+            "split",
+            split_day,
+            isin=_ISIN,
+            split_numerator=2,
+            split_denominator=1,
+        )
+    )
+    instrument = db_session.get(Instrument, instrument_id)
+    instrument.last_split_on = date.fromisoformat(split_day)
+    instrument.last_split_ratio = "2:1"
+    db_session.commit()
+
+    def split_holding() -> tuple:
+        holdings = client.get("/api/portfolio/holdings", params={"as_of": split_day})
+        [held] = [
+            held
+            for held in holdings.json()["holdings"]
+            if held["instrument"]["isin"] == _ISIN
+        ]
+        return (
+            [row["value_cents"] for row in held["accounts"]],
+            held["day_change_cents"],
+            held["split_pending"],
+        )
+
+    assert split_holding() == ([48_000, 24_000], 3_000, True)
+    db_session.add(
+        PriceDaily(
+            instrument_id=instrument_id,
+            trade_date=date.fromisoformat(split_day),
+            close_micros=61_000_000,
+        )
+    )
+    db_session.commit()
+    assert split_holding() == ([48_800, 12_200], -11_000, True)
+    book(
+        _booking(
+            second,
+            "split",
+            split_day,
+            isin=_ISIN,
+            split_numerator=2,
+            split_denominator=1,
+        )
+    )
+    assert split_holding() == ([48_800, 24_400], 1_200, False)
 
 
 def test_a_security_added_by_isin_is_valued_from_yahoo(
@@ -712,6 +848,8 @@ def test_a_security_added_by_isin_is_valued_from_yahoo(
         "intraday_series",
         lambda symbols, range_: {
             symbol: [
+                # A point of yesterday's session, still in the cache.
+                (_at(thursday - timedelta(days=1), 17, 30).astimezone(UTC), 1),
                 (_at(thursday, 9).astimezone(UTC), 102_500_000),
                 (traded_at, 103_400_000),
             ]
@@ -728,3 +866,65 @@ def test_a_security_added_by_isin_is_valued_from_yahoo(
         json={"isin": _ISIN, "yahoo_symbol": "NONE.DE"},
     )
     assert refused.status_code == 422
+
+
+_minutes = st.integers(-3 * 24 * 60, 12 * 24 * 60)
+
+
+# A snapshot at the same time as a transaction already includes it.
+@example(
+    anchors=[(600, 1_000), (600, 2_000)],
+    entries=[(600, True, 50, False), (601, False, 70, False)],
+    first=0,
+    length=1,
+)
+@settings(
+    max_examples=100,
+    deadline=None,
+    suppress_health_check=[HealthCheck.function_scoped_fixture],
+)
+@given(
+    anchors=st.lists(st.tuples(_minutes, st.integers(-(10**6), 10**6)), max_size=4),
+    entries=st.lists(
+        st.tuples(_minutes, st.booleans(), st.integers(1, 10**5), st.booleans()),
+        max_size=15,
+    ),
+    first=st.integers(-2, 10),
+    length=st.integers(1, 12),
+)
+def test_net_worth_balances_match_the_expense_balance(
+    db_session, anchors, entries, first, length
+) -> None:
+    origin = datetime(2025, 3, 1)
+    category = Category(name="General", type=TransactionType.income)
+    db_session.add(category)
+    db_session.flush()
+    for minutes, balance in anchors:
+        db_session.add(
+            BalanceAnchor(
+                user_id=1,
+                as_of_at=origin + timedelta(minutes=minutes),
+                balance_cents=balance,
+            )
+        )
+    for minutes, income, amount, deleted in entries:
+        at = origin + timedelta(minutes=minutes)
+        db_session.add(
+            Transaction(
+                user_id=1,
+                date=at.date(),
+                occurred_at=at,
+                type=TransactionType.income if income else TransactionType.expense,
+                amount_cents=amount,
+                category_id=category.id,
+                deleted_at=at if deleted else None,
+            )
+        )
+    db_session.flush()
+    days = [origin.date() + timedelta(days=first + offset) for offset in range(length)]
+    try:
+        assert expense_balances(db_session, 1, days) == BalanceAnchorService(
+            db_session, user_id=1
+        ).balances_as_of([datetime.combine(day, time.max) for day in days])
+    finally:
+        db_session.rollback()

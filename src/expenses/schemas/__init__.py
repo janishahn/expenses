@@ -2233,6 +2233,24 @@ class PortfolioHoldingsOut(OutModel):
     unpriced: list[PortfolioUnpricedOut]
 
 
+class PortfolioStaleOut(OutModel):
+    """A held security whose latest price is older than five weekdays."""
+
+    instrument: PortfolioInstrumentOut
+    price_on: date
+
+
+class PortfolioPricedFromOut(OutModel):
+    """A security first priced after its first booking.
+
+    Its value and earlier bookings count from `on`. For the returns, the shares
+    held then enter at that day's price instead, as if transferred in.
+    """
+
+    instrument: PortfolioInstrumentOut
+    on: date
+
+
 class PortfolioPerformancePointOut(OutModel):
     date: dt.date
     value_cents: int
@@ -2255,8 +2273,9 @@ class PortfolioPerformanceOut(OutModel):
     irr: Optional[float] = None
     irr_annualized: bool
     points: list[PortfolioPerformancePointOut]
-    stale: list[PortfolioInstrumentOut]
+    stale: list[PortfolioStaleOut]
     unpriced: list[PortfolioUnpricedOut]
+    priced_from: list[PortfolioPricedFromOut]
 
 
 class PortfolioRealizedGainOut(OutModel):
@@ -2321,7 +2340,7 @@ class PortfolioNetWorthPointOut(OutModel):
 
 class PortfolioNetWorthOut(OutModel):
     points: list[PortfolioNetWorthPointOut]
-    stale: list[PortfolioInstrumentOut]
+    stale: list[PortfolioStaleOut]
     unpriced: list[PortfolioUnpricedOut]
 
 

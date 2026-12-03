@@ -5,14 +5,15 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import func, select
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
+from sqlalchemy import Connection, Engine, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from expenses.api.routes import _require_csrf, _require_current_user_id, get_db
 from expenses.core.app_logging import get_logger, log_event
 from expenses.db.models import (
+    Instrument,
     PortfolioAccount,
     PortfolioManualPrice,
     PortfolioPreference,
@@ -236,61 +237,80 @@ def _save_transaction(db: Session, action) -> PortfolioTransaction | None:
         db.rollback()
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     db.commit()
-    if result is not None:
-        _fetch_history(db, result)
     return result
 
 
-def _fetch_history(db: Session, txn: PortfolioTransaction) -> None:
-    """Fetch closes for a booking dated before its security's first stored close.
+def _fetch_history_later(
+    db: Session,
+    instrument: Instrument | None,
+    booked_on: date | None,
+    background_tasks: BackgroundTasks,
+) -> None:
+    """Fetch closes after the response when a booking predates the first close.
 
-    Runs after the commit, so no write lock is held while Yahoo answers. When
-    Yahoo cannot be reached, the nightly job catches up.
+    Yahoo may take a while to answer, or to fail, and the booking is already
+    saved. When it cannot be reached, the nightly job catches up.
     """
-    instrument = txn.instrument
-    if instrument is None or instrument.symbol_status != "resolved":
+    if (
+        instrument is None
+        or booked_on is None
+        or instrument.symbol_status != "resolved"
+    ):
         return
     first_close = db.scalar(
         select(func.min(PriceDaily.trade_date)).where(
             PriceDaily.instrument_id == instrument.id
         )
     )
-    if first_close is not None and first_close <= txn.occurred_on:
-        return
-    try:
-        with new_client() as client:
-            market_data.backfill_prices(db, instrument, client=client)
-        db.commit()
-    except MarketDataError as exc:
-        db.rollback()
-        log_event(
-            logger,
-            30,
-            "portfolio_backfill_failed",
-            isin=instrument.isin,
-            reason=str(exc),
-        )
+    if first_close is None or first_close > booked_on:
+        background_tasks.add_task(_fetch_history, db.get_bind(), instrument.id)
+
+
+def _fetch_history(bind: Engine | Connection, instrument_id: int) -> None:
+    with Session(bind) as db:
+        instrument = db.get(Instrument, instrument_id)
+        assert instrument is not None
+        try:
+            with new_client() as client:
+                market_data.backfill_prices(db, instrument, client=client)
+            db.commit()
+        except MarketDataError as exc:
+            log_event(
+                logger,
+                30,
+                "portfolio_backfill_failed",
+                isin=instrument.isin,
+                reason=str(exc),
+            )
 
 
 @router.post("/transactions", response_model=PortfolioTransactionOut)
 def create_transaction(
     data: PortfolioTransactionIn,
+    background_tasks: BackgroundTasks,
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    return _save_transaction(db, lambda: ledger.create_transaction(db, user_id, data))
+    txn = _save_transaction(db, lambda: ledger.create_transaction(db, user_id, data))
+    assert txn is not None
+    _fetch_history_later(db, txn.instrument, txn.occurred_on, background_tasks)
+    return txn
 
 
 @router.put("/transactions/{transaction_id}", response_model=PortfolioTransactionOut)
 def update_transaction(
     transaction_id: int,
     data: PortfolioTransactionIn,
+    background_tasks: BackgroundTasks,
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    return _save_transaction(
+    txn = _save_transaction(
         db, lambda: ledger.update_transaction(db, user_id, transaction_id, data)
     )
+    assert txn is not None
+    _fetch_history_later(db, txn.instrument, txn.occurred_on, background_tasks)
+    return txn
 
 
 @router.delete("/transactions/{transaction_id}", response_model=StatusOut)
@@ -330,6 +350,7 @@ def list_manual_prices(
 @router.post("/instruments", response_model=PortfolioInstrumentOut)
 def add_instrument(
     data: PortfolioInstrumentIn,
+    background_tasks: BackgroundTasks,
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
@@ -345,38 +366,54 @@ def add_instrument(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     # Commit first: no SQLite write lock may wait on Yahoo.
     db.commit()
-    if data.yahoo_symbol is None and instrument.symbol_status != "pending":
-        return instrument
-    try:
-        with new_client() as client:
+    if data.yahoo_symbol is not None or instrument.symbol_status == "pending":
+        try:
+            with new_client() as client:
+                if data.yahoo_symbol is None:
+                    market_data.resolve_instrument(db, instrument, client=client)
+                else:
+                    # Also replaces the stored closes.
+                    market_data.set_instrument_symbol(
+                        db,
+                        instrument,
+                        data.yahoo_symbol,
+                        user_id=user_id,
+                        client=client,
+                    )
+            db.commit()
+        except SymbolValidationError as exc:
+            db.rollback()
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except MarketDataError as exc:
+            db.rollback()
+            if data.yahoo_symbol is not None:
+                raise HTTPException(
+                    status_code=502,
+                    detail="Yahoo could not be reached. Try again later.",
+                ) from exc
+            log_event(
+                logger,
+                30,
+                "portfolio_symbol_lookup_failed",
+                isin=instrument.isin,
+                reason=str(exc),
+            )
+        else:
             if data.yahoo_symbol is None:
-                market_data.resolve_instrument(db, instrument, client=client)
-            else:
-                market_data.set_instrument_symbol(
-                    db,
-                    instrument,
-                    data.yahoo_symbol,
-                    user_id=user_id,
-                    client=client,
+                earliest = db.scalar(
+                    select(func.min(PortfolioTransaction.occurred_on)).where(
+                        PortfolioTransaction.instrument_id == instrument.id
+                    )
                 )
-        db.commit()
-    except SymbolValidationError as exc:
-        db.rollback()
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except MarketDataError as exc:
-        db.rollback()
-        if data.yahoo_symbol is not None:
-            raise HTTPException(
-                status_code=502, detail="Yahoo could not be reached. Try again later."
-            ) from exc
-        log_event(
-            logger,
-            30,
-            "portfolio_symbol_lookup_failed",
-            isin=instrument.isin,
-            reason=str(exc),
-        )
-    return instrument
+                _fetch_history_later(db, instrument, earliest, background_tasks)
+    out = PortfolioInstrumentOut.model_validate(instrument)
+    try:
+        ledger.user_instrument(db, user_id, instrument.id)
+    except PortfolioNotFoundError:
+        # Yahoo's split is stored only after an earlier booking, perhaps another
+        # user's.
+        out = out.model_copy(update={"last_split_on": None, "last_split_ratio": None})
+    return out
 
 
 @router.get(
@@ -468,10 +505,6 @@ def _priced_ledger(
     return ledger_, book, today
 
 
-def _first_day(ledger_: analytics.Ledger, today: date) -> date:
-    return min((txn.occurred_on for txn in ledger_.transactions), default=today)
-
-
 @router.get("/holdings", response_model=PortfolioHoldingsOut)
 def get_holdings(
     as_of: Optional[date] = None,
@@ -526,7 +559,8 @@ def get_net_worth(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """The expense balance plus the portfolio value, from the first booking on."""
+    """The expense balance plus the portfolio value; from the first booking on
+    unless `start` says otherwise."""
     preference = db.get(PortfolioPreference, user_id)
     if preference is None or not (
         preference.expenses_enabled and preference.portfolio_enabled
@@ -538,8 +572,9 @@ def get_net_worth(
         db, user_id, live=end is None or end >= local_today()
     )
     end = min(end or today, today)
-    first = _first_day(ledger_, end)
-    start = min(max(start or first, first), end)
+    if start is None:
+        start = min((txn.occurred_on for txn in ledger_.transactions), default=end)
+    start = min(start, end)
     return analytics.net_worth(db, user_id, ledger_, book, start, end)
 
 
@@ -550,5 +585,5 @@ def get_intraday(
     db: Session = Depends(get_db),
 ):
     """Portfolio value every 15 minutes for the 1D and 1W charts, delayed."""
-    ledger_, book, today = _priced_ledger(db, user_id, live=False)
+    ledger_, book, today = _priced_ledger(db, user_id)
     return analytics.intraday(ledger_, book, today, range_)

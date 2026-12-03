@@ -8371,7 +8371,7 @@
           },
           "stale": {
             "items": {
-              "$ref": "#/components/schemas/PortfolioInstrumentOut"
+              "$ref": "#/components/schemas/PortfolioStaleOut"
             },
             "title": "Stale",
             "type": "array"
@@ -8462,9 +8462,16 @@
             "title": "Points",
             "type": "array"
           },
+          "priced_from": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioPricedFromOut"
+            },
+            "title": "Priced From",
+            "type": "array"
+          },
           "stale": {
             "items": {
-              "$ref": "#/components/schemas/PortfolioInstrumentOut"
+              "$ref": "#/components/schemas/PortfolioStaleOut"
             },
             "title": "Stale",
             "type": "array"
@@ -8509,7 +8516,8 @@
           "irr_annualized",
           "points",
           "stale",
-          "unpriced"
+          "unpriced",
+          "priced_from"
         ],
         "title": "PortfolioPerformanceOut",
         "type": "object"
@@ -8674,6 +8682,25 @@
         "title": "PortfolioPricePointOut",
         "type": "object"
       },
+      "PortfolioPricedFromOut": {
+        "description": "A security first priced after its first booking.\n\nIts value and earlier bookings count from `on`. For the returns, the shares\nheld then enter at that day's price instead, as if transferred in.",
+        "properties": {
+          "instrument": {
+            "$ref": "#/components/schemas/PortfolioInstrumentOut"
+          },
+          "on": {
+            "format": "date",
+            "title": "On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instrument",
+          "on"
+        ],
+        "title": "PortfolioPricedFromOut",
+        "type": "object"
+      },
       "PortfolioRealizedGainOut": {
         "properties": {
           "account_id": {
@@ -8762,6 +8789,25 @@
           "gain_cents"
         ],
         "title": "PortfolioRealizedYearOut",
+        "type": "object"
+      },
+      "PortfolioStaleOut": {
+        "description": "A held security whose latest price is older than five weekdays.",
+        "properties": {
+          "instrument": {
+            "$ref": "#/components/schemas/PortfolioInstrumentOut"
+          },
+          "price_on": {
+            "format": "date",
+            "title": "Price On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instrument",
+          "price_on"
+        ],
+        "title": "PortfolioStaleOut",
         "type": "object"
       },
       "PortfolioTransactionIn": {
@@ -16443,7 +16489,7 @@
     },
     "/api/portfolio/net-worth": {
       "get": {
-        "description": "The expense balance plus the portfolio value, from the first booking on.",
+        "description": "The expense balance plus the portfolio value; from the first booking on\nunless `start` says otherwise.",
         "operationId": "get_net_worth_api_portfolio_net_worth_get",
         "parameters": [
           {

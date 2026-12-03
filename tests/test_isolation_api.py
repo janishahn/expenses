@@ -2,9 +2,16 @@ import contextlib
 from datetime import date, datetime
 
 from fastapi.testclient import TestClient
+from sqlalchemy import update
 
 import expenses.app as app_main
-from expenses.db.models import BalanceAnchor, Category, Transaction, TransactionType
+from expenses.db.models import (
+    BalanceAnchor,
+    Category,
+    Instrument,
+    Transaction,
+    TransactionType,
+)
 
 
 def _credentials(username: str, password: str) -> dict[str, str]:
@@ -836,6 +843,22 @@ def test_portfolio_data_is_user_scoped(anonymous_api_client: TestClient) -> None
         json={"expenses_enabled": True, "portfolio_enabled": True},
     )
     assert preferences.status_code == 200
+    # Yahoo's split is stored only after a booking before it.
+    db_gen = app_main.app.dependency_overrides[app_main.get_db]()
+    db = next(db_gen)
+    db.execute(
+        update(Instrument)
+        .where(Instrument.id == instrument_id)
+        .values(
+            symbol_status="resolved",
+            yahoo_symbol="EUNL.DE",
+            last_split_on=date(2026, 2, 2),
+            last_split_ratio="2:1",
+        )
+    )
+    db.commit()
+    with contextlib.suppress(StopIteration):
+        next(db_gen)
 
     client.cookies.clear()
     _signup(client, "member", "member-pass")
@@ -848,6 +871,12 @@ def test_portfolio_data_is_user_scoped(anonymous_api_client: TestClient) -> None
         "expenses_enabled": True,
         "portfolio_enabled": False,
     }
+    assert client.get("/api/portfolio/holdings").json()["holdings"] == []
+    assert client.get("/api/portfolio/realized-gains").json()["sales"] == []
+    added = client.post(
+        "/api/portfolio/instruments", headers=headers, json={"isin": "IE00B4L5Y983"}
+    ).json()
+    assert (added["id"], added["last_split_on"]) == (instrument_id, None)
     member_depot = client.post(
         "/api/portfolio/accounts", headers=headers, json={"name": "Depot"}
     )
@@ -882,6 +911,7 @@ def test_portfolio_data_is_user_scoped(anonymous_api_client: TestClient) -> None
             },
         ),
         client.get(f"/api/portfolio/instruments/{instrument_id}/manual-prices"),
+        client.get(f"/api/portfolio/instruments/{instrument_id}/prices"),
         client.put(
             f"/api/portfolio/instruments/{instrument_id}/manual-prices",
             headers=headers,
@@ -905,3 +935,9 @@ def test_portfolio_data_is_user_scoped(anonymous_api_client: TestClient) -> None
     ).json()["prices"]
     assert owner_prices == [{"price_date": "2026-01-06", "price_micros": 101_000_000}]
     assert client.get("/api/auth/me").json()["user"]["portfolio_enabled"] is True
+    owner_added = client.post(
+        "/api/portfolio/instruments",
+        headers=_csrf_headers(client),
+        json={"isin": "IE00B4L5Y983"},
+    ).json()
+    assert owner_added["last_split_on"] == "2026-02-02"

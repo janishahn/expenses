@@ -1691,7 +1691,8 @@ export interface paths {
         };
         /**
          * Get Net Worth
-         * @description The expense balance plus the portfolio value, from the first booking on.
+         * @description The expense balance plus the portfolio value; from the first booking on
+         *     unless `start` says otherwise.
          */
         get: operations["get_net_worth_api_portfolio_net_worth_get"];
         put?: never;
@@ -5590,7 +5591,7 @@ export interface components {
             /** Points */
             points: components["schemas"]["PortfolioNetWorthPointOut"][];
             /** Stale */
-            stale: components["schemas"]["PortfolioInstrumentOut"][];
+            stale: components["schemas"]["PortfolioStaleOut"][];
             /** Unpriced */
             unpriced: components["schemas"]["PortfolioUnpricedOut"][];
         };
@@ -5627,8 +5628,10 @@ export interface components {
             irr_annualized: boolean;
             /** Points */
             points: components["schemas"]["PortfolioPerformancePointOut"][];
+            /** Priced From */
+            priced_from: components["schemas"]["PortfolioPricedFromOut"][];
             /** Stale */
-            stale: components["schemas"]["PortfolioInstrumentOut"][];
+            stale: components["schemas"]["PortfolioStaleOut"][];
             /**
              * Start
              * Format: date
@@ -5709,6 +5712,21 @@ export interface components {
              */
             source: "manual" | "close";
         };
+        /**
+         * PortfolioPricedFromOut
+         * @description A security first priced after its first booking.
+         *
+         *     Its value and earlier bookings count from `on`. For the returns, the shares
+         *     held then enter at that day's price instead, as if transferred in.
+         */
+        PortfolioPricedFromOut: {
+            instrument: components["schemas"]["PortfolioInstrumentOut"];
+            /**
+             * On
+             * Format: date
+             */
+            on: string;
+        };
         /** PortfolioRealizedGainOut */
         PortfolioRealizedGainOut: {
             /** Account Id */
@@ -5743,6 +5761,18 @@ export interface components {
             gain_cents: number;
             /** Year */
             year: number;
+        };
+        /**
+         * PortfolioStaleOut
+         * @description A held security whose latest price is older than five weekdays.
+         */
+        PortfolioStaleOut: {
+            instrument: components["schemas"]["PortfolioInstrumentOut"];
+            /**
+             * Price On
+             * Format: date
+             */
+            price_on: string;
         };
         /**
          * PortfolioTransactionIn
