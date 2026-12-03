@@ -22,6 +22,7 @@ from expenses.services.portfolio.imports._common import (
     only_isin,
     residual_fee,
     scaled,
+    the_total,
     trade_price_micros,
 )
 
@@ -47,7 +48,7 @@ _TAX_INFO = re.compile(
 
 
 def parse(text: str) -> Draft:
-    if find(r"\*\*\* ?Storno ?\*\*\*|^Stornobuchungen", text):
+    if find(r"\*\*\* ?Storno ?\*\*\*", text):
         raise SkipDocument(
             "Cancellation (Storno): the booking it cancels stays; delete it by hand"
         )
@@ -75,11 +76,13 @@ def _trade(text: str, kind: Literal["buy", "sell"]) -> Draft:
     converted = find(rf"^umger\. zum Devisenkurs +EUR +({NUMBER})", text)
     value = find(rf"^Kurswert +EUR +({NUMBER})", text)
     discount = find(rf"^Rabatt +EUR +- ?({NUMBER})", text)
-    net = find(rf"^Endbetrag(?: zu Ihren (?:Lasten|Gunsten))? +EUR +({NUMBER})", text)
+    net = the_total(rf"^Endbetrag(?: zu Ihren (Lasten|Gunsten))? +EUR +{_SIGNED}", text)
     if price and price[1] != "EUR" and not converted:
         raise SkipDocument("Foreign-currency trade without amounts in EUR")
     if not (executed and quantity and price and (converted or value) and net):
         raise SkipDocument("Unrecognized layout")
+    if net[2] or net[1] == ("Gunsten" if kind == "buy" else "Lasten"):
+        raise SkipDocument(f"A {kind} whose booked amount goes the other way")
     quantity_e8 = scaled(german_decimal(quantity[1] or quantity[2]), 8)
     if converted:
         gross_cents = cents(converted[1])
@@ -88,7 +91,7 @@ def _trade(text: str, kind: Literal["buy", "sell"]) -> Draft:
         check_market_value(quantity_e8, german_decimal(price[2]), cents(value[1]))
         gross_cents = cents(value[1]) - (cents(discount[1]) if discount else 0)
     tax_cents = _taxes(text, net.start())
-    net_cents = -cents(net[1]) if kind == "buy" else cents(net[1])
+    net_cents = -cents(net[3]) if kind == "buy" else cents(net[3])
     reference = find(r"^Ordernummer +([\d.]+)", text)
     return Draft(
         kind=kind,
@@ -108,10 +111,10 @@ def _trade(text: str, kind: Literal["buy", "sell"]) -> Draft:
 
 def _dividend(text: str) -> Draft:
     isin = only_isin(text)
-    net = find(rf"^Gesamtbetrag zu Ihren (Gunsten|Lasten) +EUR +{_SIGNED}", text)
+    net = the_total(rf"^Gesamtbetrag zu Ihren (Gunsten|Lasten) +EUR +{_SIGNED}", text)
     if net is None:
         raise SkipDocument("Unrecognized layout")
-    if net[1] == "Lasten":
+    if net[1] == "Lasten" or net[2]:
         raise SkipDocument("Dividend statement that debits the account")
     net_cents = cents(net[3])
     tax_cents = _taxes(text, net.start())
@@ -142,7 +145,7 @@ def _dividend(text: str) -> Draft:
 
 
 def _vorabpauschale(text: str) -> Draft:
-    net = find(rf"^Gesamtbetrag zu Ihren (Gunsten|Lasten) +EUR +{_SIGNED}", text)
+    net = the_total(rf"^Gesamtbetrag zu Ihren (Gunsten|Lasten) +EUR +{_SIGNED}", text)
     if net is None:
         raise SkipDocument("Unrecognized layout")
     tax_cents = _taxes(text, net.start())
@@ -184,4 +187,8 @@ def _taxes(text: str, end: int) -> int:
         else:
             if not _TAX_INFO.search(line):
                 raise SkipDocument(f"Unrecognized tax line: {line[:80]}")
+    # A tax printed after the booked amount would otherwise count as a fee.
+    for line in text[end:].splitlines()[1:]:
+        if any(pattern.match(line.strip()) for pattern in _TAX_LINES):
+            raise SkipDocument("Tax line after the booked amount; enter this by hand")
     return total

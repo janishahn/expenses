@@ -21,6 +21,7 @@ from expenses.services.portfolio.imports._common import (
     only_isin,
     residual_fee,
     scaled,
+    the_total,
     trade_price_micros,
 )
 
@@ -32,7 +33,7 @@ _TAX_LINES = (
         rf"|Quellensteuer)\b.*?({NUMBER}) EUR *$"
     ),
     re.compile(rf"^Quellensteuer in EUR ({NUMBER}) EUR *$"),
-    re.compile(rf"^(?:KAPST|SOLZ|KIST)\b.*EUR +({NUMBER}) *$"),
+    re.compile(rf"^(?:KAPST|SOLZ|KIST)(?![-\w]).*EUR +({NUMBER}) *$"),
     # Financial transaction taxes on buys, such as France's and Spain's.
     re.compile(rf"^.*[Tt]ransaktionssteuer\b.*?({NUMBER}) EUR *$"),
     re.compile(rf"^.*[Tt]ransaktionssteuer\b.*?EUR ({NUMBER}) *$"),
@@ -47,9 +48,12 @@ _TAX_INFO = re.compile(
 
 
 def parse(text: str) -> Draft:
-    # Some statements print an amount on the line above its label.
+    # Some statements print an amount on the line above a label without one.
     text = re.sub(
-        rf"^({NUMBER} [A-Z]{{3}}) *\n([^\d\n]+?) *$", r"\2 \1", text, flags=re.M
+        rf"^({NUMBER} [A-Z]{{3}}) *\n(?!.*{NUMBER} [A-Z]{{3}} *$)(.+?) *$",
+        r"\2 \1",
+        text,
+        flags=re.M,
     )
     if find(r"^ *STORNO\b", text):
         raise SkipDocument(
@@ -78,8 +82,8 @@ def _trade(text: str, trade: re.Match[str]) -> Draft:
         text,
     )
     direction = "zulasten" if kind == "buy" else "zugunsten"
-    net = find(rf"^{direction}\b.*? ({NUMBER}) EUR *$", text) or find(
-        rf"^Wert +{DATE} +EUR +({NUMBER}) *$", text
+    net = the_total(
+        rf"^(?:{direction}\b.*? ({NUMBER}) EUR|Wert +{DATE} +EUR +({NUMBER})) *$", text
     )
     if price and price[2] != "EUR" and not find(r"^Kurswert in EUR\b", text):
         raise SkipDocument("Foreign-currency trade without amounts in EUR")
@@ -90,7 +94,7 @@ def _trade(text: str, trade: re.Match[str]) -> Draft:
     if price[2] == "EUR":
         check_market_value(quantity_e8, german_decimal(price[1]), gross_cents)
     tax_cents = _taxes(text, net.start())
-    net_cents = -cents(net[1]) if kind == "buy" else cents(net[1])
+    net_cents = -cents(net[1] or net[2]) if kind == "buy" else cents(net[1] or net[2])
     reference = re.search(r"NR\. ?([\d.]+)", trade[3])
     return Draft(
         kind=kind,
@@ -111,7 +115,7 @@ def _trade(text: str, trade: re.Match[str]) -> Draft:
 def _dividend(text: str) -> Draft:
     isin = only_isin(text)
     gross = find(rf"^Brutto(?: in EUR)? +({NUMBER}) EUR *$", text)
-    net = find(rf"^Netto (?:in EUR|zugunsten\b.*?) ?({NUMBER}) EUR *$", text)
+    net = the_total(rf"^Netto (?:in EUR|zugunsten\b.*?) ?({NUMBER}) EUR *$", text)
     if find(r"^Netto zulasten\b", text):
         raise SkipDocument("Dividend statement that debits the account")
     if not (gross and net):
@@ -133,7 +137,7 @@ def _dividend(text: str) -> Draft:
 
 
 def _vorabpauschale(text: str) -> Draft:
-    net = find(rf"^Netto zulasten\b.*? ({NUMBER}) EUR *$", text)
+    net = the_total(rf"^Netto zulasten\b.*? ({NUMBER}) EUR *$", text)
     if net is None:
         raise SkipDocument("Vorabpauschale without tax: nothing to book")
     tax_cents = _taxes(text, net.start())
@@ -172,4 +176,8 @@ def _taxes(text: str, end: int) -> int:
         else:
             if not _TAX_INFO.search(line):
                 raise SkipDocument(f"Unrecognized tax line: {line[:80]}")
+    # A tax printed after the booked amount would otherwise count as a fee.
+    for line in text[end:].splitlines()[1:]:
+        if any(pattern.match(line.strip()) for pattern in _TAX_LINES):
+            raise SkipDocument("Tax line after the booked amount; enter this by hand")
     return total

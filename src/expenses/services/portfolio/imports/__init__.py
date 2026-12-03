@@ -122,6 +122,8 @@ def read_pdfs(files: Iterable[tuple[str, bytes]], *, account_id: int) -> ParsedI
             skipped.append(SkippedDocument(file_name, str(exc)))
         except ValueError as exc:
             skipped.append(SkippedDocument(file_name, f"Unrecognized values: {exc}"))
+        except ArithmeticError:  # such as a zero quantity or an absurd number
+            skipped.append(SkippedDocument(file_name, "Unrecognized values"))
     return ParsedImport(account_id, bookings, skipped, [])
 
 

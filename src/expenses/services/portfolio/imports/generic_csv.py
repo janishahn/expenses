@@ -47,13 +47,19 @@ def parse_csv(
     try:
         text = content.decode("utf-8-sig")
     except UnicodeDecodeError:
-        text = content.decode("cp1252")
+        try:
+            text = content.decode("cp1252")
+        except UnicodeDecodeError:
+            return [], ["The CSV file is neither UTF-8 nor Windows-1252 text"]
     lines = [line for line in text.splitlines() if line.strip()]
     if not lines:
         return [], ["The CSV file is empty"]
     delimiter = ";" if lines[0].count(";") >= lines[0].count(",") else ","
-    rows = csv.reader(StringIO("\n".join(lines)), delimiter=delimiter)
-    header = [_normalize(cell) for cell in next(rows)]
+    rows = csv.reader(StringIO("\n".join(lines)), delimiter=delimiter, strict=True)
+    try:
+        header = [_normalize(cell) for cell in next(rows)]
+    except csv.Error as exc:
+        return [], [f"Row 1: {exc}"]
     columns = {
         name: header.index(match)
         for name, aliases in _COLUMNS.items()
@@ -65,18 +71,29 @@ def parse_csv(
 
     drafts: list[tuple[int, Draft]] = []
     errors: list[str] = []
-    for number, cells in enumerate(rows, start=2):
-        if number - 1 > max_rows:
-            errors.append(f"More than {max_rows} rows")
-            break
-        values = {
-            name: cells[index].strip() if index < len(cells) else ""
-            for name, index in columns.items()
-        }
-        try:
-            drafts.append((number, _draft(values)))
-        except ValueError as exc:
-            errors.append(f"Row {number}: {exc}")
+    number = 1
+    try:
+        for number, cells in enumerate(rows, start=2):
+            if number - 1 > max_rows:
+                errors.append(f"More than {max_rows} rows")
+                break
+            # An unquoted 1,005.00 in a comma-separated file splits into cells.
+            if len(cells) > len(header):
+                errors.append(
+                    f"Row {number}: more cells than columns; "
+                    f"quote values that contain '{delimiter}'"
+                )
+                continue
+            values = {
+                name: cells[index].strip() if index < len(cells) else ""
+                for name, index in columns.items()
+            }
+            try:
+                drafts.append((number, _draft(values)))
+            except ValueError as exc:
+                errors.append(f"Row {number}: {exc}")
+    except csv.Error as exc:
+        errors.append(f"Row {number + 1}: {exc}")
     if not drafts and not errors:
         errors.append("The CSV file has no rows")
     return drafts, errors

@@ -63,6 +63,14 @@ def find(pattern: str, text: str) -> re.Match[str] | None:
     return re.search(pattern, text, re.MULTILINE)
 
 
+def the_total(pattern: str, text: str) -> re.Match[str] | None:
+    """The statement's booked amount; a file with several holds several statements."""
+    found = list(re.finditer(pattern, text, re.MULTILINE))
+    if len(found) > 1:
+        raise SkipDocument("Several statements in one file; upload each as its own PDF")
+    return found[0] if found else None
+
+
 def only_isin(text: str) -> str:
     """The one valid ISIN the statement names."""
     found = set()

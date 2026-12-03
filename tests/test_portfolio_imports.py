@@ -105,6 +105,22 @@ def test_csv_errors_name_their_row_and_block_the_commit(db):
     assert too_long.errors[-1] == "More than 2 rows"
 
 
+@pytest.mark.parametrize(
+    ("row", "error"),
+    [
+        # An unquoted English amount splits at its thousands separator.
+        (f"2026-01-02,{APPLE},buy,1,1005,1005.00,0,-1,005.00", "more cells"),
+        (f'2026-01-02,{APPLE},buy,1,10,10,0,"-10', "unexpected end"),
+    ],
+)
+def test_csv_rows_that_dont_fit_the_columns_are_errors(row, error):
+    content = f"date,isin,kind,quantity,price,gross,fee,net\n{row}\n"
+    parsed = imports.read_csv(content.encode(), account_id=1, max_rows=10)
+    assert parsed.bookings == []
+    assert parsed.errors[0].startswith("Row 2: ")
+    assert error in parsed.errors[0]
+
+
 def test_preview_checks_holdings_in_ledger_order(db):
     account = _user(db)
     create_transaction(
@@ -340,6 +356,16 @@ def test_statements_read_into_bookings(parse, text, expected):
             "Foreign-currency trade without amounts in EUR",
         ),
         (ing.parse, "ING-DiBa AG\nJahresdepotauszug\n", "Unsupported ING document"),
+        (
+            ing.parse,
+            ING_SAVINGS_PLAN_BUY.replace("Lasten", "Gunsten"),
+            "A buy whose booked amount goes the other way",
+        ),
+        (
+            ing.parse,
+            ING_SAVINGS_PLAN_BUY + ING_SAVINGS_PLAN_BUY.replace("77700012", "77700013"),
+            "Several statements in one file",
+        ),
     ],
 )
 def test_statements_without_a_booking_are_skipped(parse, text, reason):
@@ -388,11 +414,20 @@ def test_pdf_import_reads_statements_and_skips_other_files(db):
         ("consorsbank.pdf", _pdf(CONSORSBANK_BUY)),
         ("copy.pdf", statement),
         ("notes.pdf", b"not a pdf"),
+        (
+            "empty.pdf",
+            _pdf(
+                CONSORSBANK_BUY.replace("ST 12", "ST 0").replace(
+                    "80,250000 EUR", "80,250000 USD\nKurswert in EUR 963,00 EUR"
+                )
+            ),
+        ),
         ("other.pdf", _pdf("Musterbank AG\nWertpapierabrechnung Kauf\n")),
     ]
     parsed = imports.read_pdfs(iter(files), account_id=account.id)
     assert [(s.file_name, s.reason) for s in parsed.skipped] == [
         ("notes.pdf", "Not a readable PDF"),
+        ("empty.pdf", "Unrecognized values"),
         ("other.pdf", "Not a Consorsbank or ING statement"),
     ]
 
