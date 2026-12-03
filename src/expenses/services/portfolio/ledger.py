@@ -5,7 +5,7 @@ write checks and analytics agree on lots, order and rounding.
 """
 
 from collections import deque
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_EVEN, Decimal
@@ -19,7 +19,7 @@ from expenses.db.models import (
     PortfolioManualPrice,
     PortfolioTransaction,
 )
-from expenses.schemas import PortfolioTransactionIn
+from expenses.schemas import PortfolioSource, PortfolioTransactionIn
 from expenses.services.portfolio.instruments import ensure_instrument
 
 
@@ -334,18 +334,38 @@ def _assign(
     check_fields(txn)
 
 
+def create_transactions(
+    db: Session,
+    user_id: int,
+    items: Sequence[tuple[PortfolioTransactionIn, PortfolioSource, str | None]],
+) -> list[PortfolioTransaction]:
+    """Add bookings with their source and import hash, then check each depot
+    they touch once, so their order in `items` does not matter.
+
+    Flushes; the caller commits. Raises LedgerError, InvalidIsinError or
+    PortfolioNotFoundError like `create_transaction`.
+    """
+    created_at = datetime.now(UTC).replace(tzinfo=None)
+    txns = []
+    for data, source, import_hash in items:
+        txn = PortfolioTransaction(
+            user_id=user_id,
+            source=source,
+            import_hash=import_hash,
+            created_at=created_at,
+        )
+        _assign(db, user_id, txn, data)
+        db.add(txn)
+        txns.append(txn)
+    _check_depots(db, {txn.account_id for txn in txns})
+    return txns
+
+
 def create_transaction(
     db: Session, user_id: int, data: PortfolioTransactionIn
 ) -> PortfolioTransaction:
     """Add a manual booking. Flushes and checks its depot; the caller commits."""
-    txn = PortfolioTransaction(
-        user_id=user_id,
-        source="manual",
-        created_at=datetime.now(UTC).replace(tzinfo=None),
-    )
-    _assign(db, user_id, txn, data)
-    db.add(txn)
-    _check_depots(db, {txn.account_id})
+    [txn] = create_transactions(db, user_id, [(data, "manual", None)])
     return txn
 
 

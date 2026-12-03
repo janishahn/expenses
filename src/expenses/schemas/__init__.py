@@ -2076,7 +2076,7 @@ PortfolioTransactionKind = Literal[
 ]
 InstrumentKind = Literal["stock", "etf", "fund", "etc", "other"]
 SymbolStatus = Literal["pending", "resolved", "unresolved"]
-PortfolioSource = Literal["manual", "csv", "consorsbank_csv", "ing_pdf"]
+PortfolioSource = Literal["manual", "csv", "consorsbank_pdf", "ing_pdf"]
 
 
 class PortfolioPreferencesIn(BaseModel):

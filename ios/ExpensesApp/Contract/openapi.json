@@ -9250,7 +9250,7 @@
             "enum": [
               "manual",
               "csv",
-              "consorsbank_csv",
+              "consorsbank_pdf",
               "ing_pdf"
             ],
             "title": "Source",
