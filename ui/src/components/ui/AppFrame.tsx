@@ -1,20 +1,20 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react"
 import { CaretDownIcon } from "@phosphor-icons/react/CaretDown"
 import { GearIcon } from "@phosphor-icons/react/Gear"
 import { ListIcon } from "@phosphor-icons/react/List"
 import { ShieldCheckIcon } from "@phosphor-icons/react/ShieldCheck"
 import { SignOutIcon } from "@phosphor-icons/react/SignOut"
 import { TrayIcon } from "@phosphor-icons/react/Tray"
-import { TrendUpIcon } from "@phosphor-icons/react/TrendUp"
 import { WalletIcon } from "@phosphor-icons/react/Wallet"
 import { Link, useLocation } from "react-router-dom"
 import clsx from "clsx"
 import { ConfirmDialogHost } from "./Dialog"
 import { FrameSidebarContext } from "./frame-context"
 import { useBottomLayerActive } from "./layout-state"
+import type { PhoneTab } from "../../app/api-types"
 import type { AIFeature } from "../../app/auth-context"
 import { preloadRoute } from "../../app/route-preload"
-import { GROUPS, PRIMARY, TABS, UNCATEGORIZED, isActive, type NavItem } from "./nav"
+import { GROUPS, PORTFOLIO_ITEMS, PRIMARY, UNCATEGORIZED, destinations, isActive, phoneTabs, type Modules, type NavItem } from "./nav"
 import { Menu, MenuItem, MenuLink, MenuSeparator } from "./Menu"
 import { ToastHost } from "./Toast"
 import { TooltipProvider } from "./Tooltip"
@@ -32,12 +32,17 @@ function isTextEntry(target: EventTarget | null): boolean {
 export function AppFrame({
   isAdmin,
   aiFeatures,
+  modules,
+  tabChoice,
   uncategorizedCount,
   onSignOut,
   children,
 }: {
   isAdmin: boolean
   aiFeatures: AIFeature[]
+  modules: Modules
+  // The user's phone tab bar; null for the default.
+  tabChoice: PhoneTab[] | null
   uncategorizedCount: number
   onSignOut: () => void
   children: ReactNode
@@ -98,10 +103,16 @@ export function AppFrame({
     return { onPointerEnter: start, onFocus: start, onTouchStart: start }
   }
 
-  const groups = GROUPS.map((group) => ({
-    ...group,
-    items: group.items.filter((item) => !item.feature || aiFeatures.includes(item.feature)),
-  }))
+  const groups = modules.expenses
+    ? GROUPS.map((group) => ({
+        ...group,
+        items: group.items.filter((item) => !item.feature || aiFeatures.includes(item.feature)),
+      }))
+    : []
+  const tabs = phoneTabs(tabChoice, modules, aiFeatures)
+  // More lists every page the tab bar leaves out, Uncategorized after the primary pages.
+  const more = destinations(modules, aiFeatures).filter((item) => !tabs.includes(item))
+  const afterPrimary = more.filter((item) => PRIMARY.includes(item)).length
   const toggleGroup = (label: string) =>
     setCollapsed((current) => {
       const next = new Set(current)
@@ -110,19 +121,19 @@ export function AppFrame({
       return next
     })
 
-  const navLink = (item: NavItem, extra?: ReactNode) => (
+  const navLink = (item: NavItem, sub = false) => (
     <Link
       key={item.to}
       to={href(item.to)}
-      className={s.nav}
+      className={clsx(s.nav, sub && s.navSub)}
       aria-current={isActive(item.to, pathname) ? "page" : undefined}
       {...preload(item.to)}
     >
-      <item.icon aria-hidden="true" />
+      {sub ? null : <item.icon aria-hidden="true" />}
       {item.label}
-      {extra}
     </Link>
   )
+  const [portfolio, ...portfolioSubpages] = PORTFOLIO_ITEMS
 
   const sidebarContext = useMemo(
     () => ({ element: sidebarElement, setOverridden: setSidebarOverridden }),
@@ -162,7 +173,8 @@ export function AppFrame({
                     </MenuItem>
                   </Menu>
                   <nav aria-label="Primary">
-                    {PRIMARY.map((item) =>
+                    {modules.expenses ? null : PORTFOLIO_ITEMS.map((item) => navLink(item))}
+                    {(modules.expenses ? PRIMARY : []).map((item) =>
                       item.to === "/transactions" ? (
                         <div key={item.to}>
                           {navLink(item)}
@@ -182,6 +194,12 @@ export function AppFrame({
                         navLink(item)
                       )
                     )}
+                    {modules.expenses && modules.portfolio ? (
+                      <div>
+                        {navLink(portfolio)}
+                        {portfolioSubpages.map((item) => navLink(item, true))}
+                      </div>
+                    ) : null}
                     {groups.map((group) => {
                       const open = !collapsed.has(group.label)
                       return (
@@ -205,8 +223,8 @@ export function AppFrame({
             </aside>
             <main className={s.panel}>{children}</main>
           </div>
-          <nav className={s.tabbar} aria-label="Tabs">
-            {TABS.map((item) => (
+          <nav className={s.tabbar} aria-label="Tabs" style={{ "--tabs": tabs.length + 1 } as CSSProperties}>
+            {tabs.map((item) => (
               <Link
                 key={item.to}
                 to={href(item.to)}
@@ -227,22 +245,22 @@ export function AppFrame({
                 </button>
               }
             >
-              <MenuLink to={href("/forecast")} icon={TrendUpIcon}>
-                Forecast
-              </MenuLink>
-              {uncategorizedCount > 0 ? (
+              {more.slice(0, afterPrimary).map((item) => (
+                <MenuLink key={item.to} to={href(item.to)} icon={item.icon}>
+                  {item.label}
+                </MenuLink>
+              ))}
+              {modules.expenses && uncategorizedCount > 0 ? (
                 <MenuLink to={href(UNCATEGORIZED)} icon={TrayIcon}>
                   Uncategorized
                 </MenuLink>
               ) : null}
-              {groups.flatMap((group) =>
-                group.items.map((item) => (
-                  <MenuLink key={item.to} to={href(item.to)} icon={item.icon}>
-                    {item.label}
-                  </MenuLink>
-                ))
-              )}
-              <MenuSeparator />
+              {more.slice(afterPrimary).map((item) => (
+                <MenuLink key={item.to} to={href(item.to)} icon={item.icon}>
+                  {item.label}
+                </MenuLink>
+              ))}
+              {more.length || (modules.expenses && uncategorizedCount > 0) ? <MenuSeparator /> : null}
               <MenuLink to="/settings" icon={GearIcon}>
                 Settings
               </MenuLink>

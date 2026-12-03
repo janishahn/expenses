@@ -223,3 +223,70 @@ export async function provisionInsightsData(request: APIRequestContext, csrfToke
   expect(budgetResponse.ok()).toBeTruthy()
   return { lastMonth, thisMonth, rentId, diningId, tagId }
 }
+
+// Portfolio: module switches, depots, bookings and manual prices through the API.
+export async function setModules(
+  request: APIRequestContext,
+  csrfToken: string,
+  modules: { expenses_enabled?: boolean; portfolio_enabled?: boolean; phone_tabs?: string[] | null }
+): Promise<void> {
+  const response = await request.put("/api/portfolio/preferences", {
+    headers: { "X-CSRF-Token": csrfToken },
+    data: modules,
+  })
+  expect(response.ok()).toBeTruthy()
+}
+
+export async function createDepot(
+  request: APIRequestContext,
+  csrfToken: string,
+  name: string
+): Promise<number> {
+  const response = await request.post("/api/portfolio/accounts", {
+    headers: { "X-CSRF-Token": csrfToken },
+    data: { name },
+  })
+  expect(response.ok()).toBeTruthy()
+  return ((await response.json()) as { id: number }).id
+}
+
+// A booking as the API takes it: quantities in 1e-8 shares, prices in micros, amounts in cents.
+export async function createBooking(
+  request: APIRequestContext,
+  csrfToken: string,
+  booking: {
+    account_id: number
+    kind: string
+    occurred_on: string
+    isin?: string
+    quantity_e8?: number
+    price_micros?: number
+    gross_cents?: number
+    fee_cents?: number
+    tax_cents?: number
+    net_cents?: number
+    split_numerator?: number
+    split_denominator?: number
+  }
+): Promise<{ id: number; instrument: { id: number } | null }> {
+  const response = await request.post("/api/portfolio/transactions", {
+    headers: { "X-CSRF-Token": csrfToken },
+    data: booking,
+  })
+  expect(response.ok(), await response.text()).toBeTruthy()
+  return (await response.json()) as { id: number; instrument: { id: number } | null }
+}
+
+export async function setManualPrice(
+  request: APIRequestContext,
+  csrfToken: string,
+  instrumentId: number,
+  priceDate: string,
+  priceMicros: number
+): Promise<void> {
+  const response = await request.put(`/api/portfolio/instruments/${instrumentId}/manual-prices`, {
+    headers: { "X-CSRF-Token": csrfToken },
+    data: { price_date: priceDate, price_micros: priceMicros },
+  })
+  expect(response.ok()).toBeTruthy()
+}

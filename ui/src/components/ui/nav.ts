@@ -1,9 +1,13 @@
 import type { Icon } from "@phosphor-icons/react"
-import type { AIFeature } from "../../app/auth-context"
+import type { PhoneTab } from "../../app/api-types"
+import type { AIFeature, Modules } from "../../app/auth-context"
+import { ArrowsLeftRightIcon } from "@phosphor-icons/react/ArrowsLeftRight"
 import { CalendarDotsIcon } from "@phosphor-icons/react/CalendarDots"
 import { ChartLineIcon } from "@phosphor-icons/react/ChartLine"
+import { ChartPieSliceIcon } from "@phosphor-icons/react/ChartPieSlice"
 import { ChatsIcon } from "@phosphor-icons/react/Chats"
 import { ChecksIcon } from "@phosphor-icons/react/Checks"
+import { CoinsIcon } from "@phosphor-icons/react/Coins"
 import { FileTextIcon } from "@phosphor-icons/react/FileText"
 import { FlaskIcon } from "@phosphor-icons/react/Flask"
 import { LayoutIcon } from "@phosphor-icons/react/Layout"
@@ -16,43 +20,79 @@ import { TagIcon } from "@phosphor-icons/react/Tag"
 import { TargetIcon } from "@phosphor-icons/react/Target"
 import { TrendUpIcon } from "@phosphor-icons/react/TrendUp"
 
-export type NavItem = { to: string; label: string; icon: Icon; feature?: AIFeature }
+export type NavItem = { to: string; label: string; icon: Icon; tab: PhoneTab; feature?: AIFeature }
+
+export type { Modules }
 
 export const PRIMARY: NavItem[] = [
-  { to: "/", label: "Dashboard", icon: SquaresFourIcon },
-  { to: "/transactions", label: "Transactions", icon: ListBulletsIcon },
-  { to: "/budgets", label: "Budgets", icon: TargetIcon },
-  { to: "/insights", label: "Insights", icon: ChartLineIcon },
-  { to: "/forecast", label: "Forecast", icon: TrendUpIcon },
+  { to: "/", label: "Dashboard", icon: SquaresFourIcon, tab: "dashboard" },
+  { to: "/transactions", label: "Transactions", icon: ListBulletsIcon, tab: "transactions" },
+  { to: "/budgets", label: "Budgets", icon: TargetIcon, tab: "budgets" },
+  { to: "/insights", label: "Insights", icon: ChartLineIcon, tab: "insights" },
+  { to: "/forecast", label: "Forecast", icon: TrendUpIcon, tab: "forecast" },
 ]
 export const UNCATEGORIZED = "/transactions/inbox"
+export const PORTFOLIO = "/portfolio"
+// Portfolio, then its two sub-pages: top-level items without expenses, sub-items after Forecast with them.
+export const PORTFOLIO_ITEMS: NavItem[] = [
+  { to: PORTFOLIO, label: "Portfolio", icon: ChartPieSliceIcon, tab: "portfolio" },
+  { to: "/portfolio/activity", label: "Activity", icon: ArrowsLeftRightIcon, tab: "portfolio-activity" },
+  { to: "/portfolio/dividends", label: "Dividends", icon: CoinsIcon, tab: "portfolio-dividends" },
+]
 export const GROUPS: Array<{ label: string; items: NavItem[] }> = [
   {
     label: "Manage",
     items: [
-      { to: "/recurring", label: "Recurring", icon: RepeatIcon },
-      { to: "/templates", label: "Templates", icon: LayoutIcon },
-      { to: "/rules", label: "Rules", icon: MagicWandIcon },
-      { to: "/categories", label: "Categories", icon: ShapesIcon },
-      { to: "/tags", label: "Tags", icon: TagIcon },
+      { to: "/recurring", label: "Recurring", icon: RepeatIcon, tab: "recurring" },
+      { to: "/templates", label: "Templates", icon: LayoutIcon, tab: "templates" },
+      { to: "/rules", label: "Rules", icon: MagicWandIcon, tab: "rules" },
+      { to: "/categories", label: "Categories", icon: ShapesIcon, tab: "categories" },
+      { to: "/tags", label: "Tags", icon: TagIcon, tab: "tags" },
     ],
   },
   {
     label: "Tools",
     items: [
-      { to: "/scenarios", label: "What If", icon: FlaskIcon },
-      { to: "/reconciliation", label: "Reconcile", icon: ChecksIcon },
-      { to: "/reports/builder", label: "Reports", icon: FileTextIcon },
-      { to: "/digest", label: "Digest", icon: CalendarDotsIcon },
-      { to: "/assistant", label: "Assistant", icon: ChatsIcon, feature: "spending_chat" },
+      { to: "/scenarios", label: "What If", icon: FlaskIcon, tab: "what-if" },
+      { to: "/reconciliation", label: "Reconcile", icon: ChecksIcon, tab: "reconcile" },
+      { to: "/reports/builder", label: "Reports", icon: FileTextIcon, tab: "reports" },
+      { to: "/digest", label: "Digest", icon: CalendarDotsIcon, tab: "digest" },
+      { to: "/assistant", label: "Assistant", icon: ChatsIcon, tab: "assistant", feature: "spending_chat" },
     ],
   },
 ]
-export const TABS = PRIMARY.slice(0, 4)
+
+// Every page in sidebar order for the modules and AI features that are on: what the tab bar
+// and More can hold.
+export function destinations(modules: Modules, aiFeatures: AIFeature[]): NavItem[] {
+  const items = [
+    ...(modules.expenses ? PRIMARY : []),
+    ...(modules.portfolio ? PORTFOLIO_ITEMS : []),
+    ...(modules.expenses ? GROUPS.flatMap((group) => group.items) : []),
+  ]
+  return items.filter((item) => !item.feature || aiFeatures.includes(item.feature))
+}
+
+export function defaultTabs(modules: Modules): PhoneTab[] {
+  return modules.expenses ? ["dashboard", "transactions", "budgets", "insights"] : ["portfolio", "portfolio-activity", "portfolio-dividends"]
+}
+
+// The phone tab bar before More: the user's choice without pages that are off, or the default when
+// none of the choice is left.
+export function phoneTabs(stored: PhoneTab[] | null | undefined, modules: Modules, aiFeatures: AIFeature[]): NavItem[] {
+  const available = destinations(modules, aiFeatures)
+  const pick = (ids: PhoneTab[]) =>
+    ids.map((id) => available.find((item) => item.tab === id)).filter((item): item is NavItem => item !== undefined)
+  const chosen = stored ? pick(stored) : []
+  return chosen.length ? chosen : pick(defaultTabs(modules))
+}
+
+const PORTFOLIO_SUBPAGES = PORTFOLIO_ITEMS.slice(1).map((item) => item.to)
 
 export function isActive(to: string, pathname: string): boolean {
   if (to === "/") return pathname === "/"
   if (to === "/transactions" && pathname.startsWith(UNCATEGORIZED)) return false
+  if (to === PORTFOLIO && PORTFOLIO_SUBPAGES.some((sub) => pathname === sub || pathname.startsWith(`${sub}/`))) return false
   const base = to === "/reports/builder" ? "/reports" : to
   return pathname === base || pathname.startsWith(`${base}/`)
 }
@@ -63,5 +103,5 @@ export function navLabel(pathname: string): string | undefined {
   if (pathname.startsWith("/transactions/deleted")) return "Trash"
   if (pathname.startsWith("/settings")) return "Settings"
   if (pathname.startsWith("/admin")) return "Admin"
-  return [...PRIMARY, ...GROUPS.flatMap((group) => group.items)].find((item) => isActive(item.to, pathname))?.label
+  return [...PRIMARY, ...PORTFOLIO_ITEMS, ...GROUPS.flatMap((group) => group.items)].find((item) => isActive(item.to, pathname))?.label
 }

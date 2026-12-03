@@ -46,6 +46,14 @@ export function useAuth(): AuthContextValue {
   return context
 }
 
+// The modules a user has switched on; at least one always is.
+export type Modules = { expenses: boolean; portfolio: boolean }
+
+export function useModules(): Modules {
+  const { user } = useAuth()
+  return { expenses: user?.expenses_enabled ?? true, portfolio: user?.portfolio_enabled ?? false }
+}
+
 export function getSafeRedirectTarget(rawTarget: string | null, fallback = "/"): string {
   if (!rawTarget || !rawTarget.startsWith("/") || rawTarget.startsWith("//")) {
     return fallback

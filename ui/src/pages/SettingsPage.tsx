@@ -8,7 +8,7 @@ import { XIcon } from "@phosphor-icons/react/X"
 import { Navigate, useNavigate, useParams } from "react-router-dom"
 import { apiFetch, apiFetchFormData, getApiErrorMessage } from "../app/api"
 import type { components } from "../app/api-schema"
-import { useAuth } from "../app/auth"
+import { useAuth, useModules } from "../app/auth"
 import { copyText } from "../app/clipboard"
 import { formatShortDate, formatShortDateTime } from "../app/format"
 import { amountInput, parseSignedAmountCents } from "../app/transactions"
@@ -29,6 +29,8 @@ import { Field, FieldError, FieldGrid, TextField } from "../components/ui/TextFi
 import { showToast } from "../components/ui/toast-store"
 import type { ThemePreference } from "../theme/runtime"
 import { useThemePreference } from "../theme/useThemePreference"
+import { DepotsCard } from "./DepotSettings"
+import { ModulesCard, TabBarCard } from "./ModuleSettings"
 import { SETTINGS_SECTIONS, useSettingsGroups, type SettingsSectionKey } from "./settings-nav"
 
 type BalanceAnchor = components["schemas"]["BalanceAnchorOut"]
@@ -514,7 +516,7 @@ function CsvImportCard() {
 function SettingsPage() {
   const { section = "account" } = useParams()
   const groups = useSettingsGroups()
-  const { aiFeatures } = useAuth()
+  const { expenses } = useModules()
   const queryClient = useQueryClient()
   const { data, isLoading, error } = useQuery({
     queryKey: ["settings"],
@@ -524,8 +526,9 @@ function SettingsPage() {
         ? 2000
         : false,
   })
-  if (!SETTINGS_SECTIONS.includes(section as SettingsSectionKey)) return <Navigate to="/settings" replace />
-  if (section === "assistant" && !aiFeatures.includes("spending_chat")) return <Navigate to="/settings" replace />
+  // Sections of a module that is off, or of an AI feature that is off, are not listed.
+  const listed = groups.some((group) => group.sections.some((entry) => entry.key === section))
+  if (!SETTINGS_SECTIONS.includes(section as SettingsSectionKey) || !listed) return <Navigate to="/settings" replace />
   const key = section as SettingsSectionKey
   const needsData = key === "account" || key === "categorization" || key === "snapshots"
 
@@ -539,7 +542,14 @@ function SettingsPage() {
           <IngestTokenCard token={data.ingest_token} />
         </>
       ) : null}
-      {key === "appearance" ? <AppearanceCard /> : null}
+      {key === "appearance" ? (
+        <>
+          <AppearanceCard />
+          <TabBarCard />
+        </>
+      ) : null}
+      {key === "modules" ? <ModulesCard /> : null}
+      {key === "depots" ? <DepotsCard /> : null}
       {key === "categorization" && data ? (
         <AutoCategorizationSettings
           settings={data.auto_categorization}
@@ -555,7 +565,7 @@ function SettingsPage() {
       {key === "data" ? (
         <>
           <ExportCard />
-          <CsvImportCard />
+          {expenses ? <CsvImportCard /> : null}
         </>
       ) : null}
     </SettingsShell>

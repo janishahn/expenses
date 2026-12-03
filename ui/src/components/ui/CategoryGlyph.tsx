@@ -1,5 +1,10 @@
 import type { Icon } from "@phosphor-icons/react"
+import { BriefcaseIcon } from "@phosphor-icons/react/Briefcase"
+import { BuildingsIcon } from "@phosphor-icons/react/Buildings"
+import { CoinIcon } from "@phosphor-icons/react/Coin"
+import { CubeIcon } from "@phosphor-icons/react/Cube"
 import { QuestionIcon } from "@phosphor-icons/react/Question"
+import { StackIcon } from "@phosphor-icons/react/Stack"
 import clsx from "clsx"
 import { CategoryIconSvg } from "../CategoryIcon"
 import s from "./kit.module.css"
@@ -37,4 +42,23 @@ export function IconGlyph({ icon: IconComponent }: { icon: Icon }) {
 // The glyph of a row that has no category or suggestion yet.
 export function UnknownGlyph() {
   return <IconGlyph icon={QuestionIcon} />
+}
+
+const KIND_ICON: Record<"stock" | "etf" | "fund" | "etc" | "other", Icon> = {
+  stock: BuildingsIcon,
+  etf: StackIcon,
+  fund: BriefcaseIcon,
+  etc: CubeIcon,
+  other: CoinIcon,
+}
+
+// A security's glyph: its kind's icon in the security's palette slot. Unknown kinds (before
+// symbol lookup) show a coin.
+export function InstrumentGlyph({ slot, kind }: { slot: number; kind: keyof typeof KIND_ICON | null | undefined }) {
+  const IconComponent = KIND_ICON[kind ?? "other"]
+  return (
+    <span aria-hidden="true" className={s.glyph} style={{ color: categoryColor(slot) }}>
+      <IconComponent />
+    </span>
+  )
 }
