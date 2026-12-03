@@ -5,11 +5,13 @@ the time-weighted return and in float for the money-weighted one (it needs
 fractional powers), and sent as floats.
 """
 
+from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from typing import Literal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -27,6 +29,8 @@ from expenses.schemas import (
     PortfolioHoldingsOut,
     PortfolioIncomeByInstrumentOut,
     PortfolioInstrumentOut,
+    PortfolioIntradayOut,
+    PortfolioIntradayPointOut,
     PortfolioKindValueOut,
     PortfolioNetWorthOut,
     PortfolioNetWorthPointOut,
@@ -38,6 +42,7 @@ from expenses.schemas import (
     PortfolioRealizedYearOut,
     PortfolioUnpricedOut,
 )
+from expenses.services import market_data
 from expenses.services.main import BalanceAnchorService
 from expenses.services.portfolio.ledger import DepotReplay, replay_depot
 from expenses.services.portfolio.valuation import (
@@ -104,6 +109,106 @@ def _instrument_out(instrument: Instrument) -> PortfolioInstrumentOut:
     return PortfolioInstrumentOut.model_validate(instrument)
 
 
+def held_positions(ledger: Ledger, day: date) -> dict[tuple[int, int], int]:
+    """Shares per (depot, instrument) at the end of a day."""
+    return {
+        (account_id, instrument_id): quantity
+        for account_id, replay in ledger.replays(day).items()
+        for instrument_id, lots in replay.lots.items()
+        if (quantity := sum(lot.quantity_e8 for lot in lots)) > 0
+    }
+
+
+def _symbols(ledger: Ledger, instrument_ids: set[int]) -> dict[str, int]:
+    return {
+        instrument.yahoo_symbol: instrument_id
+        for instrument_id, instrument in ledger.instruments.items()
+        if instrument_id in instrument_ids
+        and instrument.symbol_status == "resolved"
+        and instrument.yahoo_symbol
+    }
+
+
+def live_quotes(ledger: Ledger, today: date) -> dict[int, Quote]:
+    """Today's delayed intraday prices of the instruments held today."""
+    held = {instrument_id for _, instrument_id in held_positions(ledger, today)}
+    symbols = _symbols(ledger, held)
+    if not symbols:
+        return {}
+    live = {}
+    for symbol, quote in market_data.intraday_quotes(symbols).items():
+        on = quote.price_at.astimezone(market_data.BERLIN).date()
+        if on == today:
+            live[symbols[symbol]] = Quote(
+                quote.price_micros, on, "intraday", quote.price_at
+            )
+    return live
+
+
+def intraday(
+    ledger: Ledger, book: PriceBook, today: date, range_: Literal["1d", "5d"]
+) -> PortfolioIntradayOut:
+    """Portfolio value at each 15-minute point of the last trading day or week.
+
+    A position counts at its instrument's last point at or before the time, and
+    before its first point (or without intraday prices) at its latest price
+    before that day. Quantities are those held at the end of each point's day.
+    """
+    days = 1 if range_ == "1d" else 7
+    held: set[int] = set()
+    for offset in range(days):
+        positions = held_positions(ledger, today - timedelta(days=offset))
+        held.update(instrument_id for _, instrument_id in positions)
+    symbols = _symbols(ledger, held)
+    fetched = market_data.intraday_series(symbols, range_)
+    series = {symbols[symbol]: points for symbol, points in fetched.items()}
+    times = {
+        instrument_id: [at for at, _ in points]
+        for instrument_id, points in series.items()
+    }
+
+    def value_at(at: datetime | None, day: date) -> int:
+        value = 0
+        for (_, instrument_id), quantity in held_positions_on(day).items():
+            index = (
+                bisect_right(times.get(instrument_id, []), at) - 1
+                if at is not None
+                else -1
+            )
+            if index >= 0:
+                price = series[instrument_id][index][1]
+            elif (before := book.previous(instrument_id, day)) is not None:
+                price = before.price_micros
+            else:
+                continue
+            value += value_cents(quantity, price)
+        return value
+
+    positions_by_day: dict[date, dict[tuple[int, int], int]] = {}
+
+    def held_positions_on(day: date) -> dict[tuple[int, int], int]:
+        if day not in positions_by_day:
+            positions_by_day[day] = held_positions(ledger, day)
+        return positions_by_day[day]
+
+    moments = sorted({at for points in series.values() for at, _ in points})
+    points = [
+        PortfolioIntradayPointOut(
+            at=at, value_cents=value_at(at, at.astimezone(market_data.BERLIN).date())
+        )
+        for at in moments
+    ]
+    first_day = moments[0].astimezone(market_data.BERLIN).date() if moments else None
+    return PortfolioIntradayOut(
+        range=range_,
+        previous_close_value_cents=(
+            value_at(None, first_day) if first_day is not None else None
+        ),
+        points=points,
+        unpriced=holdings(ledger, book, today).unpriced,
+    )
+
+
 def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsOut:
     """Open positions on a date, valued at the latest price on or before it."""
     positions: dict[int, list[tuple[int, int, int]]] = defaultdict(list)
@@ -114,6 +219,17 @@ def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsO
                 cost = sum(lot.cost_cents for lot in lots)
                 positions[instrument_id].append((account_id, quantity, cost))
     split_bookings: dict[int, list[date]] = defaultdict(list)
+    held_by_day: dict[date, set[int]] = {}
+
+    def held_before(instrument_id: int, day: date) -> bool:
+        """Whether the user held the instrument at the end of the previous day."""
+        before = day - timedelta(days=1)
+        if before not in held_by_day:
+            held_by_day[before] = {
+                held_id for _, held_id in held_positions(ledger, before)
+            }
+        return instrument_id in held_by_day[before]
+
     for txn in ledger.transactions:
         if txn.kind == "split" and txn.instrument_id is not None:
             split_bookings[txn.instrument_id].append(txn.occurred_on)
@@ -168,7 +284,8 @@ def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsO
                 unrealized_return=_ratio(value - cost, cost),
                 day_change_cents=day_change,
                 split_pending=split_on is not None
-                and not any(day >= split_on for day in split_bookings[instrument_id]),
+                and not any(day >= split_on for day in split_bookings[instrument_id])
+                and held_before(instrument_id, split_on),
                 accounts=accounts,
             )
         )

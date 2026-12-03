@@ -1,12 +1,16 @@
-from datetime import date, timedelta
+from datetime import UTC, date, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
 
 import pytest
 from fastapi.testclient import TestClient
 from hypothesis import example, given, settings
 from hypothesis import strategies as st
+from test_market_data import FakeMarket, _at
 
+from expenses.api import portfolio_routes
 from expenses.db.models import Instrument, PortfolioTransaction, PriceDaily
+from expenses.services import market_data
+from expenses.services.market_data import IntradayQuote
 from expenses.services.portfolio.analytics import Ledger, irr, performance
 from expenses.services.portfolio.ledger import LedgerError, replay_depot
 from expenses.services.portfolio.valuation import PriceBook, Quote
@@ -625,3 +629,102 @@ def test_valuation_reports_exact_amounts(
         "portfolio_cents": 77_200,
         "total_cents": 77_200,
     }
+
+
+def test_a_security_added_by_isin_is_valued_from_yahoo(
+    api_client: TestClient, csrf_headers: dict[str, str], monkeypatch
+) -> None:
+    client, headers = api_client, csrf_headers
+    thursday = date(2026, 12, 3)
+    market = FakeMarket()
+    market.figi[_ISIN] = [
+        {"ticker": "EUNL", "name": "CORE WORLD", "securityType": "ETP"}
+    ]
+    market.listing(
+        "EUNL.DE",
+        {
+            date(2026, 11, 30): 100.0,
+            date(2026, 12, 1): 101.0,
+            date(2026, 12, 2): 102.0,
+            thursday: 103.5,  # still trading at noon
+        },
+    )
+    monkeypatch.setattr(market_data, "_now", lambda: _at(thursday, 12))
+    monkeypatch.setattr(portfolio_routes, "local_today", lambda: thursday)
+    monkeypatch.setattr(portfolio_routes, "new_client", market.client)
+
+    added = client.post(
+        "/api/portfolio/instruments", headers=headers, json={"isin": _ISIN}
+    ).json()
+    assert (added["symbol_status"], added["yahoo_symbol"], added["kind"]) == (
+        "resolved",
+        "EUNL.DE",
+        "etf",
+    )
+    depot = client.post(
+        "/api/portfolio/accounts", headers=headers, json={"name": "Main"}
+    ).json()["id"]
+    # The first booking fetches the closes of the finished days.
+    response = client.post(
+        "/api/portfolio/transactions",
+        headers=headers,
+        json=_booking(
+            depot,
+            "buy",
+            "2026-12-01",
+            isin=_ISIN,
+            quantity_e8=10 * 10**8,
+            price_micros=101_000_000,
+            gross_cents=101_000,
+            net_cents=-101_000,
+        ),
+    )
+    assert response.status_code == 200, response.text
+    [held] = client.get(
+        "/api/portfolio/holdings", params={"as_of": "2026-12-02"}
+    ).json()["holdings"]
+    assert (held["price"]["price_micros"], held["value_cents"]) == (
+        102_000_000,
+        102_000,
+    )
+
+    traded_at = _at(thursday, 11, 45).astimezone(UTC)
+    monkeypatch.setattr(
+        market_data,
+        "intraday_quotes",
+        lambda symbols: {
+            symbol: IntradayQuote(103_400_000, traded_at, 102_000_000)
+            for symbol in symbols
+        },
+    )
+    [held] = client.get("/api/portfolio/holdings").json()["holdings"]
+    assert held["price"] == {
+        "price_micros": 103_400_000,
+        "on": thursday.isoformat(),
+        "at": traded_at.isoformat().replace("+00:00", "Z"),
+        "source": "intraday",
+        "stale": False,
+    }
+    assert (held["value_cents"], held["day_change_cents"]) == (103_400, 1_400)
+
+    monkeypatch.setattr(
+        market_data,
+        "intraday_series",
+        lambda symbols, range_: {
+            symbol: [
+                (_at(thursday, 9).astimezone(UTC), 102_500_000),
+                (traded_at, 103_400_000),
+            ]
+            for symbol in symbols
+        },
+    )
+    intraday = client.get("/api/portfolio/intraday", params={"range": "1d"}).json()
+    assert intraday["previous_close_value_cents"] == 102_000
+    assert [point["value_cents"] for point in intraday["points"]] == [102_500, 103_400]
+
+    refused = client.post(
+        "/api/portfolio/instruments",
+        headers=headers,
+        json={"isin": _ISIN, "yahoo_symbol": "NONE.DE"},
+    )
+    assert refused.status_code == 422

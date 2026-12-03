@@ -1580,6 +1580,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portfolio/instruments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Instrument
+         * @description Find or add a security by ISIN and look up its Yahoo symbol (plan §4).
+         *
+         *     With `yahoo_symbol`, that symbol is checked and used instead. A booking with
+         *     a new ISIN skips the lookup and leaves it to the nightly job, so the web
+         *     adds the ISIN here first.
+         */
+        post: operations["add_instrument_api_portfolio_instruments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portfolio/instruments/{instrument_id}/manual-prices": {
         parameters: {
             query?: never;
@@ -1630,6 +1654,26 @@ export interface paths {
          * @description Daily prices for the holding chart; bookings give its buy and sell markers.
          */
         get: operations["get_price_history_api_portfolio_instruments__instrument_id__prices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/intraday": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Intraday
+         * @description Portfolio value every 15 minutes for the 1D and 1W charts, delayed.
+         */
+        get: operations["get_intraday_api_portfolio_intraday_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5456,6 +5500,13 @@ export interface components {
             /** Net Cents */
             net_cents: number;
         };
+        /** PortfolioInstrumentIn */
+        PortfolioInstrumentIn: {
+            /** Isin */
+            isin: string;
+            /** Yahoo Symbol */
+            yahoo_symbol?: string | null;
+        };
         /** PortfolioInstrumentOut */
         PortfolioInstrumentOut: {
             /** Id */
@@ -5477,6 +5528,30 @@ export interface components {
             symbol_status: "pending" | "resolved" | "unresolved";
             /** Yahoo Symbol */
             yahoo_symbol: string | null;
+        };
+        /** PortfolioIntradayOut */
+        PortfolioIntradayOut: {
+            /** Points */
+            points: components["schemas"]["PortfolioIntradayPointOut"][];
+            /** Previous Close Value Cents */
+            previous_close_value_cents: number | null;
+            /**
+             * Range
+             * @enum {string}
+             */
+            range: "1d" | "5d";
+            /** Unpriced */
+            unpriced: components["schemas"]["PortfolioUnpricedOut"][];
+        };
+        /** PortfolioIntradayPointOut */
+        PortfolioIntradayPointOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Value Cents */
+            value_cents: number;
         };
         /** PortfolioKindValueOut */
         PortfolioKindValueOut: {
@@ -9786,6 +9861,39 @@ export interface operations {
             };
         };
     };
+    add_instrument_api_portfolio_instruments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortfolioInstrumentIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioInstrumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_manual_prices_api_portfolio_instruments__instrument_id__manual_prices_get: {
         parameters: {
             query?: never;
@@ -9905,6 +10013,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortfolioPriceHistoryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_intraday_api_portfolio_intraday_get: {
+        parameters: {
+            query?: {
+                range?: "1d" | "5d";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioIntradayOut"];
                 };
             };
             /** @description Validation Error */

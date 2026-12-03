@@ -8085,6 +8085,33 @@
         "title": "PortfolioIncomeByInstrumentOut",
         "type": "object"
       },
+      "PortfolioInstrumentIn": {
+        "properties": {
+          "isin": {
+            "maxLength": 20,
+            "title": "Isin",
+            "type": "string"
+          },
+          "yahoo_symbol": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yahoo Symbol"
+          }
+        },
+        "required": [
+          "isin"
+        ],
+        "title": "PortfolioInstrumentIn",
+        "type": "object"
+      },
       "PortfolioInstrumentOut": {
         "properties": {
           "id": {
@@ -8179,6 +8206,70 @@
           "last_split_ratio"
         ],
         "title": "PortfolioInstrumentOut",
+        "type": "object"
+      },
+      "PortfolioIntradayOut": {
+        "properties": {
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioIntradayPointOut"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "previous_close_value_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Close Value Cents"
+          },
+          "range": {
+            "enum": [
+              "1d",
+              "5d"
+            ],
+            "title": "Range",
+            "type": "string"
+          },
+          "unpriced": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioUnpricedOut"
+            },
+            "title": "Unpriced",
+            "type": "array"
+          }
+        },
+        "required": [
+          "range",
+          "previous_close_value_cents",
+          "points",
+          "unpriced"
+        ],
+        "title": "PortfolioIntradayOut",
+        "type": "object"
+      },
+      "PortfolioIntradayPointOut": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "value_cents": {
+            "title": "Value Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "at",
+          "value_cents"
+        ],
+        "title": "PortfolioIntradayPointOut",
         "type": "object"
       },
       "PortfolioKindValueOut": {
@@ -16056,6 +16147,45 @@
         "summary": "Get Holdings"
       }
     },
+    "/api/portfolio/instruments": {
+      "post": {
+        "description": "Find or add a security by ISIN and look up its Yahoo symbol (plan \u00a74).\n\nWith `yahoo_symbol`, that symbol is checked and used instead. A booking with\na new ISIN skips the lookup and leaves it to the nightly job, so the web\nadds the ISIN here first.",
+        "operationId": "add_instrument_api_portfolio_instruments_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortfolioInstrumentIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioInstrumentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Instrument"
+      }
+    },
     "/api/portfolio/instruments/{instrument_id}/manual-prices": {
       "get": {
         "operationId": "list_manual_prices_api_portfolio_instruments__instrument_id__manual_prices_get",
@@ -16264,6 +16394,51 @@
           }
         },
         "summary": "Get Price History"
+      }
+    },
+    "/api/portfolio/intraday": {
+      "get": {
+        "description": "Portfolio value every 15 minutes for the 1D and 1W charts, delayed.",
+        "operationId": "get_intraday_api_portfolio_intraday_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "range",
+            "required": false,
+            "schema": {
+              "default": "1d",
+              "enum": [
+                "1d",
+                "5d"
+              ],
+              "title": "Range",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioIntradayOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Intraday"
       }
     },
     "/api/portfolio/net-worth": {

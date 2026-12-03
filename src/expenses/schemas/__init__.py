@@ -2338,3 +2338,24 @@ class PortfolioPriceHistoryOut(OutModel):
     # One price per day that has one, oldest first; a manual price replaces
     # the close of its day.
     prices: list[PortfolioPricePointOut]
+
+
+class PortfolioInstrumentIn(BaseModel):
+    isin: str = Field(..., max_length=20)
+    # A Yahoo symbol to use instead of the one found automatically; it applies
+    # to everyone holding the security.
+    yahoo_symbol: Optional[str] = Field(None, min_length=1, max_length=32)
+
+
+class PortfolioIntradayPointOut(OutModel):
+    at: datetime
+    value_cents: int
+
+
+class PortfolioIntradayOut(OutModel):
+    range: Literal["1d", "5d"]
+    # The first day's positions at the prices before that day: the base of the
+    # day's change. Null without intraday points.
+    previous_close_value_cents: Optional[int] = None
+    points: list[PortfolioIntradayPointOut]
+    unpriced: list[PortfolioUnpricedOut]
