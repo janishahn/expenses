@@ -31,7 +31,7 @@ class Draft:
     reference: str = ""
 
 
-# A German number as statements print it: 1.590,05, 24,63, 8 or ,94; never the
+# A German number as statements print it: 2.345,67, 12,30, 7 or ,85; never the
 # start of a number grouped by spaces, such as 1 008,24.
 NUMBER = r"(?<![\d.,])(?:(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?|,\d+)(?! \d)"
 DATE = r"\d{2}\.\d{2}\.\d{4}"

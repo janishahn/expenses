@@ -182,7 +182,7 @@ def test_preview_checks_holdings_in_ledger_order(db):
     assert len(_stored(db)) == 1
 
 
-CONSORSBANK_BUY = f"""Consorsbank • 90318 Nürnberg
+CONSORSBANK_BUY = f"""Consorsbank
 ORDERABRECHNUNG
 KAUF AM 02.03.2026 UM 10:15:00 XETRA NR. 555000111.001
 Datum: 02.03.2026
@@ -233,7 +233,7 @@ Valuta 20.03.2026 BIC TESTDEFFXXX
 Anrechenbare Quellensteuer 15,00 % von 10,40 USD 1,50 EUR
 """
 
-ING_JOINT_SELL = f"""ING-DiBa AG · 60628 Frankfurt am Main
+ING_JOINT_SELL = f"""ING-DiBa AG
 Wertpapierabrechnung Verkauf
 Ordernummer 77700011.001
 ISIN (WKN) {SAP} (716460)
@@ -251,7 +251,7 @@ Valuta 07.05.2026
 Steuernummer: 000 000
 """
 
-ING_SAVINGS_PLAN_BUY = f"""ING-DiBa AG · 60628 Frankfurt am Main
+ING_SAVINGS_PLAN_BUY = f"""ING-DiBa AG
 Wertpapierabrechnung Kauf aus Sparplan
 Ordernummer 77700012.001
 ISIN (WKN) {SAP} (716460)
@@ -476,6 +476,7 @@ def test_pdf_import_reads_statements_and_skips_other_files(db):
         ("ing.pdf", statement),
         ("consorsbank.pdf", _pdf(CONSORSBANK_BUY)),
         ("copy.pdf", statement),
+        ("vorabpauschale.pdf", _pdf(ING_VORABPAUSCHALE)),
         ("notes.pdf", b"not a pdf"),
         (
             "empty.pdf",
@@ -495,15 +496,17 @@ def test_pdf_import_reads_statements_and_skips_other_files(db):
     ]
 
     preview = imports.preview_import(db, account.user_id, parsed)
-    assert [row.duplicate for row in preview.rows] == [False, False, True]
+    assert [row.duplicate for row in preview.rows] == [False, False, True, False]
     result = imports.commit_import(db, account.user_id, parsed)
     db.commit()
-    assert (result.imported_count, result.duplicate_count) == (2, 1)
+    assert (result.imported_count, result.duplicate_count) == (3, 1)
     # Stored in ledger order.
     assert [
-        (t.occurred_on, t.source, t.fee_cents, t.net_cents) for t in _stored(db)
+        (t.occurred_on, t.kind, t.source, t.fee_cents, t.tax_cents, t.net_cents)
+        for t in _stored(db)
     ] == [
-        (date(2026, 3, 2), "consorsbank_pdf", 645, -96_945),
-        (date(2026, 6, 2), "ing_pdf", 175, -30_175),
+        (date(2026, 1, 2), "tax", "ing_pdf", 0, 923, -923),
+        (date(2026, 3, 2), "buy", "consorsbank_pdf", 645, 0, -96_945),
+        (date(2026, 6, 2), "buy", "ing_pdf", 175, 0, -30_175),
     ]
-    assert db.scalar(select(func.count()).select_from(Instrument)) == 1
+    assert db.scalar(select(func.count()).select_from(Instrument)) == 2

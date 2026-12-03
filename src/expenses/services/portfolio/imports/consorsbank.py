@@ -48,13 +48,6 @@ _TAX_INFO = re.compile(
 
 
 def parse(text: str) -> Draft:
-    # Some statements print an amount on the line above a label without one.
-    text = re.sub(
-        rf"^({NUMBER} [A-Z]{{3}}) *\n(?!.*{NUMBER} [A-Z]{{3}} *$)(.+?) *$",
-        r"\2 \1",
-        text,
-        flags=re.M,
-    )
     if find(r"^ *STORNO\b", text):
         raise SkipDocument(
             "Cancellation (Storno): the booking it cancels stays; delete it by hand"
@@ -126,6 +119,14 @@ def _trade(text: str, trade: re.Match[str]) -> Draft:
 
 
 def _dividend(text: str) -> Draft:
+    # Some dividend statements print an amount on the line above a label
+    # without one.
+    text = re.sub(
+        rf"^({NUMBER} [A-Z]{{3}}) *\n(?!.*{NUMBER} [A-Z]{{3}} *$)(.+?) *$",
+        r"\2 \1",
+        text,
+        flags=re.M,
+    )
     isin = only_isin(text)
     gross = find(rf"^Brutto(?: in EUR)? +({NUMBER}) EUR *$", text)
     net = the_total(rf"^Netto (?:in EUR|zugunsten\b.*?) ?({NUMBER}) EUR *$", text)
