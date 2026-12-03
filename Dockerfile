@@ -1,4 +1,4 @@
-FROM node:24.22.1-bookworm-slim AS ui-build
+FROM node:24.22.1-trixie-slim AS ui-build
 
 WORKDIR /app/ui
 COPY ui/package.json ui/package-lock.json ./
@@ -6,7 +6,7 @@ RUN npm ci
 COPY ui ./
 RUN npm run build
 
-FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim AS runtime
+FROM ghcr.io/astral-sh/uv:python3.12-trixie-slim AS runtime
 
 ARG OCI_IMAGE_SOURCE="https://github.com/janishahn/expenses"
 
