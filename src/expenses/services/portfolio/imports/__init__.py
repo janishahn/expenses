@@ -19,10 +19,10 @@ from expenses.schemas import PortfolioTransactionIn
 from expenses.services.portfolio.imports._common import Draft, SkipDocument
 from expenses.services.portfolio.imports.generic_csv import parse_csv
 from expenses.services.portfolio.imports.pdf import read_statement
-from expenses.services.portfolio.instruments import ensure_instrument
 from expenses.services.portfolio.ledger import (
     LedgerError,
     check_fields,
+    create_transactions,
     depot_transactions,
     ledger_order,
     replay_depot,
@@ -146,19 +146,16 @@ def commit_import(db: Session, user_id: int, parsed: ParsedImport) -> ImportResu
     errors = parsed.errors + errors
     if errors:
         raise ImportRejectedError(errors)
-    created_at = datetime.now(UTC).replace(tzinfo=None)
-    for imported, _ in planned:
-        booking = imported.booking
-        txn = _transaction(user_id, imported, created_at)
-        txn.instrument_id = (
-            ensure_instrument(db, booking.isin).id if booking.isin else None
-        )
-        db.add(txn)
-    # As the ledger does for a single booking: the flush takes SQLite's write
-    # lock, so the reload sees every committed booking of the depot.
-    db.flush()
-    db.expire_all()
-    replay_depot(depot_transactions(db, parsed.account_id))
+    # In ledger order, so same-day bookings get ids in the order the preview
+    # checked.
+    create_transactions(
+        db,
+        user_id,
+        [
+            (imported.booking, imported.source, imported.import_hash)
+            for imported, _ in planned
+        ],
+    )
     return ImportResult(
         imported_count=len(planned),
         duplicate_count=len(parsed.bookings) - len(planned),

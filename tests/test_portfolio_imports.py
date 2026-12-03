@@ -384,7 +384,8 @@ def test_pdf_import_reads_statements_and_skips_other_files(db):
     account = _user(db)
     statement = _pdf(ING_SAVINGS_PLAN_BUY)
     files = [
-        ("buy.pdf", statement),
+        ("ing.pdf", statement),
+        ("consorsbank.pdf", _pdf(CONSORSBANK_BUY)),
         ("copy.pdf", statement),
         ("notes.pdf", b"not a pdf"),
         ("other.pdf", _pdf("Musterbank AG\nWertpapierabrechnung Kauf\n")),
@@ -396,15 +397,15 @@ def test_pdf_import_reads_statements_and_skips_other_files(db):
     ]
 
     preview = imports.preview_import(db, account.user_id, parsed)
-    assert [row.duplicate for row in preview.rows] == [False, True]
+    assert [row.duplicate for row in preview.rows] == [False, False, True]
     result = imports.commit_import(db, account.user_id, parsed)
     db.commit()
-    assert (result.imported_count, result.duplicate_count) == (1, 1)
-    (stored,) = _stored(db)
-    assert (stored.kind, stored.source, stored.fee_cents, stored.net_cents) == (
-        "buy",
-        "ing_pdf",
-        175,
-        -30_175,
-    )
+    assert (result.imported_count, result.duplicate_count) == (2, 1)
+    # Stored in ledger order.
+    assert [
+        (t.occurred_on, t.source, t.fee_cents, t.net_cents) for t in _stored(db)
+    ] == [
+        (date(2026, 3, 2), "consorsbank_pdf", 645, -96_945),
+        (date(2026, 6, 2), "ing_pdf", 175, -30_175),
+    ]
     assert db.scalar(select(func.count()).select_from(Instrument)) == 1
