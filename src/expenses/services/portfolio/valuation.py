@@ -12,10 +12,10 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Literal
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import and_, func, select
+from sqlalchemy.orm import InstrumentedAttribute, Session
 
-from expenses.db.models import PortfolioManualPrice, PriceDaily
+from expenses.db.models import Instrument, PortfolioManualPrice, PriceDaily
 
 # A price older than this many weekdays is shown as stale.
 STALE_AFTER_TRADING_DAYS = 5
@@ -59,6 +59,38 @@ def is_stale(price_on: date, as_of: date) -> bool:
     return weekdays > STALE_AFTER_TRADING_DAYS
 
 
+def _observations(
+    db: Session,
+    instrument: InstrumentedAttribute[int],
+    day: InstrumentedAttribute[date],
+    micros: InstrumentedAttribute[int],
+    where: list,
+    since: date | None,
+) -> list[tuple[int, date, int]]:
+    """(instrument id, date, micros) rows; with `since`, those from that date on
+    and the two latest before it per instrument, which is all `PriceBook.quote`
+    and `previous` need for dates from `since` on."""
+    query = select(instrument, day, micros).where(*where)
+    if since is not None:
+        # Per instrument, the second latest date before `since`: an index seek.
+        second_latest = (
+            select(day)
+            .where(instrument == Instrument.id, *where, day < since)
+            .order_by(day.desc())
+            .offset(1)
+            .limit(1)
+            .correlate(Instrument)
+            .scalar_subquery()
+        )
+        starts = select(
+            Instrument.id, func.coalesce(second_latest, date.min).label("start")
+        ).subquery()
+        query = query.join(
+            starts, and_(starts.c.id == instrument, day >= starts.c.start)
+        )
+    return list(db.execute(query).tuples())
+
+
 class PriceBook:
     """Observations per instrument, sorted by date, one per date."""
 
@@ -77,8 +109,12 @@ class PriceBook:
         user_id: int,
         instrument_ids: set[int],
         live: dict[int, Quote] | None = None,
+        since: date | None = None,
     ) -> "PriceBook":
-        """Load a user's view of prices; `live` holds today's intraday quotes."""
+        """Load a user's view of prices; `live` holds the latest intraday quotes.
+
+        With `since`, the book answers only for dates from then on.
+        """
         observations: dict[int, dict[date, Quote]] = {
             instrument_id: {} for instrument_id in instrument_ids
         }
@@ -95,21 +131,26 @@ class PriceBook:
         for instrument_id, quote in (live or {}).items():
             if instrument_id in observations:
                 offer(instrument_id, quote)
-        closes = db.execute(
-            select(
-                PriceDaily.instrument_id, PriceDaily.trade_date, PriceDaily.close_micros
-            ).where(PriceDaily.instrument_id.in_(instrument_ids))
+        closes = _observations(
+            db,
+            PriceDaily.instrument_id,
+            PriceDaily.trade_date,
+            PriceDaily.close_micros,
+            [PriceDaily.instrument_id.in_(instrument_ids)],
+            since,
         )
         for instrument_id, trade_date, close_micros in closes:
             offer(instrument_id, Quote(close_micros, trade_date, "close"))
-        manual = db.execute(
-            select(
-                PortfolioManualPrice.instrument_id,
-                PortfolioManualPrice.price_date,
-                PortfolioManualPrice.price_micros,
-            )
-            .where(PortfolioManualPrice.user_id == user_id)
-            .where(PortfolioManualPrice.instrument_id.in_(instrument_ids))
+        manual = _observations(
+            db,
+            PortfolioManualPrice.instrument_id,
+            PortfolioManualPrice.price_date,
+            PortfolioManualPrice.price_micros,
+            [
+                PortfolioManualPrice.user_id == user_id,
+                PortfolioManualPrice.instrument_id.in_(instrument_ids),
+            ],
+            since,
         )
         for instrument_id, price_date, price_micros in manual:
             offer(instrument_id, Quote(price_micros, price_date, "manual"))

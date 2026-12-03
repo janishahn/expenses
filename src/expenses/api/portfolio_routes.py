@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Literal, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
@@ -55,6 +55,8 @@ from expenses.services.portfolio.valuation import PriceBook
 
 router = APIRouter(prefix="/api/portfolio")
 logger = get_logger("expenses.portfolio")
+# The market data backfill starts this long before an instrument's first booking.
+_HISTORY_LEAD = timedelta(days=7)
 
 
 def current_user_id(request: Request, db: Session = Depends(get_db)) -> int:
@@ -366,6 +368,15 @@ def add_instrument(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     # Commit first: no SQLite write lock may wait on Yahoo.
     db.commit()
+    if data.yahoo_symbol is not None and instrument.symbol_status == "resolved":
+        # The symbol is shared: only someone using the security may replace it.
+        try:
+            ledger.user_instrument(db, user_id, instrument.id)
+        except PortfolioNotFoundError as exc:
+            raise HTTPException(
+                status_code=403,
+                detail="Only someone who holds this security can change its symbol.",
+            ) from exc
     if data.yahoo_symbol is not None or instrument.symbol_status == "pending":
         try:
             with new_client() as client:
@@ -406,14 +417,7 @@ def add_instrument(
                     )
                 )
                 _fetch_history_later(db, instrument, earliest, background_tasks)
-    out = PortfolioInstrumentOut.model_validate(instrument)
-    try:
-        ledger.user_instrument(db, user_id, instrument.id)
-    except PortfolioNotFoundError:
-        # Yahoo's split is stored only after an earlier booking, perhaps another
-        # user's.
-        out = out.model_copy(update={"last_split_on": None, "last_split_ratio": None})
-    return out
+    return instrument
 
 
 @router.get(
@@ -426,16 +430,38 @@ def get_price_history(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """Daily prices for the holding chart; bookings give its buy and sell markers."""
+    """Daily prices for the holding chart; bookings give its buy and sell markers.
+
+    Prices start a week before the user's first booking or manual price, where
+    a history fetched for them alone would, so earlier closes fetched for
+    another user's bookings stay hidden.
+    """
     try:
         instrument = ledger.user_instrument(db, user_id, instrument_id)
     except PortfolioNotFoundError as exc:
         raise _not_found(exc) from exc
+    first_used = min(
+        day
+        for day in (
+            db.scalar(
+                select(func.min(PortfolioTransaction.occurred_on))
+                .where(PortfolioTransaction.user_id == user_id)
+                .where(PortfolioTransaction.instrument_id == instrument_id)
+            ),
+            db.scalar(
+                select(func.min(PortfolioManualPrice.price_date))
+                .where(PortfolioManualPrice.user_id == user_id)
+                .where(PortfolioManualPrice.instrument_id == instrument_id)
+            ),
+        )
+        if day is not None
+    )
+    start = max(start or date.min, first_used - _HISTORY_LEAD)
     book = PriceBook.load(db, user_id, {instrument_id})
     prices = [
         quote
         for quote in book.observations(instrument_id)
-        if (start is None or quote.on >= start) and (end is None or quote.on <= end)
+        if quote.on >= start and (end is None or quote.on <= end)
     ]
     return {"instrument": instrument, "prices": prices}
 
@@ -495,13 +521,14 @@ def delete_manual_price(
 
 
 def _priced_ledger(
-    db: Session, user_id: int, *, live: bool = True
+    db: Session, user_id: int, *, live: bool = True, since: date | None = None
 ) -> tuple[analytics.Ledger, PriceBook, date]:
-    """The user's ledger and prices, with today's intraday prices when `live`."""
+    """The user's ledger and prices, with intraday prices when `live`, for
+    dates from `since` on."""
     today = local_today()
     ledger_ = analytics.load_ledger(db, user_id)
     quotes = analytics.live_quotes(ledger_, today) if live else {}
-    book = PriceBook.load(db, user_id, ledger_.instrument_ids, quotes)
+    book = PriceBook.load(db, user_id, ledger_.instrument_ids, quotes, since)
     return ledger_, book, today
 
 
@@ -511,10 +538,10 @@ def get_holdings(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    ledger_, book, today = _priced_ledger(
-        db, user_id, live=as_of is None or as_of >= local_today()
-    )
-    return analytics.holdings(ledger_, book, min(as_of or today, today))
+    today = local_today()
+    as_of = min(as_of or today, today)
+    ledger_, book, _ = _priced_ledger(db, user_id, live=as_of == today, since=as_of)
+    return analytics.holdings(ledger_, book, as_of)
 
 
 @router.get("/performance", response_model=PortfolioPerformanceOut)
@@ -585,5 +612,8 @@ def get_intraday(
     db: Session = Depends(get_db),
 ):
     """Portfolio value every 15 minutes for the 1D and 1W charts, delayed."""
-    ledger_, book, today = _priced_ledger(db, user_id)
+    # Five trading days span at most two calendar weeks.
+    ledger_, book, today = _priced_ledger(
+        db, user_id, since=local_today() - timedelta(days=14)
+    )
     return analytics.intraday(ledger_, book, today, range_)

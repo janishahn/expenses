@@ -9,6 +9,7 @@ from expenses.db.models import (
     BalanceAnchor,
     Category,
     Instrument,
+    PriceDaily,
     Transaction,
     TransactionType,
 )
@@ -843,7 +844,7 @@ def test_portfolio_data_is_user_scoped(anonymous_api_client: TestClient) -> None
         json={"expenses_enabled": True, "portfolio_enabled": True},
     )
     assert preferences.status_code == 200
-    # Yahoo's split is stored only after a booking before it.
+    # Closes and a split, as the sync job stores them for the owner's buy.
     db_gen = app_main.app.dependency_overrides[app_main.get_db]()
     db = next(db_gen)
     db.execute(
@@ -855,6 +856,10 @@ def test_portfolio_data_is_user_scoped(anonymous_api_client: TestClient) -> None
             last_split_on=date(2026, 2, 2),
             last_split_ratio="2:1",
         )
+    )
+    db.add_all(
+        PriceDaily(instrument_id=instrument_id, trade_date=day, close_micros=50_000_000)
+        for day in (date(2026, 1, 2), date(2026, 3, 2))
     )
     db.commit()
     with contextlib.suppress(StopIteration):
@@ -873,10 +878,12 @@ def test_portfolio_data_is_user_scoped(anonymous_api_client: TestClient) -> None
     }
     assert client.get("/api/portfolio/holdings").json()["holdings"] == []
     assert client.get("/api/portfolio/realized-gains").json()["sales"] == []
-    added = client.post(
-        "/api/portfolio/instruments", headers=headers, json={"isin": "IE00B4L5Y983"}
-    ).json()
-    assert (added["id"], added["last_split_on"]) == (instrument_id, None)
+    override = client.post(
+        "/api/portfolio/instruments",
+        headers=headers,
+        json={"isin": "IE00B4L5Y983", "yahoo_symbol": "OTHER.DE"},
+    )
+    assert override.status_code == 403
     member_depot = client.post(
         "/api/portfolio/accounts", headers=headers, json={"name": "Depot"}
     )
@@ -925,6 +932,28 @@ def test_portfolio_data_is_user_scoped(anonymous_api_client: TestClient) -> None
     assert [response.status_code for response in foreign_requests] == [404] * len(
         foreign_requests
     )
+    # A later buy of the same security shows nothing of the owner's earlier one.
+    member_buy = client.post(
+        "/api/portfolio/transactions",
+        headers=headers,
+        json={
+            "account_id": member_depot.json()["id"],
+            "kind": "buy",
+            "occurred_on": "2026-03-02",
+            "isin": "IE00B4L5Y983",
+            "quantity_e8": 100_000_000,
+            "price_micros": 50_000_000,
+            "gross_cents": 5_000,
+            "net_cents": -5_000,
+        },
+    )
+    assert member_buy.status_code == 200
+    history = client.get(f"/api/portfolio/instruments/{instrument_id}/prices")
+    assert [price["on"] for price in history.json()["prices"]] == ["2026-03-02"]
+    [member_holding] = client.get(
+        "/api/portfolio/holdings", params={"as_of": "2026-03-02"}
+    ).json()["holdings"]
+    assert member_holding["pending_split"] is None
 
     client.cookies.clear()
     _login(client, "bootstrap", "bootstrap-pass")
@@ -935,9 +964,7 @@ def test_portfolio_data_is_user_scoped(anonymous_api_client: TestClient) -> None
     ).json()["prices"]
     assert owner_prices == [{"price_date": "2026-01-06", "price_micros": 101_000_000}]
     assert client.get("/api/auth/me").json()["user"]["portfolio_enabled"] is True
-    owner_added = client.post(
-        "/api/portfolio/instruments",
-        headers=_csrf_headers(client),
-        json={"isin": "IE00B4L5Y983"},
-    ).json()
-    assert owner_added["last_split_on"] == "2026-02-02"
+    [owner_holding] = client.get(
+        "/api/portfolio/holdings", params={"as_of": "2026-03-02"}
+    ).json()["holdings"]
+    assert owner_holding["pending_split"] == {"on": "2026-02-02", "ratio": "2:1"}

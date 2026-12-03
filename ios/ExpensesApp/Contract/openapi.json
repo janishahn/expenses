@@ -7951,16 +7951,22 @@
           "instrument": {
             "$ref": "#/components/schemas/PortfolioInstrumentOut"
           },
+          "pending_split": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioSplitOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "price": {
             "$ref": "#/components/schemas/PortfolioPriceOut"
           },
           "quantity_e8": {
             "title": "Quantity E8",
             "type": "integer"
-          },
-          "split_pending": {
-            "title": "Split Pending",
-            "type": "boolean"
           },
           "unrealized_gain_cents": {
             "title": "Unrealized Gain Cents",
@@ -7991,7 +7997,7 @@
           "unrealized_gain_cents",
           "unrealized_return",
           "day_change_cents",
-          "split_pending",
+          "pending_split",
           "accounts"
         ],
         "title": "PortfolioHoldingOut",
@@ -8140,29 +8146,6 @@
             ],
             "title": "Kind"
           },
-          "last_split_on": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Split On"
-          },
-          "last_split_ratio": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Split Ratio"
-          },
           "name": {
             "anyOf": [
               {
@@ -8201,9 +8184,7 @@
           "name",
           "kind",
           "yahoo_symbol",
-          "symbol_status",
-          "last_split_on",
-          "last_split_ratio"
+          "symbol_status"
         ],
         "title": "PortfolioInstrumentOut",
         "type": "object"
@@ -8789,6 +8770,26 @@
           "gain_cents"
         ],
         "title": "PortfolioRealizedYearOut",
+        "type": "object"
+      },
+      "PortfolioSplitOut": {
+        "description": "A split Yahoo reports that a depot held through without booking it.",
+        "properties": {
+          "on": {
+            "format": "date",
+            "title": "On",
+            "type": "string"
+          },
+          "ratio": {
+            "title": "Ratio",
+            "type": "string"
+          }
+        },
+        "required": [
+          "on",
+          "ratio"
+        ],
+        "title": "PortfolioSplitOut",
         "type": "object"
       },
       "PortfolioStaleOut": {
@@ -16370,7 +16371,7 @@
     },
     "/api/portfolio/instruments/{instrument_id}/prices": {
       "get": {
-        "description": "Daily prices for the holding chart; bookings give its buy and sell markers.",
+        "description": "Daily prices for the holding chart; bookings give its buy and sell markers.\n\nPrices start a week before the user's first booking or manual price, where\na history fetched for them alone would, so earlier closes fetched for\nanother user's bookings stay hidden.",
         "operationId": "get_price_history_api_portfolio_instruments__instrument_id__prices_get",
         "parameters": [
           {

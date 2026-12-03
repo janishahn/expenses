@@ -2098,9 +2098,6 @@ class PortfolioInstrumentOut(OutModel):
     kind: Optional[InstrumentKind] = None
     yahoo_symbol: Optional[str] = None
     symbol_status: SymbolStatus
-    # A split Yahoo reported; the holding needs a split transaction on or after it.
-    last_split_on: Optional[date] = None
-    last_split_ratio: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -2187,6 +2184,14 @@ class PortfolioHoldingAccountOut(OutModel):
     value_cents: int
 
 
+class PortfolioSplitOut(OutModel):
+    """A split Yahoo reports that a depot held through without booking it."""
+
+    on: date
+    # Shares after to shares before, such as "4:1".
+    ratio: str
+
+
 class PortfolioHoldingOut(OutModel):
     instrument: PortfolioInstrumentOut
     quantity_e8: int
@@ -2198,8 +2203,7 @@ class PortfolioHoldingOut(OutModel):
     unrealized_return: Optional[float] = None
     # Change since the price before this one; null without an earlier price.
     day_change_cents: Optional[int] = None
-    # Yahoo reported a split after the last split booking for this security.
-    split_pending: bool
+    pending_split: Optional[PortfolioSplitOut] = None
     accounts: list[PortfolioHoldingAccountOut]
 
 

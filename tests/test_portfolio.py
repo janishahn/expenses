@@ -399,8 +399,15 @@ def test_trading_at_the_close_without_fees_keeps_ttwror(closes, data) -> None:
     assert returns((day, shares)) == returns(None)
 
 
-# A 4:1 split booked before Yahoo has the day's close.
-@example(closes=[10**8, 10**8, 10**8], day=1, ratio=(4, 1), close_missing=True)
+def _no_cash(**fields) -> PortfolioTransaction:
+    return PortfolioTransaction(
+        instrument_id=1, gross_cents=0, fee_cents=0, tax_cents=0, net_cents=0, **fields
+    )
+
+
+# A 4:1 split booked before Yahoo has the day's close, and the shares moved
+# that day to a depot that held none at the split.
+@example(closes=[10**8, 10**8, 10**8], day=1, ratio=(4, 1), close_missing=True, moved=0)
 @settings(max_examples=200, deadline=None)
 @given(
     closes=st.lists(
@@ -409,29 +416,27 @@ def test_trading_at_the_close_without_fees_keeps_ttwror(closes, data) -> None:
     day=st.integers(1, 39),
     ratio=st.sampled_from([(2, 1), (4, 1), (5, 1), (10, 1), (1, 2), (1, 5), (1, 10)]),
     close_missing=st.booleans(),
+    moved=st.none() | st.integers(0, 39),
 )
-def test_a_split_changes_no_value_or_return(closes, day, ratio, close_missing) -> None:
+def test_a_split_changes_no_value_or_return(
+    closes, day, ratio, close_missing, moved
+) -> None:
     day = min(day, len(closes) - 1)
     split_on = _START + timedelta(days=day)
     end = _START + timedelta(days=len(closes) - 1)
+    numerator, denominator = ratio
 
     def points(split: bool) -> list[tuple[int, float]]:
         ledger, book = _priced(closes, None)
         if split:
-            numerator, denominator = ratio
             ledger.transactions.append(
-                PortfolioTransaction(
+                _no_cash(
                     id=2,
                     account_id=1,
                     kind="split",
                     occurred_on=split_on,
-                    instrument_id=1,
                     split_numerator=numerator,
                     split_denominator=denominator,
-                    gross_cents=0,
-                    fee_cents=0,
-                    tax_cents=0,
-                    net_cents=0,
                 )
             )
             # Closes from the split on are in the new shares.
@@ -449,12 +454,34 @@ def test_a_split_changes_no_value_or_return(closes, day, ratio, close_missing) -
                     }
                 }
             )
+        if moved is not None and day + moved < len(closes):
+            moved_on = split_on + timedelta(days=moved)
+            shares = 10 * 10**8 * (numerator if split else 1)
+            shares //= denominator if split else 1
+            ledger.transactions += [
+                _no_cash(
+                    id=3,
+                    account_id=1,
+                    kind="transfer_out",
+                    occurred_on=moved_on,
+                    quantity_e8=shares,
+                ),
+                _no_cash(
+                    id=4,
+                    account_id=2,
+                    kind="transfer_in",
+                    occurred_on=moved_on,
+                    quantity_e8=shares,
+                    carried_cost_cents=0,
+                    carried_acquired_on=_START,
+                ),
+            ]
         if close_missing:
             book = PriceBook(
                 {1: {q.on: q for q in book.observations(1) if q.on != split_on}}
             )
         return [
-            (point.value_cents, point.ttwror)
+            (point.value_cents, point.invested_cents, point.ttwror)
             for point in performance(ledger, book, None, end).points
         ]
 
@@ -714,7 +741,8 @@ def test_valuation_reports_exact_amounts(
     }
 
     # Yahoo reports a 2:1 split, booked in the main depot only and before the
-    # day's close is stored: the eight main shares are worth the four before.
+    # day's close is stored: the eight main shares are worth the four before,
+    # and the second depot's two unsplit shares count as two new ones.
     split_day = "2026-01-13"
     book(
         _booking(
@@ -741,10 +769,11 @@ def test_valuation_reports_exact_amounts(
         return (
             [row["value_cents"] for row in held["accounts"]],
             held["day_change_cents"],
-            held["split_pending"],
+            held["pending_split"],
         )
 
-    assert split_holding() == ([48_000, 24_000], 3_000, True)
+    pending = {"on": split_day, "ratio": "2:1"}
+    assert split_holding() == ([48_000, 12_000], 2_500, pending)
     db_session.add(
         PriceDaily(
             instrument_id=instrument_id,
@@ -753,7 +782,7 @@ def test_valuation_reports_exact_amounts(
         )
     )
     db_session.commit()
-    assert split_holding() == ([48_800, 12_200], -11_000, True)
+    assert split_holding() == ([48_800, 12_200], 1_000, pending)
     book(
         _booking(
             second,
@@ -764,7 +793,7 @@ def test_valuation_reports_exact_amounts(
             split_denominator=1,
         )
     )
-    assert split_holding() == ([48_800, 24_400], 1_200, False)
+    assert split_holding() == ([48_800, 24_400], 1_200, None)
 
 
 def test_a_security_added_by_isin_is_valued_from_yahoo(

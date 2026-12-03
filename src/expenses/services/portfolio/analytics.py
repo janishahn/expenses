@@ -49,6 +49,7 @@ from expenses.schemas import (
     PortfolioRealizedGainOut,
     PortfolioRealizedGainsOut,
     PortfolioRealizedYearOut,
+    PortfolioSplitOut,
     PortfolioStaleOut,
     PortfolioUnpricedOut,
 )
@@ -82,27 +83,34 @@ class Ledger:
         }
 
     @cached_property
-    def splits(self) -> dict[tuple[int, int], list[tuple[date, int, int]]]:
-        """(date, numerator, denominator) of the splits per (depot, instrument)."""
-        splits: dict[tuple[int, int], list[tuple[date, int, int]]] = defaultdict(list)
+    def splits(self) -> dict[int, set[tuple[date, int, int]]]:
+        """(date, numerator, denominator) of the splits per instrument, each once
+        however many depots booked it."""
+        splits: dict[int, set[tuple[date, int, int]]] = defaultdict(set)
         for txn in self.transactions:
             if txn.kind == "split":
                 assert txn.instrument_id is not None
                 assert txn.split_numerator is not None
                 assert txn.split_denominator is not None
-                splits[(txn.account_id, txn.instrument_id)].append(
+                splits[txn.instrument_id].add(
                     (txn.occurred_on, txn.split_numerator, txn.split_denominator)
                 )
         return splits
 
     def split_since(
-        self, position: tuple[int, int], after: date, through: date
+        self, instrument_id: int, after: date, through: date
     ) -> tuple[int, int]:
-        """The ratio of a depot's splits of an instrument after one date, through
+        """The ratio of the splits of an instrument after one date, through
         another: `value_cents` takes it to value that day's shares at an older
-        price."""
+        price.
+
+        Per instrument, not per depot: shares moved in after a split arrive in
+        the new units even if their depot never booked it.
+        """
         numerator = denominator = 1
-        for day, split_numerator, split_denominator in self.splits.get(position, ()):
+        for day, split_numerator, split_denominator in self.splits.get(
+            instrument_id, ()
+        ):
             if after < day <= through:
                 numerator *= split_numerator
                 denominator *= split_denominator
@@ -191,9 +199,10 @@ def intraday(
     """Portfolio value at each 15-minute point of the last session or week.
 
     A position counts at its instrument's last point at or before the time on
-    that day, before that day's first point at the latest price before the day,
-    and on a day without points at the latest price on or before it, which
-    `holdings` also uses. Quantities are those held at the end of each day.
+    that day; before that day's first point at the latest price before the day
+    (or, without one, at that first point); and on a day without points at the
+    latest price on or before it, which `holdings` also uses. Quantities are
+    those held at the end of each day.
     """
     days = 1 if range_ == "1d" else 7
     held: set[int] = set()
@@ -227,21 +236,24 @@ def intraday(
         if day not in positions_by_day:
             positions_by_day[day] = held_positions(ledger, day)
         value = 0
-        for position, quantity in positions_by_day[day].items():
-            instrument_id = position[1]
+        for (_, instrument_id), quantity in positions_by_day[day].items():
             times, prices = sessions.get((instrument_id, day), ([], []))
             index = bisect_right(times, at) - 1 if at is not None else -1
             if index >= 0:
                 value += value_cents(quantity, prices[index])
                 continue
             quote = book.previous(instrument_id, day) if at is None or times else None
+            if quote is None and times:
+                # First traded that day: until then, its first price.
+                value += value_cents(quantity, prices[0])
+                continue
             if quote is None:
                 quote = book.quote(instrument_id, day)
             if quote is not None:
                 value += value_cents(
                     quantity,
                     quote.price_micros,
-                    ledger.split_since(position, quote.on, day),
+                    ledger.split_since(instrument_id, quote.on, day),
                 )
         return value
 
@@ -271,19 +283,30 @@ def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsO
             if quantity > 0:
                 cost = sum(lot.cost_cents for lot in lots)
                 positions[instrument_id].append((account_id, quantity, cost))
+    split_bookings: dict[tuple[int, int], list[date]] = defaultdict(list)
+    for txn in ledger.transactions:
+        if txn.kind == "split" and txn.instrument_id is not None:
+            split_bookings[(txn.account_id, txn.instrument_id)].append(txn.occurred_on)
     held_by_day: dict[date, dict[tuple[int, int], int]] = {}
 
-    def missing_split(position: tuple[int, int], split_on: date | None) -> bool:
-        """Whether the depot held the instrument into Yahoo's latest split
+    def pending_split(
+        instrument: Instrument, account_ids: Iterable[int]
+    ) -> PortfolioSplitOut | None:
+        """Yahoo's latest split, when a depot held the instrument into it
         without booking a split since."""
-        if split_on is None or split_on > as_of:
-            return False
+        split_on = instrument.last_split_on
+        if split_on is None or split_on > as_of or instrument.last_split_ratio is None:
+            return None
         before = split_on - timedelta(days=1)
         if before not in held_by_day:
             held_by_day[before] = held_positions(ledger, before)
-        return position in held_by_day[before] and not any(
-            split_on <= day <= as_of for day, _, _ in ledger.splits.get(position, ())
-        )
+        for account_id in account_ids:
+            position = (account_id, instrument.id)
+            if position in held_by_day[before] and not any(
+                split_on <= day <= as_of for day in split_bookings[position]
+            ):
+                return PortfolioSplitOut(on=split_on, ratio=instrument.last_split_ratio)
+        return None
 
     held: list[PortfolioHoldingOut] = []
     unpriced: list[PortfolioUnpricedOut] = []
@@ -312,7 +335,7 @@ def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsO
                 value_cents=value_cents(
                     account_quantity,
                     quote.price_micros,
-                    ledger.split_since((account_id, instrument_id), quote.on, as_of),
+                    ledger.split_since(instrument_id, quote.on, as_of),
                 ),
             )
             for account_id, account_quantity, account_cost in rows
@@ -327,9 +350,7 @@ def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsO
                 value_cents(
                     account.quantity_e8,
                     previous.price_micros,
-                    ledger.split_since(
-                        (account.account_id, instrument_id), previous.on, as_of
-                    ),
+                    ledger.split_since(instrument_id, previous.on, as_of),
                 )
                 for account in accounts
             )
@@ -343,11 +364,8 @@ def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsO
                 unrealized_gain_cents=value - cost,
                 unrealized_return=_ratio(value - cost, cost),
                 day_change_cents=day_change,
-                split_pending=any(
-                    missing_split(
-                        (account.account_id, instrument_id), instrument.last_split_on
-                    )
-                    for account in accounts
+                pending_split=pending_split(
+                    instrument, (account.account_id for account in accounts)
                 ),
                 accounts=accounts,
             )
@@ -393,14 +411,14 @@ _TRANSFERS = ("transfer_in", "transfer_out")
 def _worth(
     ledger: Ledger,
     quote: Quote,
-    position: tuple[int, int],
+    instrument_id: int,
     quantity_e8: int,
     counted_on: date,
     day: date,
 ) -> int:
     """The value on `day` of a quantity in the share units of `counted_on`."""
-    since_count = ledger.split_since(position, counted_on, day)
-    since_quote = ledger.split_since(position, quote.on, day)
+    since_count = ledger.split_since(instrument_id, counted_on, day)
+    since_quote = ledger.split_since(instrument_id, quote.on, day)
     return value_cents(
         quantity_e8,
         quote.price_micros,
@@ -419,7 +437,7 @@ def _paid_in(
     moved = _worth(
         ledger,
         quotes[txn.instrument_id],
-        (txn.account_id, txn.instrument_id),
+        txn.instrument_id,
         txn.quantity_e8,
         txn.occurred_on,
         day,
@@ -469,12 +487,12 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]:
             and (quote := book.quote(instrument_id, day)) is not None
         }
         flow = measured = 0
-        for position, quantity in held.items():
-            if counted_from[position[1]] == day:
+        for (_, instrument_id), quantity in held.items():
+            if counted_from[instrument_id] == day:
                 measured += _worth(
                     ledger,
-                    quotes[position[1]],
-                    position,
+                    quotes[instrument_id],
+                    instrument_id,
                     quantity,
                     day - timedelta(days=1),
                     day,
@@ -494,9 +512,9 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]:
                 assert txn.instrument_id is not None
                 waiting[txn.instrument_id].append(txn)
         value = sum(
-            _worth(ledger, quotes[position[1]], position, quantity, day, day)
-            for position, quantity in held.items()
-            if position[1] in quotes
+            _worth(ledger, quotes[instrument_id], instrument_id, quantity, day, day)
+            for (_, instrument_id), quantity in held.items()
+            if instrument_id in quotes
         )
         if previous_value > 0:
             day_return = Decimal(value - measured) / previous_value - 1

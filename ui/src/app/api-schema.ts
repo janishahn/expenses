@@ -1652,6 +1652,10 @@ export interface paths {
         /**
          * Get Price History
          * @description Daily prices for the holding chart; bookings give its buy and sell markers.
+         *
+         *     Prices start a week before the user's first booking or manual price, where
+         *     a history fetched for them alone would, so earlier closes fetched for
+         *     another user's bookings stay hidden.
          */
         get: operations["get_price_history_api_portfolio_instruments__instrument_id__prices_get"];
         put?: never;
@@ -5457,11 +5461,10 @@ export interface components {
             /** Day Change Cents */
             day_change_cents: number | null;
             instrument: components["schemas"]["PortfolioInstrumentOut"];
+            pending_split: components["schemas"]["PortfolioSplitOut"] | null;
             price: components["schemas"]["PortfolioPriceOut"];
             /** Quantity E8 */
             quantity_e8: number;
-            /** Split Pending */
-            split_pending: boolean;
             /** Unrealized Gain Cents */
             unrealized_gain_cents: number;
             /** Unrealized Return */
@@ -5516,10 +5519,6 @@ export interface components {
             isin: string;
             /** Kind */
             kind: ("stock" | "etf" | "fund" | "etc" | "other") | null;
-            /** Last Split On */
-            last_split_on: string | null;
-            /** Last Split Ratio */
-            last_split_ratio: string | null;
             /** Name */
             name: string | null;
             /**
@@ -5761,6 +5760,19 @@ export interface components {
             gain_cents: number;
             /** Year */
             year: number;
+        };
+        /**
+         * PortfolioSplitOut
+         * @description A split Yahoo reports that a depot held through without booking it.
+         */
+        PortfolioSplitOut: {
+            /**
+             * On
+             * Format: date
+             */
+            on: string;
+            /** Ratio */
+            ratio: string;
         };
         /**
          * PortfolioStaleOut
