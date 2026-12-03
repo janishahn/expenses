@@ -140,13 +140,19 @@ def _amount(value: str, what: str) -> int:
 
 
 def _date(value: str) -> date:
-    # No slash dates: 03/08/2026 is March or August depending on who wrote it.
     for pattern in ("%d.%m.%Y", "%Y-%m-%d"):
         try:
             return datetime.strptime(value, pattern).date()
         except ValueError:
             continue
-    raise ValueError(f"Invalid date '{value}'; use DD.MM.YYYY or YYYY-MM-DD")
+    try:
+        parsed = datetime.strptime(value, "%d/%m/%Y").date()
+    except ValueError:
+        raise ValueError(f"Invalid date '{value}'") from None
+    # 03/08/2026 is March or August depending on who wrote it.
+    if parsed.day <= 12 and parsed.day != parsed.month:
+        raise ValueError(f"Ambiguous date '{value}'; write it as YYYY-MM-DD")
+    return parsed
 
 
 def _normalize(header: str) -> str:

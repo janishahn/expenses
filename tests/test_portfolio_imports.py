@@ -134,7 +134,7 @@ def test_csv_errors_name_their_row_and_block_the_commit(db):
         # An unquoted English amount splits at its thousands separator.
         (f"2026-01-02,{APPLE},buy,1,1005,1005.00,0,-1,005.00", "more cells"),
         (f'2026-01-02,{APPLE},buy,1,10,10,0,"-10', "unexpected end"),
-        (f"03/08/2026,{APPLE},buy,1,10,10,0,-10", "use DD.MM.YYYY or YYYY-MM-DD"),
+        (f"03/08/2026,{APPLE},buy,1,10,10,0,-10", "Ambiguous date '03/08/2026'"),
     ],
 )
 def test_csv_rows_that_dont_fit_the_columns_are_errors(row, error):
