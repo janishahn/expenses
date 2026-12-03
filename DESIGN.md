@@ -317,8 +317,8 @@ Chart styles:
   line. Range control 1D, 1W, 1M, YTD, 1Y, Max; 1D and 1W draw delayed
   intraday values, the others daily ones. The lead names the range's gain and
   time-weighted return with its window ("+1.204 € · +4,1 % since 3 Dec
-  2025"); 1D shows the day's change, named "today" or by its date before the
-  market opens. Long ranges draw at most about 600 real points, never
+  2025"); 1D shows the day's change of the holdings priced on the latest
+  price day, named "today" or by that date before the market opens. Long ranges draw at most about 600 real points, never
   interpolated ones. An axis of months across more than a year names the year
   at January.
 - Price: an `ink` line of one security's price with the same ranges, buys as
@@ -332,7 +332,9 @@ Chart styles:
   slice. Holdings and depots take palette colors by size, so named slices
   never share one. Selecting a holding opens it.
 - Net worth: Net worth in `ink`, Portfolio and Balance in two category colors,
-  from the first booking. It shows only when both modules are on.
+  from the first booking. It shows only when both modules are on. Holdings
+  without a price count as nothing, so the lead names them ("Without 1
+  unpriced holding").
 - Y-axis labels appear on full-page analysis charts (Insights, Forecast, What
   If) and on a holding's price chart on desktop. Dashboard, portfolio, and
   peek charts omit them; the tooltip and title carry values.
@@ -423,7 +425,8 @@ pages below fix the structure; the current pages show the content.
   tax); a sale opens its booking. Mobile lots keep acquired, value, and unrealized;
   mobile sales keep sold, proceeds, and gain (the cost is their difference). Bookings shows the latest seven and links to the security's
   Activity. Security lists ISIN, Yahoo symbol with its lookup state
-  and Change, kind, depots, shares held, and the latest own price. A split Yahoo reports
+  and Change, kind, depots, shares held, and the latest own price with Remove
+  (asked first; the price before it then shows). A split Yahoo reports
   but no booking records shows as a warning row above the strip with Book
   split. Changing the symbol warns that it changes for everyone holding the
   security.

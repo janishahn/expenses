@@ -90,7 +90,12 @@ function ImportPreview({ data, files, depot }: { data: PortfolioImportPreview; f
               <Cell tone="muted">{shortDateLabel(row.occurred_on)}</Cell>
               <Cell wrap>
                 {row.isin ? `${BOOKING_KIND_LABEL[row.kind]} · ${names.get(row.isin) ?? row.isin}` : BOOKING_KIND_LABEL[row.kind]}
-                {row.quantity_e8 && row.price_micros ? ` · ${formatQuantity(row.quantity_e8)} × ${formatPricePrivate(row.price_micros)}` : null}
+                {row.quantity_e8 && row.price_micros ? (
+                  <>
+                    <br />
+                    {`${formatQuantity(row.quantity_e8)} × ${formatPricePrivate(row.price_micros)}`}
+                  </>
+                ) : null}
               </Cell>
               <AmountCell>
                 <BookingAmount booking={row} />
