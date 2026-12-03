@@ -454,14 +454,8 @@ function NetWorthCard() {
   return (
     <ChartCard
       title="Net worth"
-      meta={
-        last ? (
-          <>
-            <Amount cents={last.total_cents} decimals={false} /> today
-            {unpriced ? ` · without ${unpriced === 1 ? "1 unpriced holding" : `${unpriced} unpriced holdings`}` : null}
-          </>
-        ) : undefined
-      }
+      meta={last ? <><Amount cents={last.total_cents} decimals={false} /> today</> : undefined}
+      lead={unpriced ? { detail: `Without ${unpriced === 1 ? "1 unpriced holding" : `${unpriced} unpriced holdings`}` } : undefined}
       legend={lines.map((line) => ({ key: line.key, label: line.label, color: line.color, mark: "line" as const }))}
       empty={netWorth.isLoading ? "Loading…" : netWorth.isError ? "Net worth is unavailable" : points.length ? undefined : "No bookings yet"}
       table={
