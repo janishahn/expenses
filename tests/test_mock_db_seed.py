@@ -5,7 +5,7 @@ from datetime import datetime, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, delete, select, update
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -169,6 +169,7 @@ def test_mock_db_seed_portfolio_matches_the_offline_market(
                 Instrument.symbol_status,
                 Instrument.prices_synced_through,
                 Instrument.last_split_on,
+                Instrument.last_split_ratio,
                 Instrument.has_logo,
             )
             return (
@@ -181,16 +182,30 @@ def test_mock_db_seed_portfolio_matches_the_offline_market(
             )
 
         seeded = stored()
-        session.rollback()
+        # Fetch every close, split and the logo again, as for a new instrument.
+        session.execute(delete(PriceDaily))
+        session.execute(
+            update(Instrument).values(
+                prices_synced_through=None, last_split_on=None, last_split_ratio=None
+            )
+        )
+        logo = next(s for s in mock_db.DEMO_SECURITIES if s.logo)
+        session.execute(
+            update(Instrument)
+            .where(Instrument.isin == logo.isin)
+            .values(logo_png=None, logo_checked_at=None)
+        )
+        session.commit()
         statuses: list[int] = []
         with hook["client"]() as client:
             client.event_hooks["response"].append(
                 lambda response: statuses.append(response.status_code)
             )
             market_data.run_market_daily_sync(session.get_bind(), client=client)
-        # The fake knows every seeded listing and serves the seeded closes.
+        # The fake knows every seeded listing and serves what the seed stores.
         assert statuses
         assert set(statuses) == {200}
+        session.expire_all()
         assert stored() == seeded
 
         ledger = analytics.load_ledger(session, 1)
