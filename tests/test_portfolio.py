@@ -381,6 +381,16 @@ def test_ledger_edits_never_leave_a_depot_short(
         "/api/portfolio/transactions", params={"account_id": depot}
     ).json()["transactions"]
     assert [txn["kind"] for txn in transactions] == ["sell", "split", "sell", "buy"]
+    newest = client.get(
+        "/api/portfolio/transactions", params={"account_id": depot, "limit": 1}
+    )
+    assert [txn["id"] for txn in newest.json()["transactions"]] == [
+        transactions[0]["id"]
+    ]
+    assert (
+        client.get("/api/portfolio/transactions", params={"limit": 0}).status_code
+        == 422
+    )
     assert (
         client.put(
             "/api/portfolio/preferences",

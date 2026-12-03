@@ -502,7 +502,8 @@ function PortfolioPage() {
   const range = parseRange(searchParams.get("range"), "1y")
   const holdings = useHoldings()
   const depots = useDepots()
-  const bookings = useBookings()
+  // Only whether there are any.
+  const bookings = useBookings({ limit: 1 })
 
   const privacyToggle = (
     <IconButton

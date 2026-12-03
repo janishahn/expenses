@@ -91,11 +91,12 @@ export function useHoldings() {
   })
 }
 
-// Every booking, newest first; filtered by depot or security when given.
-export function useBookings(filter: { accountId?: number; instrumentId?: number } = {}) {
+// Every booking, newest first; filtered by depot or security, or only the newest `limit`, when given.
+export function useBookings(filter: { accountId?: number; instrumentId?: number; limit?: number } = {}) {
   const params = new URLSearchParams()
   if (filter.accountId !== undefined) params.set("account_id", String(filter.accountId))
   if (filter.instrumentId !== undefined) params.set("instrument_id", String(filter.instrumentId))
+  if (filter.limit !== undefined) params.set("limit", String(filter.limit))
   const query = params.toString()
   return useQuery({
     queryKey: [...PORTFOLIO_KEY, "transactions", query],

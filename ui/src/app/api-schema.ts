@@ -10738,6 +10738,7 @@ export interface operations {
             query?: {
                 account_id?: number | null;
                 instrument_id?: number | null;
+                limit?: number | null;
             };
             header?: never;
             path?: never;

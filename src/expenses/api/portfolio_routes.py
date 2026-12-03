@@ -258,6 +258,8 @@ def delete_account(
 def list_transactions(
     account_id: Optional[int] = None,
     instrument_id: Optional[int] = None,
+    # The newest bookings only, such as one to tell whether there are any.
+    limit: Optional[int] = Query(None, ge=1),
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
@@ -273,6 +275,8 @@ def list_transactions(
         query = query.where(PortfolioTransaction.account_id == account_id)
     if instrument_id is not None:
         query = query.where(PortfolioTransaction.instrument_id == instrument_id)
+    if limit is not None:
+        query = query.limit(limit)
     return {"transactions": list(db.scalars(query))}
 
 
