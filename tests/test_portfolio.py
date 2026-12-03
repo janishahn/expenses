@@ -426,7 +426,7 @@ def test_the_phone_tab_bar_is_stored_per_user(
 
 
 def test_lots_add_up_to_the_depot_value() -> None:
-    instrument = Instrument(id=1, isin=_ISIN, symbol_status="resolved")
+    instrument = Instrument(id=1, isin=_ISIN, symbol_status="resolved", has_logo=False)
     days = [_START + timedelta(days=day) for day in range(3)]
     # Three thirds of a share at 1 EUR: 33.33 cents each, one euro together.
     ledger = Ledger(
@@ -464,7 +464,7 @@ def _priced(
 ) -> tuple[Ledger, PriceBook]:
     """One instrument: ten shares bought at the first close, and an optional
     extra trade of (day, signed whole shares) at that day's close, no fees."""
-    instrument = Instrument(id=1, isin=_ISIN, symbol_status="resolved")
+    instrument = Instrument(id=1, isin=_ISIN, symbol_status="resolved", has_logo=False)
     trades = [(0, 10), *([extra] if extra else [])]
     ledger = []
     for index, (day, shares) in enumerate(trades):

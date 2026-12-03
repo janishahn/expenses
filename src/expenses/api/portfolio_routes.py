@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import UTC, date, datetime, timedelta
 from typing import Literal, Optional
@@ -15,6 +16,7 @@ from fastapi import (
     HTTPException,
     Query,
     Request,
+    Response,
     UploadFile,
 )
 from sqlalchemy import Connection, Engine, func, select
@@ -293,15 +295,17 @@ def _fetch_history_later(
     booked_on: date | None,
     background_tasks: BackgroundTasks,
 ) -> None:
-    """After the response, look up a new security's listing and fetch its
-    closes, or fetch closes when a booking predates the first stored one.
+    """After the response, look up a new security's listing and logo and fetch
+    its closes, or fetch closes when a booking predates the first stored one.
 
     Yahoo may take a while to answer, or to fail, and the booking is already
     saved. When it cannot be reached, the sync job catches up.
     """
     if instrument is None or booked_on is None:
         return
-    if instrument.symbol_status == "pending":
+    if instrument.symbol_status == "pending" or (
+        instrument.symbol_status == "unresolved" and instrument.logo_checked_at is None
+    ):
         background_tasks.add_task(_fetch_history, db.get_bind(), instrument.id)
         return
     if instrument.symbol_status != "resolved":
@@ -335,6 +339,10 @@ def _fetch_history(bind: Engine | Connection, instrument_id: int) -> None:
                 isin=instrument.isin,
                 reason=str(exc),
             )
+        # After the closes, so a slow or unreachable Parqet can't hold them up.
+        with new_client() as client:
+            market_data.fetch_instrument_logo(db, instrument, client=client)
+        db.commit()
 
 
 @router.post("/transactions", response_model=PortfolioTransactionOut)
@@ -398,6 +406,32 @@ def list_manual_prices(
         .order_by(PortfolioManualPrice.price_date.desc())
     )
     return {"prices": list(prices)}
+
+
+@router.get(
+    "/instruments/{instrument_id}/logo",
+    response_class=Response,
+    responses={200: {"content": {"image/png": {}}}, 404: {}},
+)
+def instrument_logo(
+    instrument_id: int,
+    request: Request,
+    user_id: int = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> Response:
+    """The security's logo as PNG. A stored logo never changes."""
+    try:
+        instrument = ledger.user_instrument(db, user_id, instrument_id)
+    except PortfolioNotFoundError as exc:
+        raise _not_found(exc) from exc
+    png = instrument.logo_png
+    if png is None:
+        raise HTTPException(status_code=404, detail="No logo for this security")
+    etag = f'"{hashlib.sha256(png).hexdigest()[:32]}"'
+    headers = {"ETag": etag, "Cache-Control": "private, max-age=31536000, immutable"}
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=headers)
+    return Response(content=png, media_type="image/png", headers=headers)
 
 
 @router.post("/instruments", response_model=PortfolioInstrumentOut)

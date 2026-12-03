@@ -12,6 +12,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
+from expenses.api import portfolio_routes
 from expenses.db.models import (
     Instrument,
     PortfolioAccount,
@@ -39,10 +40,12 @@ def _ts(moment: datetime) -> int:
 
 
 class FakeMarket:
-    """Yahoo's chart, spark and search endpoints and OpenFIGI's mapping."""
+    """Yahoo's chart, spark and search endpoints, OpenFIGI's mapping and
+    Parqet's logos."""
 
     def __init__(self) -> None:
         self.listings: dict[str, dict[str, Any]] = {}
+        self.logos: dict[str, bytes] = {}
         self.spark: dict[str, dict[str, Any]] = {}
         self.figi: dict[str, list[dict[str, str]]] = {}
         self.search: dict[str, list[str]] = {}
@@ -79,6 +82,13 @@ class FakeMarket:
         path, params = request.url.path, request.url.params
         if self.yahoo_down and request.url.host != "api.openfigi.com":
             return httpx.Response(503)
+        if request.url.host == "assets.parqet.com":
+            logo = self.logos.get(path.removeprefix("/logos/isin/"))
+            return (
+                httpx.Response(404)
+                if logo is None
+                else httpx.Response(200, content=logo)
+            )
         if request.url.host == "api.openfigi.com":
             return httpx.Response(
                 200,
@@ -566,3 +576,123 @@ def test_intraday_cache_expiry_follows_xetra_hours(market, clock):
         assert len(market_data.intraday_series(symbols, "5d", client=client)) == 24
         batches = [r.url.params["symbols"].split(",") for r in market.requests[-2:]]
         assert [len(batch) for batch in batches] == [20, 4]
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + bytes(16)
+
+
+def test_logos_are_kept_once_found_and_asked_for_monthly(engine, market, clock):
+    isins = ["XX0000000011", "XX0000000022", "XX0000000033", "XX0000000044"]
+    with Session(engine) as db:
+        db.add_all(Instrument(isin=isin, symbol_status="unresolved") for isin in isins)
+        db.commit()
+    found, missing, not_png, too_big = isins
+    market.logos = {found: PNG, not_png: b"GIF89a", too_big: PNG + bytes(64 * 1024)}
+
+    def logo_requests() -> list[str]:
+        return [
+            r.url.path.removeprefix("/logos/isin/")
+            for r in market.requests
+            if r.url.host == "assets.parqet.com"
+        ]
+
+    with market.client() as client:
+        market_data.run_market_daily_sync(engine, client=client)
+        with Session(engine) as db:
+            stored = {
+                i.isin: (i.logo_png, i.has_logo) for i in db.scalars(select(Instrument))
+            }
+        assert stored == {
+            found: (PNG, True),
+            missing: (None, False),
+            not_png: (None, False),
+            too_big: (None, False),
+        }
+
+        # A logo is never fetched again; a missing one after 30 days.
+        market.logos[missing] = PNG
+        clock.now += timedelta(days=29)
+        market_data.run_market_daily_sync(engine, client=client)
+        assert len(logo_requests()) == 4
+        clock.now += timedelta(days=1)
+        market_data.run_market_daily_sync(engine, client=client)
+        assert sorted(logo_requests()[4:]) == [missing, not_png, too_big]
+
+        # When Parqet can't be reached, the next run asks again.
+        with Session(engine) as db:
+            db.add(Instrument(isin="XX0000000055", symbol_status="unresolved"))
+            db.commit()
+        market.yahoo_down = True
+        market_data.run_market_daily_sync(engine, client=client)
+        market.yahoo_down = False
+        market_data.run_market_daily_sync(engine, client=client)
+    assert logo_requests()[-2:] == ["XX0000000055", "XX0000000055"]
+    with Session(engine) as db:
+        assert db.scalar(select(Instrument.has_logo).where(Instrument.isin == missing))
+        assert db.scalar(
+            select(Instrument.logo_checked_at).where(Instrument.isin == "XX0000000055")
+        )
+
+
+def test_a_booked_security_gets_its_logo_served_by_the_app(
+    api_client, csrf_headers, db_session, monkeypatch
+):
+    market = FakeMarket()
+    isin = "DE0007164600"
+    market.logos[isin] = PNG
+    monkeypatch.setattr(portfolio_routes, "new_client", market.client)
+    client, headers = api_client, csrf_headers
+    depot = client.post(
+        "/api/portfolio/accounts", headers=headers, json={"name": "Main"}
+    ).json()["id"]
+
+    def buy(isin: str) -> int:
+        booking = client.post(
+            "/api/portfolio/transactions",
+            headers=headers,
+            json={
+                "account_id": depot,
+                "kind": "buy",
+                "occurred_on": "2026-01-05",
+                "isin": isin,
+                "quantity_e8": 10**8,
+                "price_micros": 100_000_000,
+                "gross_cents": 10_000,
+                "net_cents": -10_000,
+            },
+        )
+        assert booking.status_code == 200, booking.text
+        return booking.json()["instrument"]["id"]
+
+    instrument_id = buy(isin)
+
+    # Fetched after the response.
+    listed = client.get("/api/portfolio/transactions").json()["transactions"]
+    assert listed[0]["instrument"]["has_logo"] is True
+    logo = client.get(f"/api/portfolio/instruments/{instrument_id}/logo")
+    assert logo.status_code == 200
+    assert (logo.content, logo.headers["content-type"]) == (PNG, "image/png")
+    assert "immutable" in logo.headers["cache-control"]
+    again = client.get(
+        f"/api/portfolio/instruments/{instrument_id}/logo",
+        headers={"If-None-Match": logo.headers["etag"]},
+    )
+    assert again.status_code == 304
+
+    # Only securities the user books or prices are visible.
+    unbooked = Instrument(isin="US0378331005", symbol_status="unresolved", logo_png=PNG)
+    db_session.add(unbooked)
+    db_session.commit()
+    assert (
+        client.get(f"/api/portfolio/instruments/{unbooked.id}/logo").status_code == 404
+    )
+
+    # A security without a Yahoo listing gets its logo too.
+    unlisted = Instrument(isin="US5949181045", symbol_status="unresolved")
+    db_session.add(unlisted)
+    db_session.commit()
+    market.logos[unlisted.isin] = PNG
+    buy(unlisted.isin)
+    assert (
+        client.get(f"/api/portfolio/instruments/{unlisted.id}/logo").status_code == 200
+    )
