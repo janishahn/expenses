@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import UTC, date, datetime, timedelta
+from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Literal, Optional
 
 from fastapi import (
@@ -798,8 +799,9 @@ def get_price_on(
     db: Session = Depends(get_db),
 ):
     """The price to prefill a booking with: the user's own price or the stored
-    close on or before the date. None for a security the user does not use
-    yet; its closes arrive once a booking of it is saved."""
+    close on or before the date, in the shares of that date after the real
+    depots' splits since. None for a security the user does not use yet; its
+    closes arrive once a booking of it is saved."""
     try:
         isin = normalize_isin(isin)
     except InvalidIsinError as exc:
@@ -814,7 +816,27 @@ def get_price_on(
     quote = PriceBook.load(db, user_id, {instrument_id}).quote(instrument_id, on)
     if quote is None or quote.on < _shown_from(db, user_id, instrument_id):
         return {"price": None}
-    return {"price": quote}
+    splits = db.scalars(
+        select(PortfolioTransaction)
+        .join(PortfolioAccount, PortfolioAccount.id == PortfolioTransaction.account_id)
+        .where(
+            PortfolioTransaction.user_id == user_id,
+            PortfolioTransaction.instrument_id == instrument_id,
+            PortfolioTransaction.kind == "split",
+            PortfolioAccount.kind == "real",
+        )
+    )
+    numerator, denominator = analytics.Ledger(list(splits), {}).split_since(
+        instrument_id, quote.on, on
+    )
+    price = Decimal(quote.price_micros) * denominator / numerator
+    return {
+        "price": {
+            "on": quote.on,
+            "price_micros": int(price.quantize(Decimal(1), rounding=ROUND_HALF_EVEN)),
+            "source": quote.source,
+        }
+    }
 
 
 @router.get("/realized-gains", response_model=PortfolioRealizedGainsOut)
