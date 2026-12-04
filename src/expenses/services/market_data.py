@@ -69,6 +69,15 @@ SYNC_PACE_SECS = 1.0
 _SYNC_OVERLAP = timedelta(days=5)
 # A backfill starts a week early, so the first transaction day has a close.
 _BACKFILL_LEAD = timedelta(days=7)
+
+
+def history_start(earliest: date) -> date:
+    """A week before the earliest transaction, so its day has a close, and no
+    later than the start of its year: the Vorabpauschale needs the year's
+    first price (§ 18 InvStG)."""
+    return min(earliest - _BACKFILL_LEAD, date(earliest.year, 1, 1))
+
+
 _RECENT = timedelta(days=7)
 # Search results are tried on EUR exchanges first: Xetra, Frankfurt, Paris,
 # Amsterdam, Milan.
@@ -165,7 +174,7 @@ def set_instrument_symbol(
     chart = _validate(client, symbol, _latest_buy(db, instrument.id, user_id=user_id))
     earliest = _earliest_transaction(db, instrument.id)
     history = (
-        _fetch_history(client, symbol, earliest - _BACKFILL_LEAD)
+        _fetch_history(client, symbol, history_start(earliest))
         if earliest is not None
         else None
     )
@@ -354,7 +363,7 @@ def backfill_prices(
     earliest = _earliest_transaction(db, instrument.id)
     if instrument.symbol_status != "resolved" or symbol is None or earliest is None:
         return
-    history = _fetch_history(client, symbol, earliest - _BACKFILL_LEAD)
+    history = _fetch_history(client, symbol, history_start(earliest))
     _store_history(db, instrument, symbol, history, earliest)
 
 
@@ -417,7 +426,7 @@ def run_market_daily_sync(bind: Engine, *, client: httpx.Client | None = None) -
             if symbol is None:
                 continue
             if needs_backfill:
-                start = item.earliest - _BACKFILL_LEAD
+                start = history_start(item.earliest)
             # A closed position gets one more catch-up for days it was held
             # after the last sync.
             elif item.synced_through is not None and (
