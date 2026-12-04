@@ -159,7 +159,7 @@ test.describe("Assistant", () => {
     await editAndUndoJourney(page)
   })
 
-  test("stops an answer mid-stream and keeps what was written", async ({ page }) => {
+  test("stops an answer mid-stream and follows a running answer after a reload", async ({ page }) => {
     await stopJourney(page)
   })
 })

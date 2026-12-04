@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Callable
+from functools import partial
 from typing import Annotated
 
+from anyio import from_thread
 from fastapi import (
     APIRouter,
     Depends,
@@ -28,6 +30,9 @@ from expenses.ai.assistant import (
     AssistantService,
     AssistantSettingsIn,
     AssistantSettingsOut,
+    TurnRequest,
+    follow_turn,
+    stop_turn,
     stream_turn,
 )
 from expenses.ai.assistant_tools import AssistantClient
@@ -97,6 +102,29 @@ def _stream(lines: AsyncIterator[str]) -> StreamingResponse:
     )
 
 
+def _start(
+    request: Request,
+    turn: TurnRequest,
+    model: AssistantModel,
+    session_factory: Callable[[], Session],
+) -> StreamingResponse:
+    # The turn starts on the event loop before the response, so it runs even when
+    # the client is gone before the first line.
+    try:
+        lines = from_thread.run_sync(
+            partial(
+                stream_turn,
+                turn,
+                model=model,
+                session_factory=session_factory,
+                client=_client(request),
+            )
+        )
+    except AssistantConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return _stream(lines)
+
+
 @router.get("/settings", response_model=AssistantSettingsOut)
 def settings(request: Request, db: Session = Depends(get_db)):
     return _service(request, db).settings()
@@ -141,6 +169,38 @@ def delete_chat(chat_id: str, request: Request, db: Session = Depends(get_db)):
         service.delete_chat(chat_id)
     except AssistantNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    from_thread.run_sync(stop_turn, chat_id)
+    return Response(status_code=204)
+
+
+@router.get(
+    "/chats/{chat_id}/stream",
+    response_class=StreamingResponse,
+    responses={204: {"description": "No turn is running in the chat."}},
+)
+def follow(chat_id: str, request: Request, db: Session = Depends(get_db)):
+    """Streams the chat's running turn from what it has so far."""
+    try:
+        _service(request, db).chat(chat_id)
+    except AssistantNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    db.close()
+    lines = from_thread.run_sync(follow_turn, chat_id)
+    if lines is None:
+        return Response(status_code=204)
+    return _stream(lines)
+
+
+@router.post("/chats/{chat_id}/stop", status_code=204)
+def stop(chat_id: str, request: Request, db: Session = Depends(get_db)):
+    """Stops the chat's running turn, which keeps what it wrote. Idle chats stay as they are."""
+    service = _service(request, db)
+    _require_csrf(request, db)
+    try:
+        service.chat(chat_id)
+    except AssistantNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    from_thread.run_sync(stop_turn, chat_id)
     return Response(status_code=204)
 
 
@@ -187,16 +247,11 @@ def send_message(
         turn = service.new_turn(chat_id=data.chat_id, text=data.message, images=images)
     except AssistantNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    # The stream opens its own sessions; this one would hold a connection until it ends.
+    except AssistantConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    # The turn opens its own sessions; this one would hold a connection until it ends.
     db.close()
-    return _stream(
-        stream_turn(
-            turn,
-            model=model,
-            session_factory=session_factory,
-            client=_client(request),
-        )
-    )
+    return _start(request, turn, model, session_factory)
 
 
 @router.post("/chats/{chat_id}/retry/stream", response_class=StreamingResponse)
@@ -217,16 +272,9 @@ def retry(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if turn.images:
         _refuse_images(model)
-    # The stream opens its own sessions; this one would hold a connection until it ends.
+    # The turn opens its own sessions; this one would hold a connection until it ends.
     db.close()
-    return _stream(
-        stream_turn(
-            turn,
-            model=model,
-            session_factory=session_factory,
-            client=_client(request),
-        )
-    )
+    return _start(request, turn, model, session_factory)
 
 
 @router.post("/chats/{chat_id}/approvals/stream", response_class=StreamingResponse)
@@ -246,13 +294,6 @@ def decide(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except AssistantConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    # The stream opens its own sessions; this one would hold a connection until it ends.
+    # The turn opens its own sessions; this one would hold a connection until it ends.
     db.close()
-    return _stream(
-        stream_turn(
-            turn,
-            model=model,
-            session_factory=session_factory,
-            client=_client(request),
-        )
-    )
+    return _start(request, turn, model, session_factory)

@@ -759,8 +759,7 @@ private struct AssistantAnswer: View {
             }
             switch turn.status {
             case .stopped:
-                // The server saves a turn stopped with Stop and one cut off by leaving the chat alike.
-                Label(turn.live ? "Stopped" : "Interrupted", systemImage: "minus.circle")
+                Label("Stopped", systemImage: "minus.circle")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             case let .failed(message):

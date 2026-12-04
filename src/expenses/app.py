@@ -9,6 +9,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from expenses.ai.assistant import stop_turns
 from expenses.api import ai_routes, assistant_routes, routes
 from expenses.core.app_logging import (
     current_request_id,
@@ -80,7 +81,9 @@ def startup_event() -> None:
 
 
 @app.on_event("shutdown")
-def shutdown_event() -> None:
+async def shutdown_event() -> None:
+    # A restart would otherwise drop running answers; stopped ones keep what they wrote.
+    await stop_turns()
     scheduler_manager.stop()
     log_event(app_logger, 20, "app_shutdown")
     shutdown_logging()
