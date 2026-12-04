@@ -496,8 +496,8 @@ class DayValue:
     # The flow the returns use: an instrument's first price stands in for its
     # earlier bookings (see `value_series`).
     measured_flow_cents: int
-    # The day's time-weighted return.
-    day_return: Decimal
+    # The day's time-weighted return; None on a day without capital to earn one.
+    day_return: Decimal | None
 
 
 _TRANSFERS = ("transfer_in", "transfer_out")
@@ -546,7 +546,14 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]:
     An instrument counts from its first price on. On that day its earlier
     bookings' flows count, and for the returns the shares then held enter at
     that price instead, as a transfer in would, so a missing price never shows
-    as a loss or a gain.
+    as a loss or a gain. A position that closes before its first price adds
+    its cash result to the flows, never to the returns.
+
+    The day's return is after taxes and fees. Buys (B) are paid at the start
+    of the day; sales, dividends and refunds (S) and fee and tax debits (K) at
+    its end; transfers and first-price entries (T) at the close, so they move
+    nothing. With base = yesterday's value + B, the return is
+    (value − T + S) / (base + K) − 1, and there is none when base is 0.
     """
     if not ledger.transactions:
         return []
@@ -582,9 +589,10 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]:
             and (quote := book.quote(instrument_id, day)) is not None
         }
         flow = measured = 0
+        bought = received = charged = at_close = 0
         for (_, instrument_id), quantity in held.items():
             if counted_from[instrument_id] == day:
-                measured += _worth(
+                entry = _worth(
                     ledger,
                     quotes[instrument_id],
                     instrument_id,
@@ -592,6 +600,8 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]:
                     day - timedelta(days=1),
                     day,
                 )
+                measured += entry
+                at_close += entry
         for instrument_id, waited in list(waiting.items()):
             if counted_from[instrument_id] == day:
                 flow += sum(_paid_in(ledger, txn, quotes, day) for txn in waited)
@@ -603,20 +613,38 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]:
                 amount = _paid_in(ledger, txn, quotes, day)
                 flow += amount
                 measured += amount
+                if txn.kind == "buy":
+                    bought += amount
+                elif txn.kind in _TRANSFERS:
+                    at_close += amount
+                elif amount < 0:
+                    received -= amount
+                else:
+                    charged += amount
             else:
                 assert txn.instrument_id is not None
                 waiting[txn.instrument_id].append(txn)
+        for instrument_id, waited in list(waiting.items()):
+            # Closed before any price: the cash result is known, the returns
+            # stay without it. A transfer would need a price to value it.
+            if not any(
+                quantity
+                for (_, held_id), quantity in held.items()
+                if held_id == instrument_id
+            ) and not any(txn.kind in _TRANSFERS for txn in waited):
+                flow += sum(-txn.net_cents for txn in waited)
+                del waiting[instrument_id]
         value = sum(
             _worth(ledger, quotes[instrument_id], instrument_id, quantity, day, day)
             for (_, instrument_id), quantity in held.items()
             if instrument_id in quotes
         )
-        if previous_value > 0:
-            day_return = Decimal(value - measured) / previous_value - 1
-        elif measured > 0:
-            day_return = Decimal(value) / measured - 1
-        else:
-            day_return = Decimal(0)
+        base = previous_value + bought
+        day_return = (
+            Decimal(value - at_close + received) / (base + charged) - 1
+            if base > 0
+            else None
+        )
         series.append(DayValue(day, value, flow, measured, day_return))
         previous_value = value
         day += timedelta(days=1)
@@ -703,10 +731,13 @@ def performance(
     invested = sum(point.flow_cents for point in before)
     start_value = before[-1].value_cents if before else 0
     factor = Decimal(1)
+    measured_any = False
     points = []
     for point in in_range:
         invested += point.flow_cents
-        factor *= 1 + point.day_return
+        if point.day_return is not None:
+            factor *= 1 + point.day_return
+            measured_any = True
         points.append(
             PortfolioPerformancePointOut(
                 date=point.day,
@@ -731,7 +762,8 @@ def performance(
         end_value_cents=end_value,
         flow_cents=flows,
         gain_cents=end_value - start_value - flows,
-        ttwror=float(factor - 1) if in_range else None,
+        # None without a day with capital to earn a return on.
+        ttwror=float(factor - 1) if measured_any else None,
         irr=money_weighted[0] if money_weighted else None,
         irr_annualized=money_weighted[1] if money_weighted else False,
         points=points,

@@ -145,6 +145,79 @@ def test_csv_rows_that_dont_fit_the_columns_are_errors(row, error):
     assert error in parsed.errors[0]
 
 
+def test_a_row_repeating_a_booking_from_another_source_is_left_out(db):
+    account = _user(db)
+    manual = create_transaction(
+        db,
+        account.user_id,
+        PortfolioTransactionIn(
+            account_id=account.id,
+            kind="buy",
+            occurred_on=date(2026, 2, 2),
+            isin=SAP,
+            quantity_e8=10 * 10**8,
+            price_micros=100_000_000,
+            gross_cents=100_000,
+            net_cents=-100_000,
+        ),
+    )
+    db.commit()
+    # The same trade twice in the file: the manual booking matches one row,
+    # the other is a second fill. A different price still matches.
+    content = (
+        "date;isin;kind;quantity;price;gross;net\n"
+        f"2026-02-02;{SAP};buy;10;100,01;1000;-1000\n"
+        f"2026-02-02;{SAP};buy;10;100;1000;-1000\n"
+        f"2026-02-02;{SAP};buy;10;100;1000;-1001\n"
+    ).encode()
+    parsed = imports.read_csv(content, account_id=account.id, max_rows=100)
+    preview = imports.preview_import(db, account.user_id, parsed)
+    assert [(row.duplicate, row.matches_transaction_id) for row in preview.rows] == [
+        (False, manual.id),
+        (False, None),
+        (False, None),
+    ]
+    assert (preview.new_count, preview.matched_count) == (2, 1)
+    result = imports.commit_import(db, account.user_id, parsed)
+    db.commit()
+    assert (result.imported_count, result.matched_count) == (2, 1)
+
+    # Again: the first row still matches the manual booking, the stored rows
+    # are plain duplicates.
+    again = imports.preview_import(
+        db,
+        account.user_id,
+        imports.read_csv(content, account_id=account.id, max_rows=100),
+    )
+    assert [row.duplicate for row in again.rows] == [False, True, True]
+    assert again.matched_count == 1
+
+
+def test_a_statement_the_ledger_refuses_skips_only_its_file(monkeypatch):
+    statements = {
+        b"refused": Draft(
+            kind="buy", occurred_on=date(2026, 3, 2), isin=SAP, net_cents=5
+        ),
+        b"fine": Draft(
+            kind="tax",
+            occurred_on=date(2026, 1, 2),
+            isin=None,
+            tax_cents=923,
+            net_cents=-923,
+        ),
+    }
+    monkeypatch.setattr(
+        imports, "read_statement", lambda content: ("ing_pdf", statements[content])
+    )
+    parsed = imports.read_pdfs(
+        iter([("a.pdf", b"refused"), ("b.pdf", b"fine")]), account_id=1
+    )
+    assert [booking.origin for booking in parsed.bookings] == ["b.pdf"]
+    assert [(s.file_name, s.reason) for s in parsed.skipped] == [
+        ("a.pdf", "A buy needs a quantity. Enter it by hand.")
+    ]
+
+
 def test_preview_checks_holdings_in_ledger_order(db):
     account = _user(db)
     create_transaction(
