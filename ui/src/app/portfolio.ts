@@ -4,6 +4,7 @@ import { apiFetch } from "./api"
 import { announcePortfolioChange, shortDateLabel } from "./transactions"
 import type {
   PortfolioAccount,
+  PortfolioPreferences,
   PortfolioHolding,
   PortfolioHoldings,
   PortfolioInstrument,
@@ -199,4 +200,26 @@ export function parseScaled(raw: string, places: number): number | null {
   if (fraction.length > places) return null
   const scaled = Number(`${match[1]}${fraction.padEnd(places, "0")}`)
   return Number.isSafeInteger(scaled) ? scaled : null
+}
+
+// The comparison ETFs on offer. Each is accumulating, so its price includes its dividends.
+export const BENCHMARK_PRESETS = [
+  { isin: "IE00B4L5Y983", label: "MSCI World (EUNL)" },
+  { isin: "IE00B6R52259", label: "MSCI ACWI (IUSQ)" },
+  { isin: "IE00B5BMR087", label: "S&P 500 (SXR8)" },
+  { isin: "DE0005933931", label: "DAX (EXS1)" },
+  { isin: "IE00B53L3W79", label: "EURO STOXX 50 (SXRT)" },
+] as const
+
+// The comparison security's name in a legend: its preset label, else its own name.
+export function benchmarkName(instrument: Pick<PortfolioInstrument, "isin" | "name">): string {
+  return BENCHMARK_PRESETS.find((preset) => preset.isin === instrument.isin)?.label ?? instrumentName(instrument)
+}
+
+// The user's portfolio preferences, such as the comparison ETF.
+export function usePreferences() {
+  return useQuery({
+    queryKey: [...PORTFOLIO_KEY, "preferences"],
+    queryFn: () => apiFetch<PortfolioPreferences>("/api/portfolio/preferences"),
+  })
 }
