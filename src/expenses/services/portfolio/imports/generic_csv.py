@@ -41,7 +41,7 @@ TEMPLATE = (
     "2026-03-02;IE00B4L5Y983;sell;4;101,25;405,00;1,50;12,30;391,20;;\n"
     "2026-04-15;IE00B4L5Y983;dividend;;;30,00;0;7,91;22,09;;\n"
     "2026-12-31;;fee;;;;12,00;0;12,00;Depot fee;\n"
-    "2027-01-02;IE00B4L5Y983;tax;;;;;4,50;4,50;Vorabpauschale;\n"
+    "2026-01-05;IE00B4L5Y983;tax;;;;;4,50;4,50;Vorabpauschale;\n"
 )
 _KINDS: dict[str, PortfolioTransactionKind] = {
     "buy": "buy",
