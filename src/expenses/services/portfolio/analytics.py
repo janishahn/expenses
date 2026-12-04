@@ -83,6 +83,7 @@ class Split:
     on: date
     # New shares per old.
     ratio: Fraction
+    market: bool
     booked: dict[int, date] = field(default_factory=dict)
 
 
@@ -113,10 +114,12 @@ class Ledger:
     @cached_property
     def splits(self) -> dict[int, list[Split]]:
         """The splits per instrument by day, each once however many depots
-        booked it. Brokers book a split days apart: a booking belongs to a split
-        of its ratio within `_SAME_SPLIT`, the market's first."""
+        booked it. Brokers book a split days apart, so a booking belongs to the
+        depot's latest unbooked market split of its ratio before it, else to one
+        within `_SAME_SPLIT` after it, else to another booking's split of its
+        ratio within `_SAME_SPLIT`."""
         splits = {
-            instrument_id: [Split(on, ratio) for on, ratio in reported]
+            instrument_id: [Split(on, ratio, True) for on, ratio in reported]
             for instrument_id, reported in self.market_splits.items()
         }
         bookings = [
@@ -130,18 +133,27 @@ class Ledger:
             assert txn.split_denominator is not None
             ratio = Fraction(txn.split_numerator, txn.split_denominator)
             known = splits.setdefault(txn.instrument_id, [])
-            split = next(
-                (
-                    split
-                    for split in known
-                    if split.ratio == ratio
-                    and abs(txn.occurred_on - split.on) <= _SAME_SPLIT
-                    and txn.account_id not in split.booked
-                ),
-                None,
+            open_ = [
+                split
+                for split in known
+                if split.ratio == ratio and txn.account_id not in split.booked
+            ]
+            reported = [split for split in open_ if split.market]
+            before = [split for split in reported if split.on <= txn.occurred_on]
+            split = (
+                before[-1]
+                if before
+                else next(
+                    (
+                        split
+                        for split in open_
+                        if abs(txn.occurred_on - split.on) <= _SAME_SPLIT
+                    ),
+                    None,
+                )
             )
             if split is None:
-                split = Split(txn.occurred_on, ratio)
+                split = Split(txn.occurred_on, ratio, False)
                 known.append(split)
             split.booked[txn.account_id] = txn.occurred_on
         for known in splits.values():
@@ -172,6 +184,8 @@ class Ledger:
     ) -> tuple[int, int]:
         """The `split` for `value_cents` that puts a price of `priced_on` in the
         units of a depot's shares of `counted_on`."""
+        if instrument_id not in self.splits:
+            return 1, 1
         ratio = self.units(instrument_id, counted_on, account_id) / self.units(
             instrument_id, priced_on
         )

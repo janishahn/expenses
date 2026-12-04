@@ -410,6 +410,7 @@ def update_transaction(
         and data.account_id != previous_account_id
         and db.scalar(
             select(PortfolioTransaction.id).where(
+                PortfolioTransaction.user_id == user_id,
                 PortfolioTransaction.account_id == data.account_id,
                 PortfolioTransaction.import_hash == txn.import_hash,
             )

@@ -1988,7 +1988,7 @@ def _late_split(booked: dict[int, int], market: int | None) -> tuple[Ledger, Pri
     """Ten shares bought at 100 in each depot of `booked`; a 2:1 split each
     depot books on its day, and the market on its own when given. Closes are
     50 from day 2 on."""
-    ledger, book = _priced([10**8, 10**8] + [5 * 10**7] * 4, None)
+    ledger, book = _priced([10**8, 10**8] + [5 * 10**7] * 18, None)
     bought = ledger.transactions[0]
     for account_id, day in booked.items():
         if account_id != 1:
@@ -2023,19 +2023,21 @@ def _late_split(booked: dict[int, int], market: int | None) -> tuple[Ledger, Pri
         pytest.param({1: 3, 2: 4}, 2, id="both-after-the-market"),
         pytest.param({1: 3}, 2, id="a-day-after-the-market"),
         pytest.param({1: 1}, 2, id="a-day-before-the-market"),
+        pytest.param({1: 14}, 2, id="two-weeks-after-the-market"),
     ],
 )
 def test_a_split_booked_off_the_market_day_keeps_the_value(booked, market) -> None:
     ledger, book = _late_split(booked, market)
-    result = performance(ledger, book, None, _START + timedelta(days=5))
+    result = performance(ledger, book, None, _START + timedelta(days=19))
     assert {point.value_cents for point in result.points} == {100_000 * len(booked)}
     assert {point.ttwror for point in result.points} == {0.0}
     # Never below its peak.
     assert result.max_drawdown is None
-    [held] = holdings(ledger, book, _START + timedelta(days=5)).holdings
-    assert (held.value_cents, held.price.price_micros) == (
+    [held] = holdings(ledger, book, _START + timedelta(days=19)).holdings
+    assert (held.value_cents, held.price.price_micros, held.pending_split) == (
         100_000 * len(booked),
         5 * 10**7,
+        None,
     )
 
 
