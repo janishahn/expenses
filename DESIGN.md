@@ -637,6 +637,9 @@ Allowed text beyond labels and data:
 - Icon-button tooltips.
 - One-line consequence warnings before destructive or irreversible actions.
 - One-line empty states that end in an action.
+- Definitions of Glossary terms, one or two sentences from `ui/src/app/terms.ts`, in a
+  popover opened from the term's label (`Term`: a dotted underline; hover, tap, or Enter
+  opens it). Only on metric, property, and card labels, never on every occurrence.
 
 Everything else is banned: subtitles, eyebrows, field helper text, button
 sublines, menu-item descriptions, page intros, and "Learn more" prose. Titles are
@@ -663,7 +666,7 @@ One name per figure, on every page and on iOS.
 | Gain: the change in value over a range, net of money paid in or out, with its time-weighted return after taxes and fees. That return counts a buy from the start of its day and sales, dividends, fees and taxes at its end; a range that never held priced shares has none. A position sold before it had any price adds only its cash result to gain | Performance, P/L |
 | Unpriced: a held security without any price, left out of every total | Missing |
 | Depot: an account that holds securities | Broker account, Portfolio |
-| Virtual depot: a paper depot to mirror a depot or try ideas. It counts only when chosen on its own, never in the totals of all depots, net worth or the year's figures | Musterdepot, Demo depot |
+| Paper depot: a depot to mirror another depot or try ideas. It counts only when chosen on its own, never in All depots, net worth or the year's figures | Virtual depot, Musterdepot, Demo depot |
 | Max drawdown: the deepest fall of the time-weighted return from an earlier high within the range | Max loss |
 | Comparison: a security's price change over the same range, beside the time-weighted return; an accumulating ETF's price includes its dividends, and the portfolio's return is after taxes and fees | Benchmark index |
 
@@ -755,7 +758,7 @@ widths, light and dark:
 `ChartCard` with the charts `LineChart`, `ColumnChart`, `StackedBands`, `Donut`,
 `BudgetBar`, and `WeekdayBars` and the grids `MonthGrid`, `BudgetGrid`, and
 `DayCalendar`, `LedgerRow`, `DayBand`, `MetricStrip` with its mobile `SummaryCard`, `ViewRow`, `PeriodControl`,
-`MonthPicker`, `Menu` with its right-click `ContextMenu`, `Popover`, `Tooltip`, `Dialog`, `EntryDialog`,
+`MonthPicker`, `Menu` with its right-click `ContextMenu`, `Popover` with its `Term`, `Tooltip`, `Dialog`, `EntryDialog`,
 `BottomSheet`, `BulkBar`, `Peek` with its `PeekLayout` and `AsideLayout`,
 `PropertyList`, `SettingsShell`, `Notes`, `ReceiptSection`, `ReceiptViewer`,
 `LocationMap`, `PrintLedger`, `Amount` with its `AmountRange`, `Gain`, and `PercentChange`,

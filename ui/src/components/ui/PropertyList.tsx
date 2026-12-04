@@ -2,6 +2,7 @@ import { createContext, forwardRef, useContext, useEffect, useId, useRef, useSta
 import type { Icon } from "@phosphor-icons/react"
 import { Link } from "react-router-dom"
 import clsx from "clsx"
+import { Term } from "./Term"
 import s from "./kit.module.css"
 
 // The property's label id, so a value button reads as "Type Expense".
@@ -18,6 +19,7 @@ export function PropertyList({ wide = false, children }: { wide?: boolean; child
 // InlineText as children and set `editable`; static values are plain children.
 export function Property({
   label,
+  definition,
   editable = false,
   empty = false,
   strong = false,
@@ -26,6 +28,8 @@ export function Property({
   children,
 }: {
   label: string
+  // A Glossary term's definition, opened from the label.
+  definition?: string
   editable?: boolean
   // A static value that reads "None" or similar, in ink-3.
   empty?: boolean
@@ -41,7 +45,7 @@ export function Property({
   return (
     <>
       <span className={s.pl} id={labelId}>
-        {label}
+        {definition ? <Term label={label} definition={definition} /> : label}
       </span>
       <div className={s.pvCell}>
         {editable ? (

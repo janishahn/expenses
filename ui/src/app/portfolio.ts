@@ -33,8 +33,8 @@ export const BOOKING_KIND_LABEL: Record<PortfolioTransactionKind, string> = {
   dividend: "Dividend",
   fee: "Fee",
   tax: "Tax",
-  transfer_in: "Transfer in",
-  transfer_out: "Transfer out",
+  transfer_in: "Shares transferred in",
+  transfer_out: "Shares transferred out",
   split: "Split",
 }
 
@@ -56,11 +56,11 @@ export function instrumentSlot(instrument: Pick<PortfolioInstrument, "id">): num
   return ((instrument.id - 1) % 8) + 1
 }
 
-// The name of a depot, or of a booking's depot; a virtual (paper) depot says so wherever it is named.
+// The name of a depot, or of a booking's depot; a paper depot says so wherever it is named.
 export function depotName(accounts: PortfolioAccount[] | undefined, accountId: number): string {
   const account = accounts?.find((entry) => entry.id === accountId)
   if (!account) return "Depot"
-  return account.kind === "paper" ? `${account.name} · paper` : account.name
+  return account.kind === "paper" ? `${account.name} (paper)` : account.name
 }
 
 // A booking's name in a list: its security, or for a fee or tax without one, its depot.
