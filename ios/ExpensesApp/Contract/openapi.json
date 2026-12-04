@@ -18257,6 +18257,18 @@
         "summary": "Preview Portfolio Import"
       }
     },
+    "/api/portfolio/imports/template.csv": {
+      "get": {
+        "description": "A CSV file the import reads: its columns and one example booking per kind.",
+        "operationId": "get_portfolio_import_template_api_portfolio_imports_template_csv_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Portfolio Import Template"
+      }
+    },
     "/api/portfolio/instrument-settings": {
       "get": {
         "operationId": "list_instrument_settings_api_portfolio_instrument_settings_get",
