@@ -400,10 +400,17 @@ def update_transaction(
     txn = user_transaction(db, user_id, transaction_id)
     previous_account_id = txn.account_id
     _assign(db, user_id, txn, data)
-    if txn.account_id != previous_account_id:
-        # The import hash names the old depot; kept, it would pass a re-import
-        # into that depot off as already imported.
-        txn.import_hash = None
+    if txn.import_hash is not None and txn.account_id != previous_account_id:
+        # The import hash moves with the booking, so a re-import into either
+        # depot sees what it holds; the new depot may hold the same row already.
+        if db.scalar(
+            select(PortfolioTransaction.id).where(
+                PortfolioTransaction.account_id == txn.account_id,
+                PortfolioTransaction.import_hash == txn.import_hash,
+                PortfolioTransaction.id != txn.id,
+            )
+        ):
+            txn.import_hash = None
     _check_depots(db, {previous_account_id}, txn)
     return txn
 

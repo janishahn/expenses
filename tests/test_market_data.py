@@ -274,6 +274,30 @@ def test_backfill_stores_unadjusted_closes_of_finished_days(engine, market, cloc
         assert instrument.prices_synced_through == date(2026, 12, 3)
 
 
+def test_backfill_keeps_a_split_after_the_window_start_before_the_first_buy(
+    engine, market, clock
+):
+    market.listing(
+        "AAA.DE",
+        {date(2026, 1, 2): 50.0, date(2026, 7, 10): 52.0},
+        splits={date(2026, 6, 15): (2.0, 1.0)},
+    )
+    clock.now = _at(date(2026, 12, 3), 18)
+    with Session(engine) as db, market.client() as client:
+        account = _user(db)
+        instrument = _instrument(db, yahoo_symbol="AAA.DE", symbol_status="resolved")
+        _trade(db, account, instrument, date(2026, 7, 10))
+
+        market_data.backfill_prices(db, instrument, client=client)
+
+        # January's close is stored as traded, before the split.
+        assert _closes(db, instrument)[date(2026, 1, 2)] == 100_000_000
+        assert (instrument.last_split_on, instrument.last_split_ratio) == (
+            date(2026, 6, 15),
+            "2:1",
+        )
+
+
 @pytest.mark.parametrize(
     ("setup", "expected"),
     [

@@ -225,11 +225,11 @@ def _imported(
             )
         ) from None
     # Stored: changing these fields or their format breaks re-imports of files
-    # imported before. The note stays out, so editing it keeps a row the same.
+    # imported before. The note stays out, so editing it keeps a row the same,
+    # and so does the depot, so a booking moved back still counts as imported.
     payload = "|".join(
         str(value)
         for value in (
-            account_id,
             booking.kind,
             booking.occurred_on.isoformat(),
             booking.isin or "",
@@ -268,7 +268,7 @@ def _plan(
     seen = set(
         db.scalars(
             select(PortfolioTransaction.import_hash).where(
-                PortfolioTransaction.user_id == user_id,
+                PortfolioTransaction.account_id == parsed.account_id,
                 PortfolioTransaction.import_hash.in_(incoming),
             )
         )

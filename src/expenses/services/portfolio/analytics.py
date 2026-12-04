@@ -155,6 +155,49 @@ class Ledger:
                 denominator *= split_denominator
         return numerator, denominator
 
+    def split_lag(
+        self, account_id: int, instrument_id: int, day: date
+    ) -> tuple[int, int]:
+        """The ratio of the splits through `day` that the depot books only
+        after it: until then its shares stay in the older units."""
+        numerator = denominator = 1
+        booked = self.split_bookings.get((account_id, instrument_id), ())
+        for split_on, split_numerator, split_denominator in self.splits.get(
+            instrument_id, ()
+        ):
+            if split_on <= day and any(
+                (booked_numerator, booked_denominator)
+                == (split_numerator, split_denominator)
+                and day < booked_on <= split_on + _SAME_SPLIT
+                for booked_on, booked_numerator, booked_denominator in booked
+            ):
+                numerator *= split_numerator
+                denominator *= split_denominator
+        return numerator, denominator
+
+
+def price_in_units(
+    ledger: Ledger, instrument: Instrument, micros: int, on: date, through: date
+) -> Decimal:
+    """A price of `on` in the share units of `through`: by the booked splits,
+    and by the split the market reports when no depot booked it, as when the
+    security was bought only after it."""
+    numerator, denominator = ledger.split_since(instrument.id, on, through)
+    price = Decimal(micros) * denominator / numerator
+    split_on, ratio = instrument.last_split_on, instrument.last_split_ratio
+    if (
+        split_on is not None
+        and ratio is not None
+        and on < split_on <= through
+        and not any(
+            abs(day - split_on) <= _SAME_SPLIT
+            for day, _, _ in ledger.splits.get(instrument.id, ())
+        )
+    ):
+        numerator, denominator = ratio.split(":")
+        price = price * Decimal(denominator) / Decimal(numerator)
+    return price
+
 
 def load_ledger(db: Session, user_id: int, depot_id: int | None = None) -> Ledger:
     """The bookings of one depot, or of all real depots when `depot_id` is None.
@@ -531,18 +574,28 @@ _TRANSFERS = ("transfer_in", "transfer_out")
 def _worth(
     ledger: Ledger,
     quote: Quote,
+    account_id: int,
     instrument_id: int,
     quantity_e8: int,
     counted_on: date,
     day: date,
 ) -> int:
-    """The value on `day` of a quantity in the share units of `counted_on`."""
-    since_count = ledger.split_since(instrument_id, counted_on, day)
+    """The value on `day` of a depot's quantity in its share units of
+    `counted_on`."""
+    since_numerator, since_denominator = ledger.split_since(
+        instrument_id, counted_on, day
+    )
+    lag_numerator, lag_denominator = ledger.split_lag(
+        account_id, instrument_id, counted_on
+    )
     since_quote = ledger.split_since(instrument_id, quote.on, day)
     return value_cents(
         quantity_e8,
         quote.price_micros,
-        (since_quote[0] * since_count[1], since_quote[1] * since_count[0]),
+        (
+            since_quote[0] * since_denominator * lag_denominator,
+            since_quote[1] * since_numerator * lag_numerator,
+        ),
     )
 
 
@@ -557,6 +610,7 @@ def _paid_in(
     moved = _worth(
         ledger,
         quotes[txn.instrument_id],
+        txn.account_id,
         txn.instrument_id,
         txn.quantity_e8,
         txn.occurred_on,
@@ -638,7 +692,7 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]:
                 entry = _worth(
                     ledger,
                     quotes[position[1]],
-                    position[1],
+                    *position,
                     quantity - old_sold,
                     day - timedelta(days=1),
                     day,
@@ -685,8 +739,16 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]:
                 flow += sum(-txn.net_cents for txn in waited)
                 del waiting[position]
         value = sum(
-            _worth(ledger, quotes[instrument_id], instrument_id, quantity, day, day)
-            for (_, instrument_id), quantity in held.items()
+            _worth(
+                ledger,
+                quotes[instrument_id],
+                account_id,
+                instrument_id,
+                quantity,
+                day,
+                day,
+            )
+            for (account_id, instrument_id), quantity in held.items()
             if instrument_id in quotes
         )
         base = previous_value + bought

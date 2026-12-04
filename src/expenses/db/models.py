@@ -1210,7 +1210,7 @@ class PortfolioTransaction(Base):
     __tablename__ = "portfolio_transactions"
     __table_args__ = (
         UniqueConstraint(
-            "user_id", "import_hash", name="uq_portfolio_transactions_user_hash"
+            "account_id", "import_hash", name="uq_portfolio_transactions_account_hash"
         ),
         Index("ix_portfolio_transactions_user_date", "user_id", "occurred_on"),
         Index("ix_portfolio_transactions_account_date", "account_id", "occurred_on"),

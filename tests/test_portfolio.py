@@ -1428,11 +1428,11 @@ def test_an_upload_is_previewed_then_imported_once(
         "/api/portfolio/accounts", headers=headers, json={"name": "Depot"}
     ).json()["id"]
 
-    def upload(step: str, *files: tuple[str, bytes]):
+    def upload(step: str, *files: tuple[str, bytes], into: int | None = None):
         return client.post(
             f"/api/portfolio/imports/{step}",
             headers=headers,
-            data={"account_id": str(depot)},
+            data={"account_id": str(into or depot)},
             files=[("files", file) for file in files],
         )
 
@@ -1508,14 +1508,32 @@ def test_an_upload_is_previewed_then_imported_once(
             "tax_cents",
             "net_cents",
         )
-    } | {"account_id": paper, "isin": stored["instrument"]["isin"]}
-    assert (
-        client.put(
-            f"/api/portfolio/transactions/{stored['id']}", headers=headers, json=moved
-        ).status_code
-        == 200
-    )
+    } | {"isin": stored["instrument"]["isin"]}
+
+    def move(account_id: int) -> None:
+        assert (
+            client.put(
+                f"/api/portfolio/transactions/{stored['id']}",
+                headers=headers,
+                json=moved | {"account_id": account_id},
+            ).status_code
+            == 200
+        )
+
+    move(paper)
     assert upload("preview", ("depot.csv", csv)).json()["new_count"] == 1
+    assert upload("preview", ("depot.csv", csv), into=paper).json()["new_count"] == 0
+    # Moved back, it counts as imported there again.
+    move(depot)
+    assert upload("preview", ("depot.csv", csv)).json()["new_count"] == 0
+    # Moved into a depot that imported the same row, it leaves that row the
+    # imported one.
+    assert (
+        upload("commit", ("depot.csv", csv), into=paper).json()["imported_count"] == 1
+    )
+    move(paper)
+    assert upload("preview", ("depot.csv", csv)).json()["new_count"] == 1
+    assert upload("preview", ("depot.csv", csv), into=paper).json()["new_count"] == 0
 
 
 def test_a_virtual_depot_counts_only_on_its_own(
@@ -1783,6 +1801,14 @@ def test_a_benchmark_and_prices_on_a_date_show_only_what_the_user_uses(
         "source": "close",
     }
     assert price_on(_OTHER_ISIN, "2026-01-10")["price_micros"] == 110_000_000
+    # A split the market reports since the latest close, booked nowhere.
+    reported = db_session.get(Instrument, instruments[_OTHER_ISIN])
+    reported.last_split_on, reported.last_split_ratio = date(2026, 1, 10), "2:1"
+    db_session.commit()
+    assert price_on(_OTHER_ISIN, "2026-01-09")["price_micros"] == 110_000_000
+    assert price_on(_OTHER_ISIN, "2026-01-10")["price_micros"] == 55_000_000
+    reported.last_split_on = reported.last_split_ratio = None
+    db_session.commit()
     # A split booked since the latest price puts it in the new shares.
     split = _booking(
         depot, "split", "2026-01-12", isin=_ISIN, split_numerator=4, split_denominator=1
@@ -1919,3 +1945,40 @@ def test_one_split_booked_by_two_depots_on_different_days_counts_once() -> None:
         4,
         1,
     )
+
+
+def test_a_depot_booking_a_split_days_later_keeps_its_value() -> None:
+    closes = [10**8, 10**8, 5 * 10**7, 5 * 10**7, 5 * 10**7, 5 * 10**7]
+    ledger, book = _priced(closes, None)
+    second = ledger.transactions[0]
+    ledger.transactions.append(
+        PortfolioTransaction(
+            id=2,
+            account_id=2,
+            kind="buy",
+            occurred_on=_START,
+            instrument_id=1,
+            instrument=second.instrument,
+            quantity_e8=second.quantity_e8,
+            price_micros=second.price_micros,
+            gross_cents=second.gross_cents,
+            fee_cents=0,
+            tax_cents=0,
+            net_cents=second.net_cents,
+        )
+    )
+    for txn_id, account_id, day in ((3, 1, 2), (4, 2, 4)):
+        ledger.transactions.append(
+            _no_cash(
+                id=txn_id,
+                account_id=account_id,
+                kind="split",
+                occurred_on=_START + timedelta(days=day),
+                split_numerator=2,
+                split_denominator=1,
+            )
+        )
+    result = performance(ledger, book, None, _START + timedelta(days=5))
+    assert {point.value_cents for point in result.points} == {200_000}
+    # Never below its peak.
+    assert result.max_drawdown is None

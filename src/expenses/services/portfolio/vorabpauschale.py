@@ -22,7 +22,7 @@ from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Literal, cast
 
 from expenses.db.models import Instrument, PortfolioTransaction
-from expenses.services.portfolio.analytics import _SAME_SPLIT, Ledger
+from expenses.services.portfolio.analytics import Ledger, price_in_units
 from expenses.services.portfolio.ledger import DepotReplay
 from expenses.services.portfolio.valuation import PriceBook, Quote
 
@@ -157,28 +157,6 @@ def _in_units(
     """A per-share amount of `on` in the share units of `through`."""
     numerator, denominator = ledger.split_since(instrument_id, on, through)
     return micros * denominator / numerator
-
-
-def _price_in_units(
-    ledger: Ledger, instrument: Instrument, micros: int, on: date, through: date
-) -> Decimal:
-    """A price of `on` in the share units of `through`: by the booked splits,
-    and by the split the market reports when no depot booked it, as when the
-    fund was bought only after it."""
-    price = _in_units(ledger, instrument.id, Decimal(micros), on, through)
-    split_on, ratio = instrument.last_split_on, instrument.last_split_ratio
-    if (
-        split_on is not None
-        and ratio is not None
-        and on < split_on <= through
-        and not any(
-            abs(day - split_on) <= _SAME_SPLIT
-            for day, _, _ in ledger.splits.get(instrument.id, ())
-        )
-    ):
-        numerator, denominator = ratio.split(":")
-        price = price * Decimal(denominator) / Decimal(numerator)
-    return price
 
 
 def held_on(replay: DepotReplay, instrument_id: int, day: date) -> int:
@@ -359,10 +337,10 @@ def estimate(
                 )
                 continue
             distributed = distributions.get(instrument_id, Decimal(0))
-            first_micros = _price_in_units(
+            first_micros = price_in_units(
                 ledger, instrument, first.price_micros, first.on, through
             )
-            last_micros = _price_in_units(
+            last_micros = price_in_units(
                 ledger, instrument, last.price_micros, last.on, through
             )
             basisertrag = first_micros * basiszins * _BASISERTRAG_SHARE

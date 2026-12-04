@@ -132,7 +132,7 @@ def upgrade() -> None:
         sa.Column("note", sa.Text()),
         sa.Column("created_at", sa.DateTime(), nullable=False),
         sa.UniqueConstraint(
-            "user_id", "import_hash", name="uq_portfolio_transactions_user_hash"
+            "account_id", "import_hash", name="uq_portfolio_transactions_account_hash"
         ),
         sa.CheckConstraint(
             "kind in ('buy', 'sell', 'dividend', 'fee', 'tax', "

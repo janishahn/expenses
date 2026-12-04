@@ -696,9 +696,15 @@ def _store_history(
                 for day, close in sorted(history.closes.items())
             ],
         )
-    # A split before anyone held the instrument needs no hint.
+    # A split before the stored closes changes none of them; a later one, even
+    # before the first booking, puts the closes of its year in other units.
     split = next(
-        (split for split in reversed(history.splits) if split.on > earliest), None
+        (
+            split
+            for split in reversed(history.splits)
+            if split.on > history_start(earliest)
+        ),
+        None,
     )
     if split is not None and (
         instrument.last_split_on is None or split.on > instrument.last_split_on

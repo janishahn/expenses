@@ -1956,7 +1956,7 @@ export interface paths {
          * @description The price to prefill a booking with: the user's own price or the stored
          *     close on or before the date, in the shares of that date after the splits
          *     since in the scope, as Holdings counts them: the real depots', and
-         *     `depot_id`'s own. None for a security the user does not use yet; its
+         *     `depot_id`'s own, and the market's latest when none booked it. None for a security the user does not use yet; its
          *     closes arrive once a booking of it is saved.
          */
         get: operations["get_price_on_api_portfolio_price_on_get"];
