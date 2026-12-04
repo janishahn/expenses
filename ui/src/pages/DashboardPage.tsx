@@ -7,6 +7,7 @@ import { EyeSlashIcon } from "@phosphor-icons/react/EyeSlash"
 import { FunnelIcon } from "@phosphor-icons/react/Funnel"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch } from "../app/api"
+import { useModules } from "../app/auth"
 import type { components } from "../app/api-schema"
 import type { CategorySummary } from "../app/api-types"
 import { RANGE_LABEL, formatComparisonWindow, formatCount, formatPercent } from "../app/format"
@@ -19,6 +20,7 @@ import { CategoryGlyph } from "../components/ui/CategoryGlyph"
 import { paceState } from "./budget-pace"
 import { ChartCard, ChartTable, ChartTooltip, TableLink, type LegendEntry } from "../components/ui/ChartCard"
 import { BudgetBar, CardRow, Donut, LineChart, StackedBands, type StackedRow } from "../components/ui/Charts"
+import { NetWorthCard } from "./NetWorthCard"
 import { EmptyState } from "../components/ui/EmptyState"
 import { useIsDesktop } from "../components/ui/layout-state"
 import { AmountCell, Cell, List, Row, TransactionAmount, type Columns } from "../components/ui/LedgerRow"
@@ -59,7 +61,7 @@ type DurablePurchase = {
   category: CategorySummary | null
 }
 
-type CardKey = "balance" | "spending" | "share"
+type CardKey = "balance" | "spending" | "share" | "networth"
 
 const DEFAULT_PERIOD: PeriodSelection = { slug: "this_month" }
 const HIDDEN_CARDS_KEY = "ew.dashboard.hidden"
@@ -76,7 +78,7 @@ const DURABLE_COLUMNS: Columns = {
 function readHiddenCards(): CardKey[] {
   try {
     const stored: unknown = JSON.parse(window.localStorage.getItem(HIDDEN_CARDS_KEY) ?? "[]")
-    return Array.isArray(stored) ? stored.filter((key): key is CardKey => ["balance", "spending", "share"].includes(key)) : []
+    return Array.isArray(stored) ? stored.filter((key): key is CardKey => ["balance", "spending", "share", "networth"].includes(key)) : []
   } catch {
     return []
   }
@@ -107,6 +109,7 @@ function localIsoDate(date: Date): string {
 // oxlint-disable-next-line complexity
 function DashboardPage() {
   const navigate = useNavigate()
+  const modules = useModules()
   const categoryColors = useCategoryColors()
   const hidden = usePrivacy()
   const isDesktop = useIsDesktop()
@@ -201,6 +204,8 @@ function DashboardPage() {
     setHiddenCards(next)
     storeHiddenCards(next)
   }
+  // Net worth counts the whole balance and every depot, so the tag filter does not reach it.
+  const netWorthCard = modules.portfolio && !hiddenCards.includes("networth") ? <NetWorthCard onHide={() => hideCard("networth")} /> : null
   const showAllCards = () => {
     setHiddenCards([])
     storeHiddenCards([])
@@ -755,6 +760,7 @@ function DashboardPage() {
             {balanceCard}
             {recentCard}
           </CardRow>
+          {netWorthCard}
           {spendingCard}
           <CardRow>
             {shareCard}
@@ -767,6 +773,7 @@ function DashboardPage() {
           {budgetsCard}
           {recentCard}
           {balanceCard}
+          {netWorthCard}
           {spendingCard}
           {shareCard}
         </>
