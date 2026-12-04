@@ -29,6 +29,7 @@ import {
   localIsoDate,
   useBookings,
   useDepots,
+  useHoldingParent,
   useHoldings,
 } from "../app/portfolio"
 import { usePrivacy } from "../app/privacy"
@@ -53,7 +54,6 @@ import { BookingDialog, type BookingDraft } from "./BookingDialog"
 import { ManualPriceDialog, SymbolDialog } from "./HoldingDialogs"
 import { RANGE_OPTIONS, dayAxis, parseRange, rangeStart, thinned, timeAxis, type ChartRange } from "./portfolio-ranges"
 
-const PORTFOLIO_CRUMB = [{ label: "Portfolio", to: "/portfolio" }]
 // Fixed widths on phones too, so each column lines up with its heading. Phones keep three columns,
 // which hold a full date and six-figure amounts at 375px.
 const LOT_COLUMNS: Columns = {
@@ -622,6 +622,7 @@ function HoldingPage() {
   usePrivacy()
   const instrumentId = Number(useParams().instrumentId)
   const [dialog, setDialog] = useState<HoldingDialog>(null)
+  const crumbs = [useHoldingParent()]
   const history = useQuery({
     queryKey: [...PORTFOLIO_KEY, "prices", instrumentId],
     queryFn: () => apiFetch<PortfolioPriceHistory>(`/api/portfolio/instruments/${instrumentId}/prices`),
@@ -649,19 +650,19 @@ function HoldingPage() {
   })
 
   if (!Number.isInteger(instrumentId) || isApiErrorStatus(history.error, 404)) {
-    return <PanelError title="Security" parents={PORTFOLIO_CRUMB} message="This security is not in your portfolio." returnTo={PORTFOLIO_CRUMB[0]} />
+    return <PanelError title="Security" parents={crumbs} message="This security is not in your portfolio." returnTo={crumbs[0]} />
   }
   const loading = history.isLoading || holdings.isLoading || bookings.isLoading || realized.isLoading || dividends.isLoading
   if (loading) {
     return (
-      <Panel title="Security" parents={PORTFOLIO_CRUMB}>
+      <Panel title="Security" parents={crumbs}>
         <LoadingBody label="Loading the holding…" />
       </Panel>
     )
   }
   if (!history.data || !holdings.data || !bookings.data || !realized.data || !dividends.data) {
     return (
-      <Panel title="Security" parents={PORTFOLIO_CRUMB}>
+      <Panel title="Security" parents={crumbs}>
         <ErrorBody message="Unable to load the holding." />
       </Panel>
     )
@@ -695,7 +696,7 @@ function HoldingPage() {
   return (
     <Panel
       title={name}
-      parents={PORTFOLIO_CRUMB}
+      parents={crumbs}
       actions={
         <Menu label="More actions" trigger={<IconButton icon={DotsThreeIcon} label="More actions" />}>
           <MenuItem onSelect={() => setDialog({ kind: "booking", draft: { isin: instrument.isin, account_id: firstDepot } })}>Add booking</MenuItem>

@@ -1,4 +1,5 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query"
+import { useLocation, useNavigate } from "react-router-dom"
 import { apiFetch } from "./api"
 import { announcePortfolioChange, shortDateLabel } from "./transactions"
 import type {
@@ -79,6 +80,19 @@ export function likelyDepot(
 
 export function holdingPath(instrumentId: number): string {
   return `/portfolio/holdings/${instrumentId}`
+}
+
+// Opens a holding, remembering the portfolio view it came from for the holding's breadcrumb.
+export function useOpenHolding(): (path: string) => void {
+  const navigate = useNavigate()
+  const location = useLocation()
+  return (path) => void navigate(path, { state: { from: `${location.pathname}${location.search}` } })
+}
+
+// The portfolio view a holding was opened from, such as the closed list, else the portfolio.
+export function useHoldingParent(): { label: string; to: string } {
+  const from = (useLocation().state as { from?: unknown } | null)?.from
+  return { label: "Portfolio", to: typeof from === "string" && from.startsWith("/portfolio") ? from : "/portfolio" }
 }
 
 export function useDepots() {
