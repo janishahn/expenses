@@ -992,10 +992,16 @@ function Overview({
       </Pair>
       <HoldingsCard holdings={data} depots={depots} depotId={depotId} view={holdingsView} onView={setHoldingsView} />
       {depotId === null ? <TagAllocation /> : null}
-      <Pair>
-        {period}
+      {/* 1D's change is the holdings' day change in the Value header; a period of daily closes
+          would contradict it. */}
+      {range === "1d" ? (
         <ReturnsCard depotId={depotId} />
-      </Pair>
+      ) : (
+        <Pair>
+          {period}
+          <ReturnsCard depotId={depotId} />
+        </Pair>
+      )}
       {/* Net worth always counts every real depot, so it shows only while the page does too. */}
       {modules.expenses && depotId === null ? <NetWorthCard holdings={data} onJump={showUnpriced} /> : null}
       {comparing ? <CompareDialog current={preferences.data?.benchmark ?? null} onClose={() => setComparing(false)} /> : null}

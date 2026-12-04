@@ -97,6 +97,10 @@ test.describe("Portfolio", () => {
     await allocationNote.click()
     await expect(holdings.getByRole("listitem", { name: UNLISTED })).toBeFocused()
 
+    // 1D's change is the Value header's day change, so no period of daily closes beside it.
+    await page.getByRole("radiogroup", { name: "Range" }).getByRole("radio", { name: "1D" }).click()
+    await expect(page.getByRole("region", { name: "Returns" })).toBeVisible()
+    await expect(page.getByRole("region", { name: "Period" })).toHaveCount(0)
     await page.getByRole("radiogroup", { name: "Range" }).getByRole("radio", { name: "Max" }).click()
     await expect(page).toHaveURL(/range=max/)
     const allocation = page.getByRole("region", { name: "Allocation" })
