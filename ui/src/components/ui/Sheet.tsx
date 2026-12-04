@@ -177,6 +177,7 @@ export function SummaryCard({ lead, budget, metrics }: { lead: Metric; budget?: 
               <MetricLabel metric={metric} />
             </div>
             <div className={s.summaryValue}>{metric.value}</div>
+            {metric.detail != null ? <div className={s.delta}>{metric.detail}</div> : null}
           </div>
         ))}
       </div>
