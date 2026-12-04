@@ -336,17 +336,12 @@ function PortfolioActivityPage() {
     </>
   )
   // While the list shows one active depot, new bookings and imports go there.
-  const filteredDepot = depots.data?.some((depot) => depot.id === filters.depot && !depot.archived_at) ? filters.depot : null
   const dialogs = (
     <>
       {editing ? (
-        <BookingDialog
-          booking={editing === "new" ? undefined : editing}
-          draft={editing === "new" && filteredDepot !== null ? { account_id: filteredDepot } : undefined}
-          onClose={() => setEditing(null)}
-        />
+        <BookingDialog booking={editing === "new" ? undefined : editing} preferredDepot={filters.depot} onClose={() => setEditing(null)} />
       ) : null}
-      {importing ? <PortfolioImportDialog accountId={filteredDepot} onClose={() => setImporting(false)} /> : null}
+      {importing ? <PortfolioImportDialog preferredDepot={filters.depot} onClose={() => setImporting(false)} /> : null}
     </>
   )
 

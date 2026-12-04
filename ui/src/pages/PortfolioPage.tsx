@@ -162,6 +162,11 @@ function ValueTotal({ holdings }: { holdings: PortfolioHoldings }) {
   return !holdings.holdings.length && holdings.unpriced.length ? "–" : <Amount cents={holdings.value_cents} />
 }
 
+// A point's value; today's, of a portfolio held only unpriced, is unknown like the total.
+function PointValue({ values, index, holdings }: { values: number[]; index: number; holdings: PortfolioHoldings }) {
+  return index === values.length - 1 && !holdings.holdings.length && holdings.unpriced.length ? "–" : <Amount cents={values[index]} />
+}
+
 const VALUE_LEGEND: LegendEntry[] = [
   { key: "value", label: "Value", color: "var(--ink)", mark: "line" },
   { key: "invested", label: "Invested", color: "var(--ink-3)", mark: "line" },
@@ -215,6 +220,7 @@ function ValueCard({
           : "No values in this range"
 
   const total = <ValueTotal holdings={holdings} />
+  const pointValue = (index: number) => <PointValue values={plot?.values ?? []} index={index} holdings={holdings} />
   const detail = <ChangeLine range={range} start={start} holdings={holdings} performance={performance.data} />
   return (
     <ChartCard
@@ -230,11 +236,11 @@ function ValueCard({
           <ChartTable
             label="Portfolio value"
             columns={plot.invested ? ["Date", "Value", "Invested"] : ["Time", "Value"]}
-            rows={plot.values.map((value, index) => ({
+            rows={plot.values.map((_, index) => ({
               key: String(index),
               cells: [
                 plot.pointLabel(index),
-                <Amount cents={value} />,
+                pointValue(index),
                 ...(plot.invested ? [<Amount cents={plot.invested[index]} />] : []),
               ],
             }))}
@@ -257,7 +263,7 @@ function ValueCard({
               <ChartTooltip
                 title={plot.pointLabel(index)}
                 rows={[
-                  { key: "value", label: "Value", value: <Amount cents={plot.values[index]} />, color: "var(--ink)", mark: "line" },
+                  { key: "value", label: "Value", value: pointValue(index), color: "var(--ink)", mark: "line" },
                   ...(plot.invested
                     ? [{ key: "invested", label: "Invested", value: <Amount cents={plot.invested[index]} />, color: "var(--ink-3)", mark: "line" as const }]
                     : []),

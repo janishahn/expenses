@@ -450,10 +450,13 @@ function SecurityField({
 export function BookingDialog({
   booking,
   draft,
+  preferredDepot = null,
   onClose,
 }: {
   booking?: PortfolioTransaction
   draft?: BookingDraft
+  // The depot to start in while it is active, such as the one Activity is filtered to.
+  preferredDepot?: number | null
   onClose: () => void
 }) {
   const queryClient = useQueryClient()
@@ -473,7 +476,7 @@ export function BookingDialog({
   // Until the user picks one, the depot and security follow the data as it loads. The depot of the
   // latest booking is the likely one for the next.
   const [chosenAccount, setAccountId] = useState<number | null | undefined>(start.account_id)
-  const accountId = chosenAccount === undefined ? likelyDepot(bookings.data, depots.data) : chosenAccount
+  const accountId = chosenAccount === undefined ? likelyDepot(bookings.data, depots.data, preferredDepot) : chosenAccount
   const [chosenSecurity, setSecurity] = useState<string | null>(null)
   const security = chosenSecurity ?? securityChoice(start.isin, instruments)
 

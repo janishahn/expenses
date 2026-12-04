@@ -64,10 +64,15 @@ export function bookingTitle(booking: PortfolioTransaction, accounts: PortfolioA
   return booking.instrument ? instrumentName(booking.instrument) : depotName(accounts, booking.account_id)
 }
 
-// The depot a new booking or import most likely goes to: the latest booking's while it is active,
-// else the first active one.
-export function likelyDepot(bookings: PortfolioTransaction[] | undefined, accounts: PortfolioAccount[] | undefined): number | null {
+// The depot a new booking or import most likely goes to: `preferred` (such as the depot a list is
+// filtered to) while it is active, else the latest booking's, else the first active one.
+export function likelyDepot(
+  bookings: PortfolioTransaction[] | undefined,
+  accounts: PortfolioAccount[] | undefined,
+  preferred: number | null = null
+): number | null {
   const active = (accounts ?? []).filter((account) => !account.archived_at)
+  if (active.some((account) => account.id === preferred)) return preferred
   const latest = bookings?.[0]?.account_id
   return active.find((account) => account.id === latest)?.id ?? active[0]?.id ?? null
 }

@@ -240,6 +240,9 @@
 .chk { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
 .checks { display: flex; flex-wrap: wrap; gap: 10px 18px; padding: 4px 0; }
 .link { color: var(--focus); cursor: pointer; text-decoration: none; background: none; border: 0; padding: 0; font: inherit; }
+/* A link on a line of its own is a control: its hit area grows to 24px, and 44px on touch. */
+.jumpLink { position: relative; display: inline-block; }
+.jumpLink::after { content: ""; position: absolute; inset: -4px 0; }
 @media (hover: hover) and (pointer: fine) {
   .link:hover { text-decoration: underline; }
 }
@@ -1232,6 +1235,10 @@ button.actHead { cursor: pointer; }
   .tplRow { flex-wrap: nowrap; overflow: auto; padding-bottom: 9px; }
   .dgChips { row-gap: 18px; }
   .ib::before { inset: -8px; }
+  /* Below the line: a card header's controls can sit just above it, and a lead that opens with
+     the link keeps clear of their hit areas. */
+  .jumpLink::after { inset: 0 0 -28px; }
+  .chartLead:has(> :first-child > .jumpLink) { padding-top: 8px; }
   /* The input reaches past its 30px frame to a 44px target. */
   .input input, .input select { height: calc(100% + 14px); margin-block: -7px; }
   .viewrow .input input { height: calc(100% + 18px); margin-block: -9px; }

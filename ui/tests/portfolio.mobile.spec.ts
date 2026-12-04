@@ -73,6 +73,26 @@ test.describe("Portfolio (mobile)", () => {
       carried_cost_cents: 50_000,
       carried_acquired_on: isoDaysAgo(60),
     })
+    // Sold off, so Closed has a row.
+    await createBooking(request, csrfToken, {
+      account_id: depot,
+      kind: "transfer_in",
+      occurred_on: isoDaysAgo(30),
+      isin: "DE0005933931",
+      quantity_e8: 2e8,
+      carried_cost_cents: 10_000,
+      carried_acquired_on: isoDaysAgo(60),
+    })
+    await createBooking(request, csrfToken, {
+      account_id: depot,
+      kind: "sell",
+      occurred_on: isoDaysAgo(10),
+      isin: "DE0005933931",
+      quantity_e8: 2e8,
+      price_micros: 60_000_000,
+      gross_cents: 12_000,
+      net_cents: 12_000,
+    })
     const holding = await waitForPricedHolding(request, "XXDEMO000015")
 
     await page.goto("/portfolio")
@@ -81,11 +101,16 @@ test.describe("Portfolio (mobile)", () => {
     await expect(page).toHaveURL(/range=1m/)
     await expectFitsThePhone(page)
 
+    await page.getByRole("radiogroup", { name: "Positions" }).getByRole("radio", { name: "Closed" }).click()
+    await expect(page.getByRole("list", { name: "Closed positions" }).getByRole("listitem", { name: "DE0005933931" })).toContainText("+20,00")
+    await expectFitsThePhone(page)
+    await page.getByRole("radiogroup", { name: "Positions" }).getByRole("radio", { name: "Open" }).click()
+
     await page.getByRole("list", { name: "Holdings" }).getByRole("listitem", { name: holding.instrument.name }).click()
     await expect(page.getByRole("region", { name: "Lots" })).toBeVisible()
     await expectFitsThePhone(page)
 
-    for (const path of ["/portfolio?holdings=closed", "/portfolio/activity", "/portfolio/dividends", "/settings/depots"]) {
+    for (const path of ["/portfolio/activity", "/portfolio/dividends", "/settings/depots"]) {
       await page.goto(path)
       await page.waitForLoadState("networkidle")
       await expect(page.getByTestId("route-loading")).toHaveCount(0)
