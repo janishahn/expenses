@@ -74,7 +74,7 @@ from expenses.services.portfolio.valuation import (
 class Ledger:
     transactions: list[PortfolioTransaction]
     instruments: dict[int, Instrument]
-    # Split bookings of the user's depots outside the scope: shares moved from
+    # Split bookings of the user's real depots outside the scope: shares moved from
     # one arrive in the new units (see `split_since`).
     other_splits: list[PortfolioTransaction] = field(default_factory=list)
 
@@ -144,7 +144,8 @@ def load_ledger(db: Session, user_id: int, depot_id: int | None = None) -> Ledge
     """The bookings of one depot, or of all real depots when `depot_id` is None.
 
     A virtual depot counts only on its own. The split bookings of the user's
-    other depots come along for `split_since`.
+    other real depots come along for `split_since`; a paper depot's never
+    change real values.
     """
     in_scope = (
         PortfolioAccount.kind == "real"
@@ -159,7 +160,11 @@ def load_ledger(db: Session, user_id: int, depot_id: int | None = None) -> Ledge
         .options(selectinload(PortfolioTransaction.instrument))
         .where(
             PortfolioTransaction.user_id == user_id,
-            in_scope | (PortfolioTransaction.kind == "split"),
+            in_scope
+            | (
+                (PortfolioTransaction.kind == "split")
+                & (PortfolioAccount.kind == "real")
+            ),
         )
     ).tuples():
         (transactions if scoped else other_splits).append(txn)
@@ -629,9 +634,10 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]:
                 assert txn.instrument_id is not None
                 waiting[(txn.account_id, txn.instrument_id)].append(txn)
         for position, waited in list(waiting.items()):
-            # Closed in its depot before any price: the cash result is known,
-            # the returns stay without it. A transfer would need a price.
-            if not held.get(position) and not any(
+            # Held and closed in its depot before any price: the cash result
+            # is known, the returns stay without it. A transfer would need a
+            # price; a booking of a position never held waits for one.
+            if held.get(position) == 0 and not any(
                 txn.kind in _TRANSFERS for txn in waited
             ):
                 flow += sum(-txn.net_cents for txn in waited)

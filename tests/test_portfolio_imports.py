@@ -204,15 +204,20 @@ def test_a_stored_booking_its_own_row_repeats_matches_no_other_row(db):
     # As if it came from a statement with the same order number.
     _stored(db)[0].source = "consorsbank_pdf"
     db.commit()
-    # The stored fill again, and an equal second fill.
-    both = imports.read_csv(
-        f"{header}{fill}A\n{fill}B\n".encode(), account_id=account.id, max_rows=10
-    )
-    preview = imports.preview_import(db, account.user_id, both)
-    assert [(row.duplicate, row.matches_transaction_id) for row in preview.rows] == [
-        (True, None),
-        (False, None),
-    ]
+    # The stored fill again, and an equal second fill, in either order.
+    for order, expected in (
+        ("AB", [(True, None), (False, None)]),
+        ("BA", [(False, None), (True, None)]),
+    ):
+        both = imports.read_csv(
+            (header + "".join(f"{fill}{ref}\n" for ref in order)).encode(),
+            account_id=account.id,
+            max_rows=10,
+        )
+        preview = imports.preview_import(db, account.user_id, both)
+        assert [
+            (row.duplicate, row.matches_transaction_id) for row in preview.rows
+        ] == expected
 
 
 def test_a_statement_the_ledger_refuses_skips_only_its_file(monkeypatch):

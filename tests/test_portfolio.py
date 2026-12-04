@@ -1555,14 +1555,16 @@ def test_a_virtual_depot_counts_only_on_its_own(
     ):
         assert client.get(f"/api/portfolio/{path}?depot_id=999").status_code == 404
 
-    # The virtual depot's split still counts for the real depots' values.
-    ledger = load_ledger(db_session, db_session.scalar(select(User.id)))
+    # A paper depot's split never changes real values; its own scope has it.
+    user_id = db_session.scalar(select(User.id))
+    ledger = load_ledger(db_session, user_id)
     assert {txn.account_id for txn in ledger.transactions} == {real["id"]}
     [instrument_id] = ledger.instrument_ids
-    assert ledger.split_since(instrument_id, date(2026, 1, 31), date(2026, 2, 2)) == (
-        2,
-        1,
-    )
+    split_window = (instrument_id, date(2026, 1, 31), date(2026, 2, 2))
+    assert ledger.split_since(*split_window) == (1, 1)
+    assert load_ledger(db_session, user_id, virtual["id"]).split_since(
+        *split_window
+    ) == (2, 1)
 
 
 def test_a_second_equal_split_and_a_tax_off_its_net_are_refused(
@@ -1665,6 +1667,13 @@ def test_an_unpriced_position_closing_in_one_depot_counts_that_day() -> None:
     day = _START + timedelta(days=1)
     assert performance(ledger, book, day, day).gain_cents == 2_000
     assert performance(ledger, book, end, end).gain_cents == 1_000
+
+
+def test_a_tax_on_an_unpriced_security_never_held_stays_out_of_gain() -> None:
+    held = [("buy", 1, 10, -100_000)]
+    without = _ttwror_case([held, []], {1: [100, 100]})
+    ledger, book, end = _case([held, [("tax", 2, 0, -923)]], {1: [100, 100]})
+    assert performance(ledger, book, None, end).gain_cents == without[1]
 
 
 def test_a_benchmark_and_prices_on_a_date_show_only_what_the_user_uses(
