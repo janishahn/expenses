@@ -440,18 +440,19 @@ def test_a_position_moving_depots_closes_once_with_its_late_dividend() -> None:
     bookings = _Bookings(_instrument())
     bookings.buy(date(2025, 2, 3), 10, 100_000)
     bookings.add("sell", date(2025, 3, 3), quantity_e8=5 * 10**8, net_cents=60_000)
-    # Out on a Friday, into the second depot on Monday.
-    bookings.add("transfer_out", date(2025, 5, 2), quantity_e8=5 * 10**8)
+    # The rest out on a Friday, sold or moved, into the second depot on Monday.
+    bookings.add("sell", date(2025, 5, 2), quantity_e8=10**8, net_cents=12_000)
+    bookings.add("transfer_out", date(2025, 5, 2), quantity_e8=4 * 10**8)
     bookings.add(
         "transfer_in",
         date(2025, 5, 5),
         account_id=2,
-        quantity_e8=5 * 10**8,
-        carried_cost_cents=50_000,
+        quantity_e8=4 * 10**8,
+        carried_cost_cents=40_000,
         carried_acquired_on=date(2025, 2, 3),
     )
     bookings.add(
-        "sell", date(2025, 12, 1), account_id=2, quantity_e8=5 * 10**8, net_cents=60_000
+        "sell", date(2025, 12, 1), account_id=2, quantity_e8=4 * 10**8, net_cents=48_000
     )
     # Earned before the sale, paid after it.
     bookings.add(

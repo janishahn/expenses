@@ -219,7 +219,7 @@ def _closed_positions(
             if sum(held.values()) > 0:
                 continue
             # Moved out on their way into another real depot: still held.
-            if not any(txn.kind == "sell" for txn in booked) and any(
+            if any(txn.kind == "transfer_out" for txn in booked) and any(
                 day < moved_on <= day + _IN_TRANSIT for moved_on in moved_in
             ):
                 continue

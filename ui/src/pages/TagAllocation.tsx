@@ -25,7 +25,8 @@ function TargetsDialog({ tags, targets, onClose }: { tags: string[]; targets: Po
   const queryClient = useQueryClient()
   // Edited fields; the others show the saved target.
   const [drafts, setDrafts] = useState<Record<string, string>>({})
-  const draftOf = (tag: string) => drafts[tag] ?? decimalUnitsInput(targets.find((target) => target.tag === tag)?.target_bp ?? 0, 2)
+  const draftOf = (tag: string) =>
+    Object.hasOwn(drafts, tag) ? drafts[tag] : decimalUnitsInput(targets.find((target) => target.tag === tag)?.target_bp ?? 0, 2)
   const parsed = tags.map((tag) => ({ tag, bp: draftOf(tag).trim() ? parseScaled(draftOf(tag), 2) : 0 }))
   const invalid = parsed.filter((entry) => entry.bp === null || entry.bp > 10_000).map((entry) => entry.tag)
   const total = parsed.reduce((sum, entry) => sum + (entry.bp ?? 0), 0)
