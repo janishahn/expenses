@@ -97,6 +97,8 @@ final class AppModel {
     private var assistantStreamTask: Task<Void, Never>?
     /// Stop was pressed for the answer being read; a turn the server starts after it stops too.
     private var assistantStopRequested = false
+    /// The server has the answer being read, so it runs on if the app stops reading.
+    private var assistantStreamReceived = false
     /// The open chat's answer may still be running on the server while nothing reads it, so
     /// the chat reloads once the app is active again.
     private var assistantResumePending = false
@@ -900,8 +902,9 @@ final class AppModel {
 
     /// iOS suspends a backgrounded app, which drops its stream. The answer runs on the
     /// server, so the app stops reading and follows the answer again once it's active.
+    /// A question the server hasn't confirmed yet keeps its request, so a broken one shows Retry.
     func assistantSceneChanged(active: Bool, background: Bool) {
-        if background, isAssistantStreaming {
+        if background, isAssistantStreaming, assistantStreamReceived {
             stopAssistantStream()
             assistantResumePending = true
         } else if active, assistantResumePending, let chatID = assistantChatID, !isAssistantStreaming {
@@ -994,6 +997,7 @@ final class AppModel {
         isAssistantStreaming = true
         assistantStreamSeq += 1
         assistantStopRequested = false
+        assistantStreamReceived = following
         assistantResumePending = false
         let streamID = assistantStreamSeq
         let client = apiClient
@@ -1022,6 +1026,7 @@ final class AppModel {
                     eventCount += 1
                     if case let .start(chatID) = event {
                         received = true
+                        assistantStreamReceived = true
                         if assistantStopRequested {
                             sendAssistantStop(chatID: chatID)
                         }
