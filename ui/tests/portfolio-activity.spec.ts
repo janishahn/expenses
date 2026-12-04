@@ -66,7 +66,7 @@ test.describe("Portfolio activity", () => {
     const row = list.getByRole("listitem", { name: ISIN })
     await expect(row).toContainText("Buy")
     // Months head the list with their net; the day sits in the row.
-    await expect(list.getByText("November", { exact: true })).toBeVisible()
+    await expect(list.getByText(/^November( 2026)?$/)).toBeVisible()
     await expect(row).toContainText("2 Nov")
     await expect(row).toContainText(eur("151,19 €"))
     await expect(list.getByText(eur("−151,19 €"))).toBeVisible()

@@ -47,7 +47,8 @@ const PAGE_SIZE = 100
 const COLUMNS: Columns = {
   columns: "14px 18px minmax(160px, 1fr) 52px 140px minmax(0, 200px) 120px 20px 140px",
   narrowColumns: "14px 18px minmax(0, 1fr) 52px 140px 140px",
-  mobileColumns: "18px minmax(0, 1fr) auto auto auto",
+  // On phones the security keeps room for its name; the type gives way first.
+  mobileColumns: "18px minmax(80px, 1fr) auto minmax(0, max-content) auto",
 }
 
 // en-US, because en-GB writes September as "Sept".
