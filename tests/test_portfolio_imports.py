@@ -42,16 +42,18 @@ def test_csv_import_previews_commits_and_ignores_a_reimport(db):
     content = (
         "Datum;ISIN;Art;Stück;Kurs;Brutto;Gebühr;Steuer;Netto;Notiz\n"
         f"02.01.2026;{SAP};Kauf;10;100,00;1.000,00;5,00;0;-1.005,00;Erster Teil\n"
-        f"02.01.2026;{SAP};Kauf;10;100,00;1.000,00;5,00;0;-1.005,00;\n"
+        # The kind signs a net amount written without its sign.
+        f"02.01.2026;{SAP};Kauf;10;100,00;1.000,00;5,00;0;1.005,00;\n"
         f"10.03.2026;{SAP};Verkauf;5;120,5;602,50;5,00;10,00;587,50;\n"
         f"15.04.2026;{SAP};Dividende;;;30,00;;7,91;22,09;\n"
-        "31.12.2026;;Gebühr;;;;12,00;;-12,00;Depotgebühr\n"
+        "31.12.2026;;Gebühr;;;;12,00;;12,00;Depotgebühr\n"
+        "31.12.2026;;Steuer;;;;;4,50;4,50;Vorabpauschale\n"
     ).encode("cp1252")
     parsed = imports.read_csv(content, account_id=account.id, max_rows=100)
 
     preview = imports.preview_import(db, account.user_id, parsed)
     assert preview.errors == []
-    assert (preview.new_count, preview.duplicate_count) == (5, 0)
+    assert (preview.new_count, preview.duplicate_count) == (6, 0)
     imports.commit_import(db, account.user_id, parsed)
     db.commit()
 
@@ -62,17 +64,18 @@ def test_csv_import_previews_commits_and_ignores_a_reimport(db):
         ("sell", 5 * 10**8, 58_750, None),
         ("dividend", None, 2_209, None),
         ("fee", None, -1_200, "Depotgebühr"),
+        ("tax", None, -450, "Vorabpauschale"),
     ]
     assert stored[2].price_micros == 120_500_000
     assert {t.source for t in stored} == {"csv"}
     # The equal buys are two bookings with their own hashes.
-    assert len({t.import_hash for t in stored}) == 5
+    assert len({t.import_hash for t in stored}) == 6
     assert db.scalar(select(Instrument.symbol_status)) == "pending"
 
     again = imports.read_csv(content, account_id=account.id, max_rows=100)
-    assert imports.preview_import(db, account.user_id, again).duplicate_count == 5
+    assert imports.preview_import(db, account.user_id, again).duplicate_count == 6
     assert imports.commit_import(db, account.user_id, again).imported_count == 0
-    assert len(_stored(db)) == 5
+    assert len(_stored(db)) == 6
 
 
 def test_csv_errors_name_their_row_and_block_the_commit(db):
@@ -82,7 +85,7 @@ def test_csv_errors_name_their_row_and_block_the_commit(db):
         f"2026-01-02,{APPLE},buy,1.500,100.00,150.00,0,0,-150.00\n"
         "2026-01-03,US0378331006,buy,1,100,100,0,0,-100\n"
         f"2026-01-04,{APPLE},swap,1,100,100,0,0,-100\n"
-        f"2026-01-05,{APPLE},buy,1,100,100,0,0,100\n"
+        "2026-01-05,,fee,,,10,0,0,-10\n"
         f'2026-01-06,{APPLE},buy,"1,000.5",10.00,"10,005.00",0,0,"-10,005.00"\n'
     ).encode()
     parsed = imports.read_csv(content, account_id=account.id, max_rows=100)
@@ -95,7 +98,7 @@ def test_csv_errors_name_their_row_and_block_the_commit(db):
         "Row 5",
     ]
     assert "Ambiguous quantity '1.500'" in errors[0]
-    assert "net amount must be negative" in errors[3]
+    assert "with no gross amount" in errors[3]
     assert parsed.bookings[-1].booking.quantity_e8 == 100_050_000_000
     with pytest.raises(imports.ImportRejectedError):
         imports.commit_import(db, account.user_id, parsed)

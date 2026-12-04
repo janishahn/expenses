@@ -1,4 +1,7 @@
-"""The generic CSV: one booking per row, in the ledger's own fields and signs."""
+"""The generic CSV: one booking per row, in the ledger's own fields.
+
+The net amount may be signed or not: the kind signs it, as the booking dialog does.
+"""
 
 import csv
 import re
@@ -77,7 +80,11 @@ def parse_csv(
             columns[name] = index
     missing = [name for name in _REQUIRED if name not in columns]
     if missing:
-        return [], [f"The CSV file needs the columns {', '.join(missing)}"]
+        optional = [name for name in _COLUMNS if name not in _REQUIRED]
+        return [], [
+            f"The CSV file needs the columns {', '.join(missing)}. "
+            f"Optional columns: {', '.join(optional)}"
+        ]
 
     drafts: list[tuple[int, Draft]] = []
     errors: list[str] = []
@@ -116,6 +123,15 @@ def _draft(values: dict[str, str]) -> Draft:
     if kind in ("buy", "sell", "dividend") and not values.get("gross"):
         raise ValueError(f"A {kind} needs its gross amount")
     quantity, price = values.get("quantity", ""), values.get("price", "")
+    tax = _amount(values.get("tax", ""), "tax")
+    net = exact(parse_decimal(values["net"], "net amount"), 2, "net amount")
+    if kind in ("buy", "fee"):
+        net = -abs(net)
+    elif kind in ("sell", "dividend"):
+        net = abs(net)
+    elif kind == "tax" and abs(net) == abs(tax):
+        # A tax takes its amount; a refund (a negative tax) returns it.
+        net = -tax
     return Draft(
         kind=kind,
         occurred_on=_date(values["date"]),
@@ -128,8 +144,8 @@ def _draft(values: dict[str, str]) -> Draft:
         else None,
         gross_cents=_amount(values.get("gross", ""), "gross amount"),
         fee_cents=_amount(values.get("fee", ""), "fee"),
-        tax_cents=_amount(values.get("tax", ""), "tax"),
-        net_cents=exact(parse_decimal(values["net"], "net amount"), 2, "net amount"),
+        tax_cents=tax,
+        net_cents=net,
         note=values.get("note") or None,
         reference=values.get("reference", ""),
     )
