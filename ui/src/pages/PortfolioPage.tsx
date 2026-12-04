@@ -63,8 +63,8 @@ import { VALUE_RANGE_OPTIONS, dayAxis, rangeBase, thinned, timeAxis, valueWindow
 import { TagAllocation } from "./TagAllocation"
 
 const HOLDING_COLUMNS: Columns = {
-  columns: "18px minmax(160px, 1fr) minmax(0, 140px) 104px 128px 76px 176px 128px",
-  narrowColumns: "18px minmax(0, 1fr) 128px 76px 176px 128px",
+  columns: "18px minmax(100px, 1fr) minmax(0, 140px) 88px 112px 68px 160px 120px",
+  narrowColumns: "18px minmax(0, 1fr) 112px 68px 160px 120px",
   mobileColumns: "18px minmax(0, 1fr) auto auto",
 }
 const CLOSED_COLUMNS: Columns = {
@@ -335,7 +335,11 @@ function ValueCard({
   const source = intradayRange === "1d" || intradayPoints?.length ? intraday : performance
   const waiting = intraday.isLoading || performance.isLoading
   // A range that never held priced shares has no return; a comparison alone still draws.
-  const points = asReturn ? (daily && (daily.ttwror !== null || daily.benchmark) ? daily.points.length : 0) : (plot?.values.length ?? 0)
+  const points = asReturn
+    ? daily && (daily.ttwror !== null || daily.benchmark?.points.length)
+      ? daily.points.length
+      : 0
+    : (plot?.values.length ?? 0)
   const empty = points
     ? undefined
     : asReturn && daily
@@ -526,7 +530,8 @@ function sortHoldings(holdings: PortfolioHolding[], field: SortField, direction:
       : field === "today"
         ? (dayChangePercent(holding) ?? -Infinity)
         : field === "unrealized"
-          ? holding.unrealized_gain_cents
+          ? // By the percent, the figure phones show and trackers sort by.
+            (holding.unrealized_return ?? -Infinity)
           : holding.value_cents
   const sign = direction === "asc" ? 1 : -1
   return [...holdings].sort((a, b) => {

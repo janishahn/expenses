@@ -131,6 +131,8 @@ export function ReturnsCard({ depotId }: { depotId: number | null }) {
           shortLabels={by === "month" ? shown.map((period) => MONTH.format(new Date(Date.UTC(period.year, (period.month ?? 1) - 1, 1))).slice(0, 1)) : undefined}
           series={[{ key: "return", values: shown.map((period) => (period.ttwror === null ? null : period.ttwror * 100)), color: GAIN_COLOR }]}
           negativeColor="var(--ink-2)"
+          // At least 2 percentage points, so ticks in tenths of a percent never repeat.
+          minSpan={2}
           partial={shown.length - 1}
           height={isDesktop ? 160 : 140}
           formatY={(value) => formatPercent(value, { signed: value !== 0, tenths: true })}
