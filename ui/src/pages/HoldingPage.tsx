@@ -216,6 +216,9 @@ function PriceCard({
   // would flatten their line.
   const averageCost = holding && !holding.pending_split && !intradayRange ? averageCostCents(holding) : null
   const costMicros = averageCost === null ? null : averageCost * 10_000
+  // Quotes before a split this scope booked count the old shares, so the level starts at the split.
+  const splitFrom = bookings.filter((booking) => booking.kind === "split").reduce((last, booking) => (booking.occurred_on > last ? booking.occurred_on : last), "")
+  const costValues = plot && costMicros !== null ? plot.dates.map((day) => (day >= splitFrom ? costMicros : null)) : null
   const setRange = (next: ChartRange) => {
     const params = new URLSearchParams(searchParams)
     params.set("range", next)
@@ -247,7 +250,7 @@ function PriceCard({
       meta={meta}
       controls={<SegmentedControl label="Range" value={range} options={RANGE_OPTIONS} onChange={setRange} fullWidth={!isDesktop} />}
       controlsBelow
-      legend={[PRICE_ENTRY, ...(costMicros !== null ? [COST_ENTRY] : []), ...(plot?.markers.length ? BOOKING_ENTRIES : [])]}
+      legend={[PRICE_ENTRY, ...(costValues?.some((value) => value !== null) ? [COST_ENTRY] : []), ...(plot?.markers.length ? BOOKING_ENTRIES : [])]}
       empty={
         plot
           ? undefined
@@ -281,7 +284,7 @@ function PriceCard({
             focus={focus}
             series={[
               { key: "close", values: plot.values },
-              ...(costMicros !== null ? [{ key: "cost", values: plot.values.map(() => costMicros), color: "var(--ink-3)", dash: true }] : []),
+              ...(costValues ? [{ key: "cost", values: costValues, color: "var(--ink-3)", dash: true }] : []),
             ]}
             markers={plot.markers}
             tooltip={(index) => (
@@ -289,8 +292,8 @@ function PriceCard({
                 title={plot.pointLabel(index)}
                 rows={[
                   { key: "close", label: "Price", value: formatPricePrivate(plot.values[index]), color: "var(--ink)", mark: "line" },
-                  ...(costMicros !== null
-                    ? [{ key: "cost", label: "Average cost", value: formatPricePrivate(costMicros), color: "var(--ink-3)", mark: "dash" as const }]
+                  ...(costValues?.[index] != null
+                    ? [{ key: "cost", label: "Average cost", value: formatPricePrivate(costValues[index]), color: "var(--ink-3)", mark: "dash" as const }]
                     : []),
                   ...(plot.bookingsAt.get(index) ?? []).map((booking) => ({
                     key: String(booking.id),

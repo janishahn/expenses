@@ -32,7 +32,7 @@ const KIND_COLUMNS: Columns = {
 }
 const CLOSED_COLUMNS: Columns = {
   columns: "18px minmax(0, 1fr) 200px 120px 120px 120px 120px",
-  narrowColumns: "18px minmax(0, 1fr) 120px 120px",
+  narrowColumns: "18px minmax(0, 1fr) 120px 120px 120px",
   mobileColumns: "18px minmax(0, 1fr) auto",
 }
 
@@ -249,7 +249,7 @@ function YearSummaryPage() {
       </Panel>
     )
   }
-  if (!summary.data || !returns.data) {
+  if (!summary.data) {
     return (
       <Panel title="Year summary" actions={actions} viewRow={viewRow}>
         <ErrorBody message="Unable to load the year summary." />
@@ -258,16 +258,19 @@ function YearSummaryPage() {
   }
   const data = summary.data
   const sales = data.kinds.reduce((sum, totals) => sum + totals.sales, 0)
-  const period = returns.data.years.find((entry) => entry.year === data.year)
+  const period = returns.data?.years.find((entry) => entry.year === data.year)
   const gain: Metric = {
     ...term("Gain"),
     value: period ? <Gain cents={period.gain_cents} /> : "–",
+    // A year without a row has no gain to show; a failed request says so.
     detail:
       period?.ttwror != null ? (
         <>
           <PercentChange percent={period.ttwror * 100} /> return{data.year === thisYear ? " so far" : ""}
         </>
-      ) : undefined,
+      ) : returns.data ? undefined : (
+        "Unavailable"
+      ),
   }
   const realized: Metric = { ...term("Realized gain"), value: <Gain cents={data.realized_gain_cents} />, detail: plural(sales, "sale") }
   const dividends: Metric = {

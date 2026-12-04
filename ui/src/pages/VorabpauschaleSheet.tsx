@@ -19,12 +19,12 @@ import { Sheet } from "../components/ui/Sheet"
 
 // The booked column shows once the year is over.
 const COLUMNS: Columns = {
-  columns: "18px minmax(0, 1fr) 120px 90px 190px 150px 56px 110px 150px",
+  columns: "18px minmax(0, 1fr) 96px 72px 170px 150px 56px 100px 140px",
   narrowColumns: "18px minmax(0, 1fr) 110px 110px",
   mobileColumns: "18px minmax(0, 1fr) auto",
 }
 const BOOKED_COLUMNS: Columns = {
-  columns: "18px minmax(0, 1fr) 120px 90px 190px 150px 56px 110px 150px 110px",
+  columns: "18px minmax(0, 1fr) 96px 72px 170px 150px 56px 100px 140px 100px",
   narrowColumns: "18px minmax(0, 1fr) 110px 110px",
   mobileColumns: "18px minmax(0, 1fr) auto",
 }

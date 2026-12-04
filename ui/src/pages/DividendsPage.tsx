@@ -345,7 +345,7 @@ function DividendsPage() {
       </Panel>
     )
   }
-  if (!dividends.data || !feesTaxes.data || !income.data || !bookings.data || !depots.data) {
+  if (!dividends.data || !feesTaxes.data || !bookings.data || !depots.data) {
     return (
       <Panel title="Dividends" actions={privacyToggle} viewRow={viewRow}>
         <ErrorBody message="Unable to load dividends." />
@@ -381,11 +381,17 @@ function DividendsPage() {
         </>
       ) : undefined,
   }
-  // The tax taken from the year's dividends only; the year's other taxes are on Year summary.
-  const dividendTax = yearMonths.reduce((sum, month) => sum + month.tax_cents, 0)
+  // The tax taken from the year's dividends only; the year's other taxes are on Year summary. A
+  // dividend booked without its gross counts as net plus tax and fee, as the server's estimates do.
+  const yearDividends = inYear.filter((booking) => booking.kind === "dividend")
+  const dividendTax = yearDividends.reduce((sum, booking) => sum + booking.tax_cents, 0)
+  const gross = yearDividends.reduce(
+    (sum, booking) => sum + (booking.gross_cents === 0 && booking.net_cents > 0 ? booking.net_cents + booking.tax_cents + booking.fee_cents : booking.gross_cents),
+    0
+  )
   const grossMetric: Metric = {
     ...term("Gross dividends"),
-    value: <Amount cents={yearMonths.reduce((sum, month) => sum + month.gross_cents, 0)} />,
+    value: <Amount cents={gross} />,
     detail: (
       <>
         Tax <Amount cents={dividendTax} />
@@ -395,8 +401,8 @@ function DividendsPage() {
   // From today, whatever year the stepper shows.
   const estimateMetric: Metric = {
     ...term("Next 12 months, estimate"),
-    value: <Amount cents={income.data.projected_gross_cents} />,
-    detail: "Before tax",
+    value: income.data ? <Amount cents={income.data.projected_gross_cents} /> : "–",
+    detail: income.data ? "Before tax" : "Unavailable",
   }
 
   return (
@@ -412,10 +418,10 @@ function DividendsPage() {
         year={year}
         data={breakdown(grouping, year, today, dividends.data.months, allDividends)}
       />
-      <DividendIncome data={income.data} />
+      {income.data ? <DividendIncome data={income.data} /> : null}
       <Payments
         year={year}
-        payments={inYear.filter((booking) => booking.kind === "dividend")}
+        payments={yearDividends}
         accounts={depots.data}
         onOpen={(booking) => setEditing({ booking })}
         onAdd={() => setEditing({ draft: { kind: "dividend", occurred_on: year === thisYear ? today : `${year}-12-31` } })}
