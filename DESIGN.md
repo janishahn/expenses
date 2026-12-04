@@ -667,7 +667,11 @@ Allowed text beyond labels and data:
 - One-line empty states that end in an action.
 - Definitions of Glossary terms, one or two sentences from `ui/src/app/terms.ts`, in a
   popover opened from the term's label (`Term`: a dotted underline; hover, tap, or Enter
-  opens it). Only on metric, property, and card labels, never on every occurrence.
+  opens it). Only on metric, property, legend, and field labels, never on card or sheet
+  titles and never on every occurrence; only for terms a non-expert cannot read correctly
+  from the word (Unrealized gain, Gain, Net invested, Time-weighted return, Max drawdown,
+  Paper depot, Vorabpauschale), never for plain words (Value, Today, Taxes, Fees,
+  Dividends, Kind, Shares, Price).
 
 Everything else is banned: subtitles, eyebrows, field helper text, button
 sublines, menu-item descriptions, page intros, and "Learn more" prose. Titles are
