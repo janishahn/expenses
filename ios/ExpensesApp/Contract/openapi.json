@@ -8062,6 +8062,117 @@
         "title": "PortfolioAccountsOut",
         "type": "object"
       },
+      "PortfolioClosedPositionOut": {
+        "properties": {
+          "account_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Account Ids",
+            "type": "array"
+          },
+          "closed_on": {
+            "format": "date",
+            "title": "Closed On",
+            "type": "string"
+          },
+          "cost_cents": {
+            "title": "Cost Cents",
+            "type": "integer"
+          },
+          "dividends_net_cents": {
+            "title": "Dividends Net Cents",
+            "type": "integer"
+          },
+          "instrument": {
+            "$ref": "#/components/schemas/PortfolioInstrumentOut"
+          },
+          "opened_on": {
+            "format": "date",
+            "title": "Opened On",
+            "type": "string"
+          },
+          "proceeds_cents": {
+            "title": "Proceeds Cents",
+            "type": "integer"
+          },
+          "realized_gain_cents": {
+            "title": "Realized Gain Cents",
+            "type": "integer"
+          },
+          "result_cents": {
+            "title": "Result Cents",
+            "type": "integer"
+          },
+          "taxes_cents": {
+            "title": "Taxes Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "instrument",
+          "opened_on",
+          "closed_on",
+          "account_ids",
+          "proceeds_cents",
+          "cost_cents",
+          "realized_gain_cents",
+          "dividends_net_cents",
+          "taxes_cents",
+          "result_cents"
+        ],
+        "title": "PortfolioClosedPositionOut",
+        "type": "object"
+      },
+      "PortfolioDividendIncomeOut": {
+        "description": "The dividends of the 12 months after `start` through `end`, and the\nnext 12 months at their rate per share, before tax (an estimate).",
+        "properties": {
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "gross_cents": {
+            "title": "Gross Cents",
+            "type": "integer"
+          },
+          "holdings": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioIncomeHoldingOut"
+            },
+            "title": "Holdings",
+            "type": "array"
+          },
+          "net_cents": {
+            "title": "Net Cents",
+            "type": "integer"
+          },
+          "projected_gross_cents": {
+            "title": "Projected Gross Cents",
+            "type": "integer"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "tax_cents": {
+            "title": "Tax Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "gross_cents",
+          "tax_cents",
+          "net_cents",
+          "projected_gross_cents",
+          "holdings"
+        ],
+        "title": "PortfolioDividendIncomeOut",
+        "type": "object"
+      },
       "PortfolioDividendMonthOut": {
         "properties": {
           "gross_cents": {
@@ -8579,6 +8690,50 @@
         "title": "PortfolioIncomeByInstrumentOut",
         "type": "object"
       },
+      "PortfolioIncomeHoldingOut": {
+        "properties": {
+          "cost_cents": {
+            "title": "Cost Cents",
+            "type": "integer"
+          },
+          "instrument": {
+            "$ref": "#/components/schemas/PortfolioInstrumentOut"
+          },
+          "projected_gross_cents": {
+            "title": "Projected Gross Cents",
+            "type": "integer"
+          },
+          "quantity_e8": {
+            "title": "Quantity E8",
+            "type": "integer"
+          },
+          "received_gross_cents": {
+            "title": "Received Gross Cents",
+            "type": "integer"
+          },
+          "yield_on_cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yield On Cost"
+          }
+        },
+        "required": [
+          "instrument",
+          "received_gross_cents",
+          "quantity_e8",
+          "cost_cents",
+          "projected_gross_cents",
+          "yield_on_cost"
+        ],
+        "title": "PortfolioIncomeHoldingOut",
+        "type": "object"
+      },
       "PortfolioInstrumentIn": {
         "properties": {
           "isin": {
@@ -8707,6 +8862,127 @@
         "title": "PortfolioInstrumentOut",
         "type": "object"
       },
+      "PortfolioInstrumentSettingsIn": {
+        "description": "Only the fields sent change; null clears one.",
+        "properties": {
+          "fund_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "equity",
+                  "mixed",
+                  "real_estate",
+                  "foreign_real_estate",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fund Type"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "tag": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag"
+          }
+        },
+        "title": "PortfolioInstrumentSettingsIn",
+        "type": "object"
+      },
+      "PortfolioInstrumentSettingsListOut": {
+        "properties": {
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioInstrumentSettingsOut"
+            },
+            "title": "Settings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "settings"
+        ],
+        "title": "PortfolioInstrumentSettingsListOut",
+        "type": "object"
+      },
+      "PortfolioInstrumentSettingsOut": {
+        "properties": {
+          "fund_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "equity",
+                  "mixed",
+                  "real_estate",
+                  "foreign_real_estate",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fund Type"
+          },
+          "instrument_id": {
+            "title": "Instrument Id",
+            "type": "integer"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "tag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag"
+          }
+        },
+        "required": [
+          "instrument_id",
+          "note",
+          "tag",
+          "fund_type"
+        ],
+        "title": "PortfolioInstrumentSettingsOut",
+        "type": "object"
+      },
       "PortfolioIntradayOut": {
         "properties": {
           "points": {
@@ -8769,6 +9045,59 @@
           "value_cents"
         ],
         "title": "PortfolioIntradayPointOut",
+        "type": "object"
+      },
+      "PortfolioKindTotalsOut": {
+        "description": "Realized gains and dividends of one instrument kind; null kind is unknown.",
+        "properties": {
+          "dividends_gross_cents": {
+            "title": "Dividends Gross Cents",
+            "type": "integer"
+          },
+          "dividends_net_cents": {
+            "title": "Dividends Net Cents",
+            "type": "integer"
+          },
+          "dividends_tax_cents": {
+            "title": "Dividends Tax Cents",
+            "type": "integer"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "stock",
+                  "etf",
+                  "fund",
+                  "etc",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "realized_gain_cents": {
+            "title": "Realized Gain Cents",
+            "type": "integer"
+          },
+          "sales": {
+            "title": "Sales",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "sales",
+          "realized_gain_cents",
+          "dividends_gross_cents",
+          "dividends_tax_cents",
+          "dividends_net_cents"
+        ],
+        "title": "PortfolioKindTotalsOut",
         "type": "object"
       },
       "PortfolioKindValueOut": {
@@ -9460,6 +9789,177 @@
         "title": "PortfolioStaleOut",
         "type": "object"
       },
+      "PortfolioTagAllocationOut": {
+        "description": "The real depots' value by tag, and where an amount would go to move\nthe tags toward their targets.",
+        "properties": {
+          "invest_cents": {
+            "title": "Invest Cents",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioTagRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "unassigned_cents": {
+            "title": "Unassigned Cents",
+            "type": "integer"
+          },
+          "unpriced": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioUnpricedOut"
+            },
+            "title": "Unpriced",
+            "type": "array"
+          },
+          "value_cents": {
+            "title": "Value Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "value_cents",
+          "invest_cents",
+          "unassigned_cents",
+          "rows",
+          "unpriced"
+        ],
+        "title": "PortfolioTagAllocationOut",
+        "type": "object"
+      },
+      "PortfolioTagRowOut": {
+        "properties": {
+          "instruments": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioInstrumentOut"
+            },
+            "title": "Instruments",
+            "type": "array"
+          },
+          "suggested_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Cents"
+          },
+          "tag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag"
+          },
+          "target_bp": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Bp"
+          },
+          "value_cents": {
+            "title": "Value Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tag",
+          "value_cents",
+          "target_bp",
+          "suggested_cents",
+          "instruments"
+        ],
+        "title": "PortfolioTagRowOut",
+        "type": "object"
+      },
+      "PortfolioTagTargetIn": {
+        "properties": {
+          "tag": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Tag",
+            "type": "string"
+          },
+          "target_bp": {
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Target Bp",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tag",
+          "target_bp"
+        ],
+        "title": "PortfolioTagTargetIn",
+        "type": "object"
+      },
+      "PortfolioTagTargetOut": {
+        "properties": {
+          "tag": {
+            "title": "Tag",
+            "type": "string"
+          },
+          "target_bp": {
+            "title": "Target Bp",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tag",
+          "target_bp"
+        ],
+        "title": "PortfolioTagTargetOut",
+        "type": "object"
+      },
+      "PortfolioTagTargetsIn": {
+        "description": "Replaces every target. Each tag once; together at most 100 %.",
+        "properties": {
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioTagTargetIn"
+            },
+            "maxItems": 100,
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "targets"
+        ],
+        "title": "PortfolioTagTargetsIn",
+        "type": "object"
+      },
+      "PortfolioTagTargetsOut": {
+        "properties": {
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioTagTargetOut"
+            },
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "targets"
+        ],
+        "title": "PortfolioTagTargetsOut",
+        "type": "object"
+      },
       "PortfolioTransactionIn": {
         "description": "One booking. net_cents is the broker's signed cash effect and is authoritative.",
         "properties": {
@@ -9833,6 +10333,388 @@
           "cost_cents"
         ],
         "title": "PortfolioUnpricedOut",
+        "type": "object"
+      },
+      "PortfolioVorabpauschaleMissingOut": {
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "integer"
+          },
+          "instrument": {
+            "$ref": "#/components/schemas/PortfolioInstrumentOut"
+          },
+          "quantity_e8": {
+            "title": "Quantity E8",
+            "type": "integer"
+          },
+          "reason": {
+            "enum": [
+              "no_first_price",
+              "no_last_price"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "instrument",
+          "quantity_e8",
+          "reason"
+        ],
+        "title": "PortfolioVorabpauschaleMissingOut",
+        "type": "object"
+      },
+      "PortfolioVorabpauschaleOut": {
+        "description": "An estimate for the real depots, from stored closes in place of the\nfund price. Null basiszins: no estimate for the year.",
+        "properties": {
+          "basiszins": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Basiszins"
+          },
+          "booked_tax_cents": {
+            "title": "Booked Tax Cents",
+            "type": "integer"
+          },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioVorabpauschaleMissingOut"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioVorabpauschaleRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "running": {
+            "title": "Running",
+            "type": "boolean"
+          },
+          "tax_cents": {
+            "title": "Tax Cents",
+            "type": "integer"
+          },
+          "tax_rate": {
+            "title": "Tax Rate",
+            "type": "number"
+          },
+          "taxable_cents": {
+            "title": "Taxable Cents",
+            "type": "integer"
+          },
+          "through": {
+            "format": "date",
+            "title": "Through",
+            "type": "string"
+          },
+          "unclassified": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioInstrumentOut"
+            },
+            "title": "Unclassified",
+            "type": "array"
+          },
+          "vorabpauschale_cents": {
+            "title": "Vorabpauschale Cents",
+            "type": "integer"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          },
+          "years": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Years",
+            "type": "array"
+          }
+        },
+        "required": [
+          "year",
+          "years",
+          "basiszins",
+          "tax_rate",
+          "through",
+          "running",
+          "vorabpauschale_cents",
+          "taxable_cents",
+          "tax_cents",
+          "booked_tax_cents",
+          "rows",
+          "missing",
+          "unclassified"
+        ],
+        "title": "PortfolioVorabpauschaleOut",
+        "type": "object"
+      },
+      "PortfolioVorabpauschalePriceOut": {
+        "properties": {
+          "on": {
+            "format": "date",
+            "title": "On",
+            "type": "string"
+          },
+          "price_micros": {
+            "title": "Price Micros",
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "manual",
+              "close",
+              "intraday"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "price_micros",
+          "on",
+          "source"
+        ],
+        "title": "PortfolioVorabpauschalePriceOut",
+        "type": "object"
+      },
+      "PortfolioVorabpauschaleRowOut": {
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "integer"
+          },
+          "booked_tax_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Booked Tax Cents"
+          },
+          "distributions_per_share_micros": {
+            "title": "Distributions Per Share Micros",
+            "type": "integer"
+          },
+          "first_price": {
+            "$ref": "#/components/schemas/PortfolioVorabpauschalePriceOut"
+          },
+          "fund_type": {
+            "enum": [
+              "equity",
+              "mixed",
+              "real_estate",
+              "foreign_real_estate",
+              "other"
+            ],
+            "title": "Fund Type",
+            "type": "string"
+          },
+          "fund_type_assumed": {
+            "title": "Fund Type Assumed",
+            "type": "boolean"
+          },
+          "instrument": {
+            "$ref": "#/components/schemas/PortfolioInstrumentOut"
+          },
+          "last_price": {
+            "$ref": "#/components/schemas/PortfolioVorabpauschalePriceOut"
+          },
+          "partial_exemption_bp": {
+            "title": "Partial Exemption Bp",
+            "type": "integer"
+          },
+          "quantity_e8": {
+            "title": "Quantity E8",
+            "type": "integer"
+          },
+          "tax_cents": {
+            "title": "Tax Cents",
+            "type": "integer"
+          },
+          "taxable_cents": {
+            "title": "Taxable Cents",
+            "type": "integer"
+          },
+          "vorabpauschale_cents": {
+            "title": "Vorabpauschale Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "account_id",
+          "instrument",
+          "fund_type",
+          "fund_type_assumed",
+          "partial_exemption_bp",
+          "quantity_e8",
+          "first_price",
+          "last_price",
+          "distributions_per_share_micros",
+          "vorabpauschale_cents",
+          "taxable_cents",
+          "tax_cents",
+          "booked_tax_cents"
+        ],
+        "title": "PortfolioVorabpauschaleRowOut",
+        "type": "object"
+      },
+      "PortfolioYearFeesOut": {
+        "description": "Fees by where they were booked; those on trades are inside the gains.",
+        "properties": {
+          "on_dividends_cents": {
+            "title": "On Dividends Cents",
+            "type": "integer"
+          },
+          "on_purchases_cents": {
+            "title": "On Purchases Cents",
+            "type": "integer"
+          },
+          "on_sales_cents": {
+            "title": "On Sales Cents",
+            "type": "integer"
+          },
+          "standalone_cents": {
+            "title": "Standalone Cents",
+            "type": "integer"
+          },
+          "total_cents": {
+            "title": "Total Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "on_purchases_cents",
+          "on_sales_cents",
+          "on_dividends_cents",
+          "standalone_cents",
+          "total_cents"
+        ],
+        "title": "PortfolioYearFeesOut",
+        "type": "object"
+      },
+      "PortfolioYearSummaryOut": {
+        "description": "A calendar year of the real depots. Not a tax report: gains are the\napp's FIFO before tax, with no partial exemption or loss pots.",
+        "properties": {
+          "closed": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioClosedPositionOut"
+            },
+            "title": "Closed",
+            "type": "array"
+          },
+          "dividends_gross_cents": {
+            "title": "Dividends Gross Cents",
+            "type": "integer"
+          },
+          "dividends_net_cents": {
+            "title": "Dividends Net Cents",
+            "type": "integer"
+          },
+          "dividends_tax_cents": {
+            "title": "Dividends Tax Cents",
+            "type": "integer"
+          },
+          "fees": {
+            "$ref": "#/components/schemas/PortfolioYearFeesOut"
+          },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioKindTotalsOut"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
+          "realized_gain_cents": {
+            "title": "Realized Gain Cents",
+            "type": "integer"
+          },
+          "taxes": {
+            "$ref": "#/components/schemas/PortfolioYearTaxesOut"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          },
+          "years": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Years",
+            "type": "array"
+          }
+        },
+        "required": [
+          "year",
+          "years",
+          "realized_gain_cents",
+          "dividends_gross_cents",
+          "dividends_tax_cents",
+          "dividends_net_cents",
+          "kinds",
+          "taxes",
+          "fees",
+          "closed"
+        ],
+        "title": "PortfolioYearSummaryOut",
+        "type": "object"
+      },
+      "PortfolioYearTaxesOut": {
+        "description": "Taxes by where they were booked, signed (a refund is negative); the\nlines are disjoint and add up to the total.",
+        "properties": {
+          "on_dividends_cents": {
+            "title": "On Dividends Cents",
+            "type": "integer"
+          },
+          "on_purchases_cents": {
+            "title": "On Purchases Cents",
+            "type": "integer"
+          },
+          "on_sales_cents": {
+            "title": "On Sales Cents",
+            "type": "integer"
+          },
+          "other_cents": {
+            "title": "Other Cents",
+            "type": "integer"
+          },
+          "refunds_cents": {
+            "title": "Refunds Cents",
+            "type": "integer"
+          },
+          "total_cents": {
+            "title": "Total Cents",
+            "type": "integer"
+          },
+          "vorabpauschale_cents": {
+            "title": "Vorabpauschale Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "on_purchases_cents",
+          "on_sales_cents",
+          "on_dividends_cents",
+          "vorabpauschale_cents",
+          "other_cents",
+          "refunds_cents",
+          "total_cents"
+        ],
+        "title": "PortfolioYearTaxesOut",
         "type": "object"
       },
       "ReceiptAttachmentOut": {
@@ -16820,6 +17702,96 @@
         "summary": "Restore Account"
       }
     },
+    "/api/portfolio/allocation/tags": {
+      "get": {
+        "description": "The real depots' value by tag, and where `invest_cents` would go.",
+        "operationId": "get_tag_allocation_api_portfolio_allocation_tags_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "invest_cents",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "title": "Invest Cents",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioTagAllocationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Tag Allocation"
+      }
+    },
+    "/api/portfolio/dividend-income": {
+      "get": {
+        "description": "The last 12 months' dividends and the next 12 months at their rate.",
+        "operationId": "get_dividend_income_api_portfolio_dividend_income_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "depot_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Depot Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioDividendIncomeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Dividend Income"
+      }
+    },
     "/api/portfolio/dividends": {
       "get": {
         "operationId": "get_dividends_api_portfolio_dividends_get",
@@ -17051,6 +18023,24 @@
           }
         },
         "summary": "Preview Portfolio Import"
+      }
+    },
+    "/api/portfolio/instrument-settings": {
+      "get": {
+        "operationId": "list_instrument_settings_api_portfolio_instrument_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioInstrumentSettingsListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Instrument Settings"
       }
     },
     "/api/portfolio/instruments": {
@@ -17395,6 +18385,93 @@
         "summary": "Get Price History"
       }
     },
+    "/api/portfolio/instruments/{instrument_id}/settings": {
+      "get": {
+        "operationId": "get_instrument_settings_api_portfolio_instruments__instrument_id__settings_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instrument_id",
+            "required": true,
+            "schema": {
+              "title": "Instrument Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioInstrumentSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Instrument Settings"
+      },
+      "patch": {
+        "description": "Change the fields sent; a security with none left has no settings row.",
+        "operationId": "update_instrument_settings_api_portfolio_instruments__instrument_id__settings_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instrument_id",
+            "required": true,
+            "schema": {
+              "title": "Instrument Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortfolioInstrumentSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioInstrumentSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Instrument Settings"
+      }
+    },
     "/api/portfolio/intraday": {
       "get": {
         "description": "Portfolio value every 15 minutes for the 1D and 1W charts, delayed.",
@@ -17702,6 +18779,61 @@
         "summary": "Get Realized Gains"
       }
     },
+    "/api/portfolio/tag-targets": {
+      "get": {
+        "operationId": "get_tag_targets_api_portfolio_tag_targets_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioTagTargetsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Tag Targets"
+      },
+      "put": {
+        "description": "Replace every target with the ones sent.",
+        "operationId": "replace_tag_targets_api_portfolio_tag_targets_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortfolioTagTargetsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioTagTargetsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Replace Tag Targets"
+      }
+    },
     "/api/portfolio/transactions": {
       "get": {
         "operationId": "list_transactions_api_portfolio_transactions_get",
@@ -17901,6 +19033,153 @@
           }
         },
         "summary": "Update Transaction"
+      }
+    },
+    "/api/portfolio/vorabpauschale": {
+      "get": {
+        "description": "The estimate for the real depots; this year's unless `year` says otherwise.",
+        "operationId": "get_vorabpauschale_api_portfolio_vorabpauschale_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "year",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2199,
+                  "minimum": 1900,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioVorabpauschaleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Vorabpauschale"
+      }
+    },
+    "/api/portfolio/year-summary": {
+      "get": {
+        "description": "A calendar year of the real depots; this year unless `year` says otherwise.",
+        "operationId": "get_year_summary_api_portfolio_year_summary_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "year",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2199,
+                  "minimum": 1900,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioYearSummaryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Year Summary"
+      }
+    },
+    "/api/portfolio/year-summary.csv": {
+      "get": {
+        "description": "The year's bookings, or its closed positions, as CSV (amounts in EUR).",
+        "operationId": "get_year_summary_csv_api_portfolio_year_summary_csv_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "year",
+            "required": true,
+            "schema": {
+              "maximum": 2199,
+              "minimum": 1900,
+              "title": "Year",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "table",
+            "required": false,
+            "schema": {
+              "default": "bookings",
+              "enum": [
+                "bookings",
+                "closed"
+              ],
+              "title": "Table",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Year Summary Csv"
       }
     },
     "/api/reconciliation": {

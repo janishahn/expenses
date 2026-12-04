@@ -2,10 +2,15 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
+from fastapi.testclient import TestClient
 from hypothesis import example, given, settings
 from hypothesis import strategies as st
+from sqlalchemy import select
+from test_market_data import FakeMarket
 
-from expenses.db.models import Instrument, PortfolioTransaction
+from expenses.api import portfolio_routes
+from expenses.db.models import Instrument, PortfolioTransaction, PriceDaily
+from expenses.recurrence.engine import local_today
 from expenses.services.portfolio.analytics import Ledger, realized_gains
 from expenses.services.portfolio.insights import dividend_income, fill_shortfalls
 from expenses.services.portfolio.valuation import PriceBook, Quote
@@ -413,3 +418,160 @@ def test_the_next_amount_fills_the_largest_shortfalls(gaps, amount) -> None:
         after_small <= after_large + 1
         for (_, after_small), (_, after_large) in zip(left, left[1:], strict=False)
     )
+
+
+def test_reports_count_only_the_real_depots(
+    api_client: TestClient, csrf_headers: dict[str, str], db_session, monkeypatch
+) -> None:
+    client, headers = api_client, csrf_headers
+    monkeypatch.setattr(portfolio_routes, "new_client", FakeMarket().client)
+    real, virtual = (
+        client.post(
+            "/api/portfolio/accounts",
+            headers=headers,
+            json={"name": name, "kind": kind},
+        ).json()["id"]
+        for name, kind in (("Main", "real"), ("Ideas", "virtual"))
+    )
+    recent = (local_today() - timedelta(days=30)).isoformat()
+
+    def book(depot: int, kind: str, on: str, **fields) -> None:
+        body = {"account_id": depot, "kind": kind, "occurred_on": on} | fields
+        response = client.post(
+            "/api/portfolio/transactions", headers=headers, json=body
+        )
+        assert response.status_code == 200, response.text
+
+    for depot, shares in ((real, 10), (virtual, 4)):
+        book(
+            depot,
+            "buy",
+            "2024-06-03",
+            isin=_ETF,
+            quantity_e8=shares * 10**8,
+            price_micros=90_000_000,
+            gross_cents=shares * 9_000,
+            net_cents=-shares * 9_000,
+        )
+    # The paper depot sells, earns, and pays tax: none of it may count.
+    book(
+        virtual,
+        "sell",
+        "2025-03-03",
+        isin=_ETF,
+        quantity_e8=10**8,
+        price_micros=10**8,
+        gross_cents=10_000,
+        tax_cents=50,
+        net_cents=9_950,
+    )
+    book(virtual, "dividend", "2025-06-02", isin=_ETF, gross_cents=500, net_cents=500)
+    book(virtual, "dividend", recent, isin=_ETF, gross_cents=500, net_cents=500)
+    book(
+        virtual,
+        "tax",
+        "2026-01-02",
+        isin=_ETF,
+        tax_cents=99,
+        net_cents=-99,
+        note="Vorabpauschale",
+    )
+    book(
+        real,
+        "dividend",
+        "2025-06-02",
+        isin=_ETF,
+        gross_cents=1_000,
+        tax_cents=100,
+        net_cents=900,
+    )
+    instrument_id = db_session.scalar(
+        select(Instrument.id).where(Instrument.isin == _ETF)
+    )
+    db_session.add_all(
+        PriceDaily(
+            instrument_id=instrument_id, trade_date=on, close_micros=euros * 10**6
+        )
+        for on, euros in ((date(2025, 1, 2), 100), (date(2025, 12, 30), 110))
+    )
+    db_session.commit()
+
+    settings_path = f"/api/portfolio/instruments/{instrument_id}/settings"
+    assert client.patch(
+        settings_path, headers=headers, json={"fund_type": "equity", "tag": " World "}
+    ).json() == {
+        "instrument_id": instrument_id,
+        "note": None,
+        "tag": "World",
+        "fund_type": "equity",
+    }
+    # Only the fields sent change.
+    noted = client.patch(settings_path, headers=headers, json={"note": "Core"}).json()
+    assert (noted["note"], noted["tag"]) == ("Core", "World")
+    assert (
+        client.patch(
+            "/api/portfolio/instruments/999/settings", headers=headers, json={}
+        ).status_code
+        == 404
+    )
+
+    summary = client.get("/api/portfolio/year-summary?year=2025").json()
+    assert (
+        summary["realized_gain_cents"],
+        summary["dividends_net_cents"],
+        summary["closed"],
+    ) == (0, 900, [])
+    assert summary["taxes"]["total_cents"] == 100
+    csv_text = client.get("/api/portfolio/year-summary.csv?year=2025").text
+    assert csv_text.splitlines()[1:] == [
+        f"Dividend,2025-06-02,Main,{_ETF},,,10.00,0.00,1.00,9.00,,"
+    ]
+
+    # 10 shares × (100 EUR × 2.53 % × 70 % less the 1 EUR paid out), then 70 %
+    # taxable at 26.375 %.
+    estimate_2025 = client.get("/api/portfolio/vorabpauschale?year=2025").json()
+    assert [
+        (row["account_id"], row["vorabpauschale_cents"], row["tax_cents"])
+        for row in estimate_2025["rows"]
+    ] == [(real, 771, 142)]
+    assert estimate_2025["booked_tax_cents"] == 0
+
+    income = client.get("/api/portfolio/dividend-income").json()
+    assert (income["gross_cents"], income["holdings"]) == (0, [])
+    assert (
+        client.get(f"/api/portfolio/dividend-income?depot_id={virtual}").json()[
+            "gross_cents"
+        ]
+        == 500
+    )
+
+    assert (
+        client.put(
+            "/api/portfolio/tag-targets",
+            headers=headers,
+            json={
+                "targets": [
+                    {"tag": "World", "target_bp": 6_000},
+                    {"tag": "Bonds", "target_bp": 4_001},
+                ]
+            },
+        ).status_code
+        == 422
+    )
+    client.put(
+        "/api/portfolio/tag-targets",
+        headers=headers,
+        json={
+            "targets": [
+                {"tag": "World", "target_bp": 6_000},
+                {"tag": "Bonds", "target_bp": 4_000},
+            ]
+        },
+    )
+    # Worth 1,100 EUR: with 1,000 EUR more, World needs 160 and Bonds 840.
+    allocation = client.get("/api/portfolio/allocation/tags?invest_cents=100000").json()
+    assert allocation["value_cents"] == 110_000
+    assert {row["tag"]: row["suggested_cents"] for row in allocation["rows"]} == {
+        "World": 16_000,
+        "Bonds": 84_000,
+    }

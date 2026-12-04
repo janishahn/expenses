@@ -10,7 +10,7 @@ from decimal import ROUND_HALF_EVEN, Decimal
 from fractions import Fraction
 
 from expenses.db.models import Instrument
-from expenses.schemas import PortfolioUnpricedOut
+from expenses.schemas import PortfolioInstrumentOut, PortfolioUnpricedOut
 from expenses.services.portfolio.analytics import Ledger, holdings
 from expenses.services.portfolio.valuation import PriceBook
 from expenses.services.portfolio.vorabpauschale import held_on
@@ -125,6 +125,8 @@ class TagRow:
     target_bp: int | None
     # Of the amount to invest, the part for this tag; None without a target.
     suggested_cents: int | None
+    # The priced securities held with the tag, largest first.
+    instruments: list[PortfolioInstrumentOut]
 
 
 @dataclass(frozen=True)
@@ -178,8 +180,11 @@ def tag_allocation(
     tags toward their targets (basis points of the value after investing)."""
     held = holdings(ledger, book, today)
     values: dict[str | None, int] = defaultdict(int)
+    members: dict[str | None, list[PortfolioInstrumentOut]] = defaultdict(list)
     for holding in held.holdings:
-        values[tags.get(holding.instrument.id)] += holding.value_cents
+        tag = tags.get(holding.instrument.id)
+        values[tag] += holding.value_cents
+        members[tag].append(holding.instrument)
     after = held.value_cents + invest_cents
     gaps = {
         tag: target * after // 10_000 - values.get(tag, 0)
@@ -192,6 +197,7 @@ def tag_allocation(
             value_cents=values.get(tag, 0),
             target_bp=targets.get(tag) if tag is not None else None,
             suggested_cents=suggested.get(tag) if tag is not None else None,
+            instruments=members.get(tag, []),
         )
         for tag in {*values, *targets}
     ]

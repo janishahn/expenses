@@ -19,7 +19,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
-from typing import Literal
+from typing import Literal, cast
 
 from expenses.db.models import Instrument, PortfolioTransaction
 from expenses.services.portfolio.analytics import Ledger
@@ -60,7 +60,7 @@ MissingReason = Literal["no_first_price", "no_last_price"]
 class EstimateRow:
     account_id: int
     instrument: Instrument
-    fund_type: str
+    fund_type: FundType
     # True when the fund type is the default for an ETF, not the user's setting.
     fund_type_assumed: bool
     partial_exemption_bp: int
@@ -131,11 +131,11 @@ def is_booked_vorabpauschale(txn: PortfolioTransaction) -> bool:
 
 def fund_type_of(
     instrument: Instrument, fund_types: dict[int, str | None]
-) -> tuple[str, bool] | None:
+) -> tuple[FundType, bool] | None:
     """The fund type and whether it is assumed; None when not subject."""
     chosen = fund_types.get(instrument.id)
     if chosen is not None:
-        return chosen, False
+        return cast(FundType, chosen), False
     if instrument.kind == "etf":
         return "equity", True
     return None

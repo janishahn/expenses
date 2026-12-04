@@ -2528,3 +2528,242 @@ class PortfolioIntradayOut(OutModel):
     previous_close_value_cents: Optional[int] = None
     points: list[PortfolioIntradayPointOut]
     unpriced: list[PortfolioUnpricedOut]
+
+
+# Portfolio reports: year summary, Vorabpauschale estimate, dividend income,
+# security notes and tags (api/portfolio_reports_routes.py).
+
+PortfolioFundType = Literal[
+    "equity", "mixed", "real_estate", "foreign_real_estate", "other"
+]
+
+
+class PortfolioKindTotalsOut(OutModel):
+    """Realized gains and dividends of one instrument kind; null kind is unknown."""
+
+    kind: Optional[InstrumentKind] = None
+    sales: int
+    realized_gain_cents: int
+    dividends_gross_cents: int
+    dividends_tax_cents: int
+    dividends_net_cents: int
+
+
+class PortfolioYearTaxesOut(OutModel):
+    """Taxes by where they were booked, signed (a refund is negative); the
+    lines are disjoint and add up to the total."""
+
+    on_purchases_cents: int
+    on_sales_cents: int
+    on_dividends_cents: int
+    vorabpauschale_cents: int
+    other_cents: int
+    refunds_cents: int
+    total_cents: int
+
+
+class PortfolioYearFeesOut(OutModel):
+    """Fees by where they were booked; those on trades are inside the gains."""
+
+    on_purchases_cents: int
+    on_sales_cents: int
+    on_dividends_cents: int
+    standalone_cents: int
+    total_cents: int
+
+
+class PortfolioClosedPositionOut(OutModel):
+    instrument: PortfolioInstrumentOut
+    opened_on: date
+    closed_on: date
+    account_ids: list[int]
+    proceeds_cents: int
+    cost_cents: int
+    realized_gain_cents: int
+    dividends_net_cents: int
+    taxes_cents: int
+    # Realized gain plus net dividends minus taxes.
+    result_cents: int
+
+
+class PortfolioYearSummaryOut(OutModel):
+    """A calendar year of the real depots. Not a tax report: gains are the
+    app's FIFO before tax, with no partial exemption or loss pots."""
+
+    year: int
+    years: list[int]
+    realized_gain_cents: int
+    dividends_gross_cents: int
+    dividends_tax_cents: int
+    dividends_net_cents: int
+    kinds: list[PortfolioKindTotalsOut]
+    taxes: PortfolioYearTaxesOut
+    fees: PortfolioYearFeesOut
+    closed: list[PortfolioClosedPositionOut]
+
+
+class PortfolioVorabpauschalePriceOut(OutModel):
+    # In the units of the shares held at the end of the year.
+    price_micros: int
+    on: date
+    source: Literal["manual", "close", "intraday"]
+
+
+class PortfolioVorabpauschaleRowOut(OutModel):
+    account_id: int
+    instrument: PortfolioInstrumentOut
+    fund_type: PortfolioFundType
+    # True when the type is the ETF default, not the user's choice.
+    fund_type_assumed: bool
+    partial_exemption_bp: int
+    quantity_e8: int
+    first_price: PortfolioVorabpauschalePriceOut
+    last_price: PortfolioVorabpauschalePriceOut
+    distributions_per_share_micros: int
+    vorabpauschale_cents: int
+    taxable_cents: int
+    tax_cents: int
+    # The Vorabpauschale tax booked in the next year; null when none is.
+    booked_tax_cents: Optional[int] = None
+
+
+class PortfolioVorabpauschaleMissingOut(OutModel):
+    account_id: int
+    instrument: PortfolioInstrumentOut
+    quantity_e8: int
+    reason: Literal["no_first_price", "no_last_price"]
+
+
+class PortfolioVorabpauschaleOut(OutModel):
+    """An estimate for the real depots, from stored closes in place of the
+    fund price. Null basiszins: no estimate for the year."""
+
+    year: int
+    # Years with a published Basiszins, through this one.
+    years: list[int]
+    basiszins: Optional[float] = None
+    tax_rate: float
+    through: date
+    # The year still runs: the last price is the latest, not the year's.
+    running: bool
+    vorabpauschale_cents: int
+    taxable_cents: int
+    tax_cents: int
+    # Every Vorabpauschale tax booked in the next year.
+    booked_tax_cents: int
+    rows: list[PortfolioVorabpauschaleRowOut]
+    missing: list[PortfolioVorabpauschaleMissingOut]
+    unclassified: list[PortfolioInstrumentOut]
+
+
+class PortfolioIncomeHoldingOut(OutModel):
+    instrument: PortfolioInstrumentOut
+    received_gross_cents: int
+    quantity_e8: int
+    cost_cents: int
+    # Estimate: the last 12 months' gross per share × the shares held now.
+    projected_gross_cents: int
+    yield_on_cost: Optional[float] = None
+
+
+class PortfolioDividendIncomeOut(OutModel):
+    """The dividends of the 12 months after `start` through `end`, and the
+    next 12 months at their rate per share, before tax (an estimate)."""
+
+    start: date
+    end: date
+    gross_cents: int
+    tax_cents: int
+    net_cents: int
+    projected_gross_cents: int
+    holdings: list[PortfolioIncomeHoldingOut]
+
+
+class PortfolioInstrumentSettingsIn(BaseModel):
+    """Only the fields sent change; null clears one."""
+
+    note: Optional[str] = Field(None, max_length=2000)
+    tag: Optional[str] = Field(None, max_length=60)
+    fund_type: Optional[PortfolioFundType] = None
+
+    @model_validator(mode="after")
+    def strip_text(self):
+        # Assigning marks a field as sent, so only those that were.
+        if "note" in self.model_fields_set:
+            self.note = (self.note or "").strip() or None
+        if "tag" in self.model_fields_set:
+            self.tag = (self.tag or "").strip() or None
+        return self
+
+
+class PortfolioInstrumentSettingsOut(OutModel):
+    instrument_id: int
+    note: Optional[str] = None
+    tag: Optional[str] = None
+    fund_type: Optional[PortfolioFundType] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PortfolioInstrumentSettingsListOut(OutModel):
+    settings: list[PortfolioInstrumentSettingsOut]
+
+
+class PortfolioTagTargetIn(BaseModel):
+    tag: str = Field(..., min_length=1, max_length=60)
+    target_bp: int = Field(..., ge=0, le=10_000)
+
+    @model_validator(mode="after")
+    def strip_text(self):
+        self.tag = self.tag.strip()
+        if not self.tag:
+            raise ValueError("Tag cannot be blank")
+        return self
+
+
+class PortfolioTagTargetsIn(BaseModel):
+    """Replaces every target. Each tag once; together at most 100 %."""
+
+    targets: list[PortfolioTagTargetIn] = Field(..., max_length=100)
+
+    @model_validator(mode="after")
+    def check_targets(self):
+        tags = [target.tag for target in self.targets]
+        if len(set(tags)) != len(tags):
+            raise ValueError("Each tag can have one target")
+        if sum(target.target_bp for target in self.targets) > 10_000:
+            raise ValueError("Targets add up to more than 100 %")
+        return self
+
+
+class PortfolioTagTargetOut(OutModel):
+    tag: str
+    target_bp: int
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PortfolioTagTargetsOut(OutModel):
+    targets: list[PortfolioTagTargetOut]
+
+
+class PortfolioTagRowOut(OutModel):
+    # Null for securities without a tag.
+    tag: Optional[str] = None
+    value_cents: int
+    target_bp: Optional[int] = None
+    # The part of the amount to invest for this tag; null without a target.
+    suggested_cents: Optional[int] = None
+    instruments: list[PortfolioInstrumentOut]
+
+
+class PortfolioTagAllocationOut(OutModel):
+    """The real depots' value by tag, and where an amount would go to move
+    the tags toward their targets."""
+
+    value_cents: int
+    invest_cents: int
+    # The part of the amount no target needs.
+    unassigned_cents: int
+    rows: list[PortfolioTagRowOut]
+    unpriced: list[PortfolioUnpricedOut]
