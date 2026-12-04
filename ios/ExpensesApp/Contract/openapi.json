@@ -18959,7 +18959,7 @@
     },
     "/api/portfolio/price-on": {
       "get": {
-        "description": "The price to prefill a booking with: the user's own price or the stored\nclose on or before the date, in the shares of that date after the real\ndepots' splits since. None for a security the user does not use yet; its\ncloses arrive once a booking of it is saved.",
+        "description": "The price to prefill a booking with: the user's own price or the stored\nclose on or before the date, in the shares of that date after the splits\nsince in the scope, as Holdings counts them: the real depots', and\n`depot_id`'s own. None for a security the user does not use yet; its\ncloses arrive once a booking of it is saved.",
         "operationId": "get_price_on_api_portfolio_price_on_get",
         "parameters": [
           {
@@ -18980,6 +18980,22 @@
               "format": "date",
               "title": "On",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "depot_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Depot Id"
             }
           }
         ],

@@ -319,7 +319,8 @@ def _plan(
             (
                 booking.kind,
                 booking.occurred_on,
-                stored.get(booking.isin) if booking.isin else None,
+                # A new security's stand-in id matches no stored booking.
+                stand_ins[booking.isin].id if booking.isin else None,
                 booking.quantity_e8,
                 booking.net_cents,
             )

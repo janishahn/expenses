@@ -220,6 +220,26 @@ def test_a_stored_booking_its_own_row_repeats_matches_no_other_row(db):
         ] == expected
 
 
+def test_a_tax_of_a_new_security_never_matches_a_tax_without_one(db):
+    account = _user(db)
+    create_transaction(
+        db,
+        account.user_id,
+        PortfolioTransactionIn(
+            account_id=account.id,
+            kind="tax",
+            occurred_on=date(2026, 1, 2),
+            tax_cents=500,
+            net_cents=-500,
+        ),
+    )
+    db.commit()
+    content = f"date;isin;kind;tax;net\n2026-01-02;{WORLD};tax;5;-5\n".encode()
+    parsed = imports.read_csv(content, account_id=account.id, max_rows=10)
+    preview = imports.preview_import(db, account.user_id, parsed)
+    assert (preview.new_count, preview.matched_count) == (1, 0)
+
+
 def test_a_statement_the_ledger_refuses_skips_only_its_file(monkeypatch):
     statements = {
         b"refused": Draft(

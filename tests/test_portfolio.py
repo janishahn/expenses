@@ -1482,6 +1482,41 @@ def test_an_upload_is_previewed_then_imported_once(
     } == {"unresolved"}
     assert upload("preview", ("a.csv", csv), ("b.csv", csv)).status_code == 422
 
+    # Moved to a paper depot, the booking no longer counts as imported into
+    # this one.
+    paper = client.post(
+        "/api/portfolio/accounts",
+        headers=headers,
+        json={"name": "Paper", "kind": "virtual"},
+    ).json()["id"]
+    [stored] = [
+        txn
+        for txn in client.get(f"/api/portfolio/transactions?account_id={depot}").json()[
+            "transactions"
+        ]
+        if txn["source"] == "csv"
+    ]
+    moved = {
+        key: stored[key]
+        for key in (
+            "kind",
+            "occurred_on",
+            "quantity_e8",
+            "price_micros",
+            "gross_cents",
+            "fee_cents",
+            "tax_cents",
+            "net_cents",
+        )
+    } | {"account_id": paper, "isin": stored["instrument"]["isin"]}
+    assert (
+        client.put(
+            f"/api/portfolio/transactions/{stored['id']}", headers=headers, json=moved
+        ).status_code
+        == 200
+    )
+    assert upload("preview", ("depot.csv", csv)).json()["new_count"] == 1
+
 
 def test_a_virtual_depot_counts_only_on_its_own(
     api_client: TestClient, csrf_headers: dict[str, str], db_session, monkeypatch
@@ -1760,6 +1795,31 @@ def test_a_benchmark_and_prices_on_a_date_show_only_what_the_user_uses(
         "price_micros": 27_500_000,
         "source": "close",
     }
+    # A paper depot's split counts only in its own scope.
+    paper = client.post(
+        "/api/portfolio/accounts",
+        headers=headers,
+        json={"name": "Trial", "kind": "virtual"},
+    ).json()["id"]
+    for body in (
+        booking | {"account_id": paper},
+        split
+        | {"account_id": paper, "occurred_on": "2026-01-13", "split_numerator": 2},
+    ):
+        assert (
+            client.post("/api/portfolio/transactions", headers=headers, json=body)
+        ).status_code == 200
+    assert price_on(_ISIN, "2026-01-13")["price_micros"] == 27_500_000
+    scoped = client.get(
+        f"/api/portfolio/price-on?isin={_ISIN}&on=2026-01-13&depot_id={paper}"
+    ).json()["price"]
+    assert scoped["price_micros"] == 13_750_000
+    assert (
+        client.get(
+            f"/api/portfolio/price-on?isin={_ISIN}&on=2026-01-13&depot_id=999"
+        ).status_code
+        == 404
+    )
     assert price_on(_ISIN, "2025-12-15") is None
     assert price_on(other_isin, "2026-01-10") is None
     assert price_on("IE00B53L3W79", "2026-01-10") is None

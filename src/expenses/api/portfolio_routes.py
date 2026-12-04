@@ -795,13 +795,20 @@ def get_returns(
 def get_price_on(
     isin: str = Query(..., max_length=20),
     on: date = Query(...),
+    depot_id: Optional[int] = None,
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
     """The price to prefill a booking with: the user's own price or the stored
-    close on or before the date, in the shares of that date after the real
-    depots' splits since. None for a security the user does not use yet; its
+    close on or before the date, in the shares of that date after the splits
+    since in the scope, as Holdings counts them: the real depots', and
+    `depot_id`'s own. None for a security the user does not use yet; its
     closes arrive once a booking of it is saved."""
+    if depot_id is not None:
+        try:
+            ledger.user_account(db, user_id, depot_id)
+        except PortfolioNotFoundError as exc:
+            raise _not_found(exc) from exc
     try:
         isin = normalize_isin(isin)
     except InvalidIsinError as exc:
@@ -823,7 +830,7 @@ def get_price_on(
             PortfolioTransaction.user_id == user_id,
             PortfolioTransaction.instrument_id == instrument_id,
             PortfolioTransaction.kind == "split",
-            PortfolioAccount.kind == "real",
+            (PortfolioAccount.kind == "real") | (PortfolioAccount.id == depot_id),
         )
     )
     numerator, denominator = analytics.Ledger(list(splits), {}).split_since(
