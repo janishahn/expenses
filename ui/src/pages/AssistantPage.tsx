@@ -392,6 +392,11 @@ function Conversation({
         setTurns((prev) => prev.map((turn, index) => (index === prev.length - 1 ? { ...turn, received: true } : turn)))
         if (stopRef.current) void stopAssistantTurn(chatId).catch(() => {})
       }
+      // Leaving skips the refresh at the end, but an approved change already touched the ledger.
+      const detach = () => {
+        if (changedData(local.items)) invalidateTransactionData(queryClient)
+        return local
+      }
       let open: typeof stream | null = stream
       while (open) {
         const current = open
@@ -411,7 +416,7 @@ function Conversation({
         } catch (error) {
           if (!controller.signal.aborted) failure = error instanceof Error ? error.message : LOST_CONNECTION
         }
-        if (controller.signal.aborted) return local
+        if (controller.signal.aborted) return detach()
         flush()
         const id = chatIdRef.current
         if (local.status !== "streaming" || !received || !id) break
@@ -419,7 +424,7 @@ function Conversation({
         // follows the answer if it is still running.
         try {
           const chat = await fetchAssistantChat(id)
-          if (controller.signal.aborted) return local
+          if (controller.signal.aborted) return detach()
           setTurns(savedTurns(chat))
           if (chat.running && events > 0) {
             local = fresh
