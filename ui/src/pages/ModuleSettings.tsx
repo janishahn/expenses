@@ -1,4 +1,5 @@
 import { useMutation } from "@tanstack/react-query"
+import { useNavigate } from "react-router-dom"
 import { apiFetch, getApiErrorMessage } from "../app/api"
 import type { PhoneTab, PortfolioPreferences } from "../app/api-types"
 import { useAuth, useModules } from "../app/auth"
@@ -8,6 +9,7 @@ import { SettingRow } from "../components/ui/SettingsShell"
 import { Sheet } from "../components/ui/Sheet"
 import { Switch } from "../components/ui/Switch"
 import { FieldError, Select } from "../components/ui/TextField"
+import { showToast } from "../components/ui/toast-store"
 
 type PreferencesUpdate = { expenses_enabled?: boolean; portfolio_enabled?: boolean; phone_tabs?: PhoneTab[] | null }
 
@@ -23,6 +25,7 @@ function useSavePreferences() {
 
 export function ModulesCard() {
   const modules = useModules()
+  const navigate = useNavigate()
   const save = useSavePreferences()
   const pending = save.isPending ? save.variables : {}
   return (
@@ -41,7 +44,16 @@ export function ModulesCard() {
           label="Portfolio"
           checked={pending.portfolio_enabled ?? modules.portfolio}
           disabled={save.isPending || !modules.expenses}
-          onCheckedChange={(checked) => save.mutate({ portfolio_enabled: checked })}
+          onCheckedChange={(checked) =>
+            save.mutate(
+              { portfolio_enabled: checked },
+              {
+                onSuccess: () => {
+                  if (checked) showToast({ message: "Portfolio is on", action: { label: "Open", onClick: () => void navigate("/portfolio") } })
+                },
+              }
+            )
+          }
         />
       </SettingRow>
       {save.error ? <SettingRow label={<FieldError>{getApiErrorMessage(save.error, "Unable to save the modules.")}</FieldError>} /> : null}
@@ -96,7 +108,7 @@ export function TabBarCard() {
             {slot > 0 ? <option value={NO_TAB}>None</option> : null}
             {available.map((item) => (
               <option key={item.tab} value={item.tab}>
-                {item.label}
+                {item.fullLabel ?? item.label}
               </option>
             ))}
           </Select>

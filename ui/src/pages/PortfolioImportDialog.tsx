@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { FileCsvIcon } from "@phosphor-icons/react/FileCsv"
 import { WarningIcon } from "@phosphor-icons/react/Warning"
 import { apiFetchFormData, getApiErrorMessage, isApiErrorStatus } from "../app/api"
 import type { PortfolioImportPreview, PortfolioImportResult } from "../app/api-types"
@@ -29,7 +30,7 @@ import { showToast } from "../components/ui/toast-store"
 import { BookingAmount, DepotField } from "./BookingDialog"
 import { DepotDialog } from "./DepotSettings"
 
-const PREVIEW_COLUMNS: Columns = { columns: "56px minmax(0, 1fr) auto" }
+const PREVIEW_COLUMNS: Columns = { columns: "56px minmax(0, 1fr) auto auto" }
 const PREVIEW_ROWS = 3
 const PREVIEW_ERRORS = 5
 // The server's limit per upload (`_PDF_MAX_FILES` in api/portfolio_routes.py).
@@ -57,7 +58,7 @@ function PreviewRow({ row, names }: { row: ImportRow; names: Map<string, string>
     <Row {...PREVIEW_COLUMNS}>
       <Cell tone="muted">{shortDateLabel(row.occurred_on)}</Cell>
       <Cell wrap>
-        {row.isin ? `${BOOKING_KIND_LABEL[row.kind]} · ${names.get(row.isin) ?? row.isin}` : BOOKING_KIND_LABEL[row.kind]}
+        {row.isin ? (names.get(row.isin) ?? row.isin) : "No security"}
         {row.quantity_e8 && row.price_micros ? (
           <>
             <br />
@@ -65,6 +66,7 @@ function PreviewRow({ row, names }: { row: ImportRow; names: Map<string, string>
           </>
         ) : null}
       </Cell>
+      <Cell tone="muted">{BOOKING_KIND_LABEL[row.kind]}</Cell>
       <AmountCell>
         <BookingAmount booking={row} />
       </AmountCell>
@@ -85,15 +87,14 @@ function ImportPreview({ data, files, depot }: { data: PortfolioImportPreview; f
     <>
       <PropertyList>
         <Property label="Depot">{depot}</Property>
-        <Property label="Files">
-          {dates.length ? `${filesLabel(files)} · ${formatDateRange(dates[0], dates[dates.length - 1])}` : filesLabel(files)}
-        </Property>
+        <Property label="Files">{filesLabel(files)}</Property>
+        {dates.length ? <Property label="Dates">{formatDateRange(dates[0], dates[dates.length - 1])}</Property> : null}
         {data.errors.length ? null : (
-          <Property label="New">
-            {formatCount(data.new_count)}
-            {data.duplicate_count ? ` · ${formatCount(data.duplicate_count)} already imported` : ""}
-            {data.matched_count ? ` · ${formatCount(data.matched_count)} already booked` : ""}
-          </Property>
+          <>
+            <Property label="New">{formatCount(data.new_count)}</Property>
+            {data.duplicate_count ? <Property label="Already imported">{formatCount(data.duplicate_count)}</Property> : null}
+            {data.matched_count ? <Property label="Already booked">{formatCount(data.matched_count)}</Property> : null}
+          </>
         )}
       </PropertyList>
       {data.errors.slice(0, PREVIEW_ERRORS).map((message, index) => (
@@ -136,8 +137,8 @@ function ImportPreview({ data, files, depot }: { data: PortfolioImportPreview; f
 
 type Batch = { files: File[]; accountId: number }
 
-// Broker PDFs or one CSV file into a depot: choose, preview the bookings they hold, then import the
-// new ones. Files the reader cannot use are named with the reason; row errors block the import.
+// Consorsbank or ING statements (PDF) or one CSV file into a depot: choose, preview the bookings
+// they hold, then import the new ones. The CSV template shows the columns the CSV reader takes. Files the reader cannot use are named with the reason; row errors block the import.
 // The depot starts as `preferredDepot` while it is active, else the likely one.
 export function PortfolioImportDialog({ preferredDepot = null, onClose }: { preferredDepot?: number | null; onClose: () => void }) {
   const queryClient = useQueryClient()
@@ -161,11 +162,14 @@ export function PortfolioImportDialog({ preferredDepot = null, onClose }: { pref
   const commit = useMutation({
     mutationFn: (next: Batch) => upload<PortfolioImportResult>("commit", next),
     onSuccess: async (result) => {
-      const parts = [`Imported ${plural(result.imported_count, "booking")}`]
-      if (result.duplicate_count) parts.push(`${formatCount(result.duplicate_count)} already imported`)
-      if (result.matched_count) parts.push(`${formatCount(result.matched_count)} already booked`)
-      if (result.skipped.length) parts.push(`${plural(result.skipped.length, "file")} skipped`)
-      showToast({ message: parts.join(" · ") })
+      // "Imported 3 bookings, skipped 1 already imported and 2 files".
+      const skipped = [
+        result.duplicate_count ? `${formatCount(result.duplicate_count)} already imported` : null,
+        result.matched_count ? `${formatCount(result.matched_count)} already booked` : null,
+        result.skipped.length ? plural(result.skipped.length, "file") : null,
+      ].filter((part): part is string => part !== null)
+      const listed = skipped.length > 1 ? `${skipped.slice(0, -1).join(", ")} and ${skipped[skipped.length - 1]}` : skipped[0]
+      showToast({ message: `Imported ${plural(result.imported_count, "booking")}${listed ? `, skipped ${listed}` : ""}` })
       await invalidatePortfolio(queryClient)
       if (result.imported_count) refreshAfterLookup(queryClient)
       onClose()
@@ -212,7 +216,11 @@ export function PortfolioImportDialog({ preferredDepot = null, onClose }: { pref
             <Button variant="ghost" disabled={pending} onClick={chooseOther}>
               Choose other files
             </Button>
-          ) : undefined
+          ) : data ? undefined : (
+            <Button variant="ghost" icon={FileCsvIcon} onClick={() => window.location.assign("/api/portfolio/imports/template.csv")}>
+              CSV template
+            </Button>
+          )
         }
         footer={
           <>
@@ -254,12 +262,18 @@ export function PortfolioImportDialog({ preferredDepot = null, onClose }: { pref
               onNew={() => setAddingDepot(true)}
             />
             <Field label="Files">
-              <FileDrop multiple accept=".pdf,.csv,application/pdf,text/csv" label="Broker PDFs or a CSV file" disabled={pending} onFiles={choose}>
+              <FileDrop
+                multiple
+                accept=".pdf,.csv,application/pdf,text/csv"
+                label="Consorsbank or ING statements, or a CSV file"
+                disabled={pending}
+                onFiles={choose}
+              >
                 {preview.isPending
                   ? "Reading the files…"
                   : isDesktop
-                    ? `Drop up to ${MAX_PDFS} broker PDFs or a CSV file, or choose them`
-                    : `Choose up to ${MAX_PDFS} broker PDFs or a CSV file`}
+                    ? `Drop up to ${MAX_PDFS} Consorsbank or ING statements (PDF) or one CSV file, or choose them`
+                    : `Choose up to ${MAX_PDFS} Consorsbank or ING statements (PDF) or one CSV file`}
               </FileDrop>
             </Field>
           </FieldGrid>

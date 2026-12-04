@@ -23,7 +23,9 @@ The app uses bundled Phosphor icons and never loads remote assets.
 - Primary navigation: Dashboard, Transactions, Budgets, Insights, Forecast.
   Transactions has one sub-item, Uncategorized, with its count; it hides at
   zero. Trash lives in the Transactions ⋯ menu. Portfolio follows Forecast,
-  with three sub-items, Activity, Dividends, and Year summary. Collapsible groups: Manage
+  with three sub-items, Activity, Dividends, and Year summary; where they stand
+  without it, in More and the tab picker, they read Portfolio activity,
+  Portfolio dividends, and Portfolio year. Collapsible groups: Manage
   (Recurring, Templates, Rules, Categories, Tags) and Tools (What If, Reconcile,
   Reports, Digest, Assistant).
 - Each user switches two modules, Expenses and Portfolio, in Settings ›
@@ -451,28 +453,33 @@ pages below fix the structure; the current pages show the content.
   a warning row above the strip with Book split. Changing the symbol warns that it changes for everyone holding the
   security.
 - **Portfolio activity.** The header holds search, Import (an icon on
-  mobile), and Add booking ("Add" on mobile). View row: Period, Kind, Depot,
-  and Security pills, kept in the URL. One ledger list of bookings with day
-  bands carrying the day's net; a row shows the security (or the depot for a
-  fee or tax without one), kind, shares × price, depot, and the net amount,
-  with a mark for imported rows. Paying out is ink without a sign, receiving
-  is `income` with `+`, a split shows its ratio ("4:1"), and a transfer its
-  shares. A row opens the booking dialog; the context menu holds Edit and
-  Delete. Pages hold about 100 rows and break only between days. A paper
-  depot's bookings are listed but leave the day's net unless the list is
-  filtered to that depot.
-- **Booking dialog.** The kind first, then only the fields that kind holds.
-  The net amount is typed as the broker's figure without a sign; the kind
-  signs it. Gross follows shares × price until it is typed. A buy or sell
-  starts its price at the security's stored close or own price on that day
-  until a price is typed. A refund is a
-  negative tax; a tax booking has no net field, since it moves exactly its tax,
-  and states the direction below the fields ("Tax paid 25,00 €", "Tax refund
-  +25,00 €"). Activity filtered to one active depot starts
-  new bookings and imports in it. Delete sits at the footer's start.
-- **Portfolio import.** Choose a depot and drop up to 50 broker PDFs or one CSV file;
-  a preview lists each file with its date range, new, already imported, and
-  already booked counts, and the first three bookings with "N more bookings"
+  mobile), and Add booking ("Add" on mobile). View row: Period, Type, Depot,
+  and Security pills, kept in the URL. One ledger list of bookings with month
+  bands carrying the month's net; a row shows the security (or the depot for a
+  fee or tax without one), the day, the booking's type, shares × price, depot,
+  and the net amount, with a mark for imported rows. Paying out is ink without
+  a sign, receiving is `income` with `+`, a split shows its ratio ("4:1"), and
+  a transfer its shares. A row opens the booking dialog; the context menu holds
+  Edit and Delete. Pages hold about 100 rows and break only between months. A
+  paper depot's bookings are listed but leave the month's net unless the list
+  is filtered to that depot. Without bookings, the empty state offers Import
+  statements and Add booking.
+- **Booking dialog.** The type first, then only the fields that type holds.
+  The net amount follows gross, fee and tax until the broker's figure is typed,
+  as Gross follows shares × price; it carries no sign, and the type signs it. A
+  buy or sell starts its price at the security's stored close or own price on
+  that day until a price is typed. With nothing booked yet, the security is an
+  ISIN field; afterwards a Security select lists the booked securities, No
+  security (for a fee or tax only), and Other ISIN…. A refund is a negative
+  tax; a tax booking has no net field, since it moves exactly its tax, and
+  states the direction below the fields ("Tax paid 25,00 €", "Tax refund
+  +25,00 €"). Activity filtered to one active depot starts new bookings and
+  imports in it. Delete sits at the footer's start.
+- **Portfolio import.** Choose a depot and drop up to 50 Consorsbank or ING
+  statements (PDF) or one CSV file; CSV template at the footer's start
+  downloads the CSV's columns with one example per type. A preview lists the
+  files, their dates, and the new, already imported, and already booked counts
+  as separate properties, and the first three bookings with "N more bookings"
   before "Import 12 bookings". Rows that repeat a booking the depot holds from
   another source (such as one entered by hand) follow in full under an Already
   booked band; the import skips them.
@@ -584,7 +591,7 @@ pages below fix the structure; the current pages show the content.
   snapshots record a known balance at a moment;
   they are not reconciliation and never use that word.
 - **Modules, Depots, Phone tab bar.** Modules is two switches; the last one
-  on is disabled. Depots lists each depot with its institution, "Paper" for a
+  on is disabled. Switching Portfolio on shows a toast with Open. Depots lists each depot with its institution, "Paper" for a
   paper one, archived ones last, and Add depot in the card header; a row
   opens its dialog (name, institution, a Paper depot switch whose consequence
   shows as the dialog's warning while it is on), whose footer holds
@@ -701,7 +708,8 @@ movement; the working highlight becomes a slow fade.
 - Bottom tabs: up to four pages, then More. By default Dashboard,
   Transactions, Budgets, and Insights, or Portfolio, Activity, and Dividends
   with the portfolio alone. Each user picks the tabs in Settings › Appearance;
-  the choice is stored on the server. More opens a navigation sheet with every
+  the choice is stored on the server, and with the portfolio alone Portfolio
+  leads it. More opens a navigation sheet with every
   other page.
 - Menus, filters, and dialogs become bottom sheets.
 - One bottom-anchored layer at a time. The tab bar hides while the bulk bar or a

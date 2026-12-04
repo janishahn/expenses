@@ -32,25 +32,26 @@ test.describe("Portfolio activity", () => {
   test("adds, edits and deletes a booking and keeps the input of a refused one", async ({ page }) => {
     const { request, csrfToken } = await signIn(page)
     await page.goto("/portfolio/activity")
-    await expect(page.getByText("No bookings yet")).toBeVisible()
+    const empty = page.getByText("No bookings yet").locator("..")
+    await expect(empty.getByRole("button", { name: "Import statements" })).toBeVisible()
 
-    await page.getByRole("button", { name: "Add booking" }).click()
+    await empty.getByRole("button", { name: "Add booking" }).click()
     let dialog = page.getByRole("dialog", { name: "Add booking" })
     await dialog.getByLabel("Date").fill("2026-11-02")
-    await dialog.getByLabel("Security").selectOption({ label: "Other ISIN…" })
+    // With nothing booked there is no security to choose: the ISIN field stands alone.
+    await expect(dialog.getByLabel("Security")).toHaveCount(0)
     await dialog.getByLabel("ISIN").fill(ISIN)
     await dialog.getByLabel("Shares").fill("1,5")
     await dialog.getByLabel("Price").fill("100,125")
-    // Gross follows shares × price, rounded to the cent, until it is typed in.
+    // Gross follows shares × price, rounded to the cent, and Net follows gross, fee and tax,
+    // until they are typed in.
     await expect(dialog.getByLabel("Gross")).toHaveValue("150,19")
     await dialog.getByLabel("Fee").fill("1")
-    await dialog.getByRole("button", { name: "Add booking" }).click()
-    await expect(dialog.getByText("Enter the net amount.")).toBeVisible()
-    await dialog.getByLabel("Net").fill("151,19")
+    await expect(dialog.getByLabel("Net")).toHaveValue("151,19")
     await dialog.getByRole("button", { name: "Add booking" }).click()
     await expect(dialog).toHaveCount(0)
 
-    // The net is entered as a figure; a buy stores it as money paid.
+    // A buy stores its net as money paid.
     expect(await stored(request)).toEqual([
       expect.objectContaining({
         kind: "buy",
@@ -64,18 +65,27 @@ test.describe("Portfolio activity", () => {
     const list = page.getByRole("list", { name: "Bookings" })
     const row = list.getByRole("listitem", { name: ISIN })
     await expect(row).toContainText("Buy")
+    // Months head the list with their net; the day sits in the row.
+    await expect(list.getByText("November", { exact: true })).toBeVisible()
+    await expect(row).toContainText("2 Nov")
     await expect(row).toContainText(eur("151,19 €"))
     await expect(list.getByText(eur("−151,19 €"))).toBeVisible()
 
     // Selling more than the depot holds is refused; the dialog keeps what was typed.
     await page.getByRole("button", { name: "Add booking" }).click()
     dialog = page.getByRole("dialog", { name: "Add booking" })
-    await dialog.getByLabel("Kind").selectOption("sell")
+    await dialog.getByLabel("Type").selectOption("sell")
     await dialog.getByLabel("Date").fill("2026-11-03")
+    // A sale needs a security; No security is offered for a fee or tax only.
+    await expect(dialog.getByRole("option", { name: "No security" })).toBeDisabled()
     await dialog.getByLabel("Security").selectOption({ label: ISIN })
     await dialog.getByLabel("Shares").fill("5")
     await dialog.getByLabel("Price").fill("110")
+    await expect(dialog.getByLabel("Net")).toHaveValue("550,00")
+    // A typed net wins over the one that follows.
     await dialog.getByLabel("Net").fill("549")
+    await dialog.getByLabel("Fee").fill("2")
+    await expect(dialog.getByLabel("Net")).toHaveValue("549")
     await dialog.getByRole("button", { name: "Add booking" }).click()
     await expect(dialog.getByRole("alert")).toContainText("exceeds the 1.5 held")
     await expect(dialog.getByLabel("Shares")).toHaveValue("5")
@@ -99,13 +109,14 @@ test.describe("Portfolio activity", () => {
     await expect(page.getByText("No bookings yet")).toBeVisible()
     expect(await stored(request)).toEqual([])
 
-    // Activity filtered to a depot books and imports into it; a tax booking says which way its money goes.
+    // Activity filtered to a depot books and imports into it; a tax booking says which way its money
+    // goes, and with nothing booked it may leave the ISIN empty.
     const other = await createDepot(request, csrfToken, "ING")
     await page.goto(`/portfolio/activity?depot=${other}`)
-    await page.getByRole("button", { name: "Add booking" }).click()
+    await page.getByRole("button", { name: "Add booking" }).first().click()
     dialog = page.getByRole("dialog", { name: "Add booking" })
     await expect(dialog.getByLabel("Depot")).toHaveValue(String(other))
-    await dialog.getByLabel("Kind").selectOption("tax")
+    await dialog.getByLabel("Type").selectOption("tax")
     // A tax booking moves exactly its tax, so it has no net field.
     await expect(dialog.getByLabel("Net")).toHaveCount(0)
     await dialog.getByLabel("Tax").fill("25")
@@ -125,8 +136,7 @@ test.describe("Portfolio activity", () => {
     // A dividend's gross follows net + tax until typed, never a blank zero.
     await page.getByRole("button", { name: "Add booking" }).click()
     dialog = page.getByRole("dialog", { name: "Add booking" })
-    await dialog.getByLabel("Kind").selectOption("dividend")
-    await dialog.getByLabel("Security").selectOption({ label: "Other ISIN…" })
+    await dialog.getByLabel("Type").selectOption("dividend")
     await dialog.getByLabel("ISIN").fill(ISIN)
     await dialog.getByLabel("Net").fill("85")
     await dialog.getByLabel("Tax").fill("15")
@@ -140,7 +150,8 @@ test.describe("Portfolio activity", () => {
     await page.getByRole("button", { name: "Import", exact: true }).click()
     const importDialog = page.getByRole("dialog", { name: "Import bookings" })
     await expect(importDialog.getByLabel("Depot")).toHaveValue(String(other))
-    await expect(importDialog.getByText("Drop up to 50 broker PDFs or a CSV file, or choose them")).toBeVisible()
+    await expect(importDialog.getByText("Drop up to 50 Consorsbank or ING statements (PDF) or one CSV file, or choose them")).toBeVisible()
+    await expect(importDialog.getByRole("button", { name: "CSV template" })).toBeVisible()
     await request.dispose()
   })
 
@@ -176,21 +187,22 @@ test.describe("Portfolio activity", () => {
 
     let dialog = await open()
     // A CSV and PDFs together are refused with the server's reason.
-    await dialog.getByLabel("Broker PDFs or a CSV file").setInputFiles([csv, { name: "statement.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") }])
+    await dialog.getByLabel("Consorsbank or ING statements, or a CSV file").setInputFiles([csv, { name: "statement.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") }])
     await expect(dialog.getByRole("alert")).toHaveText("Upload one CSV file, or PDF statements.")
 
-    await dialog.getByLabel("Broker PDFs or a CSV file").setInputFiles(csv)
-    await expect(dialog.getByText("depot.csv · 2 – 20 Nov 2026")).toBeVisible()
-    await expect(dialog.getByText("1 · 1 already booked")).toBeVisible()
+    await dialog.getByLabel("Consorsbank or ING statements, or a CSV file").setInputFiles(csv)
+    await expect(dialog.getByText("2 – 20 Nov 2026")).toBeVisible()
+    await expect(dialog).toContainText(/New\s*1\s*Already booked\s*1/)
     const preview = dialog.getByRole("list", { name: "New bookings" })
     await expect(preview.getByRole("listitem")).toHaveCount(1)
     await expect(preview.getByRole("listitem")).toContainText(eur("+2,60 €"))
     const booked = dialog.getByRole("list", { name: "Already booked" })
     await expect(booked.getByRole("listitem")).toHaveCount(1)
-    await expect(booked.getByRole("listitem")).toContainText(`Buy · ${ISIN}`)
+    await expect(booked.getByRole("listitem")).toContainText(ISIN)
+    await expect(booked.getByRole("listitem")).toContainText("Buy")
     await dialog.getByRole("button", { name: "Import 1 booking" }).click()
     await expect(dialog).toHaveCount(0)
-    await expect(page.getByText("Imported 1 booking · 1 already booked")).toBeVisible()
+    await expect(page.getByText("Imported 1 booking, skipped 1 already booked")).toBeVisible()
 
     const rows = page.getByRole("list", { name: "Bookings" }).getByRole("listitem")
     await expect(rows).toHaveCount(2)
@@ -201,8 +213,8 @@ test.describe("Portfolio activity", () => {
     ])
 
     dialog = await open()
-    await dialog.getByLabel("Broker PDFs or a CSV file").setInputFiles(csv)
-    await expect(dialog.getByText("0 · 1 already imported · 1 already booked")).toBeVisible()
+    await dialog.getByLabel("Consorsbank or ING statements, or a CSV file").setInputFiles(csv)
+    await expect(dialog).toContainText(/New\s*0\s*Already imported\s*1\s*Already booked\s*1/)
     await expect(dialog.getByRole("button", { name: "Import 0 bookings" })).toBeDisabled()
     await dialog.getByRole("button", { name: "Cancel" }).click()
     expect(await stored(request)).toHaveLength(2)

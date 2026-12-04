@@ -91,6 +91,10 @@ test.describe("Navigation", () => {
     const portfolio = page.getByRole("switch", { name: "Portfolio" })
     await portfolio.click()
     await expect(portfolio).toBeChecked()
+    await expect(page.getByRole("status")).toContainText("Portfolio is on")
+    await page.getByRole("status").getByRole("button", { name: "Open" }).click()
+    await expect(page).toHaveURL(/\/portfolio$/)
+    await page.goto("/settings/modules")
     await expenses.click()
     await expect(expenses).not.toBeChecked()
     // One module always stays on.

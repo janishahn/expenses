@@ -34,6 +34,15 @@ _COLUMNS = {
     },
 }
 _REQUIRED = ("date", "kind", "net")
+# The template the import dialog offers: every column, one example per kind the reader takes.
+TEMPLATE = (
+    "date;isin;kind;quantity;price;gross;fee;tax;net;note;reference\n"
+    "2026-01-02;IE00B4L5Y983;buy;10;95,50;955,00;1,50;0;956,50;Savings plan;\n"
+    "2026-03-02;IE00B4L5Y983;sell;4;101,25;405,00;1,50;12,30;391,20;;\n"
+    "2026-04-15;IE00B4L5Y983;dividend;;;30,00;0;7,91;22,09;;\n"
+    "2026-12-31;;fee;;;;12,00;0;12,00;Depot fee;\n"
+    "2027-01-02;IE00B4L5Y983;tax;;;;;4,50;4,50;Vorabpauschale;\n"
+)
 _KINDS: dict[str, PortfolioTransactionKind] = {
     "buy": "buy",
     "kauf": "buy",

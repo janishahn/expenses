@@ -23,7 +23,6 @@ import {
   useBookings,
   useDepots,
 } from "../app/portfolio"
-import { relativeDayLabel } from "../app/transactions"
 import { Amount } from "../components/ui/Amount"
 import { Button, IconButton } from "../components/ui/Button"
 import { IconGlyph, InstrumentGlyph } from "../components/ui/CategoryGlyph"
@@ -41,14 +40,26 @@ import { buildSearchParams } from "../lib/searchParams"
 import { BookingAmount, BookingDialog, BookingMenuItems } from "./BookingDialog"
 import { PortfolioImportDialog } from "./PortfolioImportDialog"
 
-// Pages end on a whole day, so a day's band always sums the rows below it.
+// Pages end on a whole month, so a month's band always sums the rows below it.
 const PAGE_SIZE = 100
 
-// The empty first column keeps titles in line with the ledger's day bands, which indent past a checkbox.
+// The empty first column keeps titles in line with the ledger's bands, which indent past a checkbox.
 const COLUMNS: Columns = {
-  columns: "14px 18px minmax(160px, 1fr) 96px minmax(0, 200px) 120px 20px 140px",
-  narrowColumns: "14px 18px minmax(0, 1fr) 96px 140px",
-  mobileColumns: "18px minmax(0, 1fr) auto auto",
+  columns: "14px 18px minmax(160px, 1fr) 52px 140px minmax(0, 200px) 120px 20px 140px",
+  narrowColumns: "14px 18px minmax(0, 1fr) 52px 140px 140px",
+  mobileColumns: "18px minmax(0, 1fr) auto auto auto",
+}
+
+// en-US, because en-GB writes September as "Sept".
+const SHORT_MONTH = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" })
+const LONG_MONTH = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" })
+const utcDate = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`)
+// "3 Dec": the row's day, under a band that names the month and year.
+const dayLabel = (iso: string) => `${Number(iso.slice(8, 10))} ${SHORT_MONTH.format(utcDate(iso))}`
+// "December", or "December 2025" outside the current year.
+function monthLabel(month: string): string {
+  const name = LONG_MONTH.format(utcDate(`${month}-01`))
+  return month.startsWith(String(new Date().getFullYear())) ? name : `${name} ${month.slice(0, 4)}`
 }
 
 const KINDS = Object.keys(BOOKING_KIND_LABEL) as PortfolioTransactionKind[]
@@ -90,22 +101,23 @@ function matches(booking: PortfolioTransaction, filters: Filters, accounts: Port
   return haystack.some((text) => text.toLowerCase().includes(needle))
 }
 
-// Bookings by day, newest first, cut into pages of whole days.
-function dayPages(bookings: PortfolioTransaction[]): Array<Array<{ date: string; rows: PortfolioTransaction[] }>> {
-  const pages: Array<Array<{ date: string; rows: PortfolioTransaction[] }>> = []
+// Bookings by month, newest first, cut into pages of whole months.
+function monthPages(bookings: PortfolioTransaction[]): Array<Array<{ month: string; rows: PortfolioTransaction[] }>> {
+  const pages: Array<Array<{ month: string; rows: PortfolioTransaction[] }>> = []
   let count = PAGE_SIZE
   for (const booking of bookings) {
     let page = pages[pages.length - 1]
-    const day = page?.[page.length - 1]
-    if (day?.date === booking.occurred_on) {
-      day.rows.push(booking)
+    const group = page?.[page.length - 1]
+    const month = booking.occurred_on.slice(0, 7)
+    if (group?.month === month) {
+      group.rows.push(booking)
     } else {
       if (count >= PAGE_SIZE) {
         page = []
         pages.push(page)
         count = 0
       }
-      page.push({ date: booking.occurred_on, rows: [booking] })
+      page.push({ month, rows: [booking] })
     }
     count += 1
   }
@@ -132,6 +144,7 @@ function ActivityRow({
         <IconGlyph icon={BankIcon} />
       )}
       <Cell strong>{title}</Cell>
+      <Cell tone="muted">{dayLabel(booking.occurred_on)}</Cell>
       <Cell tone="muted">{BOOKING_KIND_LABEL[booking.kind]}</Cell>
       <Cell align="right" tone="muted" hide="narrow">
         {booking.quantity_e8 && booking.price_micros
@@ -155,7 +168,7 @@ function ActivityRow({
   )
 }
 
-// Period (all time or a year with bookings), kind, depot and security; each set pill clears with ✕.
+// Period (all time or a year with bookings), type, depot and security; each set pill clears with ✕.
 function FilterPills({
   filters,
   bookings,
@@ -196,21 +209,21 @@ function FilterPills({
         ))}
       </Menu>
       <Menu
-        label="Kind"
+        label="Type"
         align="start"
         trigger={
           <Pill
             icon={ArrowsLeftRightIcon}
             set={Boolean(filters.kind)}
             onClear={filters.kind ? () => update({ kind: null }) : undefined}
-            clearLabel="Clear kind filter"
+            clearLabel="Clear type filter"
           >
-            {filters.kind ? BOOKING_KIND_LABEL[filters.kind] : "Kind"}
+            {filters.kind ? BOOKING_KIND_LABEL[filters.kind] : "Type"}
           </Pill>
         }
       >
         <MenuItem checked={filters.kind === null} onSelect={() => update({ kind: null })}>
-          All kinds
+          All types
         </MenuItem>
         {KINDS.map((kind) => (
           <MenuItem key={kind} checked={filters.kind === kind} onSelect={() => update({ kind })}>
@@ -384,7 +397,7 @@ function PortfolioActivityPage() {
     </ViewRow>
   )
 
-  // A day's net needs to know which depots are paper ones.
+  // A month's net needs to know which depots are paper ones.
   if (bookings.isLoading || depots.isLoading) {
     return (
       <Panel title="Activity" actions={actions} viewRow={viewRow}>
@@ -403,15 +416,14 @@ function PortfolioActivityPage() {
   }
 
   const shown = all.filter((booking) => matches(booking, filters, depots.data))
-  // A day's net counts real depots only, unless the list shows one depot: a paper depot's
-  // bookings are paper ones.
+  // A month's net counts real depots only, unless the list shows one depot.
   const paperIds = new Set((depots.data ?? []).filter((depot) => depot.kind === "paper").map((depot) => depot.id))
   const counted = (booking: PortfolioTransaction) => filters.depot !== null || !paperIds.has(booking.account_id)
-  const pages = dayPages(shown)
+  const pages = monthPages(shown)
   const pageNumber = Math.min(Math.max(Number(searchParams.get("page")) || 1, 1), Math.max(pages.length, 1))
-  const days = pages[pageNumber - 1] ?? []
-  const first = pages.slice(0, pageNumber - 1).reduce((total, page) => total + page.reduce((sum, day) => sum + day.rows.length, 0), 0) + 1
-  const last = first - 1 + days.reduce((sum, day) => sum + day.rows.length, 0)
+  const months = pages[pageNumber - 1] ?? []
+  const first = pages.slice(0, pageNumber - 1).reduce((total, page) => total + page.reduce((sum, group) => sum + group.rows.length, 0), 0) + 1
+  const last = first - 1 + months.reduce((sum, group) => sum + group.rows.length, 0)
   const changePage = (next: number) => setSearchParams(buildSearchParams(searchParams, { page: String(next) }))
 
   const footer = shown.length ? (
@@ -444,9 +456,14 @@ function PortfolioActivityPage() {
   ) : (
     <EmptyState
       action={
-        <Button variant="quiet" icon={UploadSimpleIcon} onClick={() => setImporting(true)}>
-          Import bookings
-        </Button>
+        <>
+          <Button variant="quiet" icon={UploadSimpleIcon} onClick={() => setImporting(true)}>
+            Import statements
+          </Button>
+          <Button variant="quiet" icon={PlusIcon} onClick={() => setEditing("new")}>
+            Add booking
+          </Button>
+        </>
       }
     >
       No bookings yet
@@ -459,19 +476,19 @@ function PortfolioActivityPage() {
         peek={null}
         main={
           <List label="Bookings" restoreScroll footer={footer}>
-            {days.map((day) => (
-              <Fragment key={day.date}>
+            {months.map((group) => (
+              <Fragment key={group.month}>
                 <DayBand
                   ledger
-                  label={relativeDayLabel(day.date)}
+                  label={monthLabel(group.month)}
                   end={
-                    // Transfers and splits move no cash; a day of only those has no net.
-                    day.rows.some((row) => counted(row) && row.net_cents !== 0) ? (
-                      <Amount cents={day.rows.filter(counted).reduce((total, row) => total + row.net_cents, 0)} kind="signed" />
+                    // Transfers and splits move no cash; a month of only those has no net.
+                    group.rows.some((row) => counted(row) && row.net_cents !== 0) ? (
+                      <Amount cents={group.rows.filter(counted).reduce((total, row) => total + row.net_cents, 0)} kind="signed" />
                     ) : null
                   }
                 />
-                {day.rows.map((booking) => (
+                {group.rows.map((booking) => (
                   <ActivityRow key={booking.id} booking={booking} accounts={depots.data} onOpen={() => setEditing(booking)} />
                 ))}
               </Fragment>

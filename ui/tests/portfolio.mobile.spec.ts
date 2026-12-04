@@ -42,8 +42,18 @@ test.describe("Portfolio (mobile)", () => {
     await page.getByRole("navigation", { name: "Tabs" }).getByRole("button", { name: "More" }).click()
     const more = page.getByRole("dialog", { name: "More" })
     await expect(more.getByRole("link", { name: "Transactions", exact: true })).toBeVisible()
+    await expect(more.getByRole("link", { name: "Portfolio activity" })).toBeVisible()
     await page.keyboard.press("Escape")
     await expect(more).toBeHidden()
+
+    // With the portfolio alone, Portfolio leads what is left of the choice.
+    await page.getByLabel("Tab 1").selectOption({ label: "Portfolio dividends" })
+    await expect(tabLinks(page)).toHaveText(["Dividends", "Budgets", "Dashboard"])
+    await setModules(request, csrfToken, { expenses_enabled: false })
+    await page.reload()
+    await expect(tabLinks(page)).toHaveText(["Portfolio", "Dividends"])
+    await setModules(request, csrfToken, { expenses_enabled: true })
+    await page.reload()
 
     await page.getByRole("button", { name: "Reset" }).click()
     await expect(tabLinks(page)).toHaveText(["Dashboard", "Transactions", "Budgets", "Insights"])

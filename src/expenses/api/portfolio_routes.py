@@ -76,6 +76,7 @@ from expenses.schemas import (
 from expenses.services import market_data
 from expenses.services.market_data import SymbolValidationError
 from expenses.services.portfolio import analytics, imports, ledger
+from expenses.services.portfolio.imports import generic_csv
 from expenses.services.portfolio.instruments import (
     InvalidIsinError,
     ensure_instrument,
@@ -962,6 +963,22 @@ def _skipped_out(
         PortfolioImportSkippedOut(file_name=document.file_name, reason=document.reason)
         for document in skipped
     ]
+
+
+@router.get(
+    "/imports/template.csv",
+    response_class=Response,
+    dependencies=[Depends(current_user_id)],
+)
+def get_portfolio_import_template() -> Response:
+    """A CSV file the import reads: its columns and one example booking per kind."""
+    return Response(
+        content=generic_csv.TEMPLATE,
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": 'attachment; filename="portfolio_bookings.csv"'
+        },
+    )
 
 
 @router.post("/imports/preview", response_model=PortfolioImportPreviewOut)

@@ -247,7 +247,7 @@ export function AppFrame({
             >
               {more.slice(0, afterPrimary).map((item) => (
                 <MenuLink key={item.to} to={href(item.to)} icon={item.icon}>
-                  {item.label}
+                  {item.fullLabel ?? item.label}
                 </MenuLink>
               ))}
               {modules.expenses && uncategorizedCount > 0 ? (
@@ -257,7 +257,7 @@ export function AppFrame({
               ) : null}
               {more.slice(afterPrimary).map((item) => (
                 <MenuLink key={item.to} to={href(item.to)} icon={item.icon}>
-                  {item.label}
+                  {item.fullLabel ?? item.label}
                 </MenuLink>
               ))}
               {more.length || (modules.expenses && uncategorizedCount > 0) ? <MenuSeparator /> : null}

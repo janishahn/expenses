@@ -21,7 +21,8 @@ import { TagIcon } from "@phosphor-icons/react/Tag"
 import { TargetIcon } from "@phosphor-icons/react/Target"
 import { TrendUpIcon } from "@phosphor-icons/react/TrendUp"
 
-export type NavItem = { to: string; label: string; icon: Icon; tab: PhoneTab; feature?: AIFeature }
+// `fullLabel` names a sub-page where it stands without its parent, as in More and the tab picker.
+export type NavItem = { to: string; label: string; fullLabel?: string; icon: Icon; tab: PhoneTab; feature?: AIFeature }
 
 export type { Modules }
 
@@ -37,9 +38,9 @@ export const PORTFOLIO = "/portfolio"
 // Portfolio, then its sub-pages: top-level items without expenses, sub-items after Forecast with them.
 export const PORTFOLIO_ITEMS: NavItem[] = [
   { to: PORTFOLIO, label: "Portfolio", icon: ChartPieSliceIcon, tab: "portfolio" },
-  { to: "/portfolio/activity", label: "Activity", icon: ArrowsLeftRightIcon, tab: "portfolio-activity" },
-  { to: "/portfolio/dividends", label: "Dividends", icon: CoinsIcon, tab: "portfolio-dividends" },
-  { to: "/portfolio/year", label: "Year summary", icon: CalendarCheckIcon, tab: "portfolio-year" },
+  { to: "/portfolio/activity", label: "Activity", fullLabel: "Portfolio activity", icon: ArrowsLeftRightIcon, tab: "portfolio-activity" },
+  { to: "/portfolio/dividends", label: "Dividends", fullLabel: "Portfolio dividends", icon: CoinsIcon, tab: "portfolio-dividends" },
+  { to: "/portfolio/year", label: "Year summary", fullLabel: "Portfolio year", icon: CalendarCheckIcon, tab: "portfolio-year" },
 ]
 export const GROUPS: Array<{ label: string; items: NavItem[] }> = [
   {
@@ -80,13 +81,15 @@ export function defaultTabs(modules: Modules): PhoneTab[] {
 }
 
 // The phone tab bar before More: the user's choice without pages that are off, or the default when
-// none of the choice is left.
+// none of the choice is left. With the portfolio alone, Portfolio always leads it.
 export function phoneTabs(stored: PhoneTab[] | null | undefined, modules: Modules, aiFeatures: AIFeature[]): NavItem[] {
   const available = destinations(modules, aiFeatures)
   const pick = (ids: PhoneTab[]) =>
     ids.map((id) => available.find((item) => item.tab === id)).filter((item): item is NavItem => item !== undefined)
   const chosen = stored ? pick(stored) : []
-  return chosen.length ? chosen : pick(defaultTabs(modules))
+  if (!chosen.length) return pick(defaultTabs(modules))
+  if (modules.expenses || chosen.some((item) => item.tab === "portfolio")) return chosen
+  return [...pick(["portfolio"]), ...chosen].slice(0, 4)
 }
 
 const PORTFOLIO_SUBPAGES = PORTFOLIO_ITEMS.slice(1).map((item) => item.to)

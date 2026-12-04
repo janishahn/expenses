@@ -9,7 +9,7 @@ from test_market_data import _user
 from expenses.db.models import Base, Instrument, PortfolioTransaction
 from expenses.schemas import PortfolioTransactionIn
 from expenses.services.portfolio import imports
-from expenses.services.portfolio.imports import consorsbank, ing
+from expenses.services.portfolio.imports import consorsbank, generic_csv, ing
 from expenses.services.portfolio.imports._common import Draft, SkipDocument
 from expenses.services.portfolio.ledger import create_transaction
 
@@ -76,6 +76,22 @@ def test_csv_import_previews_commits_and_ignores_a_reimport(db):
     assert imports.preview_import(db, account.user_id, again).duplicate_count == 6
     assert imports.commit_import(db, account.user_id, again).imported_count == 0
     assert len(_stored(db)) == 6
+
+
+def test_the_csv_template_imports_one_booking_per_kind(db):
+    account = _user(db)
+    parsed = imports.read_csv(
+        generic_csv.TEMPLATE.encode(), account_id=account.id, max_rows=100
+    )
+    preview = imports.preview_import(db, account.user_id, parsed)
+    assert preview.errors == []
+    assert [row.imported.booking.net_cents for row in preview.rows] == [
+        -95_650,
+        39_120,
+        2_209,
+        -1_200,
+        -450,
+    ]
 
 
 def test_csv_errors_name_their_row_and_block_the_commit(db):

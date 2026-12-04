@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react"
+import { useId, useRef, useState, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { PencilSimpleIcon } from "@phosphor-icons/react/PencilSimple"
 import { TrashIcon } from "@phosphor-icons/react/Trash"
@@ -29,7 +29,9 @@ import { Dialog } from "../components/ui/Dialog"
 import { Status } from "../components/ui/EmptyState"
 import { MenuItem, MenuSeparator } from "../components/ui/Menu"
 import { Field, FieldError, FieldGrid, Select, TextArea, TextField } from "../components/ui/TextField"
+import { Term } from "../components/ui/Term"
 import { showToast } from "../components/ui/toast-store"
+import { TERMS } from "../app/terms"
 import { DepotDialog } from "./DepotSettings"
 
 // Fields a new booking starts with, such as the security and kind when booking a split from a holding.
@@ -73,7 +75,8 @@ type Form = {
   gross: string | null
   fee: string
   tax: string
-  net: string
+  // Null while net follows gross, fee and tax.
+  net: string | null
   ratio: string
   carriedCost: string
   acquired: string
@@ -94,7 +97,8 @@ function startForm(start: BookingDraft): Form {
     gross: start.gross_cents != null ? amountInput(start.gross_cents) : null,
     fee: centsText(start.fee_cents),
     tax: centsText(start.tax_cents),
-    net: centsText(start.net_cents ? Math.abs(start.net_cents) : 0),
+    // A stored booking keeps the broker's net; a new one follows gross, fee and tax.
+    net: start.net_cents ? amountInput(Math.abs(start.net_cents)) : null,
     ratio: start.split_numerator && start.split_denominator ? `${start.split_numerator}:${start.split_denominator}` : "",
     carriedCost: start.carried_cost_cents != null ? amountInput(start.carried_cost_cents) : "",
     acquired: start.carried_acquired_on ?? "",
@@ -103,16 +107,30 @@ function startForm(start: BookingDraft): Form {
 }
 
 // Gross follows shares × price until it is typed in. A dividend without a per-share amount
-// follows net + tax + fee, also when its gross is cleared, so it never saves as a known zero.
+// follows a typed net + tax + fee, also when its gross is cleared, so it never saves as a known zero.
 function grossText(form: Form, kind: Kind): string {
   if (form.gross !== null && (form.gross.trim() || kind !== "dividend")) return form.gross
   const shares = parseScaled(form.shares, SHARE_PLACES)
   const price = parseScaled(form.price, PRICE_PLACES)
   if (shares && price) return amountInput(marketValueCents(shares, price))
   if (kind !== "dividend") return ""
-  const net = parseAmountCents(form.net)
+  const net = parseAmountCents(form.net ?? "")
   if (!net) return ""
   return amountInput(net + (parseSignedAmountCents(form.tax) ?? 0) + (parseAmountCents(form.fee) ?? 0))
+}
+
+// Net follows gross, fee and tax until it is typed in, as Gross follows shares × price: a buy or
+// fee pays all three, a sale or dividend receives the gross less them. Empty when that is not a
+// positive amount, so the save asks for it.
+function netText(form: Form, kind: Kind, grossText: string): string {
+  if (form.net !== null && form.net.trim()) return form.net
+  const gross = TRADE_AMOUNTS.has(kind) ? parseAmountCents(grossText) : 0
+  const fee = form.fee.trim() ? parseAmountCents(form.fee) : 0
+  const tax = form.tax.trim() ? parseSignedAmountCents(form.tax) : 0
+  if (!gross && TRADE_AMOUNTS.has(kind)) return ""
+  if (gross === null || fee === null || tax === null) return ""
+  const net = kind === "buy" || kind === "fee" ? gross + fee + tax : gross - fee - tax
+  return net > 0 ? amountInput(net) : ""
 }
 
 function readDecimal(raw: string, places: number, rule: Rule, missing: string): Read<number | null> {
@@ -136,16 +154,16 @@ function readTax(raw: string, required: boolean): Read<number> {
   return required && cents === 0 ? { value: 0, error: "Enter the tax." } : { value: cents }
 }
 
-// The cash fields; kinds without cash send zeros. The net is entered as a figure and signed by the
-// kind: money leaves for a buy and a fee, and comes in for a sale and a dividend. A tax booking
-// moves exactly its tax: paid, or returned as a refund (a negative tax).
-function readCash(kind: Kind, form: Form, grossText: string) {
+// The cash fields; kinds without cash send zeros. The net is a figure signed by the kind: money
+// leaves for a buy and a fee, and comes in for a sale and a dividend. A tax booking moves exactly
+// its tax: paid, or returned as a refund (a negative tax).
+function readCash(kind: Kind, form: Form, grossText: string, netText: string) {
   if (!CASH.has(kind)) return { amounts: { gross_cents: 0, fee_cents: 0, tax_cents: 0, net_cents: 0 }, errors: {} }
   const gross = TRADE_AMOUNTS.has(kind) ? readAmount(grossText, null) : { value: 0 }
   const fee = kind === "tax" ? { value: 0 } : readAmount(form.fee, kind === "fee" ? "Enter the fee." : null)
   // A fee may carry tax, as brokers' fee rows do; only a tax booking requires it.
   const tax = readTax(form.tax, kind === "tax")
-  const net: Read<number> = kind === "tax" ? { value: -tax.value } : readAmount(form.net, "Enter the net amount.")
+  const net: Read<number> = kind === "tax" ? { value: -tax.value } : readAmount(netText, "Enter the net amount.")
   const outgoing = kind === "buy" || kind === "fee"
   return {
     amounts: { gross_cents: gross.value, fee_cents: fee.value, tax_cents: tax.value, net_cents: outgoing ? -net.value : net.value },
@@ -176,7 +194,11 @@ function readSplit(ratio: string): Read<[number, number] | null> {
 }
 
 function readSecurity(kind: Kind, choice: string, isin: string, instruments: PortfolioInstrument[]): Read<string | null> {
-  if (choice === OTHER_ISIN) return isin.trim() ? { value: isin.trim().toUpperCase() } : { value: null, error: "Enter an ISIN." }
+  if (choice === OTHER_ISIN) {
+    if (isin.trim()) return { value: isin.trim().toUpperCase() }
+    // With nothing booked the ISIN field stands alone; a fee or tax may leave it empty.
+    return !instruments.length && SECURITY_OPTIONAL.has(kind) ? { value: null } : { value: null, error: "Enter an ISIN." }
+  }
   if (choice) return { value: instruments.find((instrument) => String(instrument.id) === choice)?.isin ?? null }
   return SECURITY_OPTIONAL.has(kind) ? { value: null } : { value: null, error: "Choose a security." }
 }
@@ -189,14 +211,15 @@ function readBooking(
   date: string,
   security: Read<string | null>,
   form: Form,
-  grossText: string
+  grossText: string,
+  netText: string
 ): { payload: PortfolioTransactionIn | null; errors: Errors } {
   const shape = SHAPES[kind]
   const quantity = readDecimal(form.shares, SHARE_PLACES, shape.quantity, "Enter the shares.")
   const price = readDecimal(form.price, PRICE_PLACES, shape.price, "Enter the price.")
-  const cash = readCash(kind, form, grossText)
+  const cash = readCash(kind, form, grossText, netText)
   const split: Read<[number, number] | null> = shape.split ? readSplit(form.ratio) : { value: null }
-  const carriedCost: Read<number> = shape.carried ? readAmount(form.carriedCost, "Enter the cost carried over.") : { value: 0 }
+  const carriedCost: Read<number> = shape.carried ? readAmount(form.carriedCost, "Enter the original cost.") : { value: 0 }
   const acquired = shape.carried && !form.acquired ? "Enter the date it was bought." : undefined
   const errors: Errors = {
     depot: accountId === null ? "Choose a depot." : undefined,
@@ -285,7 +308,7 @@ function InputField({
   type,
   placeholder,
 }: {
-  label: string
+  label: ReactNode
   error?: string
   value: string
   onChange: (value: string) => void
@@ -314,12 +337,14 @@ function KindFields({
   kind,
   form,
   grossText,
+  netText,
   errors,
   set,
 }: {
   kind: Kind
   form: Form
   grossText: string
+  netText: string
   errors: Errors
   set: (key: keyof Form, value: string) => void
 }) {
@@ -339,7 +364,13 @@ function KindFields({
         />
       ) : null}
       {TRADE_AMOUNTS.has(kind) ? (
-        <InputField label="Gross" euro error={errors.gross} value={grossText} onChange={(value) => set("gross", value)} />
+        <InputField
+          label={<Term label="Gross" definition={TERMS.Gross} />}
+          euro
+          error={errors.gross}
+          value={grossText}
+          onChange={(value) => set("gross", value)}
+        />
       ) : null}
       {CASH.has(kind) && kind !== "tax" ? (
         <InputField label="Fee" euro error={errors.fee} value={form.fee} onChange={(value) => set("fee", value)} />
@@ -349,7 +380,13 @@ function KindFields({
       ) : null}
       {/* A tax booking's net is its tax. */}
       {CASH.has(kind) && kind !== "tax" ? (
-        <InputField label="Net" euro error={errors.net} value={form.net} onChange={(value) => set("net", value)} />
+        <InputField
+          label={<Term label="Net" definition={TERMS.Net} />}
+          euro
+          error={errors.net}
+          value={netText}
+          onChange={(value) => set("net", value)}
+        />
       ) : null}
       {shape.split ? (
         <InputField
@@ -364,13 +401,19 @@ function KindFields({
       {shape.carried ? (
         <>
           <InputField
-            label="Carried cost"
+            label={<Term label="Original cost" definition={TERMS["Original cost"]} />}
             euro
             error={errors.carriedCost}
             value={form.carriedCost}
             onChange={(value) => set("carriedCost", value)}
           />
-          <InputField label="Bought on" type="date" error={errors.acquired} value={form.acquired} onChange={(value) => set("acquired", value)} />
+          <InputField
+            label={<Term label="Originally bought" definition={TERMS["Originally bought"]} />}
+            type="date"
+            error={errors.acquired}
+            value={form.acquired}
+            onChange={(value) => set("acquired", value)}
+          />
         </>
       ) : null}
     </>
@@ -426,13 +469,16 @@ export function DepotField({
   )
 }
 
-// A known security, none (for a fee or tax), or Other ISIN…, which shows an ISIN field.
+// A known security, No security (offered for a fee or tax only), or Other ISIN…, which shows an
+// ISIN field. With nothing booked yet, the dialog shows the ISIN field alone instead.
 function SecurityField({
+  kind,
   value,
   instruments,
   error,
   onChange,
 }: {
+  kind: Kind
   value: string
   instruments: PortfolioInstrument[]
   error?: string
@@ -441,7 +487,9 @@ function SecurityField({
   return (
     <Field label="Security" error={error}>
       <Select value={value} onChange={(event) => onChange(event.target.value)}>
-        <option value="">None</option>
+        <option value="" disabled={!SECURITY_OPTIONAL.has(kind)}>
+          No security
+        </option>
         {instruments.map((instrument) => (
           <option key={instrument.id} value={instrument.id}>
             {instrumentName(instrument)}
@@ -473,8 +521,9 @@ function usePricePrefill(kind: Kind, date: string, isin: string, accountId: numb
   return { ...form, price: priceOn.data?.price ? decimalUnitsInput(priceOn.data.price.price_micros, PRICE_PLACES) : "" }
 }
 
-// Adds a booking, prefilled from `draft`, or edits `booking` with Delete. The broker's net amount
-// is entered, never derived; its sign follows the kind (a tax refund is a negative tax).
+// Adds a booking, prefilled from `draft`, or edits `booking` with Delete. The net amount follows
+// gross, fee and tax until the broker's figure is typed; its sign follows the kind (a tax refund
+// is a negative tax).
 export function BookingDialog({
   booking,
   draft,
@@ -506,7 +555,8 @@ export function BookingDialog({
   const [chosenAccount, setAccountId] = useState<number | null | undefined>(start.account_id)
   const accountId = chosenAccount === undefined ? likelyDepot(bookings.data, depots.data, preferredDepot) : chosenAccount
   const [chosenSecurity, setSecurity] = useState<string | null>(null)
-  const security = chosenSecurity ?? securityChoice(start.isin, instruments)
+  // With nothing booked there is nothing to choose: the ISIN field stands alone.
+  const security = instruments.length ? (chosenSecurity ?? securityChoice(start.isin, instruments)) : OTHER_ISIN
 
   const [priceTyped, setPriceTyped] = useState(Boolean(booking) || Boolean(start.price_micros))
   const shown = usePricePrefill(
@@ -519,6 +569,7 @@ export function BookingDialog({
   )
 
   const gross = grossText(shown, kind)
+  const net = netText(shown, kind, gross)
 
   const save = useMutation({
     mutationFn: (payload: PortfolioTransactionIn) =>
@@ -552,7 +603,7 @@ export function BookingDialog({
   }
   const submit = () => {
     if (pending) return
-    const read = readBooking(kind, accountId, date, readSecurity(kind, security, form.isin, instruments), shown, gross)
+    const read = readBooking(kind, accountId, date, readSecurity(kind, security, form.isin, instruments), shown, gross, net)
     setErrors(read.errors)
     if (read.payload) save.mutate(read.payload)
   }
@@ -609,7 +660,7 @@ export function BookingDialog({
           }}
         >
           <FieldGrid>
-            <Field label="Kind">
+            <Field label="Type">
               <Select
                 value={kind}
                 onChange={(event) => {
@@ -643,15 +694,18 @@ export function BookingDialog({
                 setErrors((current) => ({ ...current, date: undefined }))
               }}
             />
-            <SecurityField
-              value={security}
-              instruments={instruments}
-              error={security === OTHER_ISIN ? undefined : errors.security}
-              onChange={(value) => {
-                setSecurity(value)
-                setErrors((current) => ({ ...current, security: undefined }))
-              }}
-            />
+            {instruments.length ? (
+              <SecurityField
+                kind={kind}
+                value={security}
+                instruments={instruments}
+                error={security === OTHER_ISIN ? undefined : errors.security}
+                onChange={(value) => {
+                  setSecurity(value)
+                  setErrors((current) => ({ ...current, security: undefined }))
+                }}
+              />
+            ) : null}
             {security === OTHER_ISIN ? (
               <InputField
                 label="ISIN"
@@ -662,7 +716,7 @@ export function BookingDialog({
                 onChange={(value) => set("isin", value)}
               />
             ) : null}
-            <KindFields kind={kind} form={shown} grossText={gross} errors={errors} set={set} />
+            <KindFields kind={kind} form={shown} grossText={gross} netText={net} errors={errors} set={set} />
             <Field label="Note">
               <TextArea rows={2} maxLength={2000} value={form.note} onChange={(event) => set("note", event.target.value)} />
             </Field>
