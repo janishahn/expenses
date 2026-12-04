@@ -67,12 +67,19 @@ export function bookingTitle(booking: PortfolioTransaction, accounts: PortfolioA
   return booking.instrument ? instrumentName(booking.instrument) : depotName(accounts, booking.account_id)
 }
 
-// The depot a new booking or import most likely goes to: the latest booking's while it is an active
-// real depot, else the first one. A virtual depot is only ever chosen on purpose.
-export function likelyDepot(bookings: PortfolioTransaction[] | undefined, accounts: PortfolioAccount[] | undefined): number | null {
-  const active = (accounts ?? []).filter((account) => !account.archived_at && account.kind === "real")
+// The depot a new booking or import most likely goes to: `preferred` (such as the depot a list is
+// filtered to) while it is active, else the latest booking's while it is an active real depot, else
+// the first of those. A virtual depot is only ever chosen on purpose.
+export function likelyDepot(
+  bookings: PortfolioTransaction[] | undefined,
+  accounts: PortfolioAccount[] | undefined,
+  preferred: number | null = null
+): number | null {
+  const active = (accounts ?? []).filter((account) => !account.archived_at)
+  if (active.some((account) => account.id === preferred)) return preferred
+  const real = active.filter((account) => account.kind === "real")
   const latest = bookings?.[0]?.account_id
-  return active.find((account) => account.id === latest)?.id ?? active[0]?.id ?? null
+  return real.find((account) => account.id === latest)?.id ?? real[0]?.id ?? null
 }
 
 // A holding's page, within one depot when given; else across the real depots.

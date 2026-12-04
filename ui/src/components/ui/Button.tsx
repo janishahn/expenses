@@ -68,7 +68,7 @@ export function JumpLink({ target, onJump, children }: { target: string; onJump?
   return (
     <a
       href={`#${target}`}
-      className={s.link}
+      className={clsx(s.link, s.jumpLink)}
       onClick={(event) => {
         event.preventDefault()
         onJump?.()

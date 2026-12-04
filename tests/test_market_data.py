@@ -238,7 +238,7 @@ def test_backfill_stores_unadjusted_closes_of_finished_days(engine, market, cloc
     market.listing(
         "AAA.DE",
         {
-            date(2026, 11, 13): 25.0,  # before the backfill window
+            date(2025, 12, 31): 25.0,  # before the backfill window
             date(2026, 11, 20): 25.1200008392334,  # float32 of 25.12
             date(2026, 11, 23): None,
             date(2026, 11, 24): 26.3799991607666,
@@ -699,7 +699,9 @@ def test_a_booked_security_gets_its_logo_served_by_the_app(
 
 
 def test_a_benchmark_is_synced_from_the_users_first_booking(engine, market, clock):
-    days = [date(2026, 11, d) for d in (13, 20, 27)] + [date(2026, 12, 3)]
+    days = [date(2025, 12, 31)] + [
+        date(2026, m, d) for m, d in ((1, 2), (11, 27), (12, 3))
+    ]
     market.listing("BENCH.DE", dict.fromkeys(days, 70.0))
     with Session(engine, expire_on_commit=False) as db:
         account = _user(db)
@@ -716,5 +718,5 @@ def test_a_benchmark_is_synced_from_the_users_first_booking(engine, market, cloc
         clock.now = _at(date(2026, 12, 3), 18, 5)
         market_data.run_market_daily_sync(engine, client=client)
     with Session(engine) as db:
-        # A week before the first booking, as for a booked security.
+        # From the start of the first booking's year, as for a booked security.
         assert sorted(_closes(db, benchmark)) == days[1:]

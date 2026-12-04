@@ -120,7 +120,7 @@ function ImportPreview({ data, files, depot }: { data: PortfolioImportPreview; f
       ) : data.duplicate_count && !booked.length ? (
         <Status>Every booking in these files was imported before.</Status>
       ) : null}
-      {!data.errors.length && booked.length ? (
+      {booked.length ? (
         <>
           <DayBand label="Already booked" end={formatCount(booked.length)} />
           <List flat label="Already booked">
@@ -138,14 +138,14 @@ type Batch = { files: File[]; accountId: number }
 
 // Broker PDFs or one CSV file into a depot: choose, preview the bookings they hold, then import the
 // new ones. Files the reader cannot use are named with the reason; row errors block the import.
-// The depot starts as `accountId` when given, else the likely one.
-export function PortfolioImportDialog({ accountId: startAccount = null, onClose }: { accountId?: number | null; onClose: () => void }) {
+// The depot starts as `preferredDepot` while it is active, else the likely one.
+export function PortfolioImportDialog({ preferredDepot = null, onClose }: { preferredDepot?: number | null; onClose: () => void }) {
   const queryClient = useQueryClient()
   const isDesktop = useIsDesktop()
   const depots = useDepots()
   const bookings = useBookings()
-  const [chosenAccount, setAccountId] = useState<number | null>(startAccount)
-  const accountId = chosenAccount ?? likelyDepot(bookings.data, depots.data)
+  const [chosenAccount, setAccountId] = useState<number | null>(null)
+  const accountId = chosenAccount ?? likelyDepot(bookings.data, depots.data, preferredDepot)
   const [depotError, setDepotError] = useState<string | null>(null)
   const [addingDepot, setAddingDepot] = useState(false)
   // The files keep the depot they were previewed for, so the import goes where the preview showed.
