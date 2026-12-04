@@ -2,7 +2,7 @@
 dividend income, and the user's note, tag and fund type per security.
 
 The year summary, the Vorabpauschale and the tag allocation always cover the
-real depots: a virtual depot is a paper depot and never counts there.
+real depots: a paper depot never counts there.
 """
 
 from __future__ import annotations

@@ -1193,15 +1193,13 @@ class PortfolioPreference(Base):
 class PortfolioAccount(Base):
     """A depot. Its transactions are recorded against it; cash lives elsewhere.
 
-    A virtual depot is a paper depot: it never counts in the real totals.
+    A paper depot never counts in the real totals.
     """
 
     __tablename__ = "portfolio_accounts"
     __table_args__ = (
         UniqueConstraint("user_id", "name", name="uq_portfolio_accounts_user_name"),
-        CheckConstraint(
-            "kind in ('real', 'virtual')", name="ck_portfolio_accounts_kind"
-        ),
+        CheckConstraint("kind in ('real', 'paper')", name="ck_portfolio_accounts_kind"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

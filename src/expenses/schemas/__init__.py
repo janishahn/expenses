@@ -2104,7 +2104,7 @@ InstrumentKind = Literal["stock", "etf", "fund", "etc", "other"]
 SymbolStatus = Literal["pending", "resolved", "unresolved"]
 PortfolioSource = Literal["manual", "csv", "consorsbank_pdf", "ing_pdf"]
 PortfolioImportSource = Literal["csv", "consorsbank_pdf", "ing_pdf"]
-PortfolioAccountKind = Literal["real", "virtual"]
+PortfolioAccountKind = Literal["real", "paper"]
 
 
 class PortfolioPreferencesIn(BaseModel):
@@ -2141,7 +2141,7 @@ class PortfolioPreferencesOut(OutModel):
 class PortfolioAccountIn(BaseModel):
     name: str = Field(..., min_length=1, max_length=120)
     institution: Optional[str] = Field(None, max_length=120)
-    # A virtual depot is a paper depot, left out of the real totals. Left out:
+    # A paper depot is left out of the real totals. Left out:
     # real for a new depot, unchanged on an update.
     kind: Optional[PortfolioAccountKind] = None
 

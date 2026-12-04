@@ -1526,7 +1526,7 @@ def test_an_upload_is_previewed_then_imported_once(
     paper = client.post(
         "/api/portfolio/accounts",
         headers=headers,
-        json={"name": "Paper", "kind": "virtual"},
+        json={"name": "Paper", "kind": "paper"},
     ).json()["id"]
     [stored] = [
         txn
@@ -1572,7 +1572,7 @@ def test_an_upload_is_previewed_then_imported_once(
     assert upload("preview", ("depot.csv", csv), into=paper).json()["new_count"] == 0
 
 
-def test_a_virtual_depot_counts_only_on_its_own(
+def test_a_paper_depot_counts_only_on_its_own(
     api_client: TestClient, csrf_headers: dict[str, str], db_session, monkeypatch
 ) -> None:
     client, headers = api_client, csrf_headers
@@ -1580,19 +1580,19 @@ def test_a_virtual_depot_counts_only_on_its_own(
     real = client.post(
         "/api/portfolio/accounts", headers=headers, json={"name": "Main"}
     ).json()
-    virtual = client.post(
+    paper = client.post(
         "/api/portfolio/accounts",
         headers=headers,
-        json={"name": "Ideas", "kind": "virtual"},
+        json={"name": "Ideas", "kind": "paper"},
     ).json()
-    assert (real["kind"], virtual["kind"]) == ("real", "virtual")
+    assert (real["kind"], paper["kind"]) == ("real", "paper")
     # A rename leaves the kind as it is.
     renamed = client.put(
-        f"/api/portfolio/accounts/{virtual['id']}",
+        f"/api/portfolio/accounts/{paper['id']}",
         headers=headers,
         json={"name": "Paper"},
     ).json()
-    assert renamed["kind"] == "virtual"
+    assert renamed["kind"] == "paper"
 
     def buy(depot: int, shares: int) -> None:
         body = _booking(
@@ -1612,9 +1612,9 @@ def test_a_virtual_depot_counts_only_on_its_own(
         assert response.status_code == 200, response.text
 
     buy(real["id"], 10)
-    buy(virtual["id"], 4)
+    buy(paper["id"], 4)
     split = _booking(
-        virtual["id"],
+        paper["id"],
         "split",
         "2026-02-02",
         isin=_ISIN,
@@ -1631,8 +1631,8 @@ def test_a_virtual_depot_counts_only_on_its_own(
 
     assert unpriced_shares("") == [10]
     assert unpriced_shares(f"?depot_id={real['id']}") == [10]
-    assert unpriced_shares(f"?depot_id={virtual['id']}") == [8]
-    fees = client.get(f"/api/portfolio/fees-and-taxes?depot_id={virtual['id']}")
+    assert unpriced_shares(f"?depot_id={paper['id']}") == [8]
+    fees = client.get(f"/api/portfolio/fees-and-taxes?depot_id={paper['id']}")
     assert fees.json()["years"] == [{"year": 2026, "fee_cents": 100, "tax_cents": 0}]
     for path in (
         "holdings",
@@ -1652,7 +1652,7 @@ def test_a_virtual_depot_counts_only_on_its_own(
     [instrument_id] = ledger.instrument_ids
     after = date(2026, 2, 2)
     assert ledger.units(instrument_id, after) == 1
-    assert load_ledger(db_session, user_id, virtual["id"]).units(
+    assert load_ledger(db_session, user_id, paper["id"]).units(
         instrument_id, after
     ) == Fraction(2)
 
@@ -1880,7 +1880,7 @@ def test_a_benchmark_and_prices_on_a_date_show_only_what_the_user_uses(
     paper = client.post(
         "/api/portfolio/accounts",
         headers=headers,
-        json={"name": "Trial", "kind": "virtual"},
+        json={"name": "Trial", "kind": "paper"},
     ).json()["id"]
     for body in (
         booking | {"account_id": paper},
@@ -1920,7 +1920,7 @@ def test_a_benchmark_and_prices_on_a_date_show_only_what_the_user_uses(
     paper = client.post(
         "/api/portfolio/accounts",
         headers=headers,
-        json={"name": "Ideas", "kind": "virtual"},
+        json={"name": "Ideas", "kind": "paper"},
     ).json()["id"]
     assert (
         client.get(

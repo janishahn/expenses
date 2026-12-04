@@ -5774,7 +5774,7 @@ export interface components {
             /** Institution */
             institution?: string | null;
             /** Kind */
-            kind?: ("real" | "virtual") | null;
+            kind?: ("real" | "paper") | null;
             /** Name */
             name: string;
         };
@@ -5790,7 +5790,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "real" | "virtual";
+            kind: "real" | "paper";
             /** Name */
             name: string;
         };

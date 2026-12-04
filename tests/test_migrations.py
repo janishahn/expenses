@@ -679,8 +679,8 @@ def test_portfolio_migration_defaults_modules_and_cascades_user_data(
             "real",
         )
         with pytest.raises(sqlite3.IntegrityError):
-            conn.execute("UPDATE portfolio_accounts SET kind = 'paper'")
-        conn.execute("UPDATE portfolio_accounts SET kind = 'virtual'")
+            conn.execute("UPDATE portfolio_accounts SET kind = 'virtual'")
+        conn.execute("UPDATE portfolio_accounts SET kind = 'paper'")
         conn.execute(
             "INSERT INTO portfolio_instrument_settings (user_id, instrument_id, tag, "
             "fund_type) VALUES (1, 1, 'World', 'equity')"

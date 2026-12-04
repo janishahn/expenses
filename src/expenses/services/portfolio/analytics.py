@@ -250,7 +250,7 @@ def market_splits(
 def load_ledger(db: Session, user_id: int, depot_id: int | None = None) -> Ledger:
     """The bookings of one depot, or of all real depots when `depot_id` is None.
 
-    A virtual depot counts only on its own. The split bookings of the user's
+    A paper depot counts only on its own. The split bookings of the user's
     other real depots come along for `units`; a paper depot's never
     change real values.
     """

@@ -569,13 +569,13 @@ def test_reports_count_only_the_real_depots(
 ) -> None:
     client, headers = api_client, csrf_headers
     monkeypatch.setattr(portfolio_routes, "new_client", FakeMarket().client)
-    real, virtual = (
+    real, paper = (
         client.post(
             "/api/portfolio/accounts",
             headers=headers,
             json={"name": name, "kind": kind},
         ).json()["id"]
-        for name, kind in (("Main", "real"), ("Ideas", "virtual"))
+        for name, kind in (("Main", "real"), ("Ideas", "paper"))
     )
     recent = (local_today() - timedelta(days=30)).isoformat()
 
@@ -586,7 +586,7 @@ def test_reports_count_only_the_real_depots(
         )
         assert response.status_code == 200, response.text
 
-    for depot, shares in ((real, 10), (virtual, 4)):
+    for depot, shares in ((real, 10), (paper, 4)):
         book(
             depot,
             "buy",
@@ -599,7 +599,7 @@ def test_reports_count_only_the_real_depots(
         )
     # The paper depot sells, earns, and pays tax: none of it may count.
     book(
-        virtual,
+        paper,
         "sell",
         "2025-03-03",
         isin=_ETF,
@@ -609,10 +609,10 @@ def test_reports_count_only_the_real_depots(
         tax_cents=50,
         net_cents=9_950,
     )
-    book(virtual, "dividend", "2025-06-02", isin=_ETF, gross_cents=500, net_cents=500)
-    book(virtual, "dividend", recent, isin=_ETF, gross_cents=500, net_cents=500)
+    book(paper, "dividend", "2025-06-02", isin=_ETF, gross_cents=500, net_cents=500)
+    book(paper, "dividend", recent, isin=_ETF, gross_cents=500, net_cents=500)
     book(
-        virtual,
+        paper,
         "tax",
         "2026-01-02",
         isin=_ETF,
@@ -683,7 +683,7 @@ def test_reports_count_only_the_real_depots(
     income = client.get("/api/portfolio/dividend-income").json()
     assert (income["gross_cents"], income["holdings"]) == (0, [])
     assert (
-        client.get(f"/api/portfolio/dividend-income?depot_id={virtual}").json()[
+        client.get(f"/api/portfolio/dividend-income?depot_id={paper}").json()[
             "gross_cents"
         ]
         == 500

@@ -109,7 +109,7 @@ def upgrade() -> None:
         sa.Column("kind", sa.String(10), nullable=False, server_default="real"),
         sa.UniqueConstraint("user_id", "name", name="uq_portfolio_accounts_user_name"),
         sa.CheckConstraint(
-            "kind in ('real', 'virtual')", name="ck_portfolio_accounts_kind"
+            "kind in ('real', 'paper')", name="ck_portfolio_accounts_kind"
         ),
     )
     op.create_table(

@@ -384,7 +384,7 @@ function PortfolioActivityPage() {
     </ViewRow>
   )
 
-  // A day's net needs to know which depots are virtual.
+  // A day's net needs to know which depots are paper ones.
   if (bookings.isLoading || depots.isLoading) {
     return (
       <Panel title="Activity" actions={actions} viewRow={viewRow}>
@@ -403,10 +403,10 @@ function PortfolioActivityPage() {
   }
 
   const shown = all.filter((booking) => matches(booking, filters, depots.data))
-  // A day's net counts real depots only, unless the list shows one depot: a virtual depot's
+  // A day's net counts real depots only, unless the list shows one depot: a paper depot's
   // bookings are paper ones.
-  const virtualIds = new Set((depots.data ?? []).filter((depot) => depot.kind === "virtual").map((depot) => depot.id))
-  const counted = (booking: PortfolioTransaction) => filters.depot !== null || !virtualIds.has(booking.account_id)
+  const paperIds = new Set((depots.data ?? []).filter((depot) => depot.kind === "paper").map((depot) => depot.id))
+  const counted = (booking: PortfolioTransaction) => filters.depot !== null || !paperIds.has(booking.account_id)
   const pages = dayPages(shown)
   const pageNumber = Math.min(Math.max(Number(searchParams.get("page")) || 1, 1), Math.max(pages.length, 1))
   const days = pages[pageNumber - 1] ?? []

@@ -93,8 +93,8 @@ test.describe("Portfolio (mobile)", () => {
       gross_cents: 12_000,
       net_cents: 12_000,
     })
-    // A virtual depot, so the page offers a depot scope.
-    const ideas = await request.post("/api/portfolio/accounts", { headers: { "X-CSRF-Token": csrfToken }, data: { name: "Ideas", kind: "virtual" } })
+    // A paper depot, so the page offers a depot scope.
+    const ideas = await request.post("/api/portfolio/accounts", { headers: { "X-CSRF-Token": csrfToken }, data: { name: "Ideas", kind: "paper" } })
     expect(ideas.ok()).toBeTruthy()
     await createBooking(request, csrfToken, {
       account_id: ((await ideas.json()) as { id: number }).id,
@@ -161,7 +161,7 @@ test.describe("Portfolio (mobile)", () => {
     await expect(page.getByRole("list", { name: "Returns by month" })).toContainText("in progress")
     await expectFitsThePhone(page)
     await page.getByRole("button", { name: "All real depots" }).click()
-    await page.getByRole("menuitemcheckbox", { name: "Ideas · virtual" }).click()
+    await page.getByRole("menuitemcheckbox", { name: "Ideas · paper" }).click()
     await expect(page.getByRole("list", { name: "Holdings" }).getByRole("listitem")).toHaveCount(1)
     await expect(page.getByRole("region", { name: "Net worth" })).toHaveCount(0)
 

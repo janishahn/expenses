@@ -82,7 +82,7 @@ for that transaction; it should not be suggested again.
 Portfolio rows identify securities by `isin`. Prices are integer micros (millionths of
 a euro) and quantities are `quantity_e8` (units of 1e-8 shares). `net_cents` is the
 broker's signed cash effect on the settlement account: negative for buys, fees and
-taxes, positive for sells, dividends and tax refunds. A depot of `kind` `virtual` is a
+taxes, positive for sells, dividends and tax refunds. A depot of `kind` `paper` is a
 paper depot that stays out of the real totals. A tag target's `target_bp` is in basis
 points (2500 is 25 %).
 """

@@ -458,7 +458,7 @@ pages below fix the structure; the current pages show the content.
   with a mark for imported rows. Paying out is ink without a sign, receiving
   is `income` with `+`, a split shows its ratio ("4:1"), and a transfer its
   shares. A row opens the booking dialog; the context menu holds Edit and
-  Delete. Pages hold about 100 rows and break only between days. A virtual
+  Delete. Pages hold about 100 rows and break only between days. A paper
   depot's bookings are listed but leave the day's net unless the list is
   filtered to that depot.
 - **Booking dialog.** The kind first, then only the fields that kind holds.
@@ -584,9 +584,10 @@ pages below fix the structure; the current pages show the content.
   snapshots record a known balance at a moment;
   they are not reconciliation and never use that word.
 - **Modules, Depots, Phone tab bar.** Modules is two switches; the last one
-  on is disabled. Depots lists each depot with its institution, "Virtual" for a
-  virtual one, archived ones last, and Add depot in the card header; a row
-  opens its dialog (name, institution, a Virtual switch), whose footer holds
+  on is disabled. Depots lists each depot with its institution, "Paper" for a
+  paper one, archived ones last, and Add depot in the card header; a row
+  opens its dialog (name, institution, a Paper depot switch whose consequence
+  shows as the dialog's warning while it is on), whose footer holds
   Archive or Restore and Delete. Phone tab bar sits in Appearance: four
   pickers, Tab 1 to Tab 4, where the first is required, a later one opens once
   the one before is set, and picking a page that another tab holds swaps them.

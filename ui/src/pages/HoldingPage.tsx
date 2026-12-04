@@ -653,7 +653,7 @@ function HoldingPage() {
   }
 
   // The bookings the page's figures cover: the chosen depot's, or every real depot's.
-  const virtualIds = new Set((depots.data ?? []).filter((depot) => depot.kind === "virtual").map((depot) => depot.id))
+  const virtualIds = new Set((depots.data ?? []).filter((depot) => depot.kind === "paper").map((depot) => depot.id))
   const bookings = allBookings.data.filter((booking) => (depotId === null ? !virtualIds.has(booking.account_id) : booking.account_id === depotId))
   const instrument = history.data.instrument
   const name = instrumentName(instrument)

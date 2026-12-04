@@ -780,8 +780,8 @@ function query(params: Record<string, string | number | null>): string {
 
 // Which depots the page's figures cover: every real depot, or one depot, real or virtual.
 function DepotScope({ depots, depotId, onChange }: { depots: PortfolioAccount[]; depotId: number | null; onChange: (id: number | null) => void }) {
-  const ordered = [...depots].sort((a, b) => Number(a.kind === "virtual") - Number(b.kind === "virtual") || Number(Boolean(a.archived_at)) - Number(Boolean(b.archived_at)))
-  const all = depots.some((depot) => depot.kind === "virtual") ? "All real depots" : "All depots"
+  const ordered = [...depots].sort((a, b) => Number(a.kind === "paper") - Number(b.kind === "paper") || Number(Boolean(a.archived_at)) - Number(Boolean(b.archived_at)))
+  const all = depots.some((depot) => depot.kind === "paper") ? "All real depots" : "All depots"
   return (
     <Menu
       label="Depot"
@@ -971,7 +971,7 @@ function Overview({
     />
   )
   // A sole virtual depot is reachable only through the scope.
-  const chooseDepot = depots.length > 1 || depotId !== null || depots.some((depot) => depot.kind === "virtual")
+  const chooseDepot = depots.length > 1 || depotId !== null || depots.some((depot) => depot.kind === "paper")
   const viewRow =
     chooseDepot || range === "custom" ? (
       <ViewRow>

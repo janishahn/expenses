@@ -7954,7 +7954,7 @@
               {
                 "enum": [
                   "real",
-                  "virtual"
+                  "paper"
                 ],
                 "type": "string"
               },
@@ -8009,7 +8009,7 @@
           "kind": {
             "enum": [
               "real",
-              "virtual"
+              "paper"
             ],
             "title": "Kind",
             "type": "string"

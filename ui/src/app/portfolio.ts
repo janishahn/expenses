@@ -60,7 +60,7 @@ export function instrumentSlot(instrument: Pick<PortfolioInstrument, "id">): num
 export function depotName(accounts: PortfolioAccount[] | undefined, accountId: number): string {
   const account = accounts?.find((entry) => entry.id === accountId)
   if (!account) return "Depot"
-  return account.kind === "virtual" ? `${account.name} · virtual` : account.name
+  return account.kind === "paper" ? `${account.name} · paper` : account.name
 }
 
 // A booking's name in a list: its security, or for a fee or tax without one, its depot.

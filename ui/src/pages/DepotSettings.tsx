@@ -18,8 +18,8 @@ import { showToast } from "../components/ui/toast-store"
 
 const DEPOT_COLUMNS: Columns = { columns: "minmax(0, 1fr) minmax(0, 1fr) 140px", mobileColumns: "minmax(0, 1fr) auto" }
 
-// Adds a depot, or renames one with its archive, restore, and delete actions. A virtual depot is a
-// paper depot: its bookings stay out of the portfolio's totals and net worth.
+// Adds a depot, or renames one with its archive, restore, and delete actions. A paper depot's
+// bookings stay out of the portfolio's totals, net worth and the year summary.
 export function DepotDialog({
   depot,
   onClose,
@@ -33,13 +33,13 @@ export function DepotDialog({
   const formId = useId()
   const [name, setName] = useState(depot?.name ?? "")
   const [institution, setInstitution] = useState(depot?.institution ?? "")
-  const [virtual, setVirtual] = useState(depot?.kind === "virtual")
+  const [paper, setPaper] = useState(depot?.kind === "paper")
   const [nameError, setNameError] = useState<string | null>(null)
   const save = useMutation({
     mutationFn: () =>
       apiFetch<PortfolioAccount>(depot ? `/api/portfolio/accounts/${depot.id}` : "/api/portfolio/accounts", {
         method: depot ? "PUT" : "POST",
-        body: JSON.stringify({ name: name.trim(), institution: institution.trim() || null, kind: virtual ? "virtual" : "real" }),
+        body: JSON.stringify({ name: name.trim(), institution: institution.trim() || null, kind: paper ? "paper" : "real" }),
       }),
     onSuccess: async (saved) => {
       await invalidatePortfolio(queryClient)
@@ -80,6 +80,7 @@ export function DepotDialog({
       }}
       title={depot ? "Edit depot" : "Add depot"}
       size="narrow"
+      warning={paper ? "A paper depot stays out of all totals, net worth and the year summary." : undefined}
       footerStart={
         depot ? (
           <>
@@ -124,7 +125,7 @@ export function DepotDialog({
               autoFocus
               maxLength={120}
               value={name}
-              placeholder="Consorsbank"
+              placeholder="Savings plans"
               onChange={(event) => {
                 setName(event.target.value)
                 setNameError(null)
@@ -132,10 +133,10 @@ export function DepotDialog({
             />
           </Field>
           <Field label="Institution">
-            <TextField maxLength={120} value={institution} onChange={(event) => setInstitution(event.target.value)} />
+            <TextField maxLength={120} value={institution} placeholder="Consorsbank" onChange={(event) => setInstitution(event.target.value)} />
           </Field>
-          <Field label="Virtual">
-            <Switch label="Virtual" checked={virtual} onCheckedChange={setVirtual} />
+          <Field label="Paper depot">
+            <Switch label="Paper depot" checked={paper} onCheckedChange={setPaper} />
           </Field>
         </FieldGrid>
       </form>
@@ -170,7 +171,7 @@ export function DepotsCard() {
                   {depot.institution}
                 </Cell>
                 <Cell align="right" tone="muted">
-                  {depot.archived_at ? `Archived ${formatShortDate(depot.archived_at)}` : depot.kind === "virtual" ? "Virtual" : null}
+                  {depot.archived_at ? `Archived ${formatShortDate(depot.archived_at)}` : depot.kind === "paper" ? "Paper" : null}
                 </Cell>
               </Row>
             ))}

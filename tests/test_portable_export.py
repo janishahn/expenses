@@ -306,7 +306,7 @@ def test_portable_export_zip_is_self_describing_and_includes_rare_fields(
         )
         session.add_all(
             [
-                PortfolioAccount(user_id=1, name="Ideas", kind="virtual"),
+                PortfolioAccount(user_id=1, name="Ideas", kind="paper"),
                 PortfolioPreference(
                     user_id=1,
                     portfolio_enabled=True,
@@ -408,7 +408,7 @@ def test_portable_export_zip_is_self_describing_and_includes_rare_fields(
             assert [
                 (row["name"], row["kind"])
                 for row in _read_ndjson(archive, "data/portfolio_accounts.ndjson")
-            ] == [("Depot", "real"), ("Ideas", "virtual")]
+            ] == [("Depot", "real"), ("Ideas", "paper")]
             [preference] = _read_ndjson(archive, "data/portfolio_preferences.ndjson")
             assert preference["benchmark_isin"] == "IE00B4L5Y983"
             assert _read_ndjson(

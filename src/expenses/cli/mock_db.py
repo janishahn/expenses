@@ -1251,7 +1251,7 @@ def _seed_portfolio(session: Session, today: date) -> None:
     )
     long_term = PortfolioAccount(user_id=1, name="Long-term", institution="Harbor Bank")
     trading = PortfolioAccount(user_id=1, name="Trading", institution="Northbroker")
-    ideas = PortfolioAccount(user_id=1, name="Ideas", kind="virtual")
+    ideas = PortfolioAccount(user_id=1, name="Ideas", kind="paper")
     session.add_all([long_term, trading, ideas])
     session.flush()
 
