@@ -190,15 +190,18 @@ function markersFor(bookingsAt: Map<number, PortfolioTransaction[]>, values: num
 
 // The average cost per share held as a level beside the daily prices, in price micros. It leaves
 // the chart while a split is pending, since the quotes then count other shares. It starts when the
-// oldest share held was bought, and at the latest split this scope booked, before which the quotes
-// count the old shares.
-function averageCostLevel(holding: PortfolioHolding | undefined, bookings: PortfolioTransaction[], dates: string[]): Array<number | null> | null {
+// oldest share held was bought, and at the latest split booked so far in any depot (shares moved in
+// keep their purchase date), before which the quotes count the old shares. A single point draws no
+// line, so it leaves the chart.
+function averageCostLevel(holding: PortfolioHolding | undefined, splitDays: string[], dates: string[]): Array<number | null> | null {
   const cents = holding && !holding.pending_split ? averageCostCents(holding) : null
   if (!holding || cents === null) return null
   const firstLot = holding.accounts.flatMap((account) => account.lots.map((lot) => lot.acquired_on)).sort()[0] ?? ""
-  const lastSplit = bookings.filter((booking) => booking.kind === "split").map((booking) => booking.occurred_on).sort().at(-1) ?? ""
+  const today = localIsoDate()
+  const lastSplit = splitDays.filter((day) => day <= today).sort().at(-1) ?? ""
   const from = firstLot > lastSplit ? firstLot : lastSplit
-  return dates.map((day) => (day >= from ? cents * 10_000 : null))
+  const level = dates.map((day) => (day >= from ? cents * 10_000 : null))
+  return level.filter((value) => value !== null).length > 1 ? level : null
 }
 
 function PriceCard({
@@ -206,11 +209,14 @@ function PriceCard({
   holding,
   history,
   bookings,
+  splitDays,
 }: {
   instrumentId: number
   holding: PortfolioHolding | undefined
   history: PortfolioPriceHistory
   bookings: PortfolioTransaction[]
+  // The days of the security's split bookings in every depot.
+  splitDays: string[]
 }) {
   const isDesktop = useIsDesktop()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -224,7 +230,7 @@ function PriceCard({
     placeholderData: undefined,
   })
   const plot = pricePlot(range, history, intradayRange ? intraday.data : undefined, bookings)
-  const costValues = plot && !intradayRange ? averageCostLevel(holding, bookings, plot.dates) : null
+  const costValues = plot && !intradayRange ? averageCostLevel(holding, splitDays, plot.dates) : null
   const setRange = (next: ChartRange) => {
     const params = new URLSearchParams(searchParams)
     params.set("range", next)
@@ -256,7 +262,7 @@ function PriceCard({
       meta={meta}
       controls={<SegmentedControl label="Range" value={range} options={RANGE_OPTIONS} onChange={setRange} fullWidth={!isDesktop} />}
       controlsBelow
-      legend={[PRICE_ENTRY, ...(costValues?.some((value) => value !== null) ? [COST_ENTRY] : []), ...(plot?.markers.length ? BOOKING_ENTRIES : [])]}
+      legend={[PRICE_ENTRY, ...(costValues ? [COST_ENTRY] : []), ...(plot?.markers.length ? BOOKING_ENTRIES : [])]}
       empty={
         plot
           ? undefined
@@ -783,7 +789,13 @@ function HoldingPage() {
       ) : (
         <SummaryCard lead={metrics[0]} metrics={metrics.slice(1)} />
       )}
-      <PriceCard instrumentId={instrumentId} holding={holding} history={history.data} bookings={bookings} />
+      <PriceCard
+        instrumentId={instrumentId}
+        holding={holding}
+        history={history.data}
+        bookings={bookings}
+        splitDays={allBookings.data.filter((booking) => booking.kind === "split").map((booking) => booking.occurred_on)}
+      />
       {/* Full width: six columns of lots and sales don't fit half of a laptop screen. */}
       <LotsCard
         holding={holding}
