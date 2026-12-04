@@ -22,18 +22,18 @@ const MONTHS_SHOWN = 12
 const percent = (ratio: number | null) => (ratio === null ? "–" : formatPercent(ratio * 100, { signed: true, tenths: true }))
 
 // The range's figures exactly: what the depot held at its start and end, the money added between,
-// the gain, and its returns. Both returns are after taxes and fees. `note` follows the figures;
-// `metaNote` is plain text beside the dates.
+// the gain, and its returns. Both returns are after taxes and fees. `note` follows the figures.
 export function PeriodCard({
   performance,
   failed,
+  closingUnknown,
   note,
-  metaNote,
 }: {
   performance: PortfolioPerformance | undefined
   failed: boolean
+  // Today's value of a portfolio held only unpriced is unknown, as the Value card's.
+  closingUnknown: boolean
   note?: ReactNode
-  metaNote?: string
 }) {
   if (!performance) {
     return (
@@ -47,7 +47,7 @@ export function PeriodCard({
       ? `${percent(performance.max_drawdown)} · ${formatDateRange(performance.max_drawdown_from, performance.max_drawdown_to)}`
       : "–"
   return (
-    <Sheet title="Period" meta={[formatDateRange(performance.start, performance.end), metaNote].filter(Boolean).join(" · ")}>
+    <Sheet title="Period" meta={formatDateRange(performance.start, performance.end)}>
       <PropertyList>
         <Property label="Opening value">
           <Amount cents={performance.start_value_cents} />
@@ -59,7 +59,7 @@ export function PeriodCard({
           <Gain cents={performance.gain_cents} />
         </Property>
         <Property label="Closing value" strong>
-          <Amount cents={performance.end_value_cents} />
+          {closingUnknown ? "–" : <Amount cents={performance.end_value_cents} />}
         </Property>
         <Property label="Return">{`${percent(performance.ttwror)} time-weighted, after taxes and fees`}</Property>
         <Property label="IRR">

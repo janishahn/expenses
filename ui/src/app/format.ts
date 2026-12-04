@@ -187,6 +187,7 @@ export function formatDateRange(start: string, end: string): string {
   const a = dateParts(start)
   const b = dateParts(end)
   const tail = `${b.day} ${b.month} ${b.year}`
+  if (start === end) return tail
   if (a.year !== b.year) return `${a.day} ${a.month} ${a.year} – ${tail}`
   if (a.month !== b.month) return `${a.day} ${a.month} – ${tail}`
   return `${a.day} – ${tail}`
