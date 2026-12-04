@@ -1167,14 +1167,25 @@ class PortfolioPreference(Base):
     )
     # A JSON list of tab ids in order; null for the default.
     phone_tabs_json: Mapped[Optional[str]] = mapped_column(Text)
+    # The security the performance chart compares against; the market sync
+    # tracks it like a booked one.
+    benchmark_instrument_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("instruments.id", ondelete="SET NULL")
+    )
 
 
 class PortfolioAccount(Base):
-    """A depot. Its transactions are recorded against it; cash lives elsewhere."""
+    """A depot. Its transactions are recorded against it; cash lives elsewhere.
+
+    A virtual depot is a paper depot: it never counts in the real totals.
+    """
 
     __tablename__ = "portfolio_accounts"
     __table_args__ = (
         UniqueConstraint("user_id", "name", name="uq_portfolio_accounts_user_name"),
+        CheckConstraint(
+            "kind in ('real', 'virtual')", name="ck_portfolio_accounts_kind"
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -1184,6 +1195,9 @@ class PortfolioAccount(Base):
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     institution: Mapped[Optional[str]] = mapped_column(String(120))
     archived_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    kind: Mapped[str] = mapped_column(
+        String(10), nullable=False, default="real", server_default="real"
+    )
 
 
 class PortfolioTransaction(Base):
@@ -1267,3 +1281,48 @@ class PortfolioManualPrice(Base):
     )
     price_date: Mapped[date] = mapped_column(Date, nullable=False)
     price_micros: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+
+class PortfolioInstrumentSetting(Base):
+    """A user's own note, tag and fund type for a security.
+
+    A null fund type means the default by kind: equity for an ETF, none otherwise.
+    """
+
+    __tablename__ = "portfolio_instrument_settings"
+    __table_args__ = (
+        CheckConstraint(
+            "fund_type IS NULL OR fund_type in ('equity', 'mixed', 'real_estate', "
+            "'foreign_real_estate', 'other')",
+            name="ck_portfolio_instrument_settings_fund_type",
+        ),
+    )
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    instrument_id: Mapped[int] = mapped_column(
+        ForeignKey("instruments.id", ondelete="CASCADE"), primary_key=True
+    )
+    note: Mapped[Optional[str]] = mapped_column(Text)
+    tag: Mapped[Optional[str]] = mapped_column(String(60))
+    fund_type: Mapped[Optional[str]] = mapped_column(String(20))
+
+
+class PortfolioTagTarget(Base):
+    """A user's target share of the real depots' value for a tag."""
+
+    __tablename__ = "portfolio_tag_targets"
+    __table_args__ = (
+        CheckConstraint(
+            "target_bp >= 0 AND target_bp <= 10000",
+            name="ck_portfolio_tag_targets_target",
+        ),
+    )
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    tag: Mapped[str] = mapped_column(String(60), primary_key=True)
+    # Basis points: 2500 is 25 %.
+    target_bp: Mapped[int] = mapped_column(Integer, nullable=False)

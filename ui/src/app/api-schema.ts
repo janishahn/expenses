@@ -1811,8 +1811,8 @@ export interface paths {
         };
         /**
          * Get Net Worth
-         * @description The expense balance plus the portfolio value; from the first booking on
-         *     unless `start` says otherwise.
+         * @description The expense balance plus the real depots' value; from the first booking
+         *     on unless `start` says otherwise.
          */
         get: operations["get_net_worth_api_portfolio_net_worth_get"];
         put?: never;
@@ -5565,6 +5565,8 @@ export interface components {
         PortfolioAccountIn: {
             /** Institution */
             institution?: string | null;
+            /** Kind */
+            kind?: ("real" | "virtual") | null;
             /** Name */
             name: string;
         };
@@ -5576,6 +5578,11 @@ export interface components {
             id: number;
             /** Institution */
             institution: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "real" | "virtual";
             /** Name */
             name: string;
         };
@@ -10194,7 +10201,9 @@ export interface operations {
     };
     get_dividends_api_portfolio_dividends_get: {
         parameters: {
-            query?: never;
+            query?: {
+                depot_id?: number | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -10210,11 +10219,22 @@ export interface operations {
                     "application/json": components["schemas"]["PortfolioDividendsOut"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     get_fees_and_taxes_api_portfolio_fees_and_taxes_get: {
         parameters: {
-            query?: never;
+            query?: {
+                depot_id?: number | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -10230,12 +10250,22 @@ export interface operations {
                     "application/json": components["schemas"]["PortfolioFeesTaxesOut"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     get_holdings_api_portfolio_holdings_get: {
         parameters: {
             query?: {
                 as_of?: string | null;
+                depot_id?: number | null;
             };
             header?: never;
             path?: never;
@@ -10569,6 +10599,7 @@ export interface operations {
         parameters: {
             query?: {
                 range?: "1d" | "5d";
+                depot_id?: number | null;
             };
             header?: never;
             path?: never;
@@ -10633,6 +10664,7 @@ export interface operations {
             query?: {
                 start?: string | null;
                 end?: string | null;
+                depot_id?: number | null;
             };
             header?: never;
             path?: never;
@@ -10715,7 +10747,9 @@ export interface operations {
     };
     get_realized_gains_api_portfolio_realized_gains_get: {
         parameters: {
-            query?: never;
+            query?: {
+                depot_id?: number | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -10729,6 +10763,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortfolioRealizedGainsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

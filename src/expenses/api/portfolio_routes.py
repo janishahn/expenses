@@ -179,7 +179,10 @@ def create_account(
     db: Session = Depends(get_db),
 ):
     account = PortfolioAccount(
-        user_id=user_id, name=data.name, institution=data.institution
+        user_id=user_id,
+        name=data.name,
+        institution=data.institution,
+        kind=data.kind or "real",
     )
     db.add(account)
     return _save_account(db, account)
@@ -198,6 +201,8 @@ def update_account(
         raise _not_found(exc) from exc
     account.name = data.name
     account.institution = data.institution
+    if data.kind is not None:
+        account.kind = data.kind
     return _save_account(db, account)
 
 
@@ -657,13 +662,28 @@ def delete_manual_price(
     return {"status": "ok"}
 
 
+def _ledger(db: Session, user_id: int, depot_id: int | None) -> analytics.Ledger:
+    """One depot's ledger, or all real depots' when `depot_id` is None."""
+    if depot_id is not None:
+        try:
+            ledger.user_account(db, user_id, depot_id)
+        except PortfolioNotFoundError as exc:
+            raise _not_found(exc) from exc
+    return analytics.load_ledger(db, user_id, depot_id)
+
+
 def _priced_ledger(
-    db: Session, user_id: int, *, live: bool = True, since: date | None = None
+    db: Session,
+    user_id: int,
+    depot_id: int | None = None,
+    *,
+    live: bool = True,
+    since: date | None = None,
 ) -> tuple[analytics.Ledger, PriceBook, date]:
-    """The user's ledger and prices, with intraday prices when `live`, for
-    dates from `since` on."""
+    """The ledger in scope and its prices, with intraday prices when `live`,
+    for dates from `since` on."""
     today = local_today()
-    ledger_ = analytics.load_ledger(db, user_id)
+    ledger_ = _ledger(db, user_id, depot_id)
     quotes = analytics.live_quotes(ledger_, today) if live else {}
     book = PriceBook.load(db, user_id, ledger_.instrument_ids, quotes, since)
     return ledger_, book, today
@@ -672,12 +692,15 @@ def _priced_ledger(
 @router.get("/holdings", response_model=PortfolioHoldingsOut)
 def get_holdings(
     as_of: Optional[date] = None,
+    depot_id: Optional[int] = None,
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
     today = local_today()
     as_of = min(as_of or today, today)
-    ledger_, book, _ = _priced_ledger(db, user_id, live=as_of == today, since=as_of)
+    ledger_, book, _ = _priced_ledger(
+        db, user_id, depot_id, live=as_of == today, since=as_of
+    )
     return analytics.holdings(ledger_, book, as_of)
 
 
@@ -685,35 +708,42 @@ def get_holdings(
 def get_performance(
     start: Optional[date] = None,
     end: Optional[date] = None,
+    depot_id: Optional[int] = None,
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
     """Daily value, invested capital and returns; the range defaults to all time."""
     ledger_, book, today = _priced_ledger(
-        db, user_id, live=end is None or end >= local_today()
+        db, user_id, depot_id, live=end is None or end >= local_today()
     )
     return analytics.performance(ledger_, book, start, min(end or today, today))
 
 
 @router.get("/realized-gains", response_model=PortfolioRealizedGainsOut)
 def get_realized_gains(
-    user_id: int = Depends(current_user_id), db: Session = Depends(get_db)
+    depot_id: Optional[int] = None,
+    user_id: int = Depends(current_user_id),
+    db: Session = Depends(get_db),
 ):
-    return analytics.realized_gains(analytics.load_ledger(db, user_id))
+    return analytics.realized_gains(_ledger(db, user_id, depot_id))
 
 
 @router.get("/dividends", response_model=PortfolioDividendsOut)
 def get_dividends(
-    user_id: int = Depends(current_user_id), db: Session = Depends(get_db)
+    depot_id: Optional[int] = None,
+    user_id: int = Depends(current_user_id),
+    db: Session = Depends(get_db),
 ):
-    return analytics.dividends(analytics.load_ledger(db, user_id))
+    return analytics.dividends(_ledger(db, user_id, depot_id))
 
 
 @router.get("/fees-and-taxes", response_model=PortfolioFeesTaxesOut)
 def get_fees_and_taxes(
-    user_id: int = Depends(current_user_id), db: Session = Depends(get_db)
+    depot_id: Optional[int] = None,
+    user_id: int = Depends(current_user_id),
+    db: Session = Depends(get_db),
 ):
-    return analytics.fees_and_taxes(analytics.load_ledger(db, user_id))
+    return analytics.fees_and_taxes(_ledger(db, user_id, depot_id))
 
 
 @router.get("/net-worth", response_model=PortfolioNetWorthOut)
@@ -723,8 +753,8 @@ def get_net_worth(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """The expense balance plus the portfolio value; from the first booking on
-    unless `start` says otherwise."""
+    """The expense balance plus the real depots' value; from the first booking
+    on unless `start` says otherwise."""
     preference = db.get(PortfolioPreference, user_id)
     if preference is None or not (
         preference.expenses_enabled and preference.portfolio_enabled
@@ -745,12 +775,13 @@ def get_net_worth(
 @router.get("/intraday", response_model=PortfolioIntradayOut)
 def get_intraday(
     range_: Literal["1d", "5d"] = Query("1d", alias="range"),
+    depot_id: Optional[int] = None,
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
     """Portfolio value every 15 minutes for the 1D and 1W charts, delayed."""
     ledger_, book, today = _priced_ledger(
-        db, user_id, since=local_today() - analytics.INTRADAY_WINDOW
+        db, user_id, depot_id, since=local_today() - analytics.INTRADAY_WINDOW
     )
     return analytics.intraday(ledger_, book, today, range_)
 

@@ -675,12 +675,39 @@ def test_portfolio_migration_defaults_modules_and_cascades_user_data(
             "INSERT INTO portfolio_manual_prices (user_id, instrument_id, price_date, "
             "price_micros) VALUES (1, 1, '2026-12-01', 100000000)"
         )
+        assert conn.execute("SELECT kind FROM portfolio_accounts").fetchone() == (
+            "real",
+        )
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE portfolio_accounts SET kind = 'paper'")
+        conn.execute("UPDATE portfolio_accounts SET kind = 'virtual'")
+        conn.execute(
+            "INSERT INTO portfolio_instrument_settings (user_id, instrument_id, tag, "
+            "fund_type) VALUES (1, 1, 'World', 'equity')"
+        )
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE portfolio_instrument_settings SET fund_type = 'bond'")
+        conn.execute(
+            "INSERT INTO portfolio_tag_targets (user_id, tag, target_bp) "
+            "VALUES (1, 'World', 7000)"
+        )
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE portfolio_tag_targets SET target_bp = 10001")
+        # The benchmark goes when its instrument goes; the preferences stay.
+        conn.execute("INSERT INTO instruments (id, isin) VALUES (2, 'IE00B5BMR087')")
+        conn.execute("UPDATE portfolio_preferences SET benchmark_instrument_id = 2")
+        conn.execute("DELETE FROM instruments WHERE id = 2")
+        assert conn.execute(
+            "SELECT benchmark_instrument_id FROM portfolio_preferences"
+        ).fetchone() == (None,)
         conn.execute("DELETE FROM users WHERE id = 1")
         for table in (
             "portfolio_preferences",
             "portfolio_accounts",
             "portfolio_transactions",
             "portfolio_manual_prices",
+            "portfolio_instrument_settings",
+            "portfolio_tag_targets",
         ):
             assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone() == (0,)
         assert conn.execute("SELECT COUNT(*) FROM price_daily").fetchone() == (1,)
@@ -691,5 +718,14 @@ def test_portfolio_migration_defaults_modules_and_cascades_user_data(
             row[0]
             for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
         }
-        assert not {"instruments", "price_daily", "portfolio_transactions"} & tables
+        assert (
+            not {
+                "instruments",
+                "price_daily",
+                "portfolio_transactions",
+                "portfolio_instrument_settings",
+                "portfolio_tag_targets",
+            }
+            & tables
+        )
     get_settings.cache_clear()

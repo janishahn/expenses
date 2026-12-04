@@ -8,7 +8,7 @@ fractional powers), and sent as floats.
 from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
 from functools import cached_property
@@ -23,6 +23,7 @@ from expenses.core.periods import month_end
 from expenses.db.models import (
     BalanceAnchor,
     Instrument,
+    PortfolioAccount,
     PortfolioTransaction,
     Transaction,
     TransactionType,
@@ -69,6 +70,9 @@ from expenses.services.portfolio.valuation import (
 class Ledger:
     transactions: list[PortfolioTransaction]
     instruments: dict[int, Instrument]
+    # Split bookings of the user's depots outside the scope: shares moved from
+    # one arrive in the new units (see `split_since`).
+    other_splits: list[PortfolioTransaction] = field(default_factory=list)
 
     @property
     def instrument_ids(self) -> set[int]:
@@ -89,7 +93,7 @@ class Ledger:
         """(date, numerator, denominator) of the split bookings per (depot,
         instrument), ratios in lowest terms."""
         bookings: dict[tuple[int, int], set[tuple[date, int, int]]] = defaultdict(set)
-        for txn in self.transactions:
+        for txn in [*self.transactions, *self.other_splits]:
             if txn.kind == "split":
                 assert txn.instrument_id is not None
                 assert txn.split_numerator is not None
@@ -132,20 +136,35 @@ class Ledger:
         return numerator, denominator
 
 
-def load_ledger(db: Session, user_id: int) -> Ledger:
-    transactions = list(
-        db.scalars(
-            select(PortfolioTransaction)
-            .options(selectinload(PortfolioTransaction.instrument))
-            .where(PortfolioTransaction.user_id == user_id)
-        )
+def load_ledger(db: Session, user_id: int, depot_id: int | None = None) -> Ledger:
+    """The bookings of one depot, or of all real depots when `depot_id` is None.
+
+    A virtual depot counts only on its own. The split bookings of the user's
+    other depots come along for `split_since`.
+    """
+    in_scope = (
+        PortfolioAccount.kind == "real"
+        if depot_id is None
+        else PortfolioAccount.id == depot_id
     )
+    transactions = []
+    other_splits = []
+    for txn, scoped in db.execute(
+        select(PortfolioTransaction, in_scope)
+        .join(PortfolioAccount, PortfolioAccount.id == PortfolioTransaction.account_id)
+        .options(selectinload(PortfolioTransaction.instrument))
+        .where(
+            PortfolioTransaction.user_id == user_id,
+            in_scope | (PortfolioTransaction.kind == "split"),
+        )
+    ).tuples():
+        (transactions if scoped else other_splits).append(txn)
     instruments = {
         txn.instrument.id: txn.instrument
         for txn in transactions
         if txn.instrument is not None
     }
-    return Ledger(transactions, instruments)
+    return Ledger(transactions, instruments, other_splits)
 
 
 def _ratio(numerator: int, denominator: int) -> float | None:
