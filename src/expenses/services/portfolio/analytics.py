@@ -758,7 +758,12 @@ def benchmark_series(
 ) -> PortfolioBenchmarkOut:
     """The benchmark's price change since the day before `start`, or since its
     first price in the range when it has none before. Prices before
-    `shown_from` stay hidden."""
+    `shown_from` stay hidden. Yahoo's latest split puts earlier prices in the
+    new shares; closes are stored as traded."""
+    split_on, split = instrument.last_split_on, Decimal(1)
+    if split_on is not None and instrument.last_split_ratio is not None:
+        numerator, denominator = instrument.last_split_ratio.split(":")
+        split = Decimal(numerator) / Decimal(denominator)
     base = book.quote(instrument.id, start - timedelta(days=1))
     if base is not None and base.on < shown_from:
         base = None
@@ -768,11 +773,11 @@ def benchmark_series(
         quote = book.quote(instrument.id, day)
         if quote is not None and quote.on >= shown_from:
             base = base or quote
+            change = Decimal(quote.price_micros) / base.price_micros
+            if split_on is not None and base.on < split_on <= quote.on:
+                change *= split
             points.append(
-                PortfolioBenchmarkPointOut(
-                    date=day,
-                    ttwror=float(Decimal(quote.price_micros) / base.price_micros - 1),
-                )
+                PortfolioBenchmarkPointOut(date=day, ttwror=float(change - 1))
             )
         day += timedelta(days=1)
     return PortfolioBenchmarkOut(instrument=_instrument_out(instrument), points=points)

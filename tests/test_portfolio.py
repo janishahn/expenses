@@ -1642,6 +1642,19 @@ def test_drawdown_benchmark_and_monthly_returns_follow_the_return_index() -> Non
     assert later.max_drawdown is None
     series = benchmark_series(benchmark, book, later.start, end, date.min)
     assert [point.ttwror for point in series.points] == pytest.approx([-1 / 6, -1 / 6])
+    # A 2:1 split Yahoo reports halves the closes, not the comparison.
+    benchmark.last_split_on, benchmark.last_split_ratio = end, "2:1"
+    split_book = PriceBook(
+        {
+            2: {
+                q.on: Quote(q.price_micros // (2 if q.on == end else 1), q.on, "close")
+                for q in book.observations(2)
+            }
+        }
+    )
+    series = benchmark_series(benchmark, split_book, later.start, end, date.min)
+    assert [point.ttwror for point in series.points] == pytest.approx([-1 / 6, -1 / 6])
+    benchmark.last_split_on = benchmark.last_split_ratio = None
     # Prices before the user's history stay hidden: the first one shown is
     # the base.
     series = benchmark_series(benchmark, book, later.start, end, end)
@@ -1774,6 +1787,15 @@ def test_a_benchmark_and_prices_on_a_date_show_only_what_the_user_uses(
             json={"isin": _OTHER_ISIN, "yahoo_symbol": "OTHER.DE"},
         ).status_code
         == 403
+    )
+    # Nor through an own price, which would count as using it.
+    assert (
+        client.put(
+            f"/api/portfolio/instruments/{instruments[_OTHER_ISIN]}/manual-prices",
+            headers=headers,
+            json={"price_date": "2026-01-09", "price_micros": 1_000_000},
+        ).status_code
+        == 404
     )
 
     assert put({"benchmark_isin": None}).json()["benchmark"] is None

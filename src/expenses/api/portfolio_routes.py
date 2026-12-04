@@ -658,9 +658,12 @@ def set_manual_price(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """Set the user's price for the instrument on a date, replacing an earlier one."""
+    """Set the user's price for the instrument on a date, replacing an earlier one.
+
+    Not for a security the user only compares with: an own price would let
+    them change its shared symbol."""
     try:
-        ledger.user_instrument(db, user_id, instrument_id)
+        ledger.user_instrument(db, user_id, instrument_id, benchmark=False)
     except PortfolioNotFoundError as exc:
         raise _not_found(exc) from exc
     price = db.scalar(
