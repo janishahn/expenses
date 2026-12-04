@@ -936,6 +936,13 @@ final class AppModel {
             followAssistantTurn(chatID: chatID)
         }
         await loadAssistantChats()
+        // A change approved while the app wasn't reading may have touched the ledger.
+        if assistantTurns.last?.items.contains(where: { $0.state == .applied }) == true {
+            await runRequest {
+                try await reloadPrimaryData()
+                try await reloadBudgetViews(token: token)
+            }
+        }
     }
 
     private func followAssistantTurn(chatID: String) {
@@ -1027,6 +1034,10 @@ final class AppModel {
                     if case let .start(chatID) = event {
                         received = true
                         assistantStreamReceived = true
+                        // A new chat is listed in Recents now, so it can be reopened while it answers.
+                        if !following {
+                            Task { await loadAssistantChats() }
+                        }
                         if assistantStopRequested {
                             sendAssistantStop(chatID: chatID)
                         }
@@ -1071,12 +1082,6 @@ final class AppModel {
                 isAssistantStreaming = false
                 assistantStreamTask = nil
                 await reloadAssistantChat(chatID)
-                if assistantTurns.last?.items.contains(where: { $0.state == .applied }) == true, let token {
-                    await runRequest {
-                        try await reloadPrimaryData()
-                        try await reloadBudgetViews(token: token)
-                    }
-                }
                 return
             }
             let status: AssistantTurn.Status = if let ended {
@@ -1099,10 +1104,8 @@ final class AppModel {
             // A stopped stream's task is cancelled, so the reloads run in their own task.
             Task {
                 await loadAssistantChats()
-                if reloadChat, let chatID, let token,
-                   let chat = try? await apiClient.assistantChat(id: chatID, token: token),
-                   assistantChatID == chatID, !isAssistantStreaming {
-                    assistantTurns = Self.savedAssistantTurns(chat)
+                if reloadChat, let chatID, assistantChatID == chatID, !isAssistantStreaming {
+                    await reloadAssistantChat(chatID)
                 }
                 if applied, let token {
                     await runRequest {

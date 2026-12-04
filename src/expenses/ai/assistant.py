@@ -598,13 +598,15 @@ class AssistantService:
 
     def chat_out(self, chat_id: str) -> AssistantChatOut:
         chat = self.chat(chat_id)
+        # Read before the turns: a turn that saves in between then shows twice until
+        # the client follows it, instead of not at all.
+        live = _LIVE.get(chat.id)
         turns = self.session.scalars(
             select(AssistantTurn)
             .where(AssistantTurn.chat_id == chat.id)
             .order_by(AssistantTurn.seq.desc())
             .limit(CHAT_TURNS)
         ).all()
-        live = _LIVE.get(chat.id)
         # A retry or a decided card rewrites the chat's last turn as it runs.
         rewrites = (
             None
@@ -1326,13 +1328,15 @@ async def _run_turn(
             }
         )
     finally:
-        if deps is not None:
-            deps.close()
-        session.close()
-        # Gone before the last line, so a client that reads it finds the turn saved.
-        if _LIVE.get(request.chat_id) is live:
-            del _LIVE[request.chat_id]
-        live.send(None)
+        try:
+            if deps is not None:
+                deps.close()
+            session.close()
+        finally:
+            # Gone before the last line, so a client that reads it finds the turn saved.
+            if _LIVE.get(request.chat_id) is live:
+                del _LIVE[request.chat_id]
+            live.send(None)
 
 
 def _turn(session: Session, chat_id: str, seq: int) -> AssistantTurn:
