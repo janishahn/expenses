@@ -325,7 +325,7 @@
   content: ""; position: absolute; top: calc(50% - 12px); height: 24px;
   left: min(0px, calc(50% - 12px)); right: min(0px, calc(50% - 12px));
 }
-.lab:has(> .term) { overflow: visible; }
+.lab:has(> .term), .ch h2:has(> .term) { overflow: visible; }
 .iconGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(30px, 1fr)); gap: 4px; }
 .iconChoice {
   display: grid; place-items: center; height: 30px; padding: 0; border: 0; border-radius: 6px;
