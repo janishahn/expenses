@@ -13,6 +13,7 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
+from fractions import Fraction
 from typing import Literal
 from zoneinfo import ZoneInfo
 
@@ -37,6 +38,7 @@ from sqlalchemy.orm import Session
 from expenses.core.app_logging import get_logger, log_event
 from expenses.db.models import (
     Instrument,
+    InstrumentSplit,
     PortfolioPreference,
     PortfolioTransaction,
     PriceDaily,
@@ -186,8 +188,8 @@ def set_instrument_symbol(
         instrument.name = chart.name[:_NAME_MAX]
     if instrument.kind is None:
         instrument.kind = _kind(None, chart.instrument_type)
-    if history is not None and earliest is not None:
-        _store_history(db, instrument, symbol, history, earliest)
+    if history is not None:
+        _store_history(db, instrument, symbol, history)
 
 
 def _find_symbol(
@@ -294,10 +296,13 @@ def _set_symbol(db: Session, instrument: Instrument, symbol: str | None) -> None
     if symbol != instrument.yahoo_symbol:
         # Closes of another listing must not mix with the new one's.
         db.execute(delete(PriceDaily).where(PriceDaily.instrument_id == instrument.id))
+        db.execute(
+            delete(InstrumentSplit).where(
+                InstrumentSplit.instrument_id == instrument.id
+            )
+        )
         instrument.yahoo_symbol = symbol
         instrument.prices_synced_through = None
-        instrument.last_split_on = None
-        instrument.last_split_ratio = None
     instrument.symbol_checked_at = _now().astimezone(timezone.utc).replace(tzinfo=None)
 
 
@@ -364,7 +369,7 @@ def backfill_prices(
     if instrument.symbol_status != "resolved" or symbol is None or earliest is None:
         return
     history = _fetch_history(client, symbol, history_start(earliest))
-    _store_history(db, instrument, symbol, history, earliest)
+    _store_history(db, instrument, symbol, history)
 
 
 def run_market_daily_sync(bind: Engine, *, client: httpx.Client | None = None) -> None:
@@ -393,7 +398,7 @@ def run_market_daily_sync(bind: Engine, *, client: httpx.Client | None = None) -
     failed = 0
     listings: dict[str, list[openfigi.FigiListing]] = {}
     resolutions: dict[int, tuple[str, yahoo.DailyChart] | None] = {}
-    histories: dict[int, tuple[str, _History, date]] = {}
+    histories: dict[int, tuple[str, _History]] = {}
     with (
         nullcontext(client)
         if client is not None
@@ -440,7 +445,7 @@ def run_market_daily_sync(bind: Engine, *, client: httpx.Client | None = None) -
             except MarketDataError:
                 failed += 1
                 continue
-            histories[item.instrument_id] = (symbol, history, item.earliest)
+            histories[item.instrument_id] = (symbol, history)
 
     resolved = unresolved = synced = 0
     with Session(bind) as db, db.begin():
@@ -456,10 +461,10 @@ def run_market_daily_sync(bind: Engine, *, client: httpx.Client | None = None) -
                 resolved += 1
             else:
                 unresolved += 1
-        for instrument_id, (symbol, history, earliest) in histories.items():
+        for instrument_id, (symbol, history) in histories.items():
             instrument = db.get(Instrument, instrument_id)
             if instrument is not None and _store_history(
-                db, instrument, symbol, history, earliest
+                db, instrument, symbol, history
             ):
                 synced += 1
 
@@ -660,7 +665,7 @@ def _fetch_history(client: httpx.Client, symbol: str, start: date) -> _History:
 
 
 def _store_history(
-    db: Session, instrument: Instrument, symbol: str, history: _History, earliest: date
+    db: Session, instrument: Instrument, symbol: str, history: _History
 ) -> bool:
     """Store fetched closes; False if the instrument moved off `symbol` meanwhile."""
     if not _claim(db, instrument, Instrument.yahoo_symbol == symbol):
@@ -673,12 +678,12 @@ def _store_history(
         or newest > instrument.prices_synced_through
     ):
         instrument.prices_synced_through = newest
+    insert = (
+        postgresql_insert
+        if db.get_bind().dialect.name == "postgresql"
+        else sqlite_insert
+    )
     if history.closes:
-        insert = (
-            postgresql_insert
-            if db.get_bind().dialect.name == "postgresql"
-            else sqlite_insert
-        )
         stmt = insert(PriceDaily)
         db.execute(
             stmt.on_conflict_do_update(
@@ -696,21 +701,33 @@ def _store_history(
                 for day, close in sorted(history.closes.items())
             ],
         )
-    # A split before the stored closes changes none of them; a later one, even
-    # before the first booking, puts the closes of its year in other units.
-    split = next(
-        (
-            split
-            for split in reversed(history.splits)
-            if split.on > history_start(earliest)
-        ),
-        None,
-    )
-    if split is not None and (
-        instrument.last_split_on is None or split.on > instrument.last_split_on
-    ):
-        instrument.last_split_on = split.on
-        instrument.last_split_ratio = split.ratio
+    # Kept: a later sync fetches only recent days and their splits.
+    if history.splits:
+        stmt = insert(InstrumentSplit)
+        db.execute(
+            stmt.on_conflict_do_update(
+                index_elements=[
+                    InstrumentSplit.instrument_id,
+                    InstrumentSplit.split_on,
+                ],
+                set_={
+                    "numerator": stmt.excluded.numerator,
+                    "denominator": stmt.excluded.denominator,
+                },
+            ),
+            [
+                {
+                    "instrument_id": instrument.id,
+                    "split_on": on,
+                    "numerator": ratio.numerator,
+                    "denominator": ratio.denominator,
+                }
+                for on, ratio in (
+                    (split.on, Fraction(split.numerator) / Fraction(split.denominator))
+                    for split in history.splits
+                )
+            ],
+        )
     return True
 
 

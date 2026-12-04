@@ -1237,6 +1237,7 @@ def _seed_portfolio(session: Session, today: date) -> None:
     portfolio shows without network access."""
     from expenses.db.models import (
         Instrument,
+        InstrumentSplit,
         PortfolioAccount,
         PortfolioPreference,
         PriceDaily,
@@ -1455,8 +1456,14 @@ def _seed_portfolio(session: Session, today: date) -> None:
         if security.logo:
             instrument.logo_png = demo_logo_png()
         if security.split:
-            instrument.last_split_on = demo_split_on(today)
-            instrument.last_split_ratio = "4:1"
+            session.add(
+                InstrumentSplit(
+                    instrument_id=instrument.id,
+                    split_on=demo_split_on(today),
+                    numerator=4,
+                    denominator=1,
+                )
+            )
         # From where the app's backfill starts.
         session.execute(
             insert(PriceDaily),

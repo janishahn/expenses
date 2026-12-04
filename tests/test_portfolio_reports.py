@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 from decimal import Decimal
+from fractions import Fraction
 
 import pytest
 from fastapi.testclient import TestClient
@@ -42,6 +43,7 @@ class _Bookings:
     def __init__(self, *instruments: Instrument) -> None:
         self.instruments = {instrument.id: instrument for instrument in instruments}
         self.transactions: list[PortfolioTransaction] = []
+        self.market_splits: dict[int, list[tuple[date, Fraction]]] = {}
 
     def add(self, kind: str, on: date, instrument_id: int | None = 1, **fields):
         values = {"gross_cents": 0, "fee_cents": 0, "tax_cents": 0, "net_cents": 0}
@@ -63,7 +65,9 @@ class _Bookings:
         )
 
     def ledger(self) -> Ledger:
-        return Ledger(self.transactions, self.instruments)
+        return Ledger(
+            self.transactions, self.instruments, market_splits=self.market_splits
+        )
 
 
 def _book(*prices: tuple[date, int], instrument_id: int = 1) -> PriceBook:
@@ -248,8 +252,7 @@ def test_a_split_one_depot_has_not_booked_is_not_estimated() -> None:
         (2, "split_not_booked")
     ]
     # A split the market reports, booked nowhere, holds back depot 1 too.
-    bookings.instruments[1].last_split_on = date(2026, 9, 1)
-    bookings.instruments[1].last_split_ratio = "2:1"
+    bookings.market_splits = {1: [(date(2026, 9, 1), Fraction(2))]}
     result = estimate(bookings.ledger(), book, {}, 2026, date(2027, 2, 1))
     assert (result.rows, len(result.missing)) == ([], 2)
 
@@ -277,14 +280,28 @@ def test_one_payment_counts_once_on_two_value_dates() -> None:
 
 
 def test_a_fund_bought_after_a_market_split_compares_like_prices() -> None:
-    fund = _instrument()
-    fund.last_split_on, fund.last_split_ratio = date(2026, 6, 15), "2:1"
-    bookings = _Bookings(fund)
+    bookings = _Bookings(_instrument())
+    bookings.market_splits = {1: [(date(2026, 6, 15), Fraction(2))]}
     bookings.buy(date(2026, 7, 1), 100, 550_000)
     book = _book((date(2026, 1, 2), 100), (date(2026, 12, 30), 55))
     [row] = estimate(bookings.ledger(), book, {}, 2026, date(2027, 2, 1)).rows
     # A first price of 50 in the new shares: 1.12 EUR a share for 6 months.
     assert (row.vorabpauschale_cents, row.tax_cents) == (5_600, 1_034)
+
+
+def test_a_split_booked_after_the_turn_of_the_year_keeps_the_opening_price() -> None:
+    bookings = _Bookings(_instrument())
+    bookings.market_splits = {1: [(date(2025, 12, 29), Fraction(2))]}
+    bookings.buy(date(2025, 6, 1), 10, 100_000)
+    bookings.add("split", date(2026, 1, 5), split_numerator=2, split_denominator=1)
+    # January's close is already in the new shares.
+    book = _book((date(2026, 1, 2), 50), (date(2026, 12, 30), 55))
+    [row] = estimate(bookings.ledger(), book, {}, 2026, date(2027, 2, 1)).rows
+    # 1.12 EUR a share on 20 shares.
+    assert (row.first_price.price_micros, row.vorabpauschale_cents) == (
+        50_000_000,
+        2_240,
+    )
 
 
 def test_the_estimate_compares_with_the_booked_tax() -> None:

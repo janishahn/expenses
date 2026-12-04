@@ -15,6 +15,7 @@ from sqlalchemy.pool import StaticPool
 from expenses.api import portfolio_routes
 from expenses.db.models import (
     Instrument,
+    InstrumentSplit,
     PortfolioAccount,
     PortfolioPreference,
     PortfolioTransaction,
@@ -223,6 +224,19 @@ def _trade(
     db.flush()
 
 
+def _splits(db: Session, instrument: Instrument) -> list[tuple[date, int, int]]:
+    return [
+        tuple(row)
+        for row in db.execute(
+            select(
+                InstrumentSplit.split_on,
+                InstrumentSplit.numerator,
+                InstrumentSplit.denominator,
+            ).where(InstrumentSplit.instrument_id == instrument.id)
+        )
+    ]
+
+
 def _closes(db: Session, instrument: Instrument) -> dict[date, int]:
     return dict(
         db.execute(
@@ -262,16 +276,19 @@ def test_backfill_stores_unadjusted_closes_of_finished_days(engine, market, cloc
             date(2026, 12, 2): 103_280_000,
         }
         assert instrument.prices_synced_through == date(2026, 12, 2)
-        assert (instrument.last_split_on, instrument.last_split_ratio) == (
-            date(2026, 11, 25),
-            "4:1",
-        )
+        assert _splits(db, instrument) == [(date(2026, 11, 25), 4, 1)]
 
         clock.now = _at(date(2026, 12, 3), 18)  # Xetra's close is final
         market_data.backfill_prices(db, instrument, client=client)
 
         assert _closes(db, instrument)[date(2026, 12, 3)] == 103_500_000
         assert instrument.prices_synced_through == date(2026, 12, 3)
+        db.commit()
+
+        # A later sync fetches only recent days, without the split.
+        clock.now = _at(date(2026, 12, 10), 18)
+        market_data.run_market_daily_sync(engine, client=client)
+        assert _splits(db, instrument) == [(date(2026, 11, 25), 4, 1)]
 
 
 def test_backfill_keeps_a_split_after_the_window_start_before_the_first_buy(
@@ -292,10 +309,7 @@ def test_backfill_keeps_a_split_after_the_window_start_before_the_first_buy(
 
         # January's close is stored as traded, before the split.
         assert _closes(db, instrument)[date(2026, 1, 2)] == 100_000_000
-        assert (instrument.last_split_on, instrument.last_split_ratio) == (
-            date(2026, 6, 15),
-            "2:1",
-        )
+        assert _splits(db, instrument) == [(date(2026, 6, 15), 2, 1)]
 
 
 @pytest.mark.parametrize(

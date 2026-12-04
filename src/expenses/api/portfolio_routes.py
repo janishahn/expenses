@@ -318,6 +318,9 @@ def _save_transaction(db: Session, action) -> PortfolioTransaction | None:
     except PortfolioNotFoundError as exc:
         db.rollback()
         raise _not_found(exc) from exc
+    except ledger.ImportedTwiceError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except (LedgerError, InvalidIsinError) as exc:
         db.rollback()
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -772,6 +775,7 @@ def get_performance(
         # Stored prices only, so every depot scope shows the same line.
         result.benchmark = analytics.benchmark_series(
             benchmark,
+            analytics.market_splits(db, {benchmark.id}).get(benchmark.id, []),
             PriceBook.load(db, user_id, {benchmark.id}),
             result.start,
             result.end,
@@ -801,9 +805,10 @@ def get_price_on(
 ):
     """The price to prefill a booking with: the user's own price or the stored
     close on or before the date, in the shares of that date after the splits
-    since in the scope, as Holdings counts them: the real depots', and
-    `depot_id`'s own, and the market's latest when none booked it. None for a security the user does not use yet; its
-    closes arrive once a booking of it is saved."""
+    since, on the market's days: those Yahoo reports, and those booked in the
+    scope as Holdings counts them, the real depots' and `depot_id`'s own. None
+    for a security the user does not use yet; its closes arrive once a booking
+    of it is saved."""
     if depot_id is not None:
         try:
             ledger.user_account(db, user_id, depot_id)
@@ -813,10 +818,9 @@ def get_price_on(
         isin = normalize_isin(isin)
     except InvalidIsinError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    instrument = db.scalar(select(Instrument).where(Instrument.isin == isin))
-    if instrument is None:
+    instrument_id = db.scalar(select(Instrument.id).where(Instrument.isin == isin))
+    if instrument_id is None:
         return {"price": None}
-    instrument_id = instrument.id
     try:
         ledger.user_instrument(db, user_id, instrument_id)
     except PortfolioNotFoundError:
@@ -834,8 +838,11 @@ def get_price_on(
             (PortfolioAccount.kind == "real") | (PortfolioAccount.id == depot_id),
         )
     )
+    scope = analytics.Ledger(
+        list(splits), {}, market_splits=analytics.market_splits(db, {instrument_id})
+    )
     price = analytics.price_in_units(
-        analytics.Ledger(list(splits), {}), instrument, quote.price_micros, quote.on, on
+        scope, instrument_id, quote.price_micros, quote.on, on
     )
     return {
         "price": {

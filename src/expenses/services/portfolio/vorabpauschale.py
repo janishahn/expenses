@@ -152,11 +152,19 @@ def fund_type_of(
 
 
 def _in_units(
-    ledger: Ledger, instrument_id: int, micros: Decimal, on: date, through: date
+    ledger: Ledger,
+    account_id: int,
+    instrument_id: int,
+    micros: Decimal,
+    on: date,
+    through: date,
 ) -> Decimal:
-    """A per-share amount of `on` in the share units of `through`."""
-    numerator, denominator = ledger.split_since(instrument_id, on, through)
-    return micros * denominator / numerator
+    """An amount per share of a depot on `on` in the market's shares of
+    `through`."""
+    ratio = ledger.units(instrument_id, on, account_id) / ledger.units(
+        instrument_id, through
+    )
+    return micros * ratio.numerator / ratio.denominator
 
 
 def held_on(replay: DepotReplay, instrument_id: int, day: date) -> int:
@@ -200,17 +208,19 @@ def distribution_rates(
             ):
                 continue
             before = txn.occurred_on - timedelta(days=1)
-            numerator, denominator = ledger.split_since(
-                txn.instrument_id, before, txn.occurred_on
-            )
+            ratio = ledger.units(
+                txn.instrument_id, txn.occurred_on, txn.account_id
+            ) / ledger.units(txn.instrument_id, before, txn.account_id)
             entitled = (
-                held_on(replay, txn.instrument_id, before) * numerator // denominator
+                held_on(replay, txn.instrument_id, before)
+                * ratio.numerator
+                // ratio.denominator
             )
         if not entitled or entitled <= 0:
             continue
         rate = Decimal(dividend_gross_cents(txn)) * 10**12 / entitled
         by_depot[(txn.instrument_id, txn.occurred_on, txn.account_id)] += _in_units(
-            ledger, txn.instrument_id, rate, txn.occurred_on, through
+            ledger, txn.account_id, txn.instrument_id, rate, txn.occurred_on, through
         )
     # One payment: (first day, its depots, the largest rate).
     payments: dict[int, list[tuple[date, set[int], Decimal]]] = defaultdict(list)
@@ -239,20 +249,17 @@ def _unbooked_split(
     through: date,
 ) -> bool:
     """Whether the depot held the fund into a split, booked elsewhere or
-    reported by the market, without booking one since: its shares are then in
-    older units than the prices. Holdings flags the same as a pending split."""
-    split_days = {day for day, _, _ in ledger.splits.get(instrument.id, ())}
-    if instrument.last_split_on is not None:
-        split_days.add(instrument.last_split_on)
-    booked = [
-        day for day, _, _ in ledger.split_bookings.get((account_id, instrument.id), ())
-    ]
-    return any(
-        held_on(replay, instrument.id, day - timedelta(days=1)) > 0
-        and not any(day <= booked_on <= through for booked_on in booked)
-        for day in split_days
-        if day <= through
-    )
+    reported by the market, without booking it by `through`: its shares are
+    then in older units than the prices. Holdings flags the same as a pending split."""
+    for split in ledger.splits.get(instrument.id, ()):
+        booked_on = split.booked.get(account_id)
+        if (
+            split.on <= through
+            and held_on(replay, instrument.id, split.on - timedelta(days=1)) > 0
+            and (booked_on is None or booked_on > through)
+        ):
+            return True
+    return False
 
 
 def _first_price(book: PriceBook, instrument_id: int, year: int) -> Quote | None:
@@ -338,10 +345,10 @@ def estimate(
                 continue
             distributed = distributions.get(instrument_id, Decimal(0))
             first_micros = price_in_units(
-                ledger, instrument, first.price_micros, first.on, through
+                ledger, instrument_id, first.price_micros, first.on, through
             )
             last_micros = price_in_units(
-                ledger, instrument, last.price_micros, last.on, through
+                ledger, instrument_id, last.price_micros, last.on, through
             )
             basisertrag = first_micros * basiszins * _BASISERTRAG_SHARE
             per_share = max(

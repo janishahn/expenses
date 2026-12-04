@@ -1121,9 +1121,6 @@ class Instrument(Base):
     )
     symbol_checked_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     prices_synced_through: Mapped[Optional[date]] = mapped_column(Date)
-    last_split_on: Mapped[Optional[date]] = mapped_column(Date)
-    # Text like "4:1": new shares per old shares.
-    last_split_ratio: Mapped[Optional[str]] = mapped_column(String(20))
     # The issuer's logo as PNG, fetched by ISIN and kept once found; loaded
     # only when read.
     logo_png: Mapped[Optional[bytes]] = mapped_column(LargeBinary, deferred=True)
@@ -1142,6 +1139,25 @@ class PriceDaily(Base):
     )
     trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
     close_micros: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+
+class InstrumentSplit(Base):
+    """A split of an instrument's Yahoo listing: from `split_on` on, its closes
+    are in the new shares, `numerator` new per `denominator` old."""
+
+    __tablename__ = "instrument_splits"
+    __table_args__ = (
+        CheckConstraint(
+            "numerator > 0 AND denominator > 0", name="ck_instrument_splits_ratio"
+        ),
+    )
+
+    instrument_id: Mapped[int] = mapped_column(
+        ForeignKey("instruments.id", ondelete="CASCADE"), primary_key=True
+    )
+    split_on: Mapped[date] = mapped_column(Date, primary_key=True)
+    numerator: Mapped[int] = mapped_column(Integer, nullable=False)
+    denominator: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
 class PortfolioPreference(Base):

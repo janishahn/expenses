@@ -445,9 +445,9 @@ pages below fix the structure; the current pages show the content.
   mobile sales keep sold, proceeds, and gain (the cost is their difference). Bookings shows the latest seven and links to the security's
   Activity. Security lists ISIN, Yahoo symbol with its lookup state
   and Change, kind, depots, shares held, and the latest own price with Remove
-  (asked first; the price before it then shows). A split Yahoo reports
-  but no booking records shows as a warning row above the strip with Book
-  split. Changing the symbol warns that it changes for everyone holding the
+  (asked first; the price before it then shows). A split Yahoo reports or
+  another depot booked, held into by a depot that has not booked it, shows as
+  a warning row above the strip with Book split. Changing the symbol warns that it changes for everyone holding the
   security.
 - **Portfolio activity.** The header holds search, Import (an icon on
   mobile), and Add booking ("Add" on mobile). View row: Period, Kind, Depot,

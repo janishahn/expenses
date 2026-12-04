@@ -27,8 +27,6 @@ def upgrade() -> None:
         ),
         sa.Column("symbol_checked_at", sa.DateTime()),
         sa.Column("prices_synced_through", sa.Date()),
-        sa.Column("last_split_on", sa.Date()),
-        sa.Column("last_split_ratio", sa.String(20)),
         sa.Column("logo_png", sa.LargeBinary()),
         sa.Column("logo_checked_at", sa.DateTime()),
         sa.UniqueConstraint("isin", name="uq_instruments_isin"),
@@ -52,6 +50,21 @@ def upgrade() -> None:
         sa.Column("trade_date", sa.Date(), primary_key=True),
         sa.Column("close_micros", sa.BigInteger(), nullable=False),
         sa.CheckConstraint("close_micros > 0", name="ck_price_daily_close"),
+    )
+    op.create_table(
+        "instrument_splits",
+        sa.Column(
+            "instrument_id",
+            sa.Integer(),
+            sa.ForeignKey("instruments.id", ondelete="CASCADE"),
+            primary_key=True,
+        ),
+        sa.Column("split_on", sa.Date(), primary_key=True),
+        sa.Column("numerator", sa.Integer(), nullable=False),
+        sa.Column("denominator", sa.Integer(), nullable=False),
+        sa.CheckConstraint(
+            "numerator > 0 AND denominator > 0", name="ck_instrument_splits_ratio"
+        ),
     )
     op.create_table(
         "portfolio_preferences",
@@ -235,5 +248,6 @@ def downgrade() -> None:
     op.drop_table("portfolio_transactions")
     op.drop_table("portfolio_accounts")
     op.drop_table("portfolio_preferences")
+    op.drop_table("instrument_splits")
     op.drop_table("price_daily")
     op.drop_table("instruments")

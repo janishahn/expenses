@@ -1,5 +1,6 @@
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
+from fractions import Fraction
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,6 +15,7 @@ from expenses.db.models import (
     BalanceAnchor,
     Category,
     Instrument,
+    InstrumentSplit,
     PortfolioAccount,
     PortfolioTransaction,
     PriceDaily,
@@ -30,10 +32,12 @@ from expenses.services.portfolio.analytics import (
     benchmark_series,
     expense_balances,
     holdings,
+    intraday,
     irr,
     load_ledger,
     performance,
     period_returns,
+    price_in_units,
 )
 from expenses.services.portfolio.ledger import (
     LedgerError,
@@ -802,7 +806,23 @@ def _no_cash(**fields) -> PortfolioTransaction:
 
 # A 4:1 split booked before Yahoo has the day's close, and the shares moved
 # that day to a depot that held none at the split.
-@example(closes=[10**8, 10**8, 10**8], day=1, ratio=(4, 1), close_missing=True, moved=0)
+@example(
+    closes=[10**8, 10**8, 10**8],
+    day=1,
+    ratio=(4, 1),
+    close_missing=True,
+    moved=0,
+    late=0,
+)
+# The broker books a split a day after the market's day, without that day's close.
+@example(
+    closes=[10**8, 10**8, 10**8],
+    day=1,
+    ratio=(2, 1),
+    close_missing=True,
+    moved=None,
+    late=1,
+)
 @settings(max_examples=200, deadline=None)
 @given(
     closes=st.lists(
@@ -812,14 +832,21 @@ def _no_cash(**fields) -> PortfolioTransaction:
     ratio=st.sampled_from([(2, 1), (4, 1), (5, 1), (10, 1), (1, 2), (1, 5), (1, 10)]),
     close_missing=st.booleans(),
     moved=st.none() | st.integers(0, 39),
+    late=st.integers(-3, 3),
 )
 def test_a_split_changes_no_value_or_return(
-    closes, day, ratio, close_missing, moved
+    closes, day, ratio, close_missing, moved, late
 ) -> None:
     day = min(day, len(closes) - 1)
     split_on = _START + timedelta(days=day)
     end = _START + timedelta(days=len(closes) - 1)
     numerator, denominator = ratio
+    # The broker books the market's split a few days off, unless shares move.
+    booked_on = split_on
+    if moved is None:
+        booked_on = min(
+            max(split_on + timedelta(days=late), _START + timedelta(1)), end
+        )
 
     def points(split: bool) -> list[tuple[int, float]]:
         ledger, book = _priced(closes, None)
@@ -829,11 +856,12 @@ def test_a_split_changes_no_value_or_return(
                     id=2,
                     account_id=1,
                     kind="split",
-                    occurred_on=split_on,
+                    occurred_on=booked_on,
                     split_numerator=numerator,
                     split_denominator=denominator,
                 )
             )
+            ledger.market_splits = {1: [(split_on, Fraction(numerator, denominator))]}
             # Closes from the split on are in the new shares.
             book = PriceBook(
                 {
@@ -1174,9 +1202,14 @@ def test_valuation_reports_exact_amounts(
             split_denominator=1,
         )
     )
-    instrument = db_session.get(Instrument, instrument_id)
-    instrument.last_split_on = date.fromisoformat(split_day)
-    instrument.last_split_ratio = "2:1"
+    db_session.add(
+        InstrumentSplit(
+            instrument_id=instrument_id,
+            split_on=date.fromisoformat(split_day),
+            numerator=2,
+            denominator=1,
+        )
+    )
     db_session.commit()
 
     def split_holding() -> tuple:
@@ -1510,15 +1543,13 @@ def test_an_upload_is_previewed_then_imported_once(
         )
     } | {"isin": stored["instrument"]["isin"]}
 
-    def move(account_id: int) -> None:
-        assert (
-            client.put(
-                f"/api/portfolio/transactions/{stored['id']}",
-                headers=headers,
-                json=moved | {"account_id": account_id},
-            ).status_code
-            == 200
+    def move(account_id: int, status: int = 200) -> None:
+        response = client.put(
+            f"/api/portfolio/transactions/{stored['id']}",
+            headers=headers,
+            json=moved | {"account_id": account_id},
         )
+        assert response.status_code == status, response.text
 
     move(paper)
     assert upload("preview", ("depot.csv", csv)).json()["new_count"] == 1
@@ -1526,13 +1557,12 @@ def test_an_upload_is_previewed_then_imported_once(
     # Moved back, it counts as imported there again.
     move(depot)
     assert upload("preview", ("depot.csv", csv)).json()["new_count"] == 0
-    # Moved into a depot that imported the same row, it leaves that row the
-    # imported one.
+    # A depot that imported the same row refuses a second copy.
     assert (
         upload("commit", ("depot.csv", csv), into=paper).json()["imported_count"] == 1
     )
-    move(paper)
-    assert upload("preview", ("depot.csv", csv)).json()["new_count"] == 1
+    move(paper, 409)
+    assert upload("preview", ("depot.csv", csv)).json()["new_count"] == 0
     assert upload("preview", ("depot.csv", csv), into=paper).json()["new_count"] == 0
 
 
@@ -1614,11 +1644,11 @@ def test_a_virtual_depot_counts_only_on_its_own(
     ledger = load_ledger(db_session, user_id)
     assert {txn.account_id for txn in ledger.transactions} == {real["id"]}
     [instrument_id] = ledger.instrument_ids
-    split_window = (instrument_id, date(2026, 1, 31), date(2026, 2, 2))
-    assert ledger.split_since(*split_window) == (1, 1)
-    assert load_ledger(db_session, user_id, virtual["id"]).split_since(
-        *split_window
-    ) == (2, 1)
+    after = date(2026, 2, 2)
+    assert ledger.units(instrument_id, after) == 1
+    assert load_ledger(db_session, user_id, virtual["id"]).units(
+        instrument_id, after
+    ) == Fraction(2)
 
 
 def test_a_second_equal_split_and_a_tax_off_its_net_are_refused(
@@ -1682,7 +1712,7 @@ def test_drawdown_benchmark_and_monthly_returns_follow_the_return_index() -> Non
         start + timedelta(days=1),
         start + timedelta(days=2),
     )
-    series = benchmark_series(benchmark, book, result.start, end, date.min)
+    series = benchmark_series(benchmark, [], book, result.start, end, date.min)
     assert [round(point.ttwror, 4) for point in series.points] == [
         0.0,
         0.1,
@@ -1693,24 +1723,35 @@ def test_drawdown_benchmark_and_monthly_returns_follow_the_return_index() -> Non
     # A range from the low: indexed to the day before it.
     later = performance(ledger, book, start + timedelta(days=3), end)
     assert later.max_drawdown is None
-    series = benchmark_series(benchmark, book, later.start, end, date.min)
+    series = benchmark_series(benchmark, [], book, later.start, end, date.min)
     assert [point.ttwror for point in series.points] == pytest.approx([-1 / 6, -1 / 6])
-    # A 2:1 split Yahoo reports halves the closes, not the comparison.
-    benchmark.last_split_on, benchmark.last_split_ratio = end, "2:1"
+    # Two 2:1 splits Yahoo reports in the range change the closes, not the
+    # comparison.
+    splits = [later.start, end]
     split_book = PriceBook(
         {
             2: {
-                q.on: Quote(q.price_micros // (2 if q.on == end else 1), q.on, "close")
+                q.on: Quote(
+                    q.price_micros // 2 ** sum(on <= q.on for on in splits),
+                    q.on,
+                    "close",
+                )
                 for q in book.observations(2)
             }
         }
     )
-    series = benchmark_series(benchmark, split_book, later.start, end, date.min)
+    series = benchmark_series(
+        benchmark,
+        [(on, Fraction(2)) for on in splits],
+        split_book,
+        later.start,
+        end,
+        date.min,
+    )
     assert [point.ttwror for point in series.points] == pytest.approx([-1 / 6, -1 / 6])
-    benchmark.last_split_on = benchmark.last_split_ratio = None
     # Prices before the user's history stay hidden: the first one shown is
     # the base.
-    series = benchmark_series(benchmark, book, later.start, end, end)
+    series = benchmark_series(benchmark, [], book, later.start, end, end)
     assert [(point.date, point.ttwror) for point in series.points] == [(end, 0.0)]
 
     returns = period_returns(ledger, book, end)
@@ -1802,12 +1843,17 @@ def test_a_benchmark_and_prices_on_a_date_show_only_what_the_user_uses(
     }
     assert price_on(_OTHER_ISIN, "2026-01-10")["price_micros"] == 110_000_000
     # A split the market reports since the latest close, booked nowhere.
-    reported = db_session.get(Instrument, instruments[_OTHER_ISIN])
-    reported.last_split_on, reported.last_split_ratio = date(2026, 1, 10), "2:1"
+    reported = InstrumentSplit(
+        instrument_id=instruments[_OTHER_ISIN],
+        split_on=date(2026, 1, 10),
+        numerator=2,
+        denominator=1,
+    )
+    db_session.add(reported)
     db_session.commit()
     assert price_on(_OTHER_ISIN, "2026-01-09")["price_micros"] == 110_000_000
     assert price_on(_OTHER_ISIN, "2026-01-10")["price_micros"] == 55_000_000
-    reported.last_split_on = reported.last_split_ratio = None
+    db_session.delete(reported)
     db_session.commit()
     # A split booked since the latest price puts it in the new shares.
     split = _booking(
@@ -1916,69 +1962,114 @@ def test_shares_sold_on_their_first_priced_day_stay_out_of_the_returns() -> None
     assert same_day == pytest.approx((100 + 9_800 / 100) / (100 + 100) - 1)
 
 
+def _split_booking(txn_id: int, account_id: int, day: date) -> PortfolioTransaction:
+    return _no_cash(
+        id=txn_id,
+        account_id=account_id,
+        kind="split",
+        occurred_on=day,
+        split_numerator=2,
+        split_denominator=1,
+    )
+
+
 def test_one_split_booked_by_two_depots_on_different_days_counts_once() -> None:
-    def booking(txn_id: int, account_id: int, day: date) -> PortfolioTransaction:
-        return _no_cash(
-            id=txn_id,
-            account_id=account_id,
-            kind="split",
-            occurred_on=day,
-            split_numerator=2,
-            split_denominator=1,
-        )
-
     june = date(2026, 6, 1)
-    ledger = Ledger([booking(1, 1, june), booking(2, 2, june + timedelta(days=1))], {})
-    assert ledger.split_since(
-        1, june - timedelta(days=1), june + timedelta(days=5)
-    ) == (
-        2,
-        1,
-    )
+    bookings = [_split_booking(1, 1, june), _split_booking(2, 2, june)]
+    bookings[1].occurred_on += timedelta(days=1)
+    ledger = Ledger(bookings, {})
+    assert ledger.units(1, june + timedelta(days=5)) == 2
     # The same ratio again months later is another split.
-    ledger = Ledger(
-        [*ledger.transactions, booking(3, 1, june + timedelta(days=200))], {}
-    )
-    assert ledger.split_since(
-        1, june - timedelta(days=1), june + timedelta(days=300)
-    ) == (
-        4,
-        1,
-    )
+    ledger = Ledger([*bookings, _split_booking(3, 1, june + timedelta(days=200))], {})
+    assert ledger.units(1, june + timedelta(days=300)) == 4
 
 
-def test_a_depot_booking_a_split_days_later_keeps_its_value() -> None:
-    closes = [10**8, 10**8, 5 * 10**7, 5 * 10**7, 5 * 10**7, 5 * 10**7]
-    ledger, book = _priced(closes, None)
-    second = ledger.transactions[0]
-    ledger.transactions.append(
-        PortfolioTransaction(
-            id=2,
-            account_id=2,
-            kind="buy",
-            occurred_on=_START,
-            instrument_id=1,
-            instrument=second.instrument,
-            quantity_e8=second.quantity_e8,
-            price_micros=second.price_micros,
-            gross_cents=second.gross_cents,
-            fee_cents=0,
-            tax_cents=0,
-            net_cents=second.net_cents,
-        )
-    )
-    for txn_id, account_id, day in ((3, 1, 2), (4, 2, 4)):
-        ledger.transactions.append(
-            _no_cash(
-                id=txn_id,
-                account_id=account_id,
-                kind="split",
-                occurred_on=_START + timedelta(days=day),
-                split_numerator=2,
-                split_denominator=1,
+def _late_split(booked: dict[int, int], market: int | None) -> tuple[Ledger, PriceBook]:
+    """Ten shares bought at 100 in each depot of `booked`; a 2:1 split each
+    depot books on its day, and the market on its own when given. Closes are
+    50 from day 2 on."""
+    ledger, book = _priced([10**8, 10**8] + [5 * 10**7] * 4, None)
+    bought = ledger.transactions[0]
+    for account_id, day in booked.items():
+        if account_id != 1:
+            ledger.transactions.append(
+                PortfolioTransaction(
+                    id=10 + account_id,
+                    account_id=account_id,
+                    kind="buy",
+                    occurred_on=_START,
+                    instrument_id=1,
+                    instrument=bought.instrument,
+                    quantity_e8=bought.quantity_e8,
+                    price_micros=bought.price_micros,
+                    gross_cents=bought.gross_cents,
+                    fee_cents=0,
+                    tax_cents=0,
+                    net_cents=bought.net_cents,
+                )
             )
+        ledger.transactions.append(
+            _split_booking(20 + account_id, account_id, _START + timedelta(days=day))
         )
+    if market is not None:
+        ledger.market_splits = {1: [(_START + timedelta(days=market), Fraction(2))]}
+    return ledger, book
+
+
+@pytest.mark.parametrize(
+    ("booked", "market"),
+    [
+        pytest.param({1: 2, 2: 4}, None, id="second-depot-later"),
+        pytest.param({1: 3, 2: 4}, 2, id="both-after-the-market"),
+        pytest.param({1: 3}, 2, id="a-day-after-the-market"),
+        pytest.param({1: 1}, 2, id="a-day-before-the-market"),
+    ],
+)
+def test_a_split_booked_off_the_market_day_keeps_the_value(booked, market) -> None:
+    ledger, book = _late_split(booked, market)
     result = performance(ledger, book, None, _START + timedelta(days=5))
-    assert {point.value_cents for point in result.points} == {200_000}
+    assert {point.value_cents for point in result.points} == {100_000 * len(booked)}
+    assert {point.ttwror for point in result.points} == {0.0}
     # Never below its peak.
     assert result.max_drawdown is None
+    [held] = holdings(ledger, book, _START + timedelta(days=5)).holdings
+    assert (held.value_cents, held.price.price_micros) == (
+        100_000 * len(booked),
+        5 * 10**7,
+    )
+
+
+def test_intraday_values_shares_of_a_split_booked_later_in_their_units(
+    monkeypatch,
+) -> None:
+    # Market and the first depot on Monday, the second depot on Wednesday.
+    ledger, book = _late_split({1: 2, 2: 4}, 2)
+    instrument = ledger.instruments[1]
+    instrument.symbol_status, instrument.yahoo_symbol = "resolved", "AAA.DE"
+    monday = _START + timedelta(days=2)
+    monkeypatch.setattr(
+        market_data,
+        "intraday_series",
+        lambda symbols, range_: {
+            symbol: [
+                (datetime.combine(day, time(9), UTC), 5 * 10**7)
+                for day in (monday, monday + timedelta(days=1))
+            ]
+            for symbol in symbols
+        },
+    )
+    result = intraday(ledger, book, monday + timedelta(days=1), "5d")
+    assert result.previous_close_value_cents == 200_000
+    assert [point.value_cents for point in result.points] == [200_000, 200_000]
+
+
+def test_a_price_after_a_split_the_broker_books_later_stays_as_traded() -> None:
+    # The market splits on day 2, the broker books it on day 3.
+    ledger, _ = _late_split({1: 3}, 2)
+    split_on = _START + timedelta(days=2)
+    assert price_in_units(
+        ledger, 1, 5 * 10**7, split_on, split_on + timedelta(days=1)
+    ) == Decimal(5 * 10**7)
+    assert price_in_units(
+        ledger, 1, 10**8, split_on - timedelta(days=1), split_on
+    ) == Decimal(5 * 10**7)

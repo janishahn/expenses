@@ -11,6 +11,7 @@ from expenses.db.models import (
     BalanceAnchor,
     Category,
     Instrument,
+    InstrumentSplit,
     PriceDaily,
     Transaction,
     TransactionType,
@@ -859,8 +860,14 @@ def test_portfolio_data_is_user_scoped(
         .values(
             symbol_status="resolved",
             yahoo_symbol="EUNL.DE",
-            last_split_on=date(2026, 2, 2),
-            last_split_ratio="2:1",
+        )
+    )
+    db.add(
+        InstrumentSplit(
+            instrument_id=instrument_id,
+            split_on=date(2026, 2, 2),
+            numerator=2,
+            denominator=1,
         )
     )
     db.add_all(

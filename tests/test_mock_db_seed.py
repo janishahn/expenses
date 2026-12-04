@@ -15,6 +15,7 @@ from expenses.cli.mock_db import _seed
 from expenses.core.config import get_settings
 from expenses.db.models import (
     Instrument,
+    InstrumentSplit,
     PriceDaily,
     Transaction,
     User,
@@ -162,14 +163,12 @@ def test_mock_db_seed_portfolio_matches_the_offline_market(
 
     with seeded_session(tmp_path, monkeypatch) as session:
 
-        def stored() -> tuple[list, list]:
+        def stored() -> tuple[list, list, list]:
             prices = select(PriceDaily.instrument_id, PriceDaily.trade_date)
             instruments = select(
                 Instrument.isin,
                 Instrument.symbol_status,
                 Instrument.prices_synced_through,
-                Instrument.last_split_on,
-                Instrument.last_split_ratio,
                 Instrument.has_logo,
             )
             return (
@@ -179,16 +178,21 @@ def test_mock_db_seed_portfolio_matches_the_offline_market(
                     )
                 ).all(),
                 session.execute(instruments.order_by(Instrument.isin)).all(),
+                session.execute(
+                    select(
+                        InstrumentSplit.instrument_id,
+                        InstrumentSplit.split_on,
+                        InstrumentSplit.numerator,
+                        InstrumentSplit.denominator,
+                    ).order_by(InstrumentSplit.instrument_id)
+                ).all(),
             )
 
         seeded = stored()
         # Fetch every close, split and the logo again, as for a new instrument.
         session.execute(delete(PriceDaily))
-        session.execute(
-            update(Instrument).values(
-                prices_synced_through=None, last_split_on=None, last_split_ratio=None
-            )
-        )
+        session.execute(delete(InstrumentSplit))
+        session.execute(update(Instrument).values(prices_synced_through=None))
         logo = next(s for s in mock_db.DEMO_SECURITIES if s.logo)
         session.execute(
             update(Instrument)

@@ -33,6 +33,10 @@ class PortfolioNotFoundError(LookupError):
     pass
 
 
+class ImportedTwiceError(LedgerError):
+    """A move would put two copies of one imported row in a depot."""
+
+
 # The order within a day is unknown. Splits come first, because that day's trades
 # are in post-split units; additions come before removals, so a same-day buy and
 # sell are never refused.
@@ -399,18 +403,23 @@ def update_transaction(
 ) -> PortfolioTransaction:
     txn = user_transaction(db, user_id, transaction_id)
     previous_account_id = txn.account_id
-    _assign(db, user_id, txn, data)
-    if txn.import_hash is not None and txn.account_id != previous_account_id:
-        # The import hash moves with the booking, so a re-import into either
-        # depot sees what it holds; the new depot may hold the same row already.
-        if db.scalar(
+    # The import hash moves with the booking, so a re-import into either depot
+    # sees what it holds.
+    if (
+        txn.import_hash is not None
+        and data.account_id != previous_account_id
+        and db.scalar(
             select(PortfolioTransaction.id).where(
-                PortfolioTransaction.account_id == txn.account_id,
+                PortfolioTransaction.account_id == data.account_id,
                 PortfolioTransaction.import_hash == txn.import_hash,
-                PortfolioTransaction.id != txn.id,
             )
-        ):
-            txn.import_hash = None
+        )
+    ):
+        raise ImportedTwiceError(
+            "That depot already holds this imported booking. Delete one of them "
+            "instead of moving it."
+        )
+    _assign(db, user_id, txn, data)
     _check_depots(db, {previous_account_id}, txn)
     return txn
 
