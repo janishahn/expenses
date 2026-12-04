@@ -124,7 +124,7 @@ test.describe("Portfolio", () => {
     await page.goto("/portfolio/activity")
     await page.getByRole("button", { name: "Add booking" }).click()
     const booking = page.getByRole("dialog", { name: "Add booking" })
-    await booking.getByLabel("Depot").selectOption({ label: "Ideas · paper" })
+    await booking.getByLabel("Depot").selectOption({ label: "Ideas (paper)" })
     await booking.getByLabel("Date").fill(isoDaysAgo(7))
     await booking.getByLabel("Security").selectOption({ label: holding.instrument.name })
     const quote = (await (await request.get(`/api/portfolio/price-on?isin=${LISTED}&on=${isoDaysAgo(7)}`)).json()) as { price: { price_micros: number } }
@@ -138,13 +138,13 @@ test.describe("Portfolio", () => {
     await page.goto("/portfolio")
     await expect(page.getByRole("region", { name: "Value", exact: true })).toContainText(euros(holding.value_cents))
     await page.getByRole("button", { name: "All real depots" }).click()
-    await page.getByRole("menuitemcheckbox", { name: "Ideas · paper" }).click()
+    await page.getByRole("menuitemcheckbox", { name: "Ideas (paper)" }).click()
     await expect(page).toHaveURL(/depot=\d+/)
     const ideas = new URL(page.url()).searchParams.get("depot")
     const scoped = (await (await request.get(`/api/portfolio/holdings?depot_id=${ideas}`)).json()) as { value_cents: number }
     await expect(page.getByRole("region", { name: "Value", exact: true })).toContainText(euros(scoped.value_cents))
     await expect(holdings.getByRole("listitem")).toHaveCount(1)
-    await expect(holdings.getByRole("listitem", { name: holding.instrument.name })).toContainText("Ideas · paper")
+    await expect(holdings.getByRole("listitem", { name: holding.instrument.name })).toContainText("Ideas (paper)")
     await expect(page.getByRole("region", { name: "Net worth" })).toHaveCount(0)
 
     // A custom range sums up its period; returns go by month and year.
