@@ -612,7 +612,9 @@ export function BookingDialog({
   }
   const submit = () => {
     if (pending) return
-    const read = readBooking(kind, accountId, date, readSecurity(kind, security, form.isin, instruments), shown, gross, net)
+    // An emptied Net still being edited, as when Enter submits from it, follows gross, fee and tax.
+    const submitted = net.trim() ? net : netText({ ...shown, net: null }, kind, gross)
+    const read = readBooking(kind, accountId, date, readSecurity(kind, security, form.isin, instruments), shown, gross, submitted)
     setErrors(read.errors)
     if (read.payload) save.mutate(read.payload)
   }
