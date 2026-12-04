@@ -695,7 +695,7 @@ widths, light and dark:
 `LocationMap`, `PrintLedger`, `Amount` with its `AmountRange`, `Gain`, and `PercentChange`,
 `CategoryGlyph` with its `InstrumentGlyph`, `SuggestionBox`, the Assistant's `ChatThread`, `ChatTurn`,
 `ChatBubble`, `ChatMarkdown`, `ChatActivity`, `ChatActions`, `ChatRecent`,
-`ChatRecentMenu`, `ChatApproval`, and `ChatComposer`, and the controls `Button`, `IconButton`, `SegmentedControl`,
+`ChatRecentMenu`, `ChatApproval`, and `ChatComposer`, and the controls `Button` with its in-page `JumpLink`, `IconButton`, `SegmentedControl`,
 `Switch`, `Checkbox`, `Radio` with its category `PaletteRadio`, `Pill`, `TagChip`, `SortMenu`, `TextField`,
 `Field`, `Combobox`, `EmptyState`, `Status`, and `Toast`. Confirmations are a
 `Dialog` variant; loading and failed pages are `Panel` variants, and a failed page

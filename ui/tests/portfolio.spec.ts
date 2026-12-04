@@ -92,7 +92,9 @@ test.describe("Portfolio", () => {
     await expect(metric(page, "Realized gain")).toContainText(euros(2_000, "+"))
     await page.goBack()
     await expect(closed.getByRole("listitem", { name: SOLD })).toBeVisible()
-    await page.getByRole("radiogroup", { name: "Positions" }).getByRole("radio", { name: "Open" }).click()
+    // The note leads back from the closed list to the unpriced row.
+    await allocationNote.click()
+    await expect(holdings.getByRole("listitem", { name: UNLISTED })).toBeFocused()
 
     await page.getByRole("radiogroup", { name: "Range" }).getByRole("radio", { name: "Max" }).click()
     await expect(page).toHaveURL(/range=max/)

@@ -114,6 +114,13 @@ test.describe("Portfolio activity", () => {
     await dialog.getByRole("button", { name: "Add booking" }).click()
     await expect(dialog).toHaveCount(0)
     expect(await stored(request)).toEqual([expect.objectContaining({ kind: "tax", net_cents: 2_500 })])
+    // A stored refund reopens as one and saves unchanged.
+    await page.getByRole("list", { name: "Bookings" }).getByRole("listitem", { name: "ING" }).click()
+    dialog = page.getByRole("dialog", { name: "Edit booking" })
+    await expect(dialog.getByText("Tax refund")).toContainText(eur("+25,00 €"))
+    await dialog.getByRole("button", { name: "Save" }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(await stored(request)).toEqual([expect.objectContaining({ kind: "tax", net_cents: 2_500 })])
     await page.getByRole("button", { name: "Import", exact: true }).click()
     const importDialog = page.getByRole("dialog", { name: "Import bookings" })
     await expect(importDialog.getByLabel("Depot")).toHaveValue(String(other))
