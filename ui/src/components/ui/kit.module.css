@@ -1240,6 +1240,8 @@ button.actHead { cursor: pointer; }
      the link keeps clear of their hit areas. */
   .jumpLink::after { inset: 0 0 -28px; }
   .chartLead:has(> :first-child > .jumpLink) { padding-top: 8px; }
+  /* A lead that ends with the link keeps the chart below clear of its hit area. */
+  .chartLead:has(> :last-child > .jumpLink) { padding-bottom: 28px; }
   /* The input reaches past its 30px frame to a 44px target. */
   .input input, .input select { height: calc(100% + 14px); margin-block: -7px; }
   .viewrow .input input { height: calc(100% + 18px); margin-block: -9px; }
