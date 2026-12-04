@@ -177,9 +177,13 @@ function ValueTotal({ holdings }: { holdings: PortfolioHoldings }) {
   return !holdings.holdings.length && holdings.unpriced.length ? "–" : <Amount cents={holdings.value_cents} />
 }
 
-// A point's value; on the holdings' day, a portfolio held only unpriced is unknown like the total.
+// On the holdings' day, a portfolio held only unpriced is unknown like the total.
+function unknownOn(date: string, holdings: PortfolioHoldings): boolean {
+  return date === holdings.as_of && !holdings.holdings.length && holdings.unpriced.length > 0
+}
+
 function PointValue({ plot, index, holdings }: { plot: Plot; index: number; holdings: PortfolioHoldings }) {
-  return plot.dates[index] === holdings.as_of && !holdings.holdings.length && holdings.unpriced.length ? "–" : <Amount cents={plot.values[index]} />
+  return unknownOn(plot.dates[index], holdings) ? "–" : <Amount cents={plot.values[index]} />
 }
 
 const VALUE_LEGEND: LegendEntry[] = [
@@ -698,7 +702,7 @@ function HoldingsCard({
   )
 }
 
-function NetWorthCard({ onJump }: { onJump: () => void }) {
+function NetWorthCard({ holdings, onJump }: { holdings: PortfolioHoldings; onJump: () => void }) {
   const isDesktop = useIsDesktop()
   const netWorth = useQuery({
     queryKey: [...PORTFOLIO_KEY, "net-worth"],
@@ -715,6 +719,8 @@ function NetWorthCard({ onJump }: { onJump: () => void }) {
     { key: "balance", label: "Balance", color: "var(--cat-5)", value: (index: number) => points[index].balance_cents },
   ]
   const dateLabel = (index: number) => FULL_DATE.format(new Date(`${points[index].date}T00:00:00Z`))
+  const lineValue = (line: (typeof lines)[number], index: number) =>
+    line.key === "portfolio" && unknownOn(points[index].date, holdings) ? "–" : <Amount cents={line.value(index)} />
   return (
     <ChartCard
       title="Net worth"
@@ -728,7 +734,7 @@ function NetWorthCard({ onJump }: { onJump: () => void }) {
           columns={["Date", ...lines.map((line) => line.label)]}
           rows={points.map((_, index) => ({
             key: String(index),
-            cells: [dateLabel(index), ...lines.map((line) => <Amount key={line.key} cents={line.value(index)} />)],
+            cells: [dateLabel(index), ...lines.map((line) => lineValue(line, index))],
           }))}
         />
       }
@@ -746,7 +752,7 @@ function NetWorthCard({ onJump }: { onJump: () => void }) {
               rows={lines.map((line) => ({
                 key: line.key,
                 label: line.label,
-                value: <Amount cents={line.value(index)} />,
+                value: lineValue(line, index),
                 color: line.color,
                 mark: "line" as const,
               }))}
@@ -963,7 +969,7 @@ function Overview({
         <ReturnsCard depotId={depotId} />
       </Pair>
       {/* Net worth always counts every real depot, so it shows only while the page does too. */}
-      {modules.expenses && depotId === null ? <NetWorthCard onJump={showUnpriced} /> : null}
+      {modules.expenses && depotId === null ? <NetWorthCard holdings={data} onJump={showUnpriced} /> : null}
       {comparing ? <CompareDialog current={preferences.data?.benchmark ?? null} onClose={() => setComparing(false)} /> : null}
     </Panel>
   )
