@@ -630,10 +630,10 @@ def test_trading_at_the_close_without_fees_keeps_ttwror(closes, data) -> None:
 _Step = tuple[str, int | None, int, int]
 
 
-def _ttwror_case(
+def _case(
     days: list[list[_Step]], closes: dict[int, list[int | None]]
-) -> tuple[float | None, int]:
-    """The TTWROR and gain of the whole range."""
+) -> tuple[Ledger, PriceBook, date]:
+    """The ledger, prices and last day of a case."""
     instruments = {
         instrument_id: Instrument(
             id=instrument_id, isin=isin, symbol_status="resolved", has_logo=False
@@ -673,8 +673,18 @@ def _ttwror_case(
             for instrument_id, prices in closes.items()
         }
     )
-    end = _START + timedelta(days=len(days) - 1)
-    result = performance(Ledger(transactions, instruments), book, None, end)
+    return (
+        Ledger(transactions, instruments),
+        book,
+        _START + timedelta(days=len(days) - 1),
+    )
+
+
+def _ttwror_case(
+    days: list[list[_Step]], closes: dict[int, list[int | None]]
+) -> tuple[float | None, int]:
+    """The TTWROR and gain of the whole range."""
+    result = performance(*_case(days, closes)[:2], None, _case(days, closes)[2])
     return result.ttwror, result.gain_cents
 
 
@@ -1591,3 +1601,19 @@ def test_a_second_equal_split_and_a_tax_off_its_net_are_refused(
     assert post(tax) == 200
     assert post(tax | {"net_cents": -930}) == 422
     assert post(tax | {"tax_cents": -100, "net_cents": 100}) == 200
+
+
+def test_an_unpriced_position_closing_in_one_depot_counts_that_day() -> None:
+    ledger, book, end = _case(
+        [
+            [("buy", 1, 10, -100_000), ("buy", 2, 1, -10_000), ("buy", 2, 1, -10_000)],
+            [("sell", 2, 1, 12_000)],
+            [("sell", 2, 1, 11_000)],
+        ],
+        {1: [100, 100, 100]},
+    )
+    # The second buy and sale of security 2 are in another depot.
+    ledger.transactions[2].account_id = ledger.transactions[4].account_id = 2
+    day = _START + timedelta(days=1)
+    assert performance(ledger, book, day, day).gain_cents == 2_000
+    assert performance(ledger, book, end, end).gain_cents == 1_000

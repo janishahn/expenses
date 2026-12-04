@@ -193,6 +193,28 @@ def test_a_row_repeating_a_booking_from_another_source_is_left_out(db):
     assert again.matched_count == 1
 
 
+def test_a_stored_booking_its_own_row_repeats_matches_no_other_row(db):
+    account = _user(db)
+    header = "date;isin;kind;quantity;price;gross;net;reference\n"
+    fill = f"2026-02-02;{SAP};buy;2,5;100;250;-250;"
+    first = imports.read_csv(
+        f"{header}{fill}A\n".encode(), account_id=account.id, max_rows=10
+    )
+    imports.commit_import(db, account.user_id, first)
+    # As if it came from a statement with the same order number.
+    _stored(db)[0].source = "consorsbank_pdf"
+    db.commit()
+    # The stored fill again, and an equal second fill.
+    both = imports.read_csv(
+        f"{header}{fill}A\n{fill}B\n".encode(), account_id=account.id, max_rows=10
+    )
+    preview = imports.preview_import(db, account.user_id, both)
+    assert [(row.duplicate, row.matches_transaction_id) for row in preview.rows] == [
+        (True, None),
+        (False, None),
+    ]
+
+
 def test_a_statement_the_ledger_refuses_skips_only_its_file(monkeypatch):
     statements = {
         b"refused": Draft(

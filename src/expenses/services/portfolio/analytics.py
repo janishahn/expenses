@@ -576,8 +576,8 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]:
         return first is not None and first <= day
 
     held: dict[tuple[int, int], int] = {}
-    # Bookings of instruments not priced yet, per instrument.
-    waiting: dict[int, list[PortfolioTransaction]] = defaultdict(list)
+    # Bookings of instruments not priced yet, per depot and instrument.
+    waiting: dict[tuple[int, int], list[PortfolioTransaction]] = defaultdict(list)
     series: list[DayValue] = []
     previous_value = 0
     day = min(bookings)
@@ -602,10 +602,10 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]:
                 )
                 measured += entry
                 at_close += entry
-        for instrument_id, waited in list(waiting.items()):
-            if counted_from[instrument_id] == day:
+        for position, waited in list(waiting.items()):
+            if counted_from[position[1]] == day:
                 flow += sum(_paid_in(ledger, txn, quotes, day) for txn in waited)
-                del waiting[instrument_id]
+                del waiting[position]
         for account_id, instrument_id, quantity in moves.get(day, []):
             held[(account_id, instrument_id)] = quantity
         for txn in bookings.get(day, []):
@@ -623,17 +623,15 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]:
                     charged += amount
             else:
                 assert txn.instrument_id is not None
-                waiting[txn.instrument_id].append(txn)
-        for instrument_id, waited in list(waiting.items()):
-            # Closed before any price: the cash result is known, the returns
-            # stay without it. A transfer would need a price to value it.
-            if not any(
-                quantity
-                for (_, held_id), quantity in held.items()
-                if held_id == instrument_id
-            ) and not any(txn.kind in _TRANSFERS for txn in waited):
+                waiting[(txn.account_id, txn.instrument_id)].append(txn)
+        for position, waited in list(waiting.items()):
+            # Closed in its depot before any price: the cash result is known,
+            # the returns stay without it. A transfer would need a price.
+            if not held.get(position) and not any(
+                txn.kind in _TRANSFERS for txn in waited
+            ):
                 flow += sum(-txn.net_cents for txn in waited)
-                del waiting[instrument_id]
+                del waiting[position]
         value = sum(
             _worth(ledger, quotes[instrument_id], instrument_id, quantity, day, day)
             for (_, instrument_id), quantity in held.items()
