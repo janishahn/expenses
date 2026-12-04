@@ -12,7 +12,7 @@ import { Button } from "../components/ui/Button"
 import { InstrumentGlyph } from "../components/ui/CategoryGlyph"
 import { DayBand } from "../components/ui/DayBand"
 import { EmptyState } from "../components/ui/EmptyState"
-import { AmountCell, Cell, List, ListFooter, ListHead, Row, type Columns } from "../components/ui/LedgerRow"
+import { AmountCell, Cell, List, ListHead, Row, type Columns } from "../components/ui/LedgerRow"
 import { ErrorBody, LoadingBody } from "../components/ui/Panel"
 import { Property, PropertyList } from "../components/ui/PropertyList"
 import { Sheet } from "../components/ui/Sheet"
@@ -78,7 +78,7 @@ export function VorabpauschaleSheet({ year }: { year: number }) {
   return (
     <>
       <Sheet title={title} meta={data.running && pricedOn ? `Prices of ${formatShortDate(pricedOn)}` : undefined}>
-        <PropertyList>
+        <PropertyList wide>
           <Property label="Basiszins" definition={TERMS.Basiszins}>{formatRate(data.basiszins)}</Property>
           <Property label="Vorabpauschale" definition={TERMS.Vorabpauschale}>
             <Amount cents={data.vorabpauschale_cents} />
@@ -118,11 +118,21 @@ function FundRows({
   depots: PortfolioAccount[] | undefined
   onOpen: (instrument: PortfolioInstrument) => void
 }) {
-  // The funds start folded; the bands that ask for an action stay in view.
+  // The funds start folded behind a header button; the bands that ask for an action stay in view.
   const [expanded, setExpanded] = useState(false)
   const funds = new Set(data.rows.map((row) => row.instrument.id)).size
   return (
-    <Sheet title="Vorabpauschale by fund" body="flush">
+    <Sheet
+      title="Vorabpauschale by fund"
+      actions={
+        data.rows.length ? (
+          <Button variant="ghost" size="small" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+            {expanded ? "Hide funds" : `Show ${formatCount(funds)} ${funds === 1 ? "fund" : "funds"}`}
+          </Button>
+        ) : null
+      }
+      body="flush"
+    >
       {expanded && data.rows.length ? (
         <>
           <ListHead {...columns}>
@@ -226,13 +236,6 @@ function FundRows({
             ))}
           </List>
         </>
-      ) : null}
-      {!expanded && data.rows.length ? (
-        <ListFooter>
-          <Button variant="ghost" size="small" onClick={() => setExpanded(true)}>
-            {formatCount(funds)} {funds === 1 ? "fund" : "funds"}
-          </Button>
-        </ListFooter>
       ) : null}
     </Sheet>
   )

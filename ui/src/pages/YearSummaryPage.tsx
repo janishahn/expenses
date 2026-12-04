@@ -95,7 +95,7 @@ function Taxes({ summary }: { summary: PortfolioYearSummary }) {
   ]
   return (
     <Sheet title={<Term label="Taxes" definition={TERMS.Taxes} />}>
-      <PropertyList>
+      <PropertyList wide>
         {lines
           .filter(([label, cents]) => cents || label === "On sales" || label === "On dividends")
           .map(([label, cents]) => (
@@ -122,7 +122,7 @@ function Fees({ summary }: { summary: PortfolioYearSummary }) {
   ]
   return (
     <Sheet title={<Term label="Fees" definition={TERMS.Fees} />}>
-      <PropertyList>
+      <PropertyList wide>
         {lines
           .filter(([label, cents]) => cents || label === "On purchases" || label === "On sales")
           .map(([label, cents]) => (
