@@ -418,6 +418,8 @@
 .empty > svg { width: var(--icon-16); height: var(--icon-16); color: var(--ink-3); }
 /* Inside cards an empty state sits on the text edge, like a row. */
 .emptyInline { padding: 16px 0; justify-items: start; text-align: left; }
+.emptyActions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.emptyInline .emptyActions { justify-content: start; }
 /* Can't reach the server: a receipt prints from a slot while the page retries. The feed
    clips the paper at the slot until it tears off; its padding leaves room for the shadow. */
 .receipt { display: grid; justify-items: center; padding: 8px 16px 48px; text-align: center; transition: opacity 260ms var(--ease-out); }
