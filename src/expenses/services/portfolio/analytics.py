@@ -69,6 +69,9 @@ from expenses.services.portfolio.valuation import (
     value_cents,
 )
 
+# Split bookings of one ratio this close together are one split.
+_SAME_SPLIT = timedelta(days=10)
+
 
 @dataclass
 class Ledger:
@@ -114,10 +117,23 @@ class Ledger:
 
     @cached_property
     def splits(self) -> dict[int, set[tuple[date, int, int]]]:
-        """The splits per instrument, each once however many depots booked it."""
+        """The splits per instrument, each once however many depots booked it.
+
+        Brokers book a split on different days, so bookings of one ratio
+        within `_SAME_SPLIT` count as one split, on the earliest day.
+        """
+        booked: dict[int, set[tuple[date, int, int]]] = defaultdict(set)
+        for (_, instrument_id), bookings in self.split_bookings.items():
+            booked[instrument_id] |= bookings
         splits: dict[int, set[tuple[date, int, int]]] = defaultdict(set)
-        for (_, instrument_id), booked in self.split_bookings.items():
-            splits[instrument_id] |= booked
+        for instrument_id, bookings in booked.items():
+            for day, numerator, denominator in sorted(bookings):
+                if not any(
+                    (kept_numerator, kept_denominator) == (numerator, denominator)
+                    and day - kept <= _SAME_SPLIT
+                    for kept, kept_numerator, kept_denominator in splits[instrument_id]
+                ):
+                    splits[instrument_id].add((day, numerator, denominator))
         return splits
 
     def split_since(

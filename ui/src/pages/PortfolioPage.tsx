@@ -57,6 +57,7 @@ import { SortMenu, type SortDirection, type SortKey } from "../components/ui/Sor
 import { categoryColor } from "../components/ui/tokens"
 import { CompareDialog, PeriodCard, ReturnsCard } from "./PortfolioPeriodCards"
 import { VALUE_RANGE_OPTIONS, dayAxis, rangeBase, thinned, timeAxis, valueWindow, type ValueRange } from "./portfolio-ranges"
+import { TagAllocation } from "./TagAllocation"
 
 const HOLDING_COLUMNS: Columns = {
   columns: "18px minmax(160px, 1fr) minmax(0, 140px) 104px 128px 76px 128px 128px",
@@ -964,6 +965,7 @@ function Overview({
         {allocation}
       </Pair>
       <HoldingsCard holdings={data} depots={depots} depotId={depotId} view={holdingsView} onView={setHoldingsView} />
+      {depotId === null ? <TagAllocation /> : null}
       <Pair>
         {period}
         <ReturnsCard depotId={depotId} />

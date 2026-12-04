@@ -137,7 +137,7 @@ test.describe("Portfolio (mobile)", () => {
     await expect(page.getByRole("list", { name: "Holdings" }).getByRole("listitem")).toHaveCount(1)
     await expect(page.getByRole("region", { name: "Net worth" })).toHaveCount(0)
 
-    for (const path of ["/portfolio/activity", "/portfolio/dividends", "/settings/depots"]) {
+    for (const path of ["/portfolio/activity", "/portfolio/dividends", "/portfolio/year", "/settings/depots"]) {
       await page.goto(path)
       await page.waitForLoadState("networkidle")
       await expect(page.getByTestId("route-loading")).toHaveCount(0)

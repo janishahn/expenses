@@ -1816,3 +1816,34 @@ def test_shares_sold_on_their_first_priced_day_stay_out_of_the_returns() -> None
         {1: [100, 100, 100], 2: [None, None, 100]},
     )
     assert same_day == pytest.approx((100 + 9_800 / 100) / (100 + 100) - 1)
+
+
+def test_one_split_booked_by_two_depots_on_different_days_counts_once() -> None:
+    def booking(txn_id: int, account_id: int, day: date) -> PortfolioTransaction:
+        return _no_cash(
+            id=txn_id,
+            account_id=account_id,
+            kind="split",
+            occurred_on=day,
+            split_numerator=2,
+            split_denominator=1,
+        )
+
+    june = date(2026, 6, 1)
+    ledger = Ledger([booking(1, 1, june), booking(2, 2, june + timedelta(days=1))], {})
+    assert ledger.split_since(
+        1, june - timedelta(days=1), june + timedelta(days=5)
+    ) == (
+        2,
+        1,
+    )
+    # The same ratio again months later is another split.
+    ledger = Ledger(
+        [*ledger.transactions, booking(3, 1, june + timedelta(days=200))], {}
+    )
+    assert ledger.split_since(
+        1, june - timedelta(days=1), june + timedelta(days=300)
+    ) == (
+        4,
+        1,
+    )

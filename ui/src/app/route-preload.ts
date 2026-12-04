@@ -45,6 +45,7 @@ export const pages = {
   TemplatesPage: page(() => import("../pages/TemplatesPage")),
   TransactionDetailPage: page(() => import("../pages/TransactionDetailPage")),
   TransactionsPage: page(() => import("../pages/TransactionsPage")),
+  YearSummaryPage: page(() => import("../pages/YearSummaryPage")),
   UncategorizedInboxPage: page(() => import("../pages/UncategorizedInboxPage")),
 }
 
@@ -54,6 +55,7 @@ const ROUTE_PAGES: Array<[string, keyof typeof pages]> = [
   ["/portfolio/holdings/", "HoldingPage"],
   ["/portfolio/activity", "PortfolioActivityPage"],
   ["/portfolio/dividends", "DividendsPage"],
+  ["/portfolio/year", "YearSummaryPage"],
   ["/portfolio", "PortfolioPage"],
   ["/transactions/inbox", "UncategorizedInboxPage"],
   ["/transactions/deleted", "DeletedTransactionsPage"],

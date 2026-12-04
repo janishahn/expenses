@@ -54,6 +54,7 @@ import { confirmDialog } from "../components/confirm"
 import { BookingDialog, type BookingDraft } from "./BookingDialog"
 import { ManualPriceDialog, SymbolDialog } from "./HoldingDialogs"
 import { RANGE_OPTIONS, dayAxis, parseRange, rangeStart, thinned, timeAxis, type ChartRange } from "./portfolio-ranges"
+import { HoldingNotes, HoldingTagProperties } from "./HoldingNotes"
 
 // Fixed widths on phones too, so each column lines up with its heading. Phones keep three columns,
 // which hold a full date and six-figure amounts at 375px.
@@ -543,7 +544,9 @@ function SecurityCard({
             </span>
           </Property>
         ) : null}
+        <HoldingTagProperties instrument={instrument} />
       </PropertyList>
+      <HoldingNotes instrumentId={instrument.id} />
     </Sheet>
   )
 }

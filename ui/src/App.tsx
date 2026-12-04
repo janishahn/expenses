@@ -47,6 +47,7 @@ const TemplatesPage = lazy(pages.TemplatesPage)
 const TransactionDetailPage = lazy(pages.TransactionDetailPage)
 const TransactionsPage = lazy(pages.TransactionsPage)
 const UncategorizedInboxPage = lazy(pages.UncategorizedInboxPage)
+const YearSummaryPage = lazy(pages.YearSummaryPage)
 
 preloadRoute(window.location.pathname)
 
@@ -234,6 +235,7 @@ function AppRoutes() {
             <Route path="/portfolio/holdings/:instrumentId" element={<HoldingPage />} />
             <Route path="/portfolio/activity" element={<PortfolioActivityPage />} />
             <Route path="/portfolio/dividends" element={<DividendsPage />} />
+            <Route path="/portfolio/year" element={<YearSummaryPage />} />
           </Route>
           <Route element={<ModuleRoute module="expenses" />}>
             <Route path="/transactions" element={<TransactionsPage />} />
