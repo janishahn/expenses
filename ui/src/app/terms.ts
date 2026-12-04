@@ -3,11 +3,6 @@
 // the basis (before or after tax, which period). Pages show these and never word their own.
 export const TERMS = {
   // Portfolio overview
-  Value:
-    "The shares you hold times their latest price, in the depots shown. Unpriced holdings count as nothing, and no tax on a sale is deducted.",
-  Today:
-    "The change since the previous trading day's close, for the holdings priced on the latest price day. Prices are delayed.",
-  Day: "The change since the previous trading day's close. Prices are delayed.",
   "Unrealized gain":
     "What you would gain by selling now: the value of the shares you hold minus what they cost, purchase fees included, the oldest shares counted as sold first. Before tax.",
   Gain: "The change in value over the range, leaving out the money you paid in or took out; the percent is its time-weighted return. Dividends count, and booked taxes and fees are already deducted.",
@@ -19,10 +14,8 @@ export const TERMS = {
     "The rate your own money earned, counting when you paid it in and took it out. Ranges of a year or longer show it per year; shorter ones show it for the range.",
   "Max drawdown":
     "The deepest fall of the time-weighted return from an earlier high to a later low within the range.",
-  "Opening value": "The value at the end of the day before the range starts.",
-  "Closing value": "The value at the end of the range.",
   "Net invested":
-    "Money you paid in during the range minus money paid out to you: purchases, fees and taxes against sales and dividends. Shares transferred in or out count at their value on that day.",
+    "Money you paid in during the range minus money paid out to you: purchases, fees and taxes against sales and dividends. Shares transferred in or out count at their value that day, and bookings of a security before its first price count on that price's day.",
   Invested:
     "Money you paid in minus money paid out to you, since your first booking. Sales and dividends count as paid out, so a sale lowers it.",
   Comparison:
@@ -31,12 +24,8 @@ export const TERMS = {
     "A security you hold that has no price yet. It counts as nothing in every total until it has a Yahoo symbol or a price you set.",
   "Price date": "The latest price is from this day; there has been none since.",
   Closed: "Securities you sold completely, in every depot.",
-  Depot: "An account that holds securities, usually one per broker.",
-  "All depots": "Every depot except paper depots.",
   "Paper depot":
     "A depot for trying ideas or mirroring another depot. It counts only when chosen on its own, never in All depots, net worth or the year summary.",
-  Kind: "The kind of security: stock, ETF, fund or ETC.",
-  "Net worth": "Your bank balance plus the value of all depots, paper depots left out. Unpriced holdings count as nothing.",
   // Tags on Portfolio
   Share: "The tag's part of the value of all depots, paper depots left out.",
   Target: "The part of the value you want the tag to have.",
@@ -61,8 +50,6 @@ export const TERMS = {
     "The market reported a split that this depot has not booked. Booking it multiplies the shares held by the ratio; until then shares and gains do not match the price.",
   Split: "New shares per old share: 4:1 turns one share into four at a quarter of the price. The value does not change.",
   // Dividends
-  Dividends:
-    "Dividends paid to you, after the tax and fee deducted from each payment. On the Dividends page for the chosen year; on a holding since your first booking.",
   "Gross dividends": "Dividends before the tax and fee deducted from each payment.",
   "Dividend tax": "The tax deducted from the year's dividend payments.",
   "Last 12 months, gross":
@@ -72,9 +59,6 @@ export const TERMS = {
   "Yield on cost":
     "The next 12 months' estimate as a share of what the shares you hold cost. Not the yield on today's price.",
   // Year summary and Vorabpauschale
-  Taxes: "Every tax booked in the year: on sales, dividends and purchases, the Vorabpauschale and others, minus refunds.",
-  Fees: "Every fee booked in the year. Fees on purchases and sales are already inside the realized gain.",
-  "Depot fees": "Fees booked on their own, not as part of a trade or a dividend.",
   "By kind": "The year's sales, realized gain and dividends per kind of security.",
   "Closed positions": "Securities the depots sold out of in the year, paper depots left out.",
   Result:
@@ -90,7 +74,6 @@ export const TERMS = {
   "Tax before allowance":
     "The taxable amount at 26,375 %, capital gains tax plus solidarity surcharge. Without church tax and before your saver's allowance (Sparerpauschbetrag), so the real charge is often lower or nothing.",
   "Booked tax": "The Vorabpauschale tax your bank actually debited in January of the next year.",
-  Debited: "When the bank takes the Vorabpauschale tax: in January of the next year.",
   // Bookings
   Gross: "Shares times price, before fees and tax.",
   Net: "The final amount on the statement: what left or reached your account, after fee and tax.",

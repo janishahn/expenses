@@ -49,7 +49,7 @@ export function PeriodCard({
   return (
     <Sheet title="Period" meta={formatDateRange(performance.start, performance.end)}>
       <PropertyList wide>
-        <Property label="Opening value" definition={TERMS["Opening value"]}>
+        <Property label="Opening value">
           <Amount cents={performance.start_value_cents} />
         </Property>
         <Property label="Net invested" definition={TERMS["Net invested"]}>
@@ -91,7 +91,7 @@ export function ReturnsCard({ depotId }: { depotId: number | null }) {
   const label = (period: Period, index: number) => (index === shown.length - 1 ? `${periodLabel(period)}, in progress` : periodLabel(period))
   return (
     <ChartCard
-      title={<Term label="Returns" definition={TERMS["Time-weighted return"]} />}
+      title="Returns"
       controls={
         <SegmentedControl
           label="Returns by"
@@ -104,7 +104,7 @@ export function ReturnsCard({ depotId }: { depotId: number | null }) {
         />
       }
       legend={[
-        { key: "return", label: "Return", color: GAIN_COLOR },
+        { key: "return", label: <Term label="Time-weighted return" definition={TERMS["Time-weighted return"]} />, color: GAIN_COLOR },
         { key: "partial", label: "In progress", color: "var(--ink-2)", mark: "partial" },
       ]}
       empty={returns.isLoading ? "Loading…" : !returns.data ? "Returns are unavailable" : !periods.length ? "No returns yet" : undefined}
@@ -133,7 +133,7 @@ export function ReturnsCard({ depotId }: { depotId: number | null }) {
           negativeColor="var(--ink-2)"
           partial={shown.length - 1}
           height={isDesktop ? 160 : 140}
-          formatY={(value) => formatPercent(value, { signed: value !== 0 })}
+          formatY={(value) => formatPercent(value, { signed: value !== 0, tenths: true })}
           focus={focus}
           tooltip={(index) => (
             <ChartTooltip
