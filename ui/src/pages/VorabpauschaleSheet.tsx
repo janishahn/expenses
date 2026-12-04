@@ -1,11 +1,14 @@
+import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "react-router-dom"
 import { apiFetch } from "../app/api"
 import type { PortfolioAccount, PortfolioInstrument, PortfolioVorabpauschale } from "../app/api-types"
-import { formatPercent, formatPricePrivate, formatQuantity, formatRate, formatShortDate } from "../app/format"
+import { formatCount, formatPercent, formatPricePrivate, formatQuantity, formatRate, formatShortDate } from "../app/format"
 import { INSTRUMENT_KIND_LABEL, PORTFOLIO_KEY, depotName, holdingPath, instrumentName, useDepots } from "../app/portfolio"
 import { fundTypeLabel } from "../app/portfolio-reports"
+import { TERMS } from "../app/terms"
 import { Amount } from "../components/ui/Amount"
+import { Button } from "../components/ui/Button"
 import { InstrumentGlyph } from "../components/ui/CategoryGlyph"
 import { DayBand } from "../components/ui/DayBand"
 import { EmptyState } from "../components/ui/EmptyState"
@@ -16,12 +19,12 @@ import { Sheet } from "../components/ui/Sheet"
 
 // The booked column shows once the year is over.
 const COLUMNS: Columns = {
-  columns: "18px minmax(0, 1fr) 120px 90px 190px 150px 56px 110px 110px",
+  columns: "18px minmax(0, 1fr) 96px 72px 170px 150px 56px 100px 140px",
   narrowColumns: "18px minmax(0, 1fr) 110px 110px",
   mobileColumns: "18px minmax(0, 1fr) auto",
 }
 const BOOKED_COLUMNS: Columns = {
-  columns: "18px minmax(0, 1fr) 120px 90px 190px 150px 56px 110px 110px 110px",
+  columns: "18px minmax(0, 1fr) 96px 72px 170px 150px 56px 100px 140px 100px",
   narrowColumns: "18px minmax(0, 1fr) 110px 110px",
   mobileColumns: "18px minmax(0, 1fr) auto",
 }
@@ -75,21 +78,21 @@ export function VorabpauschaleSheet({ year }: { year: number }) {
   return (
     <>
       <Sheet title={title} meta={data.running && pricedOn ? `Prices of ${formatShortDate(pricedOn)}` : undefined}>
-        <PropertyList>
-          <Property label="Basiszins">{formatRate(data.basiszins)}</Property>
-          <Property label="Vorabpauschale">
+        <PropertyList wide>
+          <Property label="Basiszins" definition={TERMS.Basiszins}>{formatRate(data.basiszins)}</Property>
+          <Property label="Vorabpauschale" definition={TERMS.Vorabpauschale}>
             <Amount cents={data.vorabpauschale_cents} />
           </Property>
-          <Property label="Taxable">
+          <Property label="Taxable" definition={TERMS.Taxable}>
             <Amount cents={data.taxable_cents} />
           </Property>
-          <Property label="Estimated tax" strong>
+          <Property label="Tax before allowance" definition={TERMS["Tax before allowance"]} strong>
             <span>
               <Amount cents={data.tax_cents} /> at {formatRate(data.tax_rate)}
             </span>
           </Property>
           {booked ? (
-            <Property label="Booked tax" empty={!data.booked_tax_cents}>
+            <Property label="Booked tax" definition={TERMS["Booked tax"]} empty={!data.booked_tax_cents}>
               {data.booked_tax_cents ? <Amount cents={data.booked_tax_cents} /> : `None in ${year + 1}`}
             </Property>
           ) : null}
@@ -115,9 +118,22 @@ function FundRows({
   depots: PortfolioAccount[] | undefined
   onOpen: (instrument: PortfolioInstrument) => void
 }) {
+  // The funds start folded behind a header button; the bands that ask for an action stay in view.
+  const [expanded, setExpanded] = useState(false)
+  const funds = new Set(data.rows.map((row) => row.instrument.id)).size
   return (
-    <Sheet title="Vorabpauschale by fund" body="flush">
-      {data.rows.length ? (
+    <Sheet
+      title="Vorabpauschale by fund"
+      actions={
+        data.rows.length ? (
+          <Button variant="ghost" size="small" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+            {expanded ? "Hide funds" : `Show ${formatCount(funds)} ${funds === 1 ? "fund" : "funds"}`}
+          </Button>
+        ) : null
+      }
+      body="flush"
+    >
+      {expanded && data.rows.length ? (
         <>
           <ListHead {...columns}>
             <span />
@@ -129,14 +145,14 @@ function FundRows({
             <Cell align="right" hide="narrow">
               Prices
             </Cell>
-            <Cell hide="narrow">Type</Cell>
+            <Cell hide="narrow">Fund type</Cell>
             <Cell align="right" hide="narrow">
               Exempt
             </Cell>
             <Cell align="right" hide="mobile">
               Vorabpauschale
             </Cell>
-            <Cell align="right">Estimated tax</Cell>
+            <Cell align="right">Tax before allowance</Cell>
             {booked ? (
               <Cell align="right" hide="narrow">
                 Booked tax
@@ -163,7 +179,7 @@ function FundRows({
                   {formatPricePrivate(row.first_price.price_micros)} → {formatPricePrivate(row.last_price.price_micros)}
                 </Cell>
                 <Cell tone="muted" hide="narrow">
-                  {row.fund_type_assumed ? "ETF" : fundTypeLabel(row.fund_type)}
+                  {row.fund_type_assumed ? `${fundTypeLabel(row.fund_type)}, assumed` : fundTypeLabel(row.fund_type)}
                 </Cell>
                 <Cell align="right" tone="muted" hide="narrow">
                   {formatPercent(row.partial_exemption_bp / 100)}
@@ -207,7 +223,7 @@ function FundRows({
       ) : null}
       {data.unclassified.length ? (
         <>
-          <DayBand label="Fund type needed" count={data.unclassified.length} />
+          <DayBand label="Set a fund type" count={data.unclassified.length} />
           <List flat label="Funds without a fund type">
             {data.unclassified.map((instrument) => (
               <Row key={instrument.id} {...OTHER_COLUMNS} label={instrumentName(instrument)} onOpen={() => open(instrument)}>

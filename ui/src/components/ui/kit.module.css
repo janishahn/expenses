@@ -411,6 +411,13 @@
 .meta { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cbody { position: relative; padding: 4px 16px 16px; }
 .chControls, .chView { display: contents; }
+/* A card too narrow for its view control, range control and ⋯ in one row, such as half a laptop
+   screen, moves the range control to its own row, as phones do. */
+.card:has(> .chControlsBelow) { container: chartcard / inline-size; }
+@container chartcard (max-width: 660px) {
+  .chControlsBelow { height: auto; flex-wrap: wrap; row-gap: 8px; padding-top: 8px; padding-bottom: 8px; }
+  .chControlsBelow > .chControls { display: flex; order: 1; flex: 1 0 100%; }
+}
 .chartLead { padding: 0 16px 8px; }
 .chartLead > .delta { color: var(--ink-2); }
 .cbodyFlush { padding: 0 0 8px; }

@@ -615,6 +615,7 @@ export function ColumnChart({
   focus,
   partial,
   negativeColor,
+  minSpan = 0,
   tooltip,
 }: {
   labels: string[]
@@ -628,6 +629,8 @@ export function ColumnChart({
   formatY?: (value: number) => string
   focus?: ChartFocus
   negativeColor?: string
+  // The least the axis spans, so tiny values keep tick labels apart at the labels' precision.
+  minSpan?: number
   tooltip: (index: number) => ReactNode
 }) {
   const hidden = usePrivacy()
@@ -635,8 +638,13 @@ export function ColumnChart({
   const { root, tip: hover, down, move, leave, tap } = useChartTip<number>(undefined, seriesKey)
   const totals = labels.map((_, index) => series.reduce((sum, entry) => sum + (entry.values[index] ?? 0), 0))
   const signed = negativeColor !== undefined
-  const bottom = signed ? Math.min(...totals, 0) * 1.06 : 0
-  const top = Math.max(...totals, 0) * 1.06 || (bottom < 0 ? 0 : 1)
+  let bottom = signed ? Math.min(...totals, 0) * 1.06 : 0
+  let top = Math.max(...totals, 0) * 1.06 || (bottom < 0 ? 0 : 1)
+  if (top - bottom < minSpan) {
+    // Grow the side the values lean to.
+    if (top >= -bottom) top = bottom + minSpan
+    else bottom = top - minSpan
+  }
   const span = top - bottom
   // A value's height above the chart's bottom, as a share of the chart.
   const at = (value: number) => (value - bottom) / span

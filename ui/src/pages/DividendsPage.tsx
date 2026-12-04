@@ -4,9 +4,10 @@ import { EyeIcon } from "@phosphor-icons/react/Eye"
 import { EyeSlashIcon } from "@phosphor-icons/react/EyeSlash"
 import { useSearchParams } from "react-router-dom"
 import { apiFetch } from "../app/api"
-import type { PortfolioAccount, PortfolioDividends, PortfolioFeesTaxes, PortfolioInstrument, PortfolioTransaction } from "../app/api-types"
+import type { PortfolioAccount, PortfolioDividendIncome, PortfolioDividends, PortfolioFeesTaxes, PortfolioInstrument, PortfolioTransaction } from "../app/api-types"
 import { formatAmount, formatComparisonWindow, formatCount } from "../app/format"
 import { setPrivacy, usePrivacy } from "../app/privacy"
+import { term } from "../app/terms"
 import { PORTFOLIO_KEY, depotName, instrumentName, localIsoDate, useBookings, useDepots } from "../app/portfolio"
 import { shortDateLabel } from "../app/transactions"
 import { Amount } from "../components/ui/Amount"
@@ -39,7 +40,6 @@ const PAYMENT_COLUMNS: Columns = {
   mobileColumns: "18px minmax(0, 1fr) auto",
 }
 
-const plural = (count: number, word: string) => `${formatCount(count)} ${word}${count === 1 ? "" : "s"}`
 const amountTick = (cents: number) => formatAmount(cents, "balance", false)
 
 // The same window a year earlier: all of the previous year, or as many days of it while this one runs.
@@ -312,6 +312,10 @@ function DividendsPage() {
     queryKey: [...PORTFOLIO_KEY, "fees-and-taxes"],
     queryFn: () => apiFetch<PortfolioFeesTaxes>("/api/portfolio/fees-and-taxes"),
   })
+  const income = useQuery({
+    queryKey: [...PORTFOLIO_KEY, "dividend-income"],
+    queryFn: () => apiFetch<PortfolioDividendIncome>("/api/portfolio/dividend-income"),
+  })
   const bookings = useBookings()
   const depots = useDepots()
 
@@ -354,14 +358,14 @@ function DividendsPage() {
   const realBookings = bookings.data.filter((booking) => real.has(booking.account_id))
   const inYear = realBookings.filter((booking) => booking.occurred_on.startsWith(String(year)))
   const allDividends = realBookings.filter((booking) => booking.kind === "dividend")
-  const net = dividends.data.months.filter((month) => month.year === year).reduce((sum, month) => sum + month.net_cents, 0)
+  const yearMonths = dividends.data.months.filter((month) => month.year === year)
+  const net = yearMonths.reduce((sum, month) => sum + month.net_cents, 0)
   const compared = previousWindow(year, today)
   const netBetween = (start: string, end: string) =>
     allDividends.filter((booking) => booking.occurred_on >= start && booking.occurred_on <= end).reduce((sum, booking) => sum + booking.net_cents, 0)
   const previous = netBetween(compared.start, compared.end)
   // The change compares equal windows, so a payment booked ahead of today stays out of it.
   const current = netBetween(`${year}-01-01`, year === Number(today.slice(0, 4)) ? today : `${year}-12-31`)
-  const feeYear = feesTaxes.data.years.find((entry) => entry.year === year)
   const dividendsMetric: Metric = {
     label: "Dividends",
     value: <Amount cents={net} />,
@@ -377,24 +381,31 @@ function DividendsPage() {
         </>
       ) : undefined,
   }
-  // The API sums every booking's fee and tax, trades included; the counts follow it.
-  const taxesMetric: Metric = {
-    label: "Taxes",
-    value: <Amount cents={feeYear?.tax_cents ?? 0} />,
-    detail: plural(inYear.filter((booking) => booking.tax_cents).length, "booking"),
+  // The tax taken from the year's dividends only; the year's other taxes are on Year summary.
+  const yearDividends = inYear.filter((booking) => booking.kind === "dividend")
+  const dividendTax = yearMonths.reduce((sum, month) => sum + month.tax_cents, 0)
+  const grossMetric: Metric = {
+    ...term("Gross dividends"),
+    value: <Amount cents={yearMonths.reduce((sum, month) => sum + month.gross_cents, 0)} />,
+    detail: (
+      <>
+        Tax <Amount cents={dividendTax} />
+      </>
+    ),
   }
-  const feesMetric: Metric = {
-    label: "Fees",
-    value: <Amount cents={feeYear?.fee_cents ?? 0} />,
-    detail: plural(inYear.filter((booking) => booking.fee_cents).length, "booking"),
+  // From today, whatever year the stepper shows.
+  const estimateMetric: Metric = {
+    ...term("Next 12 months, estimate"),
+    value: income.data ? <Amount cents={income.data.projected_gross_cents} /> : "–",
+    detail: income.data ? "Before tax" : income.isLoading ? undefined : "Unavailable",
   }
 
   return (
     <Panel title="Dividends" actions={privacyToggle} viewRow={viewRow}>
       {isDesktop ? (
-        <MetricStrip metrics={[dividendsMetric, taxesMetric, feesMetric]} />
+        <MetricStrip metrics={[dividendsMetric, grossMetric, estimateMetric]} />
       ) : (
-        <SummaryCard lead={dividendsMetric} metrics={[taxesMetric, feesMetric]} />
+        <SummaryCard lead={dividendsMetric} metrics={[grossMetric, estimateMetric]} details />
       )}
       <DividendChart
         grouping={grouping}
@@ -402,10 +413,10 @@ function DividendsPage() {
         year={year}
         data={breakdown(grouping, year, today, dividends.data.months, allDividends)}
       />
-      <DividendIncome />
+      {income.data ? <DividendIncome data={income.data} /> : null}
       <Payments
         year={year}
-        payments={inYear.filter((booking) => booking.kind === "dividend")}
+        payments={yearDividends}
         accounts={depots.data}
         onOpen={(booking) => setEditing({ booking })}
         onAdd={() => setEditing({ draft: { kind: "dividend", occurred_on: year === thisYear ? today : `${year}-12-31` } })}

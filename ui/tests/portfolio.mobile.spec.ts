@@ -151,7 +151,7 @@ test.describe("Portfolio (mobile)", () => {
     await expect(page.getByRole("region", { name: "Lots" })).toBeVisible()
     await expectFitsThePhone(page)
     // Book split starts in the depot that has not booked it.
-    const warning = page.getByText(/^A 2:1 split on .+ is not booked$/)
+    const warning = page.getByText(/^A 2:1 split on .+ is not booked, so shares and gains do not match the price$/)
     await expect(warning).toBeVisible()
     await page.getByRole("button", { name: "Book split" }).click()
     const split = page.getByRole("dialog", { name: "Book split" })

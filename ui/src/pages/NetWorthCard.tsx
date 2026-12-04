@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { apiFetch } from "../app/api"
 import type { PortfolioNetWorth } from "../app/api-types"
-import { PORTFOLIO_KEY, unpricedText, useBookings } from "../app/portfolio"
+import { PORTFOLIO_KEY, unpricedText } from "../app/portfolio"
 import { Amount } from "../components/ui/Amount"
 import { ChartCard, ChartTable, ChartTooltip } from "../components/ui/ChartCard"
 import { LineChart } from "../components/ui/Charts"
@@ -25,9 +25,9 @@ export function NetWorthCard({ onHide }: { onHide: () => void }) {
     queryKey: [...PORTFOLIO_KEY, "net-worth"],
     queryFn: () => apiFetch<PortfolioNetWorth>("/api/portfolio/net-worth"),
   })
-  // Only whether there are any: before the first booking the card would show the balance alone.
-  const bookings = useBookings({ limit: 1 })
-  if (!bookings.data?.length || (netWorth.data && !netWorth.data.points.length)) return null
+  // Before the first booking in a real depot the series is the balance alone.
+  const data = netWorth.data
+  if (data && !data.unpriced.length && !data.points.some((point) => point.portfolio_cents !== 0)) return null
   const points = thinned(netWorth.data?.points ?? [])
   const axis = dayAxis(points.map((point) => point.date))
   const last = points[points.length - 1]

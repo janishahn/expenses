@@ -330,8 +330,10 @@ Chart styles:
   Other ISIN…, and None. Return is disabled on 1D, which has no closes to draw
   a return from; the choice stays in the URL for the next range.
 - Price: an `ink` line of one security's price with the same ranges, buys as
-  `ink` dots and sells as `ink` rings on their day's price. The legend reads
-  Price, Buy, Sell; the table lists each day's bookings.
+  `ink` dots and sells as `ink` rings on their day's price, and the average
+  cost per share held as a dashed `ink-3` level (not on 1D and 1W, and not
+  while a split is pending, when the quotes count other shares). The legend
+  reads Price, Average cost, Buy, Sell; the table lists each day's bookings.
 - Dividends: monthly or yearly stacked columns by security, the seven largest
   named by size in palette order, Other on top; the table adds a Total
   row.
@@ -453,19 +455,24 @@ pages below fix the structure; the current pages show the content.
   open their dialogs in place.
 - **Holding.** Breadcrumb Portfolio › name; ⋯ holds Add booking, Set price…,
   and Change symbol…. Strip: Value (with the day's change, or the price's date
-  when it is old), Unrealized gain (its return on the cost), Dividends (net,
-  with the payment count), Realized gain (with the sale count). Then the
+  when it is old), Unrealized gain (its return on the cost), Average cost (per
+  share held, with the price), then Dividends (net, with the payment count)
+  and Realized gain (with the sale count) only once the depots shown have one;
+  the phone's summary card leads with Value. Then the
   price chart, Lots at full width (its six columns don't fit half a laptop
-  screen), then Bookings beside Security. Lots lists the seven oldest open
+  screen), then Bookings beside Security. Lots lists the three oldest open
   lots (acquired, depot, shares, cost, value, unrealized), then all of them on
   request, and a Realized band of sales (sold, shares, proceeds, cost, gain,
   tax); a sale opens its booking. Mobile lots keep acquired, value, and unrealized;
-  mobile sales keep sold, proceeds, and gain (the cost is their difference). Bookings shows the latest seven and links to the security's
+  mobile sales keep sold, proceeds, and gain (the cost is their difference). Bookings shows the latest three and links to the security's
   Activity. Security lists ISIN, Yahoo symbol with its lookup state
   and Change, kind, depots, shares held, and the latest own price with Remove
-  (asked first; the price before it then shows). A split Yahoo reports or
-  another depot booked, held into by a depot that has not booked it, shows as
-  a warning row above the strip with Book split. Changing the symbol warns that it changes for everyone holding the
+  (asked first; the price before it then shows). Warning rows above the
+  strip: an unpriced holding's "No price for this security yet" with Set
+  symbol and Set price, and a split Yahoo reports or another depot booked,
+  held into by a depot that has not booked it, with Book split ("A 4:1 split
+  on 24 Aug is not booked, so shares and gains do not match the price").
+  Changing the symbol warns that it changes for everyone holding the
   security.
 - **Portfolio activity.** The header holds search, Import (an icon on
   mobile), and Add booking ("Add" on mobile). View row: Period, Type, Depot,
@@ -499,40 +506,46 @@ pages below fix the structure; the current pages show the content.
   another source (such as one entered by hand) follow in full under an Already
   booked band; the import skips them.
 - **Dividends.** View row: a year stepper spanning this year and every year
-  with a dividend, fee, or tax. Strip: Dividends (net, against the
-  same days a year earlier, or "vs 2025" for a whole year), Taxes, and Fees
-  of the year, each with its booking count. Then columns by security (the
+  with a dividend, fee, or tax. Strip, about dividends only: Dividends (net,
+  against the same days a year earlier, or "vs 2025" for a whole year), Gross
+  dividends of the year with the tax taken from them, and "Next 12 months,
+  estimate" (before tax, from today whatever year is shown); the year's other
+  taxes and fees are on Year summary. Then columns by security (the
   seven largest named, Other on top) with a Month/Year control, Dividend
-  income, and Payments in month bands. On mobile the summary card drops the
-  counts and payment rows keep the security and amount. Dividend income covers
+  income, and Payments in month bands. On mobile payment rows keep the
+  security and amount. Dividend income covers
   the 12 months through today (its meta names the window) and lists each
-  security still held that paid in it: Last 12 months (gross), Yield on cost,
-  and "Next 12 months, estimate" (the window's gross per share × the shares
-  held now). A row for securities no longer held keeps the total exact; the
+  security still held that paid in it: "Last 12 months, gross", "Next 12
+  months, estimate" (the window's gross per share × the shares held now), and
+  Yield on cost, which follows the estimate it comes from. A row for securities no longer held keeps the total exact; the
   total row is before tax. Mobile rows keep the security and the estimate.
-- **Year summary.** A calendar year of the real depots, never a virtual one;
+- **Year summary.** A calendar year of the real depots, never a paper one;
   it is not a tax report, so it names no tax pots. Header: privacy toggle and
   ⋯ with Export bookings CSV and Export closed positions CSV. View row: a year
-  stepper. Strip: Realized gain (sale count), Dividends (net, with their
-  tax), Taxes, Fees. Then By kind (sales, realized gain, gross and net
-  dividends per instrument kind), Taxes beside Fees as property lists whose
-  lines add up to their Total (tax lines are signed, a refund negative; fees
-  on trades are already inside the realized gain), the Vorabpauschale
-  estimate, and Closed positions: securities the real depots sold out of
-  that year, with held dates and, over the whole time held (the meta says
-  so, since earlier years' sales count too), realized gain, net dividends,
-  taxes, and Result (gain plus dividends minus taxes); a row opens the
-  holding. Mobile rows keep the name and the last figure.
+  stepper. Strip: Gain (the year's row of Returns, with its time-weighted
+  return, "so far" while the year runs), Realized gain (sale count),
+  Dividends (net, with their tax), Taxes. Then By kind (sales, realized gain,
+  gross and net dividends per instrument kind), Closed positions: securities
+  the real depots sold out of that year, with held dates and, over the whole
+  time held (the meta says so, since earlier years' sales count too),
+  realized gain, net dividends, Tax on sales, and Result (gain plus dividends
+  minus taxes), a row opening the holding; then Taxes beside Fees as property
+  lists whose lines add up to their Total (tax lines are signed, a refund
+  negative; the Vorabpauschale booked in January is named for the year before,
+  "Vorabpauschale for 2025"; fees on trades are already inside the realized
+  gain), and the Vorabpauschale estimate. Mobile rows keep the name and the
+  last figure.
 - **Vorabpauschale estimate.** On the Year summary, for the stepped year.
   "Vorabpauschale estimate" lists Basiszins, Vorabpauschale, Taxable,
-  "Estimated tax" at 26,375 % (no church tax or allowance), Booked tax once
-  the year is over, and Debited (January of the next year); while the year
-  runs its meta names the date of the prices. "Vorabpauschale by fund" lists
-  each fund per depot: shares, the year's first and last price, type (ETF for
-  the equity default), exemption, Vorabpauschale, estimated tax, and booked
-  tax once the year is over; bands list funds Not estimated (no price at the
-  turn of the year, or a split this depot has not booked) and Fund type
-  needed. Rows open the holding, whose Security card sets the fund type. A year without a Basiszins shows one
+  "Tax before allowance" at 26,375 % (no church tax or allowance), Booked tax
+  once the year is over, and Debited (January of the next year); while the
+  year runs its meta names the date of the prices. "Vorabpauschale by fund"
+  keeps its funds folded behind "Show 3 funds" in its header: each fund per
+  depot, with shares, the year's first and last price, fund type ("Equity
+  fund, assumed" for an ETF without one), exemption, Vorabpauschale, tax
+  before allowance, and booked tax once the year is over. Its bands stay
+  open, since they ask for an action: Not estimated (no price at the turn of
+  the year, or a split this depot has not booked) and Set a fund type. Rows open the holding, whose Security card sets the fund type. A year without a Basiszins shows one
   empty line, never zero.
 - **Holding tag, fund type, and notes.** The Security card ends its
   properties with Tag (one per security, picked or created in place) and, for
