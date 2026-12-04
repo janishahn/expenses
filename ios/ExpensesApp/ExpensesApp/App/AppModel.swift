@@ -940,12 +940,13 @@ final class AppModel {
             return
         }
         assistantTurns = Self.savedAssistantTurns(chat)
+        // A change approved while the app wasn't reading may have touched the ledger.
+        let applied = assistantTurns.last?.items.contains(where: { $0.state == .applied }) == true
         if chat.running != nil {
             followAssistantTurn(chatID: chatID)
         }
         await loadAssistantChats()
-        // A change approved while the app wasn't reading may have touched the ledger.
-        if assistantTurns.last?.items.contains(where: { $0.state == .applied }) == true {
+        if applied {
             await runRequest {
                 try await reloadPrimaryData()
                 try await reloadBudgetViews(token: token)

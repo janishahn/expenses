@@ -435,6 +435,8 @@ function Conversation({
             if (last) local = { ...fresh, items: last.items, status: last.status, error: last.error }
           }
         } catch {
+          // Retry then reloads instead of answering again.
+          failure = LOST_CONNECTION
           lostRef.current = true
         }
       }
@@ -468,13 +470,26 @@ function Conversation({
   // Shows the chat as the server has it, and follows its answer if one is still running.
   const reload = useCallback(
     (id: string) => {
+      if (abortRef.current) return
+      // Send, Retry, and approvals wait for the transcript, whose answer may still run.
+      const controller = new AbortController()
+      abortRef.current = controller
+      setBusy(true)
+      const settle = () => {
+        if (abortRef.current !== controller) return false
+        abortRef.current = null
+        setBusy(false)
+        return chatIdRef.current === id
+      }
       void fetchAssistantChat(id).then(
         (chat) => {
-          if (chatIdRef.current !== id || abortRef.current) return
+          if (!settle()) return
           setTurns(savedTurns(chat))
           if (chat.running) void runStream((signal) => followAssistantTurn(id, signal), true)
         },
-        () => {}
+        () => {
+          if (settle()) lostRef.current = true
+        }
       )
     },
     [runStream]
