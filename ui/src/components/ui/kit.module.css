@@ -313,6 +313,18 @@
 }
 .popoverForm { width: 300px; padding: 12px; display: grid; gap: 10px; }
 .popoverActions { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+.popoverNote { max-width: min(280px, calc(100vw - 16px)); padding: 8px 10px; font-size: var(--text-12); line-height: 1.45; color: var(--ink-2); }
+/* A Glossary term: the label keeps its look and gains a dotted underline; its hit area grows to 24px,
+   and 44px on touch, without moving the text. */
+.term {
+  position: relative; display: inline; padding: 0; border: 0; background: none; color: inherit; font: inherit;
+  text-align: inherit; cursor: help; text-decoration: underline dotted var(--ink-3); text-underline-offset: 3px;
+}
+.term::before {
+  content: ""; position: absolute; top: calc(50% - 12px); height: 24px;
+  left: min(0px, calc(50% - 12px)); right: min(0px, calc(50% - 12px));
+}
+.lab:has(> .term) { overflow: visible; }
 .iconGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(30px, 1fr)); gap: 4px; }
 .iconChoice {
   display: grid; place-items: center; height: 30px; padding: 0; border: 0; border-radius: 6px;
@@ -1236,6 +1248,7 @@ button.actHead { cursor: pointer; }
   .tplRow { flex-wrap: nowrap; overflow: auto; padding-bottom: 9px; }
   .dgChips { row-gap: 18px; }
   .ib::before { inset: -8px; }
+  .term::before { top: calc(50% - 22px); height: 44px; left: min(0px, calc(50% - 22px)); right: min(0px, calc(50% - 22px)); }
   /* Below the line: a card header's controls can sit just above it, and a lead that opens with
      the link keeps clear of their hit areas. */
   .jumpLink::after { inset: 0 0 -28px; }

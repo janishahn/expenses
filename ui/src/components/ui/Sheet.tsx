@@ -5,6 +5,7 @@ import clsx from "clsx"
 import { IconButton } from "./Button"
 import { BudgetBar } from "./Charts"
 import { Menu } from "./Menu"
+import { Term } from "./Term"
 import s from "./kit.module.css"
 
 // A card: the sheet surface with an optional 44px header (plain-noun title, meta, controls, ⋯).
@@ -105,9 +106,15 @@ export function CodeBlock({ label, children }: { label: string; children: string
 
 export type Metric = {
   label: string
+  // A Glossary term's definition, opened from the label.
+  definition?: string
   value: ReactNode
   // One muted line under the value: a comparison, range, or share.
   detail?: ReactNode
+}
+
+function MetricLabel({ metric }: { metric: Metric }) {
+  return metric.definition ? <Term label={metric.label} definition={metric.definition} /> : metric.label
 }
 
 export function MetricStrip({ metrics }: { metrics: Metric[] }) {
@@ -115,7 +122,9 @@ export function MetricStrip({ metrics }: { metrics: Metric[] }) {
     <section className={clsx(s.card, s.strip)} style={{ "--n": metrics.length } as CSSProperties}>
       {metrics.map((metric) => (
         <div key={metric.label}>
-          <div className={s.lab}>{metric.label}</div>
+          <div className={s.lab}>
+            <MetricLabel metric={metric} />
+          </div>
           <div className={s.num}>{metric.value}</div>
           {metric.detail != null ? <div className={s.delta}>{metric.detail}</div> : null}
         </div>
@@ -140,7 +149,9 @@ export function SummaryCard({ lead, budget, metrics }: { lead: Metric; budget?: 
   return (
     <section className={clsx(s.card, s.summary)}>
       <div>
-        <div className={s.lab}>{lead.label}</div>
+        <div className={s.lab}>
+          <MetricLabel metric={lead} />
+        </div>
         <div className={s.summaryNum}>{lead.value}</div>
         {lead.detail != null ? <div className={s.delta}>{lead.detail}</div> : null}
       </div>
@@ -162,7 +173,9 @@ export function SummaryCard({ lead, budget, metrics }: { lead: Metric; budget?: 
       <div className={s.summaryRow}>
         {metrics.map((metric) => (
           <div key={metric.label}>
-            <div className={s.lab}>{metric.label}</div>
+            <div className={s.lab}>
+              <MetricLabel metric={metric} />
+            </div>
             <div className={s.summaryValue}>{metric.value}</div>
           </div>
         ))}
