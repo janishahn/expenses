@@ -134,9 +134,17 @@ def _draft(values: dict[str, str]) -> Draft:
     quantity, price = values.get("quantity", ""), values.get("price", "")
     tax = _amount(values.get("tax", ""), "tax")
     net = exact(parse_decimal(values["net"], "net amount"), 2, "net amount")
+    # The kind signs a net amount written without its sign; a written sign must agree.
+    signed = values["net"].strip()[:1] in ("-", "+")
     if kind in ("buy", "fee"):
+        if signed and net > 0:
+            raise ValueError(f"A {kind}'s net amount is paid, so it cannot be positive")
         net = -abs(net)
     elif kind in ("sell", "dividend"):
+        if signed and net < 0:
+            raise ValueError(
+                f"A {kind}'s net amount is received, so it cannot be negative"
+            )
         net = abs(net)
     elif kind == "tax" and abs(net) == abs(tax):
         # A tax takes its amount; a refund (a negative tax) returns it.

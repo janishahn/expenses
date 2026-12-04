@@ -81,9 +81,13 @@ const BOOKING_ENTRIES: LegendEntry[] = [
   { key: "sell", label: "Sell", color: "var(--ink)", mark: "ring" },
 ]
 
-// What the shares held cost per share, in cents: the cost of the open lots over their shares.
-function averageCostCents(position: { cost_cents: number; quantity_e8: number } | undefined): number | null {
-  return position && position.quantity_e8 > 0 ? Math.round((position.cost_cents * 1e8) / position.quantity_e8) : null
+// What the shares held cost per share, in price micros: the cost of the open lots over their
+// shares. From 1 € on it is rounded to the cent; below, it keeps the precision of a quote, so a
+// sub-cent position is not shown above its cost.
+function averageCostMicros(position: { cost_cents: number; quantity_e8: number } | undefined): number | null {
+  if (!position || position.quantity_e8 <= 0) return null
+  const micros = Math.round((position.cost_cents * 1e12) / position.quantity_e8)
+  return micros >= 1_000_000 ? Math.round(micros / 10_000) * 10_000 : micros
 }
 
 // Shares × price of a booking, when it has both.
@@ -193,13 +197,13 @@ function markersFor(bookingsAt: Map<number, PortfolioTransaction[]>, values: num
 // keep their purchase date), before which the quotes count the old shares. A single point draws no
 // line, so it leaves the chart.
 function averageCostLevel(holding: PortfolioHolding | undefined, splitDays: string[], dates: string[]): Array<number | null> | null {
-  const cents = holding && !holding.pending_split ? averageCostCents(holding) : null
-  if (!holding || cents === null) return null
+  const micros = holding && !holding.pending_split ? averageCostMicros(holding) : null
+  if (!holding || micros === null) return null
   const firstLot = holding.accounts.flatMap((account) => account.lots.map((lot) => lot.acquired_on)).sort()[0] ?? ""
   const today = localIsoDate()
   const lastSplit = splitDays.filter((day) => day <= today).sort().at(-1) ?? ""
   const from = firstLot > lastSplit ? firstLot : lastSplit
-  const level = dates.map((day) => (day >= from ? cents * 10_000 : null))
+  const level = dates.map((day) => (day >= from ? micros : null))
   return level.filter((value) => value !== null).length > 1 ? level : null
 }
 
@@ -599,7 +603,7 @@ function holdingMetrics(
 ): Metric[] {
   const realized = sales.reduce((sum, sale) => sum + sale.gain_cents, 0)
   const stale = holding?.price.stale
-  const averageCost = averageCostCents(holding ?? unpriced)
+  const averageCost = averageCostMicros(holding ?? unpriced)
   return [
     {
       label: "Value",
@@ -632,7 +636,7 @@ function holdingMetrics(
       ? [
           {
             ...term("Average cost"),
-            value: <Amount cents={averageCost} />,
+            value: formatPricePrivate(averageCost),
             // While a split is pending the price counts other shares than the cost.
             detail: holding && !holding.pending_split ? `Price ${formatPricePrivate(holding.price.price_micros)}` : undefined,
           },

@@ -146,6 +146,19 @@ def test_csv_errors_name_their_row_and_block_the_commit(db):
         no_gross.encode(), account_id=account.id, max_rows=10
     ).errors == ["Row 2: A dividend needs its gross amount"]
 
+    # A written sign that contradicts the kind is refused, not flipped.
+    wrong_sign = (
+        "date;isin;kind;quantity;price;gross;fee;net\n"
+        f"2026-01-02;{SAP};sell;1;2;2;7;-5\n"
+        f"2026-01-02;{SAP};buy;1;100;100;0;+100\n"
+    )
+    assert imports.read_csv(
+        wrong_sign.encode(), account_id=account.id, max_rows=10
+    ).errors == [
+        "Row 2: A sell's net amount is received, so it cannot be negative",
+        "Row 3: A buy's net amount is paid, so it cannot be positive",
+    ]
+
 
 @pytest.mark.parametrize(
     ("row", "error"),
