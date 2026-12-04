@@ -14,7 +14,9 @@ import { ErrorBody, LoadingBody } from "../components/ui/Panel"
 import { Sheet } from "../components/ui/Sheet"
 import { Switch } from "../components/ui/Switch"
 import { Field, FieldError, FieldGrid, TextField } from "../components/ui/TextField"
+import { Term } from "../components/ui/Term"
 import { showToast } from "../components/ui/toast-store"
+import { TERMS } from "../app/terms"
 
 const DEPOT_COLUMNS: Columns = { columns: "minmax(0, 1fr) minmax(0, 1fr) 140px", mobileColumns: "minmax(0, 1fr) auto" }
 
@@ -135,7 +137,7 @@ export function DepotDialog({
           <Field label="Institution">
             <TextField maxLength={120} value={institution} placeholder="Consorsbank" onChange={(event) => setInstitution(event.target.value)} />
           </Field>
-          <Field label="Paper depot">
+          <Field label={<Term label="Paper depot" definition={TERMS["Paper depot"]} />}>
             <Switch label="Paper depot" checked={paper} onCheckedChange={setPaper} />
           </Field>
         </FieldGrid>
