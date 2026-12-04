@@ -24,6 +24,7 @@ import { confirmDialog } from "../components/confirm"
 import { Amount } from "../components/ui/Amount"
 import { Button } from "../components/ui/Button"
 import { Dialog } from "../components/ui/Dialog"
+import { Status } from "../components/ui/EmptyState"
 import { MenuItem, MenuSeparator } from "../components/ui/Menu"
 import { Field, FieldError, FieldGrid, Select, TextArea, TextField } from "../components/ui/TextField"
 import { showToast } from "../components/ui/toast-store"
@@ -128,19 +129,35 @@ function readTax(raw: string, required: boolean): Read<number> {
 }
 
 // The cash fields; kinds without cash send zeros. The net is entered as a figure and signed by the
-// kind: money leaves for a buy, a fee and a tax paid, and comes in for a sale, a dividend and a refund.
+// kind: money leaves for a buy and a fee, and comes in for a sale and a dividend. A tax booking
+// moves exactly its tax: paid, or returned as a refund (a negative tax).
 function readCash(kind: Kind, form: Form, grossText: string) {
   if (!CASH.has(kind)) return { amounts: { gross_cents: 0, fee_cents: 0, tax_cents: 0, net_cents: 0 }, errors: {} }
   const gross = TRADE_AMOUNTS.has(kind) ? readAmount(grossText, null) : { value: 0 }
   const fee = kind === "tax" ? { value: 0 } : readAmount(form.fee, kind === "fee" ? "Enter the fee." : null)
   // A fee may carry tax, as brokers' fee rows do; only a tax booking requires it.
   const tax = readTax(form.tax, kind === "tax")
-  const net = readAmount(form.net, "Enter the net amount.")
-  const outgoing = kind === "buy" || kind === "fee" || (kind === "tax" && tax.value > 0)
+  const net: Read<number> = kind === "tax" ? { value: -tax.value } : readAmount(form.net, "Enter the net amount.")
+  const outgoing = kind === "buy" || kind === "fee"
   return {
     amounts: { gross_cents: gross.value, fee_cents: fee.value, tax_cents: tax.value, net_cents: outgoing ? -net.value : net.value },
     errors: { gross: gross.error, fee: fee.error, tax: tax.error, net: net.error },
   }
+}
+
+// Which way a tax booking moves money: a tax takes it, a refund (a negative tax) returns it.
+function TaxDirection({ form }: { form: Form }) {
+  const tax = parseSignedAmountCents(form.tax)
+  if (!tax) return null
+  return tax > 0 ? (
+    <Status>
+      Tax paid <Amount cents={tax} kind="expense" />
+    </Status>
+  ) : (
+    <Status>
+      Tax refund <Amount cents={-tax} kind="income" />
+    </Status>
+  )
 }
 
 function readSplit(ratio: string): Read<[number, number] | null> {
@@ -322,7 +339,10 @@ function KindFields({
       {CASH.has(kind) ? (
         <InputField label="Tax" euro error={errors.tax} value={form.tax} onChange={(value) => set("tax", value)} />
       ) : null}
-      {CASH.has(kind) ? <InputField label="Net" euro error={errors.net} value={form.net} onChange={(value) => set("net", value)} /> : null}
+      {/* A tax booking's net is its tax. */}
+      {CASH.has(kind) && kind !== "tax" ? (
+        <InputField label="Net" euro error={errors.net} value={form.net} onChange={(value) => set("net", value)} />
+      ) : null}
       {shape.split ? (
         <InputField
           label="Ratio"
@@ -430,10 +450,13 @@ function SecurityField({
 export function BookingDialog({
   booking,
   draft,
+  preferredDepot = null,
   onClose,
 }: {
   booking?: PortfolioTransaction
   draft?: BookingDraft
+  // The depot to start in while it is active, such as the one Activity is filtered to.
+  preferredDepot?: number | null
   onClose: () => void
 }) {
   const queryClient = useQueryClient()
@@ -453,7 +476,7 @@ export function BookingDialog({
   // Until the user picks one, the depot and security follow the data as it loads. The depot of the
   // latest booking is the likely one for the next.
   const [chosenAccount, setAccountId] = useState<number | null | undefined>(start.account_id)
-  const accountId = chosenAccount === undefined ? likelyDepot(bookings.data, depots.data) : chosenAccount
+  const accountId = chosenAccount === undefined ? likelyDepot(bookings.data, depots.data, preferredDepot) : chosenAccount
   const [chosenSecurity, setSecurity] = useState<string | null>(null)
   const security = chosenSecurity ?? securityChoice(start.isin, instruments)
 
@@ -605,6 +628,7 @@ export function BookingDialog({
               <TextArea rows={2} maxLength={2000} value={form.note} onChange={(event) => set("note", event.target.value)} />
             </Field>
           </FieldGrid>
+          {kind === "tax" ? <TaxDirection form={form} /> : null}
         </form>
         {failure ? <FieldError>{getApiErrorMessage(failure, "Unable to save the booking.")}</FieldError> : null}
       </Dialog>

@@ -17,6 +17,7 @@ import {
 } from "../app/portfolio"
 import { shortDateLabel } from "../app/transactions"
 import { Button } from "../components/ui/Button"
+import { DayBand } from "../components/ui/DayBand"
 import { Dialog } from "../components/ui/Dialog"
 import { Status } from "../components/ui/EmptyState"
 import { FileDrop } from "../components/ui/FileDrop"
@@ -31,6 +32,8 @@ import { DepotDialog } from "./DepotSettings"
 const PREVIEW_COLUMNS: Columns = { columns: "56px minmax(0, 1fr) auto" }
 const PREVIEW_ROWS = 3
 const PREVIEW_ERRORS = 5
+// The server's limit per upload (`_PDF_MAX_FILES` in api/portfolio_routes.py).
+const MAX_PDFS = 50
 
 const plural = (count: number, word: string) => `${formatCount(count)} ${word}${count === 1 ? "" : "s"}`
 
@@ -47,12 +50,36 @@ function failureMessage(previewError: Error | null, commitError: Error | null): 
   return getApiErrorMessage(failed, previewError ? "Unable to read these files." : "Unable to import these files.")
 }
 
+type ImportRow = PortfolioImportPreview["rows"][number]
+
+function PreviewRow({ row, names }: { row: ImportRow; names: Map<string, string> }) {
+  return (
+    <Row {...PREVIEW_COLUMNS}>
+      <Cell tone="muted">{shortDateLabel(row.occurred_on)}</Cell>
+      <Cell wrap>
+        {row.isin ? `${BOOKING_KIND_LABEL[row.kind]} · ${names.get(row.isin) ?? row.isin}` : BOOKING_KIND_LABEL[row.kind]}
+        {row.quantity_e8 && row.price_micros ? (
+          <>
+            <br />
+            {`${formatQuantity(row.quantity_e8)} × ${formatPricePrivate(row.price_micros)}`}
+          </>
+        ) : null}
+      </Cell>
+      <AmountCell>
+        <BookingAmount booking={row} />
+      </AmountCell>
+    </Row>
+  )
+}
+
 // What an upload holds: depot, files and their dates, new and already imported counts, the files
-// skipped and why, errors that block the import, then the first new bookings.
+// skipped and why, errors that block the import, the first new bookings, then every row that repeats
+// a booking the depot holds from another source, which the import skips.
 function ImportPreview({ data, files, depot }: { data: PortfolioImportPreview; files: File[]; depot: string }) {
   const bookings = useBookings()
   const names = new Map(bookedInstruments(bookings.data).map((instrument) => [instrument.isin, instrumentName(instrument)]))
-  const fresh = data.rows.filter((row) => !row.duplicate)
+  const fresh = data.rows.filter((row) => !row.duplicate && row.matches_transaction_id === null)
+  const booked = data.rows.filter((row) => row.matches_transaction_id !== null)
   const dates = data.rows.map((row) => row.occurred_on).sort()
   return (
     <>
@@ -65,6 +92,7 @@ function ImportPreview({ data, files, depot }: { data: PortfolioImportPreview; f
           <Property label="New">
             {formatCount(data.new_count)}
             {data.duplicate_count ? ` · ${formatCount(data.duplicate_count)} already imported` : ""}
+            {data.matched_count ? ` · ${formatCount(data.matched_count)} already booked` : ""}
           </Property>
         )}
       </PropertyList>
@@ -86,25 +114,21 @@ function ImportPreview({ data, files, depot }: { data: PortfolioImportPreview; f
           footer={fresh.length > PREVIEW_ROWS ? <ListFooter>{plural(fresh.length - PREVIEW_ROWS, "more booking")}</ListFooter> : null}
         >
           {fresh.slice(0, PREVIEW_ROWS).map((row, index) => (
-            <Row key={index} {...PREVIEW_COLUMNS}>
-              <Cell tone="muted">{shortDateLabel(row.occurred_on)}</Cell>
-              <Cell wrap>
-                {row.isin ? `${BOOKING_KIND_LABEL[row.kind]} · ${names.get(row.isin) ?? row.isin}` : BOOKING_KIND_LABEL[row.kind]}
-                {row.quantity_e8 && row.price_micros ? (
-                  <>
-                    <br />
-                    {`${formatQuantity(row.quantity_e8)} × ${formatPricePrivate(row.price_micros)}`}
-                  </>
-                ) : null}
-              </Cell>
-              <AmountCell>
-                <BookingAmount booking={row} />
-              </AmountCell>
-            </Row>
+            <PreviewRow key={index} row={row} names={names} />
           ))}
         </List>
-      ) : data.duplicate_count ? (
+      ) : data.duplicate_count && !booked.length ? (
         <Status>Every booking in these files was imported before.</Status>
+      ) : null}
+      {booked.length ? (
+        <>
+          <DayBand label="Already booked" end={formatCount(booked.length)} />
+          <List flat label="Already booked">
+            {booked.map((row, index) => (
+              <PreviewRow key={index} row={row} names={names} />
+            ))}
+          </List>
+        </>
       ) : null}
     </>
   )
@@ -114,13 +138,14 @@ type Batch = { files: File[]; accountId: number }
 
 // Broker PDFs or one CSV file into a depot: choose, preview the bookings they hold, then import the
 // new ones. Files the reader cannot use are named with the reason; row errors block the import.
-export function PortfolioImportDialog({ onClose }: { onClose: () => void }) {
+// The depot starts as `preferredDepot` while it is active, else the likely one.
+export function PortfolioImportDialog({ preferredDepot = null, onClose }: { preferredDepot?: number | null; onClose: () => void }) {
   const queryClient = useQueryClient()
   const isDesktop = useIsDesktop()
   const depots = useDepots()
   const bookings = useBookings()
   const [chosenAccount, setAccountId] = useState<number | null>(null)
-  const accountId = chosenAccount ?? likelyDepot(bookings.data, depots.data)
+  const accountId = chosenAccount ?? likelyDepot(bookings.data, depots.data, preferredDepot)
   const [depotError, setDepotError] = useState<string | null>(null)
   const [addingDepot, setAddingDepot] = useState(false)
   // The files keep the depot they were previewed for, so the import goes where the preview showed.
@@ -138,6 +163,7 @@ export function PortfolioImportDialog({ onClose }: { onClose: () => void }) {
     onSuccess: async (result) => {
       const parts = [`Imported ${plural(result.imported_count, "booking")}`]
       if (result.duplicate_count) parts.push(`${formatCount(result.duplicate_count)} already imported`)
+      if (result.matched_count) parts.push(`${formatCount(result.matched_count)} already booked`)
       if (result.skipped.length) parts.push(`${plural(result.skipped.length, "file")} skipped`)
       showToast({ message: parts.join(" · ") })
       await invalidatePortfolio(queryClient)
@@ -232,8 +258,8 @@ export function PortfolioImportDialog({ onClose }: { onClose: () => void }) {
                 {preview.isPending
                   ? "Reading the files…"
                   : isDesktop
-                    ? "Drop broker PDFs or a CSV file, or choose them"
-                    : "Choose broker PDFs or a CSV file"}
+                    ? `Drop up to ${MAX_PDFS} broker PDFs or a CSV file, or choose them`
+                    : `Choose up to ${MAX_PDFS} broker PDFs or a CSV file`}
               </FileDrop>
             </Field>
           </FieldGrid>

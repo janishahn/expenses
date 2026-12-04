@@ -11,7 +11,7 @@ from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_EVEN, Decimal
 from math import gcd
 
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, false, or_, select, true
 from sqlalchemy.orm import Session
 
 from expenses.db.models import (
@@ -252,8 +252,11 @@ def user_account(db: Session, user_id: int, account_id: int) -> PortfolioAccount
     return account
 
 
-def user_instrument(db: Session, user_id: int, instrument_id: int) -> Instrument:
-    """An instrument the user has bookings or manual prices for, or compares with.
+def user_instrument(
+    db: Session, user_id: int, instrument_id: int, *, benchmark: bool = True
+) -> Instrument:
+    """An instrument the user has bookings or manual prices for, or compares
+    with unless `benchmark` is False.
 
     Instruments are shared; others stay hidden so no one learns another's holdings.
     """
@@ -273,6 +276,7 @@ def user_instrument(db: Session, user_id: int, instrument_id: int) -> Instrument
                 select(PortfolioPreference.user_id)
                 .where(PortfolioPreference.user_id == user_id)
                 .where(PortfolioPreference.benchmark_instrument_id == instrument_id)
+                .where(true() if benchmark else false())
                 .exists(),
             )
         )
