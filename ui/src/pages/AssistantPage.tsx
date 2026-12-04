@@ -383,10 +383,12 @@ function Conversation({
       let received = following
       const started = (chatId: string) => {
         received = true
-        chatIdRef.current = chatId
-        onChatStarted(chatId)
-        // A new chat is listed in Recents now, so it can be reopened while it answers.
-        void queryClient.invalidateQueries({ queryKey: CHATS_KEY })
+        // Following replays the start line; only a new chat changes the URL and Recents.
+        if (chatIdRef.current !== chatId) {
+          chatIdRef.current = chatId
+          onChatStarted(chatId)
+          void queryClient.invalidateQueries({ queryKey: CHATS_KEY })
+        }
         setTurns((prev) => prev.map((turn, index) => (index === prev.length - 1 ? { ...turn, received: true } : turn)))
         if (stopRef.current) void stopAssistantTurn(chatId).catch(() => {})
       }
@@ -534,12 +536,18 @@ function Conversation({
       sendMessage(last.userText, last.images)
       return
     }
+    // The server had the question when the connection dropped, so its answer may have
+    // finished or still be running.
+    if (last.status === "failed" && last.error === LOST_CONNECTION) {
+      reload(id)
+      return
+    }
     pendingScrollRef.current = last.key
     setTurns((prev) =>
       prev.map((turn, index) => (index === prev.length - 1 ? { ...turn, items: [], status: "streaming", error: null, live: true } : turn))
     )
     void runStream((signal) => streamAssistantRetry(id, signal))
-  }, [runStream, sendMessage, turns])
+  }, [reload, runStream, sendMessage, turns])
 
   // Approving applies the change on the server before the same turn continues.
   const decide = useCallback(

@@ -856,6 +856,12 @@ final class AppModel {
             sendAssistantMessage(last.userText, images: images)
             return
         }
+        // The server had the question when the connection dropped, so its answer may have
+        // finished or still be running.
+        if case let .failed(message) = last.status, message == Self.assistantLostConnection {
+            Task { await reloadAssistantChat(chatID) }
+            return
+        }
         assistantTurns[assistantTurns.count - 1].items = []
         assistantTurns[assistantTurns.count - 1].status = .streaming
         assistantTurns[assistantTurns.count - 1].live = true
@@ -918,17 +924,19 @@ final class AppModel {
         guard let token else {
             return
         }
-        guard let chat = try? await apiClient.assistantChat(id: chatID, token: token) else {
-            guard assistantChatID == chatID, !isAssistantStreaming else {
-                return
-            }
+        // Send, Retry, and approvals wait for the transcript, whose answer may still run.
+        isAssistantStreaming = true
+        let streamID = assistantStreamSeq
+        let chat = try? await apiClient.assistantChat(id: chatID, token: token)
+        guard streamID == assistantStreamSeq, assistantChatID == chatID else {
+            return
+        }
+        isAssistantStreaming = false
+        guard let chat else {
             assistantResumePending = true
             if let last = assistantTurns.last, last.status == .streaming {
                 finishAssistantTurn(last.id, status: .failed(Self.assistantLostConnection))
             }
-            return
-        }
-        guard assistantChatID == chatID, !isAssistantStreaming else {
             return
         }
         assistantTurns = Self.savedAssistantTurns(chat)

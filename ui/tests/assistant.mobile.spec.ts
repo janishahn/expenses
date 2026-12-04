@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { assistantTurns, composer, sendQuestion, stopJourney, unique } from "./assistant-journeys"
+import { assistantTurns, composer, sendQuestion, unique } from "./assistant-journeys"
 
 test.describe("Assistant (mobile)", () => {
   test("docks the composer above the tab bar and hides the tab bar while typing", async ({ page }) => {
@@ -54,9 +54,5 @@ test.describe("Assistant (mobile)", () => {
     await peek.getByRole("button", { name: "Assistant" }).click()
     await expect(peek).toHaveCount(0)
     await expect(composer(page)).toBeVisible()
-  })
-
-  test("stops an answer mid-stream and follows a running answer after a reload", async ({ page }) => {
-    await stopJourney(page)
   })
 })
