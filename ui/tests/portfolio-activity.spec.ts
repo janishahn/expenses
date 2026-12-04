@@ -1,6 +1,6 @@
 import type { APIRequestContext, Page } from "@playwright/test"
 import { expect, test } from "./fixtures"
-import { createDepot, loginAsIsolatedUser, setModules } from "./helpers"
+import { createBooking, createDepot, loginAsIsolatedUser, setModules } from "./helpers"
 
 test.describe.configure({ mode: "parallel" })
 
@@ -106,8 +106,9 @@ test.describe("Portfolio activity", () => {
     dialog = page.getByRole("dialog", { name: "Add booking" })
     await expect(dialog.getByLabel("Depot")).toHaveValue(String(other))
     await dialog.getByLabel("Kind").selectOption("tax")
+    // A tax booking moves exactly its tax, so it has no net field.
+    await expect(dialog.getByLabel("Net")).toHaveCount(0)
     await dialog.getByLabel("Tax").fill("25")
-    await dialog.getByLabel("Net").fill("25")
     await expect(dialog.getByText("Tax paid")).toContainText(eur("25,00 €"))
     await dialog.getByLabel("Tax").fill("-25")
     await expect(dialog.getByText("Tax refund")).toContainText(eur("+25,00 €"))
@@ -128,8 +129,20 @@ test.describe("Portfolio activity", () => {
     await request.dispose()
   })
 
-  test("imports a generic CSV after a preview and finds it imported on the second upload", async ({ page }) => {
-    const { request } = await signIn(page)
+  test("imports a generic CSV after a preview, skips what is already booked, and finds it imported on the second upload", async ({ page }) => {
+    const { request, csrfToken, depotId } = await signIn(page)
+    // Entered by hand before the broker's file arrives: the CSV's buy repeats it.
+    await createBooking(request, csrfToken, {
+      account_id: depotId,
+      kind: "buy",
+      occurred_on: "2026-11-02",
+      isin: ISIN,
+      quantity_e8: 2e8,
+      price_micros: 50_000_000,
+      gross_cents: 10_000,
+      fee_cents: 100,
+      net_cents: -10_100,
+    })
     await page.goto("/portfolio/activity")
     const csv = {
       name: "depot.csv",
@@ -153,13 +166,16 @@ test.describe("Portfolio activity", () => {
 
     await dialog.getByLabel("Broker PDFs or a CSV file").setInputFiles(csv)
     await expect(dialog.getByText("depot.csv · 2 – 20 Nov 2026")).toBeVisible()
+    await expect(dialog.getByText("1 · 1 already booked")).toBeVisible()
     const preview = dialog.getByRole("list", { name: "New bookings" })
-    await expect(preview.getByRole("listitem")).toHaveCount(2)
-    await expect(preview.getByRole("listitem").first()).toContainText(`Buy · ${ISIN}`)
-    await expect(preview.getByRole("listitem").nth(1)).toContainText(eur("+2,60 €"))
-    await dialog.getByRole("button", { name: "Import 2 bookings" }).click()
+    await expect(preview.getByRole("listitem")).toHaveCount(1)
+    await expect(preview.getByRole("listitem")).toContainText(eur("+2,60 €"))
+    const booked = dialog.getByRole("list", { name: "Already booked" })
+    await expect(booked.getByRole("listitem")).toHaveCount(1)
+    await expect(booked.getByRole("listitem")).toContainText(`Buy · ${ISIN}`)
+    await dialog.getByRole("button", { name: "Import 1 booking" }).click()
     await expect(dialog).toHaveCount(0)
-    await expect(page.getByText("Imported 2 bookings")).toBeVisible()
+    await expect(page.getByText("Imported 1 booking · 1 already booked")).toBeVisible()
 
     const rows = page.getByRole("list", { name: "Bookings" }).getByRole("listitem")
     await expect(rows).toHaveCount(2)
@@ -171,8 +187,7 @@ test.describe("Portfolio activity", () => {
 
     dialog = await open()
     await dialog.getByLabel("Broker PDFs or a CSV file").setInputFiles(csv)
-    await expect(dialog.getByText("0 · 2 already imported")).toBeVisible()
-    await expect(dialog.getByText("Every booking in these files was imported before.")).toBeVisible()
+    await expect(dialog.getByText("0 · 1 already imported · 1 already booked")).toBeVisible()
     await expect(dialog.getByRole("button", { name: "Import 0 bookings" })).toBeDisabled()
     await dialog.getByRole("button", { name: "Cancel" }).click()
     expect(await stored(request)).toHaveLength(2)

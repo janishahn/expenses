@@ -72,14 +72,18 @@ export function JumpLink({ target, onJump, children }: { target: string; onJump?
       onClick={(event) => {
         event.preventDefault()
         onJump?.()
-        // After the render that `onJump` started.
-        requestAnimationFrame(() => {
+        // The render that `onJump` started may take a few frames, such as a route change.
+        const jump = (framesLeft: number) => {
           const element = document.getElementById(target)
-          if (!element) return
+          if (!element) {
+            if (framesLeft > 0) requestAnimationFrame(() => jump(framesLeft - 1))
+            return
+          }
           element.scrollIntoView({ block: "center" })
           const focusable = element.matches("[tabindex]") ? element : element.nextElementSibling
           if (focusable instanceof HTMLElement) focusable.focus({ preventScroll: true })
-        })
+        }
+        requestAnimationFrame(() => jump(30))
       }}
     >
       {children}

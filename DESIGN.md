@@ -448,13 +448,16 @@ pages below fix the structure; the current pages show the content.
 - **Booking dialog.** The kind first, then only the fields that kind holds.
   The net amount is typed as the broker's figure without a sign; the kind
   signs it. Gross follows shares × price until it is typed. A refund is a
-  negative tax; a tax booking states its direction below the fields ("Tax paid
-  25,00 €", "Tax refund +25,00 €"). Activity filtered to one active depot starts
+  negative tax; a tax booking has no net field, since it moves exactly its tax,
+  and states the direction below the fields ("Tax paid 25,00 €", "Tax refund
+  +25,00 €"). Activity filtered to one active depot starts
   new bookings and imports in it. Delete sits at the footer's start.
 - **Portfolio import.** Choose a depot and drop up to 50 broker PDFs or one CSV file;
-  a preview lists each file with its date range, new and already imported
-  counts, and the first three bookings with "N more bookings" before "Import
-  12 bookings".
+  a preview lists each file with its date range, new, already imported, and
+  already booked counts, and the first three bookings with "N more bookings"
+  before "Import 12 bookings". Rows that repeat a booking the depot holds from
+  another source (such as one entered by hand) follow in full under an Already
+  booked band; the import skips them.
 - **Dividends.** View row: a year stepper spanning this year and every year
   with a dividend, fee, or tax. Strip: Dividends (net, against the
   same days a year earlier, or "vs 2025" for a whole year), Taxes, and Fees

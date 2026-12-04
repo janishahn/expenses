@@ -129,34 +129,33 @@ function readTax(raw: string, required: boolean): Read<number> {
 }
 
 // The cash fields; kinds without cash send zeros. The net is entered as a figure and signed by the
-// kind: money leaves for a buy, a fee and a tax paid, and comes in for a sale, a dividend and a refund.
+// kind: money leaves for a buy and a fee, and comes in for a sale and a dividend. A tax booking
+// moves exactly its tax: paid, or returned as a refund (a negative tax).
 function readCash(kind: Kind, form: Form, grossText: string) {
   if (!CASH.has(kind)) return { amounts: { gross_cents: 0, fee_cents: 0, tax_cents: 0, net_cents: 0 }, errors: {} }
   const gross = TRADE_AMOUNTS.has(kind) ? readAmount(grossText, null) : { value: 0 }
   const fee = kind === "tax" ? { value: 0 } : readAmount(form.fee, kind === "fee" ? "Enter the fee." : null)
   // A fee may carry tax, as brokers' fee rows do; only a tax booking requires it.
   const tax = readTax(form.tax, kind === "tax")
-  const net = readAmount(form.net, "Enter the net amount.")
-  const outgoing = kind === "buy" || kind === "fee" || (kind === "tax" && tax.value > 0)
+  const net: Read<number> = kind === "tax" ? { value: -tax.value } : readAmount(form.net, "Enter the net amount.")
+  const outgoing = kind === "buy" || kind === "fee"
   return {
     amounts: { gross_cents: gross.value, fee_cents: fee.value, tax_cents: tax.value, net_cents: outgoing ? -net.value : net.value },
     errors: { gross: gross.error, fee: fee.error, tax: tax.error, net: net.error },
   }
 }
 
-// Which way a tax booking moves money, once its tax and net read: a tax takes it, a refund (a
-// negative tax) returns it.
+// Which way a tax booking moves money: a tax takes it, a refund (a negative tax) returns it.
 function TaxDirection({ form }: { form: Form }) {
   const tax = parseSignedAmountCents(form.tax)
-  const net = parseAmountCents(form.net)
-  if (!tax || !net) return null
+  if (!tax) return null
   return tax > 0 ? (
     <Status>
-      Tax paid <Amount cents={net} kind="expense" />
+      Tax paid <Amount cents={tax} kind="expense" />
     </Status>
   ) : (
     <Status>
-      Tax refund <Amount cents={net} kind="income" />
+      Tax refund <Amount cents={-tax} kind="income" />
     </Status>
   )
 }
@@ -340,7 +339,10 @@ function KindFields({
       {CASH.has(kind) ? (
         <InputField label="Tax" euro error={errors.tax} value={form.tax} onChange={(value) => set("tax", value)} />
       ) : null}
-      {CASH.has(kind) ? <InputField label="Net" euro error={errors.net} value={form.net} onChange={(value) => set("net", value)} /> : null}
+      {/* A tax booking's net is its tax. */}
+      {CASH.has(kind) && kind !== "tax" ? (
+        <InputField label="Net" euro error={errors.net} value={form.net} onChange={(value) => set("net", value)} />
+      ) : null}
       {shape.split ? (
         <InputField
           label="Ratio"
