@@ -400,6 +400,10 @@ def update_transaction(
     txn = user_transaction(db, user_id, transaction_id)
     previous_account_id = txn.account_id
     _assign(db, user_id, txn, data)
+    if txn.account_id != previous_account_id:
+        # The import hash names the old depot; kept, it would pass a re-import
+        # into that depot off as already imported.
+        txn.import_hash = None
     _check_depots(db, {previous_account_id}, txn)
     return txn
 

@@ -1598,8 +1598,9 @@ def seed(yes: bool = False) -> int:
         "  → budgets, a balance anchor, templates, and three durable purchases\n"
         "  → linked reimbursement example and soft-deleted transaction sample\n"
         "  → generated PNG receipt attachments and bank reconciliation examples\n"
-        "  → a portfolio in two depots: savings plans, sales, dividends, taxes,"
-        " a split, a stale and an unpriced security, offline closes"
+        "  → a portfolio in two depots and a paper depot: savings plans, sales,"
+        " dividends, taxes, a split, a stale and an unpriced security, a"
+        " comparison ETF, offline closes"
     )
     return 0
 
