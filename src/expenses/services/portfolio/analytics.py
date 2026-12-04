@@ -599,13 +599,31 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]:
         }
         flow = measured = 0
         bought = received = charged = at_close = 0
-        for (_, instrument_id), quantity in held.items():
-            if counted_from[instrument_id] == day:
+        # Shares held before their first price and sold on its day had no
+        # value to measure from: they and their part of the sales stay out of
+        # the returns, like earlier bookings. FIFO sells them first.
+        sold: dict[tuple[int, int], int] = defaultdict(int)
+        for txn in bookings.get(day, []):
+            if txn.kind == "sell" and counted_from.get(txn.instrument_id) == day:
+                assert txn.instrument_id is not None
+                assert txn.quantity_e8 is not None
+                numerator, denominator = ledger.split_since(
+                    txn.instrument_id, day - timedelta(days=1), day
+                )
+                sold[(txn.account_id, txn.instrument_id)] += (
+                    txn.quantity_e8 * denominator // numerator
+                )
+        unmeasured_share: dict[tuple[int, int], Decimal] = {}
+        for position, quantity in held.items():
+            if counted_from[position[1]] == day:
+                old_sold = min(quantity, sold.get(position, 0))
+                if old_sold:
+                    unmeasured_share[position] = Decimal(old_sold) / sold[position]
                 entry = _worth(
                     ledger,
-                    quotes[instrument_id],
-                    instrument_id,
-                    quantity,
+                    quotes[position[1]],
+                    position[1],
+                    quantity - old_sold,
                     day - timedelta(days=1),
                     day,
                 )
@@ -621,6 +639,14 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]:
             if counted(txn.instrument_id, day):
                 amount = _paid_in(ledger, txn, quotes, day)
                 flow += amount
+                if txn.kind == "sell":
+                    share = unmeasured_share.get((txn.account_id, txn.instrument_id))
+                    if share is not None:
+                        amount -= int(
+                            (amount * share).quantize(
+                                Decimal(1), rounding=ROUND_HALF_EVEN
+                            )
+                        )
                 measured += amount
                 if txn.kind == "buy":
                     bought += amount
@@ -727,17 +753,20 @@ def _priced_from(ledger: Ledger, book: PriceBook) -> list[PortfolioPricedFromOut
     ]
 
 
-def _benchmark_out(
-    instrument: Instrument, book: PriceBook, start: date, end: date
+def benchmark_series(
+    instrument: Instrument, book: PriceBook, start: date, end: date, shown_from: date
 ) -> PortfolioBenchmarkOut:
     """The benchmark's price change since the day before `start`, or since its
-    first price in the range when it has none before."""
+    first price in the range when it has none before. Prices before
+    `shown_from` stay hidden."""
     base = book.quote(instrument.id, start - timedelta(days=1))
+    if base is not None and base.on < shown_from:
+        base = None
     points = []
     day = start
     while day <= end:
         quote = book.quote(instrument.id, day)
-        if quote is not None:
+        if quote is not None and quote.on >= shown_from:
             base = base or quote
             points.append(
                 PortfolioBenchmarkPointOut(
@@ -750,14 +779,10 @@ def _benchmark_out(
 
 
 def performance(
-    ledger: Ledger,
-    book: PriceBook,
-    start: date | None,
-    end: date,
-    benchmark: Instrument | None = None,
+    ledger: Ledger, book: PriceBook, start: date | None, end: date
 ) -> PortfolioPerformanceOut:
-    """The range's value, flows and returns; `benchmark`'s prices must be in
-    `book`."""
+    """The range's value, flows and returns, without the benchmark (see
+    `benchmark_series`)."""
     series = value_series(ledger, book, end)
     if series and (start is None or start < series[0].day):
         start = series[0].day
@@ -813,7 +838,6 @@ def performance(
         max_drawdown_from=drawdown_from,
         max_drawdown_to=drawdown_to,
         points=points,
-        benchmark=_benchmark_out(benchmark, book, start, end) if benchmark else None,
         stale=_stale(holdings_now),
         unpriced=holdings_now.unpriced,
         priced_from=_priced_from(ledger, book),

@@ -488,9 +488,10 @@ def add_instrument(
     # Commit first: no SQLite write lock may wait on Yahoo.
     db.commit()
     if data.yahoo_symbol is not None and instrument.symbol_status == "resolved":
-        # The symbol is shared: only someone using the security may replace it.
+        # The symbol is shared: only someone who books or prices the security
+        # may replace it, not someone who only compares with it.
         try:
-            ledger.user_instrument(db, user_id, instrument.id)
+            ledger.user_instrument(db, user_id, instrument.id, benchmark=False)
         except PortfolioNotFoundError as exc:
             raise HTTPException(
                 status_code=403,
@@ -718,14 +719,13 @@ def _priced_ledger(
     *,
     live: bool = True,
     since: date | None = None,
-    extra: frozenset[int] = frozenset(),
 ) -> tuple[analytics.Ledger, PriceBook, date]:
-    """The ledger in scope and its prices, and those of the `extra`
-    instruments, with intraday prices when `live`, for dates from `since` on."""
+    """The ledger in scope and its prices, with intraday prices when `live`,
+    for dates from `since` on."""
     today = local_today()
     ledger_ = _ledger(db, user_id, depot_id)
     quotes = analytics.live_quotes(ledger_, today) if live else {}
-    book = PriceBook.load(db, user_id, ledger_.instrument_ids | extra, quotes, since)
+    book = PriceBook.load(db, user_id, ledger_.instrument_ids, quotes, since)
     return ledger_, book, today
 
 
@@ -761,15 +761,19 @@ def get_performance(
         else None
     )
     ledger_, book, today = _priced_ledger(
-        db,
-        user_id,
-        depot_id,
-        live=end is None or end >= local_today(),
-        extra=frozenset({benchmark.id} if benchmark else ()),
+        db, user_id, depot_id, live=end is None or end >= local_today()
     )
-    return analytics.performance(
-        ledger_, book, start, min(end or today, today), benchmark
-    )
+    result = analytics.performance(ledger_, book, start, min(end or today, today))
+    if benchmark is not None:
+        # Stored prices only, so every depot scope shows the same line.
+        result.benchmark = analytics.benchmark_series(
+            benchmark,
+            PriceBook.load(db, user_id, {benchmark.id}),
+            result.start,
+            result.end,
+            _shown_from(db, user_id, benchmark.id),
+        )
+    return result
 
 
 @router.get("/returns", response_model=PortfolioReturnsOut)

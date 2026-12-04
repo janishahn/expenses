@@ -27,6 +27,7 @@ from expenses.services.main import BalanceAnchorService
 from expenses.services.market_data import IntradayQuote
 from expenses.services.portfolio.analytics import (
     Ledger,
+    benchmark_series,
     expense_balances,
     holdings,
     irr,
@@ -1622,14 +1623,14 @@ def test_drawdown_benchmark_and_monthly_returns_follow_the_return_index() -> Non
     benchmark = ledger.instruments[2]
     del ledger.instruments[2]
 
-    result = performance(ledger, book, None, end, benchmark)
+    result = performance(ledger, book, None, end)
     assert result.max_drawdown == pytest.approx(-0.2)
     assert (result.max_drawdown_from, result.max_drawdown_to) == (
         start + timedelta(days=1),
         start + timedelta(days=2),
     )
-    assert result.benchmark is not None
-    assert [round(point.ttwror, 4) for point in result.benchmark.points] == [
+    series = benchmark_series(benchmark, book, result.start, end, date.min)
+    assert [round(point.ttwror, 4) for point in series.points] == [
         0.0,
         0.1,
         0.2,
@@ -1637,11 +1638,14 @@ def test_drawdown_benchmark_and_monthly_returns_follow_the_return_index() -> Non
         0.0,
     ]
     # A range from the low: indexed to the day before it.
-    later = performance(ledger, book, start + timedelta(days=3), end, benchmark)
+    later = performance(ledger, book, start + timedelta(days=3), end)
     assert later.max_drawdown is None
-    assert [point.ttwror for point in later.benchmark.points] == pytest.approx(
-        [-1 / 6, -1 / 6]
-    )
+    series = benchmark_series(benchmark, book, later.start, end, date.min)
+    assert [point.ttwror for point in series.points] == pytest.approx([-1 / 6, -1 / 6])
+    # Prices before the user's history stay hidden: the first one shown is
+    # the base.
+    series = benchmark_series(benchmark, book, later.start, end, end)
+    assert [(point.date, point.ttwror) for point in series.points] == [(end, 0.0)]
 
     returns = period_returns(ledger, book, end)
     assert [(row.month, row.gain_cents) for row in returns.months] == [
@@ -1746,6 +1750,47 @@ def test_a_benchmark_and_prices_on_a_date_show_only_what_the_user_uses(
         (point["date"], round(point["ttwror"], 4))
         for point in performance_["benchmark"]["points"]
     ][::4] == [("2026-01-05", 0.0), ("2026-01-09", 0.1)]
+    # The same line in a depot that doesn't hold the benchmark.
+    paper = client.post(
+        "/api/portfolio/accounts",
+        headers=headers,
+        json={"name": "Ideas", "kind": "virtual"},
+    ).json()["id"]
+    assert (
+        client.get(
+            "/api/portfolio/performance"
+            f"?start=2026-01-05&end=2026-01-09&depot_id={paper}"
+        ).json()["benchmark"]
+        == performance_["benchmark"]
+    )
+    # Comparing with a security does not allow changing its shared symbol.
+    resolved = db_session.get(Instrument, instruments[_OTHER_ISIN])
+    resolved.symbol_status, resolved.yahoo_symbol = "resolved", "EXS1.DE"
+    db_session.commit()
+    assert (
+        client.post(
+            "/api/portfolio/instruments",
+            headers=headers,
+            json={"isin": _OTHER_ISIN, "yahoo_symbol": "OTHER.DE"},
+        ).status_code
+        == 403
+    )
 
     assert put({"benchmark_isin": None}).json()["benchmark"] is None
     assert client.get("/api/portfolio/performance").json()["benchmark"] is None
+
+
+def test_shares_sold_on_their_first_priced_day_stay_out_of_the_returns() -> None:
+    held = [("buy", 1, 1, -10_000)]
+    # Security 2, unpriced until day 2, is sold that day below its first price.
+    sold, gain = _ttwror_case(
+        [held + [("buy", 2, 1, -10_000)], [], [("sell", 2, 1, 9_800)]],
+        {1: [100, 100, 100], 2: [None, None, 100]},
+    )
+    assert (sold, gain) == (0.0, -200)
+    # Bought and sold that day: the trade counts as usual.
+    same_day, _ = _ttwror_case(
+        [held, [], [("buy", 2, 1, -10_000), ("sell", 2, 1, 9_800)]],
+        {1: [100, 100, 100], 2: [None, None, 100]},
+    )
+    assert same_day == pytest.approx((100 + 9_800 / 100) / (100 + 100) - 1)
