@@ -1,8 +1,9 @@
 """The Assistant: chats stored on the server, agent turns, and the stream clients render.
 
-A turn runs in a background task that feeds a queue. The HTTP response reads the
-queue, so a client that disconnects (Stop) only cancels the run through
-pydantic-ai, which keeps the partial messages, and the turn is still saved.
+A turn runs in a background task, one per chat, and finishes and saves whether or
+not a client reads it. Each HTTP response that streams it reads its own queue, and a
+client that left can follow the turn again from what it has so far. Stop cancels the
+run through pydantic-ai, which keeps the partial messages, and the turn is still saved.
 
 A write tool ends the run with an approval card. Deciding it applies the stored plan
 and records the tool result in one commit, and only then does the same turn continue.
@@ -16,7 +17,7 @@ import json
 import logging
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from time import perf_counter
 from typing import Annotated, Any, Literal
 from uuid import uuid4
@@ -102,11 +103,14 @@ HISTORY_TURNS = 20
 HISTORY_IMAGES = 8
 # Turns an opened chat shows, newest last, so a long-running chat stays light.
 CHAT_TURNS = 100
-# Lines a turn holds for a slow client before the run waits for it to catch up.
-STREAM_BUFFER_LINES = 64
+# Lines a turn holds for a client that stopped reading before it drops that client,
+# which follows the turn again once it's back. The run never waits for a client.
+STREAM_BUFFER_LINES = 1024
 # Caps a turn's model output, reasoning included. It is checked here rather than
 # sent to the backend, so models with a smaller output limit still accept requests.
 TURN_OUTPUT_TOKENS = 100_000
+# How long shutdown waits for the turns it stops to save.
+SHUTDOWN_SAVE_SECONDS = 5
 TurnStatus = Literal["completed", "stopped", "failed"]
 
 
@@ -199,8 +203,20 @@ class AssistantTurnOut(OutModel):
     created_at: datetime
 
 
+class AssistantRunningTurnOut(OutModel):
+    """The turn still running in a chat, as far as it got."""
+
+    user_text: str
+    # The ids of the images sent with the question; a new question's images are
+    # saved when its turn ends.
+    images: list[int]
+    items: list[AssistantItem]
+
+
 class AssistantChatOut(AssistantChatSummaryOut):
+    # Without the turn that is running, which a retry or a decided card rewrites.
     turns: list[AssistantTurnOut]
+    running: AssistantRunningTurnOut | None
 
 
 class AssistantNotFoundError(LookupError):
@@ -209,6 +225,9 @@ class AssistantNotFoundError(LookupError):
 
 class AssistantConflictError(Exception):
     pass
+
+
+STILL_ANSWERING = "The Assistant is still answering in this chat."
 
 
 class AssistantDecisionIn(BaseModel):
@@ -544,8 +563,6 @@ class TurnRequest:
     replace_saved_at: datetime | None = None
     # Continues this turn after the user decided its approval cards.
     continue_seq: int | None = None
-    # Starts the chat. Any other turn whose chat is gone was deleted while it ran.
-    new_chat: bool = False
 
 
 class AssistantService:
@@ -587,6 +604,15 @@ class AssistantService:
             .order_by(AssistantTurn.seq.desc())
             .limit(CHAT_TURNS)
         ).all()
+        live = _LIVE.get(chat.id)
+        # A retry or a decided card rewrites the chat's last turn as it runs.
+        rewrites = (
+            None
+            if live is None
+            else live.request.continue_seq
+            if live.request.continue_seq is not None
+            else live.request.replace_seq
+        )
         images: dict[int, list[int]] = {}
         for image_id, turn_id in self.session.execute(
             select(AssistantTurnImage.id, AssistantTurnImage.turn_id)
@@ -609,7 +635,19 @@ class AssistantService:
                     created_at=turn.created_at,
                 )
                 for turn in reversed(turns)
+                if rewrites is None or turn.seq < rewrites
             ],
+            running=None
+            if live is None
+            else AssistantRunningTurnOut(
+                user_text=live.request.user_text,
+                images=next(
+                    (images.get(turn.id, []) for turn in turns if turn.seq == rewrites),
+                    [],
+                ),
+                # The run adds to its items meanwhile, so this reads a copy.
+                items=list(live.items),
+            ),
         )
 
     def image(self, image_id: int) -> bytes:
@@ -727,16 +765,21 @@ class AssistantService:
         self, *, chat_id: str | None, text: str, images: tuple[bytes, ...] = ()
     ) -> TurnRequest:
         if chat_id is None:
-            return TurnRequest(
+            # Saved before the turn runs, so a client that leaves finds it in Recents.
+            now = datetime.now(UTC).replace(tzinfo=None)
+            chat = AssistantChat(
+                id=uuid4().hex,
                 user_id=self.user_id,
-                chat_id=uuid4().hex,
                 title=_title(text),
-                user_text=text,
-                images=images,
-                new_chat=True,
+                created_at=now,
+                updated_at=now,
             )
-        chat = self.chat(chat_id)
-        self._dismiss_pending(chat)
+            self.session.add(chat)
+            self.session.commit()
+        else:
+            chat = self.chat(chat_id)
+            _require_idle(chat.id)
+            self._dismiss_pending(chat)
         return TurnRequest(
             user_id=self.user_id,
             chat_id=chat.id,
@@ -747,6 +790,7 @@ class AssistantService:
 
     def retry_turn(self, chat_id: str) -> TurnRequest:
         chat = self.chat(chat_id)
+        _require_idle(chat.id)
         last = self._last_turn(chat.id)
         if last is None:
             raise AssistantNotFoundError("This chat has nothing to retry")
@@ -782,6 +826,7 @@ class AssistantService:
         turn can continue, or fail to, without the change applying twice.
         """
         chat = self.chat(chat_id)
+        _require_idle(chat.id)
         self._lock_chat(chat)
         turn = self._last_turn(chat.id)
         items = ITEMS.validate_json(turn.items_json) if turn else []
@@ -1007,45 +1052,118 @@ def _seen_reference(history: list[ModelMessage]) -> dict[str, str]:
     return seen
 
 
-@dataclass
-class _TurnHandle:
-    """Lets the HTTP response stop the run it streams."""
+def _line(event: dict[str, Any]) -> str:
+    return json.dumps(event, ensure_ascii=False) + "\n"
 
+
+@dataclass(eq=False)
+class _LiveTurn:
+    """A turn running in the background, and the responses streaming it."""
+
+    request: TurnRequest
+    # The turn's items so far, which the run updates in place.
+    items: list[AssistantItem] = field(default_factory=list)
+    listeners: set[asyncio.Queue[str | None]] = field(default_factory=set)
     events: AgentRunEvents[str | DeferredToolRequests] | None = None
     stop_requested: bool = False
+    task: asyncio.Task[None] | None = None
 
     def stop(self) -> None:
         self.stop_requested = True
         if self.events is not None:
             self.events.cancel()
 
+    def send(self, line: str | None) -> None:
+        for queue in list(self.listeners):
+            if line is not None and queue.qsize() >= STREAM_BUFFER_LINES:
+                # The response ends, and its client follows the turn again later.
+                self.listeners.discard(queue)
+                while not queue.empty():
+                    queue.get_nowait()
+                queue.put_nowait(None)
+            else:
+                queue.put_nowait(line)
 
-# Running turns, kept referenced so the event loop does not drop them mid-run.
-_RUNNING: set[asyncio.Task[None]] = set()
+    def follow(self) -> AsyncIterator[str]:
+        """Streams the turn from its start line and the items it has so far."""
+        queue: asyncio.Queue[str | None] = asyncio.Queue()
+        queue.put_nowait(
+            _line(
+                {
+                    "type": "start",
+                    "chat_id": self.request.chat_id,
+                    "title": self.request.title,
+                }
+            )
+        )
+        for item in self.items:
+            queue.put_nowait(
+                _line({"type": "item", "item": item.model_dump(mode="json")})
+            )
+        self.listeners.add(queue)
+        return self._read(queue)
+
+    async def _read(self, queue: asyncio.Queue[str | None]) -> AsyncIterator[str]:
+        try:
+            while (line := await queue.get()) is not None:
+                yield line
+        finally:
+            # A client that leaves stops reading; the turn runs on.
+            self.listeners.discard(queue)
 
 
-async def stream_turn(
+# Running turns by chat. The app runs in one process, so this holds every turn.
+_LIVE: dict[str, _LiveTurn] = {}
+
+
+def _require_idle(chat_id: str) -> None:
+    if chat_id in _LIVE:
+        raise AssistantConflictError(STILL_ANSWERING)
+
+
+def stream_turn(
     request: TurnRequest,
     *,
     model: AssistantModel,
     session_factory: Callable[[], Session],
     client: AssistantClient,
 ) -> AsyncIterator[str]:
-    queue: asyncio.Queue[str | None] = asyncio.Queue(maxsize=STREAM_BUFFER_LINES)
-    handle = _TurnHandle()
-    task = asyncio.create_task(
-        _run_turn(request, model, session_factory, client, queue, handle)
+    """Starts the turn in the background and streams it from its first line.
+
+    Runs on the event loop. The turn finishes and saves whether or not anyone reads.
+    """
+    _require_idle(request.chat_id)
+    live = _LiveTurn(request)
+    lines = live.follow()
+    live.task = asyncio.create_task(
+        _run_turn(request, model, session_factory, client, live)
     )
-    _RUNNING.add(task)
-    task.add_done_callback(_RUNNING.discard)
-    try:
-        while (line := await queue.get()) is not None:
-            yield line
-    finally:
-        handle.stop()
-        # Nobody reads the queue now, so free a run waiting for room in it.
-        while not queue.empty():
-            queue.get_nowait()
+    _LIVE[request.chat_id] = live
+    return lines
+
+
+def follow_turn(chat_id: str) -> AsyncIterator[str] | None:
+    """Streams the chat's running turn from what it has so far, or None when idle.
+
+    Runs on the event loop.
+    """
+    live = _LIVE.get(chat_id)
+    return live.follow() if live is not None else None
+
+
+def stop_turn(chat_id: str) -> None:
+    """Stops the chat's running turn, which saves what it wrote. Runs on the event loop."""
+    if (live := _LIVE.get(chat_id)) is not None:
+        live.stop()
+
+
+async def stop_turns() -> None:
+    """Stops every running turn and waits for them to save, as the app shuts down."""
+    tasks = [live.task for live in _LIVE.values() if live.task is not None]
+    for live in _LIVE.values():
+        live.stop()
+    if tasks:
+        await asyncio.wait(tasks, timeout=SHUTDOWN_SAVE_SECONDS)
 
 
 async def _run_turn(
@@ -1053,22 +1171,16 @@ async def _run_turn(
     model: AssistantModel,
     session_factory: Callable[[], Session],
     client: AssistantClient,
-    queue: asyncio.Queue[str | None],
-    handle: _TurnHandle,
+    live: _LiveTurn,
 ) -> None:
-    async def put(event: dict[str, Any] | None) -> None:
-        # Once the response stops reading, the run finishes and saves without it.
-        if not handle.stop_requested:
-            await queue.put(
-                None if event is None else json.dumps(event, ensure_ascii=False) + "\n"
-            )
+    def put(event: dict[str, Any]) -> None:
+        live.send(_line(event))
 
     session = session_factory()
     deps: AssistantReader | None = None
     try:
-        await put({"type": "start", "chat_id": request.chat_id, "title": request.title})
         prompt: str | None = request.user_text
-        items: list[AssistantItem] = []
+        items = live.items
         with_images = model.reads_images is not False
         if request.continue_seq is None:
             history = _history(
@@ -1076,12 +1188,12 @@ async def _run_turn(
             )
         else:
             turn = _turn(session, request.chat_id, request.continue_seq)
-            items = ITEMS.validate_json(turn.items_json)
+            items[:] = ITEMS.validate_json(turn.items_json)
             approvals = [item for item in items if isinstance(item, ApprovalItem)]
             for item in approvals:
-                await put({"type": "item", "item": item.model_dump(mode="json")})
+                put({"type": "item", "item": item.model_dump(mode="json")})
             if any(item.state == "pending" for item in approvals):
-                await put({"type": "end", "status": "completed"})
+                put({"type": "end", "status": "completed"})
                 return
             prompt = None
             current = ModelMessagesTypeAdapter.validate_json(turn.messages_json)
@@ -1148,11 +1260,11 @@ async def _run_turn(
                 output_tokens_limit=TURN_OUTPUT_TOKENS,
             ),
         ) as events:
-            handle.events = events
-            if handle.stop_requested:
+            live.events = events
+            if live.stop_requested:
                 events.cancel()
             async for event in stream.transform_stream(events):
-                await put(event)
+                put(event)
             messages: list[ModelMessage]
             usage: RunUsage
             if stream.cancelled is not None:
@@ -1171,7 +1283,7 @@ async def _run_turn(
                 messages = result.new_messages()
                 usage = result.usage
         for event in stream.finish(status):
-            await put(event)
+            put(event)
         failure = (
             _failure_message(stream.error, images_from=images_from)
             if stream.error is not None
@@ -1196,7 +1308,7 @@ async def _run_turn(
         end: dict[str, Any] = {"type": "end", "status": status}
         if failure is not None:
             end["message"] = failure
-        await put(end)
+        put(end)
     except Exception as exc:  # noqa: BLE001 - logs the crash and ends the stream
         session.rollback()
         log_event(
@@ -1206,7 +1318,7 @@ async def _run_turn(
             chat_id=request.chat_id,
             error=repr(exc),
         )
-        await put(
+        put(
             {
                 "type": "end",
                 "status": "failed",
@@ -1217,7 +1329,10 @@ async def _run_turn(
         if deps is not None:
             deps.close()
         session.close()
-        await put(None)
+        # Gone before the last line, so a client that reads it finds the turn saved.
+        if _LIVE.get(request.chat_id) is live:
+            del _LIVE[request.chat_id]
+        live.send(None)
 
 
 def _turn(session: Session, chat_id: str, seq: int) -> AssistantTurn:
@@ -1245,18 +1360,9 @@ def _save_turn(
     started_at: datetime,
     duration_ms: int,
 ) -> None:
-    """Saves the turn, its chat, its proposed changes, and its usage in one commit."""
+    """Saves the turn, its proposed changes, and its usage in one commit."""
     now = datetime.utcnow()
     chat = session.get(AssistantChat, request.chat_id)
-    if chat is None and request.new_chat:
-        chat = AssistantChat(
-            id=request.chat_id,
-            user_id=request.user_id,
-            title=request.title,
-            created_at=now,
-            updated_at=now,
-        )
-        session.add(chat)
     if chat is not None:
         chat.updated_at = now
         # Writing the chat first takes the write lock, so the reads below stay

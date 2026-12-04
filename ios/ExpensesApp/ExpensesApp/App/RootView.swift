@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var selectedPrimaryDestination: AppDestination = .dashboard
     @State private var morePath: [AppDestination] = []
@@ -31,6 +32,9 @@ struct RootView: View {
                 budgetsMonth = .current
                 budgetsPath = []
             }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            model.assistantSceneChanged(active: phase == .active, background: phase == .background)
         }
         .task {
             await model.testConnection()

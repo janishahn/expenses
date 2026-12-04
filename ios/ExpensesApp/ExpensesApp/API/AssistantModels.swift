@@ -213,8 +213,23 @@ struct AssistantChat: Decodable {
         }
     }
 
+    /// The turn still running in the chat, as far as it got.
+    struct Running: Decodable {
+        let userText: String
+        /// The ids of the images sent with the question; a new question's images are saved when its turn ends.
+        let images: [Int]
+        let items: [AssistantItem]
+
+        enum CodingKeys: String, CodingKey {
+            case images, items
+            case userText = "user_text"
+        }
+    }
+
     let id: String
+    /// Without the turn that is running, which a retry or a decided card rewrites.
     let turns: [Turn]
+    let running: Running?
 }
 
 /// A question and its answer as the Assistant screen shows them.

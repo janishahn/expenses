@@ -314,7 +314,8 @@ struct ExpensesAPIClient {
         try await request(path: "/api/assistant/chats/\(id)", bearerToken: token)
     }
 
-    /// Sends a message, starting a chat when `chatID` is nil. Cancelling the stream stops the answer.
+    /// Sends a message, starting a chat when `chatID` is nil. The answer runs on the server whether or not
+    /// the stream is read; cancelling the stream only stops reading it.
     func assistantMessageStream(
         _ body: AssistantMessageRequest,
         token: String
@@ -359,6 +360,16 @@ struct ExpensesAPIClient {
         assistantStream(path: "/api/assistant/chats/\(chatID)/retry/stream", body: nil, token: token)
     }
 
+    /// Follows the chat's running answer from what it has so far. Ends at once when no answer is running.
+    func assistantFollowStream(chatID: String, token: String) -> AsyncThrowingStream<AssistantStreamEvent, Error> {
+        assistantStream(path: "/api/assistant/chats/\(chatID)/stream", method: "GET", body: nil, token: token)
+    }
+
+    /// Stops the chat's running answer; its stream then ends as stopped.
+    func stopAssistantTurn(chatID: String, token: String) async throws {
+        let _: EmptyResponse = try await request(path: "/api/assistant/chats/\(chatID)/stop", method: "POST", bearerToken: token)
+    }
+
     /// Approves or dismisses a proposed change; the turn then continues.
     func assistantDecisionStream(
         chatID: String,
@@ -370,6 +381,7 @@ struct ExpensesAPIClient {
 
     private func assistantStream(
         path: String,
+        method: String = "POST",
         body: Data?,
         contentType: String = "application/json",
         token: String
@@ -382,7 +394,7 @@ struct ExpensesAPIClient {
                         throw APIErrorInfo(message: "Request URL is invalid.")
                     }
                     var request = URLRequest(url: url)
-                    request.httpMethod = "POST"
+                    request.httpMethod = method
                     request.setValue("application/x-ndjson", forHTTPHeaderField: "Accept")
                     request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
                     if let body {

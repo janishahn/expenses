@@ -95,6 +95,11 @@ final class AppModel {
     var assistantAcceptsImages: Bool?
     var isAssistantStreaming = false
     private var assistantStreamTask: Task<Void, Never>?
+    /// Stop was pressed for the answer being read; a turn the server starts after it stops too.
+    private var assistantStopRequested = false
+    /// The open chat's answer may still be running on the server while nothing reads it, so
+    /// the chat reloads once the app is active again.
+    private var assistantResumePending = false
     // Each stream's number; a stream that is no longer the latest leaves the screen alone.
     private var assistantStreamSeq = 0
     private var assistantTurnSeq = 0
@@ -786,6 +791,9 @@ final class AppModel {
             }
             assistantTurns = Self.savedAssistantTurns(chat)
             assistantChatState = .ready
+            if chat.running != nil {
+                followAssistantTurn(chatID: id)
+            }
         } catch let error as APIErrorInfo {
             if error.statusCode == 401 {
                 handleAPIError(error)
@@ -863,22 +871,83 @@ final class AppModel {
         streamAssistantTurn(last.id, decision: body) { $0.assistantDecisionStream(chatID: chatID, body, token: token) }
     }
 
-    /// Stops the answer. The server keeps what it wrote so far.
+    /// Stops the answer. The server keeps what it wrote so far, and the stream ends as stopped.
     func cancelAssistantMessage() {
-        assistantStreamTask?.cancel()
+        assistantStopRequested = true
+        if let chatID = assistantChatID {
+            sendAssistantStop(chatID: chatID)
+        }
     }
 
+    private func sendAssistantStop(chatID: String) {
+        guard let token else {
+            return
+        }
+        let client = apiClient
+        Task {
+            try? await client.stopAssistantTurn(chatID: chatID, token: token)
+        }
+    }
+
+    /// Stops reading the answer; the server runs it on and saves it.
     private func stopAssistantStream() {
         assistantStreamTask?.cancel()
         assistantStreamTask = nil
         assistantStreamSeq += 1
         isAssistantStreaming = false
+        assistantResumePending = false
+    }
+
+    /// iOS suspends a backgrounded app, which drops its stream. The answer runs on the
+    /// server, so the app stops reading and follows the answer again once it's active.
+    func assistantSceneChanged(active: Bool, background: Bool) {
+        if background, isAssistantStreaming {
+            stopAssistantStream()
+            assistantResumePending = true
+        } else if active, assistantResumePending, let chatID = assistantChatID, !isAssistantStreaming {
+            assistantResumePending = false
+            Task { await reloadAssistantChat(chatID) }
+        }
+    }
+
+    /// Shows the chat as the server has it, and follows its answer if one is still running.
+    private func reloadAssistantChat(_ chatID: String) async {
+        guard let token else {
+            return
+        }
+        guard let chat = try? await apiClient.assistantChat(id: chatID, token: token) else {
+            guard assistantChatID == chatID, !isAssistantStreaming else {
+                return
+            }
+            assistantResumePending = true
+            if let last = assistantTurns.last, last.status == .streaming {
+                finishAssistantTurn(last.id, status: .failed(Self.assistantLostConnection))
+            }
+            return
+        }
+        guard assistantChatID == chatID, !isAssistantStreaming else {
+            return
+        }
+        assistantTurns = Self.savedAssistantTurns(chat)
+        if chat.running != nil {
+            followAssistantTurn(chatID: chatID)
+        }
+        await loadAssistantChats()
+    }
+
+    private func followAssistantTurn(chatID: String) {
+        guard let token, let last = assistantTurns.last else {
+            return
+        }
+        streamAssistantTurn(last.id, following: true) { $0.assistantFollowStream(chatID: chatID, token: token) }
     }
 
     private static let assistantSavedFailure = "This answer didn't finish."
+    private static let assistantLostConnection = "The connection to the server was lost. Try again."
 
+    /// The chat's saved turns, then the one still running, which a stream then follows.
     private static func savedAssistantTurns(_ chat: AssistantChat) -> [AssistantTurn] {
-        chat.turns.map { turn in
+        var turns = chat.turns.map { turn in
             AssistantTurn(
                 id: "turn-\(turn.id)",
                 userText: turn.userText,
@@ -889,6 +958,20 @@ final class AppModel {
                 received: true
             )
         }
+        if let running = chat.running {
+            turns.append(
+                AssistantTurn(
+                    id: "running-\(chat.id)",
+                    userText: running.userText,
+                    images: running.images.map(AssistantImage.saved),
+                    items: running.items,
+                    status: .streaming,
+                    live: true,
+                    received: true
+                )
+            )
+        }
+        return turns
     }
 
     private static func assistantStatus(_ status: AssistantTurnStatus, message: String?) -> AssistantTurn.Status {
@@ -905,15 +988,22 @@ final class AppModel {
     private func streamAssistantTurn(
         _ turnID: String,
         decision: AssistantDecisionRequest? = nil,
+        following: Bool = false,
         open: @escaping (ExpensesAPIClient) -> AsyncThrowingStream<AssistantStreamEvent, Error>
     ) {
         isAssistantStreaming = true
         assistantStreamSeq += 1
+        assistantStopRequested = false
+        assistantResumePending = false
         let streamID = assistantStreamSeq
         let client = apiClient
         assistantStreamTask = Task {
             var ended: AssistantTurn.Status?
             var failure: String?
+            // Once the server has the turn, it answers whether or not the app reads along.
+            var received = following
+            var eventCount = 0
+            var connectionLost = false
             var decidedCardArrived = false
             // Text reaches the transcript at most every 50 ms instead of once per token.
             var pending: (id: String, text: String)?
@@ -928,6 +1018,13 @@ final class AppModel {
                 for try await event in open(client) {
                     guard streamID == assistantStreamSeq else {
                         return
+                    }
+                    eventCount += 1
+                    if case let .start(chatID) = event {
+                        received = true
+                        if assistantStopRequested {
+                            sendAssistantStop(chatID: chatID)
+                        }
                     }
                     if case let .delta(id, text) = event {
                         if let held = pending, held.id != id {
@@ -956,20 +1053,33 @@ final class AppModel {
             } catch {
                 if !Task.isCancelled, (error as? URLError)?.code != .cancelled {
                     failure = error.localizedDescription
+                    connectionLost = true
                 }
             }
             guard streamID == assistantStreamSeq else {
                 return
             }
             flushText()
+            // The stream broke off mid-answer, so the chat shows what the server saved, or
+            // follows the answer if it is still running.
+            if ended == nil, received, failure == nil || connectionLost, eventCount > 0 || following, let chatID = assistantChatID {
+                isAssistantStreaming = false
+                assistantStreamTask = nil
+                await reloadAssistantChat(chatID)
+                if assistantTurns.last?.items.contains(where: { $0.state == .applied }) == true, let token {
+                    await runRequest {
+                        try await reloadPrimaryData()
+                        try await reloadBudgetViews(token: token)
+                    }
+                }
+                return
+            }
             let status: AssistantTurn.Status = if let ended {
                 ended
             } else if let failure {
                 .failed(failure)
-            } else if Task.isCancelled {
-                .stopped
             } else {
-                .failed("The connection to the server was lost. Try again.")
+                .failed(Self.assistantLostConnection)
             }
             finishAssistantTurn(turnID, status: status)
             isAssistantStreaming = false
