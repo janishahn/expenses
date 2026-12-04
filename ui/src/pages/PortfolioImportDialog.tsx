@@ -31,6 +31,8 @@ import { DepotDialog } from "./DepotSettings"
 const PREVIEW_COLUMNS: Columns = { columns: "56px minmax(0, 1fr) auto" }
 const PREVIEW_ROWS = 3
 const PREVIEW_ERRORS = 5
+// The server's limit per upload (`_PDF_MAX_FILES` in api/portfolio_routes.py).
+const MAX_PDFS = 50
 
 const plural = (count: number, word: string) => `${formatCount(count)} ${word}${count === 1 ? "" : "s"}`
 
@@ -114,12 +116,13 @@ type Batch = { files: File[]; accountId: number }
 
 // Broker PDFs or one CSV file into a depot: choose, preview the bookings they hold, then import the
 // new ones. Files the reader cannot use are named with the reason; row errors block the import.
-export function PortfolioImportDialog({ onClose }: { onClose: () => void }) {
+// The depot starts as `accountId` when given, else the likely one.
+export function PortfolioImportDialog({ accountId: startAccount = null, onClose }: { accountId?: number | null; onClose: () => void }) {
   const queryClient = useQueryClient()
   const isDesktop = useIsDesktop()
   const depots = useDepots()
   const bookings = useBookings()
-  const [chosenAccount, setAccountId] = useState<number | null>(null)
+  const [chosenAccount, setAccountId] = useState<number | null>(startAccount)
   const accountId = chosenAccount ?? likelyDepot(bookings.data, depots.data)
   const [depotError, setDepotError] = useState<string | null>(null)
   const [addingDepot, setAddingDepot] = useState(false)
@@ -232,8 +235,8 @@ export function PortfolioImportDialog({ onClose }: { onClose: () => void }) {
                 {preview.isPending
                   ? "Reading the files…"
                   : isDesktop
-                    ? "Drop broker PDFs or a CSV file, or choose them"
-                    : "Choose broker PDFs or a CSV file"}
+                    ? `Drop up to ${MAX_PDFS} broker PDFs or a CSV file, or choose them`
+                    : `Choose up to ${MAX_PDFS} broker PDFs or a CSV file`}
               </FileDrop>
             </Field>
           </FieldGrid>

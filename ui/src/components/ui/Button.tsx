@@ -1,4 +1,4 @@
-import { forwardRef, type ButtonHTMLAttributes, type ComponentProps } from "react"
+import { forwardRef, type ButtonHTMLAttributes, type ComponentProps, type ReactNode } from "react"
 import type { Icon } from "@phosphor-icons/react"
 import { Link } from "react-router-dom"
 import clsx from "clsx"
@@ -60,6 +60,29 @@ export const LinkButton = forwardRef<
     </Link>
   )
 })
+
+// A text link to a part of the same page, such as a figure's note to the rows it leaves out. It
+// scrolls the element with that id into view and focuses it; `onJump` first reveals it.
+export function JumpLink({ target, onJump, children }: { target: string; onJump?: () => void; children: ReactNode }) {
+  return (
+    <a
+      href={`#${target}`}
+      className={s.link}
+      onClick={(event) => {
+        event.preventDefault()
+        onJump?.()
+        // After the render that `onJump` started.
+        requestAnimationFrame(() => {
+          const element = document.getElementById(target)
+          element?.scrollIntoView({ block: "center" })
+          element?.focus({ preventScroll: true })
+        })
+      }}
+    >
+      {children}
+    </a>
+  )
+}
 
 type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> & {
   icon: Icon

@@ -24,6 +24,7 @@ import { confirmDialog } from "../components/confirm"
 import { Amount } from "../components/ui/Amount"
 import { Button } from "../components/ui/Button"
 import { Dialog } from "../components/ui/Dialog"
+import { Status } from "../components/ui/EmptyState"
 import { MenuItem, MenuSeparator } from "../components/ui/Menu"
 import { Field, FieldError, FieldGrid, Select, TextArea, TextField } from "../components/ui/TextField"
 import { showToast } from "../components/ui/toast-store"
@@ -141,6 +142,23 @@ function readCash(kind: Kind, form: Form, grossText: string) {
     amounts: { gross_cents: gross.value, fee_cents: fee.value, tax_cents: tax.value, net_cents: outgoing ? -net.value : net.value },
     errors: { gross: gross.error, fee: fee.error, tax: tax.error, net: net.error },
   }
+}
+
+// Which way a tax booking moves money, once its tax and net read: a tax takes it, a refund (a
+// negative tax) returns it.
+function TaxDirection({ form }: { form: Form }) {
+  const tax = parseSignedAmountCents(form.tax)
+  const net = parseAmountCents(form.net)
+  if (!tax || !net) return null
+  return tax > 0 ? (
+    <Status>
+      Tax paid <Amount cents={net} kind="expense" />
+    </Status>
+  ) : (
+    <Status>
+      Tax refund <Amount cents={net} kind="income" />
+    </Status>
+  )
 }
 
 function readSplit(ratio: string): Read<[number, number] | null> {
@@ -605,6 +623,7 @@ export function BookingDialog({
               <TextArea rows={2} maxLength={2000} value={form.note} onChange={(event) => set("note", event.target.value)} />
             </Field>
           </FieldGrid>
+          {kind === "tax" ? <TaxDirection form={form} /> : null}
         </form>
         {failure ? <FieldError>{getApiErrorMessage(failure, "Unable to save the booking.")}</FieldError> : null}
       </Dialog>

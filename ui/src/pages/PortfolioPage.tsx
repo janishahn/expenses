@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useMemo, useState, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { ChartPieSliceIcon } from "@phosphor-icons/react/ChartPieSlice"
 import { EyeIcon } from "@phosphor-icons/react/Eye"
@@ -9,13 +9,15 @@ import type {
   PortfolioAccount,
   PortfolioHolding,
   PortfolioHoldings,
+  PortfolioInstrument,
   PortfolioIntraday,
   PortfolioNetWorth,
   PortfolioPerformance,
+  PortfolioRealizedGains,
   PortfolioUnpriced,
 } from "../app/api-types"
 import { useModules } from "../app/auth"
-import { formatPercent, formatPricePrivate, formatQuantity, formatShortDate } from "../app/format"
+import { formatCount, formatPercent, formatPricePrivate, formatQuantity, formatShortDate } from "../app/format"
 import {
   INSTRUMENT_KIND_LABEL,
   PORTFOLIO_KEY,
@@ -31,7 +33,7 @@ import {
 import { setPrivacy, usePrivacy } from "../app/privacy"
 import { shortDateLabel } from "../app/transactions"
 import { Amount, Gain, PercentChange } from "../components/ui/Amount"
-import { IconButton, LinkButton } from "../components/ui/Button"
+import { IconButton, JumpLink, LinkButton } from "../components/ui/Button"
 import { InstrumentGlyph } from "../components/ui/CategoryGlyph"
 import { ChartCard, ChartTable, ChartTooltip, type LegendEntry } from "../components/ui/ChartCard"
 import { CardRow, Donut, LineChart, type DonutItem } from "../components/ui/Charts"
@@ -50,6 +52,11 @@ const HOLDING_COLUMNS: Columns = {
   columns: "18px minmax(160px, 1fr) minmax(0, 140px) 104px 128px 76px 128px 128px",
   narrowColumns: "18px minmax(0, 1fr) 128px 76px 128px 128px",
   mobileColumns: "18px minmax(0, 1fr) auto auto",
+}
+const CLOSED_COLUMNS: Columns = {
+  columns: "18px minmax(160px, 1fr) minmax(0, 140px) 104px 128px",
+  narrowColumns: "18px minmax(0, 1fr) 104px 128px",
+  mobileColumns: "18px minmax(0, 1fr) auto",
 }
 
 const FULL_DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
@@ -115,6 +122,8 @@ function ChangeLine({
   performance: PortfolioPerformance | undefined
 }) {
   if (range === "1d") {
+    // No earlier price to compare with.
+    if (!holdings.day_change_on) return "–"
     const before = holdings.value_cents - holdings.day_change_cents
     return (
       <>
@@ -129,10 +138,28 @@ function ChangeLine({
   return (
     <>
       <Gain cents={performance.gain_cents} />
-      {performance.ttwror !== null ? <> · {formatPercent(performance.ttwror * 100, { signed: true, tenths: true })}</> : null}
+      {/* None while no money was invested in the range. */}
+      <> · {performance.ttwror !== null ? formatPercent(performance.ttwror * 100, { signed: true, tenths: true }) : "–"}</>
       {since ? <> since {formatShortDate(since)}</> : null}
     </>
   )
+}
+
+const UNPRICED_ANCHOR = "portfolio-unpriced"
+
+// Holdings without any price count as nothing in a total, so a figure that leaves them out says so
+// and links to them.
+function UnpricedNote({ count, onJump }: { count: number; onJump: () => void }) {
+  return (
+    <JumpLink target={UNPRICED_ANCHOR} onJump={onJump}>
+      Without {count === 1 ? "1 unpriced holding" : `${formatCount(count)} unpriced holdings`}
+    </JumpLink>
+  )
+}
+
+// A value of only unpriced holdings is unknown, not zero.
+function ValueTotal({ holdings }: { holdings: PortfolioHoldings }) {
+  return !holdings.holdings.length && holdings.unpriced.length ? "–" : <Amount cents={holdings.value_cents} />
 }
 
 const VALUE_LEGEND: LegendEntry[] = [
@@ -140,7 +167,17 @@ const VALUE_LEGEND: LegendEntry[] = [
   { key: "invested", label: "Invested", color: "var(--ink-3)", mark: "line" },
 ]
 
-function ValueCard({ holdings, range, onRange }: { holdings: PortfolioHoldings; range: ChartRange; onRange: (range: ChartRange) => void }) {
+function ValueCard({
+  holdings,
+  range,
+  onRange,
+  note,
+}: {
+  holdings: PortfolioHoldings
+  range: ChartRange
+  onRange: (range: ChartRange) => void
+  note: ReactNode
+}) {
   const isDesktop = useIsDesktop()
   const start = rangeStart(range)
   const intradayRange = range === "1d" ? "1d" : range === "1w" ? "5d" : null
@@ -177,7 +214,7 @@ function ValueCard({ holdings, range, onRange }: { holdings: PortfolioHoldings; 
           ? "No prices today yet"
           : "No values in this range"
 
-  const total = <Amount cents={holdings.value_cents} />
+  const total = <ValueTotal holdings={holdings} />
   const detail = <ChangeLine range={range} start={start} holdings={holdings} performance={performance.data} />
   return (
     <ChartCard
@@ -185,7 +222,7 @@ function ValueCard({ holdings, range, onRange }: { holdings: PortfolioHoldings; 
       meta={isDesktop ? total : undefined}
       controls={<SegmentedControl label="Range" value={range} options={RANGE_OPTIONS} onChange={onRange} fullWidth={!isDesktop} />}
       controlsBelow
-      lead={isDesktop ? { detail } : { value: total, detail }}
+      lead={isDesktop ? { detail, note } : { value: total, detail, note }}
       legend={plot?.invested ? VALUE_LEGEND : []}
       empty={empty}
       table={
@@ -234,7 +271,7 @@ function ValueCard({ holdings, range, onRange }: { holdings: PortfolioHoldings; 
   )
 }
 
-function AllocationCard({ holdings, depots }: { holdings: PortfolioHoldings; depots: PortfolioAccount[] | undefined }) {
+function AllocationCard({ holdings, depots, note }: { holdings: PortfolioHoldings; depots: PortfolioAccount[] | undefined; note: ReactNode }) {
   const navigate = useNavigate()
   const isDesktop = useIsDesktop()
   const [by, setBy] = useState<AllocationBy>("holding")
@@ -292,6 +329,7 @@ function AllocationCard({ holdings, depots }: { holdings: PortfolioHoldings; dep
           onChange={setBy}
         />
       }
+      lead={note ? { note } : undefined}
       empty={total > 0 ? undefined : "No priced holdings"}
       table={
         <ChartTable
@@ -333,7 +371,89 @@ function sortHoldings(holdings: PortfolioHolding[], field: SortField, direction:
   })
 }
 
-function HoldingsCard({ holdings, depots }: { holdings: PortfolioHoldings; depots: PortfolioAccount[] | undefined }) {
+type ClosedPosition = {
+  instrument: PortfolioInstrument
+  accountIds: number[]
+  lastSold: string
+  gainCents: number
+}
+
+// Securities sold off in every depot, with their realized gain, the latest sale first. A position
+// that only left by a transfer out has no sale and is not one.
+function closedPositions(sales: PortfolioRealizedGains["sales"], holdings: PortfolioHoldings): ClosedPosition[] {
+  const open = new Set([...holdings.holdings, ...holdings.unpriced].map((entry) => entry.instrument.id))
+  const byId = new Map<number, ClosedPosition>()
+  for (const sale of sales) {
+    if (open.has(sale.instrument.id)) continue
+    const entry = byId.get(sale.instrument.id) ?? { instrument: sale.instrument, accountIds: [], lastSold: sale.occurred_on, gainCents: 0 }
+    if (!entry.accountIds.includes(sale.account_id)) entry.accountIds.push(sale.account_id)
+    if (sale.occurred_on > entry.lastSold) entry.lastSold = sale.occurred_on
+    entry.gainCents += sale.gain_cents
+    byId.set(sale.instrument.id, entry)
+  }
+  return [...byId.values()].sort((a, b) => b.lastSold.localeCompare(a.lastSold))
+}
+
+function ClosedList({ holdings, depots }: { holdings: PortfolioHoldings; depots: PortfolioAccount[] | undefined }) {
+  const navigate = useNavigate()
+  const realized = useQuery({
+    queryKey: [...PORTFOLIO_KEY, "realized-gains"],
+    queryFn: () => apiFetch<PortfolioRealizedGains>("/api/portfolio/realized-gains"),
+  })
+  if (realized.isLoading) return <EmptyState inline>Loading…</EmptyState>
+  if (!realized.data) return <EmptyState inline>Closed positions are unavailable</EmptyState>
+  const closed = closedPositions(realized.data.sales, holdings)
+  if (!closed.length) return <EmptyState inline>No closed positions</EmptyState>
+  return (
+    <>
+      <ListHead {...CLOSED_COLUMNS}>
+        <span />
+        <span>Security</span>
+        <Cell hide="narrow">Depot</Cell>
+        <Cell align="right" hide="mobile">
+          Sold
+        </Cell>
+        <Cell align="right">Realized gain</Cell>
+      </ListHead>
+      <List flat label="Closed positions">
+        {closed.map((position) => (
+          <Row
+            key={position.instrument.id}
+            {...CLOSED_COLUMNS}
+            label={instrumentName(position.instrument)}
+            onOpen={() => navigate(holdingPath(position.instrument.id))}
+          >
+            <InstrumentGlyph instrument={position.instrument} />
+            <Cell>{instrumentName(position.instrument)}</Cell>
+            <Cell tone="muted" hide="narrow">
+              {position.accountIds.length > 1 ? `${position.accountIds.length} depots` : depotName(depots, position.accountIds[0])}
+            </Cell>
+            <Cell align="right" tone="muted" hide="mobile">
+              {formatShortDate(position.lastSold)}
+            </Cell>
+            <AmountCell>
+              <Gain cents={position.gainCents} />
+            </AmountCell>
+          </Row>
+        ))}
+      </List>
+    </>
+  )
+}
+
+export type HoldingsView = "open" | "closed"
+
+function HoldingsCard({
+  holdings,
+  depots,
+  view,
+  onView,
+}: {
+  holdings: PortfolioHoldings
+  depots: PortfolioAccount[] | undefined
+  view: HoldingsView
+  onView: (view: HoldingsView) => void
+}) {
   const navigate = useNavigate()
   const [sort, setSort] = useState<{ field: SortField; direction: SortDirection }>({ field: "value", direction: "desc" })
   const sorted = useMemo(() => sortHoldings(holdings.holdings, sort.field, sort.direction), [holdings.holdings, sort])
@@ -341,13 +461,28 @@ function HoldingsCard({ holdings, depots }: { holdings: PortfolioHoldings; depot
   return (
     <Sheet
       title="Holdings"
-      meta={count}
+      meta={view === "open" ? count : undefined}
       actions={
-        <SortMenu keys={SORT_KEYS} value={sort.field} direction={sort.direction} onChange={(field, direction) => setSort({ field, direction })} />
+        <>
+          <SegmentedControl
+            label="Positions"
+            value={view}
+            options={[
+              { value: "open", label: "Open" },
+              { value: "closed", label: "Closed" },
+            ]}
+            onChange={onView}
+          />
+          {view === "open" ? (
+            <SortMenu keys={SORT_KEYS} value={sort.field} direction={sort.direction} onChange={(field, direction) => setSort({ field, direction })} />
+          ) : null}
+        </>
       }
       body="flush"
     >
-      {count ? (
+      {view === "closed" ? (
+        <ClosedList holdings={holdings} depots={depots} />
+      ) : count ? (
         <>
           <ListHead {...HOLDING_COLUMNS}>
             <span />
@@ -397,7 +532,7 @@ function HoldingsCard({ holdings, depots }: { holdings: PortfolioHoldings; depot
                 </Row>
               )
             })}
-            {holdings.unpriced.length ? <DayBand label="Unpriced" end={holdings.unpriced.length} /> : null}
+            {holdings.unpriced.length ? <DayBand label="Unpriced" end={holdings.unpriced.length} anchor={UNPRICED_ANCHOR} /> : null}
             {holdings.unpriced.map((entry) => (
               <Row
                 key={entry.instrument.id}
@@ -434,7 +569,7 @@ function HoldingsCard({ holdings, depots }: { holdings: PortfolioHoldings; depot
   )
 }
 
-function NetWorthCard() {
+function NetWorthCard({ onJump }: { onJump: () => void }) {
   const isDesktop = useIsDesktop()
   const netWorth = useQuery({
     queryKey: [...PORTFOLIO_KEY, "net-worth"],
@@ -455,7 +590,7 @@ function NetWorthCard() {
     <ChartCard
       title="Net worth"
       meta={last ? <><Amount cents={last.total_cents} decimals={false} /> today</> : undefined}
-      lead={unpriced ? { detail: `Without ${unpriced === 1 ? "1 unpriced holding" : `${unpriced} unpriced holdings`}` } : undefined}
+      lead={unpriced ? { note: <UnpricedNote count={unpriced} onJump={onJump} /> } : undefined}
       legend={lines.map((line) => ({ key: line.key, label: line.label, color: line.color, mark: "line" as const }))}
       empty={netWorth.isLoading ? "Loading…" : netWorth.isError ? "Net worth is unavailable" : points.length ? undefined : "No bookings yet"}
       table={
@@ -544,13 +679,21 @@ function PortfolioPage() {
     )
   }
 
-  const setRange = (next: ChartRange) => {
+  const setParam = (key: string, next: string | null) => {
     const params = new URLSearchParams(searchParams)
-    params.set("range", next)
+    if (next === null) params.delete(key)
+    else params.set(key, next)
     setSearchParams(params, { replace: true })
   }
-  const value = <ValueCard holdings={holdings.data} range={range} onRange={setRange} />
-  const allocation = <AllocationCard holdings={holdings.data} depots={depots.data} />
+  const setRange = (next: ChartRange) => setParam("range", next)
+  // Kept in the URL, so Back from a closed position returns to the closed list.
+  const holdingsView: HoldingsView = searchParams.get("holdings") === "closed" ? "closed" : "open"
+  const setHoldingsView = (next: HoldingsView) => setParam("holdings", next === "closed" ? next : null)
+  const showUnpriced = () => setHoldingsView("open")
+  const unpricedCount = holdings.data.unpriced.length
+  const note = unpricedCount ? <UnpricedNote count={unpricedCount} onJump={showUnpriced} /> : undefined
+  const value = <ValueCard holdings={holdings.data} range={range} onRange={setRange} note={note} />
+  const allocation = <AllocationCard holdings={holdings.data} depots={depots.data} note={note} />
   return (
     <Panel title="Portfolio" actions={privacyToggle}>
       {isDesktop ? (
@@ -564,8 +707,8 @@ function PortfolioPage() {
           {allocation}
         </>
       )}
-      <HoldingsCard holdings={holdings.data} depots={depots.data} />
-      {modules.expenses ? <NetWorthCard /> : null}
+      <HoldingsCard holdings={holdings.data} depots={depots.data} view={holdingsView} onView={setHoldingsView} />
+      {modules.expenses ? <NetWorthCard onJump={showUnpriced} /> : null}
     </Panel>
   )
 }
