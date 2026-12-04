@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.8] - 2026-12-04
+
+### Changed
+- Assistant answers keep running on the server when you close the page, leave the app, or lose the connection, and are saved when they finish. Opening the chat again shows the finished answer, or follows it if it is still running. Stop ends the answer on the server and keeps what it wrote. A chat answers one message at a time; a second message while it answers returns `409`. `GET /api/assistant/chats/{chat_id}` adds `running`, `GET /api/assistant/chats/{chat_id}/stream` follows a running answer, and `POST /api/assistant/chats/{chat_id}/stop` stops it.
+
 ## [0.9.7] - 2026-12-03
 
 ### Changed
@@ -766,7 +771,8 @@ Initial public source-available release.
 - Optional, disabled-by-default LLM assistance through an OpenAI-compatible endpoint.
 - Docker and bare-metal deployment paths, with a recommended Tailscale tailnet serving model.
 
-[Unreleased]: https://github.com/janishahn/expenses/compare/v0.9.7...HEAD
+[Unreleased]: https://github.com/janishahn/expenses/compare/v0.9.8...HEAD
+[0.9.8]: https://github.com/janishahn/expenses/compare/v0.9.7...v0.9.8
 [0.9.7]: https://github.com/janishahn/expenses/compare/v0.9.6...v0.9.7
 [0.9.6]: https://github.com/janishahn/expenses/compare/v0.9.5...v0.9.6
 [0.9.5]: https://github.com/janishahn/expenses/compare/v0.9.4...v0.9.5
