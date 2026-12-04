@@ -1242,6 +1242,7 @@ def _seed_portfolio(session: Session, today: date) -> None:
         PriceDaily,
     )
     from expenses.schemas import PortfolioTransactionIn
+    from expenses.services import market_data
     from expenses.services.portfolio.ledger import create_transactions
 
     session.add(
@@ -1456,7 +1457,7 @@ def _seed_portfolio(session: Session, today: date) -> None:
         if security.split:
             instrument.last_split_on = demo_split_on(today)
             instrument.last_split_ratio = "4:1"
-        # From a week before the first booking, as the app's backfill fetches.
+        # From where the app's backfill starts.
         session.execute(
             insert(PriceDaily),
             [
@@ -1466,7 +1467,7 @@ def _seed_portfolio(session: Session, today: date) -> None:
                     "close_micros": demo_close_micros(security, day, today),
                 }
                 for day in demo_trading_days(
-                    earliest[security.isin] - timedelta(days=7), last
+                    market_data.history_start(earliest[security.isin]), last
                 )
             ],
         )
