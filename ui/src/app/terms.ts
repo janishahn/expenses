@@ -10,9 +10,7 @@ export const TERMS = {
   Day: "The change since the previous trading day's close. Prices are delayed.",
   "Unrealized gain":
     "What you would gain by selling now: the value of the shares you hold minus what they cost, purchase fees included, the oldest shares counted as sold first. Before tax.",
-  Gain: "The change in value over the range, leaving out the money you paid in or took out. Dividends count, and booked taxes and fees are already deducted.",
-  "Gain for range":
-    "The change in value over the chosen range, leaving out the money you paid in or took out. Dividends count, and booked taxes and fees are already deducted.",
+  Gain: "The change in value over the range, leaving out the money you paid in or took out; the percent is its time-weighted return. Dividends count, and booked taxes and fees are already deducted.",
   Return:
     "The time-weighted return over the range: how the holdings did, whenever and however much you paid in, so it compares with an ETF or an index. After booked taxes and fees, and not annualized.",
   "Time-weighted return":
@@ -53,8 +51,6 @@ export const TERMS = {
   Cost: "What the shares cost when bought, purchase fees included.",
   "Average cost":
     "What you paid per share you hold: the cost of the shares you hold, purchase fees included, divided by their number. The oldest shares count as sold first.",
-  "Total gain":
-    "Everything the security earned you since your first booking: unrealized gain, realized gain and dividends after their tax, minus the tax on its sales and its own tax bookings.",
   "Yahoo symbol":
     "The Yahoo Finance listing the prices come from, such as EUNL.DE. It is shared by everyone who holds the security.",
   "Own price":

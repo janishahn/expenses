@@ -4,7 +4,7 @@ import { BankIcon } from "@phosphor-icons/react/Bank"
 import { ChartPieSliceIcon } from "@phosphor-icons/react/ChartPieSlice"
 import { EyeIcon } from "@phosphor-icons/react/Eye"
 import { EyeSlashIcon } from "@phosphor-icons/react/EyeSlash"
-import { useSearchParams } from "react-router-dom"
+import { useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch } from "../app/api"
 import type {
   PortfolioAccount,
@@ -12,17 +12,16 @@ import type {
   PortfolioHoldings,
   PortfolioInstrument,
   PortfolioIntraday,
-  PortfolioNetWorth,
   PortfolioPerformance,
   PortfolioRealizedGains,
   PortfolioUnpriced,
 } from "../app/api-types"
-import { useModules } from "../app/auth"
-import { formatCount, formatDateRange, formatPercent, formatPricePrivate, formatQuantity, formatShortDate } from "../app/format"
+import { formatFromTo, formatPercent, formatPricePrivate, formatQuantity, formatShortDate, formatUnbrokenDate } from "../app/format"
 import {
   INSTRUMENT_KIND_LABEL,
   PORTFOLIO_KEY,
   changeDay,
+  unpricedText,
   dayChangePercent,
   depotName,
   holdingPath,
@@ -37,9 +36,10 @@ import {
   useOpenHolding,
 } from "../app/portfolio"
 import { setPrivacy, usePrivacy } from "../app/privacy"
+import { TERMS, term } from "../app/terms"
 import { shortDateLabel } from "../app/transactions"
 import { Amount, Gain, PercentChange } from "../components/ui/Amount"
-import { IconButton, JumpLink, LinkButton } from "../components/ui/Button"
+import { Button, IconButton, JumpLink } from "../components/ui/Button"
 import { InstrumentGlyph } from "../components/ui/CategoryGlyph"
 import { ChartCard, ChartTable, ChartTooltip, type ChartFocus, type LegendEntry } from "../components/ui/ChartCard"
 import { CardRow, Donut, LineChart, type DonutItem } from "../components/ui/Charts"
@@ -47,21 +47,24 @@ import { DayBand } from "../components/ui/DayBand"
 import { EmptyState } from "../components/ui/EmptyState"
 import { useIsDesktop } from "../components/ui/layout-state"
 import { AmountCell, AmountPrefix, Cell, List, ListHead, Row, type Columns } from "../components/ui/LedgerRow"
-import { Menu, MenuItem } from "../components/ui/Menu"
+import { Menu, MenuItem, MenuSeparator } from "../components/ui/Menu"
 import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
 import { Pill } from "../components/ui/Pill"
 import { SegmentedControl } from "../components/ui/SegmentedControl"
-import { Sheet } from "../components/ui/Sheet"
+import { MetricStrip, Sheet, SummaryCard, type Metric } from "../components/ui/Sheet"
+import { Term } from "../components/ui/Term"
 import { TextField } from "../components/ui/TextField"
 import { SortMenu, type SortDirection, type SortKey } from "../components/ui/SortMenu"
 import { categoryColor } from "../components/ui/tokens"
+import { BookingDialog } from "./BookingDialog"
+import { PortfolioImportDialog } from "./PortfolioImportDialog"
 import { CompareDialog, PeriodCard, ReturnsCard } from "./PortfolioPeriodCards"
 import { VALUE_RANGE_OPTIONS, dayAxis, rangeBase, thinned, timeAxis, valueWindow, type ValueRange } from "./portfolio-ranges"
 import { TagAllocation } from "./TagAllocation"
 
 const HOLDING_COLUMNS: Columns = {
-  columns: "18px minmax(160px, 1fr) minmax(0, 140px) 104px 128px 76px 128px 128px",
-  narrowColumns: "18px minmax(0, 1fr) 128px 76px 128px 128px",
+  columns: "18px minmax(160px, 1fr) minmax(0, 140px) 104px 128px 76px 176px 128px",
+  narrowColumns: "18px minmax(0, 1fr) 128px 76px 176px 128px",
   mobileColumns: "18px minmax(0, 1fr) auto auto",
 }
 const CLOSED_COLUMNS: Columns = {
@@ -124,48 +127,69 @@ function dailyPlot(points: PortfolioPerformance["points"]): Plot {
   }
 }
 
-// The change over the range: today's price change for 1D, else the gain since the range's base day,
-// or across a custom window.
-function ChangeLine({
+const signedPercent = (percent: number) => formatPercent(percent, { signed: true, tenths: true })
+
+// The page's headline figures: the value now, today's change, the unrealized gain on the cost, and
+// the gain over the chosen range with its time-weighted return. 1D leaves out the range's gain:
+// a day of daily closes would contradict today's change beside it.
+function Headline({
   range,
   start,
   holdings,
   performance,
+  note,
 }: {
   range: ValueRange
   start: string | null
   holdings: PortfolioHoldings
-  performance: PortfolioPerformance | undefined
+  performance: UseQueryResult<PortfolioPerformance>
+  note: ReactNode
 }) {
-  if (range === "1d") {
+  const isDesktop = useIsDesktop()
+  const before = holdings.value_cents - holdings.day_change_cents
+  const value: Metric = { ...term("Value"), value: <ValueTotal holdings={holdings} />, detail: note }
+  const today: Metric = {
+    ...term("Today"),
     // No earlier price to compare with.
-    if (!holdings.day_change_on) return "–"
-    const before = holdings.value_cents - holdings.day_change_cents
-    return (
+    value: holdings.day_change_on ? <Gain cents={holdings.day_change_cents} /> : "–",
+    detail: holdings.day_change_on ? (
       <>
-        <Gain cents={holdings.day_change_cents} />
-        {before > 0 ? <> · {formatPercent((holdings.day_change_cents / before) * 100, { signed: true, tenths: true })}</> : null}{" "}
-        {changeDay(holdings.day_change_on ? [holdings.day_change_on] : [])}
+        {before > 0 ? `${signedPercent((holdings.day_change_cents / before) * 100)} ` : null}
+        {changeDay([holdings.day_change_on])}
       </>
-    )
+    ) : undefined,
   }
-  if (!performance) return null
-  const since = range === "custom" ? null : performance.start === start ? rangeBase(range) : performance.start
-  return (
-    <>
-      <Gain cents={performance.gain_cents} />
-      {/* None while no money was invested in the range. */}
-      <> · {performance.ttwror !== null ? formatPercent(performance.ttwror * 100, { signed: true, tenths: true }) : "–"}</>
-      {range === "custom" ? <> · {formatDateRange(performance.start, performance.end)}</> : since ? <> since {formatShortDate(since)}</> : null}
-    </>
-  )
+  const unrealized: Metric = {
+    ...term("Unrealized gain"),
+    value: holdings.holdings.length ? <Gain cents={holdings.unrealized_gain_cents} /> : "–",
+    detail: holdings.cost_cents > 0 ? (
+      <>
+        {signedPercent((holdings.unrealized_gain_cents / holdings.cost_cents) * 100)} on <Amount cents={holdings.cost_cents} />
+      </>
+    ) : undefined,
+  }
+  const data = performance.data
+  const since = !data || range === "custom" ? null : data.start === start ? rangeBase(range) : data.start
+  const gain: Metric = {
+    ...term("Gain"),
+    value: data ? <Gain cents={data.gain_cents} /> : "–",
+    detail: data ? (
+      <>
+        {/* None while no money was invested in the range. */}
+        {data.ttwror !== null ? `${signedPercent(data.ttwror * 100)} ` : null}
+        {since ? `since ${formatUnbrokenDate(since)}` : formatFromTo(data.start, data.end)}
+      </>
+    ) : performance.isError ? (
+      "Unavailable"
+    ) : (
+      "Loading…"
+    ),
+  }
+  const rest = range === "1d" ? [today, unrealized] : [today, unrealized, gain]
+  return isDesktop ? <MetricStrip metrics={[value, ...rest]} /> : <SummaryCard lead={value} metrics={rest} />
 }
 
 const UNPRICED_ANCHOR = "portfolio-unpriced"
-
-// Holdings without any price count as nothing in a total, so a figure that leaves them out says so
-// and links to them.
-const unpricedText = (count: number) => `Without ${count === 1 ? "1 unpriced holding" : `${formatCount(count)} unpriced holdings`}`
 
 function UnpricedNote({ count, onJump }: { count: number; onJump: () => void }) {
   return (
@@ -191,7 +215,7 @@ function PointValue({ plot, index, holdings }: { plot: Plot; index: number; hold
 
 const VALUE_LEGEND: LegendEntry[] = [
   { key: "value", label: "Value", color: "var(--ink)", mark: "line" },
-  { key: "invested", label: "Invested", color: "var(--ink-3)", mark: "line" },
+  { key: "invested", label: <Term label="Invested" definition={TERMS.Invested} />, color: "var(--ink-3)", mark: "line" },
 ]
 const BENCHMARK_COLOR = "var(--cat-1)"
 
@@ -261,31 +285,36 @@ function returnTable(performance: PortfolioPerformance) {
   )
 }
 
+const CHART_OPTIONS = (range: ValueRange) =>
+  [
+    { value: "value", label: "Value" },
+    // A day has no closes to draw a return from.
+    { value: "return", label: "Return", disabled: range === "1d" },
+  ] as const
+
 // oxlint-disable-next-line complexity
 function ValueCard({
   holdings,
   depotId,
   range,
-  start,
   performance,
-  asReturn,
+  asReturn: wantsReturn,
   onRange,
   onAsReturn,
   onCompare,
-  note,
 }: {
   holdings: PortfolioHoldings
   depotId: number | null
   range: ValueRange
-  start: string | null
   performance: UseQueryResult<PortfolioPerformance>
   asReturn: boolean
   onRange: (range: ValueRange) => void
   onAsReturn: (asReturn: boolean) => void
   onCompare: () => void
-  note: ReactNode
 }) {
   const isDesktop = useIsDesktop()
+  // The choice stays in the URL over 1D, so a longer range shows the return again.
+  const asReturn = wantsReturn && range !== "1d"
   const intradayRange = asReturn ? null : range === "1d" ? "1d" : range === "1w" ? "5d" : null
   const intraday = useQuery({
     queryKey: [...PORTFOLIO_KEY, "intraday", intradayRange, depotId],
@@ -295,10 +324,9 @@ function ValueCard({
     placeholderData: undefined,
   })
 
-  // 1W falls back to daily values when there are no intraday points, such as after a restart; 1D
-  // has none but as a return.
+  // 1W falls back to daily values when there are no intraday points, such as after a restart.
   const intradayPoints = intradayRange ? intraday.data?.points : undefined
-  const daily = performance.data && (asReturn || range !== "1d") ? performance.data : null
+  const daily = performance.data && range !== "1d" ? performance.data : null
   const plot = intradayPoints?.length ? intradayPlot(thinned(intradayPoints)) : daily && !asReturn ? dailyPlot(thinned(daily.points)) : null
   const source = intradayRange === "1d" || intradayPoints?.length ? intraday : performance
   const waiting = intraday.isLoading || performance.isLoading
@@ -309,18 +337,18 @@ function ValueCard({
       ? "Loading…"
       : source.isError
         ? "Values are unavailable"
-        : range === "1d" && !asReturn
+        : range === "1d"
           ? "No prices today yet"
           : "No values in this range"
 
-  const total = <ValueTotal holdings={holdings} />
   const pointValue = (index: number) => (plot ? <PointValue plot={plot} index={index} holdings={holdings} /> : null)
-  const detail = <ChangeLine range={range} start={start} holdings={holdings} performance={performance.data} />
   const benchmark = daily?.benchmark ? benchmarkName(daily.benchmark.instrument) : null
   const legend: LegendEntry[] = asReturn
     ? [
         { key: "portfolio", label: "Portfolio", color: "var(--ink)", mark: "line" },
-        ...(benchmark ? [{ key: "benchmark", label: `${benchmark}, price`, color: BENCHMARK_COLOR, mark: "line" as const }] : []),
+        ...(benchmark
+          ? [{ key: "benchmark", label: <Term label={`${benchmark}, price`} definition={TERMS.Comparison} />, color: BENCHMARK_COLOR, mark: "line" as const }]
+          : []),
       ]
     : plot?.invested
       ? VALUE_LEGEND
@@ -328,20 +356,26 @@ function ValueCard({
   return (
     <ChartCard
       title="Value"
-      meta={isDesktop ? total : undefined}
+      view={
+        <SegmentedControl
+          label="Chart"
+          value={asReturn ? "return" : "value"}
+          options={CHART_OPTIONS(range)}
+          onChange={(next) => onAsReturn(next === "return")}
+        />
+      }
       controls={<SegmentedControl label="Range" value={range} options={VALUE_RANGE_OPTIONS} onChange={onRange} fullWidth={!isDesktop} />}
       controlsBelow
-      lead={isDesktop ? { detail, note } : { value: total, detail, note }}
       legend={legend}
-      empty={empty}
-      menu={
-        <>
-          <MenuItem checked={asReturn} onSelect={() => onAsReturn(!asReturn)}>
-            Show as return
-          </MenuItem>
-          <MenuItem onSelect={onCompare}>Compare with…</MenuItem>
-        </>
+      // The comparison is set where it shows.
+      legendAction={
+        asReturn ? (
+          <Button variant="ghost" size="small" onClick={onCompare}>
+            Compare with…
+          </Button>
+        ) : undefined
       }
+      empty={empty}
       table={
         asReturn && daily ? (
           returnTable(daily)
@@ -392,12 +426,10 @@ function AllocationCard({
   holdings,
   depots,
   depotId,
-  note,
 }: {
   holdings: PortfolioHoldings
   depots: PortfolioAccount[] | undefined
   depotId: number | null
-  note: ReactNode
 }) {
   const openHolding = useOpenHolding()
   const isDesktop = useIsDesktop()
@@ -456,7 +488,6 @@ function AllocationCard({
           onChange={setBy}
         />
       }
-      lead={note ? { note } : undefined}
       empty={total > 0 ? undefined : "No priced holdings"}
       table={
         <ChartTable
@@ -573,6 +604,14 @@ function ClosedList({
 
 export type HoldingsView = "open" | "closed"
 
+// Why an unpriced security has no price: its Yahoo symbol is still being looked up, none was found,
+// or one was found without prices yet.
+const SYMBOL_STATE: Record<PortfolioInstrument["symbol_status"], string> = {
+  pending: "Looking up",
+  unresolved: "No symbol",
+  resolved: "–",
+}
+
 function HoldingsCard({
   holdings,
   depots,
@@ -587,7 +626,10 @@ function HoldingsCard({
   onView: (view: HoldingsView) => void
 }) {
   const openHolding = useOpenHolding()
+  const isDesktop = useIsDesktop()
   const [sort, setSort] = useState<{ field: SortField; direction: SortDirection }>({ field: "value", direction: "desc" })
+  // A phone row has room for one change: the day's when sorted by it, else the gain on the cost.
+  const phoneShowsDay = sort.field === "today"
   const sorted = useMemo(() => sortHoldings(holdings.holdings, sort.field, sort.direction), [holdings.holdings, sort])
   const count = holdings.holdings.length + holdings.unpriced.length
   // Loaded only once Closed is chosen.
@@ -634,7 +676,7 @@ function HoldingsCard({
             <Cell align="right" hide="mobile">
               Price
             </Cell>
-            <Cell align="right">Day</Cell>
+            <Cell align="right">{isDesktop || phoneShowsDay ? "Day" : "Unrealized"}</Cell>
             <Cell align="right" hide="mobile">
               Unrealized
             </Cell>
@@ -643,6 +685,7 @@ function HoldingsCard({
           <List flat label="Holdings">
             {sorted.map((holding) => {
               const change = dayChangePercent(holding)
+              const gainPercent = holding.unrealized_return === null ? null : signedPercent(holding.unrealized_return * 100)
               return (
                 <Row
                   key={holding.instrument.id}
@@ -662,8 +705,17 @@ function HoldingsCard({
                     {holding.price.stale ? <AmountPrefix>{shortDateLabel(holding.price.on)}</AmountPrefix> : null}
                     {formatPricePrivate(holding.price.price_micros)}
                   </Cell>
-                  <Cell align="right">{change === null ? "–" : <PercentChange percent={change} />}</Cell>
+                  <Cell align="right">
+                    {isDesktop || phoneShowsDay ? (
+                      change === null ? "–" : <PercentChange percent={change} />
+                    ) : holding.unrealized_return === null ? (
+                      "–"
+                    ) : (
+                      <PercentChange percent={holding.unrealized_return * 100} />
+                    )}
+                  </Cell>
                   <Cell align="right" hide="mobile">
+                    {gainPercent ? <AmountPrefix>{gainPercent}</AmountPrefix> : null}
                     <Gain cents={holding.unrealized_gain_cents} />
                   </Cell>
                   <AmountCell>
@@ -686,11 +738,12 @@ function HoldingsCard({
                 <Cell align="right" hide="narrow">
                   {formatQuantity(entry.quantity_e8)}
                 </Cell>
-                <Cell align="right" tone="faint" hide="mobile">
-                  –
+                {/* Where its price would be, what holds it up. */}
+                <Cell align="right" tone="muted" hide="mobile">
+                  {SYMBOL_STATE[entry.instrument.symbol_status]}
                 </Cell>
-                <Cell align="right" tone="faint">
-                  –
+                <Cell align="right" tone={isDesktop ? "faint" : "muted"}>
+                  {isDesktop ? "–" : SYMBOL_STATE[entry.instrument.symbol_status]}
                 </Cell>
                 <Cell align="right" tone="faint" hide="mobile">
                   –
@@ -709,68 +762,6 @@ function HoldingsCard({
   )
 }
 
-function NetWorthCard({ holdings, onJump }: { holdings: PortfolioHoldings; onJump: () => void }) {
-  const isDesktop = useIsDesktop()
-  const netWorth = useQuery({
-    queryKey: [...PORTFOLIO_KEY, "net-worth"],
-    queryFn: () => apiFetch<PortfolioNetWorth>("/api/portfolio/net-worth"),
-  })
-  const points = thinned(netWorth.data?.points ?? [])
-  const axis = dayAxis(points.map((point) => point.date))
-  const last = points[points.length - 1]
-  // Holdings without any price count as nothing, so say they are missing.
-  const unpriced = netWorth.data?.unpriced.length ?? 0
-  const lines = [
-    { key: "total", label: "Net worth", color: "var(--ink)", value: (index: number) => points[index].total_cents },
-    { key: "portfolio", label: "Portfolio", color: "var(--cat-1)", value: (index: number) => points[index].portfolio_cents },
-    { key: "balance", label: "Balance", color: "var(--cat-5)", value: (index: number) => points[index].balance_cents },
-  ]
-  const dateLabel = (index: number) => FULL_DATE.format(new Date(`${points[index].date}T00:00:00Z`))
-  const lineValue = (line: (typeof lines)[number], index: number) =>
-    line.key === "portfolio" && unknownOn(points[index].date, holdings) ? "–" : <Amount cents={line.value(index)} />
-  return (
-    <ChartCard
-      title="Net worth"
-      meta={last ? <><Amount cents={last.total_cents} decimals={false} /> today</> : undefined}
-      lead={unpriced ? { note: <UnpricedNote count={unpriced} onJump={onJump} /> } : undefined}
-      legend={lines.map((line) => ({ key: line.key, label: line.label, color: line.color, mark: "line" as const }))}
-      empty={netWorth.isLoading ? "Loading…" : netWorth.isError ? "Net worth is unavailable" : points.length ? undefined : "No bookings yet"}
-      table={
-        <ChartTable
-          label="Net worth"
-          columns={["Date", ...lines.map((line) => line.label)]}
-          rows={points.map((_, index) => ({
-            key: String(index),
-            cells: [dateLabel(index), ...lines.map((line) => lineValue(line, index))],
-          }))}
-        />
-      }
-    >
-      {(focus) => (
-        <LineChart
-          labels={axis.labels}
-          ticks={axis.ticks}
-          height={isDesktop ? 180 : 140}
-          focus={focus}
-          series={lines.map((line) => ({ key: line.key, values: points.map((_, index) => line.value(index)), color: line.color }))}
-          tooltip={(index) => (
-            <ChartTooltip
-              title={dateLabel(index)}
-              rows={lines.map((line) => ({
-                key: line.key,
-                label: line.label,
-                value: lineValue(line, index),
-                color: line.color,
-                mark: "line" as const,
-              }))}
-            />
-          )}
-        />
-      )}
-    </ChartCard>
-  )
-}
-
 // A request's query string, leaving out what is null.
 function query(params: Record<string, string | number | null>): string {
   return new URLSearchParams(
@@ -778,28 +769,36 @@ function query(params: Record<string, string | number | null>): string {
   ).toString()
 }
 
-// Which depots the page's figures cover: every real depot, or one depot, real or virtual.
+// Which depots the page's figures cover: all depots (paper ones left out), one real depot, or one
+// paper depot, listed after the real ones. The menu ends in the depots' settings.
 function DepotScope({ depots, depotId, onChange }: { depots: PortfolioAccount[]; depotId: number | null; onChange: (id: number | null) => void }) {
-  const ordered = [...depots].sort((a, b) => Number(a.kind === "paper") - Number(b.kind === "paper") || Number(Boolean(a.archived_at)) - Number(Boolean(b.archived_at)))
-  const all = depots.some((depot) => depot.kind === "paper") ? "All real depots" : "All depots"
+  const navigate = useNavigate()
+  const byArchive = (a: PortfolioAccount, b: PortfolioAccount) => Number(Boolean(a.archived_at)) - Number(Boolean(b.archived_at))
+  const real = depots.filter((depot) => depot.kind !== "paper").sort(byArchive)
+  const paper = depots.filter((depot) => depot.kind === "paper").sort(byArchive)
+  const item = (depot: PortfolioAccount) => (
+    <MenuItem key={depot.id} checked={depotId === depot.id} onSelect={() => onChange(depot.id)}>
+      {depotName(depots, depot.id)}
+    </MenuItem>
+  )
   return (
     <Menu
       label="Depot"
       align="start"
       trigger={
-        <Pill icon={BankIcon} set={depotId !== null} onClear={depotId !== null ? () => onChange(null) : undefined} clearLabel={`Show ${all.toLowerCase()}`}>
-          {depotId === null ? all : depotName(depots, depotId)}
+        <Pill icon={BankIcon} set={depotId !== null} onClear={depotId !== null ? () => onChange(null) : undefined} clearLabel="Show all depots">
+          {depotId === null ? "All depots" : depotName(depots, depotId)}
         </Pill>
       }
     >
       <MenuItem checked={depotId === null} onSelect={() => onChange(null)}>
-        {all}
+        All depots
       </MenuItem>
-      {ordered.map((depot) => (
-        <MenuItem key={depot.id} checked={depotId === depot.id} onSelect={() => onChange(depot.id)}>
-          {depotName(depots, depot.id)}
-        </MenuItem>
-      ))}
+      {real.map(item)}
+      {paper.length ? <MenuSeparator /> : null}
+      {paper.map(item)}
+      <MenuSeparator />
+      <MenuItem onSelect={() => navigate("/settings/depots")}>Manage depots…</MenuItem>
     </Menu>
   )
 }
@@ -841,6 +840,7 @@ function PortfolioPage() {
   const holdings = useHoldings(depotId)
   // Only whether there are any.
   const bookings = useBookings({ limit: 1 })
+  const [adding, setAdding] = useState<"import" | "booking" | null>(null)
 
   const privacyToggle = (
     <IconButton
@@ -878,13 +878,18 @@ function PortfolioPage() {
         <EmptyState
           icon={ChartPieSliceIcon}
           action={
-            <LinkButton to="/portfolio/activity" variant="primary">
-              Open Activity
-            </LinkButton>
+            <>
+              <Button variant="primary" onClick={() => setAdding("import")}>
+                Import statements
+              </Button>
+              <Button onClick={() => setAdding("booking")}>Add booking</Button>
+            </>
           }
         >
-          No bookings yet.
+          No bookings yet
         </EmptyState>
+        {adding === "import" ? <PortfolioImportDialog onClose={() => setAdding(null)} /> : null}
+        {adding === "booking" ? <BookingDialog onClose={() => setAdding(null)} /> : null}
       </Panel>
     )
   }
@@ -892,8 +897,8 @@ function PortfolioPage() {
   return <Overview holdings={holdings.data} depots={depots.data ?? []} depotId={depotId} onDepot={setDepotId} actions={privacyToggle} />
 }
 
-// The page once its holdings have loaded: the range's value and figures, allocation, holdings,
-// returns and net worth.
+// The page once its holdings have loaded: the headline figures, the range's values, allocation,
+// holdings, tags, the range's own figures and the returns.
 function Overview({
   holdings: data,
   depots,
@@ -907,14 +912,13 @@ function Overview({
   onDepot: (id: number | null) => void
   actions: ReactNode
 }) {
-  const modules = useModules()
   const [searchParams, setSearchParams] = useSearchParams()
   const rangeParam = searchParams.get("range")
   const range = VALUE_RANGE_OPTIONS.find((option) => option.value === rangeParam)?.value ?? "1y"
   const { start, end } = valueWindow(range, searchParams.get("from"), searchParams.get("to"))
   const asReturn = searchParams.get("chart") === "return"
   const [comparing, setComparing] = useState(false)
-  // The range's daily values and figures, for the value chart and the period's summary.
+  // The range's daily values and figures, for the value chart, the gain and the period.
   const performance = useQuery({
     queryKey: [...PORTFOLIO_KEY, "performance", start, end, depotId],
     queryFn: () => apiFetch<PortfolioPerformance>(`/api/portfolio/performance?${query({ start, end, depot_id: depotId })}`),
@@ -945,32 +949,18 @@ function Overview({
   const setHoldingsView = (next: HoldingsView) => setParam("holdings", next === "closed" ? next : null)
   const showUnpriced = () => setHoldingsView("open")
   const unpricedCount = data.unpriced.length
+  // Said once, under the value: every total on the page leaves the same holdings out.
   const note = unpricedCount ? <UnpricedNote count={unpricedCount} onJump={showUnpriced} /> : undefined
-  const value = (
-    <ValueCard
-      holdings={data}
-      depotId={depotId}
-      range={range}
-      start={start}
-      performance={performance}
-      asReturn={asReturn}
-      onRange={setRange}
-      onAsReturn={(next) => setParam("chart", next ? "return" : null)}
-      onCompare={() => setComparing(true)}
-      note={note}
-    />
-  )
   const performanceUnpriced = performance.data?.unpriced.length ?? 0
   const period = (
     <PeriodCard
       performance={performance.data}
       failed={performance.isError}
-      closingUnknown={end === null && !data.holdings.length && data.unpriced.length > 0}
-      // A past window's unpriced holdings may differ from today's Unpriced band, so only today's link to it.
-      note={!performanceUnpriced ? undefined : end === null ? <UnpricedNote count={performanceUnpriced} onJump={showUnpriced} /> : unpricedText(performanceUnpriced)}
+      // A past window may have left out other holdings than today's.
+      note={end !== null && performanceUnpriced ? unpricedText(performanceUnpriced) : undefined}
     />
   )
-  // A sole virtual depot is reachable only through the scope.
+  // A sole paper depot is reachable only through the scope.
   const chooseDepot = depots.length > 1 || depotId !== null || depots.some((depot) => depot.kind === "paper")
   const viewRow =
     chooseDepot || range === "custom" ? (
@@ -979,21 +969,25 @@ function Overview({
         {range === "custom" ? <WindowFields start={start} end={end} onChange={setParams} /> : null}
       </ViewRow>
     ) : undefined
-  const allocation = <AllocationCard holdings={data} depots={depots} depotId={depotId} note={note} />
   return (
-    <Panel
-      title="Portfolio"
-      actions={actions}
-      viewRow={viewRow}
-    >
+    <Panel title="Portfolio" actions={actions} viewRow={viewRow}>
+      <Headline range={range} start={start} holdings={data} performance={performance} note={note} />
       <Pair>
-        {value}
-        {allocation}
+        <ValueCard
+          holdings={data}
+          depotId={depotId}
+          range={range}
+          performance={performance}
+          asReturn={asReturn}
+          onRange={setRange}
+          onAsReturn={(next) => setParam("chart", next ? "return" : null)}
+          onCompare={() => setComparing(true)}
+        />
+        <AllocationCard holdings={data} depots={depots} depotId={depotId} />
       </Pair>
       <HoldingsCard holdings={data} depots={depots} depotId={depotId} view={holdingsView} onView={setHoldingsView} />
       {depotId === null ? <TagAllocation /> : null}
-      {/* 1D's change is the holdings' day change in the Value header; a period of daily closes
-          would contradict it. */}
+      {/* 1D's change is today's change in the headline; a period of daily closes would contradict it. */}
       {range === "1d" ? (
         <ReturnsCard depotId={depotId} />
       ) : (
@@ -1002,8 +996,6 @@ function Overview({
           <ReturnsCard depotId={depotId} />
         </Pair>
       )}
-      {/* Net worth always counts every real depot, so it shows only while the page does too. */}
-      {modules.expenses && depotId === null ? <NetWorthCard holdings={data} onJump={showUnpriced} /> : null}
       {comparing ? <CompareDialog current={preferences.data?.benchmark ?? null} onClose={() => setComparing(false)} /> : null}
     </Panel>
   )

@@ -19,7 +19,7 @@ function euros(cents: number, sign = ""): RegExp {
 
 // The label of a metric in the strip, with its value and detail beneath.
 function metric(page: Page, label: string) {
-  return page.getByText(label, { exact: true }).first().locator("..")
+  return page.getByText(label, { exact: true }).first().locator("xpath=ancestor-or-self::div[contains(@class, '_lab_')]/..")
 }
 
 async function expectAccessible(page: Page) {
@@ -71,15 +71,24 @@ test.describe("Portfolio", () => {
     const holding = await waitForPricedHolding(request, LISTED)
 
     await page.goto("/portfolio")
-    await expect(page.getByRole("region", { name: "Value", exact: true })).toContainText(euros(holding.value_cents))
+    await expect(metric(page, "Value")).toContainText(euros(holding.value_cents))
+    await expect(metric(page, "Unrealized gain")).toContainText(euros(holding.value_cents - 100_000, holding.value_cents >= 100_000 ? "+" : "−"))
+    // A term's label opens its definition on hover.
+    await page.getByRole("button", { name: "Unrealized gain" }).hover()
+    await expect(page.getByRole("dialog", { name: "Unrealized gain" })).toContainText("Before tax.")
+    await page.mouse.move(0, 0)
+    await expect(page.getByRole("dialog", { name: "Unrealized gain" })).toHaveCount(0)
     const holdings = page.getByRole("list", { name: "Holdings" })
+    // The gain on the cost in percent, before the amount.
     await expect(holdings.getByRole("listitem", { name: holding.instrument.name })).toContainText(euros(holding.value_cents))
+    await expect(holdings.getByRole("listitem", { name: holding.instrument.name })).toContainText(/[+−]\d+,\d\s%\s*[+−]/)
     await expect(holdings.getByText("Unpriced", { exact: true })).toBeVisible()
     await expect(holdings.getByRole("listitem", { name: UNLISTED })).toContainText("5")
-    // The totals say what they leave out and lead to it.
-    const allocationNote = page.getByRole("region", { name: "Allocation" }).getByRole("link", { name: "Without 1 unpriced holding" })
-    await expect(page.getByRole("region", { name: "Value", exact: true }).getByRole("link", { name: "Without 1 unpriced holding" })).toBeVisible()
-    await allocationNote.click()
+    await expect(holdings.getByRole("listitem", { name: UNLISTED })).toContainText("No symbol")
+    // The value says once what the totals leave out, and leads to it.
+    const unpricedNote = page.getByRole("link", { name: "Excludes 1 unpriced holding" })
+    await expect(unpricedNote).toHaveCount(1)
+    await unpricedNote.click()
     await expect(holdings.getByRole("listitem", { name: UNLISTED })).toBeFocused()
 
     // A position sold off stays reachable, and its breadcrumb returns to the closed list.
@@ -94,13 +103,16 @@ test.describe("Portfolio", () => {
     await expect(page).toHaveURL(/holdings=closed/)
     await expect(closed.getByRole("listitem", { name: SOLD })).toBeVisible()
     // The note leads back from the closed list to the unpriced row.
-    await allocationNote.click()
+    await unpricedNote.click()
     await expect(holdings.getByRole("listitem", { name: UNLISTED })).toBeFocused()
 
-    // 1D's change is the Value header's day change, so no period of daily closes beside it.
+    // 1D's change is today's change in the headline, so no gain or period of daily closes beside
+    // it, and no return to draw.
     await page.getByRole("radiogroup", { name: "Range" }).getByRole("radio", { name: "1D" }).click()
     await expect(page.getByRole("region", { name: "Returns" })).toBeVisible()
     await expect(page.getByRole("region", { name: "Period" })).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Gain", exact: true })).toHaveCount(0)
+    await expect(page.getByRole("radiogroup", { name: "Chart" }).getByRole("radio", { name: "Return" })).toBeDisabled()
     await page.getByRole("radiogroup", { name: "Range" }).getByRole("radio", { name: "Max" }).click()
     await expect(page).toHaveURL(/range=max/)
     const allocation = page.getByRole("region", { name: "Allocation" })
@@ -112,6 +124,10 @@ test.describe("Portfolio", () => {
     await expect(page).toHaveURL(new RegExp(`/portfolio/holdings/${holding.instrument.id}$`))
     await expect(metric(page, "Value")).toContainText(euros(holding.value_cents))
     await expect(metric(page, "Unrealized gain")).toContainText(euros(holding.value_cents - 100_000, holding.value_cents >= 100_000 ? "+" : "−"))
+
+    // Net worth lives on the Dashboard while both modules are on.
+    await page.goto("/")
+    await expect(page.getByRole("region", { name: "Net worth" })).toContainText("Excludes 1 unpriced holding")
 
     // A paper depot is made in settings; a buy into it starts at the stored close.
     await page.goto("/settings/depots")
@@ -136,16 +152,16 @@ test.describe("Portfolio", () => {
 
     // Real totals leave the paper depot out; its own scope shows only it.
     await page.goto("/portfolio")
-    await expect(page.getByRole("region", { name: "Value", exact: true })).toContainText(euros(holding.value_cents))
-    await page.getByRole("button", { name: "All real depots" }).click()
+    await expect(metric(page, "Value")).toContainText(euros(holding.value_cents))
+    await page.getByRole("button", { name: "All depots" }).click()
+    await expect(page.getByRole("menuitem", { name: "Manage depots…" })).toBeVisible()
     await page.getByRole("menuitemcheckbox", { name: "Ideas (paper)" }).click()
     await expect(page).toHaveURL(/depot=\d+/)
     const ideas = new URL(page.url()).searchParams.get("depot")
     const scoped = (await (await request.get(`/api/portfolio/holdings?depot_id=${ideas}`)).json()) as { value_cents: number }
-    await expect(page.getByRole("region", { name: "Value", exact: true })).toContainText(euros(scoped.value_cents))
+    await expect(metric(page, "Value")).toContainText(euros(scoped.value_cents))
     await expect(holdings.getByRole("listitem")).toHaveCount(1)
     await expect(holdings.getByRole("listitem", { name: holding.instrument.name })).toContainText("Ideas (paper)")
-    await expect(page.getByRole("region", { name: "Net worth" })).toHaveCount(0)
 
     // A custom range sums up its period; returns go by month and year.
     await page.getByRole("radiogroup", { name: "Range" }).getByRole("radio", { name: "Custom" }).click()
@@ -155,23 +171,25 @@ test.describe("Portfolio", () => {
     await expect(page.getByLabel("To")).toHaveValue(isoDaysAgo(3))
     const period = page.getByRole("region", { name: "Period" })
     await expect(period).toContainText("Opening value")
-    await expect(period).toContainText("time-weighted, after taxes and fees")
-    await expect(page.getByRole("list", { name: "Returns by month" })).toContainText("in progress")
+    await expect(period).toContainText("Money-weighted return")
+    await expect(metric(page, "Gain")).toContainText(/from \d+\s\w+\s\d{4} to \d+\s\w+\s\d{4}/)
+    const returnsCard = page.getByRole("region", { name: "Returns" })
+    await returnsCard.getByRole("button", { name: "Chart options" }).click()
+    await page.getByRole("menuitemcheckbox", { name: "Show as table" }).click()
+    await expect(returnsCard.getByRole("table", { name: "Returns by month" })).toContainText("in progress")
     await page.getByRole("radiogroup", { name: "Returns by" }).getByRole("radio", { name: "Year" }).click()
-    await expect(page.getByRole("list", { name: "Returns by year" })).toContainText(`${new Date().getFullYear()} · in progress`)
+    await expect(returnsCard.getByRole("table", { name: "Returns by year" })).toContainText(`${new Date().getFullYear()}, in progress`)
 
-    // The value chart compares its return with an ETF's price return.
+    // The value chart shows its return beside an ETF's price return, set from the return view.
     const valueCard = page.getByRole("region", { name: "Value", exact: true })
-    await valueCard.getByRole("button", { name: "Chart options" }).click()
-    await page.getByRole("menuitem", { name: "Compare with…" }).click()
+    await valueCard.getByRole("radiogroup", { name: "Chart" }).getByRole("radio", { name: "Return" }).click()
+    await expect(page).toHaveURL(/chart=return/)
+    await valueCard.getByRole("button", { name: "Compare with…" }).click()
     const compare = page.getByRole("dialog", { name: "Compare with" })
     await compare.getByLabel("ETF").selectOption({ label: "Other ISIN…" })
     await compare.getByLabel("ISIN").fill(LISTED)
     await compare.getByRole("button", { name: "Save" }).click()
     await expect(compare).toHaveCount(0)
-    await valueCard.getByRole("button", { name: "Chart options" }).click()
-    await page.getByRole("menuitemcheckbox", { name: "Show as return" }).click()
-    await expect(page).toHaveURL(/chart=return/)
     await expect(valueCard).toContainText(`${holding.instrument.name}, price`)
     // The comparison has values, not only a legend.
     await expect(page.getByRole("menu")).toHaveCount(0)
@@ -185,6 +203,15 @@ test.describe("Portfolio", () => {
 
   test("values a security without a listing at the user's own price", async ({ page }) => {
     const { request, csrfToken, depot, transferIn } = await portfolioUser(page)
+    // Without bookings, the page offers both ways to add them in place.
+    await page.goto("/portfolio")
+    await expect(page.getByText("No bookings yet")).toBeVisible()
+    await page.getByRole("button", { name: "Add booking" }).click()
+    await expect(page.getByRole("dialog", { name: "Add booking" })).toBeVisible()
+    await page.keyboard.press("Escape")
+    await page.getByRole("button", { name: "Import statements" }).click()
+    await expect(page.getByRole("dialog", { name: /Import/ })).toBeVisible()
+    await page.keyboard.press("Escape")
     const { instrument } = await transferIn(UNLISTED, 15, 15_000)
 
     await page.goto(`/portfolio/holdings/${instrument!.id}`)

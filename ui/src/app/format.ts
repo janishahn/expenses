@@ -160,6 +160,16 @@ export function formatShortDate(iso: string): string {
   return `${day} ${month} ${year}`
 }
 
+// A date that never breaks across lines: "3 Mar 2026".
+export function formatUnbrokenDate(iso: string): string {
+  return formatShortDate(iso).replace(/ /g, NBSP)
+}
+
+// A window in words: "from 3 Mar 2026 to 9 Apr 2026", or "on 3 Mar 2026" for one day.
+export function formatFromTo(start: string, end: string): string {
+  return start === end ? `on ${formatUnbrokenDate(start)}` : `from ${formatUnbrokenDate(start)} to ${formatUnbrokenDate(end)}`
+}
+
 // "12 Oct 2026, 14:20" from an ISO date-time, with the time as stored.
 export function formatShortDateTime(iso: string): string {
   const time = iso.slice(11, 16)

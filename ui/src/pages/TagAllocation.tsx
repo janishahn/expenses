@@ -2,24 +2,26 @@ import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiFetch, getApiErrorMessage } from "../app/api"
 import type { PortfolioTagAllocation, PortfolioTagTargets } from "../app/api-types"
-import { formatCount, formatPercent } from "../app/format"
+import { formatPercent } from "../app/format"
 import { PORTFOLIO_KEY, decimalUnitsInput, invalidatePortfolio, parseScaled } from "../app/portfolio"
 import { useAllInstrumentSettings, useTagTargets } from "../app/portfolio-reports"
+import { TERMS } from "../app/terms"
 import { Amount } from "../components/ui/Amount"
 import { Button } from "../components/ui/Button"
 import { Dialog } from "../components/ui/Dialog"
 import { AmountCell, Cell, List, ListHead, Row, type Columns } from "../components/ui/LedgerRow"
 import { Sheet } from "../components/ui/Sheet"
+import { Term } from "../components/ui/Term"
 import { Field, FieldError, FieldGrid, TextField } from "../components/ui/TextField"
-import { useIsDesktop } from "../components/ui/layout-state"
 
+// Phones drop the value and the target: the deviation says how far the share is from it.
 const COLUMNS: Columns = {
-  columns: "minmax(0, 1fr) 130px 64px 64px",
-  mobileColumns: "minmax(0, 1fr) 56px 56px",
+  columns: "minmax(0, 1fr) 130px 64px 64px 80px",
+  mobileColumns: "minmax(0, 1fr) 56px 72px",
 }
 const INVEST_COLUMNS: Columns = {
-  columns: "minmax(0, 1fr) 130px 64px 64px 130px",
-  mobileColumns: "minmax(0, 1fr) 56px 56px auto",
+  columns: "minmax(0, 1fr) 130px 64px 64px 80px 130px",
+  mobileColumns: "minmax(0, 1fr) 56px 72px auto",
 }
 
 function TargetsDialog({ tags, targets, onClose }: { tags: string[]; targets: PortfolioTagTargets["targets"]; onClose: () => void }) {
@@ -86,7 +88,6 @@ function TargetsDialog({ tags, targets, onClose }: { tags: string[]; targets: Po
 export function TagAllocation() {
   const [investInput, setInvestInput] = useState("")
   const [editing, setEditing] = useState(false)
-  const isDesktop = useIsDesktop()
   const invest = parseScaled(investInput, 2) ?? 0
   const allocation = useQuery({
     queryKey: [...PORTFOLIO_KEY, "tag-allocation", invest],
@@ -102,20 +103,19 @@ export function TagAllocation() {
   if (!data || !tags.length) return null
   const investing = invest > 0 && data.invest_cents === invest
   const columns = investing ? INVEST_COLUMNS : COLUMNS
-  const unpriced = data.unpriced.length
-  const unpricedNote = unpriced ? `Without ${formatCount(unpriced)} unpriced holding${unpriced === 1 ? "" : "s"}` : null
+  // The share of all depots' value, in percent.
+  const shareOf = (row: (typeof data.rows)[number]) => (data.value_cents ? (row.value_cents / data.value_cents) * 100 : null)
   return (
     <Sheet
       title="Tags"
-      // A phone's header has no room beside the title: the note ends the list there.
-      meta={isDesktop && unpricedNote ? unpricedNote : undefined}
       actions={
         <>
+          <Term label="Invest" definition={TERMS.Invest} />
           <TextField
             short
             inputMode="decimal"
             suffix="€"
-            placeholder="Invest"
+            placeholder="500"
             aria-label="Amount to invest"
             value={investInput}
             invalid={investInput.trim() !== "" && parseScaled(investInput, 2) === null}
@@ -134,7 +134,10 @@ export function TagAllocation() {
           Value
         </Cell>
         <Cell align="right">Share</Cell>
-        <Cell align="right">Target</Cell>
+        <Cell align="right" hide="mobile">
+          Target
+        </Cell>
+        <Cell align="right">Deviation</Cell>
         {investing ? <Cell align="right">Next</Cell> : null}
       </ListHead>
       <List flat label="Value by tag">
@@ -147,10 +150,14 @@ export function TagAllocation() {
               <Amount cents={row.value_cents} />
             </Cell>
             <Cell align="right" tone="muted">
-              {data.value_cents ? formatPercent((row.value_cents / data.value_cents) * 100, { share: true }) : "–"}
+              {shareOf(row) === null ? "–" : formatPercent(shareOf(row) ?? 0, { share: true })}
             </Cell>
-            <Cell align="right" tone="muted">
+            <Cell align="right" tone="muted" hide="mobile">
               {row.target_bp != null ? formatPercent(row.target_bp / 100) : "–"}
+            </Cell>
+            {/* In percentage points: the share less the target. */}
+            <Cell align="right">
+              {row.target_bp != null && shareOf(row) !== null ? formatPercent((shareOf(row) ?? 0) - row.target_bp / 100, { signed: true, tenths: true }) : "–"}
             </Cell>
             {investing ? (
               <AmountCell>{row.suggested_cents ? <Amount cents={row.suggested_cents} /> : "–"}</AmountCell>
@@ -162,15 +169,11 @@ export function TagAllocation() {
             <Cell tone="muted">Without a target</Cell>
             <Cell hide="mobile" />
             <Cell />
+            <Cell hide="mobile" />
             <Cell />
             <AmountCell>
               <Amount cents={data.unassigned_cents} />
             </AmountCell>
-          </Row>
-        ) : null}
-        {!isDesktop && unpricedNote ? (
-          <Row {...columns}>
-            <Cell tone="muted">{unpricedNote}</Cell>
           </Row>
         ) : null}
       </List>
