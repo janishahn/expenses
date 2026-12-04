@@ -1,9 +1,10 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query"
-import { useLocation, useNavigate } from "react-router-dom"
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch } from "./api"
 import { announcePortfolioChange, shortDateLabel } from "./transactions"
 import type {
   PortfolioAccount,
+  PortfolioPreferences,
   PortfolioHolding,
   PortfolioHoldings,
   PortfolioInstrument,
@@ -55,9 +56,11 @@ export function instrumentSlot(instrument: Pick<PortfolioInstrument, "id">): num
   return ((instrument.id - 1) % 8) + 1
 }
 
-// The name of a depot, or of a booking's depot.
+// The name of a depot, or of a booking's depot; a virtual (paper) depot says so wherever it is named.
 export function depotName(accounts: PortfolioAccount[] | undefined, accountId: number): string {
-  return accounts?.find((account) => account.id === accountId)?.name ?? "Depot"
+  const account = accounts?.find((entry) => entry.id === accountId)
+  if (!account) return "Depot"
+  return account.kind === "virtual" ? `${account.name} · virtual` : account.name
 }
 
 // A booking's name in a list: its security, or for a fee or tax without one, its depot.
@@ -66,7 +69,8 @@ export function bookingTitle(booking: PortfolioTransaction, accounts: PortfolioA
 }
 
 // The depot a new booking or import most likely goes to: `preferred` (such as the depot a list is
-// filtered to) while it is active, else the latest booking's, else the first active one.
+// filtered to) while it is active, else the latest booking's while it is an active real depot, else
+// the first of those. A virtual depot is only ever chosen on purpose.
 export function likelyDepot(
   bookings: PortfolioTransaction[] | undefined,
   accounts: PortfolioAccount[] | undefined,
@@ -74,12 +78,35 @@ export function likelyDepot(
 ): number | null {
   const active = (accounts ?? []).filter((account) => !account.archived_at)
   if (active.some((account) => account.id === preferred)) return preferred
+  const real = active.filter((account) => account.kind === "real")
   const latest = bookings?.[0]?.account_id
-  return active.find((account) => account.id === latest)?.id ?? active[0]?.id ?? null
+  return real.find((account) => account.id === latest)?.id ?? real[0]?.id ?? null
 }
 
-export function holdingPath(instrumentId: number): string {
-  return `/portfolio/holdings/${instrumentId}`
+// A holding's page, within one depot when given; else across the real depots.
+export function holdingPath(instrumentId: number, depotId: number | null = null): string {
+  return `/portfolio/holdings/${instrumentId}${depotId === null ? "" : `?depot=${depotId}`}`
+}
+
+// The depots the portfolio's figures cover, from the page's `depot` parameter: one depot (real or
+// virtual), or null for every real depot. An id that is not one of the user's depots counts as none.
+export function useDepotScope(): { depotId: number | null; setDepotId: (id: number | null) => void } {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const depots = useDepots()
+  const requested = Number(searchParams.get("depot")) || null
+  const depotId = depots.data?.some((depot) => depot.id === requested) ? requested : null
+  const setDepotId = (id: number | null) => {
+    const params = new URLSearchParams(searchParams)
+    if (id === null) params.delete("depot")
+    else params.set("depot", String(id))
+    setSearchParams(params, { replace: true })
+  }
+  return { depotId, setDepotId }
+}
+
+// The query parameter that scopes an analytics request to one depot.
+export function scopeParam(depotId: number | null): string {
+  return depotId === null ? "" : `depot_id=${depotId}`
 }
 
 // Opens a holding, remembering the portfolio view it came from for the holding's breadcrumb.
@@ -89,10 +116,10 @@ export function useOpenHolding(): (path: string) => void {
   return (path) => void navigate(path, { state: { from: `${location.pathname}${location.search}` } })
 }
 
-// The portfolio view a holding was opened from, such as the closed list, else the portfolio.
-export function useHoldingParent(): { label: string; to: string } {
+// The portfolio view a holding was opened from, such as the closed list, else `fallback`.
+export function useHoldingParent(fallback = "/portfolio"): { label: string; to: string } {
   const from = (useLocation().state as { from?: unknown } | null)?.from
-  return { label: "Portfolio", to: typeof from === "string" && from.startsWith("/portfolio") ? from : "/portfolio" }
+  return { label: "Portfolio", to: typeof from === "string" && from.startsWith("/portfolio") ? from : fallback }
 }
 
 export function useDepots() {
@@ -103,10 +130,13 @@ export function useDepots() {
   })
 }
 
-export function useHoldings() {
+// The holdings of one depot, or of every real depot for null.
+export function useHoldings(depotId: number | null = null) {
   return useQuery({
-    queryKey: [...PORTFOLIO_KEY, "holdings"],
-    queryFn: () => apiFetch<PortfolioHoldings>("/api/portfolio/holdings"),
+    queryKey: [...PORTFOLIO_KEY, "holdings", depotId],
+    queryFn: () => apiFetch<PortfolioHoldings>(`/api/portfolio/holdings${depotId === null ? "" : `?${scopeParam(depotId)}`}`),
+    // Another depot's holdings never stand in while these load.
+    placeholderData: undefined,
   })
 }
 
@@ -185,4 +215,26 @@ export function parseScaled(raw: string, places: number): number | null {
   if (fraction.length > places) return null
   const scaled = Number(`${match[1]}${fraction.padEnd(places, "0")}`)
   return Number.isSafeInteger(scaled) ? scaled : null
+}
+
+// The comparison ETFs on offer. Each is accumulating, so its price includes its dividends.
+export const BENCHMARK_PRESETS = [
+  { isin: "IE00B4L5Y983", label: "MSCI World (EUNL)" },
+  { isin: "IE00B6R52259", label: "MSCI ACWI (IUSQ)" },
+  { isin: "IE00B5BMR087", label: "S&P 500 (SXR8)" },
+  { isin: "DE0005933931", label: "DAX (EXS1)" },
+  { isin: "IE00B53L3W79", label: "EURO STOXX 50 (SXRT)" },
+] as const
+
+// The comparison security's name in a legend: its preset label, else its own name.
+export function benchmarkName(instrument: Pick<PortfolioInstrument, "isin" | "name">): string {
+  return BENCHMARK_PRESETS.find((preset) => preset.isin === instrument.isin)?.label ?? instrumentName(instrument)
+}
+
+// The user's portfolio preferences, such as the comparison ETF.
+export function usePreferences() {
+  return useQuery({
+    queryKey: [...PORTFOLIO_KEY, "preferences"],
+    queryFn: () => apiFetch<PortfolioPreferences>("/api/portfolio/preferences"),
+  })
 }

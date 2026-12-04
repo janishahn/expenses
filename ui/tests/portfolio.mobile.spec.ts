@@ -93,6 +93,18 @@ test.describe("Portfolio (mobile)", () => {
       gross_cents: 12_000,
       net_cents: 12_000,
     })
+    // A virtual depot, so the page offers a depot scope.
+    const ideas = await request.post("/api/portfolio/accounts", { headers: { "X-CSRF-Token": csrfToken }, data: { name: "Ideas", kind: "virtual" } })
+    expect(ideas.ok()).toBeTruthy()
+    await createBooking(request, csrfToken, {
+      account_id: ((await ideas.json()) as { id: number }).id,
+      kind: "transfer_in",
+      occurred_on: isoDaysAgo(20),
+      isin: "XXDEMO000015",
+      quantity_e8: 2e8,
+      carried_cost_cents: 20_000,
+      carried_acquired_on: isoDaysAgo(40),
+    })
     const holding = await waitForPricedHolding(request, "XXDEMO000015")
 
     await page.goto("/portfolio")
@@ -110,7 +122,22 @@ test.describe("Portfolio (mobile)", () => {
     await expect(page.getByRole("region", { name: "Lots" })).toBeVisible()
     await expectFitsThePhone(page)
 
-    for (const path of ["/portfolio/activity", "/portfolio/dividends", "/settings/depots"]) {
+    // A custom window with its period, returns and the return chart; then one depot's scope.
+    await page.goto("/portfolio")
+    await page.getByRole("radiogroup", { name: "Range" }).getByRole("radio", { name: "Custom" }).click()
+    await expect(page.getByLabel("From")).toBeVisible()
+    await page.getByRole("region", { name: "Value", exact: true }).getByRole("button", { name: "Chart options" }).click()
+    await page.getByRole("menuitemcheckbox", { name: "Show as return" }).click()
+    await expect(page).toHaveURL(/chart=return/)
+    await expect(page.getByRole("region", { name: "Period" })).toContainText("Closing value")
+    await expect(page.getByRole("list", { name: "Returns by month" })).toContainText("in progress")
+    await expectFitsThePhone(page)
+    await page.getByRole("button", { name: "All real depots" }).click()
+    await page.getByRole("menuitemcheckbox", { name: "Ideas · virtual" }).click()
+    await expect(page.getByRole("list", { name: "Holdings" }).getByRole("listitem")).toHaveCount(1)
+    await expect(page.getByRole("region", { name: "Net worth" })).toHaveCount(0)
+
+    for (const path of ["/portfolio/activity", "/portfolio/dividends", "/portfolio/year", "/settings/depots"]) {
       await page.goto(path)
       await page.waitForLoadState("networkidle")
       await expect(page.getByTestId("route-loading")).toHaveCount(0)

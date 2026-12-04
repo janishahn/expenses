@@ -12,12 +12,14 @@ import { EmptyState } from "../components/ui/EmptyState"
 import { Cell, List, Row, type Columns } from "../components/ui/LedgerRow"
 import { ErrorBody, LoadingBody } from "../components/ui/Panel"
 import { Sheet } from "../components/ui/Sheet"
+import { Switch } from "../components/ui/Switch"
 import { Field, FieldError, FieldGrid, TextField } from "../components/ui/TextField"
 import { showToast } from "../components/ui/toast-store"
 
 const DEPOT_COLUMNS: Columns = { columns: "minmax(0, 1fr) minmax(0, 1fr) 140px", mobileColumns: "minmax(0, 1fr) auto" }
 
-// Adds a depot, or renames one with its archive, restore, and delete actions.
+// Adds a depot, or renames one with its archive, restore, and delete actions. A virtual depot is a
+// paper depot: its bookings stay out of the portfolio's totals and net worth.
 export function DepotDialog({
   depot,
   onClose,
@@ -31,12 +33,13 @@ export function DepotDialog({
   const formId = useId()
   const [name, setName] = useState(depot?.name ?? "")
   const [institution, setInstitution] = useState(depot?.institution ?? "")
+  const [virtual, setVirtual] = useState(depot?.kind === "virtual")
   const [nameError, setNameError] = useState<string | null>(null)
   const save = useMutation({
     mutationFn: () =>
       apiFetch<PortfolioAccount>(depot ? `/api/portfolio/accounts/${depot.id}` : "/api/portfolio/accounts", {
         method: depot ? "PUT" : "POST",
-        body: JSON.stringify({ name: name.trim(), institution: institution.trim() || null }),
+        body: JSON.stringify({ name: name.trim(), institution: institution.trim() || null, kind: virtual ? "virtual" : "real" }),
       }),
     onSuccess: async (saved) => {
       await invalidatePortfolio(queryClient)
@@ -131,6 +134,9 @@ export function DepotDialog({
           <Field label="Institution">
             <TextField maxLength={120} value={institution} onChange={(event) => setInstitution(event.target.value)} />
           </Field>
+          <Field label="Virtual">
+            <Switch label="Virtual" checked={virtual} onCheckedChange={setVirtual} />
+          </Field>
         </FieldGrid>
       </form>
       {error ? <FieldError>{getApiErrorMessage(error, "Unable to save the depot.")}</FieldError> : null}
@@ -164,7 +170,7 @@ export function DepotsCard() {
                   {depot.institution}
                 </Cell>
                 <Cell align="right" tone="muted">
-                  {depot.archived_at ? `Archived ${formatShortDate(depot.archived_at)}` : null}
+                  {depot.archived_at ? `Archived ${formatShortDate(depot.archived_at)}` : depot.kind === "virtual" ? "Virtual" : null}
                 </Cell>
               </Row>
             ))}

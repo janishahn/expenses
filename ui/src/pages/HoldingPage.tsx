@@ -28,6 +28,7 @@ import {
   invalidatePortfolio,
   localIsoDate,
   useBookings,
+  useDepotScope,
   useDepots,
   useHoldingParent,
   useHoldings,
@@ -53,6 +54,7 @@ import { confirmDialog } from "../components/confirm"
 import { BookingDialog, type BookingDraft } from "./BookingDialog"
 import { ManualPriceDialog, SymbolDialog } from "./HoldingDialogs"
 import { RANGE_OPTIONS, dayAxis, parseRange, rangeStart, thinned, timeAxis, type ChartRange } from "./portfolio-ranges"
+import { HoldingNotes, HoldingTagProperties } from "./HoldingNotes"
 
 // Fixed widths on phones too, so each column lines up with its heading. Phones keep three columns,
 // which hold a full date and six-figure amounts at 375px.
@@ -420,10 +422,12 @@ function LotsCard({
 
 function BookingsCard({
   instrumentId,
+  depotId,
   bookings,
   onOpen,
 }: {
   instrumentId: number
+  depotId: number | null
   bookings: PortfolioTransaction[]
   onOpen: (booking: PortfolioTransaction) => void
 }) {
@@ -436,7 +440,11 @@ function BookingsCard({
           footer={
             bookings.length > ROWS_SHOWN ? (
               <ListFooter>
-                <LinkButton to={`/portfolio/activity?security=${instrumentId}`} variant="ghost" size="small">
+                <LinkButton
+                  to={`/portfolio/activity?security=${instrumentId}${depotId === null ? "" : `&depot=${depotId}`}`}
+                  variant="ghost"
+                  size="small"
+                >
                   All {bookings.length} bookings
                 </LinkButton>
               </ListFooter>
@@ -536,7 +544,9 @@ function SecurityCard({
             </span>
           </Property>
         ) : null}
+        <HoldingTagProperties instrument={instrument} />
       </PropertyList>
+      <HoldingNotes instrumentId={instrument.id} />
     </Sheet>
   )
 }
@@ -622,7 +632,9 @@ function HoldingPage() {
   usePrivacy()
   const instrumentId = Number(useParams().instrumentId)
   const [dialog, setDialog] = useState<HoldingDialog>(null)
-  const crumbs = [useHoldingParent()]
+  const { depotId } = useDepotScope()
+  const scope = depotId === null ? "" : `?depot_id=${depotId}`
+  const crumbs = [useHoldingParent(depotId === null ? "/portfolio" : `/portfolio?depot=${depotId}`)]
   const history = useQuery({
     queryKey: [...PORTFOLIO_KEY, "prices", instrumentId],
     queryFn: () => apiFetch<PortfolioPriceHistory>(`/api/portfolio/instruments/${instrumentId}/prices`),
@@ -631,16 +643,18 @@ function HoldingPage() {
     placeholderData: undefined,
     retry: (count, error) => !isApiErrorStatus(error, 404) && count < 2,
   })
-  const holdings = useHoldings()
-  const bookings = useBookings({ instrumentId })
+  const holdings = useHoldings(depotId)
+  const allBookings = useBookings({ instrumentId })
   const depots = useDepots()
   const realized = useQuery({
-    queryKey: [...PORTFOLIO_KEY, "realized-gains"],
-    queryFn: () => apiFetch<PortfolioRealizedGains>("/api/portfolio/realized-gains"),
+    queryKey: [...PORTFOLIO_KEY, "realized-gains", depotId],
+    queryFn: () => apiFetch<PortfolioRealizedGains>(`/api/portfolio/realized-gains${scope}`),
+    placeholderData: undefined,
   })
   const dividends = useQuery({
-    queryKey: [...PORTFOLIO_KEY, "dividends"],
-    queryFn: () => apiFetch<PortfolioDividends>("/api/portfolio/dividends"),
+    queryKey: [...PORTFOLIO_KEY, "dividends", depotId],
+    queryFn: () => apiFetch<PortfolioDividends>(`/api/portfolio/dividends${scope}`),
+    placeholderData: undefined,
   })
   const manualPrices = useQuery({
     queryKey: [...PORTFOLIO_KEY, "manual-prices", instrumentId],
@@ -652,7 +666,7 @@ function HoldingPage() {
   if (!Number.isInteger(instrumentId) || isApiErrorStatus(history.error, 404)) {
     return <PanelError title="Security" parents={crumbs} message="This security is not in your portfolio." returnTo={crumbs[0]} />
   }
-  const loading = history.isLoading || holdings.isLoading || bookings.isLoading || realized.isLoading || dividends.isLoading
+  const loading = history.isLoading || holdings.isLoading || allBookings.isLoading || depots.isLoading || realized.isLoading || dividends.isLoading
   if (loading) {
     return (
       <Panel title="Security" parents={crumbs}>
@@ -660,7 +674,7 @@ function HoldingPage() {
       </Panel>
     )
   }
-  if (!history.data || !holdings.data || !bookings.data || !realized.data || !dividends.data) {
+  if (!history.data || !holdings.data || !allBookings.data || !depots.data || !realized.data || !dividends.data) {
     return (
       <Panel title="Security" parents={crumbs}>
         <ErrorBody message="Unable to load the holding." />
@@ -668,13 +682,16 @@ function HoldingPage() {
     )
   }
 
+  // The bookings the page's figures cover: the chosen depot's, or every real depot's.
+  const virtualIds = new Set((depots.data ?? []).filter((depot) => depot.kind === "virtual").map((depot) => depot.id))
+  const bookings = allBookings.data.filter((booking) => (depotId === null ? !virtualIds.has(booking.account_id) : booking.account_id === depotId))
   const instrument = history.data.instrument
   const name = instrumentName(instrument)
   const holding = holdings.data.holdings.find((entry) => entry.instrument.id === instrumentId)
   const unpriced = holdings.data.unpriced.find((entry) => entry.instrument.id === instrumentId)
   const sales = realized.data.sales.filter((sale) => sale.instrument.id === instrumentId)
   const dividendsCents = dividends.data.instruments.find((entry) => entry.instrument.id === instrumentId)?.net_cents ?? 0
-  const dividendCount = bookings.data.filter((booking) => booking.kind === "dividend").length
+  const dividendCount = bookings.filter((booking) => booking.kind === "dividend").length
   const metrics = holdingMetrics(name, holding, unpriced, dividendsCents, dividendCount, sales)
   const split = holding?.pending_split
   const heldIn = (holding?.accounts ?? []).map((account) => account.account_id)
@@ -686,8 +703,8 @@ function HoldingPage() {
   const unsplit = split
     ? heldIn.filter(
         (id) =>
-          heldBefore(bookings.data, id, split.on) &&
-          !bookings.data.some(
+          heldBefore(bookings, id, split.on) &&
+          !bookings.some(
             (entry) => entry.kind === "split" && entry.account_id === id && entry.occurred_on >= split.on && entry.occurred_on <= asOf
           )
       )
@@ -741,18 +758,18 @@ function HoldingPage() {
       ) : (
         <SummaryCard lead={metrics[0]} metrics={metrics.slice(1)} />
       )}
-      <PriceCard instrumentId={instrumentId} holding={holding} history={history.data} bookings={bookings.data} />
+      <PriceCard instrumentId={instrumentId} holding={holding} history={history.data} bookings={bookings} />
       {/* Full width: six columns of lots and sales don't fit half of a laptop screen. */}
       <LotsCard
         holding={holding}
         unpriced={Boolean(unpriced)}
         sales={sales}
-        bookings={bookings.data}
+        bookings={bookings}
         depots={depots.data}
         onOpenBooking={(booking) => setDialog({ kind: "booking", booking })}
       />
       <CardRow>
-        <BookingsCard instrumentId={instrumentId} bookings={bookings.data} onOpen={(booking) => setDialog({ kind: "booking", booking })} />
+        <BookingsCard instrumentId={instrumentId} depotId={depotId} bookings={bookings} onOpen={(booking) => setDialog({ kind: "booking", booking })} />
         <SecurityCard
           instrument={instrument}
           holding={holding}
@@ -761,7 +778,7 @@ function HoldingPage() {
           onChangeSymbol={() => setDialog({ kind: "symbol" })}
         />
       </CardRow>
-      {dialog?.kind === "booking" ? <BookingDialog booking={dialog.booking} draft={dialog.draft} onClose={() => setDialog(null)} /> : null}
+      {dialog?.kind === "booking" ? <BookingDialog booking={dialog.booking} draft={dialog.draft} preferredDepot={depotId} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === "price" ? <ManualPriceDialog instrument={instrument} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === "symbol" ? <SymbolDialog instrument={instrument} onClose={() => setDialog(null)} /> : null}
     </Panel>

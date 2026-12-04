@@ -16,6 +16,30 @@ export function parseRange(value: string | null, fallback: ChartRange): ChartRan
   return RANGE_OPTIONS.some((option) => option.value === value) ? (value as ChartRange) : fallback
 }
 
+// The portfolio's value also takes a custom window of two dates.
+export type ValueRange = ChartRange | "custom"
+export const VALUE_RANGE_OPTIONS: Array<{ value: ValueRange; label: string }> = [...RANGE_OPTIONS, { value: "custom", label: "Custom" }]
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+
+// The days a value range covers: from `start` (none for all time) to `end` (none for today). A
+// custom window reads its dates from `from` and `to`, defaulting to this year so far. Dates typed
+// in the wrong order swap, and none passes today.
+export function valueWindow(
+  range: ValueRange,
+  from: string | null,
+  to: string | null,
+  today = new Date()
+): { start: string | null; end: string | null } {
+  if (range !== "custom") return { start: rangeStart(range, today), end: null }
+  const todayIso = localIsoDate(today)
+  const typed = from && ISO_DATE.test(from) ? from : localIsoDate(new Date(today.getFullYear(), 0, 1))
+  const first = typed < todayIso ? typed : todayIso
+  const last = to && ISO_DATE.test(to) && to < todayIso ? to : todayIso
+  const [start, end] = first <= last ? [first, last] : [last, first]
+  return { start, end: end === todayIso ? null : end }
+}
+
 function shifted(today: Date, { days = 0, months = 0, years = 0 }): string {
   const year = today.getFullYear() - years
   const month = today.getMonth() - months

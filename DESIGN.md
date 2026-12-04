@@ -314,13 +314,17 @@ Chart styles:
   in the legend. On mobile the most recent weeks show and older weeks are
   clipped on the left.
 - Portfolio value: an `ink` line for the value and Invested as an `ink-3` step
-  line. Range control 1D, 1W, 1M, YTD, 1Y, Max; 1D and 1W draw delayed
+  line. Range control 1D, 1W, 1M, YTD, 1Y, Max, Custom; 1D and 1W draw delayed
   intraday values, the others daily ones. The lead names the range's gain and
   time-weighted return with its window ("+1.204 € · +4,1 % since 3 Dec
   2025"); 1D shows the day's change of the holdings priced on the latest
   price day, named "today" or by that date before the market opens. Long ranges draw at most about 600 real points, never
   interpolated ones. An axis of months across more than a year names the year
-  at January.
+  at January. Custom takes From and To dates in the view row, starting as the
+  range shown before it. The ⋯ menu holds Show as return (kept in the URL),
+  which draws the time-weighted return in `ink` and the comparison's price
+  return in a category color ("MSCI World (EUNL), price" in the legend), and
+  Compare with…, a dialog of five ETF presets, Other ISIN…, and None.
 - Price: an `ink` line of one security's price with the same ranges, buys as
   `ink` dots and sells as `ink` rings on their day's price. The legend reads
   Price, Buy, Sell; the table lists each day's bookings.
@@ -404,9 +408,18 @@ pages below fix the structure; the current pages show the content.
   segments), Daily spending (the day calendar without recurring, beside
   average spending by weekday and the weekend share), and Budget history with
   a "Within" count of full months. No horizontal bar lists.
-- **Portfolio.** The header holds the privacy toggle. Value (the total in its
-  header) beside Allocation, then Holdings full width, then Net worth when both
-  modules are on; on mobile the cards stack in that order. Holdings rows:
+- **Portfolio.** The header holds the privacy toggle. With more than one depot
+  or a virtual one, the view row holds a Depot pill (kept in the URL): all real depots ("All
+  depots" without a virtual one), or one depot, virtual ones named "Ideas ·
+  virtual". It scopes every card. Value (the total in its header) beside
+  Allocation, then Holdings full width, then Period beside Returns, then Net
+  worth when both modules are on and the page shows all real depots; on mobile
+  the cards stack in that order. Period lists the range's opening value, money
+  added, gain, closing value, the time-weighted return after taxes and fees,
+  IRR ("a year" when annualized), and max drawdown with its dates; a past
+  window names its unpriced holdings as text beside the dates. Returns
+  lists each month's or year's gain and return, newest first, the current one
+  "in progress", twelve months, then all on request. Holdings rows:
   security glyph (the company logo when there is one), name, depot ("2
   depots" for several), shares, price (with its date before it when older than
   five weekdays), the day's change in percent, unrealized gain, and value;
@@ -444,10 +457,14 @@ pages below fix the structure; the current pages show the content.
   with a mark for imported rows. Paying out is ink without a sign, receiving
   is `income` with `+`, a split shows its ratio ("4:1"), and a transfer its
   shares. A row opens the booking dialog; the context menu holds Edit and
-  Delete. Pages hold about 100 rows and break only between days.
+  Delete. Pages hold about 100 rows and break only between days. A virtual
+  depot's bookings are listed but leave the day's net unless the list is
+  filtered to that depot.
 - **Booking dialog.** The kind first, then only the fields that kind holds.
   The net amount is typed as the broker's figure without a sign; the kind
-  signs it. Gross follows shares × price until it is typed. A refund is a
+  signs it. Gross follows shares × price until it is typed. A buy or sell
+  starts its price at the security's stored close or own price on that day
+  until a price is typed. A refund is a
   negative tax; a tax booking has no net field, since it moves exactly its tax,
   and states the direction below the fields ("Tax paid 25,00 €", "Tax refund
   +25,00 €"). Activity filtered to one active depot starts
@@ -563,9 +580,10 @@ pages below fix the structure; the current pages show the content.
   snapshots record a known balance at a moment;
   they are not reconciliation and never use that word.
 - **Modules, Depots, Phone tab bar.** Modules is two switches; the last one
-  on is disabled. Depots lists each depot with its institution, archived ones
-  last, and Add depot in the card header; a row opens its dialog, whose footer
-  holds Archive or Restore and Delete. Phone tab bar sits in Appearance: four
+  on is disabled. Depots lists each depot with its institution, "Virtual" for a
+  virtual one, archived ones last, and Add depot in the card header; a row
+  opens its dialog (name, institution, a Virtual switch), whose footer holds
+  Archive or Restore and Delete. Phone tab bar sits in Appearance: four
   pickers, Tab 1 to Tab 4, where the first is required, a later one opens once
   the one before is set, and picking a page that another tab holds swaps them.
   Reset returns to the default once the tabs are chosen by hand.

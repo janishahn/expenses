@@ -1,14 +1,16 @@
 import { useId, useRef, useState } from "react"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { PencilSimpleIcon } from "@phosphor-icons/react/PencilSimple"
 import { TrashIcon } from "@phosphor-icons/react/Trash"
 import { apiFetch, getApiErrorMessage } from "../app/api"
-import type { PortfolioInstrument, PortfolioTransaction, PortfolioTransactionIn, PortfolioTransactionKind } from "../app/api-types"
+import type { PortfolioInstrument, PortfolioPriceOn, PortfolioTransaction, PortfolioTransactionIn, PortfolioTransactionKind } from "../app/api-types"
 import { formatCount, formatQuantity, formatSigned } from "../app/format"
 import {
   BOOKING_KIND_LABEL,
+  PORTFOLIO_KEY,
   bookedInstruments,
   decimalUnitsInput,
+  depotName,
   instrumentName,
   invalidatePortfolio,
   likelyDepot,
@@ -59,6 +61,7 @@ const OTHER_ISIN = "other"
 const SHARE_PLACES = 8
 const PRICE_PLACES = 6
 const RATIO = /^\s*(\d+)\s*[:/]\s*(\d+)\s*$/
+const ISIN = /^[A-Z]{2}[A-Z0-9]{9}\d$/
 const AMOUNT_ERROR = "Enter an amount, such as 12,50."
 
 // The typed values, kept as entered so a refused save loses nothing.
@@ -409,7 +412,7 @@ export function DepotField({
         )}
         {shown.map((depot) => (
           <option key={depot.id} value={depot.id}>
-            {depot.name}
+            {depotName(shown, depot.id)}
           </option>
         ))}
         <option value={NEW_DEPOT}>New depot…</option>
@@ -443,6 +446,23 @@ function SecurityField({
       </Select>
     </Field>
   )
+}
+
+// A new trade's price starts as the security's own price or stored close on its date, until the
+// user types one; the form with that price.
+function usePricePrefill(kind: Kind, date: string, isin: string, form: Form, typed: boolean): Form {
+  const candidate = isin.trim().toUpperCase()
+  const priceIsin = ISIN.test(candidate) ? candidate : null
+  const priceOn = useQuery({
+    queryKey: [...PORTFOLIO_KEY, "price-on", priceIsin, date],
+    queryFn: () => apiFetch<PortfolioPriceOn>(`/api/portfolio/price-on?${new URLSearchParams({ isin: priceIsin ?? "", on: date }).toString()}`),
+    enabled: !typed && priceIsin !== null && Boolean(date) && (kind === "buy" || kind === "sell"),
+    // Another day's or security's price never stands in while this one loads.
+    placeholderData: undefined,
+  })
+  // A cached quote stays readable after the kind changes, so only a buy or sell takes it.
+  if (typed || (kind !== "buy" && kind !== "sell")) return form
+  return { ...form, price: priceOn.data?.price ? decimalUnitsInput(priceOn.data.price.price_micros, PRICE_PLACES) : "" }
 }
 
 // Adds a booking, prefilled from `draft`, or edits `booking` with Delete. The broker's net amount
@@ -480,7 +500,10 @@ export function BookingDialog({
   const [chosenSecurity, setSecurity] = useState<string | null>(null)
   const security = chosenSecurity ?? securityChoice(start.isin, instruments)
 
-  const gross = grossText(form)
+  const [priceTyped, setPriceTyped] = useState(Boolean(booking) || Boolean(start.price_micros))
+  const shown = usePricePrefill(kind, date, security === OTHER_ISIN ? form.isin : (instruments.find((instrument) => String(instrument.id) === security)?.isin ?? ""), form, priceTyped)
+
+  const gross = grossText(shown)
 
   const save = useMutation({
     mutationFn: (payload: PortfolioTransactionIn) =>
@@ -508,12 +531,13 @@ export function BookingDialog({
   const failure = save.error ?? remove.error
 
   const set = (key: keyof Form, value: string) => {
+    if (key === "price") setPriceTyped(true)
     setForm((current) => ({ ...current, [key]: value }))
     setErrors((current) => ({ ...current, [key === "isin" ? "security" : key]: undefined }))
   }
   const submit = () => {
     if (pending) return
-    const read = readBooking(kind, accountId, date, readSecurity(kind, security, form.isin, instruments), form, gross)
+    const read = readBooking(kind, accountId, date, readSecurity(kind, security, form.isin, instruments), shown, gross)
     setErrors(read.errors)
     if (read.payload) save.mutate(read.payload)
   }
@@ -623,7 +647,7 @@ export function BookingDialog({
                 onChange={(value) => set("isin", value)}
               />
             ) : null}
-            <KindFields kind={kind} form={form} grossText={gross} errors={errors} set={set} />
+            <KindFields kind={kind} form={shown} grossText={gross} errors={errors} set={set} />
             <Field label="Note">
               <TextArea rows={2} maxLength={2000} value={form.note} onChange={(event) => set("note", event.target.value)} />
             </Field>
