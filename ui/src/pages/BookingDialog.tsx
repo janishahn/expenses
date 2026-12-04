@@ -102,12 +102,17 @@ function startForm(start: BookingDraft): Form {
   }
 }
 
-// Gross follows shares × price until it is typed in.
-function grossText(form: Form): string {
+// Gross follows shares × price until it is typed in. A dividend without a per-share amount
+// follows net + tax + fee, so a blank gross never reads as a known zero.
+function grossText(form: Form, kind: Kind): string {
   if (form.gross !== null) return form.gross
   const shares = parseScaled(form.shares, SHARE_PLACES)
   const price = parseScaled(form.price, PRICE_PLACES)
-  return shares && price ? amountInput(marketValueCents(shares, price)) : ""
+  if (shares && price) return amountInput(marketValueCents(shares, price))
+  if (kind !== "dividend") return ""
+  const net = parseAmountCents(form.net)
+  if (!net) return ""
+  return amountInput(net + (parseSignedAmountCents(form.tax) ?? 0) + (parseAmountCents(form.fee) ?? 0))
 }
 
 function readDecimal(raw: string, places: number, rule: Rule, missing: string): Read<number | null> {
@@ -450,12 +455,15 @@ function SecurityField({
 
 // A new trade's price starts as the security's own price or stored close on its date, until the
 // user types one; the form with that price.
-function usePricePrefill(kind: Kind, date: string, isin: string, form: Form, typed: boolean): Form {
+// The quote is in the share units of the booking's day in its depot, after that depot's splits.
+function usePricePrefill(kind: Kind, date: string, isin: string, accountId: number | null, form: Form, typed: boolean): Form {
   const candidate = isin.trim().toUpperCase()
   const priceIsin = ISIN.test(candidate) ? candidate : null
+  const params = new URLSearchParams({ isin: priceIsin ?? "", on: date })
+  if (accountId !== null) params.set("depot_id", String(accountId))
   const priceOn = useQuery({
-    queryKey: [...PORTFOLIO_KEY, "price-on", priceIsin, date],
-    queryFn: () => apiFetch<PortfolioPriceOn>(`/api/portfolio/price-on?${new URLSearchParams({ isin: priceIsin ?? "", on: date }).toString()}`),
+    queryKey: [...PORTFOLIO_KEY, "price-on", priceIsin, date, accountId],
+    queryFn: () => apiFetch<PortfolioPriceOn>(`/api/portfolio/price-on?${params.toString()}`),
     enabled: !typed && priceIsin !== null && Boolean(date) && (kind === "buy" || kind === "sell"),
     // Another day's or security's price never stands in while this one loads.
     placeholderData: undefined,
@@ -501,9 +509,16 @@ export function BookingDialog({
   const security = chosenSecurity ?? securityChoice(start.isin, instruments)
 
   const [priceTyped, setPriceTyped] = useState(Boolean(booking) || Boolean(start.price_micros))
-  const shown = usePricePrefill(kind, date, security === OTHER_ISIN ? form.isin : (instruments.find((instrument) => String(instrument.id) === security)?.isin ?? ""), form, priceTyped)
+  const shown = usePricePrefill(
+    kind,
+    date,
+    security === OTHER_ISIN ? form.isin : (instruments.find((instrument) => String(instrument.id) === security)?.isin ?? ""),
+    accountId,
+    form,
+    priceTyped
+  )
 
-  const gross = grossText(shown)
+  const gross = grossText(shown, kind)
 
   const save = useMutation({
     mutationFn: (payload: PortfolioTransactionIn) =>
