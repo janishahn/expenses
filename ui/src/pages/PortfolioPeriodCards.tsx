@@ -14,7 +14,7 @@ import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { Sheet } from "../components/ui/Sheet"
 import { Field, FieldError, FieldGrid, Select, TextField } from "../components/ui/TextField"
 
-const MONTH_YEAR = new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: "UTC" })
+const MONTH_YEAR = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: "UTC" })
 const RETURN_COLUMNS: Columns = { columns: "minmax(0, 1fr) 128px 88px", mobileColumns: "minmax(0, 1fr) auto 76px" }
 // Months show this many at first; the rest on request.
 const MONTHS_SHOWN = 12
@@ -50,11 +50,11 @@ export function PeriodCard({ performance, note }: { performance: PortfolioPerfor
         <Property label="Closing value" strong>
           <Amount cents={performance.end_value_cents} />
         </Property>
-        <Property label="Time-weighted return">{`${percent(performance.ttwror)} after taxes and fees`}</Property>
-        <Property label="Money-weighted return">
+        <Property label="Return">{`${percent(performance.ttwror)} time-weighted, after taxes and fees`}</Property>
+        <Property label="IRR">
           {performance.irr === null ? "–" : `${percent(performance.irr)}${performance.irr_annualized ? " a year" : ""}`}
         </Property>
-        <Property label="Maximum drawdown">{drawdown}</Property>
+        <Property label="Max drawdown">{drawdown}</Property>
       </PropertyList>
       {note}
     </Sheet>
