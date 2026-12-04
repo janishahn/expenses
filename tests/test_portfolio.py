@@ -1748,6 +1748,18 @@ def test_a_benchmark_and_prices_on_a_date_show_only_what_the_user_uses(
         "source": "close",
     }
     assert price_on(_OTHER_ISIN, "2026-01-10")["price_micros"] == 110_000_000
+    # A split booked since the latest price puts it in the new shares.
+    split = _booking(
+        depot, "split", "2026-01-12", isin=_ISIN, split_numerator=4, split_denominator=1
+    )
+    assert (
+        client.post("/api/portfolio/transactions", headers=headers, json=split)
+    ).status_code == 200
+    assert price_on(_ISIN, "2026-01-12") == {
+        "on": "2026-01-09",
+        "price_micros": 27_500_000,
+        "source": "close",
+    }
     assert price_on(_ISIN, "2025-12-15") is None
     assert price_on(other_isin, "2026-01-10") is None
     assert price_on("IE00B53L3W79", "2026-01-10") is None
