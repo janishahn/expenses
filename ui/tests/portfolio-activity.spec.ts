@@ -131,6 +131,9 @@ test.describe("Portfolio activity", () => {
     await dialog.getByLabel("Net").fill("85")
     await dialog.getByLabel("Tax").fill("15")
     await expect(dialog.getByLabel("Gross")).toHaveValue("100,00")
+    // Cleared, it follows them again.
+    await dialog.getByLabel("Gross").fill("")
+    await expect(dialog.getByLabel("Gross")).toHaveValue("100,00")
     await dialog.getByRole("button", { name: "Add booking" }).click()
     await expect(dialog).toHaveCount(0)
     expect(await stored(request)).toContainEqual(expect.objectContaining({ kind: "dividend", gross_cents: 10_000, tax_cents: 1_500, net_cents: 8_500 }))

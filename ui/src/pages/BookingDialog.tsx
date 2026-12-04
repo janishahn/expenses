@@ -103,9 +103,9 @@ function startForm(start: BookingDraft): Form {
 }
 
 // Gross follows shares × price until it is typed in. A dividend without a per-share amount
-// follows net + tax + fee, so a blank gross never reads as a known zero.
+// follows net + tax + fee, also when its gross is cleared, so it never saves as a known zero.
 function grossText(form: Form, kind: Kind): string {
-  if (form.gross !== null) return form.gross
+  if (form.gross !== null && (form.gross.trim() || kind !== "dividend")) return form.gross
   const shares = parseScaled(form.shares, SHARE_PLACES)
   const price = parseScaled(form.price, PRICE_PLACES)
   if (shares && price) return amountInput(marketValueCents(shares, price))
