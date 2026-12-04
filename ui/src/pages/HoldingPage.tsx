@@ -28,6 +28,7 @@ import {
   invalidatePortfolio,
   localIsoDate,
   useBookings,
+  useDepotScope,
   useDepots,
   useHoldings,
 } from "../app/portfolio"
@@ -420,10 +421,12 @@ function LotsCard({
 
 function BookingsCard({
   instrumentId,
+  depotId,
   bookings,
   onOpen,
 }: {
   instrumentId: number
+  depotId: number | null
   bookings: PortfolioTransaction[]
   onOpen: (booking: PortfolioTransaction) => void
 }) {
@@ -436,7 +439,11 @@ function BookingsCard({
           footer={
             bookings.length > ROWS_SHOWN ? (
               <ListFooter>
-                <LinkButton to={`/portfolio/activity?security=${instrumentId}`} variant="ghost" size="small">
+                <LinkButton
+                  to={`/portfolio/activity?security=${instrumentId}${depotId === null ? "" : `&depot=${depotId}`}`}
+                  variant="ghost"
+                  size="small"
+                >
                   All {bookings.length} bookings
                 </LinkButton>
               </ListFooter>
@@ -622,6 +629,8 @@ function HoldingPage() {
   usePrivacy()
   const instrumentId = Number(useParams().instrumentId)
   const [dialog, setDialog] = useState<HoldingDialog>(null)
+  const { depotId } = useDepotScope()
+  const scope = depotId === null ? "" : `?depot_id=${depotId}`
   const history = useQuery({
     queryKey: [...PORTFOLIO_KEY, "prices", instrumentId],
     queryFn: () => apiFetch<PortfolioPriceHistory>(`/api/portfolio/instruments/${instrumentId}/prices`),
@@ -630,16 +639,16 @@ function HoldingPage() {
     placeholderData: undefined,
     retry: (count, error) => !isApiErrorStatus(error, 404) && count < 2,
   })
-  const holdings = useHoldings()
-  const bookings = useBookings({ instrumentId })
+  const holdings = useHoldings(depotId)
+  const allBookings = useBookings({ instrumentId })
   const depots = useDepots()
   const realized = useQuery({
-    queryKey: [...PORTFOLIO_KEY, "realized-gains"],
-    queryFn: () => apiFetch<PortfolioRealizedGains>("/api/portfolio/realized-gains"),
+    queryKey: [...PORTFOLIO_KEY, "realized-gains", depotId],
+    queryFn: () => apiFetch<PortfolioRealizedGains>(`/api/portfolio/realized-gains${scope}`),
   })
   const dividends = useQuery({
-    queryKey: [...PORTFOLIO_KEY, "dividends"],
-    queryFn: () => apiFetch<PortfolioDividends>("/api/portfolio/dividends"),
+    queryKey: [...PORTFOLIO_KEY, "dividends", depotId],
+    queryFn: () => apiFetch<PortfolioDividends>(`/api/portfolio/dividends${scope}`),
   })
   const manualPrices = useQuery({
     queryKey: [...PORTFOLIO_KEY, "manual-prices", instrumentId],
@@ -651,7 +660,7 @@ function HoldingPage() {
   if (!Number.isInteger(instrumentId) || isApiErrorStatus(history.error, 404)) {
     return <PanelError title="Security" parents={PORTFOLIO_CRUMB} message="This security is not in your portfolio." returnTo={PORTFOLIO_CRUMB[0]} />
   }
-  const loading = history.isLoading || holdings.isLoading || bookings.isLoading || realized.isLoading || dividends.isLoading
+  const loading = history.isLoading || holdings.isLoading || allBookings.isLoading || depots.isLoading || realized.isLoading || dividends.isLoading
   if (loading) {
     return (
       <Panel title="Security" parents={PORTFOLIO_CRUMB}>
@@ -659,7 +668,7 @@ function HoldingPage() {
       </Panel>
     )
   }
-  if (!history.data || !holdings.data || !bookings.data || !realized.data || !dividends.data) {
+  if (!history.data || !holdings.data || !allBookings.data || !realized.data || !dividends.data) {
     return (
       <Panel title="Security" parents={PORTFOLIO_CRUMB}>
         <ErrorBody message="Unable to load the holding." />
@@ -667,13 +676,17 @@ function HoldingPage() {
     )
   }
 
+  // The bookings the page's figures cover: the chosen depot's, or every real depot's.
+  const virtualIds = new Set((depots.data ?? []).filter((depot) => depot.kind === "virtual").map((depot) => depot.id))
+  const bookings = allBookings.data.filter((booking) => (depotId === null ? !virtualIds.has(booking.account_id) : booking.account_id === depotId))
+  const crumbs = depotId === null ? PORTFOLIO_CRUMB : [{ label: "Portfolio", to: `/portfolio?depot=${depotId}` }]
   const instrument = history.data.instrument
   const name = instrumentName(instrument)
   const holding = holdings.data.holdings.find((entry) => entry.instrument.id === instrumentId)
   const unpriced = holdings.data.unpriced.find((entry) => entry.instrument.id === instrumentId)
   const sales = realized.data.sales.filter((sale) => sale.instrument.id === instrumentId)
   const dividendsCents = dividends.data.instruments.find((entry) => entry.instrument.id === instrumentId)?.net_cents ?? 0
-  const dividendCount = bookings.data.filter((booking) => booking.kind === "dividend").length
+  const dividendCount = bookings.filter((booking) => booking.kind === "dividend").length
   const metrics = holdingMetrics(name, holding, unpriced, dividendsCents, dividendCount, sales)
   const split = holding?.pending_split
   const heldIn = (holding?.accounts ?? []).map((account) => account.account_id)
@@ -685,8 +698,8 @@ function HoldingPage() {
   const unsplit = split
     ? heldIn.filter(
         (id) =>
-          heldBefore(bookings.data, id, split.on) &&
-          !bookings.data.some(
+          heldBefore(bookings, id, split.on) &&
+          !bookings.some(
             (entry) => entry.kind === "split" && entry.account_id === id && entry.occurred_on >= split.on && entry.occurred_on <= asOf
           )
       )
@@ -695,7 +708,7 @@ function HoldingPage() {
   return (
     <Panel
       title={name}
-      parents={PORTFOLIO_CRUMB}
+      parents={crumbs}
       actions={
         <Menu label="More actions" trigger={<IconButton icon={DotsThreeIcon} label="More actions" />}>
           <MenuItem onSelect={() => setDialog({ kind: "booking", draft: { isin: instrument.isin, account_id: firstDepot } })}>Add booking</MenuItem>
@@ -740,18 +753,18 @@ function HoldingPage() {
       ) : (
         <SummaryCard lead={metrics[0]} metrics={metrics.slice(1)} />
       )}
-      <PriceCard instrumentId={instrumentId} holding={holding} history={history.data} bookings={bookings.data} />
+      <PriceCard instrumentId={instrumentId} holding={holding} history={history.data} bookings={bookings} />
       {/* Full width: six columns of lots and sales don't fit half of a laptop screen. */}
       <LotsCard
         holding={holding}
         unpriced={Boolean(unpriced)}
         sales={sales}
-        bookings={bookings.data}
+        bookings={bookings}
         depots={depots.data}
         onOpenBooking={(booking) => setDialog({ kind: "booking", booking })}
       />
       <CardRow>
-        <BookingsCard instrumentId={instrumentId} bookings={bookings.data} onOpen={(booking) => setDialog({ kind: "booking", booking })} />
+        <BookingsCard instrumentId={instrumentId} depotId={depotId} bookings={bookings} onOpen={(booking) => setDialog({ kind: "booking", booking })} />
         <SecurityCard
           instrument={instrument}
           holding={holding}

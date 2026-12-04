@@ -237,7 +237,7 @@ function FilterPills({
         </MenuItem>
         {(accounts ?? []).map((depot) => (
           <MenuItem key={depot.id} checked={filters.depot === depot.id} onSelect={() => update({ depot: String(depot.id) })}>
-            {depot.name}
+            {depotName(accounts, depot.id)}
           </MenuItem>
         ))}
       </Menu>
@@ -407,6 +407,10 @@ function PortfolioActivityPage() {
   }
 
   const shown = all.filter((booking) => matches(booking, filters, depots.data))
+  // A day's net counts real depots only, unless the list shows one depot: a virtual depot's
+  // bookings are paper ones.
+  const virtualIds = new Set((depots.data ?? []).filter((depot) => depot.kind === "virtual").map((depot) => depot.id))
+  const counted = (booking: PortfolioTransaction) => filters.depot !== null || !virtualIds.has(booking.account_id)
   const pages = dayPages(shown)
   const pageNumber = Math.min(Math.max(Number(searchParams.get("page")) || 1, 1), Math.max(pages.length, 1))
   const days = pages[pageNumber - 1] ?? []
@@ -466,8 +470,8 @@ function PortfolioActivityPage() {
                   label={relativeDayLabel(day.date)}
                   end={
                     // Transfers and splits move no cash; a day of only those has no net.
-                    day.rows.some((row) => row.net_cents !== 0) ? (
-                      <Amount cents={day.rows.reduce((total, row) => total + row.net_cents, 0)} kind="signed" />
+                    day.rows.some((row) => counted(row) && row.net_cents !== 0) ? (
+                      <Amount cents={day.rows.filter(counted).reduce((total, row) => total + row.net_cents, 0)} kind="signed" />
                     ) : null
                   }
                 />

@@ -1,4 +1,5 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query"
+import { useSearchParams } from "react-router-dom"
 import { apiFetch } from "./api"
 import { announcePortfolioChange, shortDateLabel } from "./transactions"
 import type {
@@ -54,9 +55,11 @@ export function instrumentSlot(instrument: Pick<PortfolioInstrument, "id">): num
   return ((instrument.id - 1) % 8) + 1
 }
 
-// The name of a depot, or of a booking's depot.
+// The name of a depot, or of a booking's depot; a virtual (paper) depot says so wherever it is named.
 export function depotName(accounts: PortfolioAccount[] | undefined, accountId: number): string {
-  return accounts?.find((account) => account.id === accountId)?.name ?? "Depot"
+  const account = accounts?.find((entry) => entry.id === accountId)
+  if (!account) return "Depot"
+  return account.kind === "virtual" ? `${account.name} · virtual` : account.name
 }
 
 // A booking's name in a list: its security, or for a fee or tax without one, its depot.
@@ -64,16 +67,38 @@ export function bookingTitle(booking: PortfolioTransaction, accounts: PortfolioA
   return booking.instrument ? instrumentName(booking.instrument) : depotName(accounts, booking.account_id)
 }
 
-// The depot a new booking or import most likely goes to: the latest booking's while it is active,
-// else the first active one.
+// The depot a new booking or import most likely goes to: the latest booking's while it is an active
+// real depot, else the first one. A virtual depot is only ever chosen on purpose.
 export function likelyDepot(bookings: PortfolioTransaction[] | undefined, accounts: PortfolioAccount[] | undefined): number | null {
-  const active = (accounts ?? []).filter((account) => !account.archived_at)
+  const active = (accounts ?? []).filter((account) => !account.archived_at && account.kind === "real")
   const latest = bookings?.[0]?.account_id
   return active.find((account) => account.id === latest)?.id ?? active[0]?.id ?? null
 }
 
-export function holdingPath(instrumentId: number): string {
-  return `/portfolio/holdings/${instrumentId}`
+// A holding's page, within one depot when given; else across the real depots.
+export function holdingPath(instrumentId: number, depotId: number | null = null): string {
+  return `/portfolio/holdings/${instrumentId}${depotId === null ? "" : `?depot=${depotId}`}`
+}
+
+// The depots the portfolio's figures cover, from the page's `depot` parameter: one depot (real or
+// virtual), or null for every real depot. An id that is not one of the user's depots counts as none.
+export function useDepotScope(): { depotId: number | null; setDepotId: (id: number | null) => void } {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const depots = useDepots()
+  const requested = Number(searchParams.get("depot")) || null
+  const depotId = depots.data?.some((depot) => depot.id === requested) ? requested : null
+  const setDepotId = (id: number | null) => {
+    const params = new URLSearchParams(searchParams)
+    if (id === null) params.delete("depot")
+    else params.set("depot", String(id))
+    setSearchParams(params, { replace: true })
+  }
+  return { depotId, setDepotId }
+}
+
+// The query parameter that scopes an analytics request to one depot.
+export function scopeParam(depotId: number | null): string {
+  return depotId === null ? "" : `depot_id=${depotId}`
 }
 
 export function useDepots() {
@@ -84,10 +109,11 @@ export function useDepots() {
   })
 }
 
-export function useHoldings() {
+// The holdings of one depot, or of every real depot for null.
+export function useHoldings(depotId: number | null = null) {
   return useQuery({
-    queryKey: [...PORTFOLIO_KEY, "holdings"],
-    queryFn: () => apiFetch<PortfolioHoldings>("/api/portfolio/holdings"),
+    queryKey: [...PORTFOLIO_KEY, "holdings", depotId],
+    queryFn: () => apiFetch<PortfolioHoldings>(`/api/portfolio/holdings${depotId === null ? "" : `?${scopeParam(depotId)}`}`),
   })
 }
 

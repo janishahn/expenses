@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
+import { BankIcon } from "@phosphor-icons/react/Bank"
 import { ChartPieSliceIcon } from "@phosphor-icons/react/ChartPieSlice"
 import { EyeIcon } from "@phosphor-icons/react/Eye"
 import { EyeSlashIcon } from "@phosphor-icons/react/EyeSlash"
@@ -27,6 +28,7 @@ import {
   holdingPath,
   instrumentName,
   useBookings,
+  useDepotScope,
   useDepots,
   useHoldings,
 } from "../app/portfolio"
@@ -41,7 +43,9 @@ import { DayBand } from "../components/ui/DayBand"
 import { EmptyState } from "../components/ui/EmptyState"
 import { useIsDesktop } from "../components/ui/layout-state"
 import { AmountCell, AmountPrefix, Cell, List, ListHead, Row, type Columns } from "../components/ui/LedgerRow"
-import { ErrorBody, LoadingBody, Panel } from "../components/ui/Panel"
+import { Menu, MenuItem } from "../components/ui/Menu"
+import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
+import { Pill } from "../components/ui/Pill"
 import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { Sheet } from "../components/ui/Sheet"
 import { SortMenu, type SortDirection, type SortKey } from "../components/ui/SortMenu"
@@ -169,11 +173,13 @@ const VALUE_LEGEND: LegendEntry[] = [
 
 function ValueCard({
   holdings,
+  depotId,
   range,
   onRange,
   note,
 }: {
   holdings: PortfolioHoldings
+  depotId: number | null
   range: ChartRange
   onRange: (range: ChartRange) => void
   note: ReactNode
@@ -182,15 +188,15 @@ function ValueCard({
   const start = rangeStart(range)
   const intradayRange = range === "1d" ? "1d" : range === "1w" ? "5d" : null
   const intraday = useQuery({
-    queryKey: [...PORTFOLIO_KEY, "intraday", intradayRange],
-    queryFn: () => apiFetch<PortfolioIntraday>(`/api/portfolio/intraday?range=${intradayRange}`),
+    queryKey: [...PORTFOLIO_KEY, "intraday", intradayRange, depotId],
+    queryFn: () => apiFetch<PortfolioIntraday>(`/api/portfolio/intraday?${query({ range: intradayRange, depot_id: depotId })}`),
     enabled: intradayRange !== null,
     // Another range's values never stand in while this one loads.
     placeholderData: undefined,
   })
   const performance = useQuery({
-    queryKey: [...PORTFOLIO_KEY, "performance", start],
-    queryFn: () => apiFetch<PortfolioPerformance>(`/api/portfolio/performance${start ? `?start=${start}` : ""}`),
+    queryKey: [...PORTFOLIO_KEY, "performance", start, depotId],
+    queryFn: () => apiFetch<PortfolioPerformance>(`/api/portfolio/performance?${query({ start, depot_id: depotId })}`),
     enabled: range !== "1d",
     placeholderData: undefined,
   })
@@ -271,7 +277,17 @@ function ValueCard({
   )
 }
 
-function AllocationCard({ holdings, depots, note }: { holdings: PortfolioHoldings; depots: PortfolioAccount[] | undefined; note: ReactNode }) {
+function AllocationCard({
+  holdings,
+  depots,
+  depotId,
+  note,
+}: {
+  holdings: PortfolioHoldings
+  depots: PortfolioAccount[] | undefined
+  depotId: number | null
+  note: ReactNode
+}) {
   const navigate = useNavigate()
   const isDesktop = useIsDesktop()
   const [by, setBy] = useState<AllocationBy>("holding")
@@ -347,7 +363,7 @@ function AllocationCard({ holdings, depots, note }: { holdings: PortfolioHolding
           centerLabel={isDesktop ? "Value" : undefined}
           compact={!isDesktop}
           tooltip={(entry) => <ChartTooltip rows={[{ key: entry.key, label: entry.label, value: entry.amount, color: entry.color }]} actionLabel="Holding" />}
-          onSelect={by === "holding" ? (entry) => entry.key !== "other" && navigate(holdingPath(Number(entry.key))) : undefined}
+          onSelect={by === "holding" ? (entry) => entry.key !== "other" && navigate(holdingPath(Number(entry.key), depotId)) : undefined}
         />
       )}
     </ChartCard>
@@ -394,7 +410,15 @@ function closedPositions(sales: PortfolioRealizedGains["sales"], holdings: Portf
   return [...byId.values()].sort((a, b) => b.lastSold.localeCompare(a.lastSold))
 }
 
-function ClosedList({ closed, depots }: { closed: ClosedPosition[] | undefined | "loading"; depots: PortfolioAccount[] | undefined }) {
+function ClosedList({
+  closed,
+  depots,
+  depotId,
+}: {
+  closed: ClosedPosition[] | undefined | "loading"
+  depots: PortfolioAccount[] | undefined
+  depotId: number | null
+}) {
   const navigate = useNavigate()
   if (closed === "loading") return <EmptyState inline>Loading…</EmptyState>
   if (!closed) return <EmptyState inline>Closed positions are unavailable</EmptyState>
@@ -416,7 +440,7 @@ function ClosedList({ closed, depots }: { closed: ClosedPosition[] | undefined |
             key={position.instrument.id}
             {...CLOSED_COLUMNS}
             label={instrumentName(position.instrument)}
-            onOpen={() => navigate(holdingPath(position.instrument.id))}
+            onOpen={() => navigate(holdingPath(position.instrument.id, depotId))}
           >
             <InstrumentGlyph instrument={position.instrument} />
             <Cell>{instrumentName(position.instrument)}</Cell>
@@ -441,11 +465,13 @@ export type HoldingsView = "open" | "closed"
 function HoldingsCard({
   holdings,
   depots,
+  depotId,
   view,
   onView,
 }: {
   holdings: PortfolioHoldings
   depots: PortfolioAccount[] | undefined
+  depotId: number | null
   view: HoldingsView
   onView: (view: HoldingsView) => void
 }) {
@@ -455,8 +481,8 @@ function HoldingsCard({
   const count = holdings.holdings.length + holdings.unpriced.length
   // Loaded only once Closed is chosen.
   const realized = useQuery({
-    queryKey: [...PORTFOLIO_KEY, "realized-gains"],
-    queryFn: () => apiFetch<PortfolioRealizedGains>("/api/portfolio/realized-gains"),
+    queryKey: [...PORTFOLIO_KEY, "realized-gains", depotId],
+    queryFn: () => apiFetch<PortfolioRealizedGains>(`/api/portfolio/realized-gains?${query({ depot_id: depotId })}`),
     enabled: view === "closed",
   })
   const closed = realized.isLoading ? "loading" : realized.data ? closedPositions(realized.data.sales, holdings) : undefined
@@ -483,7 +509,7 @@ function HoldingsCard({
       body="flush"
     >
       {view === "closed" ? (
-        <ClosedList closed={closed} depots={depots} />
+        <ClosedList closed={closed} depots={depots} depotId={depotId} />
       ) : count ? (
         <>
           <ListHead {...HOLDING_COLUMNS}>
@@ -510,7 +536,7 @@ function HoldingsCard({
                   key={holding.instrument.id}
                   {...HOLDING_COLUMNS}
                   label={instrumentName(holding.instrument)}
-                  onOpen={() => navigate(holdingPath(holding.instrument.id))}
+                  onOpen={() => navigate(holdingPath(holding.instrument.id, depotId))}
                 >
                   <InstrumentGlyph instrument={holding.instrument} />
                   <Cell>{instrumentName(holding.instrument)}</Cell>
@@ -540,7 +566,7 @@ function HoldingsCard({
                 key={entry.instrument.id}
                 {...HOLDING_COLUMNS}
                 label={instrumentName(entry.instrument)}
-                onOpen={() => navigate(holdingPath(entry.instrument.id))}
+                onOpen={() => navigate(holdingPath(entry.instrument.id, depotId))}
               >
                 <InstrumentGlyph instrument={entry.instrument} />
                 <Cell>{instrumentName(entry.instrument)}</Cell>
@@ -631,14 +657,50 @@ function NetWorthCard({ onJump }: { onJump: () => void }) {
   )
 }
 
+// A request's query string, leaving out what is null.
+function query(params: Record<string, string | number | null>): string {
+  return new URLSearchParams(
+    Object.entries(params).flatMap(([key, value]) => (value === null ? [] : [[key, String(value)]]))
+  ).toString()
+}
+
+// Which depots the page's figures cover: every real depot, or one depot, real or virtual.
+function DepotScope({ depots, depotId, onChange }: { depots: PortfolioAccount[]; depotId: number | null; onChange: (id: number | null) => void }) {
+  const ordered = [...depots].sort((a, b) => Number(a.kind === "virtual") - Number(b.kind === "virtual") || Number(Boolean(a.archived_at)) - Number(Boolean(b.archived_at)))
+  const all = depots.some((depot) => depot.kind === "virtual") ? "All real depots" : "All depots"
+  return (
+    <ViewRow>
+      <Menu
+        label="Depot"
+        align="start"
+        trigger={
+          <Pill icon={BankIcon} set={depotId !== null} onClear={depotId !== null ? () => onChange(null) : undefined} clearLabel={`Show ${all.toLowerCase()}`}>
+            {depotId === null ? all : depotName(depots, depotId)}
+          </Pill>
+        }
+      >
+        <MenuItem checked={depotId === null} onSelect={() => onChange(null)}>
+          {all}
+        </MenuItem>
+        {ordered.map((depot) => (
+          <MenuItem key={depot.id} checked={depotId === depot.id} onSelect={() => onChange(depot.id)}>
+            {depotName(depots, depot.id)}
+          </MenuItem>
+        ))}
+      </Menu>
+    </ViewRow>
+  )
+}
+
 function PortfolioPage() {
   const isDesktop = useIsDesktop()
   const hidden = usePrivacy()
   const modules = useModules()
   const [searchParams, setSearchParams] = useSearchParams()
   const range = parseRange(searchParams.get("range"), "1y")
-  const holdings = useHoldings()
   const depots = useDepots()
+  const { depotId, setDepotId } = useDepotScope()
+  const holdings = useHoldings(depotId)
   // Only whether there are any.
   const bookings = useBookings({ limit: 1 })
 
@@ -650,7 +712,7 @@ function PortfolioPage() {
       onClick={() => setPrivacy(!hidden)}
     />
   )
-  if (holdings.isLoading || bookings.isLoading) {
+  if (depots.isLoading || holdings.isLoading || bookings.isLoading) {
     return (
       <Panel title="Portfolio" actions={privacyToggle}>
         <LoadingBody label="Loading portfolio…" />
@@ -694,10 +756,14 @@ function PortfolioPage() {
   const showUnpriced = () => setHoldingsView("open")
   const unpricedCount = holdings.data.unpriced.length
   const note = unpricedCount ? <UnpricedNote count={unpricedCount} onJump={showUnpriced} /> : undefined
-  const value = <ValueCard holdings={holdings.data} range={range} onRange={setRange} note={note} />
-  const allocation = <AllocationCard holdings={holdings.data} depots={depots.data} note={note} />
+  const value = <ValueCard holdings={holdings.data} depotId={depotId} range={range} onRange={setRange} note={note} />
+  const allocation = <AllocationCard holdings={holdings.data} depots={depots.data} depotId={depotId} note={note} />
   return (
-    <Panel title="Portfolio" actions={privacyToggle}>
+    <Panel
+      title="Portfolio"
+      actions={privacyToggle}
+      viewRow={depots.data && depots.data.length > 1 ? <DepotScope depots={depots.data} depotId={depotId} onChange={setDepotId} /> : undefined}
+    >
       {isDesktop ? (
         <CardRow>
           {value}
@@ -709,8 +775,9 @@ function PortfolioPage() {
           {allocation}
         </>
       )}
-      <HoldingsCard holdings={holdings.data} depots={depots.data} view={holdingsView} onView={setHoldingsView} />
-      {modules.expenses ? <NetWorthCard onJump={showUnpriced} /> : null}
+      <HoldingsCard holdings={holdings.data} depots={depots.data} depotId={depotId} view={holdingsView} onView={setHoldingsView} />
+      {/* Net worth always counts every real depot, so it shows only while the page does too. */}
+      {modules.expenses && depotId === null ? <NetWorthCard onJump={showUnpriced} /> : null}
     </Panel>
   )
 }

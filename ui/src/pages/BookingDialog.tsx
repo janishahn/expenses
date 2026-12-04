@@ -9,6 +9,7 @@ import {
   BOOKING_KIND_LABEL,
   bookedInstruments,
   decimalUnitsInput,
+  depotName,
   instrumentName,
   invalidatePortfolio,
   likelyDepot,
@@ -409,7 +410,7 @@ export function DepotField({
         )}
         {shown.map((depot) => (
           <option key={depot.id} value={depot.id}>
-            {depot.name}
+            {depotName(shown, depot.id)}
           </option>
         ))}
         <option value={NEW_DEPOT}>New depot…</option>
