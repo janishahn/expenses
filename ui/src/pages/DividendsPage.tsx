@@ -338,7 +338,7 @@ function DividendsPage() {
       />
     </ViewRow>
   )
-  if (dividends.isLoading || feesTaxes.isLoading || income.isLoading || bookings.isLoading || depots.isLoading) {
+  if (dividends.isLoading || feesTaxes.isLoading || bookings.isLoading || depots.isLoading) {
     return (
       <Panel title="Dividends" actions={privacyToggle} viewRow={viewRow}>
         <LoadingBody label="Loading dividends…" />
@@ -381,17 +381,12 @@ function DividendsPage() {
         </>
       ) : undefined,
   }
-  // The tax taken from the year's dividends only; the year's other taxes are on Year summary. A
-  // dividend booked without its gross counts as net plus tax and fee, as the server's estimates do.
+  // The tax taken from the year's dividends only; the year's other taxes are on Year summary.
   const yearDividends = inYear.filter((booking) => booking.kind === "dividend")
-  const dividendTax = yearDividends.reduce((sum, booking) => sum + booking.tax_cents, 0)
-  const gross = yearDividends.reduce(
-    (sum, booking) => sum + (booking.gross_cents === 0 && booking.net_cents > 0 ? booking.net_cents + booking.tax_cents + booking.fee_cents : booking.gross_cents),
-    0
-  )
+  const dividendTax = yearMonths.reduce((sum, month) => sum + month.tax_cents, 0)
   const grossMetric: Metric = {
     ...term("Gross dividends"),
-    value: <Amount cents={gross} />,
+    value: <Amount cents={yearMonths.reduce((sum, month) => sum + month.gross_cents, 0)} />,
     detail: (
       <>
         Tax <Amount cents={dividendTax} />
@@ -402,7 +397,7 @@ function DividendsPage() {
   const estimateMetric: Metric = {
     ...term("Next 12 months, estimate"),
     value: income.data ? <Amount cents={income.data.projected_gross_cents} /> : "–",
-    detail: income.data ? "Before tax" : "Unavailable",
+    detail: income.data ? "Before tax" : income.isLoading ? undefined : "Unavailable",
   }
 
   return (

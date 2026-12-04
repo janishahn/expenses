@@ -188,6 +188,19 @@ function markersFor(bookingsAt: Map<number, PortfolioTransaction[]>, values: num
   )
 }
 
+// The average cost per share held as a level beside the daily prices, in price micros. It leaves
+// the chart while a split is pending, since the quotes then count other shares. It starts when the
+// oldest share held was bought, and at the latest split this scope booked, before which the quotes
+// count the old shares.
+function averageCostLevel(holding: PortfolioHolding | undefined, bookings: PortfolioTransaction[], dates: string[]): Array<number | null> | null {
+  const cents = holding && !holding.pending_split ? averageCostCents(holding) : null
+  if (!holding || cents === null) return null
+  const firstLot = holding.accounts.flatMap((account) => account.lots.map((lot) => lot.acquired_on)).sort()[0] ?? ""
+  const lastSplit = bookings.filter((booking) => booking.kind === "split").map((booking) => booking.occurred_on).sort().at(-1) ?? ""
+  const from = firstLot > lastSplit ? firstLot : lastSplit
+  return dates.map((day) => (day >= from ? cents * 10_000 : null))
+}
+
 function PriceCard({
   instrumentId,
   holding,
@@ -211,14 +224,7 @@ function PriceCard({
     placeholderData: undefined,
   })
   const plot = pricePlot(range, history, intradayRange ? intraday.data : undefined, bookings)
-  // The average cost is per share held, so it leaves the chart while a split is pending and the
-  // quotes count other shares. Intraday ranges leave it out too: a level far from the day's prices
-  // would flatten their line.
-  const averageCost = holding && !holding.pending_split && !intradayRange ? averageCostCents(holding) : null
-  const costMicros = averageCost === null ? null : averageCost * 10_000
-  // Quotes before a split this scope booked count the old shares, so the level starts at the split.
-  const splitFrom = bookings.filter((booking) => booking.kind === "split").reduce((last, booking) => (booking.occurred_on > last ? booking.occurred_on : last), "")
-  const costValues = plot && costMicros !== null ? plot.dates.map((day) => (day >= splitFrom ? costMicros : null)) : null
+  const costValues = plot && !intradayRange ? averageCostLevel(holding, bookings, plot.dates) : null
   const setRange = (next: ChartRange) => {
     const params = new URLSearchParams(searchParams)
     params.set("range", next)
@@ -264,10 +270,15 @@ function PriceCard({
         plot ? (
           <ChartTable
             label="Prices"
-            columns={["Date", "Price", "Bookings"]}
+            columns={costValues ? ["Date", "Price", "Average cost", "Bookings"] : ["Date", "Price", "Bookings"]}
             rows={plot.values.map((value, index) => ({
               key: String(index),
-              cells: [plot.pointLabel(index), formatPricePrivate(value), (plot.bookingsAt.get(index) ?? []).map((booking) => bookingLine(booking, index)).join(", ") || "–"],
+              cells: [
+                plot.pointLabel(index),
+                formatPricePrivate(value),
+                ...(costValues ? [costValues[index] === null ? "–" : formatPricePrivate(costValues[index])] : []),
+                (plot.bookingsAt.get(index) ?? []).map((booking) => bookingLine(booking, index)).join(", ") || "–",
+              ],
             }))}
           />
         ) : null
@@ -617,7 +628,8 @@ function holdingMetrics(
           {
             ...term("Average cost"),
             value: <Amount cents={averageCost} />,
-            detail: holding ? `Price ${formatPricePrivate(holding.price.price_micros)}` : undefined,
+            // While a split is pending the price counts other shares than the cost.
+            detail: holding && !holding.pending_split ? `Price ${formatPricePrivate(holding.price.price_micros)}` : undefined,
           },
         ]
       : []),

@@ -242,7 +242,7 @@ function YearSummaryPage() {
       />
     </ViewRow>
   )
-  if (summary.isLoading || returns.isLoading) {
+  if (summary.isLoading) {
     return (
       <Panel title="Year summary" actions={actions} viewRow={viewRow}>
         <LoadingBody label="Loading the year…" />
@@ -268,7 +268,7 @@ function YearSummaryPage() {
         <>
           <PercentChange percent={period.ttwror * 100} /> return{data.year === thisYear ? " so far" : ""}
         </>
-      ) : returns.data ? undefined : (
+      ) : returns.data || returns.isLoading ? undefined : (
         "Unavailable"
       ),
   }
