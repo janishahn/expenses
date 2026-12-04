@@ -122,7 +122,7 @@ test.describe("Portfolio", () => {
     const booking = page.getByRole("dialog", { name: "Add booking" })
     await booking.getByLabel("Depot").selectOption({ label: "Ideas · virtual" })
     await booking.getByLabel("Date").fill(isoDaysAgo(7))
-    await booking.getByLabel("Security").selectOption({ label: holding.instrument.name! })
+    await booking.getByLabel("Security").selectOption({ label: holding.instrument.name })
     await expect(booking.getByLabel("Price")).toHaveValue(/^\d+(,\d+)?$/)
     await booking.getByLabel("Shares").fill("2")
     await booking.getByLabel("Net").fill(await booking.getByLabel("Gross").inputValue())
@@ -141,7 +141,8 @@ test.describe("Portfolio", () => {
 
     // A custom range sums up its period; returns go by month and year.
     await page.getByRole("radiogroup", { name: "Range" }).getByRole("radio", { name: "Custom" }).click()
-    await expect(page.getByLabel("From")).toHaveValue(`${new Date().getFullYear()}-01-01`)
+    await page.getByLabel("From").fill(isoDaysAgo(20))
+    await expect(page).toHaveURL(new RegExp(`from=${isoDaysAgo(20)}`))
     const period = page.getByRole("region", { name: "Period" })
     await expect(period).toContainText("Opening value")
     await expect(period).toContainText("time-weighted, after taxes and fees")

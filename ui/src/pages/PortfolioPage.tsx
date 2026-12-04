@@ -776,24 +776,24 @@ function DepotScope({ depots, depotId, onChange }: { depots: PortfolioAccount[];
   const ordered = [...depots].sort((a, b) => Number(a.kind === "virtual") - Number(b.kind === "virtual") || Number(Boolean(a.archived_at)) - Number(Boolean(b.archived_at)))
   const all = depots.some((depot) => depot.kind === "virtual") ? "All real depots" : "All depots"
   return (
-      <Menu
-        label="Depot"
-        align="start"
-        trigger={
-          <Pill icon={BankIcon} set={depotId !== null} onClear={depotId !== null ? () => onChange(null) : undefined} clearLabel={`Show ${all.toLowerCase()}`}>
-            {depotId === null ? all : depotName(depots, depotId)}
-          </Pill>
-        }
-      >
-        <MenuItem checked={depotId === null} onSelect={() => onChange(null)}>
-          {all}
+    <Menu
+      label="Depot"
+      align="start"
+      trigger={
+        <Pill icon={BankIcon} set={depotId !== null} onClear={depotId !== null ? () => onChange(null) : undefined} clearLabel={`Show ${all.toLowerCase()}`}>
+          {depotId === null ? all : depotName(depots, depotId)}
+        </Pill>
+      }
+    >
+      <MenuItem checked={depotId === null} onSelect={() => onChange(null)}>
+        {all}
+      </MenuItem>
+      {ordered.map((depot) => (
+        <MenuItem key={depot.id} checked={depotId === depot.id} onSelect={() => onChange(depot.id)}>
+          {depotName(depots, depot.id)}
         </MenuItem>
-        {ordered.map((depot) => (
-          <MenuItem key={depot.id} checked={depotId === depot.id} onSelect={() => onChange(depot.id)}>
-            {depotName(depots, depot.id)}
-          </MenuItem>
-        ))}
-      </Menu>
+      ))}
+    </Menu>
   )
 }
 
