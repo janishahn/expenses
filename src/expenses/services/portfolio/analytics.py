@@ -30,6 +30,8 @@ from expenses.db.models import (
 )
 from expenses.schemas import (
     PortfolioAccountValueOut,
+    PortfolioBenchmarkOut,
+    PortfolioBenchmarkPointOut,
     PortfolioDividendMonthOut,
     PortfolioDividendsOut,
     PortfolioFeesTaxesOut,
@@ -47,11 +49,13 @@ from expenses.schemas import (
     PortfolioNetWorthPointOut,
     PortfolioPerformanceOut,
     PortfolioPerformancePointOut,
+    PortfolioPeriodReturnOut,
     PortfolioPricedFromOut,
     PortfolioPriceOut,
     PortfolioRealizedGainOut,
     PortfolioRealizedGainsOut,
     PortfolioRealizedYearOut,
+    PortfolioReturnsOut,
     PortfolioSplitOut,
     PortfolioStaleOut,
     PortfolioUnpricedOut,
@@ -717,9 +721,37 @@ def _priced_from(ledger: Ledger, book: PriceBook) -> list[PortfolioPricedFromOut
     ]
 
 
+def _benchmark_out(
+    instrument: Instrument, book: PriceBook, start: date, end: date
+) -> PortfolioBenchmarkOut:
+    """The benchmark's price change since the day before `start`, or since its
+    first price in the range when it has none before."""
+    base = book.quote(instrument.id, start - timedelta(days=1))
+    points = []
+    day = start
+    while day <= end:
+        quote = book.quote(instrument.id, day)
+        if quote is not None:
+            base = base or quote
+            points.append(
+                PortfolioBenchmarkPointOut(
+                    date=day,
+                    ttwror=float(Decimal(quote.price_micros) / base.price_micros - 1),
+                )
+            )
+        day += timedelta(days=1)
+    return PortfolioBenchmarkOut(instrument=_instrument_out(instrument), points=points)
+
+
 def performance(
-    ledger: Ledger, book: PriceBook, start: date | None, end: date
+    ledger: Ledger,
+    book: PriceBook,
+    start: date | None,
+    end: date,
+    benchmark: Instrument | None = None,
 ) -> PortfolioPerformanceOut:
+    """The range's value, flows and returns; `benchmark`'s prices must be in
+    `book`."""
     series = value_series(ledger, book, end)
     if series and (start is None or start < series[0].day):
         start = series[0].day
@@ -730,12 +762,19 @@ def performance(
     start_value = before[-1].value_cents if before else 0
     factor = Decimal(1)
     measured_any = False
+    # The deepest fall of the return index from an earlier high.
+    peak, peak_on = Decimal(1), start - timedelta(days=1)
+    drawdown, drawdown_from, drawdown_to = Decimal(0), None, None
     points = []
     for point in in_range:
         invested += point.flow_cents
         if point.day_return is not None:
             factor *= 1 + point.day_return
             measured_any = True
+        if factor >= peak:
+            peak, peak_on = factor, point.day
+        elif factor / peak - 1 < drawdown:
+            drawdown, drawdown_from, drawdown_to = factor / peak - 1, peak_on, point.day
         points.append(
             PortfolioPerformancePointOut(
                 date=point.day,
@@ -764,10 +803,43 @@ def performance(
         ttwror=float(factor - 1) if measured_any else None,
         irr=money_weighted[0] if money_weighted else None,
         irr_annualized=money_weighted[1] if money_weighted else False,
+        max_drawdown=float(drawdown) if drawdown_to is not None else None,
+        max_drawdown_from=drawdown_from,
+        max_drawdown_to=drawdown_to,
         points=points,
+        benchmark=_benchmark_out(benchmark, book, start, end) if benchmark else None,
         stale=_stale(holdings_now),
         unpriced=holdings_now.unpriced,
         priced_from=_priced_from(ledger, book),
+    )
+
+
+def period_returns(ledger: Ledger, book: PriceBook, end: date) -> PortfolioReturnsOut:
+    """Gain and time-weighted return per calendar month and year, from the
+    first booking's month through `end`."""
+    months: dict[tuple[int, int | None], list] = {}
+    previous_value = 0
+    for point in value_series(ledger, book, end):
+        gain = point.value_cents - previous_value - point.flow_cents
+        previous_value = point.value_cents
+        for key in ((point.day.year, point.day.month), (point.day.year, None)):
+            period = months.setdefault(key, [0, Decimal(1), False])
+            period[0] += gain
+            if point.day_return is not None:
+                period[1] *= 1 + point.day_return
+                period[2] = True
+    rows = [
+        PortfolioPeriodReturnOut(
+            year=year,
+            month=month,
+            gain_cents=gain,
+            ttwror=float(factor - 1) if measured else None,
+        )
+        for (year, month), (gain, factor, measured) in months.items()
+    ]
+    return PortfolioReturnsOut(
+        months=[row for row in rows if row.month is not None],
+        years=[row for row in rows if row.month is None],
     )
 
 

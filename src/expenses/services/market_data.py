@@ -17,7 +17,18 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 import httpx
-from sqlalchemy import ColumnElement, case, delete, func, or_, select, true, update
+from sqlalchemy import (
+    ColumnElement,
+    case,
+    delete,
+    func,
+    or_,
+    select,
+    true,
+    union,
+    union_all,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Engine
@@ -486,17 +497,38 @@ class _Tracked:
     held: bool
 
 
+def _benchmark_dates():
+    """Per benchmark of users with the portfolio enabled, the earliest first
+    booking of those users: its history starts there, like a booked one's."""
+    preference = PortfolioPreference
+    return (
+        select(
+            preference.benchmark_instrument_id.label("instrument_id"),
+            func.min(PortfolioTransaction.occurred_on).label("earliest"),
+            func.min(PortfolioTransaction.occurred_on).label("latest"),
+        )
+        .join(PortfolioTransaction, PortfolioTransaction.user_id == preference.user_id)
+        .where(
+            preference.portfolio_enabled.is_(True),
+            preference.benchmark_instrument_id.is_not(None),
+        )
+        .group_by(preference.benchmark_instrument_id)
+    )
+
+
 def _tracked_instruments(db: Session) -> list[_Tracked]:
-    """Instruments in the ledgers of users with the portfolio enabled, except
-    unresolved ones."""
+    """Instruments in the ledgers of users with the portfolio enabled, and their
+    benchmarks, except unresolved ones."""
     tx = PortfolioTransaction
     enabled = PortfolioPreference.portfolio_enabled.is_(True)
-    tracked_ids = (
+    benchmarks = _benchmark_dates().subquery()
+    tracked_ids = union(
         select(tx.instrument_id)
         .join(PortfolioPreference, PortfolioPreference.user_id == tx.user_id)
-        .where(enabled, tx.instrument_id.is_not(None))
+        .where(enabled, tx.instrument_id.is_not(None)),
+        select(benchmarks.c.instrument_id),
     )
-    dates = (
+    booked = (
         select(
             tx.instrument_id,
             func.min(tx.occurred_on).label("earliest"),
@@ -504,6 +536,15 @@ def _tracked_instruments(db: Session) -> list[_Tracked]:
         )
         .where(tx.instrument_id.is_not(None))
         .group_by(tx.instrument_id)
+    )
+    both = union_all(booked, _benchmark_dates()).subquery()
+    dates = (
+        select(
+            both.c.instrument_id,
+            func.min(both.c.earliest).label("earliest"),
+            func.max(both.c.latest).label("latest"),
+        )
+        .group_by(both.c.instrument_id)
         .subquery()
     )
     first_close = (
@@ -530,6 +571,8 @@ def _tracked_instruments(db: Session) -> list[_Tracked]:
             .having(or_(quantity > 0, splits > 0))
         )
     )
+    # A benchmark is followed every day, like a held position.
+    held.update(db.scalars(select(benchmarks.c.instrument_id)))
     rows = db.execute(
         select(
             Instrument.id,
@@ -562,10 +605,27 @@ def _tracked_instruments(db: Session) -> list[_Tracked]:
 
 
 def _earliest_transaction(db: Session, instrument_id: int) -> date | None:
-    return db.scalar(
-        select(func.min(PortfolioTransaction.occurred_on)).where(
-            PortfolioTransaction.instrument_id == instrument_id
-        )
+    """The instrument's earliest booking, or as a benchmark the earliest first
+    booking of the users comparing with it."""
+    benchmark = _benchmark_dates().subquery()
+    return min(
+        (
+            day
+            for day in (
+                db.scalar(
+                    select(func.min(PortfolioTransaction.occurred_on)).where(
+                        PortfolioTransaction.instrument_id == instrument_id
+                    )
+                ),
+                db.scalar(
+                    select(benchmark.c.earliest).where(
+                        benchmark.c.instrument_id == instrument_id
+                    )
+                ),
+            )
+            if day is not None
+        ),
+        default=None,
     )
 
 
