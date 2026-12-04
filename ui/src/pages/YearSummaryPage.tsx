@@ -5,11 +5,12 @@ import { EyeIcon } from "@phosphor-icons/react/Eye"
 import { EyeSlashIcon } from "@phosphor-icons/react/EyeSlash"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch } from "../app/api"
-import type { PortfolioYearSummary } from "../app/api-types"
+import type { PortfolioReturns, PortfolioYearSummary } from "../app/api-types"
 import { formatCount, formatDateRange } from "../app/format"
 import { setPrivacy, usePrivacy } from "../app/privacy"
+import { TERMS, term } from "../app/terms"
 import { INSTRUMENT_KIND_LABEL, PORTFOLIO_KEY, holdingPath, instrumentName, localIsoDate } from "../app/portfolio"
-import { Amount, Gain } from "../components/ui/Amount"
+import { Amount, Gain, PercentChange } from "../components/ui/Amount"
 import { IconButton } from "../components/ui/Button"
 import { InstrumentGlyph } from "../components/ui/CategoryGlyph"
 import { CardRow } from "../components/ui/Charts"
@@ -21,6 +22,7 @@ import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
 import { WeekStepper } from "../components/ui/PeriodControl"
 import { Property, PropertyList } from "../components/ui/PropertyList"
 import { MetricStrip, Sheet, SummaryCard, type Metric } from "../components/ui/Sheet"
+import { Term } from "../components/ui/Term"
 import { buildSearchParams } from "../lib/searchParams"
 import { VorabpauschaleSheet } from "./VorabpauschaleSheet"
 
@@ -38,7 +40,7 @@ const plural = (count: number, word: string) => `${formatCount(count)} ${word}${
 
 function ByKind({ summary }: { summary: PortfolioYearSummary }) {
   return (
-    <Sheet title="By kind" body="flush">
+    <Sheet title={<Term label="By kind" definition={TERMS["By kind"]} />} body="flush">
       {summary.kinds.length ? (
         <>
           <ListHead {...KIND_COLUMNS}>
@@ -79,19 +81,20 @@ function ByKind({ summary }: { summary: PortfolioYearSummary }) {
   )
 }
 
-// The lines add up to the total; a refund is negative, as in the bookings.
+// The lines add up to the total; a refund is negative, as in the bookings. A Vorabpauschale booked in
+// January is the one for the year before.
 function Taxes({ summary }: { summary: PortfolioYearSummary }) {
   const { taxes } = summary
   const lines: Array<[string, number]> = [
     ["On sales", taxes.on_sales_cents],
     ["On dividends", taxes.on_dividends_cents],
     ["On purchases", taxes.on_purchases_cents],
-    ["Vorabpauschale", taxes.vorabpauschale_cents],
+    [`Vorabpauschale for ${summary.year - 1}`, taxes.vorabpauschale_cents],
     ["Other tax", taxes.other_cents],
     ["Refunds", taxes.refunds_cents],
   ]
   return (
-    <Sheet title="Taxes">
+    <Sheet title={<Term label="Taxes" definition={TERMS.Taxes} />}>
       <PropertyList>
         {lines
           .filter(([label, cents]) => cents || label === "On sales" || label === "On dividends")
@@ -118,12 +121,12 @@ function Fees({ summary }: { summary: PortfolioYearSummary }) {
     ["Depot fees", fees.standalone_cents],
   ]
   return (
-    <Sheet title="Fees">
+    <Sheet title={<Term label="Fees" definition={TERMS.Fees} />}>
       <PropertyList>
         {lines
           .filter(([label, cents]) => cents || label === "On purchases" || label === "On sales")
           .map(([label, cents]) => (
-            <Property key={label} label={label}>
+            <Property key={label} label={label} definition={label === "Depot fees" ? TERMS["Depot fees"] : undefined}>
               <Amount cents={cents} />
             </Property>
           ))}
@@ -138,7 +141,7 @@ function Fees({ summary }: { summary: PortfolioYearSummary }) {
 function ClosedPositions({ summary }: { summary: PortfolioYearSummary }) {
   const navigate = useNavigate()
   return (
-    <Sheet title="Closed positions" meta={summary.closed.length ? "Whole time held" : undefined} body="flush">
+    <Sheet title={<Term label="Closed positions" definition={TERMS["Closed positions"]} />} meta={summary.closed.length ? "Whole time held" : undefined} body="flush">
       {summary.closed.length ? (
         <>
           <ListHead {...CLOSED_COLUMNS}>
@@ -152,7 +155,7 @@ function ClosedPositions({ summary }: { summary: PortfolioYearSummary }) {
               Dividends
             </Cell>
             <Cell align="right" hide="mobile">
-              Taxes
+              Tax on sales
             </Cell>
             <Cell align="right">Result</Cell>
           </ListHead>
@@ -198,6 +201,11 @@ function YearSummaryPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const thisYear = Number(localIsoDate().slice(0, 4))
   const requested = Number(searchParams.get("year")) || thisYear
+  // The year's gain from the same per-year returns as the Portfolio page's Returns card.
+  const returns = useQuery({
+    queryKey: [...PORTFOLIO_KEY, "returns", null],
+    queryFn: () => apiFetch<PortfolioReturns>("/api/portfolio/returns"),
+  })
   const summary = useQuery({
     queryKey: [...PORTFOLIO_KEY, "year-summary", requested],
     queryFn: () => apiFetch<PortfolioYearSummary>(`/api/portfolio/year-summary?year=${requested}`),
@@ -234,14 +242,14 @@ function YearSummaryPage() {
       />
     </ViewRow>
   )
-  if (summary.isLoading) {
+  if (summary.isLoading || returns.isLoading) {
     return (
       <Panel title="Year summary" actions={actions} viewRow={viewRow}>
         <LoadingBody label="Loading the year…" />
       </Panel>
     )
   }
-  if (!summary.data) {
+  if (!summary.data || !returns.data) {
     return (
       <Panel title="Year summary" actions={actions} viewRow={viewRow}>
         <ErrorBody message="Unable to load the year summary." />
@@ -250,9 +258,20 @@ function YearSummaryPage() {
   }
   const data = summary.data
   const sales = data.kinds.reduce((sum, totals) => sum + totals.sales, 0)
-  const realized: Metric = { label: "Realized gain", value: <Gain cents={data.realized_gain_cents} />, detail: plural(sales, "sale") }
+  const period = returns.data.years.find((entry) => entry.year === data.year)
+  const gain: Metric = {
+    ...term("Gain"),
+    value: period ? <Gain cents={period.gain_cents} /> : "–",
+    detail:
+      period?.ttwror != null ? (
+        <>
+          <PercentChange percent={period.ttwror * 100} /> return{data.year === thisYear ? " so far" : ""}
+        </>
+      ) : undefined,
+  }
+  const realized: Metric = { ...term("Realized gain"), value: <Gain cents={data.realized_gain_cents} />, detail: plural(sales, "sale") }
   const dividends: Metric = {
-    label: "Dividends",
+    ...term("Dividends"),
     value: <Amount cents={data.dividends_net_cents} />,
     detail: data.dividends_tax_cents ? (
       <>
@@ -260,19 +279,18 @@ function YearSummaryPage() {
       </>
     ) : undefined,
   }
-  const taxes: Metric = { label: "Taxes", value: <Amount cents={data.taxes.total_cents} kind={data.taxes.total_cents < 0 ? "signed" : "balance"} /> }
-  const fees: Metric = { label: "Fees", value: <Amount cents={data.fees.total_cents} /> }
+  const taxes: Metric = { ...term("Taxes"), value: <Amount cents={data.taxes.total_cents} kind={data.taxes.total_cents < 0 ? "signed" : "balance"} /> }
 
   return (
     <Panel title="Year summary" actions={actions} viewRow={viewRow}>
-      {isDesktop ? <MetricStrip metrics={[realized, dividends, taxes, fees]} /> : <SummaryCard lead={realized} metrics={[dividends, taxes, fees]} />}
+      {isDesktop ? <MetricStrip metrics={[gain, realized, dividends, taxes]} /> : <SummaryCard lead={gain} metrics={[realized, dividends, taxes]} />}
       <ByKind summary={data} />
+      <ClosedPositions summary={data} />
       <CardRow>
         <Taxes summary={data} />
         <Fees summary={data} />
       </CardRow>
       <VorabpauschaleSheet year={data.year} />
-      <ClosedPositions summary={data} />
     </Panel>
   )
 }
