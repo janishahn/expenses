@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type PointerEvent } from "react"
+import { createPortal } from "react-dom"
 import { Popover } from "./Popover"
 import s from "./kit.module.css"
 
@@ -43,9 +44,13 @@ export function Term({ label, definition }: { label: string; definition: string 
       >
         {definition}
       </Popover>
-      <span id={descriptionId} hidden>
-        {definition}
-      </span>
+      {/* Outside the label, so a field's label text stays its name. */}
+      {createPortal(
+        <span id={descriptionId} hidden>
+          {definition}
+        </span>,
+        document.body
+      )}
     </>
   )
 }
