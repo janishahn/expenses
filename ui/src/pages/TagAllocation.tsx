@@ -23,10 +23,10 @@ const INVEST_COLUMNS: Columns = {
 
 function TargetsDialog({ tags, targets, onClose }: { tags: string[]; targets: PortfolioTagTargets["targets"]; onClose: () => void }) {
   const queryClient = useQueryClient()
-  const [drafts, setDrafts] = useState<Record<string, string>>(() =>
-    Object.fromEntries(tags.map((tag) => [tag, decimalUnitsInput(targets.find((target) => target.tag === tag)?.target_bp ?? 0, 2)]))
-  )
-  const parsed = tags.map((tag) => ({ tag, bp: drafts[tag].trim() ? parseScaled(drafts[tag], 2) : 0 }))
+  // Edited fields; the others show the saved target.
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const draftOf = (tag: string) => drafts[tag] ?? decimalUnitsInput(targets.find((target) => target.tag === tag)?.target_bp ?? 0, 2)
+  const parsed = tags.map((tag) => ({ tag, bp: draftOf(tag).trim() ? parseScaled(draftOf(tag), 2) : 0 }))
   const invalid = parsed.filter((entry) => entry.bp === null || entry.bp > 10_000).map((entry) => entry.tag)
   const total = parsed.reduce((sum, entry) => sum + (entry.bp ?? 0), 0)
   const save = useMutation({
@@ -64,7 +64,7 @@ function TargetsDialog({ tags, targets, onClose }: { tags: string[]; targets: Po
               short
               inputMode="decimal"
               suffix="%"
-              value={drafts[tag]}
+              value={draftOf(tag)}
               onChange={(event) => setDrafts((current) => ({ ...current, [tag]: event.target.value }))}
             />
           </Field>
@@ -116,7 +116,7 @@ export function TagAllocation() {
             invalid={investInput.trim() !== "" && parseScaled(investInput, 2) === null}
             onChange={(event) => setInvestInput(event.target.value)}
           />
-          <Button variant="ghost" size="small" onClick={() => setEditing(true)}>
+          <Button variant="ghost" size="small" disabled={!targets.data} onClick={() => setEditing(true)}>
             Targets
           </Button>
         </>
@@ -164,7 +164,7 @@ export function TagAllocation() {
           </Row>
         ) : null}
       </List>
-      {editing ? <TargetsDialog tags={tags} targets={targets.data?.targets ?? []} onClose={() => setEditing(false)} /> : null}
+      {editing && targets.data ? <TargetsDialog tags={tags} targets={targets.data.targets} onClose={() => setEditing(false)} /> : null}
     </Sheet>
   )
 }

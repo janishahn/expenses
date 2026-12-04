@@ -52,6 +52,8 @@ _BASISERTRAG_SHARE = Decimal("0.7")
 # A first price later than this in January, or a last price earlier than this
 # in December, is too far from the year's turn to stand in for it.
 PRICE_WINDOW = timedelta(days=13)
+# Payments of one fund booked in different depots this close are one payment.
+_SAME_PAYMENT = timedelta(days=7)
 
 MissingReason = Literal["no_first_price", "no_last_price", "split_not_booked"]
 
@@ -170,8 +172,10 @@ def distribution_rates(
     another, in micros and in the share units of `through`.
 
     A payment's rate is its gross over the shares it paid on: the booking's
-    quantity, else what the depot held the day before. A fund's payment booked
-    in several depots on one day counts once; several on one day in one depot
+    quantity, else what the depot held the day before, in that day's units; a
+    depot holding into a split it has not booked has no such count. Brokers
+    book one payment on their own value dates, so payments of a fund in
+    different depots within a week count once; several in one depot on one day
     add up.
     """
     by_depot: dict[tuple[int, date, int], Decimal] = defaultdict(Decimal)
@@ -179,45 +183,67 @@ def distribution_rates(
         if txn.kind != "dividend" or not after < txn.occurred_on <= through:
             continue
         assert txn.instrument_id is not None
+        entitled = txn.quantity_e8
         replay = replays.get(txn.account_id)
-        entitled = txn.quantity_e8 or (
-            held_on(replay, txn.instrument_id, txn.occurred_on - timedelta(days=1))
-            if replay is not None
-            else 0
-        )
-        if entitled <= 0:
+        if not entitled and replay is not None:
+            instrument = ledger.instruments[txn.instrument_id]
+            if _unbooked_split(
+                ledger, replay, txn.account_id, instrument, txn.occurred_on
+            ):
+                continue
+            before = txn.occurred_on - timedelta(days=1)
+            numerator, denominator = ledger.split_since(
+                txn.instrument_id, before, txn.occurred_on
+            )
+            entitled = (
+                held_on(replay, txn.instrument_id, before) * numerator // denominator
+            )
+        if not entitled or entitled <= 0:
             continue
         rate = Decimal(txn.gross_cents) * 10**12 / entitled
         by_depot[(txn.instrument_id, txn.occurred_on, txn.account_id)] += _in_units(
             ledger, txn.instrument_id, rate, txn.occurred_on, through
         )
-    by_day: dict[tuple[int, date], Decimal] = {}
-    for (instrument_id, day, _), rate in by_depot.items():
-        by_day[(instrument_id, day)] = max(by_day.get((instrument_id, day), rate), rate)
-    rates: dict[int, Decimal] = defaultdict(Decimal)
-    for (instrument_id, _), rate in by_day.items():
-        rates[instrument_id] += rate
-    return rates
+    # One payment: (first day, its depots, the largest rate).
+    payments: dict[int, list[tuple[date, set[int], Decimal]]] = defaultdict(list)
+    for (instrument_id, day, account_id), rate in sorted(by_depot.items()):
+        known = payments[instrument_id]
+        if (
+            known
+            and day - known[-1][0] <= _SAME_PAYMENT
+            and account_id not in known[-1][1]
+        ):
+            first_day, accounts, largest = known[-1]
+            known[-1] = (first_day, accounts | {account_id}, max(largest, rate))
+        else:
+            known.append((day, {account_id}, rate))
+    return {
+        instrument_id: sum((rate for _, _, rate in known), Decimal(0))
+        for instrument_id, known in payments.items()
+    }
 
 
 def _unbooked_split(
     ledger: Ledger,
     replay: DepotReplay,
     account_id: int,
-    instrument_id: int,
-    after: date,
+    instrument: Instrument,
     through: date,
 ) -> bool:
-    """Whether the depot held the fund into a split it has not booked, so its
-    shares are in older units than the prices."""
-    booked = {
-        day for day, _, _ in ledger.split_bookings.get((account_id, instrument_id), ())
-    }
+    """Whether the depot held the fund into a split, booked elsewhere or
+    reported by the market, without booking one since: its shares are then in
+    older units than the prices. Holdings flags the same as a pending split."""
+    split_days = {day for day, _, _ in ledger.splits.get(instrument.id, ())}
+    if instrument.last_split_on is not None:
+        split_days.add(instrument.last_split_on)
+    booked = [
+        day for day, _, _ in ledger.split_bookings.get((account_id, instrument.id), ())
+    ]
     return any(
-        after < day <= through
-        and day not in booked
-        and held_on(replay, instrument_id, day - timedelta(days=1)) > 0
-        for day, _, _ in ledger.splits.get(instrument_id, ())
+        held_on(replay, instrument.id, day - timedelta(days=1)) > 0
+        and not any(day <= booked_on <= through for booked_on in booked)
+        for day in split_days
+        if day <= through
     )
 
 
@@ -297,9 +323,7 @@ def estimate(
                     MissingRow(account_id, instrument, quantity, "no_last_price")
                 )
                 continue
-            if _unbooked_split(
-                ledger, replay, account_id, instrument_id, first.on, through
-            ):
+            if _unbooked_split(ledger, replay, account_id, instrument, through):
                 missing.append(
                     MissingRow(account_id, instrument, quantity, "split_not_booked")
                 )

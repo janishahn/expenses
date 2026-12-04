@@ -10,7 +10,7 @@ import csv
 from collections import defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from io import StringIO
 
 from expenses.db.models import Instrument, PortfolioTransaction
@@ -25,6 +25,8 @@ from expenses.services.portfolio.vorabpauschale import is_booked_vorabpauschale
 
 _ADDS = ("buy", "transfer_in")
 _MOVES = ("buy", "sell", "transfer_in", "transfer_out", "split")
+# How long shares may take from one real depot to another.
+_IN_TRANSIT = timedelta(days=14)
 
 
 @dataclass
@@ -159,7 +161,9 @@ def _closed_positions(
 ) -> list[ClosedPosition]:
     """Episodes per security, from the day shares were added to an empty
     holding to the day the real depots held none again; listed when a sale
-    that year was part of it."""
+    that year was part of it. Shares moved out and into another real depot
+    within a while stay in their episode, and dividends and taxes booked after
+    the close still belong to it."""
     # Shares per (depot, instrument) at the end of each day a booking moved some.
     held_after: dict[tuple[int, int, date], int] = {}
     for account_id, replay in replays.items():
@@ -174,16 +178,25 @@ def _closed_positions(
         by_day: dict[date, list[PortfolioTransaction]] = defaultdict(list)
         for txn in txns:
             by_day[txn.occurred_on].append(txn)
+        moved_in = [txn.occurred_on for txn in txns if txn.kind == "transfer_in"]
         held: dict[int, int] = {}
         episode: ClosedPosition | None = None
+        # The episode last closed, for its late dividends and taxes.
+        ended: ClosedPosition | None = None
         sold = False
         for day, booked in sorted(by_day.items()):
             if episode is None and any(txn.kind in _ADDS for txn in booked):
                 episode = ClosedPosition(
                     ledger.instruments[instrument_id], day, day, []
                 )
+                ended = None
                 sold = False
             if episode is None:
+                for txn in booked:
+                    if ended is not None and txn.kind == "dividend":
+                        ended.dividends_net_cents += txn.net_cents
+                    elif ended is not None and txn.kind == "tax":
+                        ended.taxes_cents += txn.tax_cents
                 continue
             for txn in booked:
                 if txn.account_id not in episode.account_ids and txn.kind in _MOVES:
@@ -205,11 +218,17 @@ def _closed_positions(
                     ]
             if sum(held.values()) > 0:
                 continue
+            # Moved out on their way into another real depot: still held.
+            if not any(txn.kind == "sell" for txn in booked) and any(
+                day < moved_on <= day + _IN_TRANSIT for moved_on in moved_in
+            ):
+                continue
             # Shares that only moved out of the real depots have no result.
             if sold and day.year == year:
                 episode.closed_on = day
                 episode.account_ids.sort()
                 closed.append(episode)
+                ended = episode
             episode = None
     closed.sort(key=lambda position: (position.closed_on, position.instrument.isin))
     return closed
