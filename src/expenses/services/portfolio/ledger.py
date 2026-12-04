@@ -7,7 +7,7 @@ write checks and analytics agree on lots, order and rounding.
 from collections import deque
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
 from math import gcd
 
@@ -65,6 +65,10 @@ _SHAPES = {
 }
 _WITHOUT_INSTRUMENT = {"fee", "tax"}
 _WITHOUT_CASH = {"transfer_in", "transfer_out", "split"}
+
+# A split booking this close to another of its ratio, or to the market's, is
+# that split.
+SAME_SPLIT = timedelta(days=10)
 _ONLY_CASH = {"dividend", "fee", "tax"}
 
 
@@ -328,8 +332,10 @@ def _check_depots(
         transactions = depot_transactions(db, account_id)
         replay_depot(transactions)
         _check_transfers(db, account_id, transactions, written_ids)
-        splits = set()
-        for txn in transactions:
+        # Booked twice, as from the ex-date notice and the statement, a split
+        # would count twice: both belong to one split (see analytics).
+        splits: list[tuple[int | None, date, int, int]] = []
+        for txn in sorted(transactions, key=lambda txn: txn.occurred_on):
             if txn.kind != "split":
                 continue
             assert txn.split_numerator is not None
@@ -341,9 +347,16 @@ def _check_depots(
                 txn.split_numerator // common,
                 txn.split_denominator // common,
             )
-            if split in splits:
-                raise LedgerError("This depot already has this split on this day.")
-            splits.add(split)
+            if any(
+                (other[0], other[2], other[3]) == (split[0], split[2], split[3])
+                and split[1] - other[1] <= SAME_SPLIT
+                for other in splits
+            ):
+                raise LedgerError(
+                    "This depot already has this split within "
+                    f"{SAME_SPLIT.days} days of this one."
+                )
+            splits.append(split)
 
 
 def _check_transfers(

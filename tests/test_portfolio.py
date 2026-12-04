@@ -1691,7 +1691,10 @@ def test_a_second_equal_split_and_a_tax_off_its_net_are_refused(
     )
     assert post(split) == 200
     assert post(split | {"split_numerator": 8, "split_denominator": 2}) == 422
-    assert post(split | {"occurred_on": "2026-02-03"}) == 200
+    # Booked again a few days later, as from the statement after the notice.
+    assert post(split | {"occurred_on": "2026-02-05"}) == 422
+    assert post(split | {"occurred_on": "2026-01-30"}) == 422
+    assert post(split | {"occurred_on": "2026-02-13"}) == 200
 
     tax = _booking(depot, "tax", "2026-03-01", tax_cents=923, net_cents=-923)
     assert post(tax) == 200

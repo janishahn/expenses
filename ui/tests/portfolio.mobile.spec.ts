@@ -105,6 +105,25 @@ test.describe("Portfolio (mobile)", () => {
       carried_cost_cents: 20_000,
       carried_acquired_on: isoDaysAgo(40),
     })
+    // A split booked in Broker that a second depot held into.
+    const second = await createDepot(request, csrfToken, "Second")
+    await createBooking(request, csrfToken, {
+      account_id: second,
+      kind: "transfer_in",
+      occurred_on: isoDaysAgo(30),
+      isin: "XXDEMO000015",
+      quantity_e8: 5e8,
+      carried_cost_cents: 50_000,
+      carried_acquired_on: isoDaysAgo(60),
+    })
+    await createBooking(request, csrfToken, {
+      account_id: depot,
+      kind: "split",
+      occurred_on: isoDaysAgo(5),
+      isin: "XXDEMO000015",
+      split_numerator: 2,
+      split_denominator: 1,
+    })
     const holding = await waitForPricedHolding(request, "XXDEMO000015")
 
     await page.goto("/portfolio")
@@ -121,6 +140,15 @@ test.describe("Portfolio (mobile)", () => {
     await page.getByRole("list", { name: "Holdings" }).getByRole("listitem", { name: holding.instrument.name }).click()
     await expect(page.getByRole("region", { name: "Lots" })).toBeVisible()
     await expectFitsThePhone(page)
+    // Book split starts in the depot that has not booked it.
+    const warning = page.getByText(/^A 2:1 split on .+ is not booked$/)
+    await expect(warning).toBeVisible()
+    await page.getByRole("button", { name: "Book split" }).click()
+    const split = page.getByRole("dialog", { name: "Book split" })
+    await expect(split.getByLabel("Depot")).toHaveValue(String(second))
+    await split.getByRole("button", { name: "Book split" }).click()
+    await expect(split).toHaveCount(0)
+    await expect(warning).toHaveCount(0)
 
     // A custom window with its period, returns and the return chart; then one depot's scope.
     await page.goto("/portfolio")

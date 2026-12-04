@@ -57,7 +57,7 @@ async function portfolioUser(page: Page) {
       gross_cents: netCents,
       net_cents: netCents,
     })
-  return { request, transferIn, sell }
+  return { request, csrfToken, depot, transferIn, sell }
 }
 
 test.describe("Portfolio", () => {
@@ -180,7 +180,7 @@ test.describe("Portfolio", () => {
   })
 
   test("values a security without a listing at the user's own price", async ({ page }) => {
-    const { transferIn } = await portfolioUser(page)
+    const { request, csrfToken, depot, transferIn } = await portfolioUser(page)
     const { instrument } = await transferIn(UNLISTED, 15, 15_000)
 
     await page.goto(`/portfolio/holdings/${instrument!.id}`)
@@ -201,6 +201,35 @@ test.describe("Portfolio", () => {
     const security = page.getByRole("region", { name: "Security" })
     await expect(security).toContainText(/12,50\s€/)
     await expectAccessible(page)
+
+    // A split booked in one depot that another held into: Book split starts in the other.
+    const second = await createDepot(request, csrfToken, "Second")
+    await createBooking(request, csrfToken, {
+      account_id: second,
+      kind: "transfer_in",
+      occurred_on: isoDaysAgo(30),
+      isin: UNLISTED,
+      quantity_e8: 5e8,
+      carried_cost_cents: 5_000,
+      carried_acquired_on: isoDaysAgo(60),
+    })
+    await createBooking(request, csrfToken, {
+      account_id: depot,
+      kind: "split",
+      occurred_on: isoDaysAgo(5),
+      isin: UNLISTED,
+      split_numerator: 2,
+      split_denominator: 1,
+    })
+    await page.reload()
+    const warning = page.getByText(/^A 2:1 split on .+ is not booked$/)
+    await expect(warning).toBeVisible()
+    await page.getByRole("button", { name: "Book split" }).click()
+    const split = page.getByRole("dialog", { name: "Book split" })
+    await expect(split.getByLabel("Depot")).toHaveValue(String(second))
+    await split.getByRole("button", { name: "Book split" }).click()
+    await expect(split).toHaveCount(0)
+    await expect(warning).toHaveCount(0)
 
     // A price saved by mistake can be taken back.
     await security.getByRole("button", { name: "Remove" }).click()

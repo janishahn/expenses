@@ -62,17 +62,18 @@ from expenses.schemas import (
     PortfolioUnpricedOut,
 )
 from expenses.services import market_data
-from expenses.services.portfolio.ledger import DepotReplay, Lot, replay_depot
+from expenses.services.portfolio.ledger import (
+    SAME_SPLIT,
+    DepotReplay,
+    Lot,
+    replay_depot,
+)
 from expenses.services.portfolio.valuation import (
     PriceBook,
     Quote,
     is_stale,
     value_cents,
 )
-
-# A split booking this close to another of its ratio, or to the market's, is
-# that split.
-_SAME_SPLIT = timedelta(days=10)
 
 
 @dataclass
@@ -116,9 +117,9 @@ class Ledger:
         """The splits per instrument by day, each once however many depots
         booked it. Brokers book a split days apart, so a booking belongs to the
         nearest market split of its ratio the depot has not booked: any before
-        it that came after the depot's first shares, or one within `_SAME_SPLIT`
+        it that came after the depot's first shares, or one within `SAME_SPLIT`
         after it; else to another booking's split of its ratio within
-        `_SAME_SPLIT`."""
+        `SAME_SPLIT`."""
         splits = {
             instrument_id: [Split(on, ratio, True) for on, ratio in reported]
             for instrument_id, reported in self.market_splits.items()
@@ -153,7 +154,7 @@ class Ledger:
                 for split in open_
                 if split.market
                 and (held_from is None or split.on > held_from)
-                and split.on - txn.occurred_on <= _SAME_SPLIT
+                and split.on - txn.occurred_on <= SAME_SPLIT
             ]
             split = min(
                 reported,
@@ -166,7 +167,7 @@ class Ledger:
                         split
                         for split in open_
                         if not split.market
-                        and abs(txn.occurred_on - split.on) <= _SAME_SPLIT
+                        and abs(txn.occurred_on - split.on) <= SAME_SPLIT
                     ),
                     None,
                 )
