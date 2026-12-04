@@ -600,10 +600,12 @@ export function CardStack({ children }: { children: ReactNode }) {
   return <div className={s.cardStack}>{children}</div>
 }
 
-export type ColumnSeries = { key: string; values: number[]; color: string }
+// A missing value (null) draws no column.
+export type ColumnSeries = { key: string; values: Array<number | null>; color: string }
 
 // Stacked columns per period on a y-axis, such as recurring and other spending by month.
-// Series stack top to bottom in the given order.
+// Series stack top to bottom in the given order. With `negativeColor` the chart is signed: one
+// series around a zero line, values below it drawn down in that color, such as monthly returns.
 export function ColumnChart({
   labels,
   shortLabels,
@@ -612,6 +614,7 @@ export function ColumnChart({
   formatY,
   focus,
   partial,
+  negativeColor,
   tooltip,
 }: {
   labels: string[]
@@ -624,14 +627,20 @@ export function ColumnChart({
   partial?: number
   formatY?: (value: number) => string
   focus?: ChartFocus
+  negativeColor?: string
   tooltip: (index: number) => ReactNode
 }) {
   const hidden = usePrivacy()
   const seriesKey = series.map((entry) => `${entry.key}:${entry.values.join(",")}`).join("|")
   const { root, tip: hover, down, move, leave, tap } = useChartTip<number>(undefined, seriesKey)
-  const totals = labels.map((_, index) => series.reduce((sum, entry) => sum + entry.values[index], 0))
-  const top = Math.max(...totals, 0) * 1.06 || 1
-  const ticks = niceTicks(0, top, 4)
+  const totals = labels.map((_, index) => series.reduce((sum, entry) => sum + (entry.values[index] ?? 0), 0))
+  const signed = negativeColor !== undefined
+  const bottom = signed ? Math.min(...totals, 0) * 1.06 : 0
+  const top = Math.max(...totals, 0) * 1.06 || (bottom < 0 ? 0 : 1)
+  const span = top - bottom
+  // A value's height above the chart's bottom, as a share of the chart.
+  const at = (value: number) => (value - bottom) / span
+  const ticks = niceTicks(bottom, top, 4)
   const yLabels = ticks.map((tick) => (hidden ? "••••" : formatY ? formatY(tick) : String(tick)))
   const columns = { "--n": labels.length } as CSSProperties
   // Short labels once full ones would run into each other.
@@ -647,14 +656,14 @@ export function ColumnChart({
     >
       <div className={s.yax} style={{ height }} aria-hidden="true">
         {ticks.map((tick, index) => (
-          <span key={tick} className={s.ylab} style={{ top: `${(1 - tick / top) * 100}%` }}>
+          <span key={tick} className={s.ylab} style={{ top: `${(1 - at(tick)) * 100}%` }}>
             {yLabels[index]}
           </span>
         ))}
       </div>
       <div className={s.plot} style={{ height }} aria-hidden="true">
         {ticks.map((tick) => (
-          <i key={tick} className={s.gridline} style={{ bottom: `${(tick / top) * 100}%` }} />
+          <i key={tick} className={clsx(s.gridline, signed && tick === 0 && s.gridlineZero)} style={{ bottom: `${at(tick) * 100}%` }} />
         ))}
         <div className={s.cols} style={columns}>
           {labels.map((_, index) => (
@@ -665,14 +674,28 @@ export function ColumnChart({
             >
               {(() => {
                 const inProgress = partial !== undefined && index >= partial
-                const total = series.reduce((sum, entry) => sum + entry.values[index], 0)
+                if (signed) {
+                  const value = series[0].values[index]
+                  return value === null ? null : (
+                    <span
+                      className={clsx(s.colSigned, inProgress && s.colSignedPartial)}
+                      data-dim={hover !== null && hover.item !== index ? "" : undefined}
+                      style={{
+                        bottom: `${at(Math.min(value, 0)) * 100}%`,
+                        height: `${(Math.abs(value) / span) * 100}%`,
+                        background: value < 0 ? negativeColor : series[0].color,
+                      }}
+                    />
+                  )
+                }
+                const total = series.reduce((sum, entry) => sum + (entry.values[index] ?? 0), 0)
                 const segments = series.map((entry) => (
                   <span
                     key={entry.key}
                     data-dim={dimmed(focus, entry.key) || (hover !== null && hover.item !== index) ? "" : undefined}
                     // Inside the month-in-progress outline, heights are shares of the column.
                     style={{
-                      height: `${(inProgress ? (total ? entry.values[index] / total : 0) : entry.values[index] / top) * 100}%`,
+                      height: `${(inProgress ? (total ? (entry.values[index] ?? 0) / total : 0) : (entry.values[index] ?? 0) / top) * 100}%`,
                       background: entry.color,
                     }}
                   />

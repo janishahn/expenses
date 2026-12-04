@@ -10,6 +10,8 @@ export type SegmentOption<T extends string> = {
   iconOnly?: boolean
   // A count after the label, such as the rows left to review.
   count?: number
+  // A way the current data cannot show, such as a return over one day.
+  disabled?: boolean
 }
 
 // A radio group drawn as segments: page views, ranges, Expense/Income.
@@ -31,7 +33,8 @@ export function SegmentedControl<T extends string>({
     const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0
     if (!step) return
     event.preventDefault()
-    const next = (index + step + options.length) % options.length
+    let next = (index + step + options.length) % options.length
+    while (options[next].disabled && next !== index) next = (next + step + options.length) % options.length
     onChange(options[next].value)
     refs.current[next]?.focus()
   }
@@ -51,6 +54,7 @@ export function SegmentedControl<T extends string>({
             aria-checked={checked}
             aria-label={option.iconOnly ? option.label : undefined}
             tabIndex={checked ? 0 : -1}
+            disabled={option.disabled}
             className={s.segItem}
             onClick={() => onChange(option.value)}
             onKeyDown={(event) => onKeyDown(event, index)}
