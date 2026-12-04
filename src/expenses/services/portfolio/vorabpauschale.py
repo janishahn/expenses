@@ -23,7 +23,7 @@ from typing import Literal, cast
 
 from expenses.db.models import Instrument, PortfolioTransaction
 from expenses.services.portfolio.analytics import Ledger, price_in_units
-from expenses.services.portfolio.ledger import DepotReplay
+from expenses.services.portfolio.ledger import DepotReplay, dividend_gross_cents
 from expenses.services.portfolio.valuation import PriceBook, Quote
 
 FundType = Literal["equity", "mixed", "real_estate", "foreign_real_estate", "other"]
@@ -129,14 +129,6 @@ def is_booked_vorabpauschale(txn: PortfolioTransaction) -> bool:
         and txn.instrument_id is not None
         and (txn.note or "").strip().lower().startswith("vorabpauschale")
     )
-
-
-def dividend_gross_cents(txn: PortfolioTransaction) -> int:
-    """A dividend's gross; one booked with its net but no gross is taken as
-    net plus its tax and fee."""
-    if txn.gross_cents == 0 and txn.net_cents > 0:
-        return txn.net_cents + txn.tax_cents + txn.fee_cents
-    return txn.gross_cents
 
 
 def fund_type_of(

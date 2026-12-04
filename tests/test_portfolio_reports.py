@@ -12,7 +12,7 @@ from test_market_data import FakeMarket
 from expenses.api import portfolio_routes
 from expenses.db.models import Instrument, PortfolioTransaction, PriceDaily
 from expenses.recurrence.engine import local_today
-from expenses.services.portfolio.analytics import Ledger, realized_gains
+from expenses.services.portfolio.analytics import Ledger, dividends, realized_gains
 from expenses.services.portfolio.insights import dividend_income, fill_shortfalls
 from expenses.services.portfolio.valuation import PriceBook, Quote
 from expenses.services.portfolio.vorabpauschale import estimate
@@ -372,11 +372,12 @@ def _year_ledger(steps) -> _Bookings:
                 net_cents=amount,
             )
         elif kind == "dividend":
+            # Some are booked with their net and tax but no gross.
             bookings.add(
                 "dividend",
                 on,
                 instrument_id,
-                gross_cents=amount + amount % 400,
+                gross_cents=0 if amount % 3 == 0 else amount + amount % 400,
                 tax_cents=amount % 400,
                 net_cents=amount,
             )
@@ -415,6 +416,12 @@ def test_the_year_summary_adds_up(steps, year) -> None:
     )
     assert summary.dividends_net_cents == sum(
         t.net_cents for t in in_year if t.kind == "dividend"
+    )
+    # A dividend without a gross counts as its net plus its tax, on every page.
+    gross = sum(t.net_cents + t.tax_cents for t in in_year if t.kind == "dividend")
+    assert summary.dividends_gross_cents == gross
+    assert (
+        sum(m.gross_cents for m in dividends(ledger).months if m.year == year) == gross
     )
     # The CSV's columns add up to the same figures.
     lines = "".join(bookings_csv(summary, {1: "Depot"})).splitlines()

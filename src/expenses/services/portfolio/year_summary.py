@@ -18,6 +18,7 @@ from expenses.services.csv_utils import sanitize_csv_value
 from expenses.services.portfolio.analytics import Ledger
 from expenses.services.portfolio.ledger import (
     DepotReplay,
+    dividend_gross_cents,
     format_quantity,
     ledger_order,
 )
@@ -281,7 +282,7 @@ def year_summary(ledger: Ledger, year: int) -> YearSummary:
             fees.on_sales_cents += txn.fee_cents
         elif txn.kind == "dividend":
             totals = kind_of(txn)
-            totals.dividends_gross_cents += txn.gross_cents
+            totals.dividends_gross_cents += dividend_gross_cents(txn)
             totals.dividends_tax_cents += txn.tax_cents
             totals.dividends_net_cents += txn.net_cents
             taxes.on_dividends_cents += txn.tax_cents
@@ -371,7 +372,11 @@ def bookings_csv(summary: YearSummary, depot_names: dict[int, str]) -> Iterator[
                     (instrument.name or "") if instrument is not None else ""
                 ),
                 format_quantity(txn.quantity_e8) if txn.quantity_e8 else "",
-                _euros(txn.gross_cents),
+                _euros(
+                    dividend_gross_cents(txn)
+                    if txn.kind == "dividend"
+                    else txn.gross_cents
+                ),
                 _euros(txn.fee_cents),
                 _euros(txn.tax_cents),
                 _euros(txn.net_cents),

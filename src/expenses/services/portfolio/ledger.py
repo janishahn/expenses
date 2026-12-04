@@ -80,6 +80,14 @@ def format_quantity(quantity_e8: int) -> str:
     return f"{(Decimal(quantity_e8) / 10**8).normalize():f}"
 
 
+def dividend_gross_cents(txn: PortfolioTransaction) -> int:
+    """A dividend's gross; one booked with its net but no gross is taken as
+    net plus its tax and fee."""
+    if txn.gross_cents == 0 and txn.net_cents > 0:
+        return txn.net_cents + txn.tax_cents + txn.fee_cents
+    return txn.gross_cents
+
+
 def check_fields(txn: PortfolioTransaction) -> None:
     """Check that a booking holds what its kind needs, with the plan's signs."""
     kind = txn.kind

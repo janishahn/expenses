@@ -66,6 +66,7 @@ from expenses.services.portfolio.ledger import (
     SAME_SPLIT,
     DepotReplay,
     Lot,
+    dividend_gross_cents,
     replay_depot,
 )
 from expenses.services.portfolio.valuation import (
@@ -1057,10 +1058,11 @@ def dividends(ledger: Ledger) -> PortfolioDividendsOut:
             continue
         assert txn.instrument_id is not None
         month = months[(txn.occurred_on.year, txn.occurred_on.month)]
-        month[0] += txn.gross_cents
+        gross = dividend_gross_cents(txn)
+        month[0] += gross
         month[1] += txn.tax_cents
         month[2] += txn.net_cents
-        by_instrument[txn.instrument_id][0] += txn.gross_cents
+        by_instrument[txn.instrument_id][0] += gross
         by_instrument[txn.instrument_id][1] += txn.net_cents
     return PortfolioDividendsOut(
         months=[
