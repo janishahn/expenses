@@ -18,6 +18,7 @@ from expenses.db.models import (
     Instrument,
     PortfolioAccount,
     PortfolioManualPrice,
+    PortfolioPreference,
     PortfolioTransaction,
 )
 from expenses.schemas import PortfolioSource, PortfolioTransactionIn
@@ -252,7 +253,7 @@ def user_account(db: Session, user_id: int, account_id: int) -> PortfolioAccount
 
 
 def user_instrument(db: Session, user_id: int, instrument_id: int) -> Instrument:
-    """An instrument the user has bookings or manual prices for.
+    """An instrument the user has bookings or manual prices for, or compares with.
 
     Instruments are shared; others stay hidden so no one learns another's holdings.
     """
@@ -268,6 +269,10 @@ def user_instrument(db: Session, user_id: int, instrument_id: int) -> Instrument
                 select(PortfolioManualPrice.id)
                 .where(PortfolioManualPrice.user_id == user_id)
                 .where(PortfolioManualPrice.instrument_id == instrument_id)
+                .exists(),
+                select(PortfolioPreference.user_id)
+                .where(PortfolioPreference.user_id == user_id)
+                .where(PortfolioPreference.benchmark_instrument_id == instrument_id)
                 .exists(),
             )
         )

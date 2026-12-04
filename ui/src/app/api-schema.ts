@@ -1833,7 +1833,8 @@ export interface paths {
         };
         /**
          * Get Performance
-         * @description Daily value, invested capital and returns; the range defaults to all time.
+         * @description Daily value, invested capital and returns, and the comparison security's
+         *     price change; the range defaults to all time.
          */
         get: operations["get_performance_api_portfolio_performance_get"];
         put?: never;
@@ -1862,6 +1863,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portfolio/price-on": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Price On
+         * @description The price to prefill a booking with: the user's own price or the stored
+         *     close on or before the date. None for a security the user does not use
+         *     yet; its closes arrive once a booking of it is saved.
+         */
+        get: operations["get_price_on_api_portfolio_price_on_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portfolio/realized-gains": {
         parameters: {
             query?: never;
@@ -1871,6 +1894,26 @@ export interface paths {
         };
         /** Get Realized Gains */
         get: operations["get_realized_gains_api_portfolio_realized_gains_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Returns
+         * @description Gain and time-weighted return per month and year.
+         */
+        get: operations["get_returns_api_portfolio_returns_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5599,6 +5642,27 @@ export interface components {
             /** Accounts */
             accounts: components["schemas"]["PortfolioAccountOut"][];
         };
+        /**
+         * PortfolioBenchmarkOut
+         * @description The comparison security's price return over the range: an accumulating
+         *     ETF's price includes its reinvested dividends. One point per day it has a
+         *     price.
+         */
+        PortfolioBenchmarkOut: {
+            instrument: components["schemas"]["PortfolioInstrumentOut"];
+            /** Points */
+            points: components["schemas"]["PortfolioBenchmarkPointOut"][];
+        };
+        /** PortfolioBenchmarkPointOut */
+        PortfolioBenchmarkPointOut: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Ttwror */
+            ttwror: number;
+        };
         /** PortfolioDividendMonthOut */
         PortfolioDividendMonthOut: {
             /** Gross Cents */
@@ -5914,6 +5978,7 @@ export interface components {
         };
         /** PortfolioPerformanceOut */
         PortfolioPerformanceOut: {
+            benchmark: components["schemas"]["PortfolioBenchmarkOut"] | null;
             /**
              * End
              * Format: date
@@ -5929,6 +5994,12 @@ export interface components {
             irr: number | null;
             /** Irr Annualized */
             irr_annualized: boolean;
+            /** Max Drawdown */
+            max_drawdown: number | null;
+            /** Max Drawdown From */
+            max_drawdown_from: string | null;
+            /** Max Drawdown To */
+            max_drawdown_to: string | null;
             /** Points */
             points: components["schemas"]["PortfolioPerformancePointOut"][];
             /** Priced From */
@@ -5961,11 +6032,24 @@ export interface components {
             /** Value Cents */
             value_cents: number;
         };
+        /** PortfolioPeriodReturnOut */
+        PortfolioPeriodReturnOut: {
+            /** Gain Cents */
+            gain_cents: number;
+            /** Month */
+            month: number | null;
+            /** Ttwror */
+            ttwror: number | null;
+            /** Year */
+            year: number;
+        };
         /**
          * PortfolioPreferencesIn
          * @description Fields left out keep their value.
          */
         PortfolioPreferencesIn: {
+            /** Benchmark Isin */
+            benchmark_isin?: string | null;
             /** Expenses Enabled */
             expenses_enabled?: boolean | null;
             /** Phone Tabs */
@@ -5975,6 +6059,7 @@ export interface components {
         };
         /** PortfolioPreferencesOut */
         PortfolioPreferencesOut: {
+            benchmark: components["schemas"]["PortfolioInstrumentOut"] | null;
             /** Expenses Enabled */
             expenses_enabled: boolean;
             /** Phone Tabs */
@@ -5997,6 +6082,10 @@ export interface components {
             at: string;
             /** Price Micros */
             price_micros: number;
+        };
+        /** PortfolioPriceOnOut */
+        PortfolioPriceOnOut: {
+            price: components["schemas"]["PortfolioPricePointOut"] | null;
         };
         /** PortfolioPriceOut */
         PortfolioPriceOut: {
@@ -6081,6 +6170,16 @@ export interface components {
             gain_cents: number;
             /** Year */
             year: number;
+        };
+        /**
+         * PortfolioReturnsOut
+         * @description Oldest first, from the first booking's month; the last is in progress.
+         */
+        PortfolioReturnsOut: {
+            /** Months */
+            months: components["schemas"]["PortfolioPeriodReturnOut"][];
+            /** Years */
+            years: components["schemas"]["PortfolioPeriodReturnOut"][];
         };
         /**
          * PortfolioSplitOut
@@ -10752,6 +10851,38 @@ export interface operations {
             };
         };
     };
+    get_price_on_api_portfolio_price_on_get: {
+        parameters: {
+            query: {
+                isin: string;
+                on: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioPriceOnOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_realized_gains_api_portfolio_realized_gains_get: {
         parameters: {
             query?: {
@@ -10770,6 +10901,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortfolioRealizedGainsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_returns_api_portfolio_returns_get: {
+        parameters: {
+            query?: {
+                depot_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioReturnsOut"];
                 };
             };
             /** @description Validation Error */

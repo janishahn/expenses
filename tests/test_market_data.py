@@ -696,3 +696,25 @@ def test_a_booked_security_gets_its_logo_served_by_the_app(
     assert (
         client.get(f"/api/portfolio/instruments/{unlisted.id}/logo").status_code == 200
     )
+
+
+def test_a_benchmark_is_synced_from_the_users_first_booking(engine, market, clock):
+    days = [date(2026, 11, d) for d in (13, 20, 27)] + [date(2026, 12, 3)]
+    market.listing("BENCH.DE", dict.fromkeys(days, 70.0))
+    with Session(engine, expire_on_commit=False) as db:
+        account = _user(db)
+        held = _instrument(db, "XX0000000001", symbol_status="unresolved")
+        benchmark = _instrument(db, "XX0000000002", yahoo_symbol="BENCH.DE")
+        benchmark.symbol_status = "resolved"
+        _trade(db, account, held, date(2026, 11, 25))
+        db.get(
+            PortfolioPreference, account.user_id
+        ).benchmark_instrument_id = benchmark.id
+        db.commit()
+
+    with market.client() as client:
+        clock.now = _at(date(2026, 12, 3), 18, 5)
+        market_data.run_market_daily_sync(engine, client=client)
+    with Session(engine) as db:
+        # A week before the first booking, as for a booked security.
+        assert sorted(_closes(db, benchmark)) == days[1:]

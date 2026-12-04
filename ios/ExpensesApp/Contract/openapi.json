@@ -8062,6 +8062,46 @@
         "title": "PortfolioAccountsOut",
         "type": "object"
       },
+      "PortfolioBenchmarkOut": {
+        "description": "The comparison security's price return over the range: an accumulating\nETF's price includes its reinvested dividends. One point per day it has a\nprice.",
+        "properties": {
+          "instrument": {
+            "$ref": "#/components/schemas/PortfolioInstrumentOut"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioBenchmarkPointOut"
+            },
+            "title": "Points",
+            "type": "array"
+          }
+        },
+        "required": [
+          "instrument",
+          "points"
+        ],
+        "title": "PortfolioBenchmarkOut",
+        "type": "object"
+      },
+      "PortfolioBenchmarkPointOut": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "ttwror": {
+            "title": "Ttwror",
+            "type": "number"
+          }
+        },
+        "required": [
+          "date",
+          "ttwror"
+        ],
+        "title": "PortfolioBenchmarkPointOut",
+        "type": "object"
+      },
       "PortfolioDividendMonthOut": {
         "properties": {
           "gross_cents": {
@@ -8974,6 +9014,16 @@
       },
       "PortfolioPerformanceOut": {
         "properties": {
+          "benchmark": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioBenchmarkOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "end": {
             "format": "date",
             "title": "End",
@@ -9005,6 +9055,41 @@
           "irr_annualized": {
             "title": "Irr Annualized",
             "type": "boolean"
+          },
+          "max_drawdown": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown"
+          },
+          "max_drawdown_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown From"
+          },
+          "max_drawdown_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown To"
           },
           "points": {
             "items": {
@@ -9065,7 +9150,11 @@
           "ttwror",
           "irr",
           "irr_annualized",
+          "max_drawdown",
+          "max_drawdown_from",
+          "max_drawdown_to",
           "points",
+          "benchmark",
           "stale",
           "unpriced",
           "priced_from"
@@ -9102,9 +9191,63 @@
         "title": "PortfolioPerformancePointOut",
         "type": "object"
       },
+      "PortfolioPeriodReturnOut": {
+        "properties": {
+          "gain_cents": {
+            "title": "Gain Cents",
+            "type": "integer"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
+          },
+          "ttwror": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ttwror"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "month",
+          "gain_cents",
+          "ttwror"
+        ],
+        "title": "PortfolioPeriodReturnOut",
+        "type": "object"
+      },
       "PortfolioPreferencesIn": {
         "description": "Fields left out keep their value.",
         "properties": {
+          "benchmark_isin": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark Isin"
+          },
           "expenses_enabled": {
             "anyOf": [
               {
@@ -9169,6 +9312,16 @@
       },
       "PortfolioPreferencesOut": {
         "properties": {
+          "benchmark": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioInstrumentOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "expenses_enabled": {
             "title": "Expenses Enabled",
             "type": "boolean"
@@ -9215,7 +9368,8 @@
         "required": [
           "expenses_enabled",
           "portfolio_enabled",
-          "phone_tabs"
+          "phone_tabs",
+          "benchmark"
         ],
         "title": "PortfolioPreferencesOut",
         "type": "object"
@@ -9257,6 +9411,25 @@
           "price_micros"
         ],
         "title": "PortfolioPriceIntradayPointOut",
+        "type": "object"
+      },
+      "PortfolioPriceOnOut": {
+        "properties": {
+          "price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioPricePointOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "price"
+        ],
+        "title": "PortfolioPriceOnOut",
         "type": "object"
       },
       "PortfolioPriceOut": {
@@ -9441,6 +9614,31 @@
           "gain_cents"
         ],
         "title": "PortfolioRealizedYearOut",
+        "type": "object"
+      },
+      "PortfolioReturnsOut": {
+        "description": "Oldest first, from the first booking's month; the last is in progress.",
+        "properties": {
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioPeriodReturnOut"
+            },
+            "title": "Months",
+            "type": "array"
+          },
+          "years": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioPeriodReturnOut"
+            },
+            "title": "Years",
+            "type": "array"
+          }
+        },
+        "required": [
+          "months",
+          "years"
+        ],
+        "title": "PortfolioReturnsOut",
         "type": "object"
       },
       "PortfolioSplitOut": {
@@ -17545,7 +17743,7 @@
     },
     "/api/portfolio/performance": {
       "get": {
-        "description": "Daily value, invested capital and returns; the range defaults to all time.",
+        "description": "Daily value, invested capital and returns, and the comparison security's\nprice change; the range defaults to all time.",
         "operationId": "get_performance_api_portfolio_performance_get",
         "parameters": [
           {
@@ -17678,6 +17876,57 @@
         "summary": "Update Preferences"
       }
     },
+    "/api/portfolio/price-on": {
+      "get": {
+        "description": "The price to prefill a booking with: the user's own price or the stored\nclose on or before the date. None for a security the user does not use\nyet; its closes arrive once a booking of it is saved.",
+        "operationId": "get_price_on_api_portfolio_price_on_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "isin",
+            "required": true,
+            "schema": {
+              "maxLength": 20,
+              "title": "Isin",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "on",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "On",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioPriceOnOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Price On"
+      }
+    },
     "/api/portfolio/realized-gains": {
       "get": {
         "operationId": "get_realized_gains_api_portfolio_realized_gains_get",
@@ -17722,6 +17971,53 @@
           }
         },
         "summary": "Get Realized Gains"
+      }
+    },
+    "/api/portfolio/returns": {
+      "get": {
+        "description": "Gain and time-weighted return per month and year.",
+        "operationId": "get_returns_api_portfolio_returns_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "depot_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Depot Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioReturnsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Returns"
       }
     },
     "/api/portfolio/transactions": {

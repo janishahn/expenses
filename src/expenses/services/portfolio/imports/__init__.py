@@ -293,6 +293,7 @@ def _plan(
     stored_bookings = depot_transactions(db, parsed.account_id)
     # Stored bookings by what a row from another source must repeat.
     repeats: dict[tuple, list[PortfolioTransaction]] = defaultdict(list)
+    by_hash = {}
     for txn in sorted(stored_bookings, key=lambda txn: txn.id):
         repeats[
             (
@@ -303,6 +304,15 @@ def _plan(
                 txn.net_cents,
             )
         ].append(txn)
+        if txn.import_hash is not None:
+            by_hash[txn.import_hash] = txn
+
+    # A stored booking that a row repeats exactly matches no other row.
+    for imported in parsed.bookings:
+        if (stored_txn := by_hash.pop(imported.import_hash, None)) is not None:
+            for candidates in repeats.values():
+                if stored_txn in candidates:
+                    candidates.remove(stored_txn)
 
     planned = []
     matched: dict[int, int] = {}

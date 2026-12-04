@@ -882,6 +882,7 @@ def test_portfolio_data_is_user_scoped(
         "expenses_enabled": True,
         "portfolio_enabled": False,
         "phone_tabs": None,
+        "benchmark": None,
     }
     assert client.get("/api/portfolio/holdings").json()["holdings"] == []
     assert client.get("/api/portfolio/realized-gains").json()["sales"] == []
