@@ -9,9 +9,13 @@ export function Term({ label, definition }: { label: string; definition: string 
   const descriptionId = useId()
   const [open, setOpen] = useState(false)
   const pinned = useRef(false)
+  const closing = useRef(0)
+  // A hovered note stays while the pointer crosses from the label into it.
   const hover = (next: boolean) => (event: PointerEvent) => {
     if (event.pointerType !== "mouse" || pinned.current) return
-    setOpen(next)
+    window.clearTimeout(closing.current)
+    if (next) setOpen(true)
+    else closing.current = window.setTimeout(() => setOpen(false), 120)
   }
   return (
     <>
@@ -19,7 +23,10 @@ export function Term({ label, definition }: { label: string; definition: string 
         note
         label={label}
         open={open}
+        onPointerEnter={hover(true)}
+        onPointerLeave={hover(false)}
         onOpenChange={(next) => {
+          window.clearTimeout(closing.current)
           pinned.current = next
           setOpen(next)
         }}

@@ -146,10 +146,14 @@ function Headline({
   note: ReactNode
 }) {
   const isDesktop = useIsDesktop()
-  const before = holdings.value_cents - holdings.day_change_cents
-  const value: Metric = { ...term("Value"), value: <ValueTotal holdings={holdings} />, detail: note }
+  // The percent's base is what the counted holdings were worth at the previous close: those priced on
+  // the change's day with a change to show, as the change itself counts them.
+  const before = holdings.holdings
+    .filter((holding) => holding.price.on === holdings.day_change_on && holding.day_change_cents !== null)
+    .reduce((sum, holding) => sum + holding.value_cents - (holding.day_change_cents ?? 0), 0)
+  const value: Metric = { label: "Value", value: <ValueTotal holdings={holdings} />, detail: note }
   const today: Metric = {
-    ...term("Today"),
+    label: "Today",
     // No earlier price to compare with.
     value: holdings.day_change_on ? <Gain cents={holdings.day_change_cents} /> : "–",
     detail: holdings.day_change_on ? (
@@ -186,7 +190,7 @@ function Headline({
     ),
   }
   const rest = range === "1d" ? [today, unrealized] : [today, unrealized, gain]
-  return isDesktop ? <MetricStrip metrics={[value, ...rest]} /> : <SummaryCard lead={value} metrics={rest} />
+  return isDesktop ? <MetricStrip metrics={[value, ...rest]} /> : <SummaryCard lead={value} metrics={rest} details />
 }
 
 const UNPRICED_ANCHOR = "portfolio-unpriced"
@@ -330,10 +334,13 @@ function ValueCard({
   const plot = intradayPoints?.length ? intradayPlot(thinned(intradayPoints)) : daily && !asReturn ? dailyPlot(thinned(daily.points)) : null
   const source = intradayRange === "1d" || intradayPoints?.length ? intraday : performance
   const waiting = intraday.isLoading || performance.isLoading
-  const points = asReturn ? (daily?.points.length ?? 0) : (plot?.values.length ?? 0)
+  // A range that never held priced shares has no return; a comparison alone still draws.
+  const points = asReturn ? (daily && (daily.ttwror !== null || daily.benchmark) ? daily.points.length : 0) : (plot?.values.length ?? 0)
   const empty = points
     ? undefined
-    : waiting
+    : asReturn && daily
+      ? "No return in this range"
+      : waiting
       ? "Loading…"
       : source.isError
         ? "Values are unavailable"

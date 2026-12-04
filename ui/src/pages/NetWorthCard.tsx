@@ -1,14 +1,12 @@
 import { useQuery } from "@tanstack/react-query"
 import { apiFetch } from "../app/api"
 import type { PortfolioNetWorth } from "../app/api-types"
-import { PORTFOLIO_KEY, unpricedText } from "../app/portfolio"
-import { TERMS } from "../app/terms"
+import { PORTFOLIO_KEY, unpricedText, useBookings } from "../app/portfolio"
 import { Amount } from "../components/ui/Amount"
 import { ChartCard, ChartTable, ChartTooltip } from "../components/ui/ChartCard"
 import { LineChart } from "../components/ui/Charts"
 import { useIsDesktop } from "../components/ui/layout-state"
 import { MenuItem, MenuLink, MenuSeparator } from "../components/ui/Menu"
-import { Term } from "../components/ui/Term"
 import { dayAxis, thinned } from "./portfolio-ranges"
 
 const FULL_DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
@@ -27,7 +25,9 @@ export function NetWorthCard({ onHide }: { onHide: () => void }) {
     queryKey: [...PORTFOLIO_KEY, "net-worth"],
     queryFn: () => apiFetch<PortfolioNetWorth>("/api/portfolio/net-worth"),
   })
-  if (netWorth.data && !netWorth.data.points.length) return null
+  // Only whether there are any: before the first booking the card would show the balance alone.
+  const bookings = useBookings({ limit: 1 })
+  if (!bookings.data?.length || (netWorth.data && !netWorth.data.points.length)) return null
   const points = thinned(netWorth.data?.points ?? [])
   const axis = dayAxis(points.map((point) => point.date))
   const last = points[points.length - 1]
@@ -42,7 +42,7 @@ export function NetWorthCard({ onHide }: { onHide: () => void }) {
   const dateLabel = (index: number) => FULL_DATE.format(new Date(`${points[index].date}T00:00:00Z`))
   return (
     <ChartCard
-      title={<Term label="Net worth" definition={TERMS["Net worth"]} />}
+      title="Net worth"
       meta={last ? <><Amount cents={last.total_cents} decimals={false} /> today</> : undefined}
       lead={unpriced ? { note: unpricedText(unpriced) } : undefined}
       menu={

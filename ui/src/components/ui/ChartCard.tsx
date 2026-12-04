@@ -107,9 +107,15 @@ export function ChartCard({
       ) : null}
       <div className={s.cbody}>
         {empty != null ? (
-          <EmptyState inline>{empty}</EmptyState>
+          <>
+            <EmptyState inline>{empty}</EmptyState>
+            {legendAction != null ? <div className={s.legend}>{legendAction}</div> : null}
+          </>
         ) : asTable ? (
-          <div className={s.tableScroll}>{table}</div>
+          <>
+            <div className={s.tableScroll}>{table}</div>
+            {legendAction != null ? <div className={s.legend}>{legendAction}</div> : null}
+          </>
         ) : (
           <>
             <div className={s.chartBody}>{children(focus)}</div>

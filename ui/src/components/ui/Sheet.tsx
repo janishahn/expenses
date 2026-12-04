@@ -145,7 +145,18 @@ export type SummaryBudget = {
 }
 
 // The metric strip on a phone: one lead figure, an optional budget, and the other figures in a row.
-export function SummaryCard({ lead, budget, metrics }: { lead: Metric; budget?: SummaryBudget; metrics: Metric[] }) {
+export function SummaryCard({
+  lead,
+  budget,
+  metrics,
+  details = false,
+}: {
+  lead: Metric
+  budget?: SummaryBudget
+  metrics: Metric[]
+  // The row figures keep their detail lines too, where a figure needs its basis (a percent, a window).
+  details?: boolean
+}) {
   return (
     <section className={clsx(s.card, s.summary)}>
       <div>
@@ -177,7 +188,7 @@ export function SummaryCard({ lead, budget, metrics }: { lead: Metric; budget?: 
               <MetricLabel metric={metric} />
             </div>
             <div className={s.summaryValue}>{metric.value}</div>
-            {metric.detail != null ? <div className={s.delta}>{metric.detail}</div> : null}
+            {details && metric.detail != null ? <div className={s.delta}>{metric.detail}</div> : null}
           </div>
         ))}
       </div>

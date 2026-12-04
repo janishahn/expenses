@@ -35,6 +35,8 @@ export function SegmentedControl<T extends string>({
     event.preventDefault()
     let next = (index + step + options.length) % options.length
     while (options[next].disabled && next !== index) next = (next + step + options.length) % options.length
+    // Nowhere to move when every other option is disabled.
+    if (next === index) return
     onChange(options[next].value)
     refs.current[next]?.focus()
   }
