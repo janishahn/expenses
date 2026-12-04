@@ -412,7 +412,8 @@ pages below fix the structure; the current pages show the content.
   or a virtual one, the view row holds a Depot pill (kept in the URL): all real depots ("All
   depots" without a virtual one), or one depot, virtual ones named "Ideas ·
   virtual". It scopes every card. Value (the total in its header) beside
-  Allocation, then Holdings full width, then Period beside Returns, then Net
+  Allocation, then Holdings full width, then Period beside Returns (Returns
+  alone on 1D, whose change the Value header gives), then Net
   worth when both modules are on and the page shows all real depots; on mobile
   the cards stack in that order. Period lists the range's opening value, money
   added, gain, closing value, the time-weighted return after taxes and fees,
