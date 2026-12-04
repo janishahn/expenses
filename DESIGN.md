@@ -553,7 +553,7 @@ pages below fix the structure; the current pages show the content.
   properties.
 - **Tags on Portfolio.** After Holdings, when any tag exists: each tag's
   value, share, target, and deviation (the share less the target, in
-  percentage points), untagged holdings as No tag; mobile rows keep tag,
+  percentage points, "−5,0 pp"), untagged holdings as No tag; mobile rows keep tag,
   share, and deviation. The header holds the Invest label, an amount field,
   and Targets (a dialog of one percent field per tag, at most 100 %
   together). With an amount, a Next column shows where it goes: the largest

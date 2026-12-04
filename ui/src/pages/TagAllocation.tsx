@@ -2,7 +2,7 @@ import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiFetch, getApiErrorMessage } from "../app/api"
 import type { PortfolioTagAllocation, PortfolioTagTargets } from "../app/api-types"
-import { formatPercent } from "../app/format"
+import { formatPercent, formatPoints } from "../app/format"
 import { PORTFOLIO_KEY, decimalUnitsInput, invalidatePortfolio, parseScaled } from "../app/portfolio"
 import { useAllInstrumentSettings, useTagTargets } from "../app/portfolio-reports"
 import { TERMS } from "../app/terms"
@@ -157,7 +157,7 @@ export function TagAllocation() {
             </Cell>
             {/* In percentage points: the share less the target. */}
             <Cell align="right">
-              {row.target_bp != null && shareOf(row) !== null ? formatPercent((shareOf(row) ?? 0) - row.target_bp / 100, { signed: true, tenths: true }) : "–"}
+              {row.target_bp != null && shareOf(row) !== null ? formatPoints((shareOf(row) ?? 0) - row.target_bp / 100) : "–"}
             </Cell>
             {investing ? (
               <AmountCell>{row.suggested_cents ? <Amount cents={row.suggested_cents} /> : "–"}</AmountCell>

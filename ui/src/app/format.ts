@@ -41,6 +41,11 @@ export function formatPercent(percent: number, { signed = false, share = false, 
   return signed ? formatSigned(rounded, magnitude) : `${rounded < 0 ? MINUS : ""}${magnitude}`
 }
 
+// A difference of two percentages in percentage points, to one decimal: "+5,0 pp", "−23,2 pp".
+export function formatPoints(points: number): string {
+  return formatPercent(points, { signed: true, tenths: true }).replace(`${NBSP}%`, `${NBSP}pp`)
+}
+
 // Shares, from units of 1e-8, exact: "217,6971", "1 200", "0,00125".
 const QUANTITY_FORMAT = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 8 })
 export function formatQuantity(quantityE8: number): string {

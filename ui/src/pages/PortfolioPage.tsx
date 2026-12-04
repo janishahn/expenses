@@ -524,19 +524,21 @@ function AllocationCard({
 }
 
 function sortHoldings(holdings: PortfolioHolding[], field: SortField, direction: SortDirection): PortfolioHolding[] {
-  const value = (holding: PortfolioHolding): number | string =>
+  // None for a change that shows as "–"; those stay last in either direction.
+  const value = (holding: PortfolioHolding): number | string | null =>
     field === "name"
       ? instrumentName(holding.instrument).toLocaleLowerCase()
       : field === "today"
-        ? (dayChangePercent(holding) ?? -Infinity)
+        ? dayChangePercent(holding)
         : field === "unrealized"
           ? // By the percent, the figure phones show and trackers sort by.
-            (holding.unrealized_return ?? -Infinity)
+            holding.unrealized_return
           : holding.value_cents
   const sign = direction === "asc" ? 1 : -1
   return [...holdings].sort((a, b) => {
     const left = value(a)
     const right = value(b)
+    if (left === null || right === null) return Number(left === null) - Number(right === null)
     return (left < right ? -1 : left > right ? 1 : 0) * sign
   })
 }
