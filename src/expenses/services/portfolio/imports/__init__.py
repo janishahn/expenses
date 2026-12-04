@@ -2,9 +2,14 @@
 
 Reading a file never touches the database. `preview_import` marks duplicates
 and checks the depot with the new bookings; `commit_import` stores them.
+
+A row the depot already holds from another source (a manual entry, or the
+same trade from CSV and PDF) is matched by kind, date, security, shares and
+net amount, each stored booking matching one row, and is left out.
 """
 
 import hashlib
+from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -60,6 +65,8 @@ class PreviewRow:
     imported: ImportedBooking
     # Already stored, or earlier in this import.
     duplicate: bool
+    # The stored booking from another source this row repeats; left out.
+    matches_transaction_id: int | None
 
 
 @dataclass(frozen=True)
@@ -70,17 +77,25 @@ class ImportPreview:
 
     @property
     def new_count(self) -> int:
-        return sum(not row.duplicate for row in self.rows)
+        return sum(
+            not row.duplicate and row.matches_transaction_id is None
+            for row in self.rows
+        )
 
     @property
     def duplicate_count(self) -> int:
         return sum(row.duplicate for row in self.rows)
+
+    @property
+    def matched_count(self) -> int:
+        return sum(row.matches_transaction_id is not None for row in self.rows)
 
 
 @dataclass(frozen=True)
 class ImportResult:
     imported: list[ImportedBooking]  # the stored ones, in ledger order
     duplicate_count: int
+    matched_count: int
     skipped: list[SkippedDocument]
 
     @property
@@ -121,9 +136,16 @@ def read_pdfs(files: Iterable[tuple[str, bytes]], *, account_id: int) -> ParsedI
         try:
             source, draft = read_statement(content)
             # One statement per file, so an equal one elsewhere is a duplicate.
-            bookings.append(_imported(file_name, source, account_id, draft, {}))
+            imported = _imported(file_name, source, account_id, draft, {})
+            # A booking the ledger refuses skips its file, not the whole upload.
+            txn = _transaction(0, imported, datetime.min)
+            txn.instrument_id = 0 if draft.isin else None
+            check_fields(txn)
+            bookings.append(imported)
         except SkipDocument as exc:
             skipped.append(SkippedDocument(file_name, str(exc)))
+        except LedgerError as exc:
+            skipped.append(SkippedDocument(file_name, f"{exc} Enter it by hand."))
         except ValueError as exc:
             skipped.append(SkippedDocument(file_name, f"Unrecognized values: {exc}"))
         except ArithmeticError:  # such as a zero quantity or an absurd number
@@ -133,10 +155,14 @@ def read_pdfs(files: Iterable[tuple[str, bytes]], *, account_id: int) -> ParsedI
 
 def preview_import(db: Session, user_id: int, parsed: ParsedImport) -> ImportPreview:
     """Mark duplicates and check the depot with the new bookings. Writes nothing."""
-    planned, errors = _plan(db, user_id, parsed)
+    planned, matched, errors = _plan(db, user_id, parsed)
     new = {id(imported) for imported, _ in planned}
     rows = [
-        PreviewRow(imported, duplicate=id(imported) not in new)
+        PreviewRow(
+            imported,
+            duplicate=id(imported) not in new and id(imported) not in matched,
+            matches_transaction_id=matched.get(id(imported)),
+        )
         for imported in parsed.bookings
     ]
     return ImportPreview(rows, parsed.skipped, parsed.errors + errors)
@@ -148,7 +174,7 @@ def commit_import(db: Session, user_id: int, parsed: ParsedImport) -> ImportResu
     Raises ImportRejectedError when the preview would show errors, and
     LedgerError if the depot changed in between so that a check now fails.
     """
-    planned, errors = _plan(db, user_id, parsed)
+    planned, matched, errors = _plan(db, user_id, parsed)
     errors = parsed.errors + errors
     if errors:
         raise ImportRejectedError(errors)
@@ -164,7 +190,8 @@ def commit_import(db: Session, user_id: int, parsed: ParsedImport) -> ImportResu
     )
     return ImportResult(
         imported=[imported for imported, _ in planned],
-        duplicate_count=len(parsed.bookings) - len(planned),
+        duplicate_count=len(parsed.bookings) - len(planned) - len(matched),
+        matched_count=len(matched),
         skipped=parsed.skipped,
     )
 
@@ -227,11 +254,14 @@ def _imported(
 
 def _plan(
     db: Session, user_id: int, parsed: ParsedImport
-) -> tuple[list[tuple[ImportedBooking, PortfolioTransaction]], list[str]]:
-    """The new bookings in ledger order, and what is wrong with them.
+) -> tuple[
+    list[tuple[ImportedBooking, PortfolioTransaction]], dict[int, int], list[str]
+]:
+    """The new bookings in ledger order, the stored booking each row from
+    another source repeats (by the row's `id()`), and what is wrong with them.
 
-    Each comes with an unsaved stand-in for the depot check; it is never added
-    to the session.
+    Each new booking comes with an unsaved stand-in for the depot check; it is
+    never added to the session.
     """
     user_account(db, user_id, parsed.account_id)
     hashes = [imported.import_hash for imported in parsed.bookings]
@@ -260,13 +290,44 @@ def _plan(
     # New rows get ids after every stored one, in file order, as inserts will.
     next_id = (db.scalar(select(func.max(PortfolioTransaction.id))) or 0) + 1
     created_at = datetime.now(UTC).replace(tzinfo=None)
+    stored_bookings = depot_transactions(db, parsed.account_id)
+    # Stored bookings by what a row from another source must repeat.
+    repeats: dict[tuple, list[PortfolioTransaction]] = defaultdict(list)
+    for txn in sorted(stored_bookings, key=lambda txn: txn.id):
+        repeats[
+            (
+                txn.kind,
+                txn.occurred_on,
+                txn.instrument_id,
+                txn.quantity_e8,
+                txn.net_cents,
+            )
+        ].append(txn)
 
     planned = []
+    matched: dict[int, int] = {}
     errors = []
     for imported in parsed.bookings:
         if imported.import_hash in seen:
             continue
         seen.add(imported.import_hash)
+        booking = imported.booking
+        candidates = repeats[
+            (
+                booking.kind,
+                booking.occurred_on,
+                stored.get(booking.isin) if booking.isin else None,
+                booking.quantity_e8,
+                booking.net_cents,
+            )
+        ]
+        repeated = next(
+            (txn for txn in candidates if txn.source != imported.source), None
+        )
+        if repeated is not None:
+            candidates.remove(repeated)
+            matched[id(imported)] = repeated.id
+            continue
         txn = _transaction(user_id, imported, created_at)
         txn.id = next_id + len(planned)
         isin = imported.booking.isin
@@ -281,13 +342,10 @@ def _plan(
     planned.sort(key=lambda pair: ledger_order(pair[1]))
     if not errors:
         try:
-            replay_depot(
-                [*depot_transactions(db, parsed.account_id)]
-                + [txn for _, txn in planned]
-            )
+            replay_depot([*stored_bookings] + [txn for _, txn in planned])
         except LedgerError as exc:
             errors.append(str(exc))
-    return planned, errors
+    return planned, matched, errors
 
 
 def _transaction(

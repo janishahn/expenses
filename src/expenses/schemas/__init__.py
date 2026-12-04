@@ -2382,6 +2382,9 @@ class PortfolioImportRowOut(OutModel):
     source: PortfolioImportSource
     # Already stored, or earlier in the same upload; a commit skips it.
     duplicate: bool
+    # A stored booking from another source (such as a manual entry) with the
+    # same kind, date, security, shares and net amount. A commit skips the row.
+    matches_transaction_id: Optional[int] = None
     kind: PortfolioTransactionKind
     occurred_on: date
     isin: Optional[str] = None
@@ -2408,11 +2411,14 @@ class PortfolioImportPreviewOut(OutModel):
     errors: list[str]
     new_count: int
     duplicate_count: int
+    # Rows with `matches_transaction_id`.
+    matched_count: int
 
 
 class PortfolioImportResultOut(OutModel):
     imported_count: int
     duplicate_count: int
+    matched_count: int
     skipped: list[PortfolioImportSkippedOut]
 
 

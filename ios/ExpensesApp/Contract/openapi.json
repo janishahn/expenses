@@ -8365,6 +8365,10 @@
             "title": "Errors",
             "type": "array"
           },
+          "matched_count": {
+            "title": "Matched Count",
+            "type": "integer"
+          },
           "new_count": {
             "title": "New Count",
             "type": "integer"
@@ -8389,7 +8393,8 @@
           "skipped",
           "errors",
           "new_count",
-          "duplicate_count"
+          "duplicate_count",
+          "matched_count"
         ],
         "title": "PortfolioImportPreviewOut",
         "type": "object"
@@ -8404,6 +8409,10 @@
             "title": "Imported Count",
             "type": "integer"
           },
+          "matched_count": {
+            "title": "Matched Count",
+            "type": "integer"
+          },
           "skipped": {
             "items": {
               "$ref": "#/components/schemas/PortfolioImportSkippedOut"
@@ -8415,6 +8424,7 @@
         "required": [
           "imported_count",
           "duplicate_count",
+          "matched_count",
           "skipped"
         ],
         "title": "PortfolioImportResultOut",
@@ -8459,6 +8469,17 @@
             ],
             "title": "Kind",
             "type": "string"
+          },
+          "matches_transaction_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matches Transaction Id"
           },
           "net_cents": {
             "title": "Net Cents",
@@ -8524,6 +8545,7 @@
           "origin",
           "source",
           "duplicate",
+          "matches_transaction_id",
           "kind",
           "occurred_on",
           "isin",
@@ -16977,7 +16999,7 @@
     },
     "/api/portfolio/imports/commit": {
       "post": {
-        "description": "Store an upload's new bookings; duplicates and skipped files are left out.\n\nRefused as a whole when the preview would show errors.",
+        "description": "Store an upload's new bookings; duplicates, rows matching a booking from\nanother source, and skipped files are left out.\n\nRefused as a whole when the preview would show errors.",
         "operationId": "commit_portfolio_import_api_portfolio_imports_commit_post",
         "requestBody": {
           "content": {

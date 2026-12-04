@@ -855,6 +855,7 @@ def preview_portfolio_import(
                 origin=row.imported.origin,
                 source=row.imported.source,
                 duplicate=row.duplicate,
+                matches_transaction_id=row.matches_transaction_id,
                 kind=booking.kind,
                 occurred_on=booking.occurred_on,
                 isin=booking.isin,
@@ -873,6 +874,7 @@ def preview_portfolio_import(
         errors=preview.errors,
         new_count=preview.new_count,
         duplicate_count=preview.duplicate_count,
+        matched_count=preview.matched_count,
     )
 
 
@@ -884,7 +886,8 @@ def commit_portfolio_import(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """Store an upload's new bookings; duplicates and skipped files are left out.
+    """Store an upload's new bookings; duplicates, rows matching a booking from
+    another source, and skipped files are left out.
 
     Refused as a whole when the preview would show errors.
     """
@@ -926,10 +929,12 @@ def commit_portfolio_import(
         "portfolio_import_committed",
         imported=result.imported_count,
         duplicates=result.duplicate_count,
+        matched=result.matched_count,
         skipped=len(result.skipped),
     )
     return PortfolioImportResultOut(
         imported_count=result.imported_count,
         duplicate_count=result.duplicate_count,
+        matched_count=result.matched_count,
         skipped=_skipped_out(result.skipped),
     )

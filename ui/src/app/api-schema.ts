@@ -1625,7 +1625,8 @@ export interface paths {
         put?: never;
         /**
          * Commit Portfolio Import
-         * @description Store an upload's new bookings; duplicates and skipped files are left out.
+         * @description Store an upload's new bookings; duplicates, rows matching a booking from
+         *     another source, and skipped files are left out.
          *
          *     Refused as a whole when the preview would show errors.
          */
@@ -5697,6 +5698,8 @@ export interface components {
             duplicate_count: number;
             /** Errors */
             errors: string[];
+            /** Matched Count */
+            matched_count: number;
             /** New Count */
             new_count: number;
             /** Rows */
@@ -5710,6 +5713,8 @@ export interface components {
             duplicate_count: number;
             /** Imported Count */
             imported_count: number;
+            /** Matched Count */
+            matched_count: number;
             /** Skipped */
             skipped: components["schemas"]["PortfolioImportSkippedOut"][];
         };
@@ -5731,6 +5736,8 @@ export interface components {
              * @enum {string}
              */
             kind: "buy" | "sell" | "dividend" | "fee" | "tax" | "transfer_in" | "transfer_out" | "split";
+            /** Matches Transaction Id */
+            matches_transaction_id: number | null;
             /** Net Cents */
             net_cents: number;
             /** Note */

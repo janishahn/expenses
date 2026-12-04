@@ -599,6 +599,8 @@ def _priced(
     data=st.data(),
 )
 def test_trading_at_the_close_without_fees_keeps_ttwror(closes, data) -> None:
+    """A sale at the close changes no return. A buy is paid at the start of
+    its day, so it takes that day's move from the previous close."""
     day = data.draw(st.integers(1, len(closes) - 1))
     # Selling all ten shares would leave nothing to earn a return on.
     shares = data.draw(st.integers(-9, 50).filter(bool))
@@ -608,7 +610,174 @@ def test_trading_at_the_close_without_fees_keeps_ttwror(closes, data) -> None:
         ledger, book = _priced(closes, extra)
         return [point.ttwror for point in performance(ledger, book, None, end).points]
 
-    assert returns((day, shares)) == returns(None)
+    if shares < 0:
+        assert returns((day, shares)) == returns(None)
+        return
+    # In cents: ten shares at yesterday's close plus the buy, against all the
+    # shares at the day's close.
+    held, bought = 10 * closes[day - 1] // 10**4, shares * closes[day] // 10**4
+    factor = Decimal((10 + shares) * closes[day] // 10**4) / (held + bought)
+    adjustment = factor / (Decimal(closes[day]) / closes[day - 1])
+    expected = [
+        float((1 + Decimal(ttwror)) * (adjustment if index >= day else 1) - 1)
+        for index, ttwror in enumerate(returns(None))
+    ]
+    assert returns((day, shares)) == pytest.approx(expected, rel=1e-9, abs=1e-12)
+
+
+# Bookings by day: (kind, security 1 or 2, shares, net cents), and a
+# transfer's depot instead of its net. Closes are euros per day.
+_Step = tuple[str, int | None, int, int]
+
+
+def _ttwror_case(
+    days: list[list[_Step]], closes: dict[int, list[int | None]]
+) -> tuple[float | None, int]:
+    """The TTWROR and gain of the whole range."""
+    instruments = {
+        instrument_id: Instrument(
+            id=instrument_id, isin=isin, symbol_status="resolved", has_logo=False
+        )
+        for instrument_id, isin in ((1, _ISIN), (2, _OTHER_ISIN))
+    }
+    transactions = []
+    for day, steps in enumerate(days):
+        for kind, instrument_id, shares, amount in steps:
+            txn = PortfolioTransaction(
+                id=len(transactions) + 1,
+                account_id=1,
+                kind=kind,
+                occurred_on=_START + timedelta(days=day),
+                instrument_id=instrument_id,
+                instrument=instruments.get(instrument_id or 0),
+                quantity_e8=shares * 10**8 if shares else None,
+                gross_cents=0,
+                fee_cents=0,
+                tax_cents=0,
+                net_cents=amount,
+            )
+            if kind in ("transfer_in", "transfer_out"):
+                txn.account_id, txn.net_cents = amount, 0
+                txn.carried_cost_cents = 0
+                txn.carried_acquired_on = _START
+            transactions.append(txn)
+    book = PriceBook(
+        {
+            instrument_id: {
+                _START + timedelta(days=day): Quote(
+                    euros * 10**6, _START + timedelta(days=day), "close"
+                )
+                for day, euros in enumerate(prices)
+                if euros is not None
+            }
+            for instrument_id, prices in closes.items()
+        }
+    )
+    end = _START + timedelta(days=len(days) - 1)
+    result = performance(Ledger(transactions, instruments), book, None, end)
+    return result.ttwror, result.gain_cents
+
+
+@pytest.mark.parametrize(
+    ("days", "closes", "ttwror"),
+    [
+        pytest.param(
+            [[("buy", 1, 1, -10_000)], [("buy", 2, 100, -1_000_000)]],
+            {1: [100, 100], 2: [100, 98]},
+            -0.0198,
+            id="large buy on a small base",
+        ),
+        pytest.param(
+            [[("fee", None, 0, -500)], [("buy", 1, 1, -10_000)]],
+            {1: [100, 100]},
+            0.0,
+            id="fee before the first buy",
+        ),
+        pytest.param(
+            [
+                [("buy", 1, 1, -10_000)],
+                [("sell", 1, 1, 10_000)],
+                [("tax", None, 0, -4_000)],
+            ],
+            {1: [100, 100, 100]},
+            0.0,
+            id="tax debit after a full sale",
+        ),
+        pytest.param(
+            [
+                [("buy", 1, 1, -10_000)],
+                [("sell", 1, 1, 10_000)],
+                [("dividend", 1, 0, 1_000)],
+            ],
+            {1: [100, 100, 100]},
+            0.0,
+            id="dividend after the final sale",
+        ),
+        pytest.param(
+            [
+                [("buy", 1, 100, -1_000_000)],
+                [("transfer_out", 1, 100, 1), ("transfer_in", 1, 100, 2)],
+            ],
+            {1: [100, 102]},
+            0.02,
+            id="own-depot move",
+        ),
+        pytest.param(
+            [[("buy", 1, 100, -1_000_000)], [("transfer_in", 1, 100, 1)]],
+            {1: [100, 102]},
+            0.02,
+            id="transfer in beside an equal holding",
+        ),
+        pytest.param(
+            [[("buy", 1, 100, -1_000_000)], [("sell", 1, 100, 950_000)]],
+            {1: [100, 100]},
+            -0.05,
+            id="sale with tax withheld",
+        ),
+        pytest.param(
+            [
+                [("buy", 1, 50, -500_000)],
+                [("sell", 1, 50, 500_000), ("buy", 2, 50, -500_000)],
+            ],
+            {1: [100, 100], 2: [100, 102]},
+            0.01,
+            id="fund switch",
+        ),
+        pytest.param(
+            [
+                [("buy", 1, 1, -10_000)],
+                [("buy", 2, 100, -1_000_000), ("sell", 2, 100, 1_020_000)],
+            ],
+            {1: [100, 100], 2: [100, 100]},
+            0.0198,
+            id="same-day round trip",
+        ),
+        pytest.param([[("buy", 1, 10, -110_000)]], {}, None, id="nothing priced"),
+    ],
+)
+def test_ttwror_pays_buys_at_the_start_of_the_day(days, closes, ttwror) -> None:
+    result, _ = _ttwror_case(days, closes)
+    assert result == (None if ttwror is None else pytest.approx(ttwror, abs=1e-4))
+
+
+def test_a_closed_unpriced_round_trip_counts_in_gain_only() -> None:
+    held = [("buy", 1, 100, -1_000_000)]
+    without, without_gain = _ttwror_case([held, [], []], {1: [100, 101, 102]})
+    with_trip, gain = _ttwror_case(
+        [held + [("buy", 2, 1, -10_000)], [("sell", 2, 1, 12_000)], []],
+        {1: [100, 101, 102]},
+    )
+    assert (with_trip, gain) == (without, without_gain + 2_000)
+    # Priced only after a rebuy: the first round trip counts once.
+    _, later_gain = _ttwror_case(
+        [
+            held + [("buy", 2, 1, -10_000)],
+            [("sell", 2, 1, 12_000)],
+            [("buy", 2, 1, -10_000)],
+        ],
+        {1: [100, 101, 102], 2: [None, None, 100]},
+    )
+    assert later_gain == without_gain + 2_000
 
 
 def _no_cash(**fields) -> PortfolioTransaction:
@@ -1263,6 +1432,7 @@ def test_an_upload_is_previewed_then_imported_once(
         "origin": None,
         "source": "csv",
         "duplicate": False,
+        "matches_transaction_id": None,
         "kind": "buy",
         "occurred_on": "2026-01-02",
         "isin": _ISIN,
@@ -1278,6 +1448,7 @@ def test_an_upload_is_previewed_then_imported_once(
     assert upload("commit", ("depot.csv", csv)).json() == {
         "imported_count": 0,
         "duplicate_count": 1,
+        "matched_count": 0,
         "skipped": [],
     }
 
@@ -1378,3 +1549,45 @@ def test_a_virtual_depot_counts_only_on_its_own(
         2,
         1,
     )
+
+
+def test_a_second_equal_split_and_a_tax_off_its_net_are_refused(
+    api_client: TestClient, csrf_headers: dict[str, str], monkeypatch
+) -> None:
+    client, headers = api_client, csrf_headers
+    monkeypatch.setattr(portfolio_routes, "new_client", FakeMarket().client)
+    depot = client.post(
+        "/api/portfolio/accounts", headers=headers, json={"name": "Main"}
+    ).json()["id"]
+
+    def post(body: dict) -> int:
+        return client.post(
+            "/api/portfolio/transactions", headers=headers, json=body
+        ).status_code
+
+    assert (
+        post(
+            _booking(
+                depot,
+                "buy",
+                "2026-01-05",
+                isin=_ISIN,
+                quantity_e8=10**8,
+                price_micros=100_000_000,
+                gross_cents=10_000,
+                net_cents=-10_000,
+            )
+        )
+        == 200
+    )
+    split = _booking(
+        depot, "split", "2026-02-02", isin=_ISIN, split_numerator=4, split_denominator=1
+    )
+    assert post(split) == 200
+    assert post(split | {"split_numerator": 8, "split_denominator": 2}) == 422
+    assert post(split | {"occurred_on": "2026-02-03"}) == 200
+
+    tax = _booking(depot, "tax", "2026-03-01", tax_cents=923, net_cents=-923)
+    assert post(tax) == 200
+    assert post(tax | {"net_cents": -930}) == 422
+    assert post(tax | {"tax_cents": -100, "net_cents": 100}) == 200
