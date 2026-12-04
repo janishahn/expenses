@@ -19,6 +19,7 @@ function euros(cents: number, sign = ""): RegExp {
 
 // The label of a metric in the strip, with its value and detail beneath.
 function metric(page: Page, label: string) {
+  // A Glossary term's label is a button inside the label line.
   return page.getByText(label, { exact: true }).first().locator("xpath=ancestor-or-self::div[contains(@class, '_lab_')]/..")
 }
 
@@ -216,12 +217,15 @@ test.describe("Portfolio", () => {
 
     await page.goto(`/portfolio/holdings/${instrument!.id}`)
     await expect(metric(page, "Value")).toContainText("No price yet")
-    await page.getByRole("button", { name: "More actions" }).click()
-    await page.getByRole("menuitem", { name: "Set price…" }).click()
+    // 15 shares that cost 150,00 €; the warning row leads to a price.
+    await expect(metric(page, "Average cost")).toContainText(euros(1_000))
+    const noPrice = page.getByText("No price for this security yet")
+    await page.getByRole("button", { name: "Set price", exact: true }).click()
     const dialog = page.getByRole("dialog", { name: "Set price" })
     await dialog.getByLabel("Price").fill("12,50")
     await dialog.getByRole("button", { name: "Set price" }).click()
     await expect(dialog).toHaveCount(0)
+    await expect(noPrice).toHaveCount(0)
 
     // 15 shares at 12,50 € against a cost of 150,00 €.
     await expect(metric(page, "Value")).toContainText(euros(18_750))
@@ -253,7 +257,7 @@ test.describe("Portfolio", () => {
       split_denominator: 1,
     })
     await page.reload()
-    const warning = page.getByText(/^A 2:1 split on .+ is not booked$/)
+    const warning = page.getByText(/^A 2:1 split on .+ is not booked, so shares and gains do not match the price$/)
     await expect(warning).toBeVisible()
     await page.getByRole("button", { name: "Book split" }).click()
     const split = page.getByRole("dialog", { name: "Book split" })
@@ -266,6 +270,7 @@ test.describe("Portfolio", () => {
     await security.getByRole("button", { name: "Remove" }).click()
     await page.getByRole("dialog", { name: "Remove this price?" }).getByRole("button", { name: "Remove" }).click()
     await expect(metric(page, "Value")).toContainText("No price yet")
+    await expect(noPrice).toBeVisible()
     await expect(security).not.toContainText("Own price")
   })
 })

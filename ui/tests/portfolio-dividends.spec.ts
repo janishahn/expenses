@@ -10,6 +10,11 @@ function eur(text: string): RegExp {
   return new RegExp(text.replace("+", "\\+").replace(/ /g, "\\s"))
 }
 
+function cents(amount: number, sign = ""): RegExp {
+  const figure = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2 }).format(Math.abs(amount) / 100)
+  return new RegExp(`${sign.replace("+", "\\+")}${figure.replace(/\./g, "[\\s.]")}\\s€`)
+}
+
 test.describe("Portfolio dividends", () => {
   test("adds each security's dividends up to the month's total, compares the year with the last, and sums up a year", async ({ page }) => {
     const year = new Date().getFullYear()
@@ -31,19 +36,22 @@ test.describe("Portfolio dividends", () => {
     await book({ kind: "buy", occurred_on: `${year - 1}-02-02`, isin: FIRST, quantity_e8: 10e8, price_micros: 10e6, gross_cents: 10_000, net_cents: -10_000 })
     await book({ kind: "sell", occurred_on: `${year - 1}-03-02`, isin: FIRST, quantity_e8: 10e8, price_micros: 12e6, gross_cents: 12_000, net_cents: 12_000 })
     await book({ kind: "buy", occurred_on: `${year - 1}-02-02`, isin: SECOND, quantity_e8: 5e8, price_micros: 20e6, gross_cents: 10_000, net_cents: -10_000 })
+    // The estimate and the year's gain follow the server's date, which the browser clock does not fix.
+    const income = (await (await request.get("/api/portfolio/dividend-income")).json()) as { projected_gross_cents: number }
+    const returns = (await (await request.get("/api/portfolio/returns")).json()) as { years: Array<{ year: number; gain_cents: number }> }
     await request.dispose()
 
     await page.goto("/portfolio/dividends")
     await expect(page.getByRole("button", { name: "Next year" })).toBeDisabled()
-    const strip = page.getByText("Taxes", { exact: true }).locator("../..")
-    const [dividends, taxes, fees] = [0, 1, 2].map((index) => strip.locator(":scope > div").nth(index))
+    const strip = page.locator("section").filter({ has: page.getByRole("button", { name: "Gross dividends" }) })
+    const [dividends, gross, estimate] = [0, 1, 2].map((index) => strip.locator(":scope > div").nth(index))
     await expect(dividends).toContainText(eur("15,00 €"))
     // The same window a year earlier: 4 € then, so 11 € more now.
     await expect(dividends).toContainText(new RegExp(`${eur("+11 €").source} vs 1 Jan – 15 Jun ${year - 1}`))
-    await expect(taxes).toContainText(eur("1,00 €"))
-    await expect(taxes).toContainText("1 booking")
-    await expect(fees).toContainText(eur("2,50 €"))
-    await expect(fees).toContainText("1 booking")
+    // Only the dividends' own tax; the fee booking stays out of the strip.
+    await expect(gross).toContainText(eur("16,00 €"))
+    await expect(gross).toContainText(eur("Tax 1,00 €"))
+    await expect(estimate).toContainText(cents(income.projected_gross_cents))
 
     // Each security's January adds up to the server's January.
     const chart = page.getByRole("region", { name: "By month" })
@@ -71,7 +79,11 @@ test.describe("Portfolio dividends", () => {
     await expect(page.getByRole("list", { name: "Dividend income" }).getByRole("listitem", { name: SECOND })).toBeVisible()
 
     await page.goto(`/portfolio/year?year=${year - 1}`)
-    await expect(page.getByText("Realized gain", { exact: true }).first().locator("..")).toContainText(eur("+20,00 €"))
+    const lastYear = returns.years.find((entry) => entry.year === year - 1)
+    const yearStrip = page.locator("section").filter({ has: page.getByRole("button", { name: "Gain", exact: true }) })
+    const [gain, realized] = [0, 1].map((index) => yearStrip.locator(":scope > div").nth(index))
+    await expect(gain).toContainText(lastYear ? cents(lastYear.gain_cents, lastYear.gain_cents > 0 ? "+" : lastYear.gain_cents < 0 ? "−" : "") : "–")
+    await expect(realized).toContainText(eur("+20,00 €"))
     const closed = page.getByRole("list", { name: "Closed positions" }).getByRole("listitem", { name: FIRST })
     await expect(closed).toContainText(eur("+20,00 €"))
     await page.getByRole("button", { name: "More actions" }).click()

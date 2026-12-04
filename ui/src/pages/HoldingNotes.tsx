@@ -13,6 +13,7 @@ import {
 } from "../app/portfolio-reports"
 import { Combobox, type ComboboxOption } from "../components/ui/Combobox"
 import { Notes } from "../components/ui/Notes"
+import { TERMS } from "../app/terms"
 import { Property, PropertyButton } from "../components/ui/PropertyList"
 
 const NO_TAG = ""
@@ -57,7 +58,7 @@ export function HoldingTagProperties({ instrument }: { instrument: PortfolioInst
         />
       </Property>
       {holdsFundType(instrument) || fundType ? (
-        <Property label="Fund type" editable error={error?.field === "fund_type" ? error.message : null}>
+        <Property label="Fund type" definition={TERMS["Fund type"]} editable error={error?.field === "fund_type" ? error.message : null}>
           <Combobox
             label="Fund type"
             trigger={
