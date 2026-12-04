@@ -71,7 +71,7 @@ export function bookingTitle(booking: PortfolioTransaction, accounts: PortfolioA
 
 // The depot a new booking or import most likely goes to: `preferred` (such as the depot a list is
 // filtered to) while it is active, else the latest booking's while it is an active real depot, else
-// the first of those. A virtual depot is only ever chosen on purpose.
+// the first of those. A paper depot is only ever chosen on purpose.
 export function likelyDepot(
   bookings: PortfolioTransaction[] | undefined,
   accounts: PortfolioAccount[] | undefined,
@@ -90,7 +90,7 @@ export function holdingPath(instrumentId: number, depotId: number | null = null)
 }
 
 // The depots the portfolio's figures cover, from the page's `depot` parameter: one depot (real or
-// virtual), or null for every real depot. An id that is not one of the user's depots counts as none.
+// paper), or null for every real depot. An id that is not one of the user's depots counts as none.
 export function useDepotScope(): { depotId: number | null; setDepotId: (id: number | null) => void } {
   const [searchParams, setSearchParams] = useSearchParams()
   const depots = useDepots()
