@@ -4,7 +4,7 @@ import { BankIcon } from "@phosphor-icons/react/Bank"
 import { ChartPieSliceIcon } from "@phosphor-icons/react/ChartPieSlice"
 import { EyeIcon } from "@phosphor-icons/react/Eye"
 import { EyeSlashIcon } from "@phosphor-icons/react/EyeSlash"
-import { useNavigate, useSearchParams } from "react-router-dom"
+import { useSearchParams } from "react-router-dom"
 import { apiFetch } from "../app/api"
 import type {
   PortfolioAccount,
@@ -34,6 +34,7 @@ import {
   useDepots,
   useHoldings,
   usePreferences,
+  useOpenHolding,
 } from "../app/portfolio"
 import { setPrivacy, usePrivacy } from "../app/privacy"
 import { shortDateLabel } from "../app/transactions"
@@ -98,6 +99,8 @@ type Plot = {
   // Invested capital for daily values; intraday points have none.
   invested: number[] | null
   pointLabel: (index: number) => string
+  // Each point's day, in the browser's time zone.
+  dates: string[]
 }
 
 function intradayPlot(points: PortfolioIntraday["points"]): Plot {
@@ -106,6 +109,7 @@ function intradayPlot(points: PortfolioIntraday["points"]): Plot {
     values: points.map((point) => point.value_cents),
     invested: null,
     pointLabel: (index) => DATE_TIME.format(new Date(points[index].at)),
+    dates: points.map((point) => localIsoDate(new Date(point.at))),
   }
 }
 
@@ -115,6 +119,7 @@ function dailyPlot(points: PortfolioPerformance["points"]): Plot {
     values: points.map((point) => point.value_cents),
     invested: points.map((point) => point.invested_cents),
     pointLabel: (index) => FULL_DATE.format(new Date(`${points[index].date}T00:00:00Z`)),
+    dates: points.map((point) => point.date),
   }
 }
 
@@ -172,9 +177,9 @@ function ValueTotal({ holdings }: { holdings: PortfolioHoldings }) {
   return !holdings.holdings.length && holdings.unpriced.length ? "–" : <Amount cents={holdings.value_cents} />
 }
 
-// A point's value; today's, of a portfolio held only unpriced, is unknown like the total.
-function PointValue({ values, index, holdings, endsToday }: { values: number[]; index: number; holdings: PortfolioHoldings; endsToday: boolean }) {
-  return endsToday && index === values.length - 1 && !holdings.holdings.length && holdings.unpriced.length ? "–" : <Amount cents={values[index]} />
+// A point's value; on the holdings' day, a portfolio held only unpriced is unknown like the total.
+function PointValue({ plot, index, holdings }: { plot: Plot; index: number; holdings: PortfolioHoldings }) {
+  return plot.dates[index] === holdings.as_of && !holdings.holdings.length && holdings.unpriced.length ? "–" : <Amount cents={plot.values[index]} />
 }
 
 const VALUE_LEGEND: LegendEntry[] = [
@@ -252,7 +257,6 @@ function ValueCard({
   depotId,
   range,
   start,
-  end,
   performance,
   asReturn,
   onRange,
@@ -264,7 +268,6 @@ function ValueCard({
   depotId: number | null
   range: ValueRange
   start: string | null
-  end: string | null
   performance: UseQueryResult<PortfolioPerformance>
   asReturn: boolean
   onRange: (range: ValueRange) => void
@@ -301,7 +304,7 @@ function ValueCard({
           : "No values in this range"
 
   const total = <ValueTotal holdings={holdings} />
-  const pointValue = (index: number) => <PointValue values={plot?.values ?? []} index={index} holdings={holdings} endsToday={end === null} />
+  const pointValue = (index: number) => (plot ? <PointValue plot={plot} index={index} holdings={holdings} /> : null)
   const detail = <ChangeLine range={range} start={start} holdings={holdings} performance={performance.data} />
   const benchmark = daily?.benchmark ? benchmarkName(daily.benchmark.instrument) : null
   const legend: LegendEntry[] = asReturn
@@ -386,7 +389,7 @@ function AllocationCard({
   depotId: number | null
   note: ReactNode
 }) {
-  const navigate = useNavigate()
+  const openHolding = useOpenHolding()
   const isDesktop = useIsDesktop()
   const [by, setBy] = useState<AllocationBy>("holding")
   const total = holdings.value_cents
@@ -461,7 +464,7 @@ function AllocationCard({
           centerLabel={isDesktop ? "Value" : undefined}
           compact={!isDesktop}
           tooltip={(entry) => <ChartTooltip rows={[{ key: entry.key, label: entry.label, value: entry.amount, color: entry.color }]} actionLabel="Holding" />}
-          onSelect={by === "holding" ? (entry) => entry.key !== "other" && navigate(holdingPath(Number(entry.key), depotId)) : undefined}
+          onSelect={by === "holding" ? (entry) => entry.key !== "other" && openHolding(holdingPath(Number(entry.key), depotId)) : undefined}
         />
       )}
     </ChartCard>
@@ -517,7 +520,7 @@ function ClosedList({
   depots: PortfolioAccount[] | undefined
   depotId: number | null
 }) {
-  const navigate = useNavigate()
+  const openHolding = useOpenHolding()
   if (closed === "loading") return <EmptyState inline>Loading…</EmptyState>
   if (!closed) return <EmptyState inline>Closed positions are unavailable</EmptyState>
   if (!closed.length) return <EmptyState inline>No closed positions</EmptyState>
@@ -538,7 +541,7 @@ function ClosedList({
             key={position.instrument.id}
             {...CLOSED_COLUMNS}
             label={instrumentName(position.instrument)}
-            onOpen={() => navigate(holdingPath(position.instrument.id, depotId))}
+            onOpen={() => openHolding(holdingPath(position.instrument.id, depotId))}
           >
             <InstrumentGlyph instrument={position.instrument} />
             <Cell>{instrumentName(position.instrument)}</Cell>
@@ -573,7 +576,7 @@ function HoldingsCard({
   view: HoldingsView
   onView: (view: HoldingsView) => void
 }) {
-  const navigate = useNavigate()
+  const openHolding = useOpenHolding()
   const [sort, setSort] = useState<{ field: SortField; direction: SortDirection }>({ field: "value", direction: "desc" })
   const sorted = useMemo(() => sortHoldings(holdings.holdings, sort.field, sort.direction), [holdings.holdings, sort])
   const count = holdings.holdings.length + holdings.unpriced.length
@@ -634,7 +637,7 @@ function HoldingsCard({
                   key={holding.instrument.id}
                   {...HOLDING_COLUMNS}
                   label={instrumentName(holding.instrument)}
-                  onOpen={() => navigate(holdingPath(holding.instrument.id, depotId))}
+                  onOpen={() => openHolding(holdingPath(holding.instrument.id, depotId))}
                 >
                   <InstrumentGlyph instrument={holding.instrument} />
                   <Cell>{instrumentName(holding.instrument)}</Cell>
@@ -664,7 +667,7 @@ function HoldingsCard({
                 key={entry.instrument.id}
                 {...HOLDING_COLUMNS}
                 label={instrumentName(entry.instrument)}
-                onOpen={() => navigate(holdingPath(entry.instrument.id, depotId))}
+                onOpen={() => openHolding(holdingPath(entry.instrument.id, depotId))}
               >
                 <InstrumentGlyph instrument={entry.instrument} />
                 <Cell>{instrumentName(entry.instrument)}</Cell>
@@ -920,7 +923,6 @@ function Overview({
       depotId={depotId}
       range={range}
       start={start}
-      end={end}
       performance={performance}
       asReturn={asReturn}
       onRange={setRange}

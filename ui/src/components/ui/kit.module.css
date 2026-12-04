@@ -241,7 +241,8 @@
 .checks { display: flex; flex-wrap: wrap; gap: 10px 18px; padding: 4px 0; }
 .link { color: var(--focus); cursor: pointer; text-decoration: none; background: none; border: 0; padding: 0; font: inherit; }
 /* A link on a line of its own is a control: its hit area grows to 24px, and 44px on touch. */
-.jumpLink { position: relative; display: inline-block; }
+/* It sits above the chart below it, whose pointer layer would otherwise take the taps. */
+.jumpLink { position: relative; z-index: 1; display: inline-block; }
 .jumpLink::after { content: ""; position: absolute; inset: -4px 0; }
 @media (hover: hover) and (pointer: fine) {
   .link:hover { text-decoration: underline; }

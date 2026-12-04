@@ -82,7 +82,7 @@ test.describe("Portfolio", () => {
     await allocationNote.click()
     await expect(holdings.getByRole("listitem", { name: UNLISTED })).toBeFocused()
 
-    // A position sold off stays reachable, and Back returns to the closed list.
+    // A position sold off stays reachable, and its breadcrumb returns to the closed list.
     await page.getByRole("radiogroup", { name: "Positions" }).getByRole("radio", { name: "Closed" }).click()
     await expect(page).toHaveURL(/holdings=closed/)
     const closed = page.getByRole("list", { name: "Closed positions" })
@@ -90,7 +90,8 @@ test.describe("Portfolio", () => {
     await closed.getByRole("listitem", { name: SOLD }).click()
     await expect(metric(page, "Value")).toContainText("No shares held")
     await expect(metric(page, "Realized gain")).toContainText(euros(2_000, "+"))
-    await page.goBack()
+    await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Portfolio" }).click()
+    await expect(page).toHaveURL(/holdings=closed/)
     await expect(closed.getByRole("listitem", { name: SOLD })).toBeVisible()
     // The note leads back from the closed list to the unpriced row.
     await allocationNote.click()

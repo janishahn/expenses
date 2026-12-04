@@ -30,6 +30,7 @@ import {
   useBookings,
   useDepotScope,
   useDepots,
+  useHoldingParent,
   useHoldings,
 } from "../app/portfolio"
 import { usePrivacy } from "../app/privacy"
@@ -54,7 +55,6 @@ import { BookingDialog, type BookingDraft } from "./BookingDialog"
 import { ManualPriceDialog, SymbolDialog } from "./HoldingDialogs"
 import { RANGE_OPTIONS, dayAxis, parseRange, rangeStart, thinned, timeAxis, type ChartRange } from "./portfolio-ranges"
 
-const PORTFOLIO_CRUMB = [{ label: "Portfolio", to: "/portfolio" }]
 // Fixed widths on phones too, so each column lines up with its heading. Phones keep three columns,
 // which hold a full date and six-figure amounts at 375px.
 const LOT_COLUMNS: Columns = {
@@ -631,6 +631,7 @@ function HoldingPage() {
   const [dialog, setDialog] = useState<HoldingDialog>(null)
   const { depotId } = useDepotScope()
   const scope = depotId === null ? "" : `?depot_id=${depotId}`
+  const crumbs = [useHoldingParent(depotId === null ? "/portfolio" : `/portfolio?depot=${depotId}`)]
   const history = useQuery({
     queryKey: [...PORTFOLIO_KEY, "prices", instrumentId],
     queryFn: () => apiFetch<PortfolioPriceHistory>(`/api/portfolio/instruments/${instrumentId}/prices`),
@@ -658,19 +659,19 @@ function HoldingPage() {
   })
 
   if (!Number.isInteger(instrumentId) || isApiErrorStatus(history.error, 404)) {
-    return <PanelError title="Security" parents={PORTFOLIO_CRUMB} message="This security is not in your portfolio." returnTo={PORTFOLIO_CRUMB[0]} />
+    return <PanelError title="Security" parents={crumbs} message="This security is not in your portfolio." returnTo={crumbs[0]} />
   }
   const loading = history.isLoading || holdings.isLoading || allBookings.isLoading || depots.isLoading || realized.isLoading || dividends.isLoading
   if (loading) {
     return (
-      <Panel title="Security" parents={PORTFOLIO_CRUMB}>
+      <Panel title="Security" parents={crumbs}>
         <LoadingBody label="Loading the holding…" />
       </Panel>
     )
   }
   if (!history.data || !holdings.data || !allBookings.data || !realized.data || !dividends.data) {
     return (
-      <Panel title="Security" parents={PORTFOLIO_CRUMB}>
+      <Panel title="Security" parents={crumbs}>
         <ErrorBody message="Unable to load the holding." />
       </Panel>
     )
@@ -679,7 +680,6 @@ function HoldingPage() {
   // The bookings the page's figures cover: the chosen depot's, or every real depot's.
   const virtualIds = new Set((depots.data ?? []).filter((depot) => depot.kind === "virtual").map((depot) => depot.id))
   const bookings = allBookings.data.filter((booking) => (depotId === null ? !virtualIds.has(booking.account_id) : booking.account_id === depotId))
-  const crumbs = depotId === null ? PORTFOLIO_CRUMB : [{ label: "Portfolio", to: `/portfolio?depot=${depotId}` }]
   const instrument = history.data.instrument
   const name = instrumentName(instrument)
   const holding = holdings.data.holdings.find((entry) => entry.instrument.id === instrumentId)

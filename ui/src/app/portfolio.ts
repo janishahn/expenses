@@ -1,5 +1,5 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query"
-import { useSearchParams } from "react-router-dom"
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch } from "./api"
 import { announcePortfolioChange, shortDateLabel } from "./transactions"
 import type {
@@ -107,6 +107,19 @@ export function useDepotScope(): { depotId: number | null; setDepotId: (id: numb
 // The query parameter that scopes an analytics request to one depot.
 export function scopeParam(depotId: number | null): string {
   return depotId === null ? "" : `depot_id=${depotId}`
+}
+
+// Opens a holding, remembering the portfolio view it came from for the holding's breadcrumb.
+export function useOpenHolding(): (path: string) => void {
+  const navigate = useNavigate()
+  const location = useLocation()
+  return (path) => void navigate(path, { state: { from: `${location.pathname}${location.search}` } })
+}
+
+// The portfolio view a holding was opened from, such as the closed list, else `fallback`.
+export function useHoldingParent(fallback = "/portfolio"): { label: string; to: string } {
+  const from = (useLocation().state as { from?: unknown } | null)?.from
+  return { label: "Portfolio", to: typeof from === "string" && from.startsWith("/portfolio") ? from : fallback }
 }
 
 export function useDepots() {
