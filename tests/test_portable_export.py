@@ -26,6 +26,9 @@ from expenses.db.models import (
     IntervalUnit,
     MonthDayPolicy,
     PortfolioAccount,
+    PortfolioInstrumentSetting,
+    PortfolioPreference,
+    PortfolioTagTarget,
     PortfolioTransaction,
     ReceiptAttachment,
     ReceiptItem,
@@ -301,6 +304,25 @@ def test_portable_export_zip_is_self_describing_and_includes_rare_fields(
                 created_at=datetime(2026, 1, 15, 9, 0),
             )
         )
+        session.add_all(
+            [
+                PortfolioAccount(user_id=1, name="Ideas", kind="virtual"),
+                PortfolioPreference(
+                    user_id=1,
+                    portfolio_enabled=True,
+                    expenses_enabled=True,
+                    benchmark_instrument_id=instrument.id,
+                ),
+                PortfolioInstrumentSetting(
+                    user_id=1,
+                    instrument_id=instrument.id,
+                    note="Core",
+                    tag="World",
+                    fund_type="equity",
+                ),
+                PortfolioTagTarget(user_id=1, tag="World", target_bp=7000),
+            ]
+        )
         session.commit()
 
         output_path = tmp_path / "portable.zip"
@@ -383,6 +405,26 @@ def test_portable_export_zip_is_self_describing_and_includes_rare_fields(
                 (row["isin"], row["quantity_e8"], row["net_cents"])
                 for row in portfolio_rows
             ] == [("IE00B4L5Y983", 150_000_000, -15_683)]
+            assert [
+                (row["name"], row["kind"])
+                for row in _read_ndjson(archive, "data/portfolio_accounts.ndjson")
+            ] == [("Depot", "real"), ("Ideas", "virtual")]
+            [preference] = _read_ndjson(archive, "data/portfolio_preferences.ndjson")
+            assert preference["benchmark_isin"] == "IE00B4L5Y983"
+            assert _read_ndjson(
+                archive, "data/portfolio_instrument_settings.ndjson"
+            ) == [
+                {
+                    "user_id": 1,
+                    "isin": "IE00B4L5Y983",
+                    "note": "Core",
+                    "tag": "World",
+                    "fund_type": "equity",
+                }
+            ]
+            assert _read_ndjson(archive, "data/portfolio_tag_targets.ndjson") == [
+                {"user_id": 1, "tag": "World", "target_bp": 7000}
+            ]
 
             durables = _read_ndjson(archive, "data/durable_purchases.ndjson")
             assert durables[0]["ended_on"] == "2026-09-30"

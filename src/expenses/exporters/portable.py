@@ -23,8 +23,10 @@ from expenses.db.models import (
     DurablePurchase,
     Instrument,
     PortfolioAccount,
+    PortfolioInstrumentSetting,
     PortfolioManualPrice,
     PortfolioPreference,
+    PortfolioTagTarget,
     PortfolioTransaction,
     ReceiptAttachment,
     ReceiptItem,
@@ -80,7 +82,9 @@ for that transaction; it should not be suggested again.
 Portfolio rows identify securities by `isin`. Prices are integer micros (millionths of
 a euro) and quantities are `quantity_e8` (units of 1e-8 shares). `net_cents` is the
 broker's signed cash effect on the settlement account: negative for buys, fees and
-taxes, positive for sells, dividends and tax refunds.
+taxes, positive for sells, dividends and tax refunds. A depot of `kind` `virtual` is a
+paper depot that stays out of the real totals. A tag target's `target_bp` is in basis
+points (2500 is 25 %).
 """
 
 
@@ -343,6 +347,7 @@ class PortfolioPreferenceExport(ExportModel):
     portfolio_enabled: bool
     expenses_enabled: bool
     phone_tabs: list[str] | None
+    benchmark_isin: str | None
 
 
 class PortfolioAccountExport(ExportModel):
@@ -351,6 +356,7 @@ class PortfolioAccountExport(ExportModel):
     name: str
     institution: str | None
     archived_at: datetime | None
+    kind: str
 
 
 class PortfolioTransactionExport(ExportModel):
@@ -384,6 +390,20 @@ class PortfolioManualPriceExport(ExportModel):
     price_micros: int
 
 
+class PortfolioInstrumentSettingExport(ExportModel):
+    user_id: int
+    isin: str
+    note: str | None
+    tag: str | None
+    fund_type: str | None
+
+
+class PortfolioTagTargetExport(ExportModel):
+    user_id: int
+    tag: str
+    target_bp: int
+
+
 DATASET_MODELS: dict[str, type[ExportModel]] = {
     "categories": CategoryExport,
     "tags": TagExport,
@@ -404,6 +424,8 @@ DATASET_MODELS: dict[str, type[ExportModel]] = {
     "portfolio_accounts": PortfolioAccountExport,
     "portfolio_transactions": PortfolioTransactionExport,
     "portfolio_manual_prices": PortfolioManualPriceExport,
+    "portfolio_instrument_settings": PortfolioInstrumentSettingExport,
+    "portfolio_tag_targets": PortfolioTagTargetExport,
 }
 
 
@@ -555,6 +577,8 @@ class PortableExportService:
             "portfolio_accounts": self._portfolio_account_rows,
             "portfolio_transactions": self._portfolio_transaction_rows,
             "portfolio_manual_prices": self._portfolio_manual_price_rows,
+            "portfolio_instrument_settings": self._portfolio_instrument_setting_rows,
+            "portfolio_tag_targets": self._portfolio_tag_target_rows,
         }
 
     def _category_rows(self) -> Iterator[CategoryExport]:
@@ -886,6 +910,11 @@ class PortableExportService:
                 phone_tabs=json.loads(row.phone_tabs_json)
                 if row.phone_tabs_json is not None
                 else None,
+                benchmark_isin=self.session.scalar(
+                    select(Instrument.isin).where(
+                        Instrument.id == row.benchmark_instrument_id
+                    )
+                ),
             )
 
     def _portfolio_account_rows(self) -> Iterator[PortfolioAccountExport]:
@@ -901,6 +930,7 @@ class PortableExportService:
                 name=row.name,
                 institution=row.institution,
                 archived_at=row.archived_at,
+                kind=row.kind,
             )
 
     def _portfolio_transaction_rows(self) -> Iterator[PortfolioTransactionExport]:
@@ -948,4 +978,33 @@ class PortableExportService:
                 isin=isin,
                 price_date=row.price_date,
                 price_micros=row.price_micros,
+            )
+
+    def _portfolio_instrument_setting_rows(
+        self,
+    ) -> Iterator[PortfolioInstrumentSettingExport]:
+        rows = self.session.execute(
+            select(PortfolioInstrumentSetting, Instrument.isin)
+            .join(Instrument, Instrument.id == PortfolioInstrumentSetting.instrument_id)
+            .where(PortfolioInstrumentSetting.user_id == self.user_id)
+            .order_by(Instrument.isin.asc())
+        ).yield_per(_STREAM_BATCH)
+        for row, isin in rows:
+            yield PortfolioInstrumentSettingExport(
+                user_id=row.user_id,
+                isin=isin,
+                note=row.note,
+                tag=row.tag,
+                fund_type=row.fund_type,
+            )
+
+    def _portfolio_tag_target_rows(self) -> Iterator[PortfolioTagTargetExport]:
+        rows = self.session.scalars(
+            select(PortfolioTagTarget)
+            .where(PortfolioTagTarget.user_id == self.user_id)
+            .order_by(PortfolioTagTarget.tag.asc())
+        ).yield_per(_STREAM_BATCH)
+        for row in rows:
+            yield PortfolioTagTargetExport(
+                user_id=row.user_id, tag=row.tag, target_bp=row.target_bp
             )

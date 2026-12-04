@@ -7948,6 +7948,21 @@
             ],
             "title": "Institution"
           },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "real",
+                  "virtual"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
           "name": {
             "maxLength": 120,
             "minLength": 1,
@@ -7990,6 +8005,14 @@
             ],
             "title": "Institution"
           },
+          "kind": {
+            "enum": [
+              "real",
+              "virtual"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -7999,7 +8022,8 @@
           "id",
           "name",
           "institution",
-          "archived_at"
+          "archived_at",
+          "kind"
         ],
         "title": "PortfolioAccountOut",
         "type": "object"
@@ -16799,6 +16823,24 @@
     "/api/portfolio/dividends": {
       "get": {
         "operationId": "get_dividends_api_portfolio_dividends_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "depot_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Depot Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -16809,6 +16851,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Get Dividends"
@@ -16817,6 +16869,24 @@
     "/api/portfolio/fees-and-taxes": {
       "get": {
         "operationId": "get_fees_and_taxes_api_portfolio_fees_and_taxes_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "depot_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Depot Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -16827,6 +16897,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Get Fees And Taxes"
@@ -16851,6 +16931,22 @@
                 }
               ],
               "title": "As Of"
+            }
+          },
+          {
+            "in": "query",
+            "name": "depot_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Depot Id"
             }
           }
         ],
@@ -17317,6 +17413,22 @@
               "title": "Range",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "depot_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Depot Id"
+            }
           }
         ],
         "responses": {
@@ -17346,7 +17458,7 @@
     },
     "/api/portfolio/net-worth": {
       "get": {
-        "description": "The expense balance plus the portfolio value; from the first booking on\nunless `start` says otherwise.",
+        "description": "The expense balance plus the real depots' value; from the first booking\non unless `start` says otherwise.",
         "operationId": "get_net_worth_api_portfolio_net_worth_get",
         "parameters": [
           {
@@ -17447,6 +17559,22 @@
               ],
               "title": "End"
             }
+          },
+          {
+            "in": "query",
+            "name": "depot_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Depot Id"
+            }
           }
         ],
         "responses": {
@@ -17531,6 +17659,24 @@
     "/api/portfolio/realized-gains": {
       "get": {
         "operationId": "get_realized_gains_api_portfolio_realized_gains_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "depot_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Depot Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -17541,6 +17687,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Get Realized Gains"

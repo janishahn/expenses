@@ -30,6 +30,7 @@ from expenses.services.portfolio.analytics import (
     expense_balances,
     holdings,
     irr,
+    load_ledger,
     performance,
 )
 from expenses.services.portfolio.ledger import (
@@ -1295,3 +1296,85 @@ def test_an_upload_is_previewed_then_imported_once(
         for txn in client.get("/api/portfolio/transactions").json()["transactions"]
     } == {"unresolved"}
     assert upload("preview", ("a.csv", csv), ("b.csv", csv)).status_code == 422
+
+
+def test_a_virtual_depot_counts_only_on_its_own(
+    api_client: TestClient, csrf_headers: dict[str, str], db_session, monkeypatch
+) -> None:
+    client, headers = api_client, csrf_headers
+    monkeypatch.setattr(portfolio_routes, "new_client", FakeMarket().client)
+    real = client.post(
+        "/api/portfolio/accounts", headers=headers, json={"name": "Main"}
+    ).json()
+    virtual = client.post(
+        "/api/portfolio/accounts",
+        headers=headers,
+        json={"name": "Ideas", "kind": "virtual"},
+    ).json()
+    assert (real["kind"], virtual["kind"]) == ("real", "virtual")
+    # A rename leaves the kind as it is.
+    renamed = client.put(
+        f"/api/portfolio/accounts/{virtual['id']}",
+        headers=headers,
+        json={"name": "Paper"},
+    ).json()
+    assert renamed["kind"] == "virtual"
+
+    def buy(depot: int, shares: int) -> None:
+        body = _booking(
+            depot,
+            "buy",
+            "2026-01-05",
+            isin=_ISIN,
+            quantity_e8=shares * 10**8,
+            price_micros=100_000_000,
+            gross_cents=shares * 10_000,
+            fee_cents=100,
+            net_cents=-(shares * 10_000 + 100),
+        )
+        response = client.post(
+            "/api/portfolio/transactions", headers=headers, json=body
+        )
+        assert response.status_code == 200, response.text
+
+    buy(real["id"], 10)
+    buy(virtual["id"], 4)
+    split = _booking(
+        virtual["id"],
+        "split",
+        "2026-02-02",
+        isin=_ISIN,
+        split_numerator=2,
+        split_denominator=1,
+    )
+    assert (
+        client.post("/api/portfolio/transactions", headers=headers, json=split)
+    ).status_code == 200
+
+    def unpriced_shares(query: str) -> list[int]:
+        body = client.get(f"/api/portfolio/holdings{query}").json()
+        return [row["quantity_e8"] // 10**8 for row in body["unpriced"]]
+
+    assert unpriced_shares("") == [10]
+    assert unpriced_shares(f"?depot_id={real['id']}") == [10]
+    assert unpriced_shares(f"?depot_id={virtual['id']}") == [8]
+    fees = client.get(f"/api/portfolio/fees-and-taxes?depot_id={virtual['id']}")
+    assert fees.json()["years"] == [{"year": 2026, "fee_cents": 100, "tax_cents": 0}]
+    for path in (
+        "holdings",
+        "performance",
+        "realized-gains",
+        "dividends",
+        "fees-and-taxes",
+        "intraday",
+    ):
+        assert client.get(f"/api/portfolio/{path}?depot_id=999").status_code == 404
+
+    # The virtual depot's split still counts for the real depots' values.
+    ledger = load_ledger(db_session, db_session.scalar(select(User.id)))
+    assert {txn.account_id for txn in ledger.transactions} == {real["id"]}
+    [instrument_id] = ledger.instrument_ids
+    assert ledger.split_since(instrument_id, date(2026, 1, 31), date(2026, 2, 2)) == (
+        2,
+        1,
+    )
