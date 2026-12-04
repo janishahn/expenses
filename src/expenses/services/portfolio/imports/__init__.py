@@ -264,12 +264,12 @@ def _plan(
     never added to the session.
     """
     user_account(db, user_id, parsed.account_id)
-    hashes = [imported.import_hash for imported in parsed.bookings]
+    incoming = {imported.import_hash for imported in parsed.bookings}
     seen = set(
         db.scalars(
             select(PortfolioTransaction.import_hash).where(
                 PortfolioTransaction.user_id == user_id,
-                PortfolioTransaction.import_hash.in_(hashes),
+                PortfolioTransaction.import_hash.in_(incoming),
             )
         )
     )
@@ -293,8 +293,10 @@ def _plan(
     stored_bookings = depot_transactions(db, parsed.account_id)
     # Stored bookings by what a row from another source must repeat.
     repeats: dict[tuple, list[PortfolioTransaction]] = defaultdict(list)
-    by_hash = {}
     for txn in sorted(stored_bookings, key=lambda txn: txn.id):
+        # A stored booking that a row repeats exactly matches no other row.
+        if txn.import_hash in incoming:
+            continue
         repeats[
             (
                 txn.kind,
@@ -304,15 +306,6 @@ def _plan(
                 txn.net_cents,
             )
         ].append(txn)
-        if txn.import_hash is not None:
-            by_hash[txn.import_hash] = txn
-
-    # A stored booking that a row repeats exactly matches no other row.
-    for imported in parsed.bookings:
-        if (stored_txn := by_hash.pop(imported.import_hash, None)) is not None:
-            for candidates in repeats.values():
-                if stored_txn in candidates:
-                    candidates.remove(stored_txn)
 
     planned = []
     matched: dict[int, int] = {}

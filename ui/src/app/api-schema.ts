@@ -1734,6 +1734,9 @@ export interface paths {
         /**
          * Set Manual Price
          * @description Set the user's price for the instrument on a date, replacing an earlier one.
+         *
+         *     Not for a security the user only compares with: an own price would let
+         *     them change its shared symbol.
          */
         put: operations["set_manual_price_api_portfolio_instruments__instrument_id__manual_prices_put"];
         post?: never;
