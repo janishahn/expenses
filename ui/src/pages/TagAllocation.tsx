@@ -11,6 +11,7 @@ import { Dialog } from "../components/ui/Dialog"
 import { AmountCell, Cell, List, ListHead, Row, type Columns } from "../components/ui/LedgerRow"
 import { Sheet } from "../components/ui/Sheet"
 import { Field, FieldError, FieldGrid, TextField } from "../components/ui/TextField"
+import { useIsDesktop } from "../components/ui/layout-state"
 
 const COLUMNS: Columns = {
   columns: "minmax(0, 1fr) 130px 64px 64px",
@@ -85,6 +86,7 @@ function TargetsDialog({ tags, targets, onClose }: { tags: string[]; targets: Po
 export function TagAllocation() {
   const [investInput, setInvestInput] = useState("")
   const [editing, setEditing] = useState(false)
+  const isDesktop = useIsDesktop()
   const invest = parseScaled(investInput, 2) ?? 0
   const allocation = useQuery({
     queryKey: [...PORTFOLIO_KEY, "tag-allocation", invest],
@@ -101,10 +103,12 @@ export function TagAllocation() {
   const investing = invest > 0 && data.invest_cents === invest
   const columns = investing ? INVEST_COLUMNS : COLUMNS
   const unpriced = data.unpriced.length
+  const unpricedNote = unpriced ? `Without ${formatCount(unpriced)} unpriced holding${unpriced === 1 ? "" : "s"}` : null
   return (
     <Sheet
       title="Tags"
-      meta={unpriced ? `Without ${formatCount(unpriced)} unpriced holding${unpriced === 1 ? "" : "s"}` : undefined}
+      // A phone's header has no room beside the title: the note ends the list there.
+      meta={isDesktop && unpricedNote ? unpricedNote : undefined}
       actions={
         <>
           <TextField
@@ -162,6 +166,11 @@ export function TagAllocation() {
             <AmountCell>
               <Amount cents={data.unassigned_cents} />
             </AmountCell>
+          </Row>
+        ) : null}
+        {!isDesktop && unpricedNote ? (
+          <Row {...columns}>
+            <Cell tone="muted">{unpricedNote}</Cell>
           </Row>
         ) : null}
       </List>

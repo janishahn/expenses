@@ -496,7 +496,9 @@ pages below fix the structure; the current pages show the content.
   lines add up to their Total (tax lines are signed, a refund negative; fees
   on trades are already inside the realized gain), the Vorabpauschale
   estimate, and Closed positions: securities the real depots sold out of
-  that year, with held dates, realized gain, net dividends, taxes, and Result (gain plus dividends minus taxes); a row opens the
+  that year, with held dates and, over the whole time held (the meta says
+  so, since earlier years' sales count too), realized gain, net dividends,
+  taxes, and Result (gain plus dividends minus taxes); a row opens the
   holding. Mobile rows keep the name and the last figure.
 - **Vorabpauschale estimate.** On the Year summary, for the stepped year.
   "Vorabpauschale estimate" lists Basiszins, Vorabpauschale, Taxable,
@@ -518,7 +520,8 @@ pages below fix the structure; the current pages show the content.
   Invest amount field and Targets (a dialog of one percent field per tag, at
   most 100 % together). With an amount, a Next column shows where it goes:
   the largest shortfalls first, never past a target, and Without a target
-  for the rest. Unpriced holdings are named in the meta, as on Net worth.
+  for the rest. Unpriced holdings are named in the meta, as on Net worth; on
+  phones, in a last muted row, since the header has no room.
 - **Recurring.** Views: Commitments (strip, Expenses and Income bands) and Audit
   (annual totals, Annual mix donut, true-cost list). The peek holds the
   schedule, Cost, Upcoming, and Posted sections.

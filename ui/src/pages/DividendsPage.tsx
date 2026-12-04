@@ -334,14 +334,14 @@ function DividendsPage() {
       />
     </ViewRow>
   )
-  if (dividends.isLoading || feesTaxes.isLoading || bookings.isLoading) {
+  if (dividends.isLoading || feesTaxes.isLoading || bookings.isLoading || depots.isLoading) {
     return (
       <Panel title="Dividends" actions={privacyToggle} viewRow={viewRow}>
         <LoadingBody label="Loading dividends…" />
       </Panel>
     )
   }
-  if (!dividends.data || !feesTaxes.data || !bookings.data) {
+  if (!dividends.data || !feesTaxes.data || !bookings.data || !depots.data) {
     return (
       <Panel title="Dividends" actions={privacyToggle} viewRow={viewRow}>
         <ErrorBody message="Unable to load dividends." />
@@ -349,8 +349,11 @@ function DividendsPage() {
     )
   }
 
-  const inYear = bookings.data.filter((booking) => booking.occurred_on.startsWith(String(year)))
-  const allDividends = bookings.data.filter((booking) => booking.kind === "dividend")
+  // The real depots' bookings, as the server's totals count them.
+  const real = new Set(depots.data.filter((depot) => depot.kind === "real").map((depot) => depot.id))
+  const realBookings = bookings.data.filter((booking) => real.has(booking.account_id))
+  const inYear = realBookings.filter((booking) => booking.occurred_on.startsWith(String(year)))
+  const allDividends = realBookings.filter((booking) => booking.kind === "dividend")
   const net = dividends.data.months.filter((month) => month.year === year).reduce((sum, month) => sum + month.net_cents, 0)
   const compared = previousWindow(year, today)
   const netBetween = (start: string, end: string) =>

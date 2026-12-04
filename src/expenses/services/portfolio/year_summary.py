@@ -178,7 +178,9 @@ def _closed_positions(
         by_day: dict[date, list[PortfolioTransaction]] = defaultdict(list)
         for txn in txns:
             by_day[txn.occurred_on].append(txn)
-        moved_in = [txn.occurred_on for txn in txns if txn.kind == "transfer_in"]
+        moved_in = sorted(txn.occurred_on for txn in txns if txn.kind == "transfer_in")
+        # The day shares moved out are due in another real depot.
+        arriving: date | None = None
         held: dict[int, int] = {}
         episode: ClosedPosition | None = None
         # The episode last closed, for its late dividends and taxes.
@@ -190,6 +192,7 @@ def _closed_positions(
                     ledger.instruments[instrument_id], day, day, []
                 )
                 ended = None
+                arriving = None
                 sold = False
             if episode is None:
                 for txn in booked:
@@ -217,11 +220,14 @@ def _closed_positions(
                         (txn.account_id, instrument_id, day)
                     ]
             if sum(held.values()) > 0:
+                arriving = None
                 continue
             # Moved out on their way into another real depot: still held.
-            if any(txn.kind == "transfer_out" for txn in booked) and any(
-                day < moved_on <= day + _IN_TRANSIT for moved_on in moved_in
-            ):
+            if any(txn.kind == "transfer_out" for txn in booked):
+                arriving = next(
+                    (on for on in moved_in if day < on <= day + _IN_TRANSIT), None
+                )
+            if arriving is not None and day < arriving:
                 continue
             # Shares that only moved out of the real depots have no result.
             if sold and day.year == year:

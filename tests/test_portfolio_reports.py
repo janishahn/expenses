@@ -256,19 +256,35 @@ def test_a_split_one_depot_has_not_booked_is_not_estimated() -> None:
 
 def test_one_payment_counts_once_on_two_value_dates() -> None:
     bookings = _Bookings(_instrument())
-    for account_id, paid_on in ((1, date(2026, 6, 15)), (2, date(2026, 6, 17))):
+    # Depot 2's booking leaves the gross blank: its net and tax make it up.
+    for account_id, paid_on, gross, tax in (
+        (1, date(2026, 6, 15), 10_000, 0),
+        (2, date(2026, 6, 17), 0, 1_500),
+    ):
         bookings.buy(date(2025, 6, 1), 100, 1_000_000, account_id=account_id)
         bookings.add(
             "dividend",
             paid_on,
             account_id=account_id,
-            gross_cents=10_000,
-            net_cents=10_000,
+            gross_cents=gross,
+            tax_cents=tax,
+            net_cents=10_000 - tax,
         )
     book = _book((date(2026, 1, 2), 100), (date(2026, 12, 30), 110))
     rows = estimate(bookings.ledger(), book, {}, 2026, date(2027, 2, 1)).rows
     # 2.24 EUR a share minus the one 1 EUR payment, in each depot.
     assert [row.vorabpauschale_cents for row in rows] == [12_400, 12_400]
+
+
+def test_a_fund_bought_after_a_market_split_compares_like_prices() -> None:
+    fund = _instrument()
+    fund.last_split_on, fund.last_split_ratio = date(2026, 6, 15), "2:1"
+    bookings = _Bookings(fund)
+    bookings.buy(date(2026, 7, 1), 100, 550_000)
+    book = _book((date(2026, 1, 2), 100), (date(2026, 12, 30), 55))
+    [row] = estimate(bookings.ledger(), book, {}, 2026, date(2027, 2, 1)).rows
+    # A first price of 50 in the new shares: 1.12 EUR a share for 6 months.
+    assert (row.vorabpauschale_cents, row.tax_cents) == (5_600, 1_034)
 
 
 def test_the_estimate_compares_with_the_booked_tax() -> None:
@@ -443,6 +459,7 @@ def test_a_position_moving_depots_closes_once_with_its_late_dividend() -> None:
     # The rest out on a Friday, sold or moved, into the second depot on Monday.
     bookings.add("sell", date(2025, 5, 2), quantity_e8=10**8, net_cents=12_000)
     bookings.add("transfer_out", date(2025, 5, 2), quantity_e8=4 * 10**8)
+    bookings.add("dividend", date(2025, 5, 3), gross_cents=500, net_cents=500)
     bookings.add(
         "transfer_in",
         date(2025, 5, 5),
@@ -460,7 +477,7 @@ def test_a_position_moving_depots_closes_once_with_its_late_dividend() -> None:
     )
     [closed] = year_summary(bookings.ledger(), 2025).closed
     assert (closed.closed_on, closed.account_ids) == (date(2025, 12, 1), [1, 2])
-    assert (closed.realized_gain_cents, closed.result_cents) == (20_000, 21_000)
+    assert (closed.realized_gain_cents, closed.result_cents) == (20_000, 21_500)
 
 
 def test_dividend_income_projects_the_rate_per_share() -> None:
