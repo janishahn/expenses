@@ -27,11 +27,14 @@ const percent = (ratio: number | null) => (ratio === null ? "–" : formatPercen
 export function PeriodCard({
   performance,
   failed,
+  closingUnknown,
   note,
   metaNote,
 }: {
   performance: PortfolioPerformance | undefined
   failed: boolean
+  // Today's value of a portfolio held only unpriced is unknown, as the Value card's.
+  closingUnknown: boolean
   note?: ReactNode
   metaNote?: string
 }) {
@@ -59,7 +62,7 @@ export function PeriodCard({
           <Gain cents={performance.gain_cents} />
         </Property>
         <Property label="Closing value" strong>
-          <Amount cents={performance.end_value_cents} />
+          {closingUnknown ? "–" : <Amount cents={performance.end_value_cents} />}
         </Property>
         <Property label="Return">{`${percent(performance.ttwror)} time-weighted, after taxes and fees`}</Property>
         <Property label="IRR">
