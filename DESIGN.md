@@ -412,8 +412,14 @@ pages below fix the structure; the current pages show the content.
   five weekdays), the day's change in percent, unrealized gain, and value;
   mobile rows keep name, day, and value. Securities without any price follow
   in an Unpriced band with dashes. Sort: Value, Day, Unrealized, Name. A row opens
-  the holding. Without bookings the page is one empty state that opens
-  Activity.
+  the holding. An Open/Closed control in the Holdings header (kept in the URL)
+  switches to the securities sold off in every depot: name, depot, the last
+  sale's date, and the realized gain, newest sale first, without a sort; mobile
+  rows keep name and gain. While a holding is unpriced, Value, Allocation, and
+  Net worth carry the note "Without 1 unpriced holding" as a link to the
+  Unpriced band, and a value of only unpriced holdings reads "–". 1D shows "–"
+  without an earlier price, and the return "–" while nothing was invested in the
+  range. Without bookings the page is one empty state that opens Activity.
 - **Holding.** Breadcrumb Portfolio › name; ⋯ holds Add booking, Set price…,
   and Change symbol…. Strip: Value (with the day's change, or the price's date
   when it is old), Unrealized gain (its return on the cost), Dividends (net,
@@ -442,8 +448,10 @@ pages below fix the structure; the current pages show the content.
 - **Booking dialog.** The kind first, then only the fields that kind holds.
   The net amount is typed as the broker's figure without a sign; the kind
   signs it. Gross follows shares × price until it is typed. A refund is a
-  negative tax. Delete sits at the footer's start.
-- **Portfolio import.** Choose a depot and drop broker PDFs or one CSV file;
+  negative tax; a tax booking states its direction below the fields ("Tax paid
+  25,00 €", "Tax refund +25,00 €"). Activity filtered to one active depot starts
+  new bookings and imports in it. Delete sits at the footer's start.
+- **Portfolio import.** Choose a depot and drop up to 50 broker PDFs or one CSV file;
   a preview lists each file with its date range, new and already imported
   counts, and the first three bookings with "N more bookings" before "Import
   12 bookings".

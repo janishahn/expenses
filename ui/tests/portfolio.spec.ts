@@ -8,6 +8,8 @@ test.describe.configure({ mode: "parallel" })
 // of the second.
 const LISTED = "XXDEMO000015"
 const UNLISTED = "XXDEMO000122"
+// A real ISIN the offline market does not list either.
+const SOLD = "DE0005933931"
 
 // Amounts group thousands with a narrow space: "1 087,10 €".
 function euros(cents: number, sign = ""): RegExp {
@@ -44,14 +46,28 @@ async function portfolioUser(page: Page) {
       carried_cost_cents: costCents,
       carried_acquired_on: isoDaysAgo(60),
     })
-  return { request, transferIn }
+  const sell = (isin: string, quantity: number, priceMicros: number, netCents: number) =>
+    createBooking(request, csrfToken, {
+      account_id: depot,
+      kind: "sell",
+      occurred_on: isoDaysAgo(10),
+      isin,
+      quantity_e8: quantity * 1e8,
+      price_micros: priceMicros,
+      gross_cents: netCents,
+      net_cents: netCents,
+    })
+  return { request, transferIn, sell }
 }
 
 test.describe("Portfolio", () => {
   test("values holdings at their latest price and keeps unpriced securities out of the total", async ({ page }) => {
-    const { request, transferIn } = await portfolioUser(page)
+    const { request, transferIn, sell } = await portfolioUser(page)
     await transferIn(LISTED, 10, 100_000)
     await transferIn(UNLISTED, 5, 50_000)
+    // Sold off: a closed position with a realized gain of 20,00 €.
+    await transferIn(SOLD, 2, 10_000)
+    await sell(SOLD, 2, 60_000_000, 12_000)
     const holding = await waitForPricedHolding(request, LISTED)
 
     await page.goto("/portfolio")
@@ -60,6 +76,23 @@ test.describe("Portfolio", () => {
     await expect(holdings.getByRole("listitem", { name: holding.instrument.name })).toContainText(euros(holding.value_cents))
     await expect(holdings.getByText("Unpriced", { exact: true })).toBeVisible()
     await expect(holdings.getByRole("listitem", { name: UNLISTED })).toContainText("5")
+    // The totals say what they leave out and lead to it.
+    const allocationNote = page.getByRole("region", { name: "Allocation" }).getByRole("link", { name: "Without 1 unpriced holding" })
+    await expect(page.getByRole("region", { name: "Value", exact: true }).getByRole("link", { name: "Without 1 unpriced holding" })).toBeVisible()
+    await allocationNote.click()
+    await expect(holdings.getByRole("listitem", { name: UNLISTED })).toBeFocused()
+
+    // A position sold off stays reachable, and Back returns to the closed list.
+    await page.getByRole("radiogroup", { name: "Positions" }).getByRole("radio", { name: "Closed" }).click()
+    await expect(page).toHaveURL(/holdings=closed/)
+    const closed = page.getByRole("list", { name: "Closed positions" })
+    await expect(closed.getByRole("listitem", { name: SOLD })).toContainText(euros(2_000, "+"))
+    await closed.getByRole("listitem", { name: SOLD }).click()
+    await expect(metric(page, "Value")).toContainText("No shares held")
+    await expect(metric(page, "Realized gain")).toContainText(euros(2_000, "+"))
+    await page.goBack()
+    await expect(closed.getByRole("listitem", { name: SOLD })).toBeVisible()
+    await page.getByRole("radiogroup", { name: "Positions" }).getByRole("radio", { name: "Open" }).click()
 
     await page.getByRole("radiogroup", { name: "Range" }).getByRole("radio", { name: "Max" }).click()
     await expect(page).toHaveURL(/range=max/)

@@ -63,6 +63,16 @@ test.describe("Portfolio (mobile)", () => {
       carried_cost_cents: 100_000,
       carried_acquired_on: isoDaysAgo(60),
     })
+    // Unpriced, so the totals carry their note.
+    await createBooking(request, csrfToken, {
+      account_id: depot,
+      kind: "transfer_in",
+      occurred_on: isoDaysAgo(30),
+      isin: "XXDEMO000122",
+      quantity_e8: 5e8,
+      carried_cost_cents: 50_000,
+      carried_acquired_on: isoDaysAgo(60),
+    })
     const holding = await waitForPricedHolding(request, "XXDEMO000015")
 
     await page.goto("/portfolio")
@@ -75,7 +85,7 @@ test.describe("Portfolio (mobile)", () => {
     await expect(page.getByRole("region", { name: "Lots" })).toBeVisible()
     await expectFitsThePhone(page)
 
-    for (const path of ["/portfolio/activity", "/portfolio/dividends", "/settings/depots"]) {
+    for (const path of ["/portfolio?holdings=closed", "/portfolio/activity", "/portfolio/dividends", "/settings/depots"]) {
       await page.goto(path)
       await page.waitForLoadState("networkidle")
       await expect(page.getByTestId("route-loading")).toHaveCount(0)

@@ -394,15 +394,10 @@ function closedPositions(sales: PortfolioRealizedGains["sales"], holdings: Portf
   return [...byId.values()].sort((a, b) => b.lastSold.localeCompare(a.lastSold))
 }
 
-function ClosedList({ holdings, depots }: { holdings: PortfolioHoldings; depots: PortfolioAccount[] | undefined }) {
+function ClosedList({ closed, depots }: { closed: ClosedPosition[] | undefined | "loading"; depots: PortfolioAccount[] | undefined }) {
   const navigate = useNavigate()
-  const realized = useQuery({
-    queryKey: [...PORTFOLIO_KEY, "realized-gains"],
-    queryFn: () => apiFetch<PortfolioRealizedGains>("/api/portfolio/realized-gains"),
-  })
-  if (realized.isLoading) return <EmptyState inline>Loading…</EmptyState>
-  if (!realized.data) return <EmptyState inline>Closed positions are unavailable</EmptyState>
-  const closed = closedPositions(realized.data.sales, holdings)
+  if (closed === "loading") return <EmptyState inline>Loading…</EmptyState>
+  if (!closed) return <EmptyState inline>Closed positions are unavailable</EmptyState>
   if (!closed.length) return <EmptyState inline>No closed positions</EmptyState>
   return (
     <>
@@ -458,10 +453,17 @@ function HoldingsCard({
   const [sort, setSort] = useState<{ field: SortField; direction: SortDirection }>({ field: "value", direction: "desc" })
   const sorted = useMemo(() => sortHoldings(holdings.holdings, sort.field, sort.direction), [holdings.holdings, sort])
   const count = holdings.holdings.length + holdings.unpriced.length
+  // Loaded only once Closed is chosen.
+  const realized = useQuery({
+    queryKey: [...PORTFOLIO_KEY, "realized-gains"],
+    queryFn: () => apiFetch<PortfolioRealizedGains>("/api/portfolio/realized-gains"),
+    enabled: view === "closed",
+  })
+  const closed = realized.isLoading ? "loading" : realized.data ? closedPositions(realized.data.sales, holdings) : undefined
   return (
     <Sheet
       title="Holdings"
-      meta={view === "open" ? count : undefined}
+      meta={view === "open" ? count : Array.isArray(closed) ? closed.length : undefined}
       actions={
         <>
           <SegmentedControl
@@ -481,7 +483,7 @@ function HoldingsCard({
       body="flush"
     >
       {view === "closed" ? (
-        <ClosedList holdings={holdings} depots={depots} />
+        <ClosedList closed={closed} depots={depots} />
       ) : count ? (
         <>
           <ListHead {...HOLDING_COLUMNS}>

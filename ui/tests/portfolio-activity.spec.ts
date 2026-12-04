@@ -9,12 +9,12 @@ const ISIN = "DE0005933931"
 
 type Stored = { id: number; kind: string; quantity_e8: number | null; price_micros: number | null; gross_cents: number; fee_cents: number; net_cents: number }
 
-async function signIn(page: Page): Promise<{ request: APIRequestContext; depotId: number }> {
+async function signIn(page: Page): Promise<{ request: APIRequestContext; csrfToken: string; depotId: number }> {
   await page.goto("/")
   const { request, csrfToken } = await loginAsIsolatedUser(page)
   await setModules(request, csrfToken, { portfolio_enabled: true })
   const depotId = await createDepot(request, csrfToken, "Consorsbank")
-  return { request, depotId }
+  return { request, csrfToken, depotId }
 }
 
 async function stored(request: APIRequestContext): Promise<Stored[]> {
@@ -30,7 +30,7 @@ function eur(text: string): RegExp {
 
 test.describe("Portfolio activity", () => {
   test("adds, edits and deletes a booking and keeps the input of a refused one", async ({ page }) => {
-    const { request } = await signIn(page)
+    const { request, csrfToken } = await signIn(page)
     await page.goto("/portfolio/activity")
     await expect(page.getByText("No bookings yet")).toBeVisible()
 
@@ -98,6 +98,26 @@ test.describe("Portfolio activity", () => {
     await page.getByRole("dialog", { name: "Delete this booking?" }).getByRole("button", { name: "Delete" }).click()
     await expect(page.getByText("No bookings yet")).toBeVisible()
     expect(await stored(request)).toEqual([])
+
+    // Activity filtered to a depot books and imports into it; a tax booking says which way its money goes.
+    const other = await createDepot(request, csrfToken, "ING")
+    await page.goto(`/portfolio/activity?depot=${other}`)
+    await page.getByRole("button", { name: "Add booking" }).click()
+    dialog = page.getByRole("dialog", { name: "Add booking" })
+    await expect(dialog.getByLabel("Depot")).toHaveValue(String(other))
+    await dialog.getByLabel("Kind").selectOption("tax")
+    await dialog.getByLabel("Tax").fill("25")
+    await dialog.getByLabel("Net").fill("25")
+    await expect(dialog.getByText("Tax paid")).toContainText(eur("25,00 €"))
+    await dialog.getByLabel("Tax").fill("-25")
+    await expect(dialog.getByText("Tax refund")).toContainText(eur("+25,00 €"))
+    await dialog.getByRole("button", { name: "Add booking" }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(await stored(request)).toEqual([expect.objectContaining({ kind: "tax", net_cents: 2_500 })])
+    await page.getByRole("button", { name: "Import", exact: true }).click()
+    const importDialog = page.getByRole("dialog", { name: "Import bookings" })
+    await expect(importDialog.getByLabel("Depot")).toHaveValue(String(other))
+    await expect(importDialog.getByText("Drop up to 50 broker PDFs or a CSV file, or choose them")).toBeVisible()
     await request.dispose()
   })
 

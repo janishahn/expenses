@@ -62,7 +62,8 @@ export const LinkButton = forwardRef<
 })
 
 // A text link to a part of the same page, such as a figure's note to the rows it leaves out. It
-// scrolls the element with that id into view and focuses it; `onJump` first reveals it.
+// scrolls the element with that id into view and focuses it, or for a band the row after it;
+// `onJump` first reveals it.
 export function JumpLink({ target, onJump, children }: { target: string; onJump?: () => void; children: ReactNode }) {
   return (
     <a
@@ -74,8 +75,10 @@ export function JumpLink({ target, onJump, children }: { target: string; onJump?
         // After the render that `onJump` started.
         requestAnimationFrame(() => {
           const element = document.getElementById(target)
-          element?.scrollIntoView({ block: "center" })
-          element?.focus({ preventScroll: true })
+          if (!element) return
+          element.scrollIntoView({ block: "center" })
+          const focusable = element.matches("[tabindex]") ? element : element.nextElementSibling
+          if (focusable instanceof HTMLElement) focusable.focus({ preventScroll: true })
         })
       }}
     >

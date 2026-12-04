@@ -16,11 +16,11 @@ export function DayBand({
   end?: ReactNode
   // Ledger bands indent to the title column.
   ledger?: boolean
-  // The id a JumpLink scrolls to and focuses.
+  // The id a JumpLink scrolls to; it focuses the band's first row.
   anchor?: string
 }) {
   return (
-    <div id={anchor} tabIndex={anchor ? -1 : undefined} className={clsx(s.day, ledger && s.dayLedger)}>
+    <div id={anchor} className={clsx(s.day, ledger && s.dayLedger)}>
       <span>
         {label}
         {count != null ? <span className={s.dayCount}> {count}</span> : null}
