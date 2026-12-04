@@ -81,14 +81,15 @@ export function defaultTabs(modules: Modules): PhoneTab[] {
 }
 
 // The phone tab bar before More: the user's choice without pages that are off, or the default when
-// none of the choice is left. With the portfolio alone, Portfolio always leads it.
+// none of the choice is left. When the modules that are off took some of the choice, with the
+// portfolio alone, Portfolio leads what is left.
 export function phoneTabs(stored: PhoneTab[] | null | undefined, modules: Modules, aiFeatures: AIFeature[]): NavItem[] {
   const available = destinations(modules, aiFeatures)
   const pick = (ids: PhoneTab[]) =>
     ids.map((id) => available.find((item) => item.tab === id)).filter((item): item is NavItem => item !== undefined)
   const chosen = stored ? pick(stored) : []
   if (!chosen.length) return pick(defaultTabs(modules))
-  if (modules.expenses || chosen.some((item) => item.tab === "portfolio")) return chosen
+  if (modules.expenses || chosen.length === stored?.length || chosen.some((item) => item.tab === "portfolio")) return chosen
   return [...pick(["portfolio"]), ...chosen].slice(0, 4)
 }
 

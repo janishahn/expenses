@@ -92,7 +92,7 @@ def parse_csv(
         optional = [name for name in _COLUMNS if name not in _REQUIRED]
         return [], [
             f"The CSV file needs the columns {', '.join(missing)}. "
-            f"Optional columns: {', '.join(optional)}"
+            f"Other columns: {', '.join(optional)}"
         ]
 
     drafts: list[tuple[int, Draft]] = []

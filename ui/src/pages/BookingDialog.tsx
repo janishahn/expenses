@@ -127,7 +127,6 @@ function netText(form: Form, kind: Kind, grossText: string): string {
   const gross = TRADE_AMOUNTS.has(kind) ? parseAmountCents(grossText) : 0
   const fee = form.fee.trim() ? parseAmountCents(form.fee) : 0
   const tax = form.tax.trim() ? parseSignedAmountCents(form.tax) : 0
-  if (!gross && TRADE_AMOUNTS.has(kind)) return ""
   if (gross === null || fee === null || tax === null) return ""
   const net = kind === "buy" || kind === "fee" ? gross + fee + tax : gross - fee - tax
   return net > 0 ? amountInput(net) : ""
@@ -598,6 +597,8 @@ export function BookingDialog({
 
   const set = (key: keyof Form, value: string) => {
     if (key === "price") setPriceTyped(true)
+    // A typed ISIN stays the choice when the booked securities arrive.
+    if (key === "isin") setSecurity(OTHER_ISIN)
     setForm((current) => ({ ...current, [key]: value }))
     setErrors((current) => ({ ...current, [key === "isin" ? "security" : key]: undefined }))
   }

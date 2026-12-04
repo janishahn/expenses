@@ -128,8 +128,8 @@ test.describe("Portfolio", () => {
     await booking.getByLabel("Date").fill(isoDaysAgo(7))
     await booking.getByLabel("Security").selectOption({ label: holding.instrument.name })
     const quote = (await (await request.get(`/api/portfolio/price-on?isin=${LISTED}&on=${isoDaysAgo(7)}`)).json()) as { price: { price_micros: number } }
-    await expect(booking.getByLabel("Price")).toHaveValue(String(quote.price.price_micros / 1e6).replace(".", ","))
-    await booking.getByLabel("Shares").fill("2")
+    await expect(booking.getByLabel("Price", { exact: true })).toHaveValue(String(quote.price.price_micros / 1e6).replace(".", ","))
+    await booking.getByLabel("Shares", { exact: true }).fill("2")
     await booking.getByLabel("Net").fill(await booking.getByLabel("Gross").inputValue())
     await booking.getByRole("button", { name: "Add booking" }).click()
     await expect(booking).toHaveCount(0)
