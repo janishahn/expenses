@@ -417,7 +417,7 @@ pages below fix the structure; the current pages show the content.
   the cards stack in that order. Period lists the range's opening value, money
   added, gain, closing value, the time-weighted return after taxes and fees,
   IRR ("a year" when annualized), and max drawdown with its dates; a past
-  window names its unpriced holdings as text beside the dates. Returns
+  window names its unpriced holdings as text, not a link. Returns
   lists each month's or year's gain and return, newest first, the current one
   "in progress", twelve months, then all on request. Holdings rows:
   security glyph (the company logo when there is one), name, depot ("2

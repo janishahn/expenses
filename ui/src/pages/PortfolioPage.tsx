@@ -967,8 +967,7 @@ function Overview({
       failed={performance.isError}
       closingUnknown={end === null && !data.holdings.length && data.unpriced.length > 0}
       // A past window's unpriced holdings may differ from today's Unpriced band, so only today's link to it.
-      note={performanceUnpriced && end === null ? <UnpricedNote count={performanceUnpriced} onJump={showUnpriced} /> : undefined}
-      metaNote={performanceUnpriced && end !== null ? unpricedText(performanceUnpriced) : undefined}
+      note={!performanceUnpriced ? undefined : end === null ? <UnpricedNote count={performanceUnpriced} onJump={showUnpriced} /> : unpricedText(performanceUnpriced)}
     />
   )
   // A sole virtual depot is reachable only through the scope.
