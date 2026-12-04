@@ -410,7 +410,7 @@
 .ch h2 { margin: 0; font-size: var(--text-13); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .meta { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cbody { position: relative; padding: 4px 16px 16px; }
-.chControls { display: contents; }
+.chControls, .chView { display: contents; }
 .chartLead { padding: 0 16px 8px; }
 .chartLead > .delta { color: var(--ink-2); }
 .cbodyFlush { padding: 0 0 8px; }
@@ -1243,6 +1243,9 @@ button.actHead { cursor: pointer; }
   .peekOpen .snav { display: none; }
   .form { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
   .form .fl { margin-top: 8px; }
+  /* A term in a stacked label takes its 44px target from the space above it, clear of its field below. */
+  .form .fl:has(> .term) { margin-top: 0; padding-top: 21px; }
+  .form .fl > .term::before { top: auto; bottom: -3px; }
   .full, .fullTx { grid-template-columns: minmax(0, 1fr); }
   .fullMain { padding: 12px 16px 20px; }
   .fullSide { position: static; }
@@ -1267,6 +1270,9 @@ button.actHead { cursor: pointer; }
   .chartLead:has(> :first-child > .jumpLink) { padding-top: 8px; }
   /* A lead that ends with the link keeps the chart below clear of its hit area. */
   .chartLead:has(> :last-child > .jumpLink) { padding-bottom: 28px; }
+  /* In a summary card's lead, the link's target is centred on its line, clear of the figures' labels below. */
+  .summary .jumpLink::after { inset: -14px 0; }
+  .summary > div:first-child:has(.jumpLink) { padding-bottom: 8px; }
   /* The input reaches past its 30px frame to a 44px target. */
   .input input, .input select { height: calc(100% + 14px); margin-block: -7px; }
   .viewrow .input input { height: calc(100% + 18px); margin-block: -9px; }

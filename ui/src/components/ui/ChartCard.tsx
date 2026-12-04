@@ -89,7 +89,7 @@ export function ChartCard({
         <h2 id={titleId}>{title}</h2>
         {meta != null ? <span className={s.meta}>{meta}</span> : null}
         <span className={s.sp} />
-        {view != null ? <span className={s.chControls}>{view}</span> : null}
+        {view != null ? <span className={s.chView}>{view}</span> : null}
         {controls != null ? <span className={s.chControls}>{controls}</span> : null}
         <Menu label="Chart options" trigger={<IconButton icon={DotsThreeIcon} label="Chart options" />}>
           <MenuItem checked={asTable} onSelect={() => setAsTable(!asTable)}>

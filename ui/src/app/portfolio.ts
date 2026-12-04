@@ -1,6 +1,7 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query"
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch } from "./api"
+import { formatCount } from "./format"
 import { announcePortfolioChange, shortDateLabel } from "./transactions"
 import type {
   PortfolioAccount,
@@ -238,3 +239,6 @@ export function usePreferences() {
     queryFn: () => apiFetch<PortfolioPreferences>("/api/portfolio/preferences"),
   })
 }
+
+// Holdings without any price count as nothing in a total, so a figure that leaves them out says so.
+export const unpricedText = (count: number) => `Excludes ${count === 1 ? "1 unpriced holding" : `${formatCount(count)} unpriced holdings`}`

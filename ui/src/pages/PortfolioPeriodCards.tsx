@@ -2,37 +2,41 @@ import { useState, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiFetch, getApiErrorMessage } from "../app/api"
 import type { PortfolioInstrument, PortfolioPerformance, PortfolioPreferences, PortfolioReturns } from "../app/api-types"
-import { formatDateRange, formatPercent } from "../app/format"
+import { formatDateRange, formatFromTo, formatPercent } from "../app/format"
 import { BENCHMARK_PRESETS, PORTFOLIO_KEY, invalidatePortfolio, refreshAfterLookup } from "../app/portfolio"
+import { TERMS } from "../app/terms"
 import { Amount, Gain, PercentChange } from "../components/ui/Amount"
 import { Button } from "../components/ui/Button"
+import { ChartCard, ChartTable, ChartTooltip } from "../components/ui/ChartCard"
+import { ColumnChart } from "../components/ui/Charts"
 import { Dialog } from "../components/ui/Dialog"
 import { EmptyState } from "../components/ui/EmptyState"
-import { AmountCell, Cell, List, ListFooter, ListHead, Row, type Columns } from "../components/ui/LedgerRow"
+import { useIsDesktop } from "../components/ui/layout-state"
 import { Property, PropertyList } from "../components/ui/PropertyList"
 import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { Sheet } from "../components/ui/Sheet"
+import { Term } from "../components/ui/Term"
 import { Field, FieldError, FieldGrid, Select, TextField } from "../components/ui/TextField"
 
+// Gains are in the income tone (Gain); losses in ink.
+const GAIN_COLOR = "var(--income)"
 const MONTH_YEAR = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: "UTC" })
-const RETURN_COLUMNS: Columns = { columns: "minmax(0, 1fr) 128px 88px", mobileColumns: "minmax(0, 1fr) auto 76px" }
-// Months show this many at first; the rest on request.
+const MONTH = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" })
+// The chart shows this many months; its table lists them all.
 const MONTHS_SHOWN = 12
 
 const percent = (ratio: number | null) => (ratio === null ? "–" : formatPercent(ratio * 100, { signed: true, tenths: true }))
 
-// The range's figures exactly: what the depot held at its start and end, the money added between,
-// the gain, and its returns. Both returns are after taxes and fees. `note` follows the figures.
+// The figures only the range has: what the depots held at its start, the money paid in or out
+// during it, the money-weighted return, and the deepest fall. The headline gives its gain and
+// time-weighted return. `note` follows the figures.
 export function PeriodCard({
   performance,
   failed,
-  closingUnknown,
   note,
 }: {
   performance: PortfolioPerformance | undefined
   failed: boolean
-  // Today's value of a portfolio held only unpriced is unknown, as the Value card's.
-  closingUnknown: boolean
   note?: ReactNode
 }) {
   if (!performance) {
@@ -42,30 +46,23 @@ export function PeriodCard({
       </Sheet>
     )
   }
-  const drawdown =
-    performance.max_drawdown !== null && performance.max_drawdown_from && performance.max_drawdown_to
-      ? `${percent(performance.max_drawdown)} · ${formatDateRange(performance.max_drawdown_from, performance.max_drawdown_to)}`
-      : "–"
   return (
     <Sheet title="Period" meta={formatDateRange(performance.start, performance.end)}>
-      <PropertyList>
-        <Property label="Opening value">
+      <PropertyList wide>
+        <Property label="Opening value" definition={TERMS["Opening value"]}>
           <Amount cents={performance.start_value_cents} />
         </Property>
-        <Property label="Money added">
+        <Property label="Net invested" definition={TERMS["Net invested"]}>
           <Amount cents={performance.flow_cents} kind="signed" />
         </Property>
-        <Property label="Gain">
-          <Gain cents={performance.gain_cents} />
-        </Property>
-        <Property label="Closing value" strong>
-          {closingUnknown ? "–" : <Amount cents={performance.end_value_cents} />}
-        </Property>
-        <Property label="Return">{`${percent(performance.ttwror)} time-weighted, after taxes and fees`}</Property>
-        <Property label="IRR">
+        <Property label="Money-weighted return" definition={TERMS["Money-weighted return"]}>
           {performance.irr === null ? "–" : `${percent(performance.irr)}${performance.irr_annualized ? " a year" : ""}`}
         </Property>
-        <Property label="Max drawdown">{drawdown}</Property>
+        <Property label="Max drawdown" definition={TERMS["Max drawdown"]}>
+          {performance.max_drawdown !== null && performance.max_drawdown_from && performance.max_drawdown_to
+            ? `${percent(performance.max_drawdown)} ${formatFromTo(performance.max_drawdown_from, performance.max_drawdown_to)}`
+            : "–"}
+        </Property>
       </PropertyList>
       {note}
     </Sheet>
@@ -78,21 +75,24 @@ function periodLabel(period: Period): string {
   return period.month === null ? String(period.year) : MONTH_YEAR.format(new Date(Date.UTC(period.year, period.month - 1, 1)))
 }
 
-// Gain and time-weighted return per month or year, newest first. The latest period is in progress.
+// Gain and time-weighted return per month or year as columns, the latest in progress; the table
+// lists every period, newest first.
 export function ReturnsCard({ depotId }: { depotId: number | null }) {
+  const isDesktop = useIsDesktop()
   const [by, setBy] = useState<"month" | "year">("month")
-  const [expanded, setExpanded] = useState(false)
   const returns = useQuery({
     queryKey: [...PORTFOLIO_KEY, "returns", depotId],
     queryFn: () => apiFetch<PortfolioReturns>(`/api/portfolio/returns${depotId === null ? "" : `?depot_id=${depotId}`}`),
     placeholderData: undefined,
   })
-  const periods = [...((by === "month" ? returns.data?.months : returns.data?.years) ?? [])].reverse()
-  const shown = by === "month" && !expanded ? periods.slice(0, MONTHS_SHOWN) : periods
+  // Oldest first; the last period is the one in progress.
+  const periods = (by === "month" ? returns.data?.months : returns.data?.years) ?? []
+  const shown = by === "month" ? periods.slice(-MONTHS_SHOWN) : periods
+  const label = (period: Period, index: number) => (index === shown.length - 1 ? `${periodLabel(period)}, in progress` : periodLabel(period))
   return (
-    <Sheet
-      title="Returns"
-      actions={
+    <ChartCard
+      title={<Term label="Returns" definition={TERMS["Time-weighted return"]} />}
+      controls={
         <SegmentedControl
           label="Returns by"
           value={by}
@@ -103,47 +103,54 @@ export function ReturnsCard({ depotId }: { depotId: number | null }) {
           onChange={setBy}
         />
       }
-      body="flush"
+      legend={[
+        { key: "return", label: "Return", color: GAIN_COLOR },
+        { key: "partial", label: "In progress", color: "var(--ink-2)", mark: "partial" },
+      ]}
+      empty={returns.isLoading ? "Loading…" : !returns.data ? "Returns are unavailable" : !periods.length ? "No returns yet" : undefined}
+      table={
+        <ChartTable
+          label={by === "month" ? "Returns by month" : "Returns by year"}
+          columns={[by === "month" ? "Month" : "Year", "Gain", "Return"]}
+          rows={periods
+            .map((period, index) => ({
+              key: `${period.year}-${period.month}`,
+              cells: [
+                index === periods.length - 1 ? `${periodLabel(period)}, in progress` : periodLabel(period),
+                <Gain cents={period.gain_cents} />,
+                period.ttwror === null ? "–" : <PercentChange percent={period.ttwror * 100} />,
+              ],
+            }))
+            .reverse()}
+        />
+      }
     >
-      {returns.isLoading ? (
-        <EmptyState inline>Loading…</EmptyState>
-      ) : !returns.data ? (
-        <EmptyState inline>Returns are unavailable</EmptyState>
-      ) : !periods.length ? (
-        <EmptyState inline>No returns yet</EmptyState>
-      ) : (
-        <>
-          <ListHead {...RETURN_COLUMNS}>
-            <span>{by === "month" ? "Month" : "Year"}</span>
-            <Cell align="right">Gain</Cell>
-            <Cell align="right">Return</Cell>
-          </ListHead>
-          <List
-            flat
-            label={by === "month" ? "Returns by month" : "Returns by year"}
-            footer={
-              shown.length < periods.length ? (
-                <ListFooter>
-                  <Button variant="ghost" size="small" onClick={() => setExpanded(true)}>
-                    All {periods.length} months
-                  </Button>
-                </ListFooter>
-              ) : null
-            }
-          >
-            {shown.map((period, index) => (
-              <Row key={`${period.year}-${period.month}`} {...RETURN_COLUMNS}>
-                <Cell>{index === 0 ? `${periodLabel(period)} · in progress` : periodLabel(period)}</Cell>
-                <Cell align="right">
-                  <Gain cents={period.gain_cents} />
-                </Cell>
-                <AmountCell>{period.ttwror === null ? "–" : <PercentChange percent={period.ttwror * 100} />}</AmountCell>
-              </Row>
-            ))}
-          </List>
-        </>
+      {(focus) => (
+        <ColumnChart
+          labels={shown.map((period) => (period.month === null ? String(period.year) : MONTH.format(new Date(Date.UTC(period.year, period.month - 1, 1)))))}
+          shortLabels={by === "month" ? shown.map((period) => MONTH.format(new Date(Date.UTC(period.year, (period.month ?? 1) - 1, 1))).slice(0, 1)) : undefined}
+          series={[{ key: "return", values: shown.map((period) => (period.ttwror === null ? null : period.ttwror * 100)), color: GAIN_COLOR }]}
+          negativeColor="var(--ink-2)"
+          partial={shown.length - 1}
+          height={isDesktop ? 160 : 140}
+          formatY={(value) => formatPercent(value, { signed: value !== 0 })}
+          focus={focus}
+          tooltip={(index) => (
+            <ChartTooltip
+              title={label(shown[index], index)}
+              rows={[
+                { key: "gain", label: "Gain", value: <Gain cents={shown[index].gain_cents} /> },
+                {
+                  key: "return",
+                  label: "Return",
+                  value: shown[index].ttwror === null ? "–" : <PercentChange percent={shown[index].ttwror * 100} />,
+                },
+              ]}
+            />
+          )}
+        />
       )}
-    </Sheet>
+    </ChartCard>
   )
 }
 

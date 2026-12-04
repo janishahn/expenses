@@ -150,20 +150,23 @@ test.describe("Portfolio (mobile)", () => {
     await expect(split).toHaveCount(0)
     await expect(warning).toHaveCount(0)
 
-    // A custom window with its period, returns and the return chart; then one depot's scope.
+    // A tap opens a term's definition.
     await page.goto("/portfolio")
+    await page.getByRole("button", { name: "Unrealized gain" }).tap()
+    await expect(page.getByRole("dialog", { name: "Unrealized gain" })).toContainText("Before tax.")
+    await page.getByRole("button", { name: "Unrealized gain" }).tap()
+    await expect(page.getByRole("dialog", { name: "Unrealized gain" })).toHaveCount(0)
+    // A custom window with its period, returns and the return chart; then one depot's scope.
     await page.getByRole("radiogroup", { name: "Range" }).getByRole("radio", { name: "Custom" }).click()
     await expect(page.getByLabel("From")).toBeVisible()
-    await page.getByRole("region", { name: "Value", exact: true }).getByRole("button", { name: "Chart options" }).click()
-    await page.getByRole("menuitemcheckbox", { name: "Show as return" }).click()
+    await page.getByRole("radiogroup", { name: "Chart" }).getByRole("radio", { name: "Return" }).click()
     await expect(page).toHaveURL(/chart=return/)
-    await expect(page.getByRole("region", { name: "Period" })).toContainText("Closing value")
-    await expect(page.getByRole("list", { name: "Returns by month" })).toContainText("in progress")
+    await expect(page.getByRole("region", { name: "Period" })).toContainText("Money-weighted return")
+    await expect(page.getByRole("region", { name: "Returns" }).getByText("In progress")).toBeVisible()
     await expectFitsThePhone(page)
-    await page.getByRole("button", { name: "All real depots" }).click()
+    await page.getByRole("button", { name: "All depots" }).click()
     await page.getByRole("menuitemcheckbox", { name: "Ideas (paper)" }).click()
     await expect(page.getByRole("list", { name: "Holdings" }).getByRole("listitem")).toHaveCount(1)
-    await expect(page.getByRole("region", { name: "Net worth" })).toHaveCount(0)
 
     for (const path of ["/portfolio/activity", "/portfolio/dividends", "/portfolio/year", "/settings/depots"]) {
       await page.goto(path)

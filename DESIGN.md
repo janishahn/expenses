@@ -262,10 +262,13 @@ chips.
 Every chart is a `ChartCard`:
 
 - 44px header: plain-noun title on the left. Controls on the right in fixed
-  order: range segmented control, then ⋯ (Show as table, Open in Insights, Hide
-  from dashboard, plus chart-specific toggles).
+  order: a view segmented control that changes how the chart draws (Value |
+  Return), the range segmented control, then ⋯ (Show as table, Open in
+  Insights, Hide from dashboard, plus chart-specific toggles).
   On mobile a range control with more than four options takes its own
-  full-width row below the title.
+  full-width row below the title; the view control stays beside the title.
+- A quiet button may end the legend when it sets up what the legend shows
+  (Compare with… on the portfolio return).
 - An optional lead line under the header holds the card's figure with its
   change and window, when a range changes them. On desktop the figure stays in
   the header and the lead carries only the change.
@@ -315,16 +318,15 @@ Chart styles:
   clipped on the left.
 - Portfolio value: an `ink` line for the value and Invested as an `ink-3` step
   line. Range control 1D, 1W, 1M, YTD, 1Y, Max, Custom; 1D and 1W draw delayed
-  intraday values, the others daily ones. The lead names the range's gain and
-  time-weighted return with its window ("+1.204 € · +4,1 % since 3 Dec
-  2025"); 1D shows the day's change of the holdings priced on the latest
-  price day, named "today" or by that date before the market opens. Long ranges draw at most about 600 real points, never
-  interpolated ones. An axis of months across more than a year names the year
-  at January. Custom takes From and To dates in the view row, starting as the
-  range shown before it. The ⋯ menu holds Show as return (kept in the URL),
-  which draws the time-weighted return in `ink` and the comparison's price
-  return in a category color ("MSCI World (EUNL), price" in the legend), and
-  Compare with…, a dialog of five ETF presets, Other ISIN…, and None.
+  intraday values, the others daily ones. Long ranges draw at most about 600
+  real points, never interpolated ones. An axis of months across more than a
+  year names the year at January. Custom takes From and To dates in the view
+  row, starting as the range shown before it. The view control Value | Return
+  (kept in the URL) draws Return as the time-weighted return in `ink` and the
+  comparison's price return in a category color ("MSCI World (EUNL), price" in
+  the legend); its legend ends in Compare with…, a dialog of five ETF presets,
+  Other ISIN…, and None. Return is disabled on 1D, which has no closes to draw
+  a return from; the choice stays in the URL for the next range.
 - Price: an `ink` line of one security's price with the same ranges, buys as
   `ink` dots and sells as `ink` rings on their day's price, and the average
   cost per share held as a dashed `ink-3` level (not on 1D and 1W, and not
@@ -337,12 +339,16 @@ Chart styles:
   header), with the seven largest slices and Other; the table lists every
   slice. Holdings and depots take palette colors by size, so named slices
   never share one. Selecting a holding opens it.
+- Returns: one signed column per month (the latest twelve) or year, the
+  time-weighted return in `income` above a zero line and in `ink-2` below it,
+  the period in progress inside the dashed outline. The tooltip gives the gain
+  and the return; the table lists every period with both, newest first.
 - Net worth: Net worth in `ink`, Portfolio and Balance in two category colors,
-  from the first booking. It shows only when both modules are on. Holdings
-  without a price count as nothing, so the lead names them ("Without 1
+  from the first booking, on the Dashboard while both modules are on. Holdings
+  without a price count as nothing, so the lead names them ("Excludes 1
   unpriced holding").
 - Y-axis labels appear on full-page analysis charts (Insights, Forecast, What
-  If) and on a holding's price chart on desktop. Dashboard, portfolio, and
+  If), on column charts, and on a holding's price chart on desktop. Dashboard, portfolio, and
   peek charts omit them; the tooltip and title carry values.
 
 Data integrity:
@@ -381,9 +387,12 @@ pages below fix the structure; the current pages show the content.
   comparison, the overall budget (bar, left and per day, likely total) when one
   is set, then Balance, Income, and Net in one row. Then Budgets, Recent,
   Balance, Spending by category, Category share as a small ring with its five
-  largest shares, and Durable purchases. A tag filter reaches every card but
-  the balance: durable purchases follow it, and Budgets and the budget pace
-  hide, since a budget covers all of a category's spending.
+  largest shares, and Durable purchases. With the portfolio on too, Net worth
+  follows Balance and Recent (Balance on mobile), with Open in Portfolio and
+  Hide from dashboard in ⋯, once there is a booking. A tag filter reaches
+  every card but the balance and net worth: durable purchases follow it, and
+  Budgets and the budget pace hide, since a budget covers all of a category's
+  spending.
 - **Printing Transactions.** ⋯ › Print… and Cmd+P load every row for the
   current period and filters, then open the print dialog with a paper ledger:
   the app name and print time, the title, period, and filters, then a
@@ -411,31 +420,37 @@ pages below fix the structure; the current pages show the content.
   average spending by weekday and the weekend share), and Budget history with
   a "Within" count of full months. No horizontal bar lists.
 - **Portfolio.** The header holds the privacy toggle. With more than one depot
-  or a virtual one, the view row holds a Depot pill (kept in the URL): all real depots ("All
-  depots" without a virtual one), or one depot, virtual ones named "Ideas ·
-  virtual". It scopes every card. Value (the total in its header) beside
-  Allocation, then Holdings full width, then Period beside Returns (Returns
-  alone on 1D, whose change the Value header gives), then Net
-  worth when both modules are on and the page shows all real depots; on mobile
-  the cards stack in that order. Period lists the range's opening value, money
-  added, gain, closing value, the time-weighted return after taxes and fees,
-  IRR ("a year" when annualized), and max drawdown with its dates; a past
-  window names its unpriced holdings as text, not a link. Returns
-  lists each month's or year's gain and return, newest first, the current one
-  "in progress", twelve months, then all on request. Holdings rows:
-  security glyph (the company logo when there is one), name, depot ("2
-  depots" for several), shares, price (with its date before it when older than
-  five weekdays), the day's change in percent, unrealized gain, and value;
-  mobile rows keep name, day, and value. Securities without any price follow
-  in an Unpriced band with dashes. Sort: Value, Day, Unrealized, Name. A row opens
-  the holding. An Open/Closed control in the Holdings header (kept in the URL)
-  switches to the securities sold off in every depot: name, depot, the last
-  sale's date, and the realized gain, newest sale first, without a sort; mobile
-  rows keep name and gain. While a holding is unpriced, Value, Allocation, and
-  Net worth carry the note "Without 1 unpriced holding" as a link to the
-  Unpriced band, and a value of only unpriced holdings reads "–". 1D shows "–"
-  without an earlier price, and the return "–" while nothing was invested in the
-  range. Without bookings the page is one empty state that opens Activity.
+  or a paper one, the view row holds a Depot pill (kept in the URL): All
+  depots (every real depot), one depot, then the paper depots after a
+  separator ("Ideas (paper)"), and Manage depots… at the end. It scopes every
+  card. Strip: Value (its detail the unpriced note), Today (the holdings' day
+  change with its percent, "today" or the price day's date), Unrealized gain
+  (its return on the cost), and Gain of the range with its time-weighted
+  return and window ("+5,0 % since 4 Dec 2025", "from 1 Mar 2026 to 3 Apr
+  2026"); 1D leaves Gain out, since today's change is its whole range. On
+  mobile the summary card leads with Value. Then Value beside Allocation,
+  Holdings full width, Tags, then Period beside Returns (Returns alone on 1D).
+  Period lists only what the strip lacks: opening value, net invested,
+  money-weighted return ("a year" when annualized), and max drawdown with its
+  dates ("−3,7 % from 6 Apr 2026 to 29 Sep 2026"); a past window names its
+  unpriced holdings as text. Holdings rows: security glyph (the company logo
+  when there is one), name, depot ("2 depots" for several), shares, price
+  (with its date before it when older than five weekdays), the day's change in
+  percent, unrealized gain with its percent before it, and value; mobile rows
+  keep name, one change, and value, where the change is the day's when sorted
+  by Day and the unrealized gain in percent otherwise, and the column head
+  says which. Securities without any price follow in an Unpriced band with
+  dashes, the price column saying "Looking up" or "No symbol". Sort: Value,
+  Day, Unrealized, Name. A row opens the holding. An Open/Closed control in
+  the Holdings header (kept in the URL) switches to the securities sold off in
+  every depot: name, depot, the last sale's date, and the realized gain,
+  newest sale first, without a sort; mobile rows keep name and gain. While a
+  holding is unpriced, the Value figure's detail says so once ("Excludes 1
+  unpriced holding"), as a link to the Unpriced band, and a value of only
+  unpriced holdings reads "–". Today shows "–" without an earlier price, and
+  the return "–" while nothing was invested in the range. Without bookings
+  the page is one empty state with Import statements and Add booking, which
+  open their dialogs in place.
 - **Holding.** Breadcrumb Portfolio › name; ⋯ holds Add booking, Set price…,
   and Change symbol…. Strip: Value (with the day's change, or the price's date
   when it is old), Unrealized gain (its return on the cost), Average cost (per
@@ -530,12 +545,12 @@ pages below fix the structure; the current pages show the content.
   funds and ETFs, Fund type with each type's exemption; Notes follow the
   properties.
 - **Tags on Portfolio.** After Holdings, when any tag exists: each tag's
-  value, share, and target, untagged holdings as No tag. The header holds an
-  Invest amount field and Targets (a dialog of one percent field per tag, at
-  most 100 % together). With an amount, a Next column shows where it goes:
-  the largest shortfalls first, never past a target, and Without a target
-  for the rest. Unpriced holdings are named in the meta, as on Net worth; on
-  phones, in a last muted row, since the header has no room.
+  value, share, target, and deviation (the share less the target, in
+  percentage points), untagged holdings as No tag; mobile rows keep tag,
+  share, and deviation. The header holds the Invest label, an amount field,
+  and Targets (a dialog of one percent field per tag, at most 100 %
+  together). With an amount, a Next column shows where it goes: the largest
+  shortfalls first, never past a target, and Without a target for the rest.
 - **Recurring.** Views: Commitments (strip, Expenses and Income bands) and Audit
   (annual totals, Annual mix donut, true-cost list). The peek holds the
   schedule, Cost, Upcoming, and Posted sections.
@@ -681,6 +696,10 @@ One name per figure, on every page and on iOS.
 | Depot: an account that holds securities | Broker account, Portfolio |
 | Paper depot: a depot to mirror another depot or try ideas. It counts only when chosen on its own, never in All depots, net worth or the year's figures | Virtual depot, Musterdepot, Demo depot |
 | Max drawdown: the deepest fall of the time-weighted return from an earlier high within the range | Max loss |
+| Today: the holdings' change since the previous close, named "today" or by the price day | Day change |
+| Net invested: money paid in minus money paid out within a range | Money added |
+| Time-weighted return: the return of the holdings, whenever money was paid in; after taxes and fees | TTWROR |
+| Money-weighted return: the rate the user's own money earned, counting when it was paid in and out | IRR |
 | Comparison: a security's price change over the same range, beside the time-weighted return; an accumulating ETF's price includes its dividends, and the portfolio's return is after taxes and fees | Benchmark index |
 
 A period in progress compares with as many days at the start of the previous
