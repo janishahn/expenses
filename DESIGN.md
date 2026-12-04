@@ -267,8 +267,9 @@ Every chart is a `ChartCard`:
   order: a view segmented control that changes how the chart draws (Value |
   Return), the range segmented control, then ⋯ (Show as table, Open in
   Insights, Hide from dashboard, plus chart-specific toggles).
-  On mobile a range control with more than four options takes its own
-  full-width row below the title; the view control stays beside the title.
+  On mobile, and in a card too narrow for every control beside the title, a
+  range control with more than four options takes its own full-width row below
+  the title; the view control stays beside the title.
 - A quiet button may end the legend when it sets up what the legend shows
   (Compare with… on the portfolio return).
 - An optional lead line under the header holds the card's figure with its
@@ -391,7 +392,8 @@ pages below fix the structure; the current pages show the content.
   Balance, Spending by category, Category share as a small ring with its five
   largest shares, and Durable purchases. With the portfolio on too, Net worth
   follows Balance and Recent (Balance on mobile), with Open in Portfolio and
-  Hide from dashboard in ⋯, once there is a booking. A tag filter reaches
+  Hide from dashboard in ⋯, once a real depot has held a priced value or holds
+  an unpriced security. A tag filter reaches
   every card but the balance and net worth: durable purchases follow it, and
   Budgets and the budget pace hide, since a budget covers all of a category's
   spending.
@@ -443,7 +445,8 @@ pages below fix the structure; the current pages show the content.
   by Day and the unrealized gain in percent otherwise, and the column head
   says which. Securities without any price follow in an Unpriced band with
   dashes, the price column saying "Looking up" or "No symbol". Sort: Value,
-  Day, Unrealized, Name. A row opens the holding. An Open/Closed control in
+  Day, Unrealized (by its percent), Name; a row without the figure stays last
+  either way. A row opens the holding. An Open/Closed control in
   the Holdings header (kept in the URL) switches to the securities sold off in
   every depot: name, depot, the last sale's date, and the realized gain,
   newest sale first, without a sort; mobile rows keep name and gain. While a
@@ -706,6 +709,8 @@ One name per figure, on every page and on iOS.
 | Unpriced: a held security without any price, left out of every total | Missing |
 | Depot: an account that holds securities | Broker account, Portfolio |
 | Paper depot: a depot to mirror another depot or try ideas. It counts only when chosen on its own, never in All depots, net worth or the year's figures | Virtual depot, Musterdepot, Demo depot |
+| Tax before allowance: the Vorabpauschale's tax at 26,375 %, before any allowance or church tax | Estimated tax |
+| Shares transferred in, Shares transferred out: shares moved between depots or brokers at their carried cost | Transfer in, Transfer out |
 | Max drawdown: the deepest fall of the time-weighted return from an earlier high within the range | Max loss |
 | Today: the holdings' change since the previous close, named "today" or by the price day | Day change |
 | Net invested: money paid in minus money paid out within a range | Money added |
