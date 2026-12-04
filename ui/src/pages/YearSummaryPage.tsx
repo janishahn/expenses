@@ -138,7 +138,7 @@ function Fees({ summary }: { summary: PortfolioYearSummary }) {
 function ClosedPositions({ summary }: { summary: PortfolioYearSummary }) {
   const navigate = useNavigate()
   return (
-    <Sheet title="Closed positions" meta={summary.closed.length || undefined} body="flush">
+    <Sheet title="Closed positions" meta={summary.closed.length ? "Whole time held" : undefined} body="flush">
       {summary.closed.length ? (
         <>
           <ListHead {...CLOSED_COLUMNS}>
@@ -201,6 +201,8 @@ function YearSummaryPage() {
   const summary = useQuery({
     queryKey: [...PORTFOLIO_KEY, "year-summary", requested],
     queryFn: () => apiFetch<PortfolioYearSummary>(`/api/portfolio/year-summary?year=${requested}`),
+    // Another year's figures never stand in while these load.
+    placeholderData: undefined,
   })
   const years = summary.data?.years ?? []
   const firstYear = Math.min(thisYear, ...years)

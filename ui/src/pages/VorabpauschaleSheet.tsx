@@ -40,6 +40,8 @@ export function VorabpauschaleSheet({ year }: { year: number }) {
   const estimate = useQuery({
     queryKey: [...PORTFOLIO_KEY, "vorabpauschale", year],
     queryFn: () => apiFetch<PortfolioVorabpauschale>(`/api/portfolio/vorabpauschale?year=${year}`),
+    // Another year's figures never stand in while these load.
+    placeholderData: undefined,
   })
   const open = (instrument: PortfolioInstrument) => navigate(holdingPath(instrument.id))
   const data = estimate.data

@@ -13,7 +13,10 @@ from expenses.db.models import Instrument
 from expenses.schemas import PortfolioInstrumentOut, PortfolioUnpricedOut
 from expenses.services.portfolio.analytics import Ledger, holdings
 from expenses.services.portfolio.valuation import PriceBook
-from expenses.services.portfolio.vorabpauschale import distribution_rates
+from expenses.services.portfolio.vorabpauschale import (
+    distribution_rates,
+    dividend_gross_cents,
+)
 
 
 def _cents(amount: Decimal) -> int:
@@ -74,10 +77,10 @@ def dividend_income(ledger: Ledger, today: date) -> DividendIncome:
         if txn.kind != "dividend" or not start < txn.occurred_on <= today:
             continue
         assert txn.instrument_id is not None
-        gross += txn.gross_cents
+        gross += dividend_gross_cents(txn)
         tax += txn.tax_cents
         net += txn.net_cents
-        received[txn.instrument_id] += txn.gross_cents
+        received[txn.instrument_id] += dividend_gross_cents(txn)
     rates = distribution_rates(ledger, replays, start, today)
     open_lots: dict[int, tuple[int, int]] = defaultdict(lambda: (0, 0))
     for replay in replays.values():
