@@ -2277,11 +2277,14 @@ class PortfolioHoldingAccountOut(OutModel):
 
 
 class PortfolioSplitOut(OutModel):
-    """A split Yahoo reports that a depot held through without booking it."""
+    """A split, reported by Yahoo or booked in another depot, that depots held
+    through without booking it."""
 
     on: date
     # Shares after to shares before, such as "4:1".
     ratio: str
+    # The depots that have not booked it.
+    account_ids: list[int]
 
 
 class PortfolioHoldingOut(OutModel):

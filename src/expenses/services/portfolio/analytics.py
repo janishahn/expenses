@@ -115,13 +115,22 @@ class Ledger:
     def splits(self) -> dict[int, list[Split]]:
         """The splits per instrument by day, each once however many depots
         booked it. Brokers book a split days apart, so a booking belongs to the
-        depot's latest unbooked market split of its ratio before it, else to one
-        within `_SAME_SPLIT` after it, else to another booking's split of its
-        ratio within `_SAME_SPLIT`."""
+        nearest market split of its ratio the depot has not booked: any before
+        it that came after the depot's first shares, or one within `_SAME_SPLIT`
+        after it; else to another booking's split of its ratio within
+        `_SAME_SPLIT`."""
         splits = {
             instrument_id: [Split(on, ratio, True) for on, ratio in reported]
             for instrument_id, reported in self.market_splits.items()
         }
+        # When each depot in scope first got shares; other depots' are unknown.
+        first_held: dict[tuple[int, int | None], date] = {}
+        for txn in self.transactions:
+            if txn.kind in ("buy", "transfer_in"):
+                position = (txn.account_id, txn.instrument_id)
+                first_held[position] = min(
+                    first_held.get(position, txn.occurred_on), txn.occurred_on
+                )
         bookings = [
             txn
             for txn in [*self.transactions, *self.other_splits]
@@ -133,25 +142,34 @@ class Ledger:
             assert txn.split_denominator is not None
             ratio = Fraction(txn.split_numerator, txn.split_denominator)
             known = splits.setdefault(txn.instrument_id, [])
+            held_from = first_held.get((txn.account_id, txn.instrument_id))
             open_ = [
                 split
                 for split in known
                 if split.ratio == ratio and txn.account_id not in split.booked
             ]
-            reported = [split for split in open_ if split.market]
-            before = [split for split in reported if split.on <= txn.occurred_on]
-            split = (
-                before[-1]
-                if before
-                else next(
+            reported = [
+                split
+                for split in open_
+                if split.market
+                and (held_from is None or split.on > held_from)
+                and split.on - txn.occurred_on <= _SAME_SPLIT
+            ]
+            split = min(
+                reported,
+                key=lambda split: abs(split.on - txn.occurred_on),
+                default=None,
+            )
+            if split is None:
+                split = next(
                     (
                         split
                         for split in open_
-                        if abs(txn.occurred_on - split.on) <= _SAME_SPLIT
+                        if not split.market
+                        and abs(txn.occurred_on - split.on) <= _SAME_SPLIT
                     ),
                     None,
                 )
-            )
             if split is None:
                 split = Split(txn.occurred_on, ratio, False)
                 known.append(split)
@@ -178,6 +196,18 @@ class Ledger:
             if on <= day:
                 units *= split.ratio
         return units
+
+    def split_gap(self, account_id: int, instrument_id: int, day: date) -> Split | None:
+        """A split the depot books on another day than the market's, with `day`
+        from the earlier of the two to before the later: the depot's shares and
+        the market's are then in different units."""
+        for split in self.splits.get(instrument_id, ()):
+            booked_on = split.booked.get(account_id)
+            if booked_on is not None and (
+                min(split.on, booked_on) <= day < max(split.on, booked_on)
+            ):
+                return split
+        return None
 
     def per_share(
         self, account_id: int, instrument_id: int, priced_on: date, counted_on: date
@@ -446,22 +476,29 @@ def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsO
     def pending_split(
         instrument: Instrument, account_ids: list[int]
     ) -> PortfolioSplitOut | None:
-        """The latest split a depot held the instrument into without booking it."""
+        """The latest split depots held the instrument into without booking it,
+        with those depots."""
         for split in reversed(ledger.splits.get(instrument.id, [])):
             if split.on > as_of:
                 continue
             before = split.on - timedelta(days=1)
             if before not in held_by_day:
                 held_by_day[before] = held_positions(ledger, before)
-            for account_id in account_ids:
-                booked_on = split.booked.get(account_id)
-                if (account_id, instrument.id) in held_by_day[before] and (
-                    booked_on is None or booked_on > as_of
-                ):
-                    return PortfolioSplitOut(
-                        on=split.on,
-                        ratio=f"{split.ratio.numerator}:{split.ratio.denominator}",
-                    )
+            unbooked = [
+                account_id
+                for account_id in account_ids
+                if (account_id, instrument.id) in held_by_day[before]
+                and (
+                    (booked_on := split.booked.get(account_id)) is None
+                    or booked_on > as_of
+                )
+            ]
+            if unbooked:
+                return PortfolioSplitOut(
+                    on=split.on,
+                    ratio=f"{split.ratio.numerator}:{split.ratio.denominator}",
+                    account_ids=unbooked,
+                )
         return None
 
     held: list[PortfolioHoldingOut] = []

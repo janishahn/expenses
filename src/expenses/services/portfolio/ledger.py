@@ -324,6 +324,7 @@ def _check_depots(
     for account_id in account_ids:
         transactions = depot_transactions(db, account_id)
         replay_depot(transactions)
+        _check_transfers(db, account_id, transactions)
         splits = set()
         for txn in transactions:
             if txn.kind != "split":
@@ -340,6 +341,34 @@ def _check_depots(
             if split in splits:
                 raise LedgerError("This depot already has this split on this day.")
             splits.add(split)
+
+
+def _check_transfers(
+    db: Session, account_id: int, transactions: list[PortfolioTransaction]
+) -> None:
+    """Refuse a transfer while the depot's shares and the market's are in
+    different units: the other depot's would not match them."""
+    transfers = [
+        txn for txn in transactions if txn.kind in ("transfer_in", "transfer_out")
+    ]
+    if not transfers or not any(txn.kind == "split" for txn in transactions):
+        return
+    # Imported here: analytics builds on this module.
+    from expenses.services.portfolio import analytics
+
+    scope = analytics.load_ledger(db, transfers[0].user_id, account_id)
+    for txn in transfers:
+        assert txn.instrument_id is not None
+        split = scope.split_gap(account_id, txn.instrument_id, txn.occurred_on)
+        if split is not None:
+            booked_on = split.booked[account_id]
+            raise LedgerError(
+                f"This depot books the {split.ratio.numerator}:"
+                f"{split.ratio.denominator} split of {split.on.isoformat()} on "
+                f"{booked_on.isoformat()}, so its shares are in other units than "
+                f"the market's in between. Book the transfer outside those days, "
+                f"or the split on {split.on.isoformat()}."
+            )
 
 
 def _assign(

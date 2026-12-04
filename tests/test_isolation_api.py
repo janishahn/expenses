@@ -983,4 +983,8 @@ def test_portfolio_data_is_user_scoped(
     [owner_holding] = client.get(
         "/api/portfolio/holdings", params={"as_of": "2026-03-02"}
     ).json()["holdings"]
-    assert owner_holding["pending_split"] == {"on": "2026-02-02", "ratio": "2:1"}
+    assert owner_holding["pending_split"] == {
+        "on": "2026-02-02",
+        "ratio": "2:1",
+        "account_ids": [depot_id],
+    }

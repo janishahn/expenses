@@ -9974,8 +9974,15 @@
         "type": "object"
       },
       "PortfolioSplitOut": {
-        "description": "A split Yahoo reports that a depot held through without booking it.",
+        "description": "A split, reported by Yahoo or booked in another depot, that depots held\nthrough without booking it.",
         "properties": {
+          "account_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Account Ids",
+            "type": "array"
+          },
           "on": {
             "format": "date",
             "title": "On",
@@ -9988,7 +9995,8 @@
         },
         "required": [
           "on",
-          "ratio"
+          "ratio",
+          "account_ids"
         ],
         "title": "PortfolioSplitOut",
         "type": "object"
@@ -18959,7 +18967,7 @@
     },
     "/api/portfolio/price-on": {
       "get": {
-        "description": "The price to prefill a booking with: the user's own price or the stored\nclose on or before the date, in the shares of that date after the splits\nsince, on the market's days: those Yahoo reports, and those booked in the\nscope as Holdings counts them, the real depots' and `depot_id`'s own. None\nfor a security the user does not use yet; its closes arrive once a booking\nof it is saved.",
+        "description": "The price to prefill a booking with: the user's own price or the stored\nclose on or before the date, in the shares of that date: `depot_id`'s, as\nHoldings counts them, or else the market's. The splits are those Yahoo\nreports and those booked in the real depots and `depot_id`. None for a\nsecurity the user does not use yet; its closes arrive once a booking of it\nis saved.",
         "operationId": "get_price_on_api_portfolio_price_on_get",
         "parameters": [
           {

@@ -358,10 +358,26 @@ def estimate(
             )
             # Micros per share × shares (e8) → cents: divide by 10**4 × 10**8.
             scale = Decimal(10**12)
-            months_owed = sum(
-                Decimal(lot.quantity_e8)
-                * (13 - lot.acquired_on.month if lot.acquired_on.year == year else 12)
-                for lot in lots
+            # In the market's shares of `through`, as the prices: a depot may
+            # book a split before the market has it.
+            to_market = ledger.units(instrument_id, through) / ledger.units(
+                instrument_id, through, account_id
+            )
+            months_owed = (
+                sum(
+                    (
+                        Decimal(lot.quantity_e8)
+                        * (
+                            13 - lot.acquired_on.month
+                            if lot.acquired_on.year == year
+                            else 12
+                        )
+                        for lot in lots
+                    ),
+                    Decimal(0),
+                )
+                * to_market.numerator
+                / to_market.denominator
             )
             vorabpauschale = _cents(per_share * months_owed / 12 / scale)
             exemption = PARTIAL_EXEMPTION_BP[fund_type]

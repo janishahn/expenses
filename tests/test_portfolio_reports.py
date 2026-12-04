@@ -304,6 +304,18 @@ def test_a_split_booked_after_the_turn_of_the_year_keeps_the_opening_price() -> 
     )
 
 
+def test_a_split_booked_before_the_market_has_it_keeps_one_unit() -> None:
+    bookings = _Bookings(_instrument())
+    bookings.market_splits = {1: [(date(2027, 1, 4), Fraction(2))]}
+    bookings.buy(date(2025, 6, 1), 10, 100_000)
+    # The depot books the split on 30 December; the market applies it in January.
+    bookings.add("split", date(2026, 12, 30), split_numerator=2, split_denominator=1)
+    book = _book((date(2026, 1, 2), 100), (date(2026, 12, 30), 110))
+    [row] = estimate(bookings.ledger(), book, {}, 2026, date(2027, 2, 1)).rows
+    # 2.24 EUR a share on the 10 shares the market counts.
+    assert (row.quantity_e8, row.vorabpauschale_cents) == (20 * 10**8, 2_240)
+
+
 def test_the_estimate_compares_with_the_booked_tax() -> None:
     bookings = _Bookings(_instrument())
     bookings.buy(date(2025, 6, 1), 100, 1_000_000)

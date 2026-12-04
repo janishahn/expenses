@@ -14,7 +14,6 @@ import type {
   PortfolioPriceHistory,
   PortfolioRealizedGains,
   PortfolioTransaction,
-  PortfolioTransactionKind,
   PortfolioUnpriced,
 } from "../app/api-types"
 import { formatAmount, formatClockTime, formatPercent, formatPricePrivate, formatQuantity, formatShortDate } from "../app/format"
@@ -551,35 +550,6 @@ function SecurityCard({
   )
 }
 
-const KIND_ORDER: Record<PortfolioTransactionKind, number> = {
-  split: 0,
-  buy: 1,
-  transfer_in: 1,
-  dividend: 2,
-  fee: 2,
-  tax: 2,
-  sell: 3,
-  transfer_out: 3,
-}
-
-// Whether a depot held the security at the end of the day before `day`, from its bookings oldest
-// first: buys and transfers in add shares, sales and transfers out remove them, splits scale them.
-function heldBefore(bookings: PortfolioTransaction[], accountId: number, day: string): boolean {
-  let shares = 0
-  // Within a day the ledger takes splits first, then additions, then removals.
-  const oldestFirst = [...bookings].reverse().sort((a, b) => a.occurred_on.localeCompare(b.occurred_on) || KIND_ORDER[a.kind] - KIND_ORDER[b.kind])
-  for (const booking of oldestFirst) {
-    if (booking.account_id !== accountId || booking.occurred_on >= day) continue
-    const quantity = booking.quantity_e8 ?? 0
-    if (booking.kind === "buy" || booking.kind === "transfer_in") shares += quantity
-    else if (booking.kind === "sell" || booking.kind === "transfer_out") shares -= quantity
-    // The ledger rounds a split position to whole 1e-8 shares.
-    else if (booking.kind === "split" && booking.split_numerator && booking.split_denominator)
-      shares = Math.round((shares * booking.split_numerator) / booking.split_denominator)
-  }
-  return shares > 0
-}
-
 function holdingMetrics(
   name: string,
   holding: PortfolioHolding | undefined,
@@ -697,18 +667,6 @@ function HoldingPage() {
   const heldIn = (holding?.accounts ?? []).map((account) => account.account_id)
   // A new booking starts in an active depot that holds the security, else the likely one.
   const firstDepot = heldIn.find((id) => depots.data?.some((depot) => depot.id === id && !depot.archived_at))
-  // As the server's warning: depots that held shares on the day before the split and booked no
-  // split from then to the server's today.
-  const asOf = holdings.data.as_of
-  const unsplit = split
-    ? heldIn.filter(
-        (id) =>
-          heldBefore(bookings, id, split.on) &&
-          !bookings.some(
-            (entry) => entry.kind === "split" && entry.account_id === id && entry.occurred_on >= split.on && entry.occurred_on <= asOf
-          )
-      )
-    : []
 
   return (
     <Panel
@@ -727,7 +685,7 @@ function HoldingPage() {
           <SettingRow
             label={
               <Status icon={WarningIcon} wrap>
-                Yahoo reports a {split.ratio} split on {formatShortDate(split.on)} that is not booked
+                A {split.ratio} split on {formatShortDate(split.on)} is not booked
               </Status>
             }
           >
@@ -739,7 +697,7 @@ function HoldingPage() {
                   kind: "booking",
                   draft: {
                     isin: instrument.isin,
-                    account_id: unsplit[0] ?? null,
+                    account_id: split.account_ids[0] ?? null,
                     kind: "split",
                     occurred_on: split.on,
                     split_numerator: numerator,

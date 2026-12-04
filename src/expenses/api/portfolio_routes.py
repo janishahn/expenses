@@ -804,11 +804,11 @@ def get_price_on(
     db: Session = Depends(get_db),
 ):
     """The price to prefill a booking with: the user's own price or the stored
-    close on or before the date, in the shares of that date after the splits
-    since, on the market's days: those Yahoo reports, and those booked in the
-    scope as Holdings counts them, the real depots' and `depot_id`'s own. None
-    for a security the user does not use yet; its closes arrive once a booking
-    of it is saved."""
+    close on or before the date, in the shares of that date: `depot_id`'s, as
+    Holdings counts them, or else the market's. The splits are those Yahoo
+    reports and those booked in the real depots and `depot_id`. None for a
+    security the user does not use yet; its closes arrive once a booking of it
+    is saved."""
     if depot_id is not None:
         try:
             ledger.user_account(db, user_id, depot_id)
@@ -841,9 +841,10 @@ def get_price_on(
     scope = analytics.Ledger(
         list(splits), {}, market_splits=analytics.market_splits(db, {instrument_id})
     )
-    price = analytics.price_in_units(
-        scope, instrument_id, quote.price_micros, quote.on, on
+    ratio = scope.units(instrument_id, quote.on) / scope.units(
+        instrument_id, on, depot_id
     )
+    price = Decimal(quote.price_micros) * ratio.numerator / ratio.denominator
     return {
         "price": {
             "on": quote.on,

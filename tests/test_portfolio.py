@@ -841,27 +841,34 @@ def test_a_split_changes_no_value_or_return(
     split_on = _START + timedelta(days=day)
     end = _START + timedelta(days=len(closes) - 1)
     numerator, denominator = ratio
-    # The broker books the market's split a few days off, unless shares move.
-    booked_on = split_on
-    if moved is None:
-        booked_on = min(
-            max(split_on + timedelta(days=late), _START + timedelta(1)), end
+    # The broker books the market's split a few days off.
+    booked_on = min(max(split_on + timedelta(days=late), _START + timedelta(1)), end)
+    booking = _no_cash(
+        id=2,
+        account_id=1,
+        kind="split",
+        occurred_on=booked_on,
+        split_numerator=numerator,
+        split_denominator=denominator,
+    )
+    market_splits = {1: [(split_on, Fraction(numerator, denominator))]}
+    moved_on = None
+    if moved is not None and day + moved < len(closes):
+        moved_on = split_on + timedelta(days=moved)
+        gap = Ledger([booking], {}, market_splits=market_splits).split_gap(
+            1, 1, moved_on
         )
+        if gap is not None:
+            # The ledger refuses a transfer while the depot's shares and the
+            # market's are in different units.
+            assert min(split_on, booked_on) <= moved_on < max(split_on, booked_on)
+            return
 
     def points(split: bool) -> list[tuple[int, float]]:
         ledger, book = _priced(closes, None)
         if split:
-            ledger.transactions.append(
-                _no_cash(
-                    id=2,
-                    account_id=1,
-                    kind="split",
-                    occurred_on=booked_on,
-                    split_numerator=numerator,
-                    split_denominator=denominator,
-                )
-            )
-            ledger.market_splits = {1: [(split_on, Fraction(numerator, denominator))]}
+            ledger.transactions.append(booking)
+            ledger.market_splits = market_splits
             # Closes from the split on are in the new shares.
             book = PriceBook(
                 {
@@ -877,8 +884,7 @@ def test_a_split_changes_no_value_or_return(
                     }
                 }
             )
-        if moved is not None and day + moved < len(closes):
-            moved_on = split_on + timedelta(days=moved)
+        if moved_on is not None:
             shares = 10 * 10**8 * (numerator if split else 1)
             shares //= denominator if split else 1
             ledger.transactions += [
@@ -1225,7 +1231,7 @@ def test_valuation_reports_exact_amounts(
             held["pending_split"],
         )
 
-    pending = {"on": split_day, "ratio": "2:1"}
+    pending = {"on": split_day, "ratio": "2:1", "account_ids": [second]}
     assert split_holding() == ([48_000, 12_000], 2_500, pending)
     # The same split, booked as 4:2, counts once.
     book(
@@ -1984,10 +1990,12 @@ def test_one_split_booked_by_two_depots_on_different_days_counts_once() -> None:
     assert ledger.units(1, june + timedelta(days=300)) == 4
 
 
-def _late_split(booked: dict[int, int], market: int | None) -> tuple[Ledger, PriceBook]:
+def _late_split(
+    booked: dict[int, int | None], market: int | None
+) -> tuple[Ledger, PriceBook]:
     """Ten shares bought at 100 in each depot of `booked`; a 2:1 split each
-    depot books on its day, and the market on its own when given. Closes are
-    50 from day 2 on."""
+    depot books on its day (None: never), and the market on its own when
+    given. Closes are 50 from day 2 on."""
     ledger, book = _priced([10**8, 10**8] + [5 * 10**7] * 18, None)
     bought = ledger.transactions[0]
     for account_id, day in booked.items():
@@ -2008,9 +2016,12 @@ def _late_split(booked: dict[int, int], market: int | None) -> tuple[Ledger, Pri
                     net_cents=bought.net_cents,
                 )
             )
-        ledger.transactions.append(
-            _split_booking(20 + account_id, account_id, _START + timedelta(days=day))
-        )
+        if day is not None:
+            ledger.transactions.append(
+                _split_booking(
+                    20 + account_id, account_id, _START + timedelta(days=day)
+                )
+            )
     if market is not None:
         ledger.market_splits = {1: [(_START + timedelta(days=market), Fraction(2))]}
     return ledger, book
@@ -2038,6 +2049,107 @@ def test_a_split_booked_off_the_market_day_keeps_the_value(booked, market) -> No
         100_000 * len(booked),
         5 * 10**7,
         None,
+    )
+
+
+@pytest.mark.parametrize("older", [-700, 0], ids=["years-before", "on-the-buy-day"])
+def test_an_early_booking_belongs_to_the_next_split_not_an_older_one(older) -> None:
+    # Booked the day before the market's split; Yahoo also reports a split of
+    # the same ratio from before the shares were held.
+    ledger, book = _late_split({1: 1}, 2)
+    ledger.market_splits[1].insert(0, (_START + timedelta(days=older), Fraction(2)))
+    result = performance(ledger, book, None, _START + timedelta(days=19))
+    assert {point.value_cents for point in result.points} == {100_000}
+    [held] = holdings(ledger, book, _START + timedelta(days=19)).holdings
+    assert held.pending_split is None
+
+
+def test_the_split_warning_names_only_the_depots_without_a_booking() -> None:
+    # Depot 1 books the split the day before the market, depot 2 never.
+    ledger, book = _late_split({1: 1, 2: None}, 2)
+    [held] = holdings(ledger, book, _START + timedelta(days=5)).holdings
+    assert held.pending_split is not None
+    assert held.pending_split.account_ids == [2]
+
+
+def test_a_transfer_while_a_depot_lags_the_market_split_is_refused(
+    api_client: TestClient, csrf_headers: dict[str, str], db_session, monkeypatch
+) -> None:
+    client, headers = api_client, csrf_headers
+    monkeypatch.setattr(portfolio_routes, "new_client", FakeMarket().client)
+    depot, other = (
+        client.post(
+            "/api/portfolio/accounts", headers=headers, json={"name": name}
+        ).json()["id"]
+        for name in ("Main", "Second")
+    )
+
+    def post(body: dict):
+        return client.post("/api/portfolio/transactions", headers=headers, json=body)
+
+    buy = _booking(
+        depot,
+        "buy",
+        "2026-01-05",
+        isin=_ISIN,
+        quantity_e8=10 * 10**8,
+        price_micros=100_000_000,
+        gross_cents=100_000,
+        net_cents=-100_000,
+    )
+    assert post(buy).status_code == 200
+    # The market splits 2:1 on Monday; the depot books it on Wednesday.
+    instrument_id = db_session.scalar(
+        select(Instrument.id).where(Instrument.isin == _ISIN)
+    )
+    db_session.add_all(
+        [
+            InstrumentSplit(
+                instrument_id=instrument_id,
+                split_on=date(2026, 1, 12),
+                numerator=2,
+                denominator=1,
+            ),
+            PriceDaily(
+                instrument_id=instrument_id,
+                trade_date=date(2026, 1, 12),
+                close_micros=50_000_000,
+            ),
+        ]
+    )
+    db_session.commit()
+    split = _booking(
+        depot, "split", "2026-01-14", isin=_ISIN, split_numerator=2, split_denominator=1
+    )
+    assert post(split).status_code == 200
+
+    def price_on(**params) -> int:
+        response = client.get(
+            "/api/portfolio/price-on",
+            params={"isin": _ISIN, "on": "2026-01-13"} | params,
+        )
+        return response.json()["price"]["price_micros"]
+
+    # On Tuesday the depot still counts old shares; the market new ones.
+    assert price_on(depot_id=depot) == 100_000_000
+    assert price_on() == 50_000_000
+    assert price_on(depot_id=other) == 50_000_000
+
+    moved = {"isin": _ISIN, "quantity_e8": 10 * 10**8}
+    refused = post(_booking(depot, "transfer_out", "2026-01-13", **moved))
+    assert refused.status_code == 422
+    assert "on 2026-01-14" in refused.json()["detail"]
+    # From the depot's booking on, both count new shares.
+    moved |= {"quantity_e8": 20 * 10**8}
+    assert (
+        post(_booking(depot, "transfer_out", "2026-01-14", **moved)).status_code == 200
+    )
+    arrived = moved | {
+        "carried_cost_cents": 100_000,
+        "carried_acquired_on": "2026-01-05",
+    }
+    assert (
+        post(_booking(other, "transfer_in", "2026-01-14", **arrived)).status_code == 200
     )
 
 
