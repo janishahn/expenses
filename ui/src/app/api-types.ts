@@ -139,3 +139,12 @@ export type PortfolioImportPreview = Schemas["PortfolioImportPreviewOut"]
 export type PortfolioImportResult = Schemas["PortfolioImportResultOut"]
 export type PortfolioLot = Schemas["PortfolioLotOut"]
 export type PortfolioInstrumentIntraday = Schemas["PortfolioInstrumentIntradayOut"]
+// Portfolio reports: year summary, Vorabpauschale, dividend income, notes and tags.
+export type PortfolioYearSummary = Schemas["PortfolioYearSummaryOut"]
+export type PortfolioVorabpauschale = Schemas["PortfolioVorabpauschaleOut"]
+export type PortfolioDividendIncome = Schemas["PortfolioDividendIncomeOut"]
+export type PortfolioFundType = NonNullable<Schemas["PortfolioInstrumentSettingsOut"]["fund_type"]>
+export type PortfolioInstrumentSettings = Schemas["PortfolioInstrumentSettingsOut"]
+export type PortfolioInstrumentSettingsList = Schemas["PortfolioInstrumentSettingsListOut"]
+export type PortfolioTagTargets = Schemas["PortfolioTagTargetsOut"]
+export type PortfolioTagAllocation = Schemas["PortfolioTagAllocationOut"]

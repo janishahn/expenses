@@ -1586,7 +1586,8 @@
                     "assistant",
                     "portfolio",
                     "portfolio-activity",
-                    "portfolio-dividends"
+                    "portfolio-dividends",
+                    "portfolio-year"
                   ],
                   "type": "string"
                 },
@@ -9445,7 +9446,8 @@
                     "assistant",
                     "portfolio",
                     "portfolio-activity",
-                    "portfolio-dividends"
+                    "portfolio-dividends",
+                    "portfolio-year"
                   ],
                   "type": "string"
                 },
@@ -9502,7 +9504,8 @@
                     "assistant",
                     "portfolio",
                     "portfolio-activity",
-                    "portfolio-dividends"
+                    "portfolio-dividends",
+                    "portfolio-year"
                   ],
                   "type": "string"
                 },

@@ -11,7 +11,7 @@ function eur(text: string): RegExp {
 }
 
 test.describe("Portfolio dividends", () => {
-  test("adds each security's dividends up to the month's total and compares the year with the last", async ({ page }) => {
+  test("adds each security's dividends up to the month's total, compares the year with the last, and sums up a year", async ({ page }) => {
     const year = new Date().getFullYear()
     // Mid-June, so the comparison window is the same on every day the test runs.
     await page.clock.setFixedTime(new Date(`${year}-06-15T12:00:00`))
@@ -27,6 +27,10 @@ test.describe("Portfolio dividends", () => {
     await book({ kind: "dividend", occurred_on: `${year - 1}-01-01`, isin: FIRST, gross_cents: 400, net_cents: 400 })
     // After 15 June, so outside the comparison window.
     await book({ kind: "dividend", occurred_on: `${year - 1}-07-01`, isin: SECOND, gross_cents: 300, net_cents: 300 })
+    // Last year, a round trip in FIRST (a closed position with a 20 € gain) and SECOND still held.
+    await book({ kind: "buy", occurred_on: `${year - 1}-02-02`, isin: FIRST, quantity_e8: 10e8, price_micros: 10e6, gross_cents: 10_000, net_cents: -10_000 })
+    await book({ kind: "sell", occurred_on: `${year - 1}-03-02`, isin: FIRST, quantity_e8: 10e8, price_micros: 12e6, gross_cents: 12_000, net_cents: 12_000 })
+    await book({ kind: "buy", occurred_on: `${year - 1}-02-02`, isin: SECOND, quantity_e8: 5e8, price_micros: 20e6, gross_cents: 10_000, net_cents: -10_000 })
     await request.dispose()
 
     await page.goto("/portfolio/dividends")
@@ -63,5 +67,21 @@ test.describe("Portfolio dividends", () => {
     await expect(payments.getByRole("listitem")).toHaveCount(2)
     await expect(payments.getByRole("listitem", { name: FIRST })).toContainText(eur("+4,00 €"))
     await expect(payments.getByRole("listitem", { name: SECOND })).toContainText(eur("+3,00 €"))
+    // The security still held paid in the last 12 months.
+    await expect(page.getByRole("list", { name: "Dividend income" }).getByRole("listitem", { name: SECOND })).toBeVisible()
+
+    await page.goto(`/portfolio/year?year=${year - 1}`)
+    await expect(page.getByText("Realized gain", { exact: true }).first().locator("..")).toContainText(eur("+20,00 €"))
+    const closed = page.getByRole("list", { name: "Closed positions" }).getByRole("listitem", { name: FIRST })
+    await expect(closed).toContainText(eur("+20,00 €"))
+    await page.getByRole("button", { name: "More actions" }).click()
+    const download = page.waitForEvent("download")
+    await page.getByRole("menuitem", { name: "Export bookings CSV" }).click()
+    const csv = await (await download).createReadStream().then(async (stream) => {
+      let text = ""
+      for await (const chunk of stream) text += String(chunk)
+      return text
+    })
+    expect(csv.split(/\r?\n/)).toContain(`Sale,${year - 1}-03-02,Consorsbank,${FIRST},,10,120.00,0.00,0.00,120.00,100.00,20.00`)
   })
 })

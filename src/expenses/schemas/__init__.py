@@ -129,6 +129,7 @@ PhoneTab = Literal[
     "portfolio",
     "portfolio-activity",
     "portfolio-dividends",
+    "portfolio-year",
 ]
 
 

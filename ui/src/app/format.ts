@@ -73,6 +73,12 @@ export function formatClockTime(isoDateTime: string): string {
 const RATIO_FORMAT = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 // "0,59×": how fast something runs against an even pace.
+const RATE_FORMAT = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 3 })
+// A published rate as given, such as the Basiszins or a tax rate: "3,20 %", "26,375 %".
+export function formatRate(ratio: number): string {
+  return `${RATE_FORMAT.format(ratio * 100)}${NBSP}%`
+}
+
 export function formatRatio(ratio: number): string {
   return `${RATIO_FORMAT.format(ratio)}×`
 }

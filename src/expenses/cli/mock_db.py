@@ -1229,6 +1229,7 @@ def _seed(session: Session) -> None:  # noqa: C901
     )
 
     _seed_portfolio(session, today)
+    _seed_portfolio_reports(session)
 
 
 def _seed_portfolio(session: Session, today: date) -> None:
@@ -1468,6 +1469,53 @@ def _seed_portfolio(session: Session, today: date) -> None:
     unpriced.symbol_status = "unresolved"
     unpriced.symbol_checked_at = now
     unpriced.logo_checked_at = now
+    session.commit()
+
+
+# ── portfolio reports (team T): tags, targets, fund types and a note ───────────
+
+
+def _seed_portfolio_reports(session: Session) -> None:
+    """Tags with targets, fund types and a note on the demo securities, for the
+    year summary's Vorabpauschale estimate and the allocation by tag."""
+    from expenses.db.models import (
+        Instrument,
+        PortfolioInstrumentSetting,
+        PortfolioTagTarget,
+    )
+
+    ids = dict(session.execute(select(Instrument.isin, Instrument.id)).tuples().all())
+    by_ticker = {security.ticker: ids[security.isin] for security in DEMO_SECURITIES}
+    settings = {
+        "MERWE": ("World", "equity", "Core holding, bought by savings plan."),
+        "MEREM": ("Emerging", None, None),
+        "KESGB": ("Bonds", "other", None),
+        "SOLGD": ("Gold", None, None),
+        "HALRB": ("Stocks", None, None),
+        "NORLE": ("Stocks", None, None),
+        "VERPH": ("Stocks", None, None),
+        "QUISW": ("Stocks", None, None),
+    }
+    session.add_all(
+        PortfolioInstrumentSetting(
+            user_id=1,
+            instrument_id=by_ticker[ticker],
+            tag=tag,
+            fund_type=fund_type,
+            note=note,
+        )
+        for ticker, (tag, fund_type, note) in settings.items()
+    )
+    session.add_all(
+        PortfolioTagTarget(user_id=1, tag=tag, target_bp=target_bp)
+        for tag, target_bp in (
+            ("World", 6_000),
+            ("Emerging", 1_000),
+            ("Bonds", 1_500),
+            ("Gold", 500),
+            ("Stocks", 1_000),
+        )
+    )
     session.commit()
 
 

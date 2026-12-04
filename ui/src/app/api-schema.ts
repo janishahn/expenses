@@ -3617,7 +3617,7 @@ export interface components {
             /** Is Admin */
             is_admin: boolean;
             /** Phone Tabs */
-            phone_tabs: ("dashboard" | "transactions" | "budgets" | "insights" | "forecast" | "recurring" | "templates" | "rules" | "categories" | "tags" | "what-if" | "reconcile" | "reports" | "digest" | "assistant" | "portfolio" | "portfolio-activity" | "portfolio-dividends")[] | null;
+            phone_tabs: ("dashboard" | "transactions" | "budgets" | "insights" | "forecast" | "recurring" | "templates" | "rules" | "categories" | "tags" | "what-if" | "reconcile" | "reports" | "digest" | "assistant" | "portfolio" | "portfolio-activity" | "portfolio-dividends" | "portfolio-year")[] | null;
             /** Portfolio Enabled */
             portfolio_enabled: boolean;
             /** Username */
@@ -6236,7 +6236,7 @@ export interface components {
             /** Expenses Enabled */
             expenses_enabled?: boolean | null;
             /** Phone Tabs */
-            phone_tabs?: ("dashboard" | "transactions" | "budgets" | "insights" | "forecast" | "recurring" | "templates" | "rules" | "categories" | "tags" | "what-if" | "reconcile" | "reports" | "digest" | "assistant" | "portfolio" | "portfolio-activity" | "portfolio-dividends")[] | null;
+            phone_tabs?: ("dashboard" | "transactions" | "budgets" | "insights" | "forecast" | "recurring" | "templates" | "rules" | "categories" | "tags" | "what-if" | "reconcile" | "reports" | "digest" | "assistant" | "portfolio" | "portfolio-activity" | "portfolio-dividends" | "portfolio-year")[] | null;
             /** Portfolio Enabled */
             portfolio_enabled?: boolean | null;
         };
@@ -6245,7 +6245,7 @@ export interface components {
             /** Expenses Enabled */
             expenses_enabled: boolean;
             /** Phone Tabs */
-            phone_tabs: ("dashboard" | "transactions" | "budgets" | "insights" | "forecast" | "recurring" | "templates" | "rules" | "categories" | "tags" | "what-if" | "reconcile" | "reports" | "digest" | "assistant" | "portfolio" | "portfolio-activity" | "portfolio-dividends")[] | null;
+            phone_tabs: ("dashboard" | "transactions" | "budgets" | "insights" | "forecast" | "recurring" | "templates" | "rules" | "categories" | "tags" | "what-if" | "reconcile" | "reports" | "digest" | "assistant" | "portfolio" | "portfolio-activity" | "portfolio-dividends" | "portfolio-year")[] | null;
             /** Portfolio Enabled */
             portfolio_enabled: boolean;
         };

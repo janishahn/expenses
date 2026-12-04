@@ -34,5 +34,6 @@ export const portfolioSurfaces = [
   { name: "Holding with a sale", path: "/portfolio/holdings/9" },
   { name: "Portfolio activity", path: "/portfolio/activity" },
   { name: "Dividends", path: "/portfolio/dividends" },
+  { name: "Year summary", path: "/portfolio/year" },
   { name: "Depot settings", path: "/settings/depots" },
 ] as const
