@@ -2153,6 +2153,125 @@ def test_a_transfer_while_a_depot_lags_the_market_split_is_refused(
     )
 
 
+def test_a_depots_price_prefill_matches_its_split_bookings_as_holdings_do(
+    api_client: TestClient, csrf_headers: dict[str, str], db_session, monkeypatch
+) -> None:
+    client, headers = api_client, csrf_headers
+    monkeypatch.setattr(portfolio_routes, "new_client", FakeMarket().client)
+    depot = client.post(
+        "/api/portfolio/accounts", headers=headers, json={"name": "Main"}
+    ).json()["id"]
+
+    def post(body: dict):
+        return client.post("/api/portfolio/transactions", headers=headers, json=body)
+
+    # Bought after a 2:1 split in January.
+    buy = _booking(
+        depot,
+        "buy",
+        "2026-02-02",
+        isin=_ISIN,
+        quantity_e8=10 * 10**8,
+        price_micros=100_000_000,
+        gross_cents=100_000,
+        net_cents=-100_000,
+    )
+    assert post(buy).status_code == 200
+    instrument_id = db_session.scalar(
+        select(Instrument.id).where(Instrument.isin == _ISIN)
+    )
+    db_session.add_all(
+        [
+            InstrumentSplit(
+                instrument_id=instrument_id,
+                split_on=date(2026, 1, 12),
+                numerator=2,
+                denominator=1,
+            ),
+            PriceDaily(
+                instrument_id=instrument_id,
+                trade_date=date(2026, 11, 6),
+                close_micros=100_000_000,
+            ),
+        ]
+    )
+    db_session.commit()
+    # Another 2:1 split, booked before Yahoo reports it.
+    split = _booking(
+        depot, "split", "2026-11-09", isin=_ISIN, split_numerator=2, split_denominator=1
+    )
+    assert post(split).status_code == 200
+    for params in ({"depot_id": depot}, {}):
+        price = client.get(
+            "/api/portfolio/price-on",
+            params={"isin": _ISIN, "on": "2026-11-10"} | params,
+        ).json()["price"]
+        assert price["price_micros"] == 50_000_000
+
+
+def test_a_split_conflict_found_later_blocks_only_its_own_bookings(
+    api_client: TestClient, csrf_headers: dict[str, str], db_session, monkeypatch
+) -> None:
+    client, headers = api_client, csrf_headers
+    monkeypatch.setattr(portfolio_routes, "new_client", FakeMarket().client)
+    depot, other = (
+        client.post(
+            "/api/portfolio/accounts", headers=headers, json={"name": name}
+        ).json()["id"]
+        for name in ("Main", "Second")
+    )
+
+    def post(body: dict):
+        return client.post("/api/portfolio/transactions", headers=headers, json=body)
+
+    buy = _booking(
+        depot,
+        "buy",
+        "2026-01-05",
+        isin=_ISIN,
+        quantity_e8=10 * 10**8,
+        price_micros=100_000_000,
+        gross_cents=100_000,
+        net_cents=-100_000,
+    )
+    moved = {"isin": _ISIN, "quantity_e8": 5 * 10**8}
+    transfer = _booking(depot, "transfer_out", "2026-01-13", **moved)
+    split = _booking(
+        depot, "split", "2026-01-14", isin=_ISIN, split_numerator=2, split_denominator=1
+    )
+    stored = [post(body) for body in (buy, transfer, split)]
+    assert [response.status_code for response in stored] == [200, 200, 200]
+    arrived = moved | {
+        "carried_cost_cents": 50_000,
+        "carried_acquired_on": "2026-01-05",
+    }
+    assert (
+        post(_booking(other, "transfer_in", "2026-01-13", **arrived)).status_code == 200
+    )
+    # Yahoo then reports the split on Monday: Tuesday's transfer falls in the
+    # depot's gap.
+    instrument_id = db_session.scalar(
+        select(Instrument.id).where(Instrument.isin == _ISIN)
+    )
+    db_session.add(
+        InstrumentSplit(
+            instrument_id=instrument_id,
+            split_on=date(2026, 1, 12),
+            numerator=2,
+            denominator=1,
+        )
+    )
+    db_session.commit()
+    fee = _booking(depot, "fee", "2026-01-20", fee_cents=500, net_cents=-500)
+    assert post(fee).status_code == 200
+    edited = client.put(
+        f"/api/portfolio/transactions/{stored[1].json()['id']}",
+        headers=headers,
+        json=transfer | {"note": "Moved"},
+    )
+    assert edited.status_code == 422
+
+
 def test_intraday_values_shares_of_a_split_booked_later_in_their_units(
     monkeypatch,
 ) -> None:

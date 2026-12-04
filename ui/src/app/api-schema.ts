@@ -1956,9 +1956,8 @@ export interface paths {
          * @description The price to prefill a booking with: the user's own price or the stored
          *     close on or before the date, in the shares of that date: `depot_id`'s, as
          *     Holdings counts them, or else the market's. The splits are those Yahoo
-         *     reports and those booked in the real depots and `depot_id`. None for a
-         *     security the user does not use yet; its closes arrive once a booking of it
-         *     is saved.
+         *     reports and those booked in Holdings' scope. None for a security the user
+         *     does not use yet; its closes arrive once a booking of it is saved.
          */
         get: operations["get_price_on_api_portfolio_price_on_get"];
         put?: never;

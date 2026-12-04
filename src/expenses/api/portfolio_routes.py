@@ -806,9 +806,8 @@ def get_price_on(
     """The price to prefill a booking with: the user's own price or the stored
     close on or before the date, in the shares of that date: `depot_id`'s, as
     Holdings counts them, or else the market's. The splits are those Yahoo
-    reports and those booked in the real depots and `depot_id`. None for a
-    security the user does not use yet; its closes arrive once a booking of it
-    is saved."""
+    reports and those booked in Holdings' scope. None for a security the user
+    does not use yet; its closes arrive once a booking of it is saved."""
     if depot_id is not None:
         try:
             ledger.user_account(db, user_id, depot_id)
@@ -828,18 +827,14 @@ def get_price_on(
     quote = PriceBook.load(db, user_id, {instrument_id}).quote(instrument_id, on)
     if quote is None or quote.on < _shown_from(db, user_id, instrument_id):
         return {"price": None}
-    splits = db.scalars(
-        select(PortfolioTransaction)
-        .join(PortfolioAccount, PortfolioAccount.id == PortfolioTransaction.account_id)
-        .where(
-            PortfolioTransaction.user_id == user_id,
-            PortfolioTransaction.instrument_id == instrument_id,
-            PortfolioTransaction.kind == "split",
-            (PortfolioAccount.kind == "real") | (PortfolioAccount.id == depot_id),
-        )
-    )
+    # The bookings Holdings uses for the scope, with this security's splits
+    # even when the scope holds none of it.
+    holdings_scope = analytics.load_ledger(db, user_id, depot_id)
     scope = analytics.Ledger(
-        list(splits), {}, market_splits=analytics.market_splits(db, {instrument_id})
+        holdings_scope.transactions,
+        holdings_scope.instruments,
+        holdings_scope.other_splits,
+        analytics.market_splits(db, {instrument_id}),
     )
     ratio = scope.units(instrument_id, quote.on) / scope.units(
         instrument_id, on, depot_id

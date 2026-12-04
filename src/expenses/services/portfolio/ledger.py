@@ -312,19 +312,22 @@ def depot_transactions(db: Session, account_id: int) -> list[PortfolioTransactio
 
 
 def _check_depots(
-    db: Session, account_ids: set[int], booking: PortfolioTransaction | None = None
+    db: Session,
+    account_ids: set[int],
+    written: Sequence[PortfolioTransaction] = (),
 ) -> None:
+    """Replay each depot, and check the bookings just added or changed."""
     # The flush takes SQLite's write lock, which is held until commit. Reloading
     # then replays what is stored, including another request's committed edit,
     # such as moving the booking to another depot.
     db.flush()
+    written_ids = {txn.id for txn in written}
     db.expire_all()
-    if booking is not None:
-        account_ids = account_ids | {booking.account_id}
+    account_ids = account_ids | {txn.account_id for txn in written}
     for account_id in account_ids:
         transactions = depot_transactions(db, account_id)
         replay_depot(transactions)
-        _check_transfers(db, account_id, transactions)
+        _check_transfers(db, account_id, transactions, written_ids)
         splits = set()
         for txn in transactions:
             if txn.kind != "split":
@@ -344,12 +347,25 @@ def _check_depots(
 
 
 def _check_transfers(
-    db: Session, account_id: int, transactions: list[PortfolioTransaction]
+    db: Session,
+    account_id: int,
+    transactions: list[PortfolioTransaction],
+    written_ids: set[int],
 ) -> None:
-    """Refuse a transfer while the depot's shares and the market's are in
-    different units: the other depot's would not match them."""
+    """Refuse a written transfer, or a transfer of a security with a written
+    split, while the depot's shares and the market's are in different units:
+    the other depot's would not match them. A conflict the market's later split
+    revealed in older bookings blocks no other write."""
+    written_splits = {
+        txn.instrument_id
+        for txn in transactions
+        if txn.id in written_ids and txn.kind == "split"
+    }
     transfers = [
-        txn for txn in transactions if txn.kind in ("transfer_in", "transfer_out")
+        txn
+        for txn in transactions
+        if txn.kind in ("transfer_in", "transfer_out")
+        and (txn.id in written_ids or txn.instrument_id in written_splits)
     ]
     if not transfers or not any(txn.kind == "split" for txn in transactions):
         return
@@ -415,7 +431,7 @@ def create_transactions(
         _assign(db, user_id, txn, data)
         db.add(txn)
         txns.append(txn)
-    _check_depots(db, {txn.account_id for txn in txns})
+    _check_depots(db, {txn.account_id for txn in txns}, txns)
     return txns
 
 
@@ -450,7 +466,7 @@ def update_transaction(
             "instead of moving it."
         )
     _assign(db, user_id, txn, data)
-    _check_depots(db, {previous_account_id}, txn)
+    _check_depots(db, {previous_account_id}, [txn])
     return txn
 
 
