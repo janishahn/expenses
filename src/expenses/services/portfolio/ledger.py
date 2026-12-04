@@ -9,6 +9,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_EVEN, Decimal
+from math import gcd
 
 from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
@@ -17,6 +18,7 @@ from expenses.db.models import (
     Instrument,
     PortfolioAccount,
     PortfolioManualPrice,
+    PortfolioPreference,
     PortfolioTransaction,
 )
 from expenses.schemas import PortfolioSource, PortfolioTransactionIn
@@ -107,10 +109,8 @@ def check_fields(txn: PortfolioTransaction) -> None:
                 "A tax needs its amount as the tax, with no other amount."
             )
         # A tax takes money (net negative); a refund returns it (tax negative).
-        if (txn.tax_cents > 0) != (net < 0) or not net:
-            raise LedgerError(
-                "A tax's net amount must have the opposite sign of the tax."
-            )
+        if net != -txn.tax_cents:
+            raise LedgerError("A tax's net amount must be the tax, paid or refunded.")
     if kind == "split" and txn.split_numerator == txn.split_denominator:
         raise LedgerError("A split needs a ratio other than 1:1.")
     if (
@@ -253,7 +253,7 @@ def user_account(db: Session, user_id: int, account_id: int) -> PortfolioAccount
 
 
 def user_instrument(db: Session, user_id: int, instrument_id: int) -> Instrument:
-    """An instrument the user has bookings or manual prices for.
+    """An instrument the user has bookings or manual prices for, or compares with.
 
     Instruments are shared; others stay hidden so no one learns another's holdings.
     """
@@ -269,6 +269,10 @@ def user_instrument(db: Session, user_id: int, instrument_id: int) -> Instrument
                 select(PortfolioManualPrice.id)
                 .where(PortfolioManualPrice.user_id == user_id)
                 .where(PortfolioManualPrice.instrument_id == instrument_id)
+                .exists(),
+                select(PortfolioPreference.user_id)
+                .where(PortfolioPreference.user_id == user_id)
+                .where(PortfolioPreference.benchmark_instrument_id == instrument_id)
                 .exists(),
             )
         )
@@ -310,7 +314,24 @@ def _check_depots(
     if booking is not None:
         account_ids = account_ids | {booking.account_id}
     for account_id in account_ids:
-        replay_depot(depot_transactions(db, account_id))
+        transactions = depot_transactions(db, account_id)
+        replay_depot(transactions)
+        splits = set()
+        for txn in transactions:
+            if txn.kind != "split":
+                continue
+            assert txn.split_numerator is not None
+            assert txn.split_denominator is not None
+            common = gcd(txn.split_numerator, txn.split_denominator)
+            split = (
+                txn.instrument_id,
+                txn.occurred_on,
+                txn.split_numerator // common,
+                txn.split_denominator // common,
+            )
+            if split in splits:
+                raise LedgerError("This depot already has this split on this day.")
+            splits.add(split)
 
 
 def _assign(

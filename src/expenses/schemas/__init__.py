@@ -2116,6 +2116,8 @@ class PortfolioPreferencesIn(BaseModel):
     phone_tabs: Optional[list[PhoneTab]] = Field(
         default=None, min_length=1, max_length=4
     )
+    # The security the performance chart compares with; null for none.
+    benchmark_isin: Optional[str] = Field(default=None, max_length=20)
 
     @model_validator(mode="after")
     def check(self):
@@ -2133,6 +2135,7 @@ class PortfolioPreferencesOut(OutModel):
     expenses_enabled: bool
     portfolio_enabled: bool
     phone_tabs: Optional[list[PhoneTab]]
+    benchmark: Optional[PortfolioInstrumentOut] = None
 
 
 class PortfolioAccountIn(BaseModel):
@@ -2357,6 +2360,21 @@ class PortfolioPerformancePointOut(OutModel):
     ttwror: float
 
 
+class PortfolioBenchmarkPointOut(OutModel):
+    date: dt.date
+    # The price change since the day before the range's start.
+    ttwror: float
+
+
+class PortfolioBenchmarkOut(OutModel):
+    """The comparison security's price return over the range: an accumulating
+    ETF's price includes its reinvested dividends. One point per day it has a
+    price."""
+
+    instrument: PortfolioInstrumentOut
+    points: list[PortfolioBenchmarkPointOut]
+
+
 class PortfolioPerformanceOut(OutModel):
     start: date
     end: date
@@ -2369,10 +2387,35 @@ class PortfolioPerformanceOut(OutModel):
     # rate solves it.
     irr: Optional[float] = None
     irr_annualized: bool
+    # The deepest fall of the time-weighted return from an earlier high, as a
+    # ratio (-0.12), from the high's day to the low's; null without a fall.
+    # The high's day is the day before `start` when the range opens with a fall.
+    max_drawdown: Optional[float] = None
+    max_drawdown_from: Optional[date] = None
+    max_drawdown_to: Optional[date] = None
     points: list[PortfolioPerformancePointOut]
+    # Null without a comparison security.
+    benchmark: Optional[PortfolioBenchmarkOut] = None
     stale: list[PortfolioStaleOut]
     unpriced: list[PortfolioUnpricedOut]
     priced_from: list[PortfolioPricedFromOut]
+
+
+class PortfolioPeriodReturnOut(OutModel):
+    year: int
+    # Null in the yearly rows.
+    month: Optional[int] = None
+    # The change in value net of money paid in or out.
+    gain_cents: int
+    # Time-weighted, after taxes and fees; null without capital in the period.
+    ttwror: Optional[float] = None
+
+
+class PortfolioReturnsOut(OutModel):
+    """Oldest first, from the first booking's month; the last is in progress."""
+
+    months: list[PortfolioPeriodReturnOut]
+    years: list[PortfolioPeriodReturnOut]
 
 
 class PortfolioImportRowOut(OutModel):
@@ -2383,6 +2426,9 @@ class PortfolioImportRowOut(OutModel):
     source: PortfolioImportSource
     # Already stored, or earlier in the same upload; a commit skips it.
     duplicate: bool
+    # A stored booking from another source (such as a manual entry) with the
+    # same kind, date, security, shares and net amount. A commit skips the row.
+    matches_transaction_id: Optional[int] = None
     kind: PortfolioTransactionKind
     occurred_on: date
     isin: Optional[str] = None
@@ -2409,11 +2455,14 @@ class PortfolioImportPreviewOut(OutModel):
     errors: list[str]
     new_count: int
     duplicate_count: int
+    # Rows with `matches_transaction_id`.
+    matched_count: int
 
 
 class PortfolioImportResultOut(OutModel):
     imported_count: int
     duplicate_count: int
+    matched_count: int
     skipped: list[PortfolioImportSkippedOut]
 
 
@@ -2489,6 +2538,12 @@ class PortfolioPricePointOut(OutModel):
     source: Literal["manual", "close"]
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class PortfolioPriceOnOut(OutModel):
+    # The user's own price or the stored close on or before the date; null when
+    # there is none the user may see.
+    price: Optional[PortfolioPricePointOut] = None
 
 
 class PortfolioPriceHistoryOut(OutModel):

@@ -32,6 +32,7 @@ from expenses.services.portfolio.analytics import (
     irr,
     load_ledger,
     performance,
+    period_returns,
 )
 from expenses.services.portfolio.ledger import (
     LedgerError,
@@ -415,6 +416,7 @@ def test_the_phone_tab_bar_is_stored_per_user(
         "expenses_enabled": True,
         "portfolio_enabled": False,
         "phone_tabs": tabs,
+        "benchmark": None,
     }
     # Fields left out keep their value.
     assert put({"portfolio_enabled": True}).json()["phone_tabs"] == tabs
@@ -433,6 +435,7 @@ def test_the_phone_tab_bar_is_stored_per_user(
         "expenses_enabled": False,
         "portfolio_enabled": True,
         "phone_tabs": None,
+        "benchmark": None,
     }
 
 
@@ -599,6 +602,8 @@ def _priced(
     data=st.data(),
 )
 def test_trading_at_the_close_without_fees_keeps_ttwror(closes, data) -> None:
+    """A sale at the close changes no return. A buy is paid at the start of
+    its day, so it takes that day's move from the previous close."""
     day = data.draw(st.integers(1, len(closes) - 1))
     # Selling all ten shares would leave nothing to earn a return on.
     shares = data.draw(st.integers(-9, 50).filter(bool))
@@ -608,7 +613,184 @@ def test_trading_at_the_close_without_fees_keeps_ttwror(closes, data) -> None:
         ledger, book = _priced(closes, extra)
         return [point.ttwror for point in performance(ledger, book, None, end).points]
 
-    assert returns((day, shares)) == returns(None)
+    if shares < 0:
+        assert returns((day, shares)) == returns(None)
+        return
+    # In cents: ten shares at yesterday's close plus the buy, against all the
+    # shares at the day's close.
+    held, bought = 10 * closes[day - 1] // 10**4, shares * closes[day] // 10**4
+    factor = Decimal((10 + shares) * closes[day] // 10**4) / (held + bought)
+    adjustment = factor / (Decimal(closes[day]) / closes[day - 1])
+    expected = [
+        float((1 + Decimal(ttwror)) * (adjustment if index >= day else 1) - 1)
+        for index, ttwror in enumerate(returns(None))
+    ]
+    assert returns((day, shares)) == pytest.approx(expected, rel=1e-9, abs=1e-12)
+
+
+# Bookings by day: (kind, security 1 or 2, shares, net cents), and a
+# transfer's depot instead of its net. Closes are euros per day.
+_Step = tuple[str, int | None, int, int]
+
+
+def _case(
+    days: list[list[_Step]], closes: dict[int, list[int | None]]
+) -> tuple[Ledger, PriceBook, date]:
+    """The ledger, prices and last day of a case."""
+    instruments = {
+        instrument_id: Instrument(
+            id=instrument_id, isin=isin, symbol_status="resolved", has_logo=False
+        )
+        for instrument_id, isin in ((1, _ISIN), (2, _OTHER_ISIN))
+    }
+    transactions = []
+    for day, steps in enumerate(days):
+        for kind, instrument_id, shares, amount in steps:
+            txn = PortfolioTransaction(
+                id=len(transactions) + 1,
+                account_id=1,
+                kind=kind,
+                occurred_on=_START + timedelta(days=day),
+                instrument_id=instrument_id,
+                instrument=instruments.get(instrument_id or 0),
+                quantity_e8=shares * 10**8 if shares else None,
+                gross_cents=0,
+                fee_cents=0,
+                tax_cents=0,
+                net_cents=amount,
+            )
+            if kind in ("transfer_in", "transfer_out"):
+                txn.account_id, txn.net_cents = amount, 0
+                txn.carried_cost_cents = 0
+                txn.carried_acquired_on = _START
+            transactions.append(txn)
+    book = PriceBook(
+        {
+            instrument_id: {
+                _START + timedelta(days=day): Quote(
+                    euros * 10**6, _START + timedelta(days=day), "close"
+                )
+                for day, euros in enumerate(prices)
+                if euros is not None
+            }
+            for instrument_id, prices in closes.items()
+        }
+    )
+    return (
+        Ledger(transactions, instruments),
+        book,
+        _START + timedelta(days=len(days) - 1),
+    )
+
+
+def _ttwror_case(
+    days: list[list[_Step]], closes: dict[int, list[int | None]]
+) -> tuple[float | None, int]:
+    """The TTWROR and gain of the whole range."""
+    result = performance(*_case(days, closes)[:2], None, _case(days, closes)[2])
+    return result.ttwror, result.gain_cents
+
+
+@pytest.mark.parametrize(
+    ("days", "closes", "ttwror"),
+    [
+        pytest.param(
+            [[("buy", 1, 1, -10_000)], [("buy", 2, 100, -1_000_000)]],
+            {1: [100, 100], 2: [100, 98]},
+            -0.0198,
+            id="large buy on a small base",
+        ),
+        pytest.param(
+            [[("fee", None, 0, -500)], [("buy", 1, 1, -10_000)]],
+            {1: [100, 100]},
+            0.0,
+            id="fee before the first buy",
+        ),
+        pytest.param(
+            [
+                [("buy", 1, 1, -10_000)],
+                [("sell", 1, 1, 10_000)],
+                [("tax", None, 0, -4_000)],
+            ],
+            {1: [100, 100, 100]},
+            0.0,
+            id="tax debit after a full sale",
+        ),
+        pytest.param(
+            [
+                [("buy", 1, 1, -10_000)],
+                [("sell", 1, 1, 10_000)],
+                [("dividend", 1, 0, 1_000)],
+            ],
+            {1: [100, 100, 100]},
+            0.0,
+            id="dividend after the final sale",
+        ),
+        pytest.param(
+            [
+                [("buy", 1, 100, -1_000_000)],
+                [("transfer_out", 1, 100, 1), ("transfer_in", 1, 100, 2)],
+            ],
+            {1: [100, 102]},
+            0.02,
+            id="own-depot move",
+        ),
+        pytest.param(
+            [[("buy", 1, 100, -1_000_000)], [("transfer_in", 1, 100, 1)]],
+            {1: [100, 102]},
+            0.02,
+            id="transfer in beside an equal holding",
+        ),
+        pytest.param(
+            [[("buy", 1, 100, -1_000_000)], [("sell", 1, 100, 950_000)]],
+            {1: [100, 100]},
+            -0.05,
+            id="sale with tax withheld",
+        ),
+        pytest.param(
+            [
+                [("buy", 1, 50, -500_000)],
+                [("sell", 1, 50, 500_000), ("buy", 2, 50, -500_000)],
+            ],
+            {1: [100, 100], 2: [100, 102]},
+            0.01,
+            id="fund switch",
+        ),
+        pytest.param(
+            [
+                [("buy", 1, 1, -10_000)],
+                [("buy", 2, 100, -1_000_000), ("sell", 2, 100, 1_020_000)],
+            ],
+            {1: [100, 100], 2: [100, 100]},
+            0.0198,
+            id="same-day round trip",
+        ),
+        pytest.param([[("buy", 1, 10, -110_000)]], {}, None, id="nothing priced"),
+    ],
+)
+def test_ttwror_pays_buys_at_the_start_of_the_day(days, closes, ttwror) -> None:
+    result, _ = _ttwror_case(days, closes)
+    assert result == (None if ttwror is None else pytest.approx(ttwror, abs=1e-4))
+
+
+def test_a_closed_unpriced_round_trip_counts_in_gain_only() -> None:
+    held = [("buy", 1, 100, -1_000_000)]
+    without, without_gain = _ttwror_case([held, [], []], {1: [100, 101, 102]})
+    with_trip, gain = _ttwror_case(
+        [held + [("buy", 2, 1, -10_000)], [("sell", 2, 1, 12_000)], []],
+        {1: [100, 101, 102]},
+    )
+    assert (with_trip, gain) == (without, without_gain + 2_000)
+    # Priced only after a rebuy: the first round trip counts once.
+    _, later_gain = _ttwror_case(
+        [
+            held + [("buy", 2, 1, -10_000)],
+            [("sell", 2, 1, 12_000)],
+            [("buy", 2, 1, -10_000)],
+        ],
+        {1: [100, 101, 102], 2: [None, None, 100]},
+    )
+    assert later_gain == without_gain + 2_000
 
 
 def _no_cash(**fields) -> PortfolioTransaction:
@@ -1263,6 +1445,7 @@ def test_an_upload_is_previewed_then_imported_once(
         "origin": None,
         "source": "csv",
         "duplicate": False,
+        "matches_transaction_id": None,
         "kind": "buy",
         "occurred_on": "2026-01-02",
         "isin": _ISIN,
@@ -1278,6 +1461,7 @@ def test_an_upload_is_previewed_then_imported_once(
     assert upload("commit", ("depot.csv", csv)).json() == {
         "imported_count": 0,
         "duplicate_count": 1,
+        "matched_count": 0,
         "skipped": [],
     }
 
@@ -1367,14 +1551,201 @@ def test_a_virtual_depot_counts_only_on_its_own(
         "dividends",
         "fees-and-taxes",
         "intraday",
+        "returns",
     ):
         assert client.get(f"/api/portfolio/{path}?depot_id=999").status_code == 404
 
-    # The virtual depot's split still counts for the real depots' values.
-    ledger = load_ledger(db_session, db_session.scalar(select(User.id)))
+    # A paper depot's split never changes real values; its own scope has it.
+    user_id = db_session.scalar(select(User.id))
+    ledger = load_ledger(db_session, user_id)
     assert {txn.account_id for txn in ledger.transactions} == {real["id"]}
     [instrument_id] = ledger.instrument_ids
-    assert ledger.split_since(instrument_id, date(2026, 1, 31), date(2026, 2, 2)) == (
-        2,
-        1,
+    split_window = (instrument_id, date(2026, 1, 31), date(2026, 2, 2))
+    assert ledger.split_since(*split_window) == (1, 1)
+    assert load_ledger(db_session, user_id, virtual["id"]).split_since(
+        *split_window
+    ) == (2, 1)
+
+
+def test_a_second_equal_split_and_a_tax_off_its_net_are_refused(
+    api_client: TestClient, csrf_headers: dict[str, str], monkeypatch
+) -> None:
+    client, headers = api_client, csrf_headers
+    monkeypatch.setattr(portfolio_routes, "new_client", FakeMarket().client)
+    depot = client.post(
+        "/api/portfolio/accounts", headers=headers, json={"name": "Main"}
+    ).json()["id"]
+
+    def post(body: dict) -> int:
+        return client.post(
+            "/api/portfolio/transactions", headers=headers, json=body
+        ).status_code
+
+    assert (
+        post(
+            _booking(
+                depot,
+                "buy",
+                "2026-01-05",
+                isin=_ISIN,
+                quantity_e8=10**8,
+                price_micros=100_000_000,
+                gross_cents=10_000,
+                net_cents=-10_000,
+            )
+        )
+        == 200
     )
+    split = _booking(
+        depot, "split", "2026-02-02", isin=_ISIN, split_numerator=4, split_denominator=1
+    )
+    assert post(split) == 200
+    assert post(split | {"split_numerator": 8, "split_denominator": 2}) == 422
+    assert post(split | {"occurred_on": "2026-02-03"}) == 200
+
+    tax = _booking(depot, "tax", "2026-03-01", tax_cents=923, net_cents=-923)
+    assert post(tax) == 200
+    assert post(tax | {"net_cents": -930}) == 422
+    assert post(tax | {"tax_cents": -100, "net_cents": 100}) == 200
+
+
+def test_drawdown_benchmark_and_monthly_returns_follow_the_return_index() -> None:
+    # Bought on 2024-01-30; the price rises, falls 20 % from the high, recovers.
+    start = date(2024, 1, 30)
+    offset = (start - _START).days
+    closes = [100] * offset + [100, 110, 88, 99, 121]
+    days: list[list[_Step]] = [[] for _ in closes]
+    days[offset] = [("buy", 1, 10, -100_000)]
+    ledger, book, end = _case(
+        days, {1: closes, 2: [50] * offset + [50, 55, 60, 50, 50]}
+    )
+    benchmark = ledger.instruments[2]
+    del ledger.instruments[2]
+
+    result = performance(ledger, book, None, end, benchmark)
+    assert result.max_drawdown == pytest.approx(-0.2)
+    assert (result.max_drawdown_from, result.max_drawdown_to) == (
+        start + timedelta(days=1),
+        start + timedelta(days=2),
+    )
+    assert result.benchmark is not None
+    assert [round(point.ttwror, 4) for point in result.benchmark.points] == [
+        0.0,
+        0.1,
+        0.2,
+        0.0,
+        0.0,
+    ]
+    # A range from the low: indexed to the day before it.
+    later = performance(ledger, book, start + timedelta(days=3), end, benchmark)
+    assert later.max_drawdown is None
+    assert [point.ttwror for point in later.benchmark.points] == pytest.approx(
+        [-1 / 6, -1 / 6]
+    )
+
+    returns = period_returns(ledger, book, end)
+    assert [(row.month, row.gain_cents) for row in returns.months] == [
+        (1, 10_000),
+        (2, 11_000),
+    ]
+    assert [round(row.ttwror, 4) for row in returns.months] == [0.1, 0.1]
+    assert [(row.year, row.gain_cents) for row in returns.years] == [(2024, 21_000)]
+    assert returns.years[0].ttwror == pytest.approx(0.21)
+
+
+def test_an_unpriced_position_closing_in_one_depot_counts_that_day() -> None:
+    ledger, book, end = _case(
+        [
+            [("buy", 1, 10, -100_000), ("buy", 2, 1, -10_000), ("buy", 2, 1, -10_000)],
+            [("sell", 2, 1, 12_000)],
+            [("sell", 2, 1, 11_000)],
+        ],
+        {1: [100, 100, 100]},
+    )
+    # The second buy and sale of security 2 are in another depot.
+    ledger.transactions[2].account_id = ledger.transactions[4].account_id = 2
+    day = _START + timedelta(days=1)
+    assert performance(ledger, book, day, day).gain_cents == 2_000
+    assert performance(ledger, book, end, end).gain_cents == 1_000
+
+
+def test_a_tax_on_an_unpriced_security_never_held_stays_out_of_gain() -> None:
+    held = [("buy", 1, 10, -100_000)]
+    without = _ttwror_case([held, []], {1: [100, 100]})
+    ledger, book, end = _case([held, [("tax", 2, 0, -923)]], {1: [100, 100]})
+    assert performance(ledger, book, None, end).gain_cents == without[1]
+
+
+def test_a_benchmark_and_prices_on_a_date_show_only_what_the_user_uses(
+    api_client: TestClient, csrf_headers: dict[str, str], db_session, monkeypatch
+) -> None:
+    client, headers = api_client, csrf_headers
+    monkeypatch.setattr(portfolio_routes, "new_client", FakeMarket().client)
+    depot = client.post(
+        "/api/portfolio/accounts", headers=headers, json={"name": "Main"}
+    ).json()["id"]
+    booking = _booking(
+        depot,
+        "buy",
+        "2026-01-05",
+        isin=_ISIN,
+        quantity_e8=10**8,
+        price_micros=100_000_000,
+        gross_cents=10_000,
+        net_cents=-10_000,
+    )
+    assert (
+        client.post("/api/portfolio/transactions", headers=headers, json=booking)
+    ).status_code == 200
+    # Another user's security, priced for them.
+    other_isin = "US0378331005"
+    db_session.add(Instrument(isin=other_isin, symbol_status="resolved"))
+    db_session.commit()
+
+    def put(body: dict):
+        return client.put("/api/portfolio/preferences", headers=headers, json=body)
+
+    assert put({"benchmark_isin": "XX123"}).status_code == 422
+    benchmark = put({"portfolio_enabled": True, "benchmark_isin": _OTHER_ISIN}).json()
+    assert benchmark["benchmark"]["isin"] == _OTHER_ISIN
+    instruments = dict(db_session.execute(select(Instrument.isin, Instrument.id)).all())
+    db_session.add_all(
+        PriceDaily(instrument_id=instruments[isin], trade_date=day, close_micros=close)
+        for isin in instruments
+        for day, close in (
+            (date(2025, 12, 1), 90_000_000),  # before the user's history
+            (date(2026, 1, 2), 100_000_000),
+            (date(2026, 1, 9), 110_000_000),
+        )
+    )
+    db_session.commit()
+
+    def price_on(isin: str, on: str):
+        response = client.get(f"/api/portfolio/price-on?isin={isin}&on={on}")
+        assert response.status_code == 200, response.text
+        return response.json()["price"]
+
+    assert price_on(_ISIN, "2026-01-08") == {
+        "on": "2026-01-02",
+        "price_micros": 100_000_000,
+        "source": "close",
+    }
+    assert price_on(_OTHER_ISIN, "2026-01-10")["price_micros"] == 110_000_000
+    assert price_on(_ISIN, "2025-12-15") is None
+    assert price_on(other_isin, "2026-01-10") is None
+    assert price_on("IE00B53L3W79", "2026-01-10") is None
+    assert (
+        client.get("/api/portfolio/price-on?isin=nope&on=2026-01-10").status_code == 422
+    )
+
+    performance_ = client.get(
+        "/api/portfolio/performance?start=2026-01-05&end=2026-01-09"
+    ).json()
+    assert performance_["benchmark"]["instrument"]["isin"] == _OTHER_ISIN
+    assert [
+        (point["date"], round(point["ttwror"], 4))
+        for point in performance_["benchmark"]["points"]
+    ][::4] == [("2026-01-05", 0.0), ("2026-01-09", 0.1)]
+
+    assert put({"benchmark_isin": None}).json()["benchmark"] is None
+    assert client.get("/api/portfolio/performance").json()["benchmark"] is None

@@ -30,6 +30,8 @@ from expenses.db.models import (
 )
 from expenses.schemas import (
     PortfolioAccountValueOut,
+    PortfolioBenchmarkOut,
+    PortfolioBenchmarkPointOut,
     PortfolioDividendMonthOut,
     PortfolioDividendsOut,
     PortfolioFeesTaxesOut,
@@ -47,11 +49,13 @@ from expenses.schemas import (
     PortfolioNetWorthPointOut,
     PortfolioPerformanceOut,
     PortfolioPerformancePointOut,
+    PortfolioPeriodReturnOut,
     PortfolioPricedFromOut,
     PortfolioPriceOut,
     PortfolioRealizedGainOut,
     PortfolioRealizedGainsOut,
     PortfolioRealizedYearOut,
+    PortfolioReturnsOut,
     PortfolioSplitOut,
     PortfolioStaleOut,
     PortfolioUnpricedOut,
@@ -70,7 +74,7 @@ from expenses.services.portfolio.valuation import (
 class Ledger:
     transactions: list[PortfolioTransaction]
     instruments: dict[int, Instrument]
-    # Split bookings of the user's depots outside the scope: shares moved from
+    # Split bookings of the user's real depots outside the scope: shares moved from
     # one arrive in the new units (see `split_since`).
     other_splits: list[PortfolioTransaction] = field(default_factory=list)
 
@@ -140,7 +144,8 @@ def load_ledger(db: Session, user_id: int, depot_id: int | None = None) -> Ledge
     """The bookings of one depot, or of all real depots when `depot_id` is None.
 
     A virtual depot counts only on its own. The split bookings of the user's
-    other depots come along for `split_since`.
+    other real depots come along for `split_since`; a paper depot's never
+    change real values.
     """
     in_scope = (
         PortfolioAccount.kind == "real"
@@ -155,7 +160,11 @@ def load_ledger(db: Session, user_id: int, depot_id: int | None = None) -> Ledge
         .options(selectinload(PortfolioTransaction.instrument))
         .where(
             PortfolioTransaction.user_id == user_id,
-            in_scope | (PortfolioTransaction.kind == "split"),
+            in_scope
+            | (
+                (PortfolioTransaction.kind == "split")
+                & (PortfolioAccount.kind == "real")
+            ),
         )
     ).tuples():
         (transactions if scoped else other_splits).append(txn)
@@ -496,8 +505,8 @@ class DayValue:
     # The flow the returns use: an instrument's first price stands in for its
     # earlier bookings (see `value_series`).
     measured_flow_cents: int
-    # The day's time-weighted return.
-    day_return: Decimal
+    # The day's time-weighted return; None on a day without capital to earn one.
+    day_return: Decimal | None
 
 
 _TRANSFERS = ("transfer_in", "transfer_out")
@@ -546,7 +555,14 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]:
     An instrument counts from its first price on. On that day its earlier
     bookings' flows count, and for the returns the shares then held enter at
     that price instead, as a transfer in would, so a missing price never shows
-    as a loss or a gain.
+    as a loss or a gain. A position that closes before its first price adds
+    its cash result to the flows, never to the returns.
+
+    The day's return is after taxes and fees. Buys (B) are paid at the start
+    of the day; sales, dividends and refunds (S) and fee and tax debits (K) at
+    its end; transfers and first-price entries (T) at the close, so they move
+    nothing. With base = yesterday's value + B, the return is
+    (value − T + S) / (base + K) − 1, and there is none when base is 0.
     """
     if not ledger.transactions:
         return []
@@ -569,8 +585,8 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]:
         return first is not None and first <= day
 
     held: dict[tuple[int, int], int] = {}
-    # Bookings of instruments not priced yet, per instrument.
-    waiting: dict[int, list[PortfolioTransaction]] = defaultdict(list)
+    # Bookings of instruments not priced yet, per depot and instrument.
+    waiting: dict[tuple[int, int], list[PortfolioTransaction]] = defaultdict(list)
     series: list[DayValue] = []
     previous_value = 0
     day = min(bookings)
@@ -582,9 +598,10 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]:
             and (quote := book.quote(instrument_id, day)) is not None
         }
         flow = measured = 0
+        bought = received = charged = at_close = 0
         for (_, instrument_id), quantity in held.items():
             if counted_from[instrument_id] == day:
-                measured += _worth(
+                entry = _worth(
                     ledger,
                     quotes[instrument_id],
                     instrument_id,
@@ -592,10 +609,12 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]:
                     day - timedelta(days=1),
                     day,
                 )
-        for instrument_id, waited in list(waiting.items()):
-            if counted_from[instrument_id] == day:
+                measured += entry
+                at_close += entry
+        for position, waited in list(waiting.items()):
+            if counted_from[position[1]] == day:
                 flow += sum(_paid_in(ledger, txn, quotes, day) for txn in waited)
-                del waiting[instrument_id]
+                del waiting[position]
         for account_id, instrument_id, quantity in moves.get(day, []):
             held[(account_id, instrument_id)] = quantity
         for txn in bookings.get(day, []):
@@ -603,20 +622,37 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]:
                 amount = _paid_in(ledger, txn, quotes, day)
                 flow += amount
                 measured += amount
+                if txn.kind == "buy":
+                    bought += amount
+                elif txn.kind in _TRANSFERS:
+                    at_close += amount
+                elif amount < 0:
+                    received -= amount
+                else:
+                    charged += amount
             else:
                 assert txn.instrument_id is not None
-                waiting[txn.instrument_id].append(txn)
+                waiting[(txn.account_id, txn.instrument_id)].append(txn)
+        for position, waited in list(waiting.items()):
+            # Held and closed in its depot before any price: the cash result
+            # is known, the returns stay without it. A transfer would need a
+            # price; a booking of a position never held waits for one.
+            if held.get(position) == 0 and not any(
+                txn.kind in _TRANSFERS for txn in waited
+            ):
+                flow += sum(-txn.net_cents for txn in waited)
+                del waiting[position]
         value = sum(
             _worth(ledger, quotes[instrument_id], instrument_id, quantity, day, day)
             for (_, instrument_id), quantity in held.items()
             if instrument_id in quotes
         )
-        if previous_value > 0:
-            day_return = Decimal(value - measured) / previous_value - 1
-        elif measured > 0:
-            day_return = Decimal(value) / measured - 1
-        else:
-            day_return = Decimal(0)
+        base = previous_value + bought
+        day_return = (
+            Decimal(value - at_close + received) / (base + charged) - 1
+            if base > 0
+            else None
+        )
         series.append(DayValue(day, value, flow, measured, day_return))
         previous_value = value
         day += timedelta(days=1)
@@ -691,9 +727,37 @@ def _priced_from(ledger: Ledger, book: PriceBook) -> list[PortfolioPricedFromOut
     ]
 
 
+def _benchmark_out(
+    instrument: Instrument, book: PriceBook, start: date, end: date
+) -> PortfolioBenchmarkOut:
+    """The benchmark's price change since the day before `start`, or since its
+    first price in the range when it has none before."""
+    base = book.quote(instrument.id, start - timedelta(days=1))
+    points = []
+    day = start
+    while day <= end:
+        quote = book.quote(instrument.id, day)
+        if quote is not None:
+            base = base or quote
+            points.append(
+                PortfolioBenchmarkPointOut(
+                    date=day,
+                    ttwror=float(Decimal(quote.price_micros) / base.price_micros - 1),
+                )
+            )
+        day += timedelta(days=1)
+    return PortfolioBenchmarkOut(instrument=_instrument_out(instrument), points=points)
+
+
 def performance(
-    ledger: Ledger, book: PriceBook, start: date | None, end: date
+    ledger: Ledger,
+    book: PriceBook,
+    start: date | None,
+    end: date,
+    benchmark: Instrument | None = None,
 ) -> PortfolioPerformanceOut:
+    """The range's value, flows and returns; `benchmark`'s prices must be in
+    `book`."""
     series = value_series(ledger, book, end)
     if series and (start is None or start < series[0].day):
         start = series[0].day
@@ -703,10 +767,20 @@ def performance(
     invested = sum(point.flow_cents for point in before)
     start_value = before[-1].value_cents if before else 0
     factor = Decimal(1)
+    measured_any = False
+    # The deepest fall of the return index from an earlier high.
+    peak, peak_on = Decimal(1), start - timedelta(days=1)
+    drawdown, drawdown_from, drawdown_to = Decimal(0), None, None
     points = []
     for point in in_range:
         invested += point.flow_cents
-        factor *= 1 + point.day_return
+        if point.day_return is not None:
+            factor *= 1 + point.day_return
+            measured_any = True
+        if factor >= peak:
+            peak, peak_on = factor, point.day
+        elif factor / peak - 1 < drawdown:
+            drawdown, drawdown_from, drawdown_to = factor / peak - 1, peak_on, point.day
         points.append(
             PortfolioPerformancePointOut(
                 date=point.day,
@@ -731,13 +805,47 @@ def performance(
         end_value_cents=end_value,
         flow_cents=flows,
         gain_cents=end_value - start_value - flows,
-        ttwror=float(factor - 1) if in_range else None,
+        # None without a day with capital to earn a return on.
+        ttwror=float(factor - 1) if measured_any else None,
         irr=money_weighted[0] if money_weighted else None,
         irr_annualized=money_weighted[1] if money_weighted else False,
+        max_drawdown=float(drawdown) if drawdown_to is not None else None,
+        max_drawdown_from=drawdown_from,
+        max_drawdown_to=drawdown_to,
         points=points,
+        benchmark=_benchmark_out(benchmark, book, start, end) if benchmark else None,
         stale=_stale(holdings_now),
         unpriced=holdings_now.unpriced,
         priced_from=_priced_from(ledger, book),
+    )
+
+
+def period_returns(ledger: Ledger, book: PriceBook, end: date) -> PortfolioReturnsOut:
+    """Gain and time-weighted return per calendar month and year, from the
+    first booking's month through `end`."""
+    months: dict[tuple[int, int | None], list] = {}
+    previous_value = 0
+    for point in value_series(ledger, book, end):
+        gain = point.value_cents - previous_value - point.flow_cents
+        previous_value = point.value_cents
+        for key in ((point.day.year, point.day.month), (point.day.year, None)):
+            period = months.setdefault(key, [0, Decimal(1), False])
+            period[0] += gain
+            if point.day_return is not None:
+                period[1] *= 1 + point.day_return
+                period[2] = True
+    rows = [
+        PortfolioPeriodReturnOut(
+            year=year,
+            month=month,
+            gain_cents=gain,
+            ttwror=float(factor - 1) if measured else None,
+        )
+        for (year, month), (gain, factor, measured) in months.items()
+    ]
+    return PortfolioReturnsOut(
+        months=[row for row in rows if row.month is not None],
+        years=[row for row in rows if row.month is None],
     )
 
 
