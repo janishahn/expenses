@@ -8,7 +8,7 @@ import { apiFetch } from "../app/api"
 import type { PortfolioReturns, PortfolioYearSummary } from "../app/api-types"
 import { formatCount, formatDateRange } from "../app/format"
 import { setPrivacy, usePrivacy } from "../app/privacy"
-import { TERMS, term } from "../app/terms"
+import { term } from "../app/terms"
 import { INSTRUMENT_KIND_LABEL, PORTFOLIO_KEY, holdingPath, instrumentName, localIsoDate } from "../app/portfolio"
 import { Amount, Gain, PercentChange } from "../components/ui/Amount"
 import { IconButton } from "../components/ui/Button"
@@ -22,7 +22,6 @@ import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
 import { WeekStepper } from "../components/ui/PeriodControl"
 import { Property, PropertyList } from "../components/ui/PropertyList"
 import { MetricStrip, Sheet, SummaryCard, type Metric } from "../components/ui/Sheet"
-import { Term } from "../components/ui/Term"
 import { buildSearchParams } from "../lib/searchParams"
 import { VorabpauschaleSheet } from "./VorabpauschaleSheet"
 
@@ -40,7 +39,7 @@ const plural = (count: number, word: string) => `${formatCount(count)} ${word}${
 
 function ByKind({ summary }: { summary: PortfolioYearSummary }) {
   return (
-    <Sheet title={<Term label="By kind" definition={TERMS["By kind"]} />} body="flush">
+    <Sheet title="By kind" body="flush">
       {summary.kinds.length ? (
         <>
           <ListHead {...KIND_COLUMNS}>
@@ -94,7 +93,7 @@ function Taxes({ summary }: { summary: PortfolioYearSummary }) {
     ["Refunds", taxes.refunds_cents],
   ]
   return (
-    <Sheet title={<Term label="Taxes" definition={TERMS.Taxes} />}>
+    <Sheet title="Taxes">
       <PropertyList wide>
         {lines
           .filter(([label, cents]) => cents || label === "On sales" || label === "On dividends")
@@ -121,12 +120,12 @@ function Fees({ summary }: { summary: PortfolioYearSummary }) {
     ["Depot fees", fees.standalone_cents],
   ]
   return (
-    <Sheet title={<Term label="Fees" definition={TERMS.Fees} />}>
+    <Sheet title="Fees">
       <PropertyList wide>
         {lines
           .filter(([label, cents]) => cents || label === "On purchases" || label === "On sales")
           .map(([label, cents]) => (
-            <Property key={label} label={label} definition={label === "Depot fees" ? TERMS["Depot fees"] : undefined}>
+            <Property key={label} label={label}>
               <Amount cents={cents} />
             </Property>
           ))}
@@ -141,7 +140,7 @@ function Fees({ summary }: { summary: PortfolioYearSummary }) {
 function ClosedPositions({ summary }: { summary: PortfolioYearSummary }) {
   const navigate = useNavigate()
   return (
-    <Sheet title={<Term label="Closed positions" definition={TERMS["Closed positions"]} />} meta={summary.closed.length ? "Whole time held" : undefined} body="flush">
+    <Sheet title="Closed positions" meta={summary.closed.length ? "Whole time held" : undefined} body="flush">
       {summary.closed.length ? (
         <>
           <ListHead {...CLOSED_COLUMNS}>
@@ -274,7 +273,7 @@ function YearSummaryPage() {
   }
   const realized: Metric = { ...term("Realized gain"), value: <Gain cents={data.realized_gain_cents} />, detail: plural(sales, "sale") }
   const dividends: Metric = {
-    ...term("Dividends"),
+    label: "Dividends",
     value: <Amount cents={data.dividends_net_cents} />,
     detail: data.dividends_tax_cents ? (
       <>
@@ -282,11 +281,11 @@ function YearSummaryPage() {
       </>
     ) : undefined,
   }
-  const taxes: Metric = { ...term("Taxes"), value: <Amount cents={data.taxes.total_cents} kind={data.taxes.total_cents < 0 ? "signed" : "balance"} /> }
+  const taxes: Metric = { label: "Taxes", value: <Amount cents={data.taxes.total_cents} kind={data.taxes.total_cents < 0 ? "signed" : "balance"} /> }
 
   return (
     <Panel title="Year summary" actions={actions} viewRow={viewRow}>
-      {isDesktop ? <MetricStrip metrics={[gain, realized, dividends, taxes]} /> : <SummaryCard lead={gain} metrics={[realized, dividends, taxes]} />}
+      {isDesktop ? <MetricStrip metrics={[gain, realized, dividends, taxes]} /> : <SummaryCard lead={gain} metrics={[realized, dividends, taxes]} details />}
       <ByKind summary={data} />
       <ClosedPositions summary={data} />
       <CardRow>

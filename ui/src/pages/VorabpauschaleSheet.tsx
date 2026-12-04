@@ -96,7 +96,7 @@ export function VorabpauschaleSheet({ year }: { year: number }) {
               {data.booked_tax_cents ? <Amount cents={data.booked_tax_cents} /> : `None in ${year + 1}`}
             </Property>
           ) : null}
-          <Property label="Debited" definition={TERMS.Debited}>January {year + 1}</Property>
+          <Property label="Debited">January {year + 1}</Property>
         </PropertyList>
         {nothing ? <EmptyState inline>No funds held at the end of {year}</EmptyState> : null}
       </Sheet>

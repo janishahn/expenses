@@ -367,7 +367,7 @@ function DividendsPage() {
   // The change compares equal windows, so a payment booked ahead of today stays out of it.
   const current = netBetween(`${year}-01-01`, year === Number(today.slice(0, 4)) ? today : `${year}-12-31`)
   const dividendsMetric: Metric = {
-    ...term("Dividends"),
+    label: "Dividends",
     value: <Amount cents={net} />,
     // Nothing in either window has no change to show.
     detail:
@@ -405,7 +405,7 @@ function DividendsPage() {
       {isDesktop ? (
         <MetricStrip metrics={[dividendsMetric, grossMetric, estimateMetric]} />
       ) : (
-        <SummaryCard lead={dividendsMetric} metrics={[grossMetric, estimateMetric]} />
+        <SummaryCard lead={dividendsMetric} metrics={[grossMetric, estimateMetric]} details />
       )}
       <DividendChart
         grouping={grouping}

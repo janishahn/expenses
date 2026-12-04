@@ -48,7 +48,6 @@ import { ErrorBody, LoadingBody, Panel, PanelError } from "../components/ui/Pane
 import { Property, PropertyList } from "../components/ui/PropertyList"
 import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { SettingRow } from "../components/ui/SettingsShell"
-import { Term } from "../components/ui/Term"
 import { MetricStrip, Sheet, SummaryCard, type Metric } from "../components/ui/Sheet"
 import { showToast } from "../components/ui/toast-store"
 import { confirmDialog } from "../components/confirm"
@@ -350,7 +349,7 @@ function LotsCard({
   const [expanded, setExpanded] = useState(false)
   const shownLots = expanded ? lots : lots.slice(0, ROWS_SHOWN)
   return (
-    <Sheet title={<Term label="Lots" definition={TERMS.Lots} />} meta={lots.length} body="flush">
+    <Sheet title="Lots" meta={lots.length} body="flush">
       {lots.length ? (
         <>
           <ListHead {...LOT_COLUMNS}>
@@ -603,7 +602,7 @@ function holdingMetrics(
   const averageCost = averageCostCents(holding ?? unpriced)
   return [
     {
-      ...term("Value"),
+      label: "Value",
       value: holding ? <Amount cents={holding.value_cents} /> : "–",
       detail: holding ? (
         stale ? (
@@ -640,7 +639,7 @@ function holdingMetrics(
         ]
       : []),
     ...(dividendCount
-      ? [{ ...term("Dividends"), value: <Amount cents={dividendsCents} />, detail: `${dividendCount} ${dividendCount === 1 ? "payment" : "payments"}` }]
+      ? [{ label: "Dividends", value: <Amount cents={dividendsCents} />, detail: `${dividendCount} ${dividendCount === 1 ? "payment" : "payments"}` }]
       : []),
     ...(sales.length
       ? [{ ...term("Realized gain"), value: <Gain cents={realized} />, detail: `${sales.length} ${sales.length === 1 ? "sale" : "sales"}` }]
@@ -787,7 +786,7 @@ function HoldingPage() {
       {isDesktop ? (
         <MetricStrip metrics={metrics} />
       ) : (
-        <SummaryCard lead={metrics[0]} metrics={metrics.slice(1)} />
+        <SummaryCard lead={metrics[0]} metrics={metrics.slice(1)} details />
       )}
       <PriceCard
         instrumentId={instrumentId}
