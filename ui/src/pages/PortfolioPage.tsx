@@ -227,6 +227,8 @@ function ReturnChart({ performance, focus, height }: { performance: PortfolioPer
       height={height}
       zero
       focus={focus}
+      // A single day draws no line, so its point shows.
+      idle={plot.portfolio.length === 1 ? 0 : undefined}
       series={[
         { key: "portfolio", values: plot.portfolio },
         ...(name ? [{ key: "benchmark", values: plot.benchmark, color: BENCHMARK_COLOR }] : []),
@@ -848,7 +850,8 @@ function PortfolioPage() {
       </Panel>
     )
   }
-  if (holdings.error || !holdings.data || bookings.error || !bookings.data) {
+  // Without the depots, a chosen depot cannot be told from the real ones.
+  if (!depots.data || holdings.error || !holdings.data || bookings.error || !bookings.data) {
     return (
       <Panel title="Portfolio" actions={privacyToggle}>
         <ErrorBody message="Unable to load the portfolio." />
@@ -953,7 +956,7 @@ function Overview({
     />
   )
   // A sole virtual depot is reachable only through the scope.
-  const chooseDepot = depots.length > 1 || depots.some((depot) => depot.kind === "virtual")
+  const chooseDepot = depots.length > 1 || depotId !== null || depots.some((depot) => depot.kind === "virtual")
   const viewRow =
     chooseDepot || range === "custom" ? (
       <ViewRow>

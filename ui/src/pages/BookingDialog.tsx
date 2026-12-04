@@ -460,7 +460,8 @@ function usePricePrefill(kind: Kind, date: string, isin: string, form: Form, typ
     // Another day's or security's price never stands in while this one loads.
     placeholderData: undefined,
   })
-  if (typed) return form
+  // A cached quote stays readable after the kind changes, so only a buy or sell takes it.
+  if (typed || (kind !== "buy" && kind !== "sell")) return form
   return { ...form, price: priceOn.data?.price ? decimalUnitsInput(priceOn.data.price.price_micros, PRICE_PLACES) : "" }
 }
 

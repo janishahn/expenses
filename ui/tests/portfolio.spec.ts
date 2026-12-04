@@ -167,6 +167,13 @@ test.describe("Portfolio", () => {
     await page.getByRole("menuitemcheckbox", { name: "Show as return" }).click()
     await expect(page).toHaveURL(/chart=return/)
     await expect(valueCard).toContainText(`${holding.instrument.name}, price`)
+    // The comparison has values, not only a legend.
+    await expect(page.getByRole("menu")).toHaveCount(0)
+    await valueCard.getByRole("button", { name: "Chart options" }).click()
+    await page.getByRole("menuitemcheckbox", { name: "Show as table" }).click()
+    const returns = valueCard.getByRole("table", { name: "Portfolio return" })
+    await expect(returns.getByRole("columnheader", { name: `${holding.instrument.name}, price` })).toBeVisible()
+    await expect(returns.getByRole("row").last().getByRole("cell").nth(1)).toHaveText(/^[+−]?\d+,\d\s%$/)
     await expectAccessible(page)
   })
 

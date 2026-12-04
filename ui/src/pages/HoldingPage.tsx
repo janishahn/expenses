@@ -674,7 +674,7 @@ function HoldingPage() {
       </Panel>
     )
   }
-  if (!history.data || !holdings.data || !allBookings.data || !realized.data || !dividends.data) {
+  if (!history.data || !holdings.data || !allBookings.data || !depots.data || !realized.data || !dividends.data) {
     return (
       <Panel title="Security" parents={crumbs}>
         <ErrorBody message="Unable to load the holding." />
