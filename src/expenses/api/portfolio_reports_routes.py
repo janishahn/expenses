@@ -298,18 +298,19 @@ def update_instrument_settings(
         user_instrument(db, user_id, instrument_id)
     except PortfolioNotFoundError as exc:
         raise _not_found(exc) from exc
-    setting = db.get(PortfolioInstrumentSetting, (user_id, instrument_id))
-    if setting is None:
-        setting = PortfolioInstrumentSetting(
-            user_id=user_id, instrument_id=instrument_id
-        )
-        db.add(setting)
+    stored = db.get(PortfolioInstrumentSetting, (user_id, instrument_id))
+    setting = stored or PortfolioInstrumentSetting(
+        user_id=user_id, instrument_id=instrument_id
+    )
     for name in data.model_fields_set:
         setattr(setting, name, getattr(data, name))
     if setting.note is None and setting.tag is None and setting.fund_type is None:
-        db.delete(setting)
-        db.commit()
+        if stored is not None:
+            db.delete(stored)
+            db.commit()
         return _setting_out(instrument_id, None)
+    if stored is None:
+        db.add(setting)
     db.commit()
     return _setting_out(instrument_id, setting)
 

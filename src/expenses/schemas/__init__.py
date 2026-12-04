@@ -2687,7 +2687,7 @@ class PortfolioVorabpauschaleMissingOut(OutModel):
     account_id: int
     instrument: PortfolioInstrumentOut
     quantity_e8: int
-    reason: Literal["no_first_price", "no_last_price"]
+    reason: Literal["no_first_price", "no_last_price", "split_not_booked"]
 
 
 class PortfolioVorabpauschaleOut(OutModel):

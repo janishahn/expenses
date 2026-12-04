@@ -5,7 +5,7 @@ Dividend amounts are the broker's EUR bookings; no external dividend data.
 
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal
 from fractions import Fraction
 
@@ -13,9 +13,7 @@ from expenses.db.models import Instrument
 from expenses.schemas import PortfolioInstrumentOut, PortfolioUnpricedOut
 from expenses.services.portfolio.analytics import Ledger, holdings
 from expenses.services.portfolio.valuation import PriceBook
-from expenses.services.portfolio.vorabpauschale import held_on
-
-TRAILING = timedelta(days=365)
+from expenses.services.portfolio.vorabpauschale import distribution_rates
 
 
 def _cents(amount: Decimal) -> int:
@@ -54,21 +52,24 @@ class DividendIncome:
         return sum(holding.projected_gross_cents for holding in self.holdings)
 
 
+def _year_before(day: date) -> date:
+    """The same date a year earlier; 29 February goes to the 28th."""
+    try:
+        return day.replace(year=day.year - 1)
+    except ValueError:
+        return day.replace(year=day.year - 1, day=28)
+
+
 def dividend_income(ledger: Ledger, today: date) -> DividendIncome:
     """The last 12 months' dividends, and the next 12 months' at the same rate
-    per share for the shares held today, before tax.
+    per share (see `distribution_rates`) for the shares held today, before tax.
 
-    A payment dated after today stays out. Each payment's rate per share is its
-    gross over the shares it paid on (the booking's quantity, else the depot's
-    holding that day), put in today's share units; a payment booked in two
-    depots on one day counts once.
+    A payment dated after today stays out.
     """
-    start = today - TRAILING
+    start = _year_before(today)
     replays = ledger.replays(today)
     gross = tax = net = 0
     received: dict[int, int] = defaultdict(int)
-    # Per instrument and payment day, the rate in micros per share.
-    rates: dict[int, dict[date, Decimal]] = defaultdict(dict)
     for txn in ledger.transactions:
         if txn.kind != "dividend" or not start < txn.occurred_on <= today:
             continue
@@ -77,18 +78,7 @@ def dividend_income(ledger: Ledger, today: date) -> DividendIncome:
         tax += txn.tax_cents
         net += txn.net_cents
         received[txn.instrument_id] += txn.gross_cents
-        replay = replays.get(txn.account_id)
-        entitled = txn.quantity_e8 or (
-            held_on(replay, txn.instrument_id, txn.occurred_on) if replay else 0
-        )
-        if entitled <= 0:
-            continue
-        numerator, denominator = ledger.split_since(
-            txn.instrument_id, txn.occurred_on, today
-        )
-        rate = Decimal(txn.gross_cents) * 10**12 / entitled * denominator / numerator
-        by_day = rates[txn.instrument_id]
-        by_day[txn.occurred_on] = max(by_day.get(txn.occurred_on, Decimal(0)), rate)
+    rates = distribution_rates(ledger, replays, start, today)
     open_lots: dict[int, tuple[int, int]] = defaultdict(lambda: (0, 0))
     for replay in replays.values():
         for instrument_id, lots in replay.lots.items():
@@ -102,7 +92,7 @@ def dividend_income(ledger: Ledger, today: date) -> DividendIncome:
         quantity, cost = open_lots.get(instrument_id, (0, 0))
         if quantity <= 0:
             continue
-        rate = sum(rates.get(instrument_id, {}).values(), Decimal(0))
+        rate = rates.get(instrument_id, Decimal(0))
         paying.append(
             IncomeHolding(
                 instrument=ledger.instruments[instrument_id],

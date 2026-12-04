@@ -53,7 +53,7 @@ _BASISERTRAG_SHARE = Decimal("0.7")
 # in December, is too far from the year's turn to stand in for it.
 PRICE_WINDOW = timedelta(days=13)
 
-MissingReason = Literal["no_first_price", "no_last_price"]
+MissingReason = Literal["no_first_price", "no_last_price", "split_not_booked"]
 
 
 @dataclass(frozen=True)
@@ -160,6 +160,67 @@ def held_on(replay: DepotReplay, instrument_id: int, day: date) -> int:
     return held
 
 
+def distribution_rates(
+    ledger: Ledger,
+    replays: dict[int, DepotReplay],
+    after: date,
+    through: date,
+) -> dict[int, Decimal]:
+    """Gross distributions per share of each fund paid after one date through
+    another, in micros and in the share units of `through`.
+
+    A payment's rate is its gross over the shares it paid on: the booking's
+    quantity, else what the depot held the day before. A fund's payment booked
+    in several depots on one day counts once; several on one day in one depot
+    add up.
+    """
+    by_depot: dict[tuple[int, date, int], Decimal] = defaultdict(Decimal)
+    for txn in ledger.transactions:
+        if txn.kind != "dividend" or not after < txn.occurred_on <= through:
+            continue
+        assert txn.instrument_id is not None
+        replay = replays.get(txn.account_id)
+        entitled = txn.quantity_e8 or (
+            held_on(replay, txn.instrument_id, txn.occurred_on - timedelta(days=1))
+            if replay is not None
+            else 0
+        )
+        if entitled <= 0:
+            continue
+        rate = Decimal(txn.gross_cents) * 10**12 / entitled
+        by_depot[(txn.instrument_id, txn.occurred_on, txn.account_id)] += _in_units(
+            ledger, txn.instrument_id, rate, txn.occurred_on, through
+        )
+    by_day: dict[tuple[int, date], Decimal] = {}
+    for (instrument_id, day, _), rate in by_depot.items():
+        by_day[(instrument_id, day)] = max(by_day.get((instrument_id, day), rate), rate)
+    rates: dict[int, Decimal] = defaultdict(Decimal)
+    for (instrument_id, _), rate in by_day.items():
+        rates[instrument_id] += rate
+    return rates
+
+
+def _unbooked_split(
+    ledger: Ledger,
+    replay: DepotReplay,
+    account_id: int,
+    instrument_id: int,
+    after: date,
+    through: date,
+) -> bool:
+    """Whether the depot held the fund into a split it has not booked, so its
+    shares are in older units than the prices."""
+    booked = {
+        day for day, _, _ in ledger.split_bookings.get((account_id, instrument_id), ())
+    }
+    return any(
+        after < day <= through
+        and day not in booked
+        and held_on(replay, instrument_id, day - timedelta(days=1)) > 0
+        for day, _, _ in ledger.splits.get(instrument_id, ())
+    )
+
+
 def _first_price(book: PriceBook, instrument_id: int, year: int) -> Quote | None:
     start = date(year, 1, 1)
     quote = next((q for q in book.observations(instrument_id) if q.on >= start), None)
@@ -206,15 +267,8 @@ def estimate(
         )
 
     replays = ledger.replays(through)
-    dividends: dict[tuple[int, int], list[PortfolioTransaction]] = defaultdict(list)
-    for txn in ledger.transactions:
-        if (
-            txn.kind == "dividend"
-            and txn.occurred_on.year == year
-            and txn.occurred_on <= through
-        ):
-            assert txn.instrument_id is not None
-            dividends[(txn.account_id, txn.instrument_id)].append(txn)
+    # The fund's distributions, wherever its shares were when it paid.
+    distributions = distribution_rates(ledger, replays, date(year - 1, 12, 31), through)
 
     rows: list[EstimateRow] = []
     missing: list[MissingRow] = []
@@ -233,29 +287,24 @@ def estimate(
             fund_type, assumed = typed
             first = _first_price(book, instrument_id, year)
             last = _last_price(book, instrument_id, year, through, running)
-            if first is None or last is None:
+            if first is None:
                 missing.append(
-                    MissingRow(
-                        account_id,
-                        instrument,
-                        quantity,
-                        "no_first_price" if first is None else "no_last_price",
-                    )
+                    MissingRow(account_id, instrument, quantity, "no_first_price")
                 )
                 continue
-
-            # Distributions per share, each in the units of `through`.
-            distributed = Decimal(0)
-            for txn in dividends.get((account_id, instrument_id), []):
-                entitled = txn.quantity_e8 or held_on(
-                    replay, instrument_id, txn.occurred_on
+            if last is None:
+                missing.append(
+                    MissingRow(account_id, instrument, quantity, "no_last_price")
                 )
-                if entitled <= 0:
-                    continue
-                per_share = Decimal(txn.gross_cents) * 10**4 * 10**8 / entitled
-                distributed += _in_units(
-                    ledger, instrument_id, per_share, txn.occurred_on, through
+                continue
+            if _unbooked_split(
+                ledger, replay, account_id, instrument_id, first.on, through
+            ):
+                missing.append(
+                    MissingRow(account_id, instrument, quantity, "split_not_booked")
                 )
+                continue
+            distributed = distributions.get(instrument_id, Decimal(0))
             first_micros = _in_units(
                 ledger, instrument_id, Decimal(first.price_micros), first.on, through
             )

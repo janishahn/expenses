@@ -10574,7 +10574,8 @@
           "reason": {
             "enum": [
               "no_first_price",
-              "no_last_price"
+              "no_last_price",
+              "split_not_booked"
             ],
             "title": "Reason",
             "type": "string"

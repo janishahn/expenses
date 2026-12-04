@@ -467,9 +467,8 @@ pages below fix the structure; the current pages show the content.
   dividends per instrument kind), Taxes beside Fees as property lists whose
   lines add up to their Total (tax lines are signed, a refund negative; fees
   on trades are already inside the realized gain), the Vorabpauschale
-  estimate, and Closed positions: securities the real depots held none of
-  again after a sale that year, with held dates, realized gain, net dividends,
-  taxes, and Result (gain plus dividends minus taxes); a row opens the
+  estimate, and Closed positions: securities the real depots sold out of
+  that year, with held dates, realized gain, net dividends, taxes, and Result (gain plus dividends minus taxes); a row opens the
   holding. Mobile rows keep the name and the last figure.
 - **Vorabpauschale estimate.** On the Year summary, for the stepped year.
   "Vorabpauschale estimate" lists Basiszins, Vorabpauschale, Taxable,
@@ -479,8 +478,8 @@ pages below fix the structure; the current pages show the content.
   each fund per depot: shares, the year's first and last price, type (ETF for
   the equity default), exemption, Vorabpauschale, estimated tax, and booked
   tax once the year is over; bands list funds Not estimated (no price at the
-  turn of the year) and Fund type needed. Rows open the holding, whose
-  Security card sets the fund type. A year without a Basiszins shows one
+  turn of the year, or a split this depot has not booked) and Fund type
+  needed. Rows open the holding, whose Security card sets the fund type. A year without a Basiszins shows one
   empty line, never zero.
 - **Holding tag, fund type, and notes.** The Security card ends its
   properties with Tag (one per security, picked or created in place) and, for
@@ -490,8 +489,8 @@ pages below fix the structure; the current pages show the content.
   value, share, and target, untagged holdings as No tag. The header holds an
   Invest amount field and Targets (a dialog of one percent field per tag, at
   most 100 % together). With an amount, a Next column shows where it goes:
-  the largest shortfalls first, never past a target, and Left over for the
-  rest. Unpriced holdings are named in the meta, as on Net worth.
+  the largest shortfalls first, never past a target, and Without a target
+  for the rest. Unpriced holdings are named in the meta, as on Net worth.
 - **Recurring.** Views: Commitments (strip, Expenses and Income bands) and Audit
   (annual totals, Annual mix donut, true-cost list). The peek holds the
   schedule, Cost, Upcoming, and Posted sections.

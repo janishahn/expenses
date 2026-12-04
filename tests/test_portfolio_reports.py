@@ -200,6 +200,45 @@ def test_the_estimate_lists_what_it_cannot_estimate() -> None:
     assert estimate(ledger, book, {1: "mixed"}, 2022, today).basiszins is None
 
 
+def test_a_distribution_counts_after_the_fund_moves_depots() -> None:
+    """Paid in one depot, then moved: the fund's year still had it."""
+    bookings = _Bookings(_instrument())
+    bookings.buy(date(2025, 6, 1), 100, 1_000_000)
+    bookings.add("dividend", date(2026, 6, 15), gross_cents=10_000, net_cents=10_000)
+    for kind, account_id in (("transfer_out", 1), ("transfer_in", 2)):
+        bookings.add(
+            kind,
+            date(2026, 9, 1),
+            account_id=account_id,
+            quantity_e8=100 * 10**8,
+            **(
+                {
+                    "carried_cost_cents": 1_000_000,
+                    "carried_acquired_on": date(2025, 6, 1),
+                }
+                if kind == "transfer_in"
+                else {}
+            ),
+        )
+    book = _book((date(2026, 1, 2), 100), (date(2026, 12, 30), 110))
+    [row] = estimate(bookings.ledger(), book, {}, 2026, date(2027, 2, 1)).rows
+    # As held all year in one depot: 2.24 EUR a share minus the 1 EUR paid.
+    assert (row.account_id, row.vorabpauschale_cents) == (2, 12_400)
+
+
+def test_a_split_one_depot_has_not_booked_is_not_estimated() -> None:
+    bookings = _Bookings(_instrument())
+    bookings.buy(date(2025, 6, 1), 10, 100_000)
+    bookings.buy(date(2025, 6, 1), 10, 100_000, account_id=2)
+    bookings.add("split", date(2026, 6, 1), split_numerator=2, split_denominator=1)
+    book = _book((date(2026, 1, 2), 100), (date(2026, 12, 30), 55))
+    result = estimate(bookings.ledger(), book, {}, 2026, date(2027, 2, 1))
+    assert [row.account_id for row in result.rows] == [1]
+    assert [(row.account_id, row.reason) for row in result.missing] == [
+        (2, "split_not_booked")
+    ]
+
+
 def test_the_estimate_compares_with_the_booked_tax() -> None:
     bookings = _Bookings(_instrument())
     bookings.buy(date(2025, 6, 1), 100, 1_000_000)

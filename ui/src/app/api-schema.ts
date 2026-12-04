@@ -6668,7 +6668,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "no_first_price" | "no_last_price";
+            reason: "no_first_price" | "no_last_price" | "split_not_booked";
         };
         /**
          * PortfolioVorabpauschaleOut

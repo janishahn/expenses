@@ -16,7 +16,11 @@ from io import StringIO
 from expenses.db.models import Instrument, PortfolioTransaction
 from expenses.services.csv_utils import sanitize_csv_value
 from expenses.services.portfolio.analytics import Ledger
-from expenses.services.portfolio.ledger import format_quantity, ledger_order
+from expenses.services.portfolio.ledger import (
+    DepotReplay,
+    format_quantity,
+    ledger_order,
+)
 from expenses.services.portfolio.vorabpauschale import is_booked_vorabpauschale
 
 _ADDS = ("buy", "transfer_in")
@@ -148,23 +152,25 @@ class YearSummary:
 
 
 def _closed_positions(
-    ledger: Ledger, year: int, sales: dict[int, Sale]
+    ledger: Ledger,
+    replays: dict[int, DepotReplay],
+    year: int,
+    sales: dict[int, Sale],
 ) -> list[ClosedPosition]:
     """Episodes per security, from the day shares were added to an empty
-    holding to the day the real depots held none again."""
-    replays = ledger.replays()
+    holding to the day the real depots held none again; listed when a sale
+    that year was part of it."""
+    # Shares per (depot, instrument) at the end of each day a booking moved some.
+    held_after: dict[tuple[int, int, date], int] = {}
+    for account_id, replay in replays.items():
+        for day, moved_id, quantity in replay.quantities:
+            held_after[(account_id, moved_id, day)] = quantity
     by_instrument: dict[int, list[PortfolioTransaction]] = defaultdict(list)
     for txn in ledger.transactions:
         if txn.instrument_id is not None:
             by_instrument[txn.instrument_id].append(txn)
     closed = []
     for instrument_id, txns in by_instrument.items():
-        # Shares per depot at the end of each day a booking moved some.
-        held_after: dict[tuple[int, date], int] = {}
-        for account_id, replay in replays.items():
-            for day, moved_id, quantity in replay.quantities:
-                if moved_id == instrument_id:
-                    held_after[(account_id, day)] = quantity
         by_day: dict[date, list[PortfolioTransaction]] = defaultdict(list)
         for txn in txns:
             by_day[txn.occurred_on].append(txn)
@@ -183,7 +189,7 @@ def _closed_positions(
                 if txn.account_id not in episode.account_ids and txn.kind in _MOVES:
                     episode.account_ids.append(txn.account_id)
                 if txn.kind == "sell":
-                    sold = True
+                    sold = sold or day.year == year
                     sale = sales[txn.id]
                     episode.proceeds_cents += sale.proceeds_cents
                     episode.cost_cents += sale.cost_cents
@@ -193,12 +199,14 @@ def _closed_positions(
                     episode.dividends_net_cents += txn.net_cents
                 elif txn.kind == "tax":
                     episode.taxes_cents += txn.tax_cents
-                if (txn.account_id, day) in held_after:
-                    held[txn.account_id] = held_after[(txn.account_id, day)]
+                if (txn.account_id, instrument_id, day) in held_after:
+                    held[txn.account_id] = held_after[
+                        (txn.account_id, instrument_id, day)
+                    ]
             if sum(held.values()) > 0:
                 continue
             # Shares that only moved out of the real depots have no result.
-            if day.year == year and sold:
+            if sold and day.year == year:
                 episode.closed_on = day
                 episode.account_ids.sort()
                 closed.append(episode)
@@ -212,7 +220,8 @@ def year_summary(ledger: Ledger, year: int) -> YearSummary:
     summary = YearSummary(
         year=year, years=sorted({txn.occurred_on.year for txn in ledger.transactions})
     )
-    for replay in ledger.replays().values():
+    replays = ledger.replays()
+    for replay in replays.values():
         for disposal in replay.disposals:
             if disposal.transaction.kind == "sell":
                 summary.sales[disposal.transaction.id] = Sale(
@@ -264,7 +273,7 @@ def year_summary(ledger: Ledger, year: int) -> YearSummary:
     summary.kinds = sorted(
         kinds.values(), key=lambda totals: (totals.kind is None, totals.kind or "")
     )
-    summary.closed = _closed_positions(ledger, year, summary.sales)
+    summary.closed = _closed_positions(ledger, replays, year, summary.sales)
     return summary
 
 
@@ -317,7 +326,7 @@ def bookings_csv(summary: YearSummary, depot_names: dict[int, str]) -> Iterator[
     """The year's bookings, one row each. Every money column adds up to the
     summary: Gain over the sales to the realized gain, Tax to the taxes, Fee to
     the fees, Gross over the dividends to the gross dividends. Amounts in EUR,
-    Gross a sale's proceeds before tax, Tax signed (a refund is negative)."""
+    Gross as booked, Tax signed (a refund is negative)."""
     output = StringIO()
     writer = csv.writer(output)
     writer.writerow(BOOKING_COLUMNS)
@@ -337,7 +346,7 @@ def bookings_csv(summary: YearSummary, depot_names: dict[int, str]) -> Iterator[
                     (instrument.name or "") if instrument is not None else ""
                 ),
                 format_quantity(txn.quantity_e8) if txn.quantity_e8 else "",
-                _euros(sale.proceeds_cents if sale is not None else txn.gross_cents),
+                _euros(txn.gross_cents),
                 _euros(txn.fee_cents),
                 _euros(txn.tax_cents),
                 _euros(txn.net_cents),

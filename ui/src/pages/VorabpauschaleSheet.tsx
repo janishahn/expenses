@@ -27,7 +27,11 @@ const BOOKED_COLUMNS: Columns = {
 }
 const OTHER_COLUMNS: Columns = { columns: "18px minmax(0, 1fr) 120px", mobileColumns: "18px minmax(0, 1fr)" }
 
-const MISSING_REASON = { no_first_price: "No price at the start of the year", no_last_price: "No price at the end of the year" }
+const MISSING_REASON = {
+  no_first_price: "No price at the start of the year",
+  no_last_price: "No price at the end of the year",
+  split_not_booked: "A split in the year is not booked here",
+}
 
 // The estimate for one year: what the depots likely owe in January of the next.
 export function VorabpauschaleSheet({ year }: { year: number }) {
@@ -63,10 +67,12 @@ export function VorabpauschaleSheet({ year }: { year: number }) {
   }
   const booked = !data.running
   const columns = booked ? BOOKED_COLUMNS : COLUMNS
+  // The latest price the running estimate uses.
+  const pricedOn = data.rows.map((row) => row.last_price.on).sort().at(-1)
   const nothing = !data.rows.length && !data.missing.length && !data.unclassified.length
   return (
     <>
-      <Sheet title={title} meta={data.running ? `Prices of ${formatShortDate(data.through)}` : undefined}>
+      <Sheet title={title} meta={data.running && pricedOn ? `Prices of ${formatShortDate(pricedOn)}` : undefined}>
         <PropertyList>
           <Property label="Basiszins">{formatRate(data.basiszins)}</Property>
           <Property label="Vorabpauschale">

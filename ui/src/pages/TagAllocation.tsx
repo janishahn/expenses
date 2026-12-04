@@ -154,7 +154,7 @@ export function TagAllocation() {
         ))}
         {investing && data.unassigned_cents ? (
           <Row {...columns}>
-            <Cell tone="muted">Left over</Cell>
+            <Cell tone="muted">Without a target</Cell>
             <Cell hide="mobile" />
             <Cell />
             <Cell />
