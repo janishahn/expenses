@@ -12,6 +12,7 @@ export function EmptyState({
 }: {
   icon?: Icon
   children: ReactNode
+  // One button, or several side by side (a fragment).
   action?: ReactNode
   inline?: boolean
 }) {
@@ -19,7 +20,7 @@ export function EmptyState({
     <div className={clsx(s.empty, inline && s.emptyInline)}>
       {IconComponent ? <IconComponent aria-hidden="true" /> : null}
       <div>{children}</div>
-      {action}
+      {action != null ? <div className={s.emptyActions}>{action}</div> : null}
     </div>
   )
 }

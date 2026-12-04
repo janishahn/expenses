@@ -45,18 +45,23 @@ export function Swatch({ color, mark = "box" }: { color: string; mark?: LegendEn
 export function ChartCard({
   title,
   meta,
+  view,
   controls,
   controlsBelow = false,
   lead,
   menu,
   table,
   legend,
+  legendAction,
   empty,
   children,
 }: {
   title: ReactNode
   // The headline figure after the title, such as "likely 31.690 € in Apr".
   meta?: ReactNode
+  // A segmented control between ways to draw the chart (Value | Return), before the range control.
+  // It stays beside the title on phones when the range control moves below.
+  view?: ReactNode
   // The range segmented control.
   controls?: ReactNode
   // On phones the controls take their own row under the title, for long range controls.
@@ -68,6 +73,8 @@ export function ChartCard({
   menu?: ReactNode
   table: ReactNode
   legend?: LegendEntry[]
+  // A quiet button that ends the legend and sets up what it shows, such as Compare with….
+  legendAction?: ReactNode
   // One line shown instead of the chart when there is nothing to plot.
   empty?: ReactNode
   children: (focus: ChartFocus) => ReactNode
@@ -82,6 +89,7 @@ export function ChartCard({
         <h2 id={titleId}>{title}</h2>
         {meta != null ? <span className={s.meta}>{meta}</span> : null}
         <span className={s.sp} />
+        {view != null ? <span className={s.chControls}>{view}</span> : null}
         {controls != null ? <span className={s.chControls}>{controls}</span> : null}
         <Menu label="Chart options" trigger={<IconButton icon={DotsThreeIcon} label="Chart options" />}>
           <MenuItem checked={asTable} onSelect={() => setAsTable(!asTable)}>
@@ -105,9 +113,9 @@ export function ChartCard({
         ) : (
           <>
             <div className={s.chartBody}>{children(focus)}</div>
-            {legend?.length ? (
+            {legend?.length || legendAction != null ? (
               <div className={s.legend}>
-                {legend.map((entry) => (
+                {(legend ?? []).map((entry) => (
                   <span
                     key={entry.key}
                     className={s.legendItem}
@@ -119,6 +127,7 @@ export function ChartCard({
                     {entry.label}
                   </span>
                 ))}
+                {legendAction}
               </div>
             ) : null}
           </>
