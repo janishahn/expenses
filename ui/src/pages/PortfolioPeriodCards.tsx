@@ -26,17 +26,19 @@ const percent = (ratio: number | null) => (ratio === null ? "–" : formatPercen
 // `metaNote` is plain text beside the dates.
 export function PeriodCard({
   performance,
+  failed,
   note,
   metaNote,
 }: {
   performance: PortfolioPerformance | undefined
+  failed: boolean
   note?: ReactNode
   metaNote?: string
 }) {
   if (!performance) {
     return (
       <Sheet title="Period">
-        <EmptyState inline>Loading…</EmptyState>
+        <EmptyState inline>{failed ? "Figures are unavailable" : "Loading…"}</EmptyState>
       </Sheet>
     )
   }

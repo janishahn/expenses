@@ -145,8 +145,10 @@ test.describe("Portfolio", () => {
 
     // A custom range sums up its period; returns go by month and year.
     await page.getByRole("radiogroup", { name: "Range" }).getByRole("radio", { name: "Custom" }).click()
+    await page.getByLabel("To").fill(isoDaysAgo(3))
     await page.getByLabel("From").fill(isoDaysAgo(20))
-    await expect(page).toHaveURL(new RegExp(`from=${isoDaysAgo(20)}`))
+    await expect(page).toHaveURL(new RegExp(`from=${isoDaysAgo(20)}&to=${isoDaysAgo(3)}`))
+    await expect(page.getByLabel("To")).toHaveValue(isoDaysAgo(3))
     const period = page.getByRole("region", { name: "Period" })
     await expect(period).toContainText("Opening value")
     await expect(period).toContainText("time-weighted, after taxes and fees")

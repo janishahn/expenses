@@ -810,18 +810,25 @@ function Pair({ children }: { children: ReactNode }) {
 }
 
 // A custom window's first and last day; the last defaults to today.
-function WindowFields({ start, end, onChange }: { start: string | null; end: string | null; onChange: (key: string, value: string | null) => void }) {
+// Each edit writes both dates as shown, so one never moves the other.
+function WindowFields({ start, end, onChange }: { start: string | null; end: string | null; onChange: (changes: Record<string, string | null>) => void }) {
   const today = localIsoDate()
   return (
     <>
-      <TextField type="date" aria-label="From" value={start ?? ""} max={end ?? today} onChange={(event) => onChange("from", event.target.value || null)} />
+      <TextField
+        type="date"
+        aria-label="From"
+        value={start ?? ""}
+        max={end ?? today}
+        onChange={(event) => onChange({ from: event.target.value || null, to: end })}
+      />
       <TextField
         type="date"
         aria-label="To"
         value={end ?? today}
         min={start ?? undefined}
         max={today}
-        onChange={(event) => onChange("to", event.target.value && event.target.value < today ? event.target.value : null)}
+        onChange={(event) => onChange({ from: start, to: event.target.value && event.target.value < today ? event.target.value : null })}
       />
     </>
   )
@@ -852,8 +859,15 @@ function PortfolioPage() {
   }
   // Without the depots, a chosen depot cannot be told from the real ones.
   if (!depots.data || holdings.error || !holdings.data || bookings.error || !bookings.data) {
+    // A chosen depot that fails to load can still be left.
+    const scope =
+      depots.data && depotId !== null ? (
+        <ViewRow>
+          <DepotScope depots={depots.data} depotId={depotId} onChange={setDepotId} />
+        </ViewRow>
+      ) : undefined
     return (
-      <Panel title="Portfolio" actions={privacyToggle}>
+      <Panel title="Portfolio" actions={privacyToggle} viewRow={scope}>
         <ErrorBody message="Unable to load the portfolio." />
       </Panel>
     )
@@ -950,6 +964,7 @@ function Overview({
   const period = (
     <PeriodCard
       performance={performance.data}
+      failed={performance.isError}
       // A past window's unpriced holdings may differ from today's Unpriced band, so only today's link to it.
       note={performanceUnpriced && end === null ? <UnpricedNote count={performanceUnpriced} onJump={showUnpriced} /> : undefined}
       metaNote={performanceUnpriced && end !== null ? unpricedText(performanceUnpriced) : undefined}
@@ -961,7 +976,7 @@ function Overview({
     chooseDepot || range === "custom" ? (
       <ViewRow>
         {chooseDepot ? <DepotScope depots={depots} depotId={depotId} onChange={onDepot} /> : null}
-        {range === "custom" ? <WindowFields start={start} end={end} onChange={setParam} /> : null}
+        {range === "custom" ? <WindowFields start={start} end={end} onChange={setParams} /> : null}
       </ViewRow>
     ) : undefined
   const allocation = <AllocationCard holdings={data} depots={depots} depotId={depotId} note={note} />
