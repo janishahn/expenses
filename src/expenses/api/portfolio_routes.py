@@ -19,7 +19,7 @@ from fastapi import (
     Response,
     UploadFile,
 )
-from sqlalchemy import Connection, Engine, func, select
+from sqlalchemy import Connection, Engine, func, select, true
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -64,7 +64,9 @@ from expenses.schemas import (
     PortfolioPreferencesIn,
     PortfolioPreferencesOut,
     PortfolioPriceHistoryOut,
+    PortfolioPriceOnOut,
     PortfolioRealizedGainsOut,
+    PortfolioReturnsOut,
     PortfolioTransactionIn,
     PortfolioTransactionOut,
     PortfolioTransactionsOut,
@@ -73,7 +75,11 @@ from expenses.schemas import (
 from expenses.services import market_data
 from expenses.services.market_data import SymbolValidationError
 from expenses.services.portfolio import analytics, imports, ledger
-from expenses.services.portfolio.instruments import InvalidIsinError, ensure_instrument
+from expenses.services.portfolio.instruments import (
+    InvalidIsinError,
+    ensure_instrument,
+    normalize_isin,
+)
 from expenses.services.portfolio.ledger import LedgerError, PortfolioNotFoundError
 from expenses.services.portfolio.valuation import PriceBook
 
@@ -106,12 +112,13 @@ def get_preferences(
         return PortfolioPreferencesOut(
             expenses_enabled=True, portfolio_enabled=False, phone_tabs=None
         )
-    return _preferences_out(preference)
+    return _preferences_out(db, preference)
 
 
 @router.put("/preferences", response_model=PortfolioPreferencesOut)
 def update_preferences(
     data: PortfolioPreferencesIn,
+    background_tasks: BackgroundTasks,
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
@@ -130,22 +137,41 @@ def update_preferences(
         preference.phone_tabs_json = (
             None if data.phone_tabs is None else json.dumps(data.phone_tabs)
         )
+    benchmark = None
+    if "benchmark_isin" in data.model_fields_set:
+        if data.benchmark_isin is not None:
+            try:
+                benchmark = ensure_instrument(db, data.benchmark_isin)
+            except InvalidIsinError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+        preference.benchmark_instrument_id = benchmark.id if benchmark else None
     if not (preference.expenses_enabled or preference.portfolio_enabled):
         raise HTTPException(
             status_code=422,
             detail="At least one of expenses and portfolio must stay on",
         )
     db.commit()
-    return _preferences_out(preference)
+    # Its history starts at the user's first booking, like a booked security's.
+    first_booked = db.scalar(
+        select(func.min(PortfolioTransaction.occurred_on)).where(
+            PortfolioTransaction.user_id == user_id
+        )
+    )
+    _fetch_history_later(db, benchmark, first_booked, background_tasks)
+    return _preferences_out(db, preference)
 
 
-def _preferences_out(preference: PortfolioPreference) -> PortfolioPreferencesOut:
+def _preferences_out(
+    db: Session, preference: PortfolioPreference
+) -> PortfolioPreferencesOut:
+    benchmark_id = preference.benchmark_instrument_id
     return PortfolioPreferencesOut(
         expenses_enabled=preference.expenses_enabled,
         portfolio_enabled=preference.portfolio_enabled,
         phone_tabs=json.loads(preference.phone_tabs_json)
         if preference.phone_tabs_json is not None
         else None,
+        benchmark=db.get(Instrument, benchmark_id) if benchmark_id else None,
     )
 
 
@@ -587,23 +613,36 @@ def get_instrument_intraday(
 
 def _shown_from(db: Session, user_id: int, instrument_id: int) -> date:
     """A week before the user's first booking or manual price of an instrument,
-    where a history fetched for them alone would start, so earlier prices
-    fetched for another user's bookings stay hidden."""
-    first_used = min(
-        day
-        for day in (
-            db.scalar(
-                select(func.min(PortfolioTransaction.occurred_on))
-                .where(PortfolioTransaction.user_id == user_id)
-                .where(PortfolioTransaction.instrument_id == instrument_id)
-            ),
-            db.scalar(
-                select(func.min(PortfolioManualPrice.price_date))
-                .where(PortfolioManualPrice.user_id == user_id)
-                .where(PortfolioManualPrice.instrument_id == instrument_id)
-            ),
+    or their first booking at all for their benchmark, where a history fetched
+    for them alone would start, so earlier prices fetched for another user's
+    bookings stay hidden."""
+    benchmark = db.scalar(
+        select(PortfolioPreference.benchmark_instrument_id).where(
+            PortfolioPreference.user_id == user_id
         )
-        if day is not None
+    )
+    first_used = min(
+        (
+            day
+            for day in (
+                db.scalar(
+                    select(func.min(PortfolioTransaction.occurred_on))
+                    .where(PortfolioTransaction.user_id == user_id)
+                    .where(
+                        PortfolioTransaction.instrument_id == instrument_id
+                        if benchmark != instrument_id
+                        else true()
+                    )
+                ),
+                db.scalar(
+                    select(func.min(PortfolioManualPrice.price_date))
+                    .where(PortfolioManualPrice.user_id == user_id)
+                    .where(PortfolioManualPrice.instrument_id == instrument_id)
+                ),
+            )
+            if day is not None
+        ),
+        default=local_today(),
     )
     return first_used - _HISTORY_LEAD
 
@@ -679,13 +718,14 @@ def _priced_ledger(
     *,
     live: bool = True,
     since: date | None = None,
+    extra: frozenset[int] = frozenset(),
 ) -> tuple[analytics.Ledger, PriceBook, date]:
-    """The ledger in scope and its prices, with intraday prices when `live`,
-    for dates from `since` on."""
+    """The ledger in scope and its prices, and those of the `extra`
+    instruments, with intraday prices when `live`, for dates from `since` on."""
     today = local_today()
     ledger_ = _ledger(db, user_id, depot_id)
     quotes = analytics.live_quotes(ledger_, today) if live else {}
-    book = PriceBook.load(db, user_id, ledger_.instrument_ids, quotes, since)
+    book = PriceBook.load(db, user_id, ledger_.instrument_ids | extra, quotes, since)
     return ledger_, book, today
 
 
@@ -712,11 +752,62 @@ def get_performance(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """Daily value, invested capital and returns; the range defaults to all time."""
-    ledger_, book, today = _priced_ledger(
-        db, user_id, depot_id, live=end is None or end >= local_today()
+    """Daily value, invested capital and returns, and the comparison security's
+    price change; the range defaults to all time."""
+    preference = db.get(PortfolioPreference, user_id)
+    benchmark = (
+        db.get(Instrument, preference.benchmark_instrument_id)
+        if preference is not None and preference.benchmark_instrument_id
+        else None
     )
-    return analytics.performance(ledger_, book, start, min(end or today, today))
+    ledger_, book, today = _priced_ledger(
+        db,
+        user_id,
+        depot_id,
+        live=end is None or end >= local_today(),
+        extra=frozenset({benchmark.id} if benchmark else ()),
+    )
+    return analytics.performance(
+        ledger_, book, start, min(end or today, today), benchmark
+    )
+
+
+@router.get("/returns", response_model=PortfolioReturnsOut)
+def get_returns(
+    depot_id: Optional[int] = None,
+    user_id: int = Depends(current_user_id),
+    db: Session = Depends(get_db),
+):
+    """Gain and time-weighted return per month and year."""
+    ledger_, book, today = _priced_ledger(db, user_id, depot_id)
+    return analytics.period_returns(ledger_, book, today)
+
+
+@router.get("/price-on", response_model=PortfolioPriceOnOut)
+def get_price_on(
+    isin: str = Query(..., max_length=20),
+    on: date = Query(...),
+    user_id: int = Depends(current_user_id),
+    db: Session = Depends(get_db),
+):
+    """The price to prefill a booking with: the user's own price or the stored
+    close on or before the date. None for a security the user does not use
+    yet; its closes arrive once a booking of it is saved."""
+    try:
+        isin = normalize_isin(isin)
+    except InvalidIsinError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    instrument_id = db.scalar(select(Instrument.id).where(Instrument.isin == isin))
+    if instrument_id is None:
+        return {"price": None}
+    try:
+        ledger.user_instrument(db, user_id, instrument_id)
+    except PortfolioNotFoundError:
+        return {"price": None}
+    quote = PriceBook.load(db, user_id, {instrument_id}).quote(instrument_id, on)
+    if quote is None or quote.on < _shown_from(db, user_id, instrument_id):
+        return {"price": None}
+    return {"price": quote}
 
 
 @router.get("/realized-gains", response_model=PortfolioRealizedGainsOut)

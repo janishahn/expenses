@@ -1232,7 +1232,7 @@ def _seed(session: Session) -> None:  # noqa: C901
 
 
 def _seed_portfolio(session: Session, today: date) -> None:
-    """Two depots of DEMO_SECURITIES with their stored closes, so the
+    """Two depots and a paper depot of DEMO_SECURITIES with their stored closes, so the
     portfolio shows without network access."""
     from expenses.db.models import (
         Instrument,
@@ -1241,6 +1241,7 @@ def _seed_portfolio(session: Session, today: date) -> None:
         PriceDaily,
     )
     from expenses.schemas import PortfolioTransactionIn
+    from expenses.services import market_data
     from expenses.services.portfolio.ledger import create_transactions
 
     session.add(
@@ -1248,7 +1249,8 @@ def _seed_portfolio(session: Session, today: date) -> None:
     )
     long_term = PortfolioAccount(user_id=1, name="Long-term", institution="Harbor Bank")
     trading = PortfolioAccount(user_id=1, name="Trading", institution="Northbroker")
-    session.add_all([long_term, trading])
+    ideas = PortfolioAccount(user_id=1, name="Ideas", kind="virtual")
+    session.add_all([long_term, trading, ideas])
     session.flush()
 
     isin = {security.ticker: security.isin for security in DEMO_SECURITIES}
@@ -1422,6 +1424,10 @@ def _seed_portfolio(session: Session, today: date) -> None:
         )
     )
 
+    # Ideas: a paper depot, left out of the real totals.
+    buy(ideas, "VERPH", ago(60), 10)
+    buy(ideas, "NORLE", ago(30), 40)
+
     create_transactions(session, 1, [(booking, "manual", None) for booking in bookings])
 
     now = datetime.now(UTC).replace(tzinfo=None)
@@ -1450,7 +1456,7 @@ def _seed_portfolio(session: Session, today: date) -> None:
         if security.split:
             instrument.last_split_on = demo_split_on(today)
             instrument.last_split_ratio = "4:1"
-        # From a week before the first booking, as the app's backfill fetches.
+        # From where the app's backfill starts.
         session.execute(
             insert(PriceDaily),
             [
@@ -1460,10 +1466,14 @@ def _seed_portfolio(session: Session, today: date) -> None:
                     "close_micros": demo_close_micros(security, day, today),
                 }
                 for day in demo_trading_days(
-                    earliest[security.isin] - timedelta(days=7), last
+                    market_data.history_start(earliest[security.isin]), last
                 )
             ],
         )
+    # The performance chart compares with the world ETF.
+    preference = session.get(PortfolioPreference, 1)
+    assert preference is not None
+    preference.benchmark_instrument_id = instruments[isin["MERWE"]].id
     unpriced = instruments[DEMO_UNPRICED_ISIN]
     unpriced.symbol_status = "unresolved"
     unpriced.symbol_checked_at = now
