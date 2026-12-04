@@ -25,6 +25,7 @@ import { MetricStrip, Sheet, SummaryCard, type Metric } from "../components/ui/S
 import { categoryColor } from "../components/ui/tokens"
 import { buildSearchParams } from "../lib/searchParams"
 import { BookingDialog, BookingMenuItems, type BookingDraft } from "./BookingDialog"
+import { DividendIncome } from "./DividendIncome"
 
 type Grouping = "month" | "year"
 
@@ -398,6 +399,7 @@ function DividendsPage() {
         year={year}
         data={breakdown(grouping, year, today, dividends.data.months, allDividends)}
       />
+      <DividendIncome />
       <Payments
         year={year}
         payments={inYear.filter((booking) => booking.kind === "dividend")}

@@ -23,13 +23,13 @@ The app uses bundled Phosphor icons and never loads remote assets.
 - Primary navigation: Dashboard, Transactions, Budgets, Insights, Forecast.
   Transactions has one sub-item, Uncategorized, with its count; it hides at
   zero. Trash lives in the Transactions ⋯ menu. Portfolio follows Forecast,
-  with two sub-items, Activity and Dividends. Collapsible groups: Manage
+  with three sub-items, Activity, Dividends, and Year summary. Collapsible groups: Manage
   (Recurring, Templates, Rules, Categories, Tags) and Tools (What If, Reconcile,
   Reports, Digest, Assistant).
 - Each user switches two modules, Expenses and Portfolio, in Settings ›
   Modules; at least one stays on. Navigation, routes, and settings sections
   follow the switches. With the portfolio alone, the sidebar lists Portfolio,
-  Activity, and Dividends at the top level, and `/` opens the portfolio.
+  Activity, Dividends, and Year summary at the top level, and `/` opens the portfolio.
 - Every page starts with a 44px header bar: title or breadcrumb on the left,
   contextual actions on the right. An optional 40px view row below holds, left
   to right: page views as a segmented control (such as Commitments/Audit on
@@ -462,9 +462,46 @@ pages below fix the structure; the current pages show the content.
   with a dividend, fee, or tax. Strip: Dividends (net, against the
   same days a year earlier, or "vs 2025" for a whole year), Taxes, and Fees
   of the year, each with its booking count. Then columns by security (the
-  seven largest named, Other on top) with a Month/Year control, and Payments
-  in month bands. On mobile the summary card drops the counts and payment
-  rows keep the security and amount.
+  seven largest named, Other on top) with a Month/Year control, Dividend
+  income, and Payments in month bands. On mobile the summary card drops the
+  counts and payment rows keep the security and amount. Dividend income covers
+  the 12 months through today (its meta names the window) and lists each
+  security still held that paid in it: Last 12 months (gross), Yield on cost,
+  and "Next 12 months, estimate" (the window's gross per share × the shares
+  held now). A row for securities no longer held keeps the total exact; the
+  total row is before tax. Mobile rows keep the security and the estimate.
+- **Year summary.** A calendar year of the real depots, never a virtual one;
+  it is not a tax report, so it names no tax pots. Header: privacy toggle and
+  ⋯ with Export bookings CSV and Export closed positions CSV. View row: a year
+  stepper. Strip: Realized gain (sale count), Dividends (net, with their
+  tax), Taxes, Fees. Then By kind (sales, realized gain, gross and net
+  dividends per instrument kind), Taxes beside Fees as property lists whose
+  lines add up to their Total (tax lines are signed, a refund negative; fees
+  on trades are already inside the realized gain), the Vorabpauschale
+  estimate, and Closed positions: securities the real depots sold out of
+  that year, with held dates, realized gain, net dividends, taxes, and Result (gain plus dividends minus taxes); a row opens the
+  holding. Mobile rows keep the name and the last figure.
+- **Vorabpauschale estimate.** On the Year summary, for the stepped year.
+  "Vorabpauschale estimate" lists Basiszins, Vorabpauschale, Taxable,
+  "Estimated tax" at 26,375 % (no church tax or allowance), Booked tax once
+  the year is over, and Debited (January of the next year); while the year
+  runs its meta names the date of the prices. "Vorabpauschale by fund" lists
+  each fund per depot: shares, the year's first and last price, type (ETF for
+  the equity default), exemption, Vorabpauschale, estimated tax, and booked
+  tax once the year is over; bands list funds Not estimated (no price at the
+  turn of the year, or a split this depot has not booked) and Fund type
+  needed. Rows open the holding, whose Security card sets the fund type. A year without a Basiszins shows one
+  empty line, never zero.
+- **Holding tag, fund type, and notes.** The Security card ends its
+  properties with Tag (one per security, picked or created in place) and, for
+  funds and ETFs, Fund type with each type's exemption; Notes follow the
+  properties.
+- **Tags on Portfolio.** After Holdings, when any tag exists: each tag's
+  value, share, and target, untagged holdings as No tag. The header holds an
+  Invest amount field and Targets (a dialog of one percent field per tag, at
+  most 100 % together). With an amount, a Next column shows where it goes:
+  the largest shortfalls first, never past a target, and Without a target
+  for the rest. Unpriced holdings are named in the meta, as on Net worth.
 - **Recurring.** Views: Commitments (strip, Expenses and Income bands) and Audit
   (annual totals, Annual mix donut, true-cost list). The peek holds the
   schedule, Cost, Upcoming, and Posted sections.

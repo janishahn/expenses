@@ -6,6 +6,7 @@ import { CalendarDotsIcon } from "@phosphor-icons/react/CalendarDots"
 import { ChartLineIcon } from "@phosphor-icons/react/ChartLine"
 import { ChartPieSliceIcon } from "@phosphor-icons/react/ChartPieSlice"
 import { ChatsIcon } from "@phosphor-icons/react/Chats"
+import { CalendarCheckIcon } from "@phosphor-icons/react/CalendarCheck"
 import { ChecksIcon } from "@phosphor-icons/react/Checks"
 import { CoinsIcon } from "@phosphor-icons/react/Coins"
 import { FileTextIcon } from "@phosphor-icons/react/FileText"
@@ -33,11 +34,12 @@ export const PRIMARY: NavItem[] = [
 ]
 export const UNCATEGORIZED = "/transactions/inbox"
 export const PORTFOLIO = "/portfolio"
-// Portfolio, then its two sub-pages: top-level items without expenses, sub-items after Forecast with them.
+// Portfolio, then its sub-pages: top-level items without expenses, sub-items after Forecast with them.
 export const PORTFOLIO_ITEMS: NavItem[] = [
   { to: PORTFOLIO, label: "Portfolio", icon: ChartPieSliceIcon, tab: "portfolio" },
   { to: "/portfolio/activity", label: "Activity", icon: ArrowsLeftRightIcon, tab: "portfolio-activity" },
   { to: "/portfolio/dividends", label: "Dividends", icon: CoinsIcon, tab: "portfolio-dividends" },
+  { to: "/portfolio/year", label: "Year summary", icon: CalendarCheckIcon, tab: "portfolio-year" },
 ]
 export const GROUPS: Array<{ label: string; items: NavItem[] }> = [
   {

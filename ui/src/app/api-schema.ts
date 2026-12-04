@@ -1563,6 +1563,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portfolio/allocation/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Tag Allocation
+         * @description The real depots' value by tag, and where `invest_cents` would go.
+         */
+        get: operations["get_tag_allocation_api_portfolio_allocation_tags_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/dividend-income": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Dividend Income
+         * @description The last 12 months' dividends and the next 12 months at their rate.
+         */
+        get: operations["get_dividend_income_api_portfolio_dividend_income_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portfolio/dividends": {
         parameters: {
             query?: never;
@@ -1651,6 +1691,23 @@ export interface paths {
          * @description The bookings an upload holds for a depot, without storing them.
          */
         post: operations["preview_portfolio_import_api_portfolio_imports_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/instrument-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Instrument Settings */
+        get: operations["list_instrument_settings_api_portfolio_instrument_settings_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1784,6 +1841,27 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/instruments/{instrument_id}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Instrument Settings */
+        get: operations["get_instrument_settings_api_portfolio_instruments__instrument_id__settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Instrument Settings
+         * @description Change the fields sent; a security with none left has no settings row.
+         */
+        patch: operations["update_instrument_settings_api_portfolio_instruments__instrument_id__settings_patch"];
         trace?: never;
     };
     "/api/portfolio/intraday": {
@@ -1925,6 +2003,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portfolio/tag-targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tag Targets */
+        get: operations["get_tag_targets_api_portfolio_tag_targets_get"];
+        /**
+         * Replace Tag Targets
+         * @description Replace every target with the ones sent.
+         */
+        put: operations["replace_tag_targets_api_portfolio_tag_targets_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portfolio/transactions": {
         parameters: {
             query?: never;
@@ -1956,6 +2055,66 @@ export interface paths {
         post?: never;
         /** Delete Transaction */
         delete: operations["delete_transaction_api_portfolio_transactions__transaction_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/vorabpauschale": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Vorabpauschale
+         * @description The estimate for the real depots; this year's unless `year` says otherwise.
+         */
+        get: operations["get_vorabpauschale_api_portfolio_vorabpauschale_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/year-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Year Summary
+         * @description A calendar year of the real depots; this year unless `year` says otherwise.
+         */
+        get: operations["get_year_summary_api_portfolio_year_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/year-summary.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Year Summary Csv
+         * @description The year's bookings, or its closed positions, as CSV (amounts in EUR).
+         */
+        get: operations["get_year_summary_csv_api_portfolio_year_summary_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3505,7 +3664,7 @@ export interface components {
             /** Is Admin */
             is_admin: boolean;
             /** Phone Tabs */
-            phone_tabs: ("dashboard" | "transactions" | "budgets" | "insights" | "forecast" | "recurring" | "templates" | "rules" | "categories" | "tags" | "what-if" | "reconcile" | "reports" | "digest" | "assistant" | "portfolio" | "portfolio-activity" | "portfolio-dividends")[] | null;
+            phone_tabs: ("dashboard" | "transactions" | "budgets" | "insights" | "forecast" | "recurring" | "templates" | "rules" | "categories" | "tags" | "what-if" | "reconcile" | "reports" | "digest" | "assistant" | "portfolio" | "portfolio-activity" | "portfolio-dividends" | "portfolio-year")[] | null;
             /** Portfolio Enabled */
             portfolio_enabled: boolean;
             /** Username */
@@ -5666,6 +5825,61 @@ export interface components {
             /** Ttwror */
             ttwror: number;
         };
+        /** PortfolioClosedPositionOut */
+        PortfolioClosedPositionOut: {
+            /** Account Ids */
+            account_ids: number[];
+            /**
+             * Closed On
+             * Format: date
+             */
+            closed_on: string;
+            /** Cost Cents */
+            cost_cents: number;
+            /** Dividends Net Cents */
+            dividends_net_cents: number;
+            instrument: components["schemas"]["PortfolioInstrumentOut"];
+            /**
+             * Opened On
+             * Format: date
+             */
+            opened_on: string;
+            /** Proceeds Cents */
+            proceeds_cents: number;
+            /** Realized Gain Cents */
+            realized_gain_cents: number;
+            /** Result Cents */
+            result_cents: number;
+            /** Taxes Cents */
+            taxes_cents: number;
+        };
+        /**
+         * PortfolioDividendIncomeOut
+         * @description The dividends of the 12 months after `start` through `end`, and the
+         *     next 12 months at their rate per share, before tax (an estimate).
+         */
+        PortfolioDividendIncomeOut: {
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** Gross Cents */
+            gross_cents: number;
+            /** Holdings */
+            holdings: components["schemas"]["PortfolioIncomeHoldingOut"][];
+            /** Net Cents */
+            net_cents: number;
+            /** Projected Gross Cents */
+            projected_gross_cents: number;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /** Tax Cents */
+            tax_cents: number;
+        };
         /** PortfolioDividendMonthOut */
         PortfolioDividendMonthOut: {
             /** Gross Cents */
@@ -5846,6 +6060,20 @@ export interface components {
             /** Net Cents */
             net_cents: number;
         };
+        /** PortfolioIncomeHoldingOut */
+        PortfolioIncomeHoldingOut: {
+            /** Cost Cents */
+            cost_cents: number;
+            instrument: components["schemas"]["PortfolioInstrumentOut"];
+            /** Projected Gross Cents */
+            projected_gross_cents: number;
+            /** Quantity E8 */
+            quantity_e8: number;
+            /** Received Gross Cents */
+            received_gross_cents: number;
+            /** Yield On Cost */
+            yield_on_cost: number | null;
+        };
         /** PortfolioInstrumentIn */
         PortfolioInstrumentIn: {
             /** Isin */
@@ -5883,6 +6111,34 @@ export interface components {
             /** Yahoo Symbol */
             yahoo_symbol: string | null;
         };
+        /**
+         * PortfolioInstrumentSettingsIn
+         * @description Only the fields sent change; null clears one.
+         */
+        PortfolioInstrumentSettingsIn: {
+            /** Fund Type */
+            fund_type?: ("equity" | "mixed" | "real_estate" | "foreign_real_estate" | "other") | null;
+            /** Note */
+            note?: string | null;
+            /** Tag */
+            tag?: string | null;
+        };
+        /** PortfolioInstrumentSettingsListOut */
+        PortfolioInstrumentSettingsListOut: {
+            /** Settings */
+            settings: components["schemas"]["PortfolioInstrumentSettingsOut"][];
+        };
+        /** PortfolioInstrumentSettingsOut */
+        PortfolioInstrumentSettingsOut: {
+            /** Fund Type */
+            fund_type: ("equity" | "mixed" | "real_estate" | "foreign_real_estate" | "other") | null;
+            /** Instrument Id */
+            instrument_id: number;
+            /** Note */
+            note: string | null;
+            /** Tag */
+            tag: string | null;
+        };
         /** PortfolioIntradayOut */
         PortfolioIntradayOut: {
             /** Points */
@@ -5906,6 +6162,24 @@ export interface components {
             at: string;
             /** Value Cents */
             value_cents: number;
+        };
+        /**
+         * PortfolioKindTotalsOut
+         * @description Realized gains and dividends of one instrument kind; null kind is unknown.
+         */
+        PortfolioKindTotalsOut: {
+            /** Dividends Gross Cents */
+            dividends_gross_cents: number;
+            /** Dividends Net Cents */
+            dividends_net_cents: number;
+            /** Dividends Tax Cents */
+            dividends_tax_cents: number;
+            /** Kind */
+            kind: ("stock" | "etf" | "fund" | "etc" | "other") | null;
+            /** Realized Gain Cents */
+            realized_gain_cents: number;
+            /** Sales */
+            sales: number;
         };
         /** PortfolioKindValueOut */
         PortfolioKindValueOut: {
@@ -6056,7 +6330,7 @@ export interface components {
             /** Expenses Enabled */
             expenses_enabled?: boolean | null;
             /** Phone Tabs */
-            phone_tabs?: ("dashboard" | "transactions" | "budgets" | "insights" | "forecast" | "recurring" | "templates" | "rules" | "categories" | "tags" | "what-if" | "reconcile" | "reports" | "digest" | "assistant" | "portfolio" | "portfolio-activity" | "portfolio-dividends")[] | null;
+            phone_tabs?: ("dashboard" | "transactions" | "budgets" | "insights" | "forecast" | "recurring" | "templates" | "rules" | "categories" | "tags" | "what-if" | "reconcile" | "reports" | "digest" | "assistant" | "portfolio" | "portfolio-activity" | "portfolio-dividends" | "portfolio-year")[] | null;
             /** Portfolio Enabled */
             portfolio_enabled?: boolean | null;
         };
@@ -6066,7 +6340,7 @@ export interface components {
             /** Expenses Enabled */
             expenses_enabled: boolean;
             /** Phone Tabs */
-            phone_tabs: ("dashboard" | "transactions" | "budgets" | "insights" | "forecast" | "recurring" | "templates" | "rules" | "categories" | "tags" | "what-if" | "reconcile" | "reports" | "digest" | "assistant" | "portfolio" | "portfolio-activity" | "portfolio-dividends")[] | null;
+            phone_tabs: ("dashboard" | "transactions" | "budgets" | "insights" | "forecast" | "recurring" | "templates" | "rules" | "categories" | "tags" | "what-if" | "reconcile" | "reports" | "digest" | "assistant" | "portfolio" | "portfolio-activity" | "portfolio-dividends" | "portfolio-year")[] | null;
             /** Portfolio Enabled */
             portfolio_enabled: boolean;
         };
@@ -6210,6 +6484,63 @@ export interface components {
             price_on: string;
         };
         /**
+         * PortfolioTagAllocationOut
+         * @description The real depots' value by tag, and where an amount would go to move
+         *     the tags toward their targets.
+         */
+        PortfolioTagAllocationOut: {
+            /** Invest Cents */
+            invest_cents: number;
+            /** Rows */
+            rows: components["schemas"]["PortfolioTagRowOut"][];
+            /** Unassigned Cents */
+            unassigned_cents: number;
+            /** Unpriced */
+            unpriced: components["schemas"]["PortfolioUnpricedOut"][];
+            /** Value Cents */
+            value_cents: number;
+        };
+        /** PortfolioTagRowOut */
+        PortfolioTagRowOut: {
+            /** Instruments */
+            instruments: components["schemas"]["PortfolioInstrumentOut"][];
+            /** Suggested Cents */
+            suggested_cents: number | null;
+            /** Tag */
+            tag: string | null;
+            /** Target Bp */
+            target_bp: number | null;
+            /** Value Cents */
+            value_cents: number;
+        };
+        /** PortfolioTagTargetIn */
+        PortfolioTagTargetIn: {
+            /** Tag */
+            tag: string;
+            /** Target Bp */
+            target_bp: number;
+        };
+        /** PortfolioTagTargetOut */
+        PortfolioTagTargetOut: {
+            /** Tag */
+            tag: string;
+            /** Target Bp */
+            target_bp: number;
+        };
+        /**
+         * PortfolioTagTargetsIn
+         * @description Replaces every target. Each tag once; together at most 100 %.
+         */
+        PortfolioTagTargetsIn: {
+            /** Targets */
+            targets: components["schemas"]["PortfolioTagTargetIn"][];
+        };
+        /** PortfolioTagTargetsOut */
+        PortfolioTagTargetsOut: {
+            /** Targets */
+            targets: components["schemas"]["PortfolioTagTargetOut"][];
+        };
+        /**
          * PortfolioTransactionIn
          * @description One booking. net_cents is the broker's signed cash effect and is authoritative.
          */
@@ -6328,6 +6659,161 @@ export interface components {
             instrument: components["schemas"]["PortfolioInstrumentOut"];
             /** Quantity E8 */
             quantity_e8: number;
+        };
+        /** PortfolioVorabpauschaleMissingOut */
+        PortfolioVorabpauschaleMissingOut: {
+            /** Account Id */
+            account_id: number;
+            instrument: components["schemas"]["PortfolioInstrumentOut"];
+            /** Quantity E8 */
+            quantity_e8: number;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "no_first_price" | "no_last_price" | "split_not_booked";
+        };
+        /**
+         * PortfolioVorabpauschaleOut
+         * @description An estimate for the real depots, from stored closes in place of the
+         *     fund price. Null basiszins: no estimate for the year.
+         */
+        PortfolioVorabpauschaleOut: {
+            /** Basiszins */
+            basiszins: number | null;
+            /** Booked Tax Cents */
+            booked_tax_cents: number;
+            /** Missing */
+            missing: components["schemas"]["PortfolioVorabpauschaleMissingOut"][];
+            /** Rows */
+            rows: components["schemas"]["PortfolioVorabpauschaleRowOut"][];
+            /** Running */
+            running: boolean;
+            /** Tax Cents */
+            tax_cents: number;
+            /** Tax Rate */
+            tax_rate: number;
+            /** Taxable Cents */
+            taxable_cents: number;
+            /**
+             * Through
+             * Format: date
+             */
+            through: string;
+            /** Unclassified */
+            unclassified: components["schemas"]["PortfolioInstrumentOut"][];
+            /** Vorabpauschale Cents */
+            vorabpauschale_cents: number;
+            /** Year */
+            year: number;
+            /** Years */
+            years: number[];
+        };
+        /** PortfolioVorabpauschalePriceOut */
+        PortfolioVorabpauschalePriceOut: {
+            /**
+             * On
+             * Format: date
+             */
+            on: string;
+            /** Price Micros */
+            price_micros: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "manual" | "close" | "intraday";
+        };
+        /** PortfolioVorabpauschaleRowOut */
+        PortfolioVorabpauschaleRowOut: {
+            /** Account Id */
+            account_id: number;
+            /** Booked Tax Cents */
+            booked_tax_cents: number | null;
+            /** Distributions Per Share Micros */
+            distributions_per_share_micros: number;
+            first_price: components["schemas"]["PortfolioVorabpauschalePriceOut"];
+            /**
+             * Fund Type
+             * @enum {string}
+             */
+            fund_type: "equity" | "mixed" | "real_estate" | "foreign_real_estate" | "other";
+            /** Fund Type Assumed */
+            fund_type_assumed: boolean;
+            instrument: components["schemas"]["PortfolioInstrumentOut"];
+            last_price: components["schemas"]["PortfolioVorabpauschalePriceOut"];
+            /** Partial Exemption Bp */
+            partial_exemption_bp: number;
+            /** Quantity E8 */
+            quantity_e8: number;
+            /** Tax Cents */
+            tax_cents: number;
+            /** Taxable Cents */
+            taxable_cents: number;
+            /** Vorabpauschale Cents */
+            vorabpauschale_cents: number;
+        };
+        /**
+         * PortfolioYearFeesOut
+         * @description Fees by where they were booked; those on trades are inside the gains.
+         */
+        PortfolioYearFeesOut: {
+            /** On Dividends Cents */
+            on_dividends_cents: number;
+            /** On Purchases Cents */
+            on_purchases_cents: number;
+            /** On Sales Cents */
+            on_sales_cents: number;
+            /** Standalone Cents */
+            standalone_cents: number;
+            /** Total Cents */
+            total_cents: number;
+        };
+        /**
+         * PortfolioYearSummaryOut
+         * @description A calendar year of the real depots. Not a tax report: gains are the
+         *     app's FIFO before tax, with no partial exemption or loss pots.
+         */
+        PortfolioYearSummaryOut: {
+            /** Closed */
+            closed: components["schemas"]["PortfolioClosedPositionOut"][];
+            /** Dividends Gross Cents */
+            dividends_gross_cents: number;
+            /** Dividends Net Cents */
+            dividends_net_cents: number;
+            /** Dividends Tax Cents */
+            dividends_tax_cents: number;
+            fees: components["schemas"]["PortfolioYearFeesOut"];
+            /** Kinds */
+            kinds: components["schemas"]["PortfolioKindTotalsOut"][];
+            /** Realized Gain Cents */
+            realized_gain_cents: number;
+            taxes: components["schemas"]["PortfolioYearTaxesOut"];
+            /** Year */
+            year: number;
+            /** Years */
+            years: number[];
+        };
+        /**
+         * PortfolioYearTaxesOut
+         * @description Taxes by where they were booked, signed (a refund is negative); the
+         *     lines are disjoint and add up to the total.
+         */
+        PortfolioYearTaxesOut: {
+            /** On Dividends Cents */
+            on_dividends_cents: number;
+            /** On Purchases Cents */
+            on_purchases_cents: number;
+            /** On Sales Cents */
+            on_sales_cents: number;
+            /** Other Cents */
+            other_cents: number;
+            /** Refunds Cents */
+            refunds_cents: number;
+            /** Total Cents */
+            total_cents: number;
+            /** Vorabpauschale Cents */
+            vorabpauschale_cents: number;
         };
         /** ReceiptAttachmentOut */
         ReceiptAttachmentOut: {
@@ -10308,6 +10794,68 @@ export interface operations {
             };
         };
     };
+    get_tag_allocation_api_portfolio_allocation_tags_get: {
+        parameters: {
+            query?: {
+                invest_cents?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioTagAllocationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_dividend_income_api_portfolio_dividend_income_get: {
+        parameters: {
+            query?: {
+                depot_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioDividendIncomeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_dividends_api_portfolio_dividends_get: {
         parameters: {
             query?: {
@@ -10464,6 +11012,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_instrument_settings_api_portfolio_instrument_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioInstrumentSettingsListOut"];
                 };
             };
         };
@@ -10691,6 +11259,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortfolioPriceHistoryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_instrument_settings_api_portfolio_instruments__instrument_id__settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instrument_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioInstrumentSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_instrument_settings_api_portfolio_instruments__instrument_id__settings_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instrument_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortfolioInstrumentSettingsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioInstrumentSettingsOut"];
                 };
             };
             /** @description Validation Error */
@@ -10948,6 +11582,59 @@ export interface operations {
             };
         };
     };
+    get_tag_targets_api_portfolio_tag_targets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioTagTargetsOut"];
+                };
+            };
+        };
+    };
+    replace_tag_targets_api_portfolio_tag_targets_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortfolioTagTargetsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioTagTargetsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_transactions_api_portfolio_transactions_get: {
         parameters: {
             query?: {
@@ -11068,6 +11755,98 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["StatusOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_vorabpauschale_api_portfolio_vorabpauschale_get: {
+        parameters: {
+            query?: {
+                year?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioVorabpauschaleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_year_summary_api_portfolio_year_summary_get: {
+        parameters: {
+            query?: {
+                year?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioYearSummaryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_year_summary_csv_api_portfolio_year_summary_csv_get: {
+        parameters: {
+            query: {
+                year: number;
+                table?: "bookings" | "closed";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
