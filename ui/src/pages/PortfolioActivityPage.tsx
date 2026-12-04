@@ -335,10 +335,13 @@ function PortfolioActivityPage() {
       {addButton}
     </>
   )
+  // While the list shows one active depot, new bookings and imports go there.
   const dialogs = (
     <>
-      {editing ? <BookingDialog booking={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} /> : null}
-      {importing ? <PortfolioImportDialog onClose={() => setImporting(false)} /> : null}
+      {editing ? (
+        <BookingDialog booking={editing === "new" ? undefined : editing} preferredDepot={filters.depot} onClose={() => setEditing(null)} />
+      ) : null}
+      {importing ? <PortfolioImportDialog preferredDepot={filters.depot} onClose={() => setImporting(false)} /> : null}
     </>
   )
 

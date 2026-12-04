@@ -1,4 +1,5 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query"
+import { useLocation, useNavigate } from "react-router-dom"
 import { apiFetch } from "./api"
 import { announcePortfolioChange, shortDateLabel } from "./transactions"
 import type {
@@ -64,16 +65,34 @@ export function bookingTitle(booking: PortfolioTransaction, accounts: PortfolioA
   return booking.instrument ? instrumentName(booking.instrument) : depotName(accounts, booking.account_id)
 }
 
-// The depot a new booking or import most likely goes to: the latest booking's while it is active,
-// else the first active one.
-export function likelyDepot(bookings: PortfolioTransaction[] | undefined, accounts: PortfolioAccount[] | undefined): number | null {
+// The depot a new booking or import most likely goes to: `preferred` (such as the depot a list is
+// filtered to) while it is active, else the latest booking's, else the first active one.
+export function likelyDepot(
+  bookings: PortfolioTransaction[] | undefined,
+  accounts: PortfolioAccount[] | undefined,
+  preferred: number | null = null
+): number | null {
   const active = (accounts ?? []).filter((account) => !account.archived_at)
+  if (active.some((account) => account.id === preferred)) return preferred
   const latest = bookings?.[0]?.account_id
   return active.find((account) => account.id === latest)?.id ?? active[0]?.id ?? null
 }
 
 export function holdingPath(instrumentId: number): string {
   return `/portfolio/holdings/${instrumentId}`
+}
+
+// Opens a holding, remembering the portfolio view it came from for the holding's breadcrumb.
+export function useOpenHolding(): (path: string) => void {
+  const navigate = useNavigate()
+  const location = useLocation()
+  return (path) => void navigate(path, { state: { from: `${location.pathname}${location.search}` } })
+}
+
+// The portfolio view a holding was opened from, such as the closed list, else the portfolio.
+export function useHoldingParent(): { label: string; to: string } {
+  const from = (useLocation().state as { from?: unknown } | null)?.from
+  return { label: "Portfolio", to: typeof from === "string" && from.startsWith("/portfolio") ? from : "/portfolio" }
 }
 
 export function useDepots() {

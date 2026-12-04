@@ -62,8 +62,8 @@ export function ChartCard({
   // On phones the controls take their own row under the title, for long range controls.
   controlsBelow?: boolean
   // Above the chart, also while it shows as a table: a large figure and a muted detail line,
-  // such as the value now and its change over the range.
-  lead?: { value?: ReactNode; detail?: ReactNode }
+  // such as the value now and its change over the range, then a note on what the figures leave out.
+  lead?: { value?: ReactNode; detail?: ReactNode; note?: ReactNode }
   // Items after "Show as table": Open in Insights, Hide from dashboard, chart toggles.
   menu?: ReactNode
   table: ReactNode
@@ -94,6 +94,7 @@ export function ChartCard({
         <div className={s.chartLead}>
           {lead.value != null ? <div className={s.summaryNum}>{lead.value}</div> : null}
           {lead.detail != null ? <div className={s.delta}>{lead.detail}</div> : null}
+          {lead.note != null ? <div className={s.delta}>{lead.note}</div> : null}
         </div>
       ) : null}
       <div className={s.cbody}>
