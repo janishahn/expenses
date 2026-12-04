@@ -82,8 +82,9 @@ test.describe("Portfolio activity", () => {
     await dialog.getByLabel("Shares", { exact: true }).fill("5")
     await dialog.getByLabel("Price", { exact: true }).fill("110")
     await expect(dialog.getByLabel("Net")).toHaveValue("550,00")
-    // A typed net wins over the one that follows.
-    await dialog.getByLabel("Net").fill("549")
+    // A typed net wins over the one that follows, also when typed key by key into the emptied field.
+    await dialog.getByLabel("Net").fill("")
+    await dialog.getByLabel("Net").pressSequentially("549")
     await dialog.getByLabel("Fee", { exact: true }).fill("2")
     await expect(dialog.getByLabel("Net")).toHaveValue("549")
     await dialog.getByRole("button", { name: "Add booking" }).click()

@@ -121,9 +121,9 @@ function grossText(form: Form, kind: Kind): string {
 
 // Net follows gross, fee and tax until it is typed in, as Gross follows shares × price: a buy or
 // fee pays all three, a sale or dividend receives the gross less them. Empty when that is not a
-// positive amount, so the save asks for it.
+// positive amount, so the save asks for it. Emptied, it follows again once the field is left.
 function netText(form: Form, kind: Kind, grossText: string): string {
-  if (form.net !== null && form.net.trim()) return form.net
+  if (form.net !== null) return form.net
   const gross = TRADE_AMOUNTS.has(kind) ? parseAmountCents(grossText) : 0
   const fee = form.fee.trim() ? parseAmountCents(form.fee) : 0
   const tax = form.tax.trim() ? parseSignedAmountCents(form.tax) : 0
@@ -306,6 +306,7 @@ function InputField({
   inputMode = "decimal",
   type,
   placeholder,
+  onBlur,
 }: {
   label: ReactNode
   error?: string
@@ -315,6 +316,7 @@ function InputField({
   inputMode?: "decimal" | "text"
   type?: "date"
   placeholder?: string
+  onBlur?: () => void
 }) {
   return (
     <Field label={label} error={error}>
@@ -326,6 +328,7 @@ function InputField({
         placeholder={placeholder}
         value={value}
         onChange={(event) => onChange(event.target.value)}
+        onBlur={onBlur}
       />
     </Field>
   )
@@ -339,6 +342,7 @@ function KindFields({
   netText,
   errors,
   set,
+  followNet,
 }: {
   kind: Kind
   form: Form
@@ -346,6 +350,7 @@ function KindFields({
   netText: string
   errors: Errors
   set: (key: keyof Form, value: string) => void
+  followNet: () => void
 }) {
   const shape = SHAPES[kind]
   return (
@@ -385,6 +390,9 @@ function KindFields({
           error={errors.net}
           value={netText}
           onChange={(value) => set("net", value)}
+          onBlur={() => {
+            if (!netText.trim()) followNet()
+          }}
         />
       ) : null}
       {shape.split ? (
@@ -717,7 +725,15 @@ export function BookingDialog({
                 onChange={(value) => set("isin", value)}
               />
             ) : null}
-            <KindFields kind={kind} form={shown} grossText={gross} netText={net} errors={errors} set={set} />
+            <KindFields
+              kind={kind}
+              form={shown}
+              grossText={gross}
+              netText={net}
+              errors={errors}
+              set={set}
+              followNet={() => setForm((current) => ({ ...current, net: null }))}
+            />
             <Field label="Note">
               <TextArea rows={2} maxLength={2000} value={form.note} onChange={(event) => set("note", event.target.value)} />
             </Field>

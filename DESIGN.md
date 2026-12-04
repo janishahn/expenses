@@ -708,8 +708,8 @@ movement; the working highlight becomes a slow fade.
 - Bottom tabs: up to four pages, then More. By default Dashboard,
   Transactions, Budgets, and Insights, or Portfolio, Activity, and Dividends
   with the portfolio alone. Each user picks the tabs in Settings › Appearance;
-  the choice is stored on the server, and with the portfolio alone Portfolio
-  leads it. More opens a navigation sheet with every
+  the choice is stored on the server. When switching Expenses off leaves a
+  choice without Portfolio, Portfolio leads what is left. More opens a navigation sheet with every
   other page.
 - Menus, filters, and dialogs become bottom sheets.
 - One bottom-anchored layer at a time. The tab bar hides while the bulk bar or a
