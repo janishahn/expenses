@@ -1,4 +1,5 @@
-"""Add portfolio tracking: instruments, daily prices, depots and their ledger.
+"""Add portfolio tracking: instruments, daily prices, depots and their ledger,
+and per-user security settings and tag targets.
 
 Existing users get no preferences row, which means expenses on and portfolio off.
 """
@@ -70,6 +71,11 @@ def upgrade() -> None:
             "expenses_enabled", sa.Boolean(), nullable=False, server_default=sa.true()
         ),
         sa.Column("phone_tabs_json", sa.Text(), nullable=True),
+        sa.Column(
+            "benchmark_instrument_id",
+            sa.Integer(),
+            sa.ForeignKey("instruments.id", ondelete="SET NULL"),
+        ),
         sa.CheckConstraint(
             "portfolio_enabled OR expenses_enabled",
             name="ck_portfolio_preferences_one_module",
@@ -87,7 +93,11 @@ def upgrade() -> None:
         sa.Column("name", sa.String(120), nullable=False),
         sa.Column("institution", sa.String(120)),
         sa.Column("archived_at", sa.DateTime()),
+        sa.Column("kind", sa.String(10), nullable=False, server_default="real"),
         sa.UniqueConstraint("user_id", "name", name="uq_portfolio_accounts_user_name"),
+        sa.CheckConstraint(
+            "kind in ('real', 'virtual')", name="ck_portfolio_accounts_kind"
+        ),
     )
     op.create_table(
         "portfolio_transactions",
@@ -178,9 +188,49 @@ def upgrade() -> None:
         ),
         sa.CheckConstraint("price_micros > 0", name="ck_portfolio_manual_prices_price"),
     )
+    op.create_table(
+        "portfolio_instrument_settings",
+        sa.Column(
+            "user_id",
+            sa.Integer(),
+            sa.ForeignKey("users.id", ondelete="CASCADE"),
+            primary_key=True,
+        ),
+        sa.Column(
+            "instrument_id",
+            sa.Integer(),
+            sa.ForeignKey("instruments.id", ondelete="CASCADE"),
+            primary_key=True,
+        ),
+        sa.Column("note", sa.Text()),
+        sa.Column("tag", sa.String(60)),
+        sa.Column("fund_type", sa.String(20)),
+        sa.CheckConstraint(
+            "fund_type IS NULL OR fund_type in ('equity', 'mixed', 'real_estate', "
+            "'foreign_real_estate', 'other')",
+            name="ck_portfolio_instrument_settings_fund_type",
+        ),
+    )
+    op.create_table(
+        "portfolio_tag_targets",
+        sa.Column(
+            "user_id",
+            sa.Integer(),
+            sa.ForeignKey("users.id", ondelete="CASCADE"),
+            primary_key=True,
+        ),
+        sa.Column("tag", sa.String(60), primary_key=True),
+        sa.Column("target_bp", sa.Integer(), nullable=False),
+        sa.CheckConstraint(
+            "target_bp >= 0 AND target_bp <= 10000",
+            name="ck_portfolio_tag_targets_target",
+        ),
+    )
 
 
 def downgrade() -> None:
+    op.drop_table("portfolio_tag_targets")
+    op.drop_table("portfolio_instrument_settings")
     op.drop_table("portfolio_manual_prices")
     op.drop_table("portfolio_transactions")
     op.drop_table("portfolio_accounts")
