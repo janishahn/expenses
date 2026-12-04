@@ -22,8 +22,17 @@ const MONTHS_SHOWN = 12
 const percent = (ratio: number | null) => (ratio === null ? "–" : formatPercent(ratio * 100, { signed: true, tenths: true }))
 
 // The range's figures exactly: what the depot held at its start and end, the money added between,
-// the gain, and its returns. Both returns are after taxes and fees.
-export function PeriodCard({ performance, note }: { performance: PortfolioPerformance | undefined; note?: ReactNode }) {
+// the gain, and its returns. Both returns are after taxes and fees. `note` follows the figures;
+// `metaNote` is plain text beside the dates.
+export function PeriodCard({
+  performance,
+  note,
+  metaNote,
+}: {
+  performance: PortfolioPerformance | undefined
+  note?: ReactNode
+  metaNote?: string
+}) {
   if (!performance) {
     return (
       <Sheet title="Period">
@@ -36,7 +45,7 @@ export function PeriodCard({ performance, note }: { performance: PortfolioPerfor
       ? `${percent(performance.max_drawdown)} · ${formatDateRange(performance.max_drawdown_from, performance.max_drawdown_to)}`
       : "–"
   return (
-    <Sheet title="Period" meta={formatDateRange(performance.start, performance.end)}>
+    <Sheet title="Period" meta={[formatDateRange(performance.start, performance.end), metaNote].filter(Boolean).join(" · ")}>
       <PropertyList>
         <Property label="Opening value">
           <Amount cents={performance.start_value_cents} />
@@ -74,6 +83,7 @@ export function ReturnsCard({ depotId }: { depotId: number | null }) {
   const returns = useQuery({
     queryKey: [...PORTFOLIO_KEY, "returns", depotId],
     queryFn: () => apiFetch<PortfolioReturns>(`/api/portfolio/returns${depotId === null ? "" : `?depot_id=${depotId}`}`),
+    placeholderData: undefined,
   })
   const periods = [...((by === "month" ? returns.data?.months : returns.data?.years) ?? [])].reverse()
   const shown = by === "month" && !expanded ? periods.slice(0, MONTHS_SHOWN) : periods

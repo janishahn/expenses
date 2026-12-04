@@ -457,6 +457,8 @@ function usePricePrefill(kind: Kind, date: string, isin: string, form: Form, typ
     queryKey: [...PORTFOLIO_KEY, "price-on", priceIsin, date],
     queryFn: () => apiFetch<PortfolioPriceOn>(`/api/portfolio/price-on?${new URLSearchParams({ isin: priceIsin ?? "", on: date }).toString()}`),
     enabled: !typed && priceIsin !== null && Boolean(date) && (kind === "buy" || kind === "sell"),
+    // Another day's or security's price never stands in while this one loads.
+    placeholderData: undefined,
   })
   if (typed) return form
   return { ...form, price: priceOn.data?.price ? decimalUnitsInput(priceOn.data.price.price_micros, PRICE_PLACES) : "" }

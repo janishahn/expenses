@@ -408,15 +408,16 @@ pages below fix the structure; the current pages show the content.
   segments), Daily spending (the day calendar without recurring, beside
   average spending by weekday and the weekend share), and Budget history with
   a "Within" count of full months. No horizontal bar lists.
-- **Portfolio.** The header holds the privacy toggle. With more than one depot,
-  the view row holds a Depot pill (kept in the URL): all real depots ("All
+- **Portfolio.** The header holds the privacy toggle. With more than one depot
+  or a virtual one, the view row holds a Depot pill (kept in the URL): all real depots ("All
   depots" without a virtual one), or one depot, virtual ones named "Ideas ·
   virtual". It scopes every card. Value (the total in its header) beside
   Allocation, then Holdings full width, then Period beside Returns, then Net
   worth when both modules are on and the page shows all real depots; on mobile
   the cards stack in that order. Period lists the range's opening value, money
   added, gain, closing value, the time-weighted return after taxes and fees,
-  IRR ("a year" when annualized), and max drawdown with its dates. Returns
+  IRR ("a year" when annualized), and max drawdown with its dates; a past
+  window names its unpriced holdings as text beside the dates. Returns
   lists each month's or year's gain and return, newest first, the current one
   "in progress", twelve months, then all on request. Holdings rows:
   security glyph (the company logo when there is one), name, depot ("2

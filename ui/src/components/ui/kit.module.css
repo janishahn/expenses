@@ -1267,6 +1267,9 @@ button.actHead { cursor: pointer; }
   .paletteSwatch[data-state="checked"]::after { inset: 10px; }
   .pkTitle.ed { position: relative; }
   .pkTitle.ed::before { content: ""; position: absolute; inset: -8px 0 -10px; }
+  /* An editable note reaches its 44px target through a hit area; a filled one is taller already. */
+  .notes.ed { position: relative; }
+  .notes.ed::before { content: ""; position: absolute; inset: -8px 0; }
   .dgName { min-height: 44px; }
   /* The one-line composer field reaches past its 28px line to a 44px target. */
   .cmp textarea { margin-block: -8px; padding-block: 13px; }

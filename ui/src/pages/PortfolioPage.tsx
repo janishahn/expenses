@@ -165,10 +165,12 @@ const UNPRICED_ANCHOR = "portfolio-unpriced"
 
 // Holdings without any price count as nothing in a total, so a figure that leaves them out says so
 // and links to them.
+const unpricedText = (count: number) => `Without ${count === 1 ? "1 unpriced holding" : `${formatCount(count)} unpriced holdings`}`
+
 function UnpricedNote({ count, onJump }: { count: number; onJump: () => void }) {
   return (
     <JumpLink target={UNPRICED_ANCHOR} onJump={onJump}>
-      Without {count === 1 ? "1 unpriced holding" : `${formatCount(count)} unpriced holdings`}
+      {unpricedText(count)}
     </JumpLink>
   )
 }
@@ -205,7 +207,8 @@ function returnPlot(performance: PortfolioPerformance) {
   })
   return {
     ...dayAxis(points.map((point) => point.date)),
-    portfolio: points.map((point) => point.ttwror * 100),
+    // None while the range never held priced shares, as the period's return.
+    portfolio: points.map((point) => (performance.ttwror === null ? null : point.ttwror * 100)),
     benchmark,
     pointLabel: (index: number) => FULL_DATE.format(new Date(`${points[index].date}T00:00:00Z`)),
   }
@@ -590,6 +593,7 @@ function HoldingsCard({
     queryKey: [...PORTFOLIO_KEY, "realized-gains", depotId],
     queryFn: () => apiFetch<PortfolioRealizedGains>(`/api/portfolio/realized-gains?${query({ depot_id: depotId })}`),
     enabled: view === "closed",
+    placeholderData: undefined,
   })
   const closed = realized.isLoading ? "loading" : realized.data ? closedPositions(realized.data.sales, holdings) : undefined
   return (
@@ -917,7 +921,8 @@ function Overview({
     setSearchParams(params, { replace: true })
   }
   // A custom window starts as the range shown before it.
-  const setRange = (next: ValueRange) => setParams({ range: next, from: next === "custom" ? start : null, to: null })
+  const setRange = (next: ValueRange) =>
+    setParams({ range: next, from: next === "custom" ? (start ?? performance.data?.start ?? null) : null, to: null })
   // Kept in the URL, so Back from a closed position returns to the closed list.
   const holdingsView: HoldingsView = searchParams.get("holdings") === "closed" ? "closed" : "open"
   const setHoldingsView = (next: HoldingsView) => setParam("holdings", next === "closed" ? next : null)
@@ -942,10 +947,13 @@ function Overview({
   const period = (
     <PeriodCard
       performance={performance.data}
-      note={performanceUnpriced ? <UnpricedNote count={performanceUnpriced} onJump={showUnpriced} /> : undefined}
+      // A past window's unpriced holdings may differ from today's Unpriced band, so only today's link to it.
+      note={performanceUnpriced && end === null ? <UnpricedNote count={performanceUnpriced} onJump={showUnpriced} /> : undefined}
+      metaNote={performanceUnpriced && end !== null ? unpricedText(performanceUnpriced) : undefined}
     />
   )
-  const chooseDepot = (depots.length) > 1
+  // A sole virtual depot is reachable only through the scope.
+  const chooseDepot = depots.length > 1 || depots.some((depot) => depot.kind === "virtual")
   const viewRow =
     chooseDepot || range === "custom" ? (
       <ViewRow>

@@ -384,7 +384,8 @@ function PortfolioActivityPage() {
     </ViewRow>
   )
 
-  if (bookings.isLoading) {
+  // A day's net needs to know which depots are virtual.
+  if (bookings.isLoading || depots.isLoading) {
     return (
       <Panel title="Activity" actions={actions} viewRow={viewRow}>
         <LoadingBody label="Loading bookings…" />
@@ -392,7 +393,7 @@ function PortfolioActivityPage() {
       </Panel>
     )
   }
-  if (bookings.error || !bookings.data) {
+  if (bookings.error || !bookings.data || !depots.data) {
     return (
       <Panel title="Activity" actions={actions} viewRow={viewRow}>
         <ErrorBody message="Unable to load bookings." />

@@ -135,6 +135,8 @@ export function useHoldings(depotId: number | null = null) {
   return useQuery({
     queryKey: [...PORTFOLIO_KEY, "holdings", depotId],
     queryFn: () => apiFetch<PortfolioHoldings>(`/api/portfolio/holdings${depotId === null ? "" : `?${scopeParam(depotId)}`}`),
+    // Another depot's holdings never stand in while these load.
+    placeholderData: undefined,
   })
 }
 

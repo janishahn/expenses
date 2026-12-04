@@ -123,7 +123,8 @@ test.describe("Portfolio", () => {
     await booking.getByLabel("Depot").selectOption({ label: "Ideas · virtual" })
     await booking.getByLabel("Date").fill(isoDaysAgo(7))
     await booking.getByLabel("Security").selectOption({ label: holding.instrument.name })
-    await expect(booking.getByLabel("Price")).toHaveValue(/^\d+(,\d+)?$/)
+    const quote = (await (await request.get(`/api/portfolio/price-on?isin=${LISTED}&on=${isoDaysAgo(7)}`)).json()) as { price: { price_micros: number } }
+    await expect(booking.getByLabel("Price")).toHaveValue(String(quote.price.price_micros / 1e6).replace(".", ","))
     await booking.getByLabel("Shares").fill("2")
     await booking.getByLabel("Net").fill(await booking.getByLabel("Gross").inputValue())
     await booking.getByRole("button", { name: "Add booking" }).click()
@@ -135,6 +136,9 @@ test.describe("Portfolio", () => {
     await page.getByRole("button", { name: "All real depots" }).click()
     await page.getByRole("menuitemcheckbox", { name: "Ideas · virtual" }).click()
     await expect(page).toHaveURL(/depot=\d+/)
+    const ideas = new URL(page.url()).searchParams.get("depot")
+    const scoped = (await (await request.get(`/api/portfolio/holdings?depot_id=${ideas}`)).json()) as { value_cents: number }
+    await expect(page.getByRole("region", { name: "Value", exact: true })).toContainText(euros(scoped.value_cents))
     await expect(holdings.getByRole("listitem")).toHaveCount(1)
     await expect(holdings.getByRole("listitem", { name: holding.instrument.name })).toContainText("Ideas · virtual")
     await expect(page.getByRole("region", { name: "Net worth" })).toHaveCount(0)
@@ -147,6 +151,8 @@ test.describe("Portfolio", () => {
     await expect(period).toContainText("Opening value")
     await expect(period).toContainText("time-weighted, after taxes and fees")
     await expect(page.getByRole("list", { name: "Returns by month" })).toContainText("in progress")
+    await page.getByRole("radiogroup", { name: "Returns by" }).getByRole("radio", { name: "Year" }).click()
+    await expect(page.getByRole("list", { name: "Returns by year" })).toContainText(`${new Date().getFullYear()} · in progress`)
 
     // The value chart compares its return with an ETF's price return.
     const valueCard = page.getByRole("region", { name: "Value", exact: true })

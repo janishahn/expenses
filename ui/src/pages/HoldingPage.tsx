@@ -649,10 +649,12 @@ function HoldingPage() {
   const realized = useQuery({
     queryKey: [...PORTFOLIO_KEY, "realized-gains", depotId],
     queryFn: () => apiFetch<PortfolioRealizedGains>(`/api/portfolio/realized-gains${scope}`),
+    placeholderData: undefined,
   })
   const dividends = useQuery({
     queryKey: [...PORTFOLIO_KEY, "dividends", depotId],
     queryFn: () => apiFetch<PortfolioDividends>(`/api/portfolio/dividends${scope}`),
+    placeholderData: undefined,
   })
   const manualPrices = useQuery({
     queryKey: [...PORTFOLIO_KEY, "manual-prices", instrumentId],
@@ -776,7 +778,7 @@ function HoldingPage() {
           onChangeSymbol={() => setDialog({ kind: "symbol" })}
         />
       </CardRow>
-      {dialog?.kind === "booking" ? <BookingDialog booking={dialog.booking} draft={dialog.draft} onClose={() => setDialog(null)} /> : null}
+      {dialog?.kind === "booking" ? <BookingDialog booking={dialog.booking} draft={dialog.draft} preferredDepot={depotId} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === "price" ? <ManualPriceDialog instrument={instrument} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === "symbol" ? <SymbolDialog instrument={instrument} onClose={() => setDialog(null)} /> : null}
     </Panel>
