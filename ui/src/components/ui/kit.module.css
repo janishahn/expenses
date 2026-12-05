@@ -594,7 +594,7 @@
 .status svg { width: var(--icon-16); height: var(--icon-16); flex: none; }
 .statusOk svg { color: var(--income); }
 .statusBad, .statusBad svg { color: var(--over); }
-.statusWrap { white-space: normal; align-items: flex-start; }
+.statusWrap { white-space: normal; align-items: flex-start; overflow-wrap: anywhere; min-width: 0; }
 .statusWrap svg { margin-top: 1px; }
 
 .bulk {

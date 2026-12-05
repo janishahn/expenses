@@ -2514,9 +2514,33 @@ class PortfolioImportSkippedOut(OutModel):
     reason: str
 
 
+class PortfolioImportDepotOut(OutModel):
+    """The depot an upload goes to: an existing one, or a new one to create."""
+
+    # None for a new depot, created on import.
+    account_id: Optional[int] = None
+    name: str
+    # The last digits of the depot number the documents name ("…1234").
+    number_ending: Optional[str] = None
+    # A new depot's name unless the user names it: the bank's, told apart
+    # from the user's other depots.
+    new_name: str
+
+
+class PortfolioImportOtherDepotOut(OutModel):
+    """Documents of an upload that name another depot; they are left out."""
+
+    number_ending: str
+    document_count: int
+
+
 class PortfolioImportPreviewOut(OutModel):
+    depot: PortfolioImportDepotOut
     rows: list[PortfolioImportRowOut]
     skipped: list[PortfolioImportSkippedOut]
+    # Documents of a type without bookings, such as account statements.
+    not_booking_count: int
+    other_depots: list[PortfolioImportOtherDepotOut]
     # Each blocks the commit.
     errors: list[str]
     new_count: int
@@ -2526,6 +2550,8 @@ class PortfolioImportPreviewOut(OutModel):
 
 
 class PortfolioImportResultOut(OutModel):
+    # The depot the bookings went to, possibly created by the import.
+    account_id: int
     imported_count: int
     duplicate_count: int
     matched_count: int

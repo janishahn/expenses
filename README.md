@@ -97,10 +97,10 @@ Turn on **Portfolio** in **Settings → Modules** to track a securities depot ne
 
 Add bookings by hand on **Portfolio activity**, or import them there:
 
-- **Consorsbank and ING statements (PDF):** buy and sell statements, dividend and income credits, and Vorabpauschale statements, up to 50 files at once. Other documents, bonds, and cancellations are skipped with the reason.
+- **Consorsbank and ING statements (PDF), or ZIP archives of them** such as Consorsbank's document archive: buy and sell statements, dividend and income credits, and Vorabpauschale statements, up to 1000 documents at once. Account statements, reports and other documents without bookings are counted and skipped; bonds, cancellations, and corporate actions are skipped with the reason.
 - **A CSV file in the app's own format**, one booking per row. **CSV template** in the import dialog downloads an example. Every row needs `date`, `kind`, and `net`. A buy or sell also needs `isin`, `quantity`, `price`, and `gross`; a dividend needs `isin` and `gross`; a fee needs `fee`, and a tax needs `tax`. The other columns are optional, as is `isin` for a fee or tax. `kind` is one of `buy`, `sell`, `dividend`, `fee`, or `tax`. Write `net` with or without a sign; the kind sets it. A negative `tax` is a refund. German headers (`Datum`, `Art`, `Stück`, `Kurs`, `Brutto`, `Gebühr`, `Steuer`, `Netto`) and German numbers (`1.234,56`) work too.
 
-The import shows a preview first and skips bookings it has already imported or that you already entered by hand.
+The import shows a preview first and skips bookings it has already imported or that you already entered by hand. Consorsbank statements go to the depot with their depot number; the first import of a depot stores the number on it, or creates a depot named after the bank.
 
 ## Run with Docker
 

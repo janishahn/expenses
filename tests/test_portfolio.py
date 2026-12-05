@@ -8,7 +8,7 @@ from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 from sqlalchemy import select
 from test_market_data import FakeMarket, _at
-from test_portfolio_imports import ING_SAVINGS_PLAN_BUY, _pdf
+from test_portfolio_imports import CONSORSBANK_BUY, ING_SAVINGS_PLAN_BUY, _pdf, _zip
 
 from expenses.api import portfolio_routes
 from expenses.db.models import (
@@ -1503,6 +1503,7 @@ def test_an_upload_is_previewed_then_imported_once(
     }
     assert upload("commit", ("depot.csv", csv)).json()["imported_count"] == 1
     assert upload("commit", ("depot.csv", csv)).json() == {
+        "account_id": depot,
         "imported_count": 0,
         "duplicate_count": 1,
         "matched_count": 0,
@@ -1574,6 +1575,38 @@ def test_an_upload_is_previewed_then_imported_once(
     move(paper, 409)
     assert upload("preview", ("depot.csv", csv)).json()["new_count"] == 0
     assert upload("preview", ("depot.csv", csv), into=paper).json()["new_count"] == 0
+
+    # Statements go to the depot their number names; a new depot holds it.
+    numbered = _pdf("Depotnummer: 1123 456 789\n" + CONSORSBANK_BUY)
+
+    def route(step: str, **form: str):
+        return client.post(
+            f"/api/portfolio/imports/{step}",
+            headers=headers,
+            data=form,
+            files=[("files", ("statements.zip", _zip(("a/buy.pdf", numbered))))],
+        ).json()
+
+    # The only unnumbered real depot holds CSV imports, so it is not proposed.
+    assert route("preview", suggested_account_id=str(paper))["depot"] == {
+        "account_id": None,
+        "name": "Consorsbank",
+        "number_ending": "…6789",
+        "new_name": "Consorsbank",
+    }
+    created = route("commit", new_depot_name=" Consorsbank ")
+    assert created["imported_count"] == 1
+    preview = route("preview")
+    assert preview["depot"] == {
+        "account_id": created["account_id"],
+        "name": "Consorsbank",
+        "number_ending": "…6789",
+        "new_name": "Consorsbank 6789",
+    }
+    assert (preview["new_count"], preview["duplicate_count"]) == (0, 1)
+    assert route("commit", new_depot_name="Consorsbank").get("detail") == (
+        "A depot with this name already exists"
+    )
 
 
 def test_a_paper_depot_counts_only_on_its_own(

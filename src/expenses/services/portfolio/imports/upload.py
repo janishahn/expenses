@@ -1,0 +1,131 @@
+"""The PDF documents in an upload: statements, and ZIP archives of them.
+
+An archive is read one entry at a time in memory and never unpacked to disk;
+its folders are ignored, and an entry is read only up to the size a statement
+can have, whatever its header claims.
+"""
+
+import struct
+import zipfile
+import zlib
+from collections.abc import Callable
+from dataclasses import dataclass
+from functools import partial
+from pathlib import PurePosixPath
+from typing import BinaryIO
+
+from expenses.services.portfolio.imports._common import SkipDocument
+
+# Consorsbank's archive hands out 50 documents per ZIP; a depot's whole
+# history is a few hundred.
+MAX_DOCUMENTS = 1000
+# A broker statement has a few pages.
+MAX_PDF_BYTES = 5 * 1024 * 1024
+# The list of entries of a few thousand files with long names; it bounds the
+# memory `zipfile` takes for it. Documents are counted once folders are left out.
+_MAX_DIRECTORY_BYTES = 1024 * 1024
+_END_OF_DIRECTORY = b"PK\x05\x06"
+_ZIP64_LOCATOR = b"PK\x06\x07"
+
+
+class UploadRefusedError(ValueError):
+    """The upload cannot be read as a whole; the message tells the user why."""
+
+
+@dataclass(frozen=True)
+class Document:
+    file_name: str  # without the archive's folders
+    # The file's content; raises SkipDocument with the reason it can't be read.
+    read: Callable[[], bytes]
+
+
+def documents(files: list[tuple[str, BinaryIO]]) -> list[Document]:
+    """Every PDF document in the files, in upload order, unread."""
+    found: list[Document] = []
+    for name, file in files:
+        lower = name.lower()
+        if lower.endswith(".zip"):
+            found.extend(_archive(name, file))
+        elif lower.endswith(".pdf"):
+            found.append(Document(_base_name(name), partial(_read_file, file)))
+        else:
+            raise UploadRefusedError(
+                f"{name} is not a CSV, PDF or ZIP file. Upload the bank's statements "
+                "(PDF), ZIP archives of them, or a CSV file."
+            )
+        if len(found) > MAX_DOCUMENTS:
+            raise UploadRefusedError(
+                f"Upload at most {MAX_DOCUMENTS} documents at once."
+            )
+    return found
+
+
+def _archive(name: str, file: BinaryIO) -> list[Document]:
+    try:
+        _check_directory(name, file)
+        archive = zipfile.ZipFile(file)
+    except (zipfile.BadZipFile, OSError):
+        return [Document(name, partial(_skip, "Not a readable ZIP file"))]
+    entries = []
+    for info in archive.infolist():
+        file_name = _base_name(info.filename)
+        # Folders, and the resource forks macOS adds to archives it makes.
+        if info.is_dir() or file_name.startswith(".") or "__MACOSX" in info.filename:
+            continue
+        if not file_name.lower().endswith(".pdf"):
+            entries.append(Document(file_name, partial(_skip, "Not a PDF statement")))
+            continue
+        entries.append(Document(file_name, partial(_read_entry, archive, info)))
+    return entries
+
+
+def _check_directory(name: str, file: BinaryIO) -> None:
+    """Refuse an archive whose list of entries is too large to read, before
+    `zipfile` reads all of it into memory."""
+    size = file.seek(0, 2)
+    # The end record is 22 bytes, followed by a comment of at most 64 KiB.
+    start = max(0, size - 22 - 0xFFFF)
+    file.seek(start)
+    tail = file.read()
+    at = tail.rfind(_END_OF_DIRECTORY)
+    if at < 0 or len(tail) - at < 22:
+        raise zipfile.BadZipFile
+    (directory_bytes,) = struct.unpack_from("<I", tail, at + 12)
+    # A ZIP64 record could claim any size; archives of statements never need one.
+    zip64 = at >= 20 and tail[at - 20 : at - 16] == _ZIP64_LOCATOR
+    if zip64 or directory_bytes > _MAX_DIRECTORY_BYTES:
+        raise UploadRefusedError(
+            f"{name} holds too many files. Upload smaller archives."
+        )
+    file.seek(0)
+
+
+def _read_file(file: BinaryIO) -> bytes:
+    content = file.read(MAX_PDF_BYTES + 1)
+    if len(content) > MAX_PDF_BYTES:
+        raise SkipDocument(_TOO_LARGE)
+    return content
+
+
+def _read_entry(archive: zipfile.ZipFile, info: zipfile.ZipInfo) -> bytes:
+    try:
+        with archive.open(info) as entry:
+            content = entry.read(MAX_PDF_BYTES + 1)
+    except RuntimeError as exc:  # encrypted
+        raise SkipDocument("Password-protected in the archive") from exc
+    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError) as exc:
+        raise SkipDocument("Damaged in the archive") from exc
+    if len(content) > MAX_PDF_BYTES:
+        raise SkipDocument(_TOO_LARGE)
+    return content
+
+
+def _skip(reason: str) -> bytes:
+    raise SkipDocument(reason)
+
+
+def _base_name(name: str) -> str:
+    return PurePosixPath(name.replace("\\", "/")).name
+
+
+_TOO_LARGE = f"Larger than {MAX_PDF_BYTES // (1024 * 1024)} MB; not a single statement"

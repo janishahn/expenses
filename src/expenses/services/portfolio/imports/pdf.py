@@ -1,6 +1,7 @@
 """Text from broker PDFs, and which broker's parser reads it."""
 
 import threading
+from dataclasses import dataclass
 from typing import Literal
 
 import pypdfium2 as pdfium
@@ -15,19 +16,39 @@ MAX_PAGES = 20
 _pdfium_lock = threading.Lock()
 
 
-def read_statement(
-    content: bytes,
-) -> tuple[Literal["consorsbank_pdf", "ing_pdf"], Draft]:
-    """The booking a statement PDF holds. Raises SkipDocument with the reason."""
+@dataclass(frozen=True)
+class Statement:
+    source: Literal["consorsbank_pdf", "ing_pdf"]
+    # The depot the statement names, if it names one.
+    depot_number: str | None
+    # The booking it holds, or why it holds none.
+    draft: Draft | SkipDocument
+
+
+def read_statement(content: bytes) -> Statement:
+    """A broker statement. Raises SkipDocument when the file is not one."""
     text = _text(content)
     # BNP Paribas Wealth Management sends Consorsbank's statements.
     is_consorsbank = "Consorsbank" in text or "BNP Paribas Wealth Management" in text
     is_ing = "ING-DiBa" in text
     if is_consorsbank and not is_ing:
-        return "consorsbank_pdf", consorsbank.parse(text)
-    if is_ing and not is_consorsbank:
-        return "ing_pdf", ing.parse(text)
-    raise SkipDocument("Not a Consorsbank or ING statement")
+        source, number, parse = (
+            "consorsbank_pdf",
+            consorsbank.depot_number(text),
+            consorsbank.parse,
+        )
+    elif is_ing and not is_consorsbank:
+        source, number, parse = "ing_pdf", None, ing.parse
+    else:
+        raise SkipDocument("Not a Consorsbank or ING statement")
+    try:
+        return Statement(source, number, parse(text))
+    except SkipDocument as exc:
+        return Statement(source, number, exc)
+    except ValueError as exc:  # such as a date that doesn't exist
+        return Statement(source, number, SkipDocument(f"Unrecognized values: {exc}"))
+    except ArithmeticError:  # such as a zero quantity or an absurd number
+        return Statement(source, number, SkipDocument("Unrecognized values"))
 
 
 def _text(content: bytes) -> str:

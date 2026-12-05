@@ -1,0 +1,9 @@
+// What the portfolio import reads, for its drop targets.
+export const IMPORT_ACCEPT = ".pdf,.zip,.csv,application/pdf,application/zip,text/csv"
+export const IMPORT_LABEL = "Consorsbank or ING statements, ZIP archives of them, or a CSV file"
+
+export function importPrompt(isDesktop: boolean): string {
+  return isDesktop
+    ? "Drop Consorsbank or ING statements (PDF or ZIP) or a CSV file, or choose them"
+    : "Choose Consorsbank or ING statements (PDF or ZIP) or a CSV file"
+}

@@ -52,6 +52,8 @@ from expenses.schemas import (
     PortfolioDividendsOut,
     PortfolioFeesTaxesOut,
     PortfolioHoldingsOut,
+    PortfolioImportDepotOut,
+    PortfolioImportOtherDepotOut,
     PortfolioImportPreviewOut,
     PortfolioImportResultOut,
     PortfolioImportRowOut,
@@ -93,9 +95,6 @@ router = APIRouter(prefix="/api/portfolio")
 logger = get_logger("expenses.portfolio")
 # The market data backfill starts this long before an instrument's first booking.
 _HISTORY_LEAD = timedelta(days=7)
-# PDF imports: broker statements are a page or two, and are read one at a time.
-_PDF_MAX_FILES = 50
-_PDF_MAX_BYTES = 5 * 1024 * 1024
 
 
 def current_user_id(request: Request, db: Session = Depends(get_db)) -> int:
@@ -970,43 +969,66 @@ def get_intraday(
     return analytics.intraday(ledger_, book, today, range_)
 
 
-def _read_import(account_id: int, files: list[UploadFile]) -> imports.ParsedImport:
-    """One CSV file, or PDF statements (plan §9). Reading touches no database."""
+def _read_upload(files: list[UploadFile]) -> imports.Upload:
+    """At most one CSV file, and PDF statements and ZIP archives of them (plan
+    §9). Reading touches no database."""
     settings = get_settings()
-    names = [(file.filename or "").lower() for file in files]
-    if len(files) == 1 and names[0].endswith(".csv"):
-        content = _read_upload_limited(
-            files[0],
+    csvs = [file for file in files if (file.filename or "").lower().endswith(".csv")]
+    if len(csvs) > 1:
+        raise HTTPException(status_code=422, detail="Upload one CSV file at a time.")
+    csv = (
+        _read_upload_limited(
+            csvs[0],
             max_bytes=settings.csv_import_max_bytes,
             detail=f"CSV file too large (max {settings.csv_import_max_bytes} bytes)",
         )
-        return imports.read_csv(
-            content, account_id=account_id, max_rows=settings.csv_import_max_rows
-        )
-    if not all(name.endswith(".pdf") for name in names):
-        raise HTTPException(
-            status_code=422, detail="Upload one CSV file, or PDF statements."
-        )
-    if len(files) > _PDF_MAX_FILES:
-        raise HTTPException(
-            status_code=422,
-            detail=f"Upload at most {_PDF_MAX_FILES} PDF files at once.",
-        )
-    # A generator, so one PDF is in memory at a time.
-    return imports.read_pdfs(
-        (
-            (
-                file.filename or "",
-                _read_upload_limited(
-                    file,
-                    max_bytes=_PDF_MAX_BYTES,
-                    detail=f"{file.filename} is too large (max {_PDF_MAX_BYTES} bytes)",
-                ),
-            )
-            for file in files
-        ),
-        account_id=account_id,
+        if csvs
+        else None
     )
+    try:
+        return imports.read_upload(
+            csv,
+            [(file.filename or "", file.file) for file in files if file not in csvs],
+        )
+    except imports.UploadRefusedError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+def _new_depot_name(name: Optional[str]) -> Optional[str]:
+    if name is not None and not name.strip():
+        raise HTTPException(status_code=422, detail="Name the new depot.")
+    return name.strip() if name is not None else None
+
+
+def _open_depot(
+    db: Session,
+    user_id: int,
+    upload: imports.Upload,
+    *,
+    account_id: Optional[int],
+    suggested_account_id: Optional[int] = None,
+    new_depot_name: Optional[str],
+) -> tuple[imports.routing.Target, PortfolioAccount]:
+    """The depot an upload goes to, flushed (a new one too); the caller commits
+    or rolls back."""
+    try:
+        target = imports.choose_depot(
+            db,
+            user_id,
+            upload,
+            account_id=account_id,
+            suggested_account_id=suggested_account_id,
+            new_depot_name=new_depot_name,
+        )
+        return target, imports.open_depot(db, user_id, target)
+    except PortfolioNotFoundError as exc:
+        db.rollback()
+        raise _not_found(exc) from exc
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=409, detail="A depot with this name already exists"
+        ) from exc
 
 
 def _skipped_out(
@@ -1036,17 +1058,37 @@ def get_portfolio_import_template() -> Response:
 
 @router.post("/imports/preview", response_model=PortfolioImportPreviewOut)
 def preview_portfolio_import(
-    account_id: int = Form(...),
     files: list[UploadFile] = File(...),
+    account_id: Optional[int] = Form(None),
+    suggested_account_id: Optional[int] = Form(None),
+    new_depot_name: Optional[str] = Form(None, max_length=120),
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """The bookings an upload holds for a depot, without storing them."""
+    """The bookings an upload holds and the depot they go to, without storing
+    them. The depot is `account_id`, or a new one named `new_depot_name`, or
+    else the one the documents' depot numbers name; without numbers,
+    `suggested_account_id`."""
+    upload = _read_upload(files)
+    target, account = _open_depot(
+        db,
+        user_id,
+        upload,
+        account_id=account_id,
+        suggested_account_id=suggested_account_id,
+        new_depot_name=_new_depot_name(new_depot_name),
+    )
     try:
-        ledger.user_account(db, user_id, account_id)
-    except PortfolioNotFoundError as exc:
-        raise _not_found(exc) from exc
-    preview = imports.preview_import(db, user_id, _read_import(account_id, files))
+        parsed = imports.bind(
+            upload,
+            account.id,
+            target,
+            max_rows=get_settings().csv_import_max_rows,
+        )
+        preview = imports.preview_import(db, user_id, parsed)
+    finally:
+        # A new depot or a depot number exists only once the import commits.
+        db.rollback()
     rows = []
     for row in preview.rows:
         booking = row.imported.booking
@@ -1069,8 +1111,23 @@ def preview_portfolio_import(
             )
         )
     return PortfolioImportPreviewOut(
+        depot=PortfolioImportDepotOut(
+            account_id=target.account_id,
+            name=target.name,
+            number_ending=imports.routing.number_ending(target.depot_number)
+            if target.depot_number
+            else None,
+            new_name=target.new_name,
+        ),
         rows=rows,
-        skipped=_skipped_out(preview.skipped),
+        skipped=_skipped_out(preview.parsed.skipped),
+        not_booking_count=preview.parsed.not_booking_count,
+        other_depots=[
+            PortfolioImportOtherDepotOut(
+                number_ending=other.number_ending, document_count=other.document_count
+            )
+            for other in preview.parsed.other_depots
+        ],
         errors=preview.errors,
         new_count=preview.new_count,
         duplicate_count=preview.duplicate_count,
@@ -1081,21 +1138,32 @@ def preview_portfolio_import(
 @router.post("/imports/commit", response_model=PortfolioImportResultOut)
 def commit_portfolio_import(
     background_tasks: BackgroundTasks,
-    account_id: int = Form(...),
     files: list[UploadFile] = File(...),
+    account_id: Optional[int] = Form(None),
+    new_depot_name: Optional[str] = Form(None, max_length=120),
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """Store an upload's new bookings; duplicates, rows matching a booking from
-    another source, and skipped files are left out.
+    """Store an upload's new bookings in `account_id`, or in a new depot named
+    `new_depot_name`, as the preview showed; duplicates, rows matching a booking
+    from another source, documents of another depot, and skipped files are
+    left out.
 
     Refused as a whole when the preview would show errors.
     """
-    try:
-        ledger.user_account(db, user_id, account_id)
-    except PortfolioNotFoundError as exc:
-        raise _not_found(exc) from exc
-    parsed = _read_import(account_id, files)
+    if (account_id is None) == (new_depot_name is None):
+        raise HTTPException(status_code=422, detail="Choose a depot.")
+    upload = _read_upload(files)
+    target, account = _open_depot(
+        db,
+        user_id,
+        upload,
+        account_id=account_id,
+        new_depot_name=_new_depot_name(new_depot_name),
+    )
+    parsed = imports.bind(
+        upload, account.id, target, max_rows=get_settings().csv_import_max_rows
+    )
     try:
         result = imports.commit_import(db, user_id, parsed)
         db.commit()
@@ -1133,6 +1201,7 @@ def commit_portfolio_import(
         skipped=len(result.skipped),
     )
     return PortfolioImportResultOut(
+        account_id=account.id,
         imported_count=result.imported_count,
         duplicate_count=result.duplicate_count,
         matched_count=result.matched_count,
