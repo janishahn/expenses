@@ -592,6 +592,7 @@
 }
 .status { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--ink-2); }
 .status svg { width: var(--icon-16); height: var(--icon-16); flex: none; }
+.statusInk { color: var(--ink); }
 .statusOk svg { color: var(--income); }
 .statusBad, .statusBad svg { color: var(--over); }
 .statusWrap { white-space: normal; align-items: flex-start; overflow-wrap: anywhere; min-width: 0; }

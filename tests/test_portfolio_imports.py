@@ -9,9 +9,17 @@ from sqlalchemy.pool import StaticPool
 from test_market_data import _user
 
 from expenses.db.models import Base, Instrument, PortfolioTransaction
+from expenses.infra.market_data import MarketDataError
+from expenses.infra.market_data.consorsbank import Security
 from expenses.schemas import PortfolioTransactionIn
 from expenses.services.portfolio import imports
-from expenses.services.portfolio.imports import consorsbank, generic_csv, ing, routing
+from expenses.services.portfolio.imports import (
+    consorsbank,
+    generic_csv,
+    holdings_csv,
+    ing,
+    routing,
+)
 from expenses.services.portfolio.imports._common import Draft, SkipDocument
 from expenses.services.portfolio.imports.pdf import Statement
 from expenses.services.portfolio.imports.upload import MAX_DOCUMENTS, MAX_PDF_BYTES
@@ -38,7 +46,7 @@ def db():
 
 def _upload(*files: tuple[str, bytes]) -> imports.Upload:
     return imports.read_upload(
-        None, [(name, io.BytesIO(content)) for name, content in files]
+        [], [(name, io.BytesIO(content)) for name, content in files]
     )
 
 
@@ -884,3 +892,138 @@ def test_an_upload_of_too_many_documents_is_refused():
     huge = _zip(*((f"{index:0200}.pdf", b"") for index in range(6000)))
     with pytest.raises(imports.UploadRefusedError, match="too many files"):
         _upload(("huge.zip", huge))
+
+
+_HOLDINGS_HEADER = (
+    "Name;WKN;Gattung;Stück/Nominal;Einstandskurs inkl. NK;Währung;Einstandswert;"
+    "Währung;Kurs;Währung;Datum/Uhrzeit;Handelsplatz;Gesamtwert;Währung;"
+    "Entwicklung absolut;Währung;Entwicklung %;Veränderung zum Vortag;Währung;"
+    "Veränderung %"
+)
+
+
+def holdings_file(
+    *rows: tuple[str, str, str, str],
+    depot: str = "123456789",
+    day: str = "05.12.2026",
+    price: str = "10,00",
+    currency: str = "EUR",
+) -> bytes:
+    """A synthetic Depotübersicht: (name, WKN, Stück, Einstandswert) rows."""
+    lines = [
+        "Depot;Inhaber;Portfolio Ansicht;Exportdatum",
+        f"{depot};Erika Muster;Alle Positionen;{day}, 14:03:22",
+        "",
+        "Gesamtdepot",
+        "Gesamtwert;Währung;Entwicklung absolut;Währung",
+        "1.234,56;EUR;12,34;EUR",
+        "",
+        "Positionen",
+        _HOLDINGS_HEADER,
+    ]
+    for name, wkn, quantity, cost in rows:
+        lines.append(
+            f"{name};{wkn};Aktie;{quantity};9,500000;EUR;{cost};{currency};{price};"
+            f"EUR;{day} 17:30:00;Xetra;999,99;EUR;1,00;EUR;0,10;0,01;EUR;0,01"
+        )
+    return ("﻿" + "\n".join(lines) + "\n").encode()
+
+
+def test_a_holdings_file_reads_into_positions():
+    content = holdings_file(
+        ("MUSTER AG", "716460", "12,00", "1.140,50"),
+        ("WELT ETF", "a0rpwh", "3,25", "300,00"),
+        ("SOLD AG", "514000", "0,00", "0,00"),
+    )
+    assert holdings_csv.is_holdings_file(content)
+    assert not holdings_csv.is_holdings_file(generic_csv.TEMPLATE.encode())
+    parsed = holdings_csv.parse_holdings(content)
+    assert (parsed.depot_number, parsed.taken_on, parsed.quantity_decimals) == (
+        "123456789",
+        date(2026, 12, 5),
+        2,
+    )
+    assert parsed.rows == [
+        holdings_csv.HoldingsRow("MUSTER AG", "716460", 12 * 10**8, 114_050),
+        holdings_csv.HoldingsRow("WELT ETF", "A0RPWH", 325_000_000, 30_000),
+    ]
+    assert parsed.errors == []
+    # Prices change between exports of the same day; the holdings don't.
+    again = holdings_csv.parse_holdings(
+        holdings_file(
+            ("MUSTER AG", "716460", "12,00", "1.140,50"),
+            ("WELT ETF", "A0RPWH", "3,25", "300,00"),
+            price="11,00",
+        )
+    )
+    assert again.content_hash == parsed.content_hash
+    foreign = holdings_csv.parse_holdings(
+        holdings_file(("MUSTER INC", "865985", "1,00", "10,00"), currency="USD")
+    )
+    assert foreign.errors == ["MUSTER INC: cost in USD; only EUR is read"]
+    with pytest.raises(holdings_csv.HoldingsFileError, match="no positions"):
+        holdings_csv.parse_holdings(content.split(b"\nPositionen")[0])
+
+
+def test_holdings_wkns_resolve_from_statements_then_securities_then_the_bank(db):
+    account = _user(db)
+    db.add(Instrument(isin=WORLD, wkn="A0RPWH", name="World ETF"))
+    db.flush()
+    upload = imports.read_upload(
+        [
+            holdings_file(
+                ("MUSTER AG", "716460", "12,00", "963,00"),
+                ("WELT ETF", "A0RPWH", "3,00", "300,00"),
+                ("BANK AG", "514000", "1,00", "10,00"),
+                ("UNBEKANNT AG", "999999", "1,00", "10,00"),
+                ("FREMD AG", "865985", "1,00", "10,00"),
+            )
+        ],
+        [("buy.pdf", io.BytesIO(_pdf(CONSORSBANK_BUY)))],
+    )
+    assert upload.wkn_pairs == {"716460": SAP}
+    target = imports.choose_depot(db, account.user_id, upload, account_id=account.id)
+    parsed = imports.bind(upload, account.id, target, max_rows=100)
+    asked = []
+
+    def lookup(wkn: str) -> Security | None:
+        asked.append(wkn)
+        if wkn == "514000":
+            return Security("DE0005140008", "BANK AG")
+        if wkn == "999999":
+            return None
+        raise MarketDataError("down")
+
+    resolved = imports.resolve_wkns(db, parsed, lookup)
+    assert asked == ["514000", "999999", "865985"]
+    assert resolved == {
+        "716460": imports.Resolution(SAP, None, None),
+        "A0RPWH": imports.Resolution(WORLD, "World ETF", None),
+        "514000": imports.Resolution("DE0005140008", "BANK AG", None),
+        "999999": imports.Resolution(None, None, "DE0009999995"),
+        "865985": imports.Resolution(None, None, "DE0008659855"),
+    }
+
+    # Without a WKN's ISIN the commit is refused; with all of them the
+    # holdings and the statement's WKN are stored.
+    isins = {wkn: found.isin for wkn, found in resolved.items()}
+    preview = imports.preview_import(db, account.user_id, parsed, isins)
+    assert preview.derived is None
+    with pytest.raises(
+        imports.ImportRejectedError, match="UNBEKANNT AG: enter its ISIN"
+    ):
+        imports.commit_import(db, account.user_id, parsed, {})
+    isins |= {"999999": "DE0009999995", "865985": APPLE}
+    preview = imports.preview_import(db, account.user_id, parsed, isins)
+    # The buy is booked; the four others start from the file.
+    assert preview.derived == imports.DerivedCounts(4, 0, 0)
+    result = imports.commit_import(db, account.user_id, parsed, isins)
+    db.commit()
+    assert sorted(result.holdings or []) == sorted(isins.values())
+    assert db.scalar(select(Instrument.wkn).where(Instrument.isin == SAP)) == "716460"
+    again = imports.preview_import(db, account.user_id, parsed, isins)
+    assert (again.holdings_imported, again.new_count, again.derived) == (
+        True,
+        0,
+        imports.DerivedCounts(0, 0, 0),
+    )

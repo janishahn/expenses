@@ -97,6 +97,8 @@ Turn on **Portfolio** in **Settings → Modules** to track a securities depot ne
 
 Add bookings by hand on **Portfolio activity**, or import them there:
 
+- **Consorsbank's holdings file (Depotübersicht, CSV):** the depot's securities, shares and cost on the day of the export. The depot starts from it, and returns before that day are unknown. Statements added later, in any order, fill in the history; the app shows where the bank's holdings and your bookings differ. Each WKN gets its ISIN from your statements or from Consorsbank's market data; enter it yourself when neither knows it.
+
 - **Consorsbank and ING statements (PDF), or ZIP archives of them** such as Consorsbank's document archive: buy and sell statements, dividend and income credits, and Vorabpauschale statements, up to 1000 documents at once. Account statements, reports and other documents without bookings are counted and skipped; bonds, cancellations, and corporate actions are skipped with the reason.
 - **A CSV file in the app's own format**, one booking per row. **CSV template** in the import dialog downloads an example. Every row needs `date`, `kind`, and `net`. A buy or sell also needs `isin`, `quantity`, `price`, and `gross`; a dividend needs `isin` and `gross`; a fee needs `fee`, and a tax needs `tax`. The other columns are optional, as is `isin` for a fee or tax. `kind` is one of `buy`, `sell`, `dividend`, `fee`, or `tax`. Write `net` with or without a sign; the kind sets it. A negative `tax` is a refund. German headers (`Datum`, `Art`, `Stück`, `Kurs`, `Brutto`, `Gebühr`, `Steuer`, `Netto`) and German numbers (`1.234,56`) work too.
 

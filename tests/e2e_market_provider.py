@@ -10,6 +10,7 @@ knows the invented securities of the mock seed (`expenses.cli.mock_db`):
   BRENW.DE last traded 30 days ago, so a new booking of it stays unresolved.
   MERWE has a logo.
 - Any other ISIN has no listing and resolves to unresolved at once.
+- Consorsbank's market data knows no WKN.
 - Spark knows no symbol, as outside trading hours, so values come from closes.
 
 A request to anything else fails loudly.
@@ -57,6 +58,11 @@ def _handle(request: httpx.Request) -> httpx.Response:
         if security is None or not security.logo:
             return httpx.Response(404)
         return httpx.Response(200, content=mock_db.demo_logo_png())
+    if host == "www.consorsbank.de":
+        # Knows no WKN, so holdings rows take their ISIN from statements or the user.
+        return httpx.Response(
+            200, json=[{"BasicV1": {"ID": {"ISIN": None, "WKN": None}}}]
+        )
     if host == "query1.finance.yahoo.com":
         if path == "/v1/finance/search":
             return httpx.Response(200, json={"quotes": []})

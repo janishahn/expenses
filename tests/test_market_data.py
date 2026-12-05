@@ -41,8 +41,8 @@ def _ts(moment: datetime) -> int:
 
 
 class FakeMarket:
-    """Yahoo's chart, spark and search endpoints, OpenFIGI's mapping and
-    Parqet's logos."""
+    """Yahoo's chart, spark and search endpoints, OpenFIGI's mapping,
+    Parqet's logos and Consorsbank's market data by WKN."""
 
     def __init__(self) -> None:
         self.listings: dict[str, dict[str, Any]] = {}
@@ -50,6 +50,8 @@ class FakeMarket:
         self.spark: dict[str, dict[str, Any]] = {}
         self.figi: dict[str, list[dict[str, str]]] = {}
         self.search: dict[str, list[str]] = {}
+        # WKN → (ISIN, name)
+        self.wkns: dict[str, tuple[str, str]] = {}
         self.yahoo_down = False
         self.requests: list[httpx.Request] = []
 
@@ -72,7 +74,7 @@ class FakeMarket:
             "instrument_type": instrument_type,
         }
 
-    def client(self) -> httpx.Client:
+    def client(self, **_options: float) -> httpx.Client:
         return httpx.Client(transport=httpx.MockTransport(self._handle))
 
     def chart_requests(self, symbol: str) -> list[httpx.Request]:
@@ -83,6 +85,12 @@ class FakeMarket:
         path, params = request.url.path, request.url.params
         if self.yahoo_down and request.url.host != "api.openfigi.com":
             return httpx.Response(503)
+        if request.url.host == "www.consorsbank.de":
+            isin, name = self.wkns.get(params["id"], (None, None))
+            ids = {"ISIN": isin, "WKN": params["id"] if isin else None}
+            return httpx.Response(
+                200, json=[{"BasicV1": {"ID": ids, "NAME_SECURITY": name}}]
+            )
         if request.url.host == "assets.parqet.com":
             logo = self.logos.get(path.removeprefix("/logos/isin/"))
             return (

@@ -500,24 +500,34 @@ pages below fix the structure; the current pages show the content.
   states the direction below the fields ("Tax paid 25,00 €", "Tax refund
   +25,00 €"). Activity filtered to one active depot starts new bookings and
   imports in it. Delete sits at the footer's start.
-- **Portfolio import.** Drop or choose Consorsbank or ING statements (PDF),
-  any number of ZIP archives of them, or one CSV file; CSV template at the
-  footer's start downloads the CSV's columns with one example per type. The
-  preview starts with the Depot: the depot whose number the statements name,
-  else the only real depot without a number (which then keeps the number), else
-  New depot with a Name field holding the bank's name; without a number, the
-  depot Activity is filtered to, or the likely one. Changing the Depot previews
-  again; a new depot is created by the import, never by the preview. Then it
-  lists the depot number by its last digits ("…6789"), the files, their dates,
-  and the new, already imported, and already booked counts as separate
-  properties; documents of another depot as one line per depot; skipped files
-  with their reasons (the first five, then Show more); documents without
-  bookings (account statements, reports) as one muted count; and the first
-  three bookings with "N more bookings" before "Import 12 bookings". Rows that
-  repeat a booking the depot holds from another source (such as one entered by
-  hand) follow in full under an Already booked band; the import skips them. An
-  empty Portfolio page carries the same drop target, which opens the dialog on
-  the dropped files.
+- **Portfolio import.** Drop or choose Consorsbank's holdings file
+  (Depotübersicht CSV), Consorsbank or ING statements (PDF), any number of ZIP
+  archives of them, or one CSV file of bookings; CSV template at the footer's
+  start downloads the bookings CSV's columns with one example per type. The
+  preview starts with the Depot: the depot whose number the files name, else
+  the only real depot without a number that holds no other bank's imports and
+  names no other bank (it then keeps the number), else New depot with a Name
+  field holding the bank's name; without a number, the depot Activity is
+  filtered to, or the likely one. Changing the Depot previews again; a new
+  depot is created by the import, never by the preview. Then it lists the
+  depot number by its last digits ("…6789"), the files, their dates, and the
+  new, already imported, and already booked counts as separate properties;
+  documents of another depot as one line per depot; skipped files with their
+  reasons (the first five, then Show more); documents without bookings
+  (account statements, reports) as one muted count; what the ledger will
+  derive, new entries only, as one line per kind ("2 holdings differ from your
+  bookings", "1 sale has missing shares" in body text, "9 securities start
+  from the holdings file" muted), shown only once every holdings row has an
+  ISIN; then "Holdings on 24 Nov 2026" with each position's name in the file,
+  its ISIN (and the name found for it when that differs), shares and cost. A
+  WKN without a known ISIN gets an ISIN field with "Use DE000…" (the usual
+  German ISIN, never filled in for the user). A holdings file the depot already
+  has reads "These holdings were imported before". The first three bookings
+  follow with "N more bookings" before "Import holdings and 12 bookings". Rows
+  that repeat a booking the depot holds from another source (such as one
+  entered by hand) follow in full under an Already booked band; the import
+  skips them. An empty Portfolio page carries the same drop target, which
+  opens the dialog on the dropped files.
 - **Dividends.** View row: a year stepper spanning this year and every year
   with a dividend, fee, or tax. Strip, about dividends only: Dividends (net,
   against the same days a year earlier, or "vs 2025" for a whole year), Gross

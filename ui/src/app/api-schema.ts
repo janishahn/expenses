@@ -1709,7 +1709,8 @@ export interface paths {
          * @description Store an upload's new bookings in `account_id`, or in a new depot named
          *     `new_depot_name`, as the preview showed; duplicates, rows matching a booking
          *     from another source, documents of another depot, and skipped files are
-         *     left out.
+         *     left out. A holdings file is stored with `isins`, a JSON object of each
+         *     WKN's ISIN as the preview showed or the user entered it.
          *
          *     Refused as a whole when the preview would show errors.
          */
@@ -4143,6 +4144,8 @@ export interface components {
             account_id?: number | null;
             /** Files */
             files: string[];
+            /** Isins */
+            isins?: string | null;
             /** New Depot Name */
             new_depot_name?: string | null;
         };
@@ -6121,6 +6124,50 @@ export interface components {
             number_ending: string | null;
         };
         /**
+         * PortfolioImportDerivedOut
+         * @description Entries the ledger will derive once the upload is imported; new ones only.
+         */
+        PortfolioImportDerivedOut: {
+            /** Differences */
+            differences: number;
+            /** Missing Shares */
+            missing_shares: number;
+            /** Starting Balances */
+            starting_balances: number;
+        };
+        /**
+         * PortfolioImportHoldingOut
+         * @description A position of the bank's holdings file.
+         */
+        PortfolioImportHoldingOut: {
+            /** Candidate Isin */
+            candidate_isin: string | null;
+            /** Cost Cents */
+            cost_cents: number;
+            /** File Name */
+            file_name: string;
+            /** Isin */
+            isin: string | null;
+            /** Quantity E8 */
+            quantity_e8: number;
+            /** Resolved Name */
+            resolved_name: string | null;
+            /** Wkn */
+            wkn: string;
+        };
+        /** PortfolioImportHoldingsOut */
+        PortfolioImportHoldingsOut: {
+            /** Already Imported */
+            already_imported: boolean;
+            /** Positions */
+            positions: components["schemas"]["PortfolioImportHoldingOut"][];
+            /**
+             * Taken On
+             * Format: date
+             */
+            taken_on: string;
+        };
+        /**
          * PortfolioImportOtherDepotOut
          * @description Documents of an upload that name another depot; they are left out.
          */
@@ -6133,10 +6180,12 @@ export interface components {
         /** PortfolioImportPreviewOut */
         PortfolioImportPreviewOut: {
             depot: components["schemas"]["PortfolioImportDepotOut"];
+            derived: components["schemas"]["PortfolioImportDerivedOut"] | null;
             /** Duplicate Count */
             duplicate_count: number;
             /** Errors */
             errors: string[];
+            holdings: components["schemas"]["PortfolioImportHoldingsOut"] | null;
             /** Matched Count */
             matched_count: number;
             /** New Count */
@@ -6156,6 +6205,8 @@ export interface components {
             account_id: number;
             /** Duplicate Count */
             duplicate_count: number;
+            /** Holdings Imported */
+            holdings_imported: boolean;
             /** Imported Count */
             imported_count: number;
             /** Matched Count */

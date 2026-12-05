@@ -1,9 +1,11 @@
-"""Depot bookings from a generic CSV or from Consorsbank and ING PDF statements.
+"""Depot bookings from a generic CSV or from Consorsbank and ING PDF statements,
+and a depot's holdings from Consorsbank's holdings file (Depotübersicht).
 
 Reading an upload never touches the database. `choose_depot` picks the depot it
 goes to from the depot numbers its documents name, `bind` keeps the documents
-of that depot, `preview_import` marks duplicates and checks the depot with the
-new bookings, and `commit_import` stores them.
+of that depot, `resolve_wkns` finds the ISINs of the holdings file's WKNs,
+`preview_import` marks duplicates and counts the entries the ledger will
+derive, and `commit_import` stores the bookings and the holdings.
 
 A row the depot already holds from another source (a manual entry, or the
 same trade from CSV and PDF) is matched by kind, date, security, shares and
@@ -12,6 +14,7 @@ net amount, each stored booking matching one row, and is left out.
 
 import hashlib
 from collections import Counter, defaultdict
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import BinaryIO, Literal
@@ -20,22 +23,42 @@ from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from expenses.db.models import Instrument, PortfolioAccount, PortfolioTransaction
+from expenses.db.models import (
+    Instrument,
+    PortfolioAccount,
+    PortfolioHoldingSnapshot,
+    PortfolioHoldingSnapshotPosition,
+    PortfolioTransaction,
+)
+from expenses.infra.market_data import MarketDataError
+from expenses.infra.market_data.consorsbank import Security
 from expenses.schemas import PortfolioTransactionIn
 from expenses.services.portfolio.imports import consorsbank, routing
 from expenses.services.portfolio.imports._common import Draft, SkipDocument
 from expenses.services.portfolio.imports.generic_csv import parse_csv
+from expenses.services.portfolio.imports.holdings_csv import (
+    HoldingsFile,
+    HoldingsFileError,
+    is_holdings_file,
+    isin_check_digit_candidate,
+    parse_holdings,
+)
 from expenses.services.portfolio.imports.pdf import read_statement
 from expenses.services.portfolio.imports.upload import (
     MAX_DOCUMENTS,
     UploadRefusedError,
     documents,
 )
+from expenses.services.portfolio.instruments import InvalidIsinError, normalize_isin
 from expenses.services.portfolio.ledger import (
     LedgerError,
+    SnapshotPosition,
     check_fields,
+    create_snapshot,
     create_transactions,
+    depot_snapshots,
     depot_transactions,
+    derive_entries,
     ledger_order,
     user_account,
 )
@@ -76,6 +99,7 @@ class Upload:
     """What an upload holds, read without a depot."""
 
     csv: bytes | None
+    holdings: HoldingsFile | None
     documents: list[Statement | SkippedDocument]  # in upload order
     # Documents of a type without bookings, such as account statements.
     not_booking_count: int
@@ -83,6 +107,9 @@ class Upload:
     depot_numbers: list[str]
     # The broker of most statements, to name a new depot.
     bank: str | None
+    # WKN → ISIN as the statements print them side by side, from every
+    # statement, whichever depot it belongs to; a WKN with two ISINs is left out.
+    wkn_pairs: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -101,6 +128,31 @@ class ParsedImport:
     not_booking_count: int = 0
     # Documents left out because they name another depot.
     other_depots: list[OtherDepot] = field(default_factory=list)
+    # The holdings file, when the upload has one for this depot.
+    holdings: HoldingsFile | None = None
+    wkn_pairs: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Resolution:
+    """The ISIN of a holdings file's WKN, or a guess for the user to confirm."""
+
+    isin: str | None
+    # The security's name where the ISIN was found, to show beside the file's.
+    name: str | None
+    # DE000 + WKN + check digit, offered only while the ISIN is unknown.
+    candidate: str | None
+
+
+@dataclass(frozen=True)
+class DerivedCounts:
+    """Entries the ledger will derive once the import is stored, new ones only."""
+
+    starting_balances: int
+    # The bank holds more or less than the bookings say.
+    differences: int
+    # Sales larger than the shares held before them.
+    missing_shares: int
 
 
 @dataclass(frozen=True)
@@ -117,6 +169,10 @@ class ImportPreview:
     rows: list[PreviewRow]  # in file order
     parsed: ParsedImport
     errors: list[str]  # parse errors, then booking and holdings checks
+    # The depot has the holdings file already; the import leaves it out.
+    holdings_imported: bool
+    # None while a holdings row has no ISIN: the counts would be wrong.
+    derived: DerivedCounts | None
 
     @property
     def new_count(self) -> int:
@@ -140,6 +196,8 @@ class ImportResult:
     duplicate_count: int
     matched_count: int
     skipped: list[SkippedDocument]
+    # The holdings file was stored; its ISINs and date, for the price history.
+    holdings: list[str] | None = None
 
     @property
     def imported_count(self) -> int:
@@ -171,13 +229,25 @@ def read_csv(content: bytes, *, account_id: int, max_rows: int) -> ParsedImport:
 _BANKS = {"consorsbank_pdf": "Consorsbank", "ing_pdf": "ING"}
 
 
-def read_upload(csv: bytes | None, files: list[tuple[str, BinaryIO]]) -> Upload:
-    """The CSV file and every PDF statement in the files and their ZIP archives.
+def read_upload(csvs: list[bytes], files: list[tuple[str, BinaryIO]]) -> Upload:
+    """A CSV file of bookings, a holdings file, and every PDF statement in the
+    files and their ZIP archives.
 
     Documents are read one at a time, and only those whose file name does not
     mark them as a type without bookings. Raises UploadRefusedError.
     """
+    held = [content for content in csvs if is_holdings_file(content)]
+    plain = [content for content in csvs if not is_holdings_file(content)]
+    if len(held) > 1:
+        raise UploadRefusedError("Upload one holdings file at a time.")
+    if len(plain) > 1:
+        raise UploadRefusedError("Upload one CSV file at a time.")
+    try:
+        holdings = parse_holdings(held[0]) if held else None
+    except HoldingsFileError as exc:
+        raise UploadRefusedError(str(exc)) from exc
     read: list[Statement | SkippedDocument] = []
+    pairs: dict[str, str | None] = {}
     not_bookings = 0
     numbers = []
     banks: Counter[str] = Counter()
@@ -201,6 +271,11 @@ def read_upload(csv: bytes | None, files: list[tuple[str, BinaryIO]]) -> Upload:
                 found = SkippedDocument(document.file_name, str(exc), name_number)
             else:
                 banks[_BANKS[statement.source]] += 1
+                if statement.wkn and not isinstance(statement.draft, SkipDocument):
+                    isin = statement.draft.isin
+                    pairs[statement.wkn] = (
+                        isin if pairs.get(statement.wkn, isin) == isin else None
+                    )
                 number = statement.depot_number or name_number
                 found = (
                     SkippedDocument(document.file_name, str(statement.draft), number)
@@ -212,9 +287,19 @@ def read_upload(csv: bytes | None, files: list[tuple[str, BinaryIO]]) -> Upload:
         if found.depot_number:
             numbers.append(found.depot_number)
         read.append(found)
+    if holdings is not None:
+        numbers.append(holdings.depot_number)
     # Only Consorsbank's documents name their depot.
     bank = "Consorsbank" if numbers else next(iter(banks.most_common(1)), (None,))[0]
-    return Upload(csv, read, not_bookings, numbers, bank)
+    return Upload(
+        plain[0] if plain else None,
+        holdings,
+        read,
+        not_bookings,
+        numbers,
+        bank,
+        {wkn: isin for wkn, isin in pairs.items() if isin},
+    )
 
 
 def choose_depot(
@@ -329,19 +414,92 @@ def bind(
             skipped.append(
                 SkippedDocument(document.file_name, f"Unrecognized values: {exc}")
             )
+    holdings = upload.holdings
+    if holdings is not None and routing.number_key(holdings.depot_number) != key:
+        # A holdings file in the wrong depot would move out all it holds.
+        number = routing.number_key(holdings.depot_number)
+        others[number] += 1
+        endings[number] = routing.number_ending(holdings.depot_number)
+        holdings = None
     return ParsedImport(
         account_id,
         bookings,
         skipped,
-        parsed.errors,
+        parsed.errors + (holdings.errors if holdings else []),
         upload.not_booking_count,
         [OtherDepot(endings[key], count) for key, count in others.most_common()],
+        holdings,
+        upload.wkn_pairs,
     )
 
 
-def preview_import(db: Session, user_id: int, parsed: ParsedImport) -> ImportPreview:
-    """Mark duplicates and check the depot with the new bookings. Writes nothing."""
+def resolve_wkns(
+    db: Session, parsed: ParsedImport, lookup: Callable[[str], Security | None]
+) -> dict[str, Resolution]:
+    """The ISIN of each WKN of the holdings file: from the upload's statements,
+    then from a security that has the WKN, then from `lookup` (Consorsbank's
+    market data), which is not asked again once it fails."""
+    if parsed.holdings is None:
+        return {}
+    wkns = [row.wkn for row in parsed.holdings.rows]
+    found = {wkn: parsed.wkn_pairs[wkn] for wkn in wkns if wkn in parsed.wkn_pairs}
+    known: dict[str, set[str]] = defaultdict(set)
+    for wkn, isin in db.execute(
+        select(Instrument.wkn, Instrument.isin).where(
+            Instrument.wkn.in_([wkn for wkn in wkns if wkn not in found])
+        )
+    ):
+        known[wkn].add(isin)
+    found |= {wkn: isins.pop() for wkn, isins in known.items() if len(isins) == 1}
+    names: dict[str, str | None] = {}
+    for wkn in wkns:
+        if wkn in found:
+            continue
+        try:
+            security = lookup(wkn)
+        except MarketDataError:
+            break
+        if security is None:
+            continue
+        try:
+            found[wkn] = normalize_isin(security.isin)
+        except InvalidIsinError:
+            continue
+        names[found[wkn]] = security.name
+    for isin, name in db.execute(
+        select(Instrument.isin, Instrument.name).where(
+            Instrument.isin.in_(set(found.values()))
+        )
+    ):
+        names[isin] = name or names.get(isin)
+    return {
+        wkn: Resolution(
+            found.get(wkn),
+            names.get(found[wkn]) if wkn in found else None,
+            None if wkn in found else isin_check_digit_candidate(wkn),
+        )
+        for wkn in wkns
+    }
+
+
+def preview_import(
+    db: Session,
+    user_id: int,
+    parsed: ParsedImport,
+    isins: Mapping[str, str | None] | None = None,
+) -> ImportPreview:
+    """Mark duplicates, check the new bookings, and count the entries the ledger
+    will derive with them and the holdings file (whose WKNs `isins` maps).
+    Writes nothing."""
     planned, matched, errors = _plan(db, user_id, parsed)
+    holdings_imported = _holdings_imported(db, parsed)
+    holdings = None if holdings_imported else parsed.holdings
+    resolved = {wkn: isin for wkn, isin in (isins or {}).items() if isin}
+    derived = (
+        None
+        if holdings and any(row.wkn not in resolved for row in holdings.rows)
+        else _derived_counts(db, user_id, parsed, planned, holdings, resolved)
+    )
     new = {id(imported) for imported, _ in planned}
     rows = [
         PreviewRow(
@@ -351,17 +509,40 @@ def preview_import(db: Session, user_id: int, parsed: ParsedImport) -> ImportPre
         )
         for imported in parsed.bookings
     ]
-    return ImportPreview(rows, parsed, parsed.errors + errors)
+    return ImportPreview(
+        rows, parsed, parsed.errors + errors, holdings_imported, derived
+    )
 
 
-def commit_import(db: Session, user_id: int, parsed: ParsedImport) -> ImportResult:
-    """Store the new bookings. Flushes and checks the depot; the caller commits.
+def commit_import(
+    db: Session,
+    user_id: int,
+    parsed: ParsedImport,
+    isins: Mapping[str, str] | None = None,
+) -> ImportResult:
+    """Store the new bookings, and the holdings file with the ISINs `isins`
+    gives its WKNs unless the depot has it. Records the WKNs the statements
+    print on their securities. Flushes; the caller commits.
 
-    Raises ImportRejectedError when the preview would show errors, and
-    LedgerError if the depot changed in between so that a check now fails.
+    Raises ImportRejectedError when the preview would show errors or a WKN has
+    no ISIN, and LedgerError if the depot changed in between so that a check
+    now fails.
     """
     planned, matched, errors = _plan(db, user_id, parsed)
     errors = parsed.errors + errors
+    holdings = None if _holdings_imported(db, parsed) else parsed.holdings
+    positions = []
+    for row in holdings.rows if holdings else []:
+        isin = (isins or {}).get(row.wkn)
+        if isin is None:
+            errors.append(f"{row.name}: enter its ISIN")
+            continue
+        try:
+            positions.append(
+                SnapshotPosition(normalize_isin(isin), row.quantity_e8, row.cost_cents)
+            )
+        except InvalidIsinError as exc:
+            errors.append(f"{row.name}: {exc}")
     if errors:
         raise ImportRejectedError(errors)
     # In ledger order, so same-day bookings get ids in the order the preview
@@ -374,11 +555,107 @@ def commit_import(db: Session, user_id: int, parsed: ParsedImport) -> ImportResu
             for imported, _ in planned
         ],
     )
+    if holdings is not None:
+        create_snapshot(
+            db,
+            user_id,
+            parsed.account_id,
+            taken_on=holdings.taken_on,
+            source="consorsbank_csv",
+            content_hash=holdings.content_hash,
+            quantity_decimals=holdings.quantity_decimals,
+            positions=positions,
+        )
+    # Instruments are shared, so only the bank's statements name their WKN.
+    for instrument in db.scalars(
+        select(Instrument).where(
+            Instrument.isin.in_(set(parsed.wkn_pairs.values())),
+            Instrument.wkn.is_(None),
+        )
+    ):
+        instrument.wkn = next(
+            wkn for wkn, isin in parsed.wkn_pairs.items() if isin == instrument.isin
+        )
+    db.flush()
     return ImportResult(
         imported=[imported for imported, _ in planned],
         duplicate_count=len(parsed.bookings) - len(planned) - len(matched),
         matched_count=len(matched),
         skipped=parsed.skipped,
+        holdings=[position.isin for position in positions] if holdings else None,
+    )
+
+
+def _holdings_imported(db: Session, parsed: ParsedImport) -> bool:
+    return parsed.holdings is not None and (
+        db.scalar(
+            select(PortfolioHoldingSnapshot.id).where(
+                PortfolioHoldingSnapshot.account_id == parsed.account_id,
+                PortfolioHoldingSnapshot.content_hash == parsed.holdings.content_hash,
+            )
+        )
+        is not None
+    )
+
+
+def _derived_counts(
+    db: Session,
+    user_id: int,
+    parsed: ParsedImport,
+    planned: list[tuple[ImportedBooking, PortfolioTransaction]],
+    holdings: HoldingsFile | None,
+    isins: Mapping[str, str],
+) -> DerivedCounts:
+    """The entries the ledger derives with the import that it doesn't without."""
+    stored = depot_transactions(db, parsed.account_id)
+    snapshots = depot_snapshots(db, parsed.account_id)
+    before = {(entry.id, entry.reason) for entry in derive_entries(stored, snapshots)}
+    added = []
+    if holdings is not None:
+        # The planned bookings' stand-ins, so a security is one instrument.
+        instruments = {
+            txn.instrument.isin: txn.instrument
+            for _, txn in planned
+            if txn.instrument is not None
+        }
+        wanted = {normalize_isin(isins[row.wkn]) for row in holdings.rows}
+        for instrument in db.scalars(
+            select(Instrument).where(Instrument.isin.in_(wanted - set(instruments)))
+        ):
+            instruments[instrument.isin] = instrument
+        lowest = min([0, *(instrument.id for instrument in instruments.values())])
+        for index, isin in enumerate(sorted(wanted - set(instruments)), start=1):
+            instruments[isin] = Instrument(id=lowest - index, isin=isin)
+        snapshot = PortfolioHoldingSnapshot(
+            id=(db.scalar(select(func.max(PortfolioHoldingSnapshot.id))) or 0) + 1,
+            user_id=user_id,
+            account_id=parsed.account_id,
+            taken_on=holdings.taken_on,
+            source="consorsbank_csv",
+            content_hash=holdings.content_hash,
+            quantity_decimals=holdings.quantity_decimals,
+        )
+        for row in holdings.rows:
+            instrument = instruments[normalize_isin(isins[row.wkn])]
+            snapshot.positions.append(
+                PortfolioHoldingSnapshotPosition(
+                    instrument_id=instrument.id,
+                    instrument=instrument,
+                    quantity_e8=row.quantity_e8,
+                    cost_cents=row.cost_cents,
+                )
+            )
+        added.append(snapshot)
+    after = derive_entries(
+        [*stored, *(txn for _, txn in planned)], [*snapshots, *added]
+    )
+    new = Counter(
+        entry.reason for entry in after if (entry.id, entry.reason) not in before
+    )
+    return DerivedCounts(
+        starting_balances=new["starting_balance"],
+        differences=new["not_in_history"] + new["not_at_bank"],
+        missing_shares=new["missing_shares"],
     )
 
 

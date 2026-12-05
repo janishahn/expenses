@@ -2786,6 +2786,17 @@
             "title": "Files",
             "type": "array"
           },
+          "isins": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isins"
+          },
           "new_depot_name": {
             "anyOf": [
               {
@@ -8734,6 +8745,122 @@
         "title": "PortfolioImportDepotOut",
         "type": "object"
       },
+      "PortfolioImportDerivedOut": {
+        "description": "Entries the ledger will derive once the upload is imported; new ones only.",
+        "properties": {
+          "differences": {
+            "title": "Differences",
+            "type": "integer"
+          },
+          "missing_shares": {
+            "title": "Missing Shares",
+            "type": "integer"
+          },
+          "starting_balances": {
+            "title": "Starting Balances",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "starting_balances",
+          "differences",
+          "missing_shares"
+        ],
+        "title": "PortfolioImportDerivedOut",
+        "type": "object"
+      },
+      "PortfolioImportHoldingOut": {
+        "description": "A position of the bank's holdings file.",
+        "properties": {
+          "candidate_isin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Isin"
+          },
+          "cost_cents": {
+            "title": "Cost Cents",
+            "type": "integer"
+          },
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "isin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isin"
+          },
+          "quantity_e8": {
+            "title": "Quantity E8",
+            "type": "integer"
+          },
+          "resolved_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved Name"
+          },
+          "wkn": {
+            "title": "Wkn",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_name",
+          "wkn",
+          "isin",
+          "resolved_name",
+          "candidate_isin",
+          "quantity_e8",
+          "cost_cents"
+        ],
+        "title": "PortfolioImportHoldingOut",
+        "type": "object"
+      },
+      "PortfolioImportHoldingsOut": {
+        "properties": {
+          "already_imported": {
+            "title": "Already Imported",
+            "type": "boolean"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioImportHoldingOut"
+            },
+            "title": "Positions",
+            "type": "array"
+          },
+          "taken_on": {
+            "format": "date",
+            "title": "Taken On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "taken_on",
+          "positions",
+          "already_imported"
+        ],
+        "title": "PortfolioImportHoldingsOut",
+        "type": "object"
+      },
       "PortfolioImportOtherDepotOut": {
         "description": "Documents of an upload that name another depot; they are left out.",
         "properties": {
@@ -8758,6 +8885,16 @@
           "depot": {
             "$ref": "#/components/schemas/PortfolioImportDepotOut"
           },
+          "derived": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioImportDerivedOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "duplicate_count": {
             "title": "Duplicate Count",
             "type": "integer"
@@ -8768,6 +8905,16 @@
             },
             "title": "Errors",
             "type": "array"
+          },
+          "holdings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioImportHoldingsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "matched_count": {
             "title": "Matched Count",
@@ -8805,6 +8952,8 @@
         },
         "required": [
           "depot",
+          "holdings",
+          "derived",
           "rows",
           "skipped",
           "not_booking_count",
@@ -8827,6 +8976,10 @@
             "title": "Duplicate Count",
             "type": "integer"
           },
+          "holdings_imported": {
+            "title": "Holdings Imported",
+            "type": "boolean"
+          },
           "imported_count": {
             "title": "Imported Count",
             "type": "integer"
@@ -8846,6 +8999,7 @@
         "required": [
           "account_id",
           "imported_count",
+          "holdings_imported",
           "duplicate_count",
           "matched_count",
           "skipped"
@@ -18674,7 +18828,7 @@
     },
     "/api/portfolio/imports/commit": {
       "post": {
-        "description": "Store an upload's new bookings in `account_id`, or in a new depot named\n`new_depot_name`, as the preview showed; duplicates, rows matching a booking\nfrom another source, documents of another depot, and skipped files are\nleft out.\n\nRefused as a whole when the preview would show errors.",
+        "description": "Store an upload's new bookings in `account_id`, or in a new depot named\n`new_depot_name`, as the preview showed; duplicates, rows matching a booking\nfrom another source, documents of another depot, and skipped files are\nleft out. A holdings file is stored with `isins`, a JSON object of each\nWKN's ISIN as the preview showed or the user entered it.\n\nRefused as a whole when the preview would show errors.",
         "operationId": "commit_portfolio_import_api_portfolio_imports_commit_post",
         "requestBody": {
           "content": {
