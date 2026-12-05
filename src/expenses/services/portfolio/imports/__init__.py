@@ -30,7 +30,6 @@ from expenses.services.portfolio.ledger import (
     create_transactions,
     depot_transactions,
     ledger_order,
-    replay_depot,
     user_account,
 )
 
@@ -343,12 +342,9 @@ def _plan(
         except LedgerError as exc:
             errors.append(f"{imported.origin}: {exc}")
         planned.append((imported, txn))
+    # A sale beyond the shares held is no error: the ledger derives the
+    # missing shares (`derive_entries`).
     planned.sort(key=lambda pair: ledger_order(pair[1]))
-    if not errors:
-        try:
-            replay_depot([*stored_bookings] + [txn for _, txn in planned])
-        except LedgerError as exc:
-            errors.append(str(exc))
     return planned, matched, errors
 
 

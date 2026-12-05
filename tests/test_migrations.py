@@ -680,7 +680,25 @@ def test_portfolio_migration_defaults_modules_and_cascades_user_data(
         )
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute("UPDATE portfolio_accounts SET kind = 'virtual'")
-        conn.execute("UPDATE portfolio_accounts SET kind = 'paper'")
+        conn.execute("UPDATE portfolio_accounts SET depot_number = '0123456789'")
+        conn.execute(
+            """
+            INSERT INTO portfolio_holding_snapshots (id, user_id, account_id,
+                taken_on, source, content_hash, quantity_decimals, created_at)
+            VALUES (1, 1, 1, '2026-12-01', 'consorsbank_csv', 'h', 2, '2026-12-01')
+            """
+        )
+        conn.execute(
+            "INSERT INTO portfolio_holding_snapshot_positions VALUES (1, 1, 100000000, 0)"
+        )
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE portfolio_holding_snapshots SET quantity_decimals = 9")
+        # A paper depot has no bank number.
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE portfolio_accounts SET kind = 'paper'")
+        conn.execute(
+            "UPDATE portfolio_accounts SET kind = 'paper', depot_number = NULL"
+        )
         conn.execute(
             "INSERT INTO portfolio_instrument_settings (user_id, instrument_id, tag, "
             "fund_type) VALUES (1, 1, 'World', 'equity')"
@@ -705,6 +723,8 @@ def test_portfolio_migration_defaults_modules_and_cascades_user_data(
             "portfolio_preferences",
             "portfolio_accounts",
             "portfolio_transactions",
+            "portfolio_holding_snapshots",
+            "portfolio_holding_snapshot_positions",
             "portfolio_manual_prices",
             "portfolio_instrument_settings",
             "portfolio_tag_targets",

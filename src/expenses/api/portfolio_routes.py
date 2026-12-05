@@ -35,6 +35,8 @@ from expenses.core.config import get_settings
 from expenses.db.models import (
     Instrument,
     PortfolioAccount,
+    PortfolioHoldingSnapshot,
+    PortfolioHoldingSnapshotPosition,
     PortfolioManualPrice,
     PortfolioPreference,
     PortfolioTransaction,
@@ -46,6 +48,7 @@ from expenses.schemas import (
     PortfolioAccountIn,
     PortfolioAccountOut,
     PortfolioAccountsOut,
+    PortfolioDerivedEntriesOut,
     PortfolioDividendsOut,
     PortfolioFeesTaxesOut,
     PortfolioHoldingsOut,
@@ -68,6 +71,7 @@ from expenses.schemas import (
     PortfolioPriceOnOut,
     PortfolioRealizedGainsOut,
     PortfolioReturnsOut,
+    PortfolioSnapshotsOut,
     PortfolioTransactionIn,
     PortfolioTransactionOut,
     PortfolioTransactionsOut,
@@ -231,6 +235,9 @@ def update_account(
     account.institution = data.institution
     if data.kind is not None:
         account.kind = data.kind
+    # The bank's number only routes imports, which a paper depot never gets.
+    if account.kind == "paper":
+        account.depot_number = None
     return _save_account(db, account)
 
 
@@ -426,6 +433,41 @@ def delete_transaction(
     return {"status": "ok"}
 
 
+@router.get("/accounts/{account_id}/snapshots", response_model=PortfolioSnapshotsOut)
+def list_snapshots(
+    account_id: int,
+    user_id: int = Depends(current_user_id),
+    db: Session = Depends(get_db),
+):
+    """The depot's holdings snapshots from bank files, oldest first."""
+    try:
+        ledger.user_account(db, user_id, account_id)
+    except PortfolioNotFoundError as exc:
+        raise _not_found(exc) from exc
+    return {"snapshots": ledger.depot_snapshots(db, account_id)}
+
+
+@router.delete("/snapshots/{snapshot_id}", response_model=StatusOut)
+def delete_snapshot(
+    snapshot_id: int,
+    user_id: int = Depends(current_user_id),
+    db: Session = Depends(get_db),
+):
+    _save_transaction(db, lambda: ledger.delete_snapshot(db, user_id, snapshot_id))
+    return {"status": "ok"}
+
+
+@router.get("/derived-entries", response_model=PortfolioDerivedEntriesOut)
+def get_derived_entries(
+    depot_id: Optional[int] = None,
+    user_id: int = Depends(current_user_id),
+    db: Session = Depends(get_db),
+):
+    """The transfers the ledger derives from holdings snapshots and gaps, in
+    one depot or all real ones."""
+    return analytics.derived_entries(_ledger(db, user_id, depot_id))
+
+
 @router.get(
     "/instruments/{instrument_id}/manual-prices",
     response_model=PortfolioManualPricesOut,
@@ -618,8 +660,9 @@ def get_instrument_intraday(
 
 
 def _shown_from(db: Session, user_id: int, instrument_id: int) -> date:
-    """A week before the user's first booking or manual price of an instrument,
-    or their first booking at all for their benchmark, where a history fetched
+    """A week before the user's first booking, holdings snapshot or manual
+    price of an instrument, or their first booking or snapshot at all for their
+    benchmark, where a history fetched
     for them alone would start, so earlier prices fetched for another user's
     bookings stay hidden."""
     benchmark = db.scalar(
@@ -644,6 +687,16 @@ def _shown_from(db: Session, user_id: int, instrument_id: int) -> date:
                     select(func.min(PortfolioManualPrice.price_date))
                     .where(PortfolioManualPrice.user_id == user_id)
                     .where(PortfolioManualPrice.instrument_id == instrument_id)
+                ),
+                db.scalar(
+                    select(func.min(PortfolioHoldingSnapshot.taken_on))
+                    .join(PortfolioHoldingSnapshot.positions)
+                    .where(PortfolioHoldingSnapshot.user_id == user_id)
+                    .where(
+                        PortfolioHoldingSnapshotPosition.instrument_id == instrument_id
+                        if benchmark != instrument_id
+                        else true()
+                    )
                 ),
             )
             if day is not None

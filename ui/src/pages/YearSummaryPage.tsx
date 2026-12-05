@@ -172,7 +172,7 @@ function ClosedPositions({ summary }: { summary: PortfolioYearSummary }) {
                   {formatDateRange(position.opened_on, position.closed_on)}
                 </Cell>
                 <Cell align="right" hide="mobile">
-                  <Gain cents={position.realized_gain_cents} />
+                  {position.realized_gain_cents === null ? "–" : <Gain cents={position.realized_gain_cents} />}
                 </Cell>
                 <Cell align="right" hide="narrow">
                   <Amount cents={position.dividends_net_cents} tone="muted" />
@@ -181,7 +181,7 @@ function ClosedPositions({ summary }: { summary: PortfolioYearSummary }) {
                   <Amount cents={position.taxes_cents} kind={position.taxes_cents < 0 ? "signed" : "balance"} tone="muted" />
                 </Cell>
                 <AmountCell>
-                  <Gain cents={position.result_cents} />
+                  {position.result_cents === null ? "–" : <Gain cents={position.result_cents} />}
                 </AmountCell>
               </Row>
             ))}

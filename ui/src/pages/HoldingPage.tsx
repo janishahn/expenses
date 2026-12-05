@@ -443,10 +443,10 @@ function LotsCard({
                     <Amount cents={sale.proceeds_cents} />
                   </Cell>
                   <Cell align="right" hide="mobile">
-                    <Amount cents={sale.cost_cents} />
+                    {sale.cost_cents === null ? "–" : <Amount cents={sale.cost_cents} />}
                   </Cell>
                   <Cell align="right">
-                    <Gain cents={sale.gain_cents} />
+                    {sale.gain_cents === null ? "–" : <Gain cents={sale.gain_cents} />}
                   </Cell>
                   <Cell align="right" hide="mobile">
                     <Amount cents={booking?.tax_cents ?? 0} />
@@ -601,7 +601,7 @@ function holdingMetrics(
   dividendCount: number,
   sales: PortfolioRealizedGains["sales"]
 ): Metric[] {
-  const realized = sales.reduce((sum, sale) => sum + sale.gain_cents, 0)
+  const realized = sales.reduce((sum, sale) => sum + (sale.gain_cents ?? 0), 0)
   const stale = holding?.price.stale
   const averageCost = averageCostMicros(holding ?? unpriced)
   return [

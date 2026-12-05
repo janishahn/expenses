@@ -10,18 +10,25 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
 from math import gcd
+from typing import Literal
 
 from sqlalchemy import delete, false, or_, select, true
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from expenses.db.models import (
     Instrument,
     PortfolioAccount,
+    PortfolioHoldingSnapshot,
+    PortfolioHoldingSnapshotPosition,
     PortfolioManualPrice,
     PortfolioPreference,
     PortfolioTransaction,
 )
-from expenses.schemas import PortfolioSource, PortfolioTransactionIn
+from expenses.schemas import (
+    PortfolioSnapshotSource,
+    PortfolioSource,
+    PortfolioTransactionIn,
+)
 from expenses.services.portfolio.instruments import ensure_instrument
 
 
@@ -72,8 +79,23 @@ SAME_SPLIT = timedelta(days=10)
 _ONLY_CASH = {"dividend", "fee", "tax"}
 
 
-def ledger_order(txn: PortfolioTransaction) -> tuple[date, int, int]:
-    return (txn.occurred_on, _KIND_ORDER[txn.kind], txn.id)
+# A snapshot's entries come after the day's bookings: the bank reports the
+# holdings at the end of its day.
+_AT_SNAPSHOT = {"starting_balance", "not_in_history", "not_at_bank"}
+# Entries moved in for one sale, which takes them after its lots.
+_BEFORE_SALE = {"missing_shares", "rounding"}
+
+
+def ledger_order(txn: PortfolioTransaction) -> tuple[date, int, int, int]:
+    if txn.reason in _AT_SNAPSHOT:
+        assert txn.snapshot_id is not None
+        assert txn.instrument_id is not None
+        return (txn.occurred_on, 4, txn.snapshot_id, txn.instrument_id)
+    if txn.reason in _BEFORE_SALE:
+        # Just before its sale or transfer out.
+        assert txn.sale_id is not None
+        return (txn.occurred_on, 3, 0, 2 * txn.sale_id - 1)
+    return (txn.occurred_on, _KIND_ORDER[txn.kind], 0, 2 * txn.id)
 
 
 def format_quantity(quantity_e8: int) -> str:
@@ -146,16 +168,18 @@ class Lot:
 
 @dataclass(frozen=True)
 class Disposal:
-    """A sell or transfer out, with the FIFO cost of the lots it removed."""
+    """A sell or transfer out, with the FIFO cost of the lots it removed; None
+    when it removed missing shares, whose cost is unknown."""
 
     transaction: PortfolioTransaction
-    cost_cents: int
+    cost_cents: int | None
 
     @property
     def realized_gain_cents(self) -> int | None:
-        """Proceeds before taxes minus cost; None for a transfer out."""
+        """Proceeds before taxes minus cost; None for a transfer out or an
+        unknown cost."""
         txn = self.transaction
-        if txn.kind != "sell":
+        if txn.kind != "sell" or self.cost_cents is None:
             return None
         return txn.net_cents + txn.tax_cents - self.cost_cents
 
@@ -168,6 +192,61 @@ class DepotReplay:
     # (date, instrument id, quantity held after it) per booking that moves
     # shares, in ledger order.
     quantities: list[tuple[date, int, int]] = field(default_factory=list)
+    # Shares moved in for a sale that exceeds the lots, per sale id: its
+    # instrument id, the quantity, and their cost (None when unknown).
+    missing: dict[int, tuple[int, int, int | None]] = field(default_factory=dict)
+
+    def held(self, instrument_id: int) -> int:
+        return sum(lot.quantity_e8 for lot in self.lots.get(instrument_id, ())) + sum(
+            quantity
+            for missing_id, quantity, _ in self.missing.values()
+            if missing_id == instrument_id
+        )
+
+    def step(self, txn: PortfolioTransaction) -> None:
+        """Apply one booking. Raises LedgerError on a short."""
+        if txn.instrument_id is None or txn.kind in _ONLY_CASH:
+            return
+        lots = self.lots.setdefault(txn.instrument_id, deque())
+        if txn.reason in _BEFORE_SALE:
+            assert txn.sale_id is not None
+            assert txn.quantity_e8 is not None
+            # Its sale takes them after every lot.
+            self.missing[txn.sale_id] = (
+                txn.instrument_id,
+                txn.quantity_e8,
+                txn.carried_cost_cents,
+            )
+        elif txn.kind == "buy":
+            assert txn.quantity_e8 is not None
+            lots.append(Lot(txn.occurred_on, txn.quantity_e8, -txn.net_cents))
+        elif txn.kind == "transfer_in":
+            assert txn.quantity_e8 is not None
+            assert txn.carried_acquired_on is not None
+            assert txn.carried_cost_cents is not None
+            # FIFO goes by acquisition date, so an older lot moves ahead of
+            # later buys. Buys arrive in date order and need no sorting.
+            position = sum(
+                1 for lot in lots if lot.acquired_on <= txn.carried_acquired_on
+            )
+            lots.insert(
+                position,
+                Lot(txn.carried_acquired_on, txn.quantity_e8, txn.carried_cost_cents),
+            )
+        elif txn.kind in ("sell", "transfer_out"):
+            assert txn.quantity_e8 is not None
+            _, extra, extra_cost = self.missing.pop(txn.id, (0, 0, 0))
+            cost = _take_fifo(lots, txn, txn.quantity_e8 - extra)
+            self.disposals.append(
+                Disposal(txn, None if extra_cost is None else cost + extra_cost)
+            )
+        elif txn.kind == "split":
+            assert txn.split_numerator is not None
+            assert txn.split_denominator is not None
+            _split(lots, txn.split_numerator, txn.split_denominator)
+        self.quantities.append(
+            (txn.occurred_on, txn.instrument_id, self.held(txn.instrument_id))
+        )
 
 
 def _prorate(cost_cents: int, part_e8: int, whole_e8: int) -> int:
@@ -175,14 +254,13 @@ def _prorate(cost_cents: int, part_e8: int, whole_e8: int) -> int:
     return int(share.quantize(Decimal(1), rounding=ROUND_HALF_EVEN))
 
 
-def _take_fifo(lots: deque[Lot], txn: PortfolioTransaction) -> int:
-    quantity = txn.quantity_e8
-    assert quantity is not None
+def _take_fifo(lots: deque[Lot], txn: PortfolioTransaction, quantity: int) -> int:
     held = sum(lot.quantity_e8 for lot in lots)
     if quantity > held:
+        assert txn.quantity_e8 is not None
         isin = txn.instrument.isin if txn.instrument is not None else "?"
         raise LedgerError(
-            f"The {txn.kind} of {format_quantity(quantity)} {isin} on "
+            f"The {txn.kind} of {format_quantity(txn.quantity_e8)} {isin} on "
             f"{txn.occurred_on.isoformat()} exceeds the {format_quantity(held)} "
             "held in this depot then."
         )
@@ -228,37 +306,203 @@ def _split(lots: deque[Lot], numerator: int, denominator: int) -> None:
 
 
 def replay_depot(transactions: Iterable[PortfolioTransaction]) -> DepotReplay:
-    """Replay one depot's bookings in ledger order. Raises LedgerError on a short."""
+    """Replay one depot's bookings, with its derived entries, in ledger order.
+
+    With its entries from `derive_entries` it never runs short; without them
+    a short raises LedgerError.
+    """
     replay = DepotReplay()
     for txn in sorted(transactions, key=ledger_order):
+        replay.step(txn)
+    return replay
+
+
+DerivedReason = Literal[
+    "starting_balance", "not_in_history", "not_at_bank", "missing_shares", "rounding"
+]
+# Derived ids are negative: a snapshot's per instrument, missing shares by the
+# id of their sale.
+_SNAPSHOT_ID_FACTOR = 2**31
+
+
+def _derived(
+    reason: DerivedReason,
+    *,
+    id: int,
+    user_id: int,
+    account_id: int,
+    kind: str,
+    occurred_on: date,
+    instrument: Instrument,
+    quantity_e8: int,
+    cost_cents: int | None = None,
+    acquired_on: date | None = None,
+    snapshot_id: int | None = None,
+    sale_id: int | None = None,
+) -> PortfolioTransaction:
+    return PortfolioTransaction(
+        id=id,
+        user_id=user_id,
+        account_id=account_id,
+        kind=kind,
+        occurred_on=occurred_on,
+        instrument_id=instrument.id,
+        instrument=instrument,
+        quantity_e8=quantity_e8,
+        gross_cents=0,
+        fee_cents=0,
+        tax_cents=0,
+        net_cents=0,
+        carried_cost_cents=cost_cents,
+        carried_acquired_on=acquired_on,
+        reason=reason,
+        snapshot_id=snapshot_id,
+        sale_id=sale_id,
+    )
+
+
+def derive_entries(
+    bookings: Iterable[PortfolioTransaction],
+    snapshots: Iterable[PortfolioHoldingSnapshot],
+) -> list[PortfolioTransaction]:
+    """One depot's derived entries: transient transfers that reconcile its
+    bookings with its holdings snapshots and cover its gaps. Never stored.
+
+    Walking bookings and snapshots in ledger order (a snapshot at the end of
+    its day, several in date order), each a later one sees the earlier
+    entries:
+    - `missing_shares`: a sale or transfer out larger than the shares held
+      gets the shortfall moved in just before it, at an unknown cost.
+    - `rounding`: the same for a shortfall below one unit of the last
+      decimal of the latest earlier snapshot that lists the security: the
+      file rounded it away, so it comes in quietly at the file's average
+      cost.
+    - At a snapshot, a quantity counts as the bank's when it differs by less
+      than one unit of the file's last decimal (`quantity_decimals`).
+      Otherwise the exact difference moves on the snapshot's day:
+      `starting_balance` for a security the depot never booked before (cost
+      from the file, acquired on January 1 of the snapshot year),
+      `not_in_history` when the bank holds more (the file's average cost,
+      acquired on January 1 or the depot's first booking of it if earlier),
+      `not_at_bank` when it holds less, including a security it does not list.
+
+    Pure: `bookings` and `snapshots` may be unsaved, but need ids and
+    instruments (the preview's stand-ins do).
+    """
+    events: list[
+        tuple[
+            tuple[date, int, int, int], PortfolioTransaction | PortfolioHoldingSnapshot
+        ]
+    ] = [(ledger_order(txn), txn) for txn in bookings]
+    events += [
+        ((snapshot.taken_on, 4, snapshot.id, 0), snapshot) for snapshot in snapshots
+    ]
+    events.sort(key=lambda event: event[0])
+    replay = DepotReplay()
+    derived: list[PortfolioTransaction] = []
+    instruments: dict[int, Instrument] = {}
+    first_booked: dict[int, date] = {}
+    latest: PortfolioHoldingSnapshot | None = None
+    for _, event in events:
+        if isinstance(event, PortfolioHoldingSnapshot):
+            latest = event
+            entries = _compare(event, replay, instruments, first_booked)
+            for entry in entries:
+                replay.step(entry)
+            derived += entries
+            continue
+        txn = event
         if txn.instrument_id is None or txn.kind in _ONLY_CASH:
             continue
-        lots = replay.lots.setdefault(txn.instrument_id, deque())
-        if txn.kind == "buy":
+        assert txn.instrument is not None
+        instruments[txn.instrument_id] = txn.instrument
+        first_booked.setdefault(txn.instrument_id, txn.occurred_on)
+        if txn.kind in ("sell", "transfer_out"):
             assert txn.quantity_e8 is not None
-            lots.append(Lot(txn.occurred_on, txn.quantity_e8, -txn.net_cents))
-        elif txn.kind == "transfer_in":
-            assert txn.quantity_e8 is not None
-            assert txn.carried_acquired_on is not None
-            assert txn.carried_cost_cents is not None
-            # FIFO goes by acquisition date, so an older lot moves ahead of
-            # later buys. Buys arrive in date order and need no sorting.
-            position = sum(
-                1 for lot in lots if lot.acquired_on <= txn.carried_acquired_on
+            short = txn.quantity_e8 - replay.held(txn.instrument_id)
+            listed = next(
+                (
+                    position
+                    for position in (latest.positions if latest is not None else ())
+                    if position.instrument_id == txn.instrument_id
+                ),
+                None,
             )
-            lots.insert(
-                position,
-                Lot(txn.carried_acquired_on, txn.quantity_e8, txn.carried_cost_cents),
+            if short > 0:
+                rounded = (
+                    latest is not None
+                    and listed is not None
+                    and short < 10 ** (8 - latest.quantity_decimals)
+                )
+                entry = _derived(
+                    "rounding" if rounded else "missing_shares",
+                    id=-txn.id,
+                    user_id=txn.user_id,
+                    account_id=txn.account_id,
+                    kind="transfer_in",
+                    occurred_on=txn.occurred_on,
+                    instrument=txn.instrument,
+                    quantity_e8=short,
+                    cost_cents=(
+                        _prorate(listed.cost_cents, short, listed.quantity_e8)
+                        if rounded and listed is not None
+                        else None
+                    ),
+                    sale_id=txn.id,
+                )
+                replay.step(entry)
+                derived.append(entry)
+        replay.step(txn)
+    return derived
+
+
+def _compare(
+    snapshot: PortfolioHoldingSnapshot,
+    replay: DepotReplay,
+    instruments: dict[int, Instrument],
+    first_booked: dict[int, date],
+) -> list[PortfolioTransaction]:
+    unit = 10 ** (8 - snapshot.quantity_decimals)
+    january = date(snapshot.taken_on.year, 1, 1)
+    reported = {position.instrument_id: position for position in snapshot.positions}
+    for position in snapshot.positions:
+        instruments.setdefault(position.instrument_id, position.instrument)
+    entries = []
+    held_ids = {
+        instrument_id for instrument_id in replay.lots if replay.held(instrument_id)
+    }
+    for instrument_id in sorted(held_ids | set(reported)):
+        position = reported.get(instrument_id)
+        bank = position.quantity_e8 if position is not None else 0
+        difference = bank - replay.held(instrument_id)
+        if abs(difference) < unit:
+            continue
+        reason: DerivedReason = "not_at_bank"
+        cost = acquired = None
+        if difference > 0:
+            assert position is not None
+            cost = _prorate(position.cost_cents, difference, bank)
+            first = first_booked.get(instrument_id)
+            reason = "starting_balance" if first is None else "not_in_history"
+            acquired = january if first is None else min(january, first)
+        entries.append(
+            _derived(
+                reason,
+                id=-(snapshot.id * _SNAPSHOT_ID_FACTOR + instrument_id),
+                user_id=snapshot.user_id,
+                account_id=snapshot.account_id,
+                kind="transfer_in" if difference > 0 else "transfer_out",
+                occurred_on=snapshot.taken_on,
+                instrument=instruments[instrument_id],
+                quantity_e8=abs(difference),
+                cost_cents=cost,
+                acquired_on=acquired,
+                snapshot_id=snapshot.id,
             )
-        elif txn.kind in ("sell", "transfer_out"):
-            replay.disposals.append(Disposal(txn, _take_fifo(lots, txn)))
-        elif txn.kind == "split":
-            assert txn.split_numerator is not None
-            assert txn.split_denominator is not None
-            _split(lots, txn.split_numerator, txn.split_denominator)
-        held = sum(lot.quantity_e8 for lot in lots)
-        replay.quantities.append((txn.occurred_on, txn.instrument_id, held))
-    return replay
+        )
+        # A later snapshot sees the security as booked.
+        first_booked.setdefault(instrument_id, snapshot.taken_on)
+    return entries
 
 
 def user_account(db: Session, user_id: int, account_id: int) -> PortfolioAccount:
@@ -271,8 +515,8 @@ def user_account(db: Session, user_id: int, account_id: int) -> PortfolioAccount
 def user_instrument(
     db: Session, user_id: int, instrument_id: int, *, benchmark: bool = True
 ) -> Instrument:
-    """An instrument the user has bookings or manual prices for, or compares
-    with unless `benchmark` is False.
+    """An instrument the user has bookings, holdings snapshots or manual prices
+    for, or compares with unless `benchmark` is False.
 
     Instruments are shared; others stay hidden so no one learns another's holdings.
     """
@@ -284,6 +528,15 @@ def user_instrument(
                 select(PortfolioTransaction.id)
                 .where(PortfolioTransaction.user_id == user_id)
                 .where(PortfolioTransaction.instrument_id == instrument_id)
+                .exists(),
+                select(PortfolioHoldingSnapshotPosition.snapshot_id)
+                .join(
+                    PortfolioHoldingSnapshot,
+                    PortfolioHoldingSnapshot.id
+                    == PortfolioHoldingSnapshotPosition.snapshot_id,
+                )
+                .where(PortfolioHoldingSnapshot.user_id == user_id)
+                .where(PortfolioHoldingSnapshotPosition.instrument_id == instrument_id)
                 .exists(),
                 select(PortfolioManualPrice.id)
                 .where(PortfolioManualPrice.user_id == user_id)
@@ -323,12 +576,54 @@ def depot_transactions(db: Session, account_id: int) -> list[PortfolioTransactio
     )
 
 
+def depot_snapshots(db: Session, account_id: int) -> list[PortfolioHoldingSnapshot]:
+    """A depot's holdings snapshots with their positions, oldest first."""
+    return list(
+        db.scalars(
+            select(PortfolioHoldingSnapshot)
+            .options(
+                selectinload(PortfolioHoldingSnapshot.positions).selectinload(
+                    PortfolioHoldingSnapshotPosition.instrument
+                )
+            )
+            .where(PortfolioHoldingSnapshot.account_id == account_id)
+            .order_by(PortfolioHoldingSnapshot.taken_on, PortfolioHoldingSnapshot.id)
+        )
+    )
+
+
+def _shortfalls(entries: Iterable[PortfolioTransaction]) -> dict[int, int]:
+    """Missing shares per sale id."""
+    return {
+        entry.sale_id: entry.quantity_e8
+        for entry in entries
+        if entry.reason == "missing_shares"
+        and entry.sale_id is not None
+        and entry.quantity_e8 is not None
+    }
+
+
+def depot_shortfalls(db: Session, account_ids: Iterable[int]) -> dict[int, int]:
+    """The depots' missing shares per sale id, as stored now."""
+    shortfalls: dict[int, int] = {}
+    for account_id in account_ids:
+        shortfalls |= _shortfalls(
+            derive_entries(
+                depot_transactions(db, account_id), depot_snapshots(db, account_id)
+            )
+        )
+    return shortfalls
+
+
 def _check_depots(
     db: Session,
     account_ids: set[int],
     written: Sequence[PortfolioTransaction] = (),
+    shortfalls_before: dict[int, int] | None = None,
 ) -> None:
-    """Replay each depot, and check the bookings just added or changed."""
+    """Check each depot and the bookings just added or changed. With the
+    shortfalls from before a manual change, refuse one it adds or enlarges:
+    an import may leave gaps, a typo may not."""
     # The flush takes SQLite's write lock, which is held until commit. Reloading
     # then replays what is stored, including another request's committed edit,
     # such as moving the booking to another depot.
@@ -338,7 +633,20 @@ def _check_depots(
     account_ids = account_ids | {txn.account_id for txn in written}
     for account_id in account_ids:
         transactions = depot_transactions(db, account_id)
-        replay_depot(transactions)
+        if shortfalls_before is not None:
+            entries = derive_entries(transactions, depot_snapshots(db, account_id))
+            by_id = {txn.id: txn for txn in transactions}
+            for sale_id, short in sorted(_shortfalls(entries).items()):
+                if short > shortfalls_before.get(sale_id, 0):
+                    sale = by_id[sale_id]
+                    assert sale.quantity_e8 is not None
+                    isin = sale.instrument.isin if sale.instrument else "?"
+                    raise LedgerError(
+                        f"The {sale.kind} of {format_quantity(sale.quantity_e8)} "
+                        f"{isin} on {sale.occurred_on.isoformat()} exceeds the "
+                        f"{format_quantity(sale.quantity_e8 - short)} held in "
+                        "this depot then."
+                    )
         _check_transfers(db, account_id, transactions, written_ids)
         # Booked twice, as from the ex-date notice and the statement, a split
         # would count twice: both belong to one split (see analytics).
@@ -433,13 +741,24 @@ def create_transactions(
     db: Session,
     user_id: int,
     items: Sequence[tuple[PortfolioTransactionIn, PortfolioSource, str | None]],
+    *,
+    refuse_shortfalls: bool = False,
 ) -> list[PortfolioTransaction]:
     """Add bookings with their source and import hash, then check each depot
-    they touch once, so their order in `items` does not matter.
+    they touch once, so their order in `items` does not matter. A sale beyond
+    the shares held gets missing shares, unless `refuse_shortfalls`.
 
     Flushes; the caller commits. Raises LedgerError, InvalidIsinError or
     PortfolioNotFoundError like `create_transaction`.
     """
+    shortfalls = (
+        depot_shortfalls(
+            db,
+            {user_account(db, user_id, data.account_id).id for data, _, _ in items},
+        )
+        if refuse_shortfalls
+        else None
+    )
     created_at = datetime.now(UTC).replace(tzinfo=None)
     txns = []
     for data, source, import_hash in items:
@@ -452,15 +771,18 @@ def create_transactions(
         _assign(db, user_id, txn, data)
         db.add(txn)
         txns.append(txn)
-    _check_depots(db, {txn.account_id for txn in txns}, txns)
+    _check_depots(db, {txn.account_id for txn in txns}, txns, shortfalls)
     return txns
 
 
 def create_transaction(
     db: Session, user_id: int, data: PortfolioTransactionIn
 ) -> PortfolioTransaction:
-    """Add a manual booking. Flushes and checks its depot; the caller commits."""
-    [txn] = create_transactions(db, user_id, [(data, "manual", None)])
+    """Add a manual booking. Flushes and checks its depot; the caller commits.
+    Refused when it leaves a sale without the shares it sells."""
+    [txn] = create_transactions(
+        db, user_id, [(data, "manual", None)], refuse_shortfalls=True
+    )
     return txn
 
 
@@ -469,6 +791,9 @@ def update_transaction(
 ) -> PortfolioTransaction:
     txn = user_transaction(db, user_id, transaction_id)
     previous_account_id = txn.account_id
+    shortfalls = depot_shortfalls(
+        db, {previous_account_id, user_account(db, user_id, data.account_id).id}
+    )
     # The import hash moves with the booking, so a re-import into either depot
     # sees what it holds.
     if (
@@ -487,11 +812,14 @@ def update_transaction(
             "instead of moving it."
         )
     _assign(db, user_id, txn, data)
-    _check_depots(db, {previous_account_id}, [txn])
+    _check_depots(db, {previous_account_id}, [txn], shortfalls)
     return txn
 
 
 def delete_transaction(db: Session, user_id: int, transaction_id: int) -> None:
+    """Delete a booking; refused when a sale would lack the shares it sells."""
+    before_id = user_transaction(db, user_id, transaction_id).account_id
+    shortfalls = depot_shortfalls(db, {before_id})
     # The depot as stored when the row goes, even if another request moved it.
     account_id = db.execute(
         delete(PortfolioTransaction)
@@ -501,4 +829,78 @@ def delete_transaction(db: Session, user_id: int, transaction_id: int) -> None:
     ).scalar_one_or_none()
     if account_id is None:
         raise PortfolioNotFoundError("Transaction not found")
-    _check_depots(db, {account_id})
+    _check_depots(db, {account_id, before_id}, (), shortfalls)
+
+
+class SnapshotImportedError(LedgerError):
+    """The depot already holds a snapshot from this file."""
+
+
+@dataclass(frozen=True)
+class SnapshotPosition:
+    isin: str
+    quantity_e8: int
+    # The bank's cost of the position (Einstandswert), fees included.
+    cost_cents: int
+
+
+def create_snapshot(
+    db: Session,
+    user_id: int,
+    account_id: int,
+    *,
+    taken_on: date,
+    source: PortfolioSnapshotSource,
+    content_hash: str,
+    quantity_decimals: int,
+    positions: Sequence[SnapshotPosition],
+) -> PortfolioHoldingSnapshot:
+    """Store a depot's holdings from the bank's file. Never refused for the
+    differences to the bookings: the ledger derives them.
+
+    Flushes; the caller commits. Raises PortfolioNotFoundError,
+    InvalidIsinError, SnapshotImportedError for a file the depot already has,
+    and LedgerError for a security listed twice.
+    """
+    account = user_account(db, user_id, account_id)
+    if db.scalar(
+        select(PortfolioHoldingSnapshot.id).where(
+            PortfolioHoldingSnapshot.account_id == account.id,
+            PortfolioHoldingSnapshot.content_hash == content_hash,
+        )
+    ):
+        raise SnapshotImportedError("This depot already has these holdings.")
+    snapshot = PortfolioHoldingSnapshot(
+        user_id=user_id,
+        account_id=account.id,
+        taken_on=taken_on,
+        source=source,
+        content_hash=content_hash,
+        quantity_decimals=quantity_decimals,
+        created_at=datetime.now(UTC).replace(tzinfo=None),
+    )
+    for position in positions:
+        instrument = ensure_instrument(db, position.isin)
+        if any(known.instrument_id == instrument.id for known in snapshot.positions):
+            raise LedgerError(f"The holdings list {instrument.isin} twice.")
+        snapshot.positions.append(
+            PortfolioHoldingSnapshotPosition(
+                instrument_id=instrument.id,
+                instrument=instrument,
+                quantity_e8=position.quantity_e8,
+                cost_cents=position.cost_cents,
+            )
+        )
+    db.add(snapshot)
+    db.flush()
+    return snapshot
+
+
+def delete_snapshot(db: Session, user_id: int, snapshot_id: int) -> None:
+    """Delete a snapshot and so its derived entries. Never refused: its
+    differences reappear as later entries say. Flushes; the caller commits."""
+    snapshot = db.get(PortfolioHoldingSnapshot, snapshot_id)
+    if snapshot is None or snapshot.user_id != user_id:
+        raise PortfolioNotFoundError("Holdings not found")
+    db.delete(snapshot)
+    db.flush()

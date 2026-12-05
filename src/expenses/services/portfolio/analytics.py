@@ -25,6 +25,8 @@ from expenses.db.models import (
     Instrument,
     InstrumentSplit,
     PortfolioAccount,
+    PortfolioHoldingSnapshot,
+    PortfolioHoldingSnapshotPosition,
     PortfolioTransaction,
     Transaction,
     TransactionType,
@@ -33,6 +35,8 @@ from expenses.schemas import (
     PortfolioAccountValueOut,
     PortfolioBenchmarkOut,
     PortfolioBenchmarkPointOut,
+    PortfolioDerivedEntriesOut,
+    PortfolioDerivedEntryOut,
     PortfolioDividendMonthOut,
     PortfolioDividendsOut,
     PortfolioFeesTaxesOut,
@@ -66,7 +70,9 @@ from expenses.services.portfolio.ledger import (
     SAME_SPLIT,
     DepotReplay,
     Lot,
+    derive_entries,
     dividend_gross_cents,
+    ledger_order,
     replay_depot,
 )
 from expenses.services.portfolio.valuation import (
@@ -249,7 +255,9 @@ def market_splits(
 
 
 def load_ledger(db: Session, user_id: int, depot_id: int | None = None) -> Ledger:
-    """The bookings of one depot, or of all real depots when `depot_id` is None.
+    """The bookings of one depot, or of all real depots when `depot_id` is None,
+    with the entries derived from them and the depots' holdings snapshots
+    (see `ledger.derive_entries`).
 
     A paper depot counts only on its own. The split bookings of the user's
     other real depots come along for `units`; a paper depot's never
@@ -276,6 +284,25 @@ def load_ledger(db: Session, user_id: int, depot_id: int | None = None) -> Ledge
         )
     ).tuples():
         (transactions if scoped else other_splits).append(txn)
+    snapshots: dict[int, list[PortfolioHoldingSnapshot]] = defaultdict(list)
+    for snapshot in db.scalars(
+        select(PortfolioHoldingSnapshot)
+        .join(
+            PortfolioAccount, PortfolioAccount.id == PortfolioHoldingSnapshot.account_id
+        )
+        .options(
+            selectinload(PortfolioHoldingSnapshot.positions).selectinload(
+                PortfolioHoldingSnapshotPosition.instrument
+            )
+        )
+        .where(PortfolioHoldingSnapshot.user_id == user_id, in_scope)
+    ):
+        snapshots[snapshot.account_id].append(snapshot)
+    by_account: dict[int, list[PortfolioTransaction]] = defaultdict(list)
+    for txn in transactions:
+        by_account[txn.account_id].append(txn)
+    for account_id in set(by_account) | set(snapshots):
+        transactions += derive_entries(by_account[account_id], snapshots[account_id])
     instruments = {
         txn.instrument.id: txn.instrument
         for txn in transactions
@@ -1015,14 +1042,52 @@ def period_returns(ledger: Ledger, book: PriceBook, end: date) -> PortfolioRetur
     )
 
 
+def derived_entries(ledger: Ledger) -> PortfolioDerivedEntriesOut:
+    """The derived entries in scope, newest first; a transfer out's cost is
+    the FIFO cost it removes. The quiet `rounding` ones stay out."""
+    removed = {
+        disposal.transaction.id: disposal.cost_cents
+        for replay in ledger.replays().values()
+        for disposal in replay.disposals
+        if disposal.transaction.reason is not None
+    }
+    entries = []
+    for txn in sorted(ledger.transactions, key=ledger_order, reverse=True):
+        if txn.reason is None or txn.reason == "rounding":
+            continue
+        assert txn.instrument is not None
+        assert txn.quantity_e8 is not None
+        entries.append(
+            PortfolioDerivedEntryOut.model_validate(
+                {
+                    "id": txn.id,
+                    "account_id": txn.account_id,
+                    "reason": txn.reason,
+                    "kind": txn.kind,
+                    "occurred_on": txn.occurred_on,
+                    "instrument": _instrument_out(txn.instrument),
+                    "quantity_e8": txn.quantity_e8,
+                    "cost_cents": (
+                        txn.carried_cost_cents
+                        if txn.kind == "transfer_in"
+                        else removed[txn.id]
+                    ),
+                    "acquired_on": txn.carried_acquired_on,
+                    "snapshot_id": txn.snapshot_id,
+                    "sale_id": txn.sale_id,
+                }
+            )
+        )
+    return PortfolioDerivedEntriesOut(entries=entries)
+
+
 def realized_gains(ledger: Ledger) -> PortfolioRealizedGainsOut:
     sales = []
     for replay in ledger.replays().values():
         for disposal in replay.disposals:
-            gain = disposal.realized_gain_cents
-            if gain is None:
-                continue
             txn = disposal.transaction
+            if txn.kind != "sell":
+                continue
             assert txn.instrument is not None
             assert txn.quantity_e8 is not None
             sales.append(
@@ -1034,18 +1099,25 @@ def realized_gains(ledger: Ledger) -> PortfolioRealizedGainsOut:
                     quantity_e8=txn.quantity_e8,
                     proceeds_cents=txn.net_cents + txn.tax_cents,
                     cost_cents=disposal.cost_cents,
-                    gain_cents=gain,
+                    gain_cents=disposal.realized_gain_cents,
                 )
             )
     sales.sort(key=lambda sale: (sale.occurred_on, sale.transaction_id), reverse=True)
-    years: dict[int, int] = defaultdict(int)
+    # Per year: the gain of the sales of known cost, and how many are not.
+    years: dict[int, list[int]] = defaultdict(lambda: [0, 0])
     for sale in sales:
-        years[sale.occurred_on.year] += sale.gain_cents
+        year = years[sale.occurred_on.year]
+        if sale.gain_cents is None:
+            year[1] += 1
+        else:
+            year[0] += sale.gain_cents
     return PortfolioRealizedGainsOut(
         sales=sales,
         years=[
-            PortfolioRealizedYearOut(year=year, gain_cents=gain)
-            for year, gain in sorted(years.items())
+            PortfolioRealizedYearOut(
+                year=year, gain_cents=gain, unknown_cost_sales=unknown
+            )
+            for year, (gain, unknown) in sorted(years.items())
         ],
     )
 

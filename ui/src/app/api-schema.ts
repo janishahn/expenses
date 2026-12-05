@@ -1563,6 +1563,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portfolio/accounts/{account_id}/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Snapshots
+         * @description The depot's holdings snapshots from bank files, oldest first.
+         */
+        get: operations["list_snapshots_api_portfolio_accounts__account_id__snapshots_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portfolio/allocation/tags": {
         parameters: {
             query?: never;
@@ -1575,6 +1595,27 @@ export interface paths {
          * @description The real depots' value by tag, and where `invest_cents` would go.
          */
         get: operations["get_tag_allocation_api_portfolio_allocation_tags_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/derived-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Derived Entries
+         * @description The transfers the ledger derives from holdings snapshots and gaps, in
+         *     one depot or all real ones.
+         */
+        get: operations["get_derived_entries_api_portfolio_derived_entries_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2020,6 +2061,23 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/snapshots/{snapshot_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Snapshot */
+        delete: operations["delete_snapshot_api_portfolio_snapshots__snapshot_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5857,7 +5915,7 @@ export interface components {
              */
             closed_on: string;
             /** Cost Cents */
-            cost_cents: number;
+            cost_cents: number | null;
             /** Dividends Net Cents */
             dividends_net_cents: number;
             instrument: components["schemas"]["PortfolioInstrumentOut"];
@@ -5869,11 +5927,53 @@ export interface components {
             /** Proceeds Cents */
             proceeds_cents: number;
             /** Realized Gain Cents */
-            realized_gain_cents: number;
+            realized_gain_cents: number | null;
             /** Result Cents */
-            result_cents: number;
+            result_cents: number | null;
             /** Taxes Cents */
             taxes_cents: number;
+        };
+        /** PortfolioDerivedEntriesOut */
+        PortfolioDerivedEntriesOut: {
+            /** Entries */
+            entries: components["schemas"]["PortfolioDerivedEntryOut"][];
+        };
+        /**
+         * PortfolioDerivedEntryOut
+         * @description A transfer the ledger derives from holdings snapshots and gaps; never
+         *     stored, not editable, gone once bookings explain it.
+         */
+        PortfolioDerivedEntryOut: {
+            /** Account Id */
+            account_id: number;
+            /** Acquired On */
+            acquired_on: string | null;
+            /** Cost Cents */
+            cost_cents: number | null;
+            /** Id */
+            id: number;
+            instrument: components["schemas"]["PortfolioInstrumentOut"];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "transfer_in" | "transfer_out";
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Quantity E8 */
+            quantity_e8: number;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "starting_balance" | "not_in_history" | "not_at_bank" | "missing_shares";
+            /** Sale Id */
+            sale_id: number | null;
+            /** Snapshot Id */
+            snapshot_id: number | null;
         };
         /**
          * PortfolioDividendIncomeOut
@@ -6202,6 +6302,8 @@ export interface components {
             realized_gain_cents: number;
             /** Sales */
             sales: number;
+            /** Unknown Cost Sales */
+            unknown_cost_sales: number;
         };
         /** PortfolioKindValueOut */
         PortfolioKindValueOut: {
@@ -6440,9 +6542,9 @@ export interface components {
             /** Account Id */
             account_id: number;
             /** Cost Cents */
-            cost_cents: number;
+            cost_cents: number | null;
             /** Gain Cents */
-            gain_cents: number;
+            gain_cents: number | null;
             instrument: components["schemas"]["PortfolioInstrumentOut"];
             /**
              * Occurred On
@@ -6467,6 +6569,8 @@ export interface components {
         PortfolioRealizedYearOut: {
             /** Gain Cents */
             gain_cents: number;
+            /** Unknown Cost Sales */
+            unknown_cost_sales: number;
             /** Year */
             year: number;
         };
@@ -6479,6 +6583,48 @@ export interface components {
             months: components["schemas"]["PortfolioPeriodReturnOut"][];
             /** Years */
             years: components["schemas"]["PortfolioPeriodReturnOut"][];
+        };
+        /**
+         * PortfolioSnapshotOut
+         * @description A depot's holdings as its bank reported them at the end of `taken_on`.
+         */
+        PortfolioSnapshotOut: {
+            /** Account Id */
+            account_id: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Positions */
+            positions: components["schemas"]["PortfolioSnapshotPositionOut"][];
+            /** Quantity Decimals */
+            quantity_decimals: number;
+            /**
+             * Source
+             * @constant
+             */
+            source: "consorsbank_csv";
+            /**
+             * Taken On
+             * Format: date
+             */
+            taken_on: string;
+        };
+        /** PortfolioSnapshotPositionOut */
+        PortfolioSnapshotPositionOut: {
+            /** Cost Cents */
+            cost_cents: number;
+            instrument: components["schemas"]["PortfolioInstrumentOut"];
+            /** Quantity E8 */
+            quantity_e8: number;
+        };
+        /** PortfolioSnapshotsOut */
+        PortfolioSnapshotsOut: {
+            /** Snapshots */
+            snapshots: components["schemas"]["PortfolioSnapshotOut"][];
         };
         /**
          * PortfolioSplitOut
@@ -6814,6 +6960,8 @@ export interface components {
             /** Realized Gain Cents */
             realized_gain_cents: number;
             taxes: components["schemas"]["PortfolioYearTaxesOut"];
+            /** Unknown Cost Sales */
+            unknown_cost_sales: number;
             /** Year */
             year: number;
             /** Years */
@@ -10819,6 +10967,37 @@ export interface operations {
             };
         };
     };
+    list_snapshots_api_portfolio_accounts__account_id__snapshots_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioSnapshotsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_tag_allocation_api_portfolio_allocation_tags_get: {
         parameters: {
             query?: {
@@ -10837,6 +11016,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortfolioTagAllocationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_derived_entries_api_portfolio_derived_entries_get: {
+        parameters: {
+            query?: {
+                depot_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioDerivedEntriesOut"];
                 };
             };
             /** @description Validation Error */
@@ -11613,6 +11823,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortfolioReturnsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_snapshot_api_portfolio_snapshots__snapshot_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                snapshot_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusOut"];
                 };
             };
             /** @description Validation Error */

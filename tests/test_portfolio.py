@@ -42,6 +42,7 @@ from expenses.services.portfolio.analytics import (
 from expenses.services.portfolio.ledger import (
     LedgerError,
     create_transactions,
+    depot_shortfalls,
     replay_depot,
 )
 from expenses.services.portfolio.valuation import PriceBook, Quote
@@ -265,10 +266,11 @@ def test_imported_bookings_are_checked_together(db_session) -> None:
         ("sell", "csv", "b"),
         ("buy", "csv", "a"),
     ]
-    with pytest.raises(LedgerError):
-        create_transactions(
-            db_session, user_id, [row("sell", "2026-01-20", 5, 50_000, "c")]
-        )
+    # An import is never refused for a gap: the sale gets missing shares.
+    [sale] = create_transactions(
+        db_session, user_id, [row("sell", "2026-01-20", 5, 50_000, "c")]
+    )
+    assert depot_shortfalls(db_session, {depot.id}) == {sale.id: 4 * 10**8}
     db_session.rollback()
 
 
