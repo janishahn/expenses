@@ -876,11 +876,16 @@ def test_another_banks_statements_stay_out_of_numbered_depots():
         2, "Mine", None, "ING"
     )
     assert choose([consors], 1) == routing.Target(None, "ING", None, "ING")
-    # Nor one marked as another bank's.
+    # Nor one marked as another bank's, nor a paper depot.
     marked = _depot(1, "Broker", institution="Consorsbank")
-    assert choose([marked, _depot(2, "Mine")], 1) == routing.Target(
+    paper = _depot(3, "Paper", paper=True)
+    assert choose([marked, paper, _depot(2, "Mine")], 1) == routing.Target(
         2, "Mine", None, "ING"
     )
+    assert choose([paper], 3) == routing.Target(None, "ING", None, "ING")
+    # The bank's own depot stays its own after a CSV import.
+    own = _depot(4, "Broker", institution="ING", sources={"csv"})
+    assert choose([own, paper], None) == routing.Target(4, "Broker", None, "ING")
 
 
 def test_documents_of_another_depot_are_counted_and_left_out(db):

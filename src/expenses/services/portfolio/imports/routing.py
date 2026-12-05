@@ -119,14 +119,15 @@ def choose(
             depot = (same_bank or open_)[0]
             return Target(depot.id, depot.name, full[key], new_name)
         return Target(None, new_name, full[key], new_name)
-    # Statements don't belong in a depot of another bank; only Consorsbank's
-    # depots have numbers.
+    # Statements don't belong in a paper depot or one of another bank; only
+    # Consorsbank's depots have numbers.
     fits = [
         depot
         for depot in depots
         if bank is None
         or not (
-            _of_another_bank(depot, bank)
+            depot.paper
+            or _of_another_bank(depot, bank)
             or (depot.depot_number and bank != "Consorsbank")
         )
     ]
@@ -142,15 +143,19 @@ def choose(
 
 def _of_another_bank(depot: Depot, bank: str | None) -> bool:
     """Whether a depot holds another source's imports, its institution is
-    another than the bank, or its name names another bank."""
+    another than the bank, or its name names another bank; a depot marked
+    as the bank's, by institution or imports, is the bank's whatever else
+    it holds."""
     source, names = _BANKS.get(bank or "", (None, set()))
+    institution = (depot.institution or "").strip().casefold()
+    if source in depot.import_sources or (institution and institution in names):
+        return False
     other_names = {
         alias
         for other, (_, aliases) in _BANKS.items()
         if other != bank
         for alias in aliases
     }
-    institution = (depot.institution or "").strip().casefold()
     return (
         bool(depot.import_sources - {source})
         or bool(institution and institution not in names)
