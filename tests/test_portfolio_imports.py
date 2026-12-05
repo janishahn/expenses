@@ -686,15 +686,15 @@ def test_pdf_import_reads_statements_and_archives_and_skips_other_files(db):
         # Types without bookings are counted without being read.
         ("KONTOAUSZUG_VERRECHNUNGSKONTO_123456789_dat20260101_id1.pdf", b"x"),
         ("VERTRAGSRELEVANTE_DOKUMENTE_dat20260101_id2.pdf", b"x"),
-        ("KUNDENBELEG_KAPITALMASSNAHME_123456789_wkn716460_id3.pdf", b"x"),
+        ("KUNDENBELEG_KAPITALMASSNAHME_wkn716460_id3.pdf", b"x"),
     )
     upload = _upload(
         ("ing.pdf", statement), ("archive.zip", archive), ("broken.zip", b"PK..")
     )
     assert upload.not_booking_count == 2
-    # The file names' depot number goes to the depot chosen.
+    # Documents that import nothing don't name the depot of those that do.
     target = imports.choose_depot(db, account.user_id, upload, account_id=account.id)
-    assert target.depot_number == "123456789"
+    assert target.depot_number is None
     parsed = imports.bind(upload, account.id, target, max_rows=100)
     assert [(s.file_name, s.reason) for s in parsed.skipped] == [
         ("notes.pdf", "Not a readable PDF"),
@@ -704,7 +704,7 @@ def test_pdf_import_reads_statements_and_archives_and_skips_other_files(db):
         ("packed.pdf", "Packed in an unsupported way"),
         ("huge.pdf", "Larger than 5 MB; not a single statement"),
         (
-            "KUNDENBELEG_KAPITALMASSNAHME_123456789_wkn716460_id3.pdf",
+            "KUNDENBELEG_KAPITALMASSNAHME_wkn716460_id3.pdf",
             "Corporate action: not imported yet; a newer holdings file accounts for it",
         ),
         ("broken.zip", "Not a readable ZIP file"),
@@ -986,6 +986,13 @@ def test_a_holdings_file_reads_into_positions():
     assert foreign.errors == ["MUSTER INC: cost in USD; only EUR is read"]
     with pytest.raises(holdings_csv.HoldingsFileError, match="no positions"):
         holdings_csv.parse_holdings(content.split(b"\nPositionen")[0])
+    # Cut short after the header, it would store an empty depot.
+    with pytest.raises(holdings_csv.HoldingsFileError, match="no positions"):
+        holdings_csv.parse_holdings(holdings_file())
+    with pytest.raises(holdings_csv.HoldingsFileError, match="currency"):
+        holdings_csv.parse_holdings(
+            content.replace(b"Einstandswert;W\xc3\xa4hrung", b"Einstandswert;Kurs", 1)
+        )
 
 
 def test_holdings_wkns_resolve_from_statements_then_securities_then_the_bank(db):
@@ -1082,13 +1089,26 @@ def test_an_upload_refuses_bookings_csv_with_statements_and_derives_nothing_from
         *(
             (f"KONTOAUSZUG_VERRECHNUNGSKONTO_987654321_dat2026110{i}_id{i}.pdf", b"x")
             for i in range(3)
-        )
+        ),
+        *(
+            (f"KUNDENBELEG_KAPITALMASSNAHME_987654321_wkn716460_id{i}.pdf", b"x")
+            for i in range(3)
+        ),
     )
     mixed = imports.read_upload(
         [holdings_file(("MUSTER AG", "716460", "1,00", "1,00"))],
         [("archive.zip", io.BytesIO(statements))],
     )
     assert mixed.depot_numbers == ["123456789"]
+    # Nor do they send an ING statement to a Consorsbank depot.
+    ing = imports.read_upload(
+        [],
+        [
+            ("archive.zip", io.BytesIO(statements)),
+            ("sell.pdf", io.BytesIO(_pdf(ING_JOINT_SELL))),
+        ],
+    )
+    assert (ing.depot_numbers, ing.bank) == ([], "ING")
     upload = imports.read_upload([csv.encode()], [])
     preview = imports.preview_import(db, account.user_id, _bound(upload, account.id))
     assert preview.errors

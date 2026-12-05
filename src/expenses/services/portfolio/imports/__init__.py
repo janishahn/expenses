@@ -255,7 +255,7 @@ def read_upload(csvs: list[bytes], files: list[tuple[str, BinaryIO]]) -> Upload:
     pairs: dict[str, str | None] = {}
     not_bookings = 0
     numbers = []
-    # Documents without bookings name the depot only when nothing else does.
+    # Documents that import nothing name the depot only when nothing does.
     unread_numbers = []
     banks: Counter[str] = Counter()
     for document in documents(files):
@@ -292,11 +292,16 @@ def read_upload(csvs: list[bytes], files: list[tuple[str, BinaryIO]]) -> Upload:
                     )
                 )
         if found.depot_number:
-            numbers.append(found.depot_number)
+            votes = numbers if isinstance(found, Statement) else unread_numbers
+            votes.append(found.depot_number)
         read.append(found)
     if holdings is not None:
         numbers.append(holdings.depot_number)
-    numbers = numbers or unread_numbers
+    importable = holdings is not None or any(
+        isinstance(found, Statement) for found in read
+    )
+    if not importable:
+        numbers = unread_numbers
     # Only Consorsbank's documents name their depot.
     bank = "Consorsbank" if numbers else next(iter(banks.most_common(1)), (None,))[0]
     return Upload(

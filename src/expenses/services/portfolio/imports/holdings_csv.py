@@ -95,7 +95,12 @@ def parse_holdings(content: bytes) -> HoldingsFile:
             "The holdings file lacks a Name, WKN, Stück or Einstandswert column"
         ) from exc
     currency_at = cost_at + 1
+    if header[currency_at : currency_at + 1] != ["Währung"]:
+        raise HoldingsFileError("The holdings file lacks the Einstandswert's currency")
     positions = [row for row in rows[start + 2 :] if any(row)]
+    # A file cut short would store an empty depot.
+    if not positions:
+        raise HoldingsFileError("The holdings file lists no positions")
     if len(positions) > MAX_POSITIONS:
         raise HoldingsFileError(
             f"The holdings file lists more than {MAX_POSITIONS} positions"
