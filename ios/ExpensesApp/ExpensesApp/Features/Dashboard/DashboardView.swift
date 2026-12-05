@@ -429,11 +429,12 @@ private struct BalanceSection: View {
             ? [RangePoint(index: todayIndex, low: today, high: today)] + projectedRanges
             : []
         // Fit the scale to the balances, so the line fills the plot and the grid lines
-        // label the range it moves through.
+        // label the range it moves through. At least 10 € of padding keeps a flat
+        // balance's ticks on whole euros, which is what the labels show.
         let values = actualPoints.map(\.cents) + likelyPoints.map(\.cents) + ranges.flatMap { [$0.low, $0.high] }
         let low = values.min() ?? 0
         let high = values.max() ?? 0
-        let pad = max((high - low) / 10, 100)
+        let pad = max((high - low) / 10, 1000)
 
         return Chart {
             ForEach(ranges) { range in
