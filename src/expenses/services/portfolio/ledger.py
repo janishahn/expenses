@@ -384,8 +384,8 @@ def derive_entries(
       decimal of the latest earlier snapshot that lists the security: the
       file rounded it away, so it comes in quietly at the file's average
       cost.
-    - At a snapshot, a quantity counts as the bank's when it differs by less
-      than one unit of the file's last decimal (`quantity_decimals`).
+    - At a snapshot, a listed quantity counts as the bank's when it differs by
+      less than one unit of the file's last decimal (`quantity_decimals`).
       Otherwise the exact difference moves on the snapshot's day:
       `starting_balance` for a security the depot never booked before (cost
       from the file, acquired on January 1 of the snapshot year),
@@ -482,7 +482,8 @@ def _compare(
         position = reported.get(instrument_id)
         bank = position.quantity_e8 if position is not None else 0
         difference = bank - replay.held(instrument_id)
-        if abs(difference) < unit:
+        # A security the file does not list is gone, however few shares.
+        if difference == 0 or (position is not None and abs(difference) < unit):
             continue
         reason: DerivedReason = "not_at_bank"
         cost = acquired = None

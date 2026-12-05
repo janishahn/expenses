@@ -356,6 +356,16 @@ def test_quantities_compare_at_the_files_precision(
     )
 
 
+def test_a_security_the_file_does_not_list_is_gone_however_few_shares() -> None:
+    world, _, _ = _instruments()
+    depot = _Depot()
+    depot.book("buy", date(2026, 1, 5), world, "0.75", -15_000)
+    depot.snapshot(date(2026, 6, 30), {}, decimals=0)
+    assert [(entry.reason, entry.quantity_e8) for entry in depot.entries()] == [
+        ("not_at_bank", _e8("0.75"))
+    ]
+
+
 def test_a_shortfall_the_file_rounded_away_is_no_gap() -> None:
     world, sap, _ = _instruments()
     depot = _Depot()
@@ -738,12 +748,23 @@ def test_a_position_with_missing_shares_stays_tracked(db) -> None:
         ],
     )
     db.commit()
-    [tracked] = [
-        item
-        for item in market_data._tracked_instruments(db)
-        if item.instrument_id == sale.instrument_id
-    ]
-    assert tracked.held
+
+    def held() -> bool:
+        [tracked] = [
+            item
+            for item in market_data._tracked_instruments(db)
+            if item.instrument_id == sale.instrument_id
+        ]
+        return tracked.held
+
+    assert held()
+    create_transactions(
+        db,
+        account.user_id,
+        [(_trade(account, "sell", date(2026, 4, 1), 10), "csv", "c")],
+    )
+    db.commit()
+    assert not held()
 
 
 def test_snapshots_and_derived_entries_over_the_api(

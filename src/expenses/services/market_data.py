@@ -606,10 +606,9 @@ def _tracked_instruments(db: Session) -> list[_Tracked]:
         .group_by(PriceDaily.instrument_id)
         .subquery()
     )
-    # Safe side without lot logic: a position counts as open unless every
-    # depot's bought minus sold quantity is zero and no split is booked. A
-    # running quantity below zero means shares are missing from the history,
-    # so some may still be held.
+    # Without lot logic: a position counts as open when a depot's bought minus
+    # sold quantity, plus the shares missing from its history (the lowest
+    # running quantity below zero), is above zero, or a split is booked.
     signed = case(
         (tx.kind.in_(("buy", "transfer_in")), tx.quantity_e8),
         (tx.kind.in_(("sell", "transfer_out")), -tx.quantity_e8),
@@ -634,14 +633,14 @@ def _tracked_instruments(db: Session) -> list[_Tracked]:
         .where(enabled, tx.instrument_id.is_not(None))
         .subquery()
     )
+    lowest = func.min(moves.c.running)
     held = set(
         db.scalars(
             select(moves.c.instrument_id)
             .group_by(moves.c.user_id, moves.c.account_id, moves.c.instrument_id)
             .having(
                 or_(
-                    func.sum(moves.c.signed) > 0,
-                    func.min(moves.c.running) < 0,
+                    func.sum(moves.c.signed) - case((lowest < 0, lowest), else_=0) > 0,
                     func.sum(case((moves.c.kind == "split", 1), else_=0)) > 0,
                 )
             )
