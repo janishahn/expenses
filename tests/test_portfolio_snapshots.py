@@ -736,7 +736,8 @@ def test_a_snapshot_only_security_is_the_users_tracked_and_never_stored_twice(
     assert market_data._earliest_transaction(db, position.instrument_id) == date(
         2026, 1, 31
     )
-    # A newer file without it: no longer held.
+    # Bought, then a newer file without it: no longer held.
+    create_transaction(db, account.user_id, _trade(account, "buy", date(2026, 2, 2), 5))
     create_snapshot(
         db,
         account.user_id,

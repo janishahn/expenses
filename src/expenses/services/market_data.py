@@ -608,7 +608,9 @@ def _tracked_instruments(db: Session) -> list[_Tracked]:
     )
     # Without lot logic: a position counts as open when a depot's bought minus
     # sold quantity, plus the shares missing from its history (the lowest
-    # running quantity below zero), is above zero, or a split is booked.
+    # running quantity below zero), is above zero, or a split is booked. A
+    # holdings snapshot settles what came before it, so only later bookings
+    # count; the snapshot itself is read below.
     signed = case(
         (tx.kind.in_(("buy", "transfer_in")), tx.quantity_e8),
         (tx.kind.in_(("sell", "transfer_out")), -tx.quantity_e8),
@@ -630,7 +632,16 @@ def _tracked_instruments(db: Session) -> list[_Tracked]:
             .label("running"),
         )
         .join(PortfolioPreference, PortfolioPreference.user_id == tx.user_id)
-        .where(enabled, tx.instrument_id.is_not(None))
+        .where(
+            enabled,
+            tx.instrument_id.is_not(None),
+            ~select(PortfolioHoldingSnapshot.id)
+            .where(
+                PortfolioHoldingSnapshot.account_id == tx.account_id,
+                PortfolioHoldingSnapshot.taken_on >= tx.occurred_on,
+            )
+            .exists(),
+        )
         .subquery()
     )
     lowest = func.min(moves.c.running)
