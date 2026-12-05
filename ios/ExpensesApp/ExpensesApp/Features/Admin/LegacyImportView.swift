@@ -208,7 +208,7 @@ struct LegacyImportView: View {
         let discarded = [phrase("discarded_transactions", "transaction", "transactions"),
                          phrase("discarded_recurring_rules", "recurring rule", "recurring rules")].compactMap { $0 }
         let leftOut = [discarded.isEmpty ? nil : "discarded \(discarded.joined(separator: " and "))",
-                       phrase("skipped_recurring_duplicates", "duplicate rule", "duplicate rules").map { "skipped \($0)" }].compactMap { $0 }
+                       phrase("skipped_recurring_duplicates", "duplicate transaction", "duplicate transactions").map { "skipped \($0)" }].compactMap { $0 }
         let first = "Imported \(imported.joined(separator: " and "))."
         guard !leftOut.isEmpty else { return first }
         let second = leftOut.joined(separator: " and ")

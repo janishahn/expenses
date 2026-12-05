@@ -1681,7 +1681,8 @@ private struct ReimbursedRow: View {
                         }
                     } label: {
                         Text(entry.reimbursement.title ?? "Reimbursement")
-                        Text("\(model.amountString(entry.remainingToAllocateCents)) left")
+                        // The date tells apart reimbursements with the same title, such as monthly transfers.
+                        Text("\(model.amountString(entry.remainingToAllocateCents)) left from \(AppFormatters.shortDay(AppFormatters.localDay(entry.reimbursement.date)))")
                     }
                     .disabled(entry.suggestedAmountCents <= 0)
                 }

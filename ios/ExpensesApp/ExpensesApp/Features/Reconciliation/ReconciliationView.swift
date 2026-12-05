@@ -311,7 +311,7 @@ struct ReconciliationView: View {
         let day = AppFormatters.shortDay(AppFormatters.localDay(row.bookingDate))
         switch band {
         case .suggested:
-            return row.suggestedTransaction.map { "\($0.displayTitle) on \(day)" } ?? day
+            return row.suggestedTransaction.map(transactionLine) ?? day
         case .ambiguous:
             return "\(row.candidateCount) possible matches on \(day)"
         case .missing:
@@ -319,12 +319,17 @@ struct ReconciliationView: View {
         }
     }
 
+    // "Rewe weekly shop on 3 Dec" dates the transaction itself, which can differ from the booking day.
+    private func transactionLine(_ transaction: BankReconciliationTransaction) -> String {
+        "\(transaction.displayTitle) on \(AppFormatters.shortDay(AppFormatters.localDay(transaction.date)))"
+    }
+
     private func resolvedDetail(_ row: BankStatementRow, resolution: BankRowResolution) -> String {
         let day = AppFormatters.shortDay(AppFormatters.localDay(row.bookingDate))
         // The glyph (link, plus, eye-slash) and the Resolved segment already say what happened.
         switch resolution {
         case .matched, .created:
-            return row.suggestedTransaction.map { "\($0.displayTitle) on \(day)" } ?? day
+            return row.suggestedTransaction.map(transactionLine) ?? day
         case .ignored:
             // The eye-slash glyph already says Ignored, so the line gives the reason.
             return row.ignoreReason.map { "\($0) on \(day)" } ?? "Ignored"

@@ -1472,13 +1472,13 @@ def _restore_rows(
     now = {(o.year, o.month): o for o in scope.current.overrides}
     before = {(o.year, o.month): o for o in scope.target.overrides}
     for (year, month), target in before.items():
-        when = f"{date(year, month, 1):%b %Y} only"
+        month_name = f"{date(year, month, 1):%b %Y}"
         if (year, month) not in now:
-            rows.append(row(f"Restores {when}", target.amount_cents))
+            rows.append(row(f"Restores {month_name} only", target.amount_cents))
         elif now[year, month].amount_cents != target.amount_cents:
             rows.append(
                 row(
-                    f"{when} instead of {_eur(now[year, month].amount_cents)}",
+                    f"Changes {month_name} back from {_eur(now[year, month].amount_cents)}",
                     target.amount_cents,
                 )
             )

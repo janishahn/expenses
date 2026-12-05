@@ -43,6 +43,10 @@ struct BankRowView: View {
                 Section {
                     LabeledContent("Booked", value: AppFormatters.day(AppFormatters.localDay(row.bookingDate)))
                     LabeledContent("Account", value: row.accountLabel)
+                    // The title is the payee when there is one, so the booking text gets its own row.
+                    if let bookingText = row.bookingText, !bookingText.isEmpty, row.payee?.isEmpty == false {
+                        LabeledContent("Booking text", value: bookingText)
+                    }
                     if resolved, let resolution = row.resolution {
                         LabeledContent("Outcome", value: resolution.title)
                         if resolution == .ignored {
@@ -67,7 +71,7 @@ struct BankRowView: View {
                     .expensesRowBackground()
                 }
 
-                // Booking text and payee have their own places, so only a real purpose shows.
+                // Payee and booking text show above, so only a real purpose shows here.
                 if let purpose = row.purpose {
                     Section("Purpose") {
                         Text(purpose)

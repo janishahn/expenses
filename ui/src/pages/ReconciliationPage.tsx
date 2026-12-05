@@ -203,6 +203,7 @@ function OpenRowPeek({
       <PropertyList>
         <Property label="Booked">{formatShortDate(row.booking_date)}</Property>
         <Property label="Account">{row.account_label}</Property>
+        {row.payee && row.booking_text ? <Property label="Booking text">{row.booking_text}</Property> : null}
         {row.purpose ? <Property label="Purpose">{row.purpose}</Property> : null}
       </PropertyList>
       <PeekSection title="Match">
@@ -306,6 +307,7 @@ function ResolvedRowPeek({
           </Property>
         ) : null}
         {row.resolved_at ? <Property label="Resolved">{formatShortDate(row.resolved_at)}</Property> : null}
+        {row.payee && row.booking_text ? <Property label="Booking text">{row.booking_text}</Property> : null}
         {row.purpose ? <Property label="Purpose">{row.purpose}</Property> : null}
       </PropertyList>
     </Peek>

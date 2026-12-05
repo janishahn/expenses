@@ -185,13 +185,19 @@ private struct TagListRow: View {
 
     let tag: TagRow
 
+    /// Auto-add now or later; an ended window or an archived tag shows no marker.
+    private var autoAdd: TagAutoAttachPeriod? {
+        guard tag.archivedAt == nil, let period = tag.autoAttachPeriod, AppFormatters.isoDay(.now) <= period.end else { return nil }
+        return period
+    }
+
     var body: some View {
         TrailingRow {
             Image(systemName: "tag")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .overlay(alignment: .bottomTrailing) {
-                    if tag.autoAttachPeriod != nil {
+                    if autoAdd != nil {
                         // A small clock on the tag's corner marks a tag that adds itself.
                         Image(systemName: "clock.fill")
                             .font(.caption2.weight(.bold))
@@ -203,8 +209,10 @@ private struct TagListRow: View {
                     }
                 }
                 .glyphColumn()
-                .accessibilityHidden(tag.autoAttachPeriod == nil)
-                .accessibilityLabel(tag.autoAttachPeriod.map { period in
+                // One element, so VoiceOver reads the auto-add phrase once.
+                .accessibilityElement(children: .ignore)
+                .accessibilityHidden(autoAdd == nil)
+                .accessibilityLabel(autoAdd.map { period in
                     let phrase = autoAddPhrase(period)
                     return "Auto-add \(phrase.prefix(1).lowercased())\(phrase.dropFirst())"
                 } ?? "")
