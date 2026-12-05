@@ -754,6 +754,9 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]: 
         return first is not None and first <= day
 
     held: dict[tuple[int, int], int] = {}
+    # Positions that ended a day with shares, unlike missing shares moved in
+    # and sold at once.
+    exposed: set[tuple[int, int]] = set()
     # Bookings of instruments not priced yet, per depot and instrument.
     waiting: dict[tuple[int, int], list[PortfolioTransaction]] = defaultdict(list)
     series: list[DayValue] = []
@@ -804,16 +807,23 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]: 
                 del waiting[position]
         for account_id, instrument_id, quantity in moves.get(day, []):
             held[(account_id, instrument_id)] = quantity
+        exposed.update(
+            (account_id, instrument_id)
+            for account_id, instrument_id, _ in moves.get(day, [])
+            if held[(account_id, instrument_id)] > 0
+        )
         for txn in bookings.get(day, []):
             if counted(txn.instrument_id, day):
                 amount = _paid_in(ledger, txn, quotes, sales)
                 flow += amount
                 if (
                     txn.instrument_id is not None
-                    and (txn.account_id, txn.instrument_id) not in held
+                    and txn.kind in ("dividend", "fee", "tax")
+                    and (txn.account_id, txn.instrument_id) not in exposed
                 ):
-                    # Paid on shares the history does not show yet, as a
-                    # dividend before a starting balance: cash, no return.
+                    # Paid on shares the history does not show held, as a
+                    # dividend before a starting balance or on missing shares:
+                    # cash, no return.
                     continue
                 if txn.kind == "sell":
                     share = unmeasured_share.get((txn.account_id, txn.instrument_id))

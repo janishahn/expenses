@@ -20,6 +20,7 @@ from zoneinfo import ZoneInfo
 import httpx
 from sqlalchemy import (
     ColumnElement,
+    and_,
     case,
     delete,
     func,
@@ -33,7 +34,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Engine
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from expenses.core.app_logging import get_logger, log_event
 from expenses.db.models import (
@@ -562,7 +563,6 @@ def _tracked_instruments(db: Session) -> list[_Tracked]:
     tx = PortfolioTransaction
     enabled = PortfolioPreference.portfolio_enabled.is_(True)
     benchmarks = _benchmark_dates().subquery()
-    # Safe side: a security in a holdings snapshot counts as held.
     in_snapshots = (
         select(PortfolioHoldingSnapshotPosition.instrument_id)
         .join(
@@ -648,7 +648,27 @@ def _tracked_instruments(db: Session) -> list[_Tracked]:
     )
     # A benchmark is followed every day, like a held position.
     held.update(db.scalars(select(benchmarks.c.instrument_id)))
-    held.update(db.scalars(in_snapshots))
+    # Safe side: a security in a depot's latest holdings snapshot counts as
+    # held; one a newer file left out does not.
+    newer = aliased(PortfolioHoldingSnapshot)
+    held.update(
+        db.scalars(
+            in_snapshots.where(
+                ~select(newer.id)
+                .where(
+                    newer.account_id == PortfolioHoldingSnapshot.account_id,
+                    or_(
+                        newer.taken_on > PortfolioHoldingSnapshot.taken_on,
+                        and_(
+                            newer.taken_on == PortfolioHoldingSnapshot.taken_on,
+                            newer.id > PortfolioHoldingSnapshot.id,
+                        ),
+                    ),
+                )
+                .exists()
+            )
+        )
+    )
     rows = db.execute(
         select(
             Instrument.id,

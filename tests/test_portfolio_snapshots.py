@@ -470,12 +470,13 @@ def test_missing_shares_and_income_before_any_shares_move_no_return() -> None:
     depot.book("buy", on, world, "10", -100_000)
     # Sold for €100 a share, all of them missing, closing at €120.
     depot.book("sell", next_day, sap, "10", 100_000)
-    # A dividend before the history shows any shares of it.
+    # Dividends before the history shows any shares, or on missing ones.
     depot.book("dividend", next_day, allianz, "0", 5_000)
+    depot.book("dividend", next_day, sap, "0", 2_000)
 
     result = performance(depot.ledger(), book, None, next_day)
     assert [point.ttwror for point in result.points] == [0.0, 0.0]
-    assert (result.flow_cents, result.gain_cents) == (95_000, 5_000)
+    assert (result.flow_cents, result.gain_cents) == (93_000, 7_000)
 
 
 def test_a_never_priced_close_with_missing_shares_settles_its_cash() -> None:
@@ -735,6 +736,24 @@ def test_a_snapshot_only_security_is_the_users_tracked_and_never_stored_twice(
     assert market_data._earliest_transaction(db, position.instrument_id) == date(
         2026, 1, 31
     )
+    # A newer file without it: no longer held.
+    create_snapshot(
+        db,
+        account.user_id,
+        account.id,
+        taken_on=date(2026, 3, 31),
+        source="consorsbank_csv",
+        content_hash="f" * 64,
+        quantity_decimals=2,
+        positions=[],
+    )
+    db.commit()
+    [tracked] = [
+        item
+        for item in market_data._tracked_instruments(db)
+        if item.instrument_id == position.instrument_id
+    ]
+    assert not tracked.held
 
 
 def test_a_position_with_missing_shares_stays_tracked(db) -> None:
