@@ -1126,6 +1126,9 @@ class Instrument(Base):
     logo_png: Mapped[Optional[bytes]] = mapped_column(LargeBinary, deferred=True)
     logo_checked_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     has_logo: Mapped[bool] = column_property(logo_png.is_not(None))
+    # The German securities number, kept once a statement shows it with the
+    # ISIN, so a holdings file listing only WKNs finds the security.
+    wkn: Mapped[Optional[str]] = mapped_column(String(6), index=True)
 
 
 class PriceDaily(Base):
@@ -1199,7 +1202,14 @@ class PortfolioAccount(Base):
     __tablename__ = "portfolio_accounts"
     __table_args__ = (
         UniqueConstraint("user_id", "name", name="uq_portfolio_accounts_user_name"),
+        UniqueConstraint(
+            "user_id", "depot_number", name="uq_portfolio_accounts_user_depot_number"
+        ),
         CheckConstraint("kind in ('real', 'paper')", name="ck_portfolio_accounts_kind"),
+        CheckConstraint(
+            "kind = 'real' OR depot_number IS NULL",
+            name="ck_portfolio_accounts_paper_depot_number",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -1212,6 +1222,9 @@ class PortfolioAccount(Base):
     kind: Mapped[str] = mapped_column(
         String(10), nullable=False, default="real", server_default="real"
     )
+    # The bank's number of the depot, read from its statements to route an
+    # upload; a paper depot has none.
+    depot_number: Mapped[Optional[str]] = mapped_column(String(40))
 
 
 class PortfolioTransaction(Base):
@@ -1219,9 +1232,15 @@ class PortfolioTransaction(Base):
 
     gross, fee and tax are magnitudes (tax is negative for a refund). net_cents is
     the broker's signed cash effect on the settlement account and is authoritative.
+
+    The ledger also derives transient bookings from holdings snapshots and
+    gaps (see `ledger.derive_entries`): never stored, with a negative id and
+    the `reason` they were derived for.
     """
 
     __tablename__ = "portfolio_transactions"
+    # The derived bookings' plain attributes below are not columns.
+    __allow_unmapped__ = True
     __table_args__ = (
         UniqueConstraint(
             "account_id", "import_hash", name="uq_portfolio_transactions_account_hash"
@@ -1270,6 +1289,84 @@ class PortfolioTransaction(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
     instrument: Mapped[Optional[Instrument]] = relationship("Instrument")
+
+    # Derived bookings only: why (`ledger.DerivedReason`), the snapshot that
+    # shows the difference, and for missing shares the sale or transfer out
+    # they precede.
+    reason: Optional[str] = None
+    snapshot_id: Optional[int] = None
+    sale_id: Optional[int] = None
+
+
+class PortfolioHoldingSnapshot(Base):
+    """A depot's holdings as its bank reported them at the end of a day, from
+    a holdings file. The ledger derives the differences to its bookings;
+    a snapshot is deleted, never edited."""
+
+    __tablename__ = "portfolio_holding_snapshots"
+    __table_args__ = (
+        UniqueConstraint(
+            "account_id",
+            "content_hash",
+            name="uq_portfolio_holding_snapshots_account_hash",
+        ),
+        CheckConstraint(
+            "source in ('consorsbank_csv')",
+            name="ck_portfolio_holding_snapshots_source",
+        ),
+        CheckConstraint(
+            "quantity_decimals >= 0 AND quantity_decimals <= 8",
+            name="ck_portfolio_holding_snapshots_decimals",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("portfolio_accounts.id", ondelete="CASCADE"), nullable=False
+    )
+    taken_on: Mapped[date] = mapped_column(Date, nullable=False)
+    source: Mapped[str] = mapped_column(String(20), nullable=False)
+    # The file's hash, so the same file is not imported twice.
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    # The decimals the file gives quantities in: the ledger compares at them.
+    quantity_decimals: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    positions: Mapped[list["PortfolioHoldingSnapshotPosition"]] = relationship(
+        "PortfolioHoldingSnapshotPosition",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="PortfolioHoldingSnapshotPosition.instrument_id",
+    )
+
+
+class PortfolioHoldingSnapshotPosition(Base):
+    """One security in a holdings snapshot, with its cost as the bank reports
+    it (Einstandswert, fees included)."""
+
+    __tablename__ = "portfolio_holding_snapshot_positions"
+    __table_args__ = (
+        CheckConstraint(
+            "quantity_e8 > 0 AND cost_cents >= 0",
+            name="ck_portfolio_holding_snapshot_positions_amounts",
+        ),
+        Index("ix_portfolio_holding_snapshot_positions_instrument", "instrument_id"),
+    )
+
+    snapshot_id: Mapped[int] = mapped_column(
+        ForeignKey("portfolio_holding_snapshots.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    instrument_id: Mapped[int] = mapped_column(
+        ForeignKey("instruments.id"), primary_key=True
+    )
+    quantity_e8: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    cost_cents: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    instrument: Mapped[Instrument] = relationship("Instrument")
 
 
 class PortfolioManualPrice(Base):

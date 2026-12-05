@@ -1,5 +1,6 @@
 """Add portfolio tracking: instruments, daily prices, depots and their ledger,
-and per-user security settings and tag targets.
+holdings snapshots from bank files, and per-user security settings and tag
+targets.
 
 Existing users get no preferences row, which means expenses on and portfolio off.
 """
@@ -29,6 +30,7 @@ def upgrade() -> None:
         sa.Column("prices_synced_through", sa.Date()),
         sa.Column("logo_png", sa.LargeBinary()),
         sa.Column("logo_checked_at", sa.DateTime()),
+        sa.Column("wkn", sa.String(6)),
         sa.UniqueConstraint("isin", name="uq_instruments_isin"),
         sa.CheckConstraint(
             "kind IS NULL OR kind in ('stock', 'etf', 'fund', 'etc', 'other')",
@@ -39,6 +41,7 @@ def upgrade() -> None:
             name="ck_instruments_symbol_status",
         ),
     )
+    op.create_index("ix_instruments_wkn", "instruments", ["wkn"])
     op.create_table(
         "price_daily",
         sa.Column(
@@ -107,9 +110,17 @@ def upgrade() -> None:
         sa.Column("institution", sa.String(120)),
         sa.Column("archived_at", sa.DateTime()),
         sa.Column("kind", sa.String(10), nullable=False, server_default="real"),
+        sa.Column("depot_number", sa.String(40)),
         sa.UniqueConstraint("user_id", "name", name="uq_portfolio_accounts_user_name"),
+        sa.UniqueConstraint(
+            "user_id", "depot_number", name="uq_portfolio_accounts_user_depot_number"
+        ),
         sa.CheckConstraint(
             "kind in ('real', 'paper')", name="ck_portfolio_accounts_kind"
+        ),
+        sa.CheckConstraint(
+            "kind = 'real' OR depot_number IS NULL",
+            name="ck_portfolio_accounts_paper_depot_number",
         ),
     )
     op.create_table(
@@ -174,6 +185,66 @@ def upgrade() -> None:
     op.create_index(
         "ix_portfolio_transactions_instrument",
         "portfolio_transactions",
+        ["instrument_id"],
+    )
+    op.create_table(
+        "portfolio_holding_snapshots",
+        sa.Column("id", sa.Integer(), primary_key=True),
+        sa.Column(
+            "user_id",
+            sa.Integer(),
+            sa.ForeignKey("users.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column(
+            "account_id",
+            sa.Integer(),
+            sa.ForeignKey("portfolio_accounts.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column("taken_on", sa.Date(), nullable=False),
+        sa.Column("source", sa.String(20), nullable=False),
+        sa.Column("content_hash", sa.String(64), nullable=False),
+        sa.Column("quantity_decimals", sa.Integer(), nullable=False),
+        sa.Column("created_at", sa.DateTime(), nullable=False),
+        sa.UniqueConstraint(
+            "account_id",
+            "content_hash",
+            name="uq_portfolio_holding_snapshots_account_hash",
+        ),
+        sa.CheckConstraint(
+            "source in ('consorsbank_csv')",
+            name="ck_portfolio_holding_snapshots_source",
+        ),
+        sa.CheckConstraint(
+            "quantity_decimals >= 0 AND quantity_decimals <= 8",
+            name="ck_portfolio_holding_snapshots_decimals",
+        ),
+    )
+    op.create_table(
+        "portfolio_holding_snapshot_positions",
+        sa.Column(
+            "snapshot_id",
+            sa.Integer(),
+            sa.ForeignKey("portfolio_holding_snapshots.id", ondelete="CASCADE"),
+            primary_key=True,
+        ),
+        sa.Column(
+            "instrument_id",
+            sa.Integer(),
+            sa.ForeignKey("instruments.id"),
+            primary_key=True,
+        ),
+        sa.Column("quantity_e8", sa.BigInteger(), nullable=False),
+        sa.Column("cost_cents", sa.Integer(), nullable=False),
+        sa.CheckConstraint(
+            "quantity_e8 > 0 AND cost_cents >= 0",
+            name="ck_portfolio_holding_snapshot_positions_amounts",
+        ),
+    )
+    op.create_index(
+        "ix_portfolio_holding_snapshot_positions_instrument",
+        "portfolio_holding_snapshot_positions",
         ["instrument_id"],
     )
     op.create_table(
@@ -245,6 +316,8 @@ def downgrade() -> None:
     op.drop_table("portfolio_tag_targets")
     op.drop_table("portfolio_instrument_settings")
     op.drop_table("portfolio_manual_prices")
+    op.drop_table("portfolio_holding_snapshot_positions")
+    op.drop_table("portfolio_holding_snapshots")
     op.drop_table("portfolio_transactions")
     op.drop_table("portfolio_accounts")
     op.drop_table("portfolio_preferences")
