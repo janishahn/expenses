@@ -734,7 +734,7 @@ def test_a_position_with_missing_shares_stays_tracked(db) -> None:
         account.user_id,
         [
             (_trade(account, "sell", date(2026, 2, 2), 10), "csv", "a"),
-            (_trade(account, "buy", date(2026, 3, 2), 5), "csv", "b"),
+            (_trade(account, "buy", date(2026, 3, 2), 10), "csv", "b"),
         ],
     )
     db.commit()

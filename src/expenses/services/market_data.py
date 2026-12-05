@@ -607,23 +607,44 @@ def _tracked_instruments(db: Session) -> list[_Tracked]:
         .subquery()
     )
     # Safe side without lot logic: a position counts as open unless every
-    # depot's bought minus sold quantity is zero and no split is booked. Less
-    # than zero means shares are missing from the history, so some may be held.
-    quantity = func.sum(
-        case(
-            (tx.kind.in_(("buy", "transfer_in")), tx.quantity_e8),
-            (tx.kind.in_(("sell", "transfer_out")), -tx.quantity_e8),
-            else_=0,
-        )
+    # depot's bought minus sold quantity is zero and no split is booked. A
+    # running quantity below zero means shares are missing from the history,
+    # so some may still be held.
+    signed = case(
+        (tx.kind.in_(("buy", "transfer_in")), tx.quantity_e8),
+        (tx.kind.in_(("sell", "transfer_out")), -tx.quantity_e8),
+        else_=0,
     )
-    splits = func.sum(case((tx.kind == "split", 1), else_=0))
+    moves = (
+        select(
+            tx.user_id,
+            tx.account_id,
+            tx.instrument_id,
+            tx.kind,
+            signed.label("signed"),
+            func.sum(signed)
+            .over(
+                partition_by=(tx.user_id, tx.account_id, tx.instrument_id),
+                # Within a day shares come in before they go out.
+                order_by=(tx.occurred_on, signed < 0, tx.id),
+            )
+            .label("running"),
+        )
+        .join(PortfolioPreference, PortfolioPreference.user_id == tx.user_id)
+        .where(enabled, tx.instrument_id.is_not(None))
+        .subquery()
+    )
     held = set(
         db.scalars(
-            select(tx.instrument_id)
-            .join(PortfolioPreference, PortfolioPreference.user_id == tx.user_id)
-            .where(enabled, tx.instrument_id.is_not(None))
-            .group_by(tx.user_id, tx.account_id, tx.instrument_id)
-            .having(or_(quantity != 0, splits > 0))
+            select(moves.c.instrument_id)
+            .group_by(moves.c.user_id, moves.c.account_id, moves.c.instrument_id)
+            .having(
+                or_(
+                    func.sum(moves.c.signed) > 0,
+                    func.min(moves.c.running) < 0,
+                    func.sum(case((moves.c.kind == "split", 1), else_=0)) > 0,
+                )
+            )
         )
     )
     # A benchmark is followed every day, like a held position.
