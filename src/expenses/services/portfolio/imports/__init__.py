@@ -277,20 +277,25 @@ def read_upload(csvs: list[bytes], files: list[tuple[str, BinaryIO]]) -> Upload:
             except SkipDocument as exc:
                 found = SkippedDocument(document.file_name, str(exc), name_number)
             else:
-                banks[_BANKS[statement.source]] += 1
                 if statement.wkn and not isinstance(statement.draft, SkipDocument):
                     isin = statement.draft.isin
                     pairs[statement.wkn] = (
                         isin if pairs.get(statement.wkn, isin) == isin else None
                     )
                 number = statement.depot_number or name_number
-                found = (
-                    SkippedDocument(document.file_name, str(statement.draft), number)
-                    if isinstance(statement.draft, SkipDocument)
-                    else Statement(
-                        document.file_name, statement.source, number, statement.draft
-                    )
+                draft = statement.draft
+                reason = (
+                    str(draft)
+                    if isinstance(draft, SkipDocument)
+                    else _refusal(document.file_name, statement.source, draft)
                 )
+                if isinstance(draft, SkipDocument) or reason is not None:
+                    found = SkippedDocument(document.file_name, str(reason), number)
+                else:
+                    banks[_BANKS[statement.source]] += 1
+                    found = Statement(
+                        document.file_name, statement.source, number, draft
+                    )
         if found.depot_number:
             votes = numbers if isinstance(found, Statement) else unread_numbers
             votes.append(found.depot_number)
@@ -386,6 +391,21 @@ def open_depot(db: Session, user_id: int, target: routing.Target) -> PortfolioAc
     return account
 
 
+def _refusal(file_name: str, source: ImportSource, draft: Draft) -> str | None:
+    """Why the ledger would refuse a statement's booking; it skips its file,
+    not the whole upload."""
+    try:
+        imported = _imported(file_name, source, 0, draft, {})
+        txn = _transaction(0, imported, datetime.min)
+        txn.instrument_id = 0 if draft.isin else None
+        check_fields(txn)
+    except LedgerError as exc:
+        return f"{exc} Enter it by hand."
+    except ValueError as exc:
+        return f"Unrecognized values: {exc}"
+    return None
+
+
 def bind(
     upload: Upload, account_id: int, target: routing.Target, *, max_rows: int
 ) -> ParsedImport:
@@ -409,24 +429,12 @@ def bind(
         if isinstance(document, SkippedDocument):
             skipped.append(document)
             continue
-        try:
-            # One statement per file, so an equal one elsewhere is a duplicate.
-            imported = _imported(
+        # One statement per file, so an equal one elsewhere is a duplicate.
+        bookings.append(
+            _imported(
                 document.file_name, document.source, account_id, document.draft, {}
             )
-            # A booking the ledger refuses skips its file, not the whole upload.
-            txn = _transaction(0, imported, datetime.min)
-            txn.instrument_id = 0 if document.draft.isin else None
-            check_fields(txn)
-            bookings.append(imported)
-        except LedgerError as exc:
-            skipped.append(
-                SkippedDocument(document.file_name, f"{exc} Enter it by hand.")
-            )
-        except ValueError as exc:
-            skipped.append(
-                SkippedDocument(document.file_name, f"Unrecognized values: {exc}")
-            )
+        )
     holdings = upload.holdings
     if holdings is not None and routing.number_key(holdings.depot_number) != key:
         # A holdings file in the wrong depot would move out all it holds.

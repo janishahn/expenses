@@ -319,12 +319,20 @@ def test_a_statement_the_ledger_refuses_skips_only_its_file(monkeypatch):
             net_cents=-923,
         ),
     }
+    # The refused one names a depot and a bank, but doesn't choose them.
     monkeypatch.setattr(
         imports,
         "read_statement",
-        lambda content: Statement("ing_pdf", None, statements[content]),
+        lambda content: (
+            Statement("consorsbank_pdf", "987654321", statements[content])
+            if content == b"refused"
+            else Statement("ing_pdf", None, statements[content])
+        ),
     )
-    parsed = _bound(_upload(("a.pdf", b"refused"), ("b.pdf", b"fine")), 1)
+    upload = _upload(("a.pdf", b"refused"), ("b.pdf", b"fine"))
+    assert (upload.depot_numbers, upload.bank) == ([], "ING")
+    target = routing.Target(1, "Depot", "987654321", "")
+    parsed = imports.bind(upload, 1, target, max_rows=100)
     assert [booking.origin for booking in parsed.bookings] == ["b.pdf"]
     assert [(s.file_name, s.reason) for s in parsed.skipped] == [
         ("a.pdf", "A buy needs a quantity. Enter it by hand.")
