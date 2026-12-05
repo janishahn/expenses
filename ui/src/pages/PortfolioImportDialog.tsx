@@ -33,6 +33,8 @@ import { IMPORT_ACCEPT, IMPORT_LABEL, importPrompt } from "./portfolio-import"
 
 const PREVIEW_COLUMNS: Columns = { columns: "56px minmax(0, 1fr) auto auto" }
 const HOLDING_COLUMNS: Columns = { columns: "minmax(0, 1fr) auto auto" }
+// An unresolved holding's ISIN field, on a full row of its own below the holding.
+const ISIN_COLUMNS: Columns = { columns: "minmax(0, 1fr)" }
 const ISIN_PATTERN = /^[A-Z]{2}[A-Z0-9]{9}\d$/
 const PREVIEW_ROWS = 3
 const PREVIEW_ERRORS = 5
@@ -88,26 +90,35 @@ function PreviewRow({ row, names }: { row: ImportRow; names: Map<string, string>
 type Holding = NonNullable<PortfolioImportPreview["holdings"]>["positions"][number]
 
 // A position of the bank's holdings file: its name there, the ISIN found for its WKN (with the
-// security's name where it was found, when that differs), or an ISIN field with the DE000 guess
-// offered as a button, then shares and cost.
+// security's name where it was found, when that differs), then shares and cost; without an ISIN, a
+// row below holds an ISIN field with the DE000 guess offered as a button.
 function HoldingRow({ holding, typed, onIsin }: { holding: Holding; typed: string | undefined; onIsin: (isin: string) => void }) {
   const found = holding.resolved_name && holding.resolved_name.toLowerCase() !== holding.file_name.toLowerCase() ? holding.resolved_name : null
   return (
-    <Row {...HOLDING_COLUMNS}>
-      <Cell wrap>
-        {holding.file_name}
-        <br />
-        {holding.isin ? (
-          <>
-            {holding.isin}
-            {found ? (
-              <>
-                <br />
-                {found}
-              </>
-            ) : null}
-          </>
-        ) : (
+    <>
+      <Row {...HOLDING_COLUMNS}>
+        <Cell wrap>
+          {holding.file_name}
+          {holding.isin ? (
+            <>
+              <br />
+              {holding.isin}
+              {found ? (
+                <>
+                  <br />
+                  {found}
+                </>
+              ) : null}
+            </>
+          ) : null}
+        </Cell>
+        <Cell tone="muted">{formatQuantity(holding.quantity_e8)}</Cell>
+        <AmountCell>
+          <Amount cents={holding.cost_cents} />
+        </AmountCell>
+      </Row>
+      {holding.isin ? null : (
+        <Row {...ISIN_COLUMNS} controls>
           <CellControls>
             <TextField
               aria-label={`ISIN of ${holding.file_name}`}
@@ -122,13 +133,9 @@ function HoldingRow({ holding, typed, onIsin }: { holding: Holding; typed: strin
               </Button>
             ) : null}
           </CellControls>
-        )}
-      </Cell>
-      <Cell tone="muted">{formatQuantity(holding.quantity_e8)}</Cell>
-      <AmountCell>
-        <Amount cents={holding.cost_cents} />
-      </AmountCell>
-    </Row>
+        </Row>
+      )}
+    </>
   )
 }
 

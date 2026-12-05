@@ -119,10 +119,17 @@ def choose(
             depot = (same_bank or open_)[0]
             return Target(depot.id, depot.name, full[key], new_name)
         return Target(None, new_name, full[key], new_name)
-    if suggested_account_id in by_id:
+    # Only Consorsbank's depots have numbers; another bank's statements
+    # don't belong in one.
+    fits = [
+        depot
+        for depot in depots
+        if not (depot.depot_number and bank not in (None, "Consorsbank"))
+    ]
+    if suggested_account_id in {depot.id for depot in fits}:
         depot = by_id[suggested_account_id]
         return Target(depot.id, depot.name, depot.depot_number, new_name)
-    active = [depot for depot in depots if not depot.archived]
+    active = [depot for depot in fits if not depot.archived]
     if active:
         depot = min(active, key=lambda depot: (depot.paper, depot.id))
         return Target(depot.id, depot.name, depot.depot_number, new_name)

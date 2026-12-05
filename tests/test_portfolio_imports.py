@@ -865,6 +865,19 @@ def test_an_upload_goes_to_the_depot_its_numbers_name(
     )
 
 
+def test_another_banks_statements_stay_out_of_numbered_depots():
+    def choose(depots, suggested):
+        return routing.choose(
+            depots, [], "ING", account_id=None, suggested_account_id=suggested
+        )
+
+    consors = _depot(1, "Consors", A)
+    assert choose([consors, _depot(2, "Mine")], 1) == routing.Target(
+        2, "Mine", None, "ING"
+    )
+    assert choose([consors], 1) == routing.Target(None, "ING", None, "ING")
+
+
 def test_documents_of_another_depot_are_counted_and_left_out(db):
     account = _user(db)
     number = "Depotnummer: 1123 456 789\n"

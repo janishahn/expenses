@@ -321,3 +321,22 @@ export function isoDaysAgo(days: number): string {
   date.setDate(date.getDate() - days)
   return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-")
 }
+
+// A synthetic Consorsbank Depotübersicht with (name, WKN, Stück, Einstandswert) rows.
+export function holdingsFile(rows: [string, string, string, string][]): Buffer {
+  const header =
+    "Name;WKN;Gattung;Stück/Nominal;Einstandskurs inkl. NK;Währung;Einstandswert;Währung;Kurs;Währung;Datum/Uhrzeit;Handelsplatz;Gesamtwert;Währung;Entwicklung absolut;Währung;Entwicklung %;Veränderung zum Vortag;Währung;Veränderung %"
+  const lines = [
+    "Depot;Inhaber;Portfolio Ansicht;Exportdatum",
+    "123456789;Erika Muster;Alle Positionen;24.11.2026, 14:03:22",
+    "",
+    "Gesamtdepot",
+    "Gesamtwert;Währung",
+    "1.234,56;EUR",
+    "",
+    "Positionen",
+    header,
+    ...rows.map(([name, wkn, shares, cost]) => `${name};${wkn};Aktie;${shares};9,50;EUR;${cost};EUR;10,00;EUR;24.11.2026 17:30:00;Xetra;99,99;EUR;1,00;EUR;0,10;0,01;EUR;0,01`),
+  ]
+  return Buffer.from(`\ufeff${lines.join("\n")}\n`, "utf8")
+}
