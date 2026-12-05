@@ -778,6 +778,15 @@ A, B = "1123456789", "2987654321"
             routing.Target(1, "Broker", A, "Consorsbank"),
         ),
         (
+            [
+                _depot(1, "Mine", institution="Musterbroker"),
+                _depot(2, "Paper", paper=True),
+            ],
+            [A],
+            {},
+            routing.Target(None, "Consorsbank", A, "Consorsbank"),
+        ),
+        (
             [_depot(1, "ING"), _depot(2, "Paper", paper=True)],
             [A],
             {},
@@ -966,6 +975,11 @@ def test_a_holdings_file_reads_into_positions():
         )
     )
     assert again.content_hash == parsed.content_hash
+    # A stray quote would join two rows into one.
+    joined = holdings_csv.parse_holdings(
+        content.replace(b";Aktie;12,00", b';"Aktie;12,00', 1)
+    )
+    assert [error.split(":")[0] for error in joined.errors] == ["MUSTER AG"]
     foreign = holdings_csv.parse_holdings(
         holdings_file(("MUSTER INC", "865985", "1,00", "10,00"), currency="USD")
     )
@@ -1063,6 +1077,18 @@ def test_an_upload_refuses_bookings_csv_with_statements_and_derives_nothing_from
         imports.read_upload(
             [csv.encode()], [("buy.pdf", io.BytesIO(_pdf(CONSORSBANK_BUY)))]
         )
+    # Documents without bookings don't outvote the holdings file's depot.
+    statements = _zip(
+        *(
+            (f"KONTOAUSZUG_VERRECHNUNGSKONTO_987654321_dat2026110{i}_id{i}.pdf", b"x")
+            for i in range(3)
+        )
+    )
+    mixed = imports.read_upload(
+        [holdings_file(("MUSTER AG", "716460", "1,00", "1,00"))],
+        [("archive.zip", io.BytesIO(statements))],
+    )
+    assert mixed.depot_numbers == ["123456789"]
     upload = imports.read_upload([csv.encode()], [])
     preview = imports.preview_import(db, account.user_id, _bound(upload, account.id))
     assert preview.errors

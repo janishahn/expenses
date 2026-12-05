@@ -107,8 +107,11 @@ def parse_holdings(content: bytes) -> HoldingsFile:
     for row in positions:
         name = row[name_at] if len(row) > name_at else ""
         try:
-            if len(row) <= max(wkn_at, quantity_at, currency_at):
-                raise ValueError("missing columns")
+            # A stray quote joins rows into one, which would drop a position.
+            if len(row) != len(header):
+                raise ValueError(
+                    f"{len(row)} fields where the header has {len(header)}"
+                )
             wkn = row[wkn_at].upper()
             if not _WKN.fullmatch(wkn):
                 raise ValueError(f"invalid WKN '{row[wkn_at]}'")

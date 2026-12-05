@@ -21,8 +21,9 @@ from expenses.services.portfolio.imports._common import SkipDocument
 MAX_DOCUMENTS = 1000
 # A broker statement has a few pages.
 MAX_PDF_BYTES = 5 * 1024 * 1024
-# The list of entries of a few thousand files with long names; it bounds the
-# memory `zipfile` takes for it. Documents are counted once folders are left out.
+# The lists of entries of all archives in an upload, a few thousand files with
+# long names; it bounds the memory `zipfile` keeps for them while the upload is
+# read. Documents are counted once folders are left out.
 _MAX_DIRECTORY_BYTES = 1024 * 1024
 _END_OF_DIRECTORY = b"PK\x05\x06"
 _ZIP64_LOCATOR = b"PK\x06\x07"
@@ -42,10 +43,17 @@ class Document:
 def documents(files: list[tuple[str, BinaryIO]]) -> list[Document]:
     """Every PDF document in the files, in upload order, unread."""
     found: list[Document] = []
+    directories = 0
     for name, file in files:
         lower = name.lower()
         if lower.endswith(".zip"):
-            found.extend(_archive(name, file))
+            entries, directory_bytes = _archive(name, file)
+            found.extend(entries)
+            directories += directory_bytes
+            if directories > _MAX_DIRECTORY_BYTES:
+                raise UploadRefusedError(
+                    "These archives hold too many files. Upload fewer at once."
+                )
         elif lower.endswith(".pdf"):
             found.append(Document(_base_name(name), partial(_read_file, file)))
         else:
@@ -60,12 +68,13 @@ def documents(files: list[tuple[str, BinaryIO]]) -> list[Document]:
     return found
 
 
-def _archive(name: str, file: BinaryIO) -> list[Document]:
+def _archive(name: str, file: BinaryIO) -> tuple[list[Document], int]:
+    """The archive's documents, and the size of its list of entries."""
     try:
-        _check_directory(name, file)
+        directory_bytes = _check_directory(name, file)
         archive = zipfile.ZipFile(file)
     except (zipfile.BadZipFile, OSError):
-        return [Document(name, partial(_skip, "Not a readable ZIP file"))]
+        return [Document(name, partial(_skip, "Not a readable ZIP file"))], 0
     entries = []
     for info in archive.infolist():
         file_name = _base_name(info.filename)
@@ -82,10 +91,10 @@ def _archive(name: str, file: BinaryIO) -> list[Document]:
             )
             continue
         entries.append(Document(file_name, partial(_read_entry, archive, info)))
-    return entries
+    return entries, directory_bytes
 
 
-def _check_directory(name: str, file: BinaryIO) -> None:
+def _check_directory(name: str, file: BinaryIO) -> int:
     """Refuse an archive whose list of entries is too large to read, before
     `zipfile` reads all of it into memory."""
     size = file.seek(0, 2)
@@ -108,6 +117,7 @@ def _check_directory(name: str, file: BinaryIO) -> None:
             f"{name} holds too many files. Upload smaller archives."
         )
     file.seek(0)
+    return directory_bytes
 
 
 def _read_file(file: BinaryIO) -> bytes:

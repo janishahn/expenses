@@ -255,6 +255,8 @@ def read_upload(csvs: list[bytes], files: list[tuple[str, BinaryIO]]) -> Upload:
     pairs: dict[str, str | None] = {}
     not_bookings = 0
     numbers = []
+    # Documents without bookings name the depot only when nothing else does.
+    unread_numbers = []
     banks: Counter[str] = Counter()
     for document in documents(files):
         kind, name_number = consorsbank.file_name_parts(document.file_name) or (
@@ -263,7 +265,7 @@ def read_upload(csvs: list[bytes], files: list[tuple[str, BinaryIO]]) -> Upload:
         )
         if kind in consorsbank.NOT_BOOKINGS:
             not_bookings += 1
-            numbers += [name_number] if name_number else []
+            unread_numbers += [name_number] if name_number else []
             continue
         if kind in consorsbank.UNSUPPORTED:
             found: Statement | SkippedDocument = SkippedDocument(
@@ -294,6 +296,7 @@ def read_upload(csvs: list[bytes], files: list[tuple[str, BinaryIO]]) -> Upload:
         read.append(found)
     if holdings is not None:
         numbers.append(holdings.depot_number)
+    numbers = numbers or unread_numbers
     # Only Consorsbank's documents name their depot.
     bank = "Consorsbank" if numbers else next(iter(banks.most_common(1)), (None,))[0]
     return Upload(
