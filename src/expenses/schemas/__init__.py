@@ -2324,6 +2324,9 @@ class PortfolioLotOut(OutModel):
     quantity_e8: int
     cost_cents: int
     value_cents: int
+    # Set for shares from a holdings file: a starting balance or shares not
+    # in the history.
+    reason: Optional[PortfolioDerivedReason] = None
 
 
 class PortfolioHoldingAccountOut(OutModel):

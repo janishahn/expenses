@@ -164,6 +164,8 @@ class Lot:
     acquired_on: date
     quantity_e8: int
     cost_cents: int
+    # The derived entry it came from, such as a starting balance.
+    reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -231,7 +233,12 @@ class DepotReplay:
             )
             lots.insert(
                 position,
-                Lot(txn.carried_acquired_on, txn.quantity_e8, txn.carried_cost_cents),
+                Lot(
+                    txn.carried_acquired_on,
+                    txn.quantity_e8,
+                    txn.carried_cost_cents,
+                    txn.reason,
+                ),
             )
         elif txn.kind in ("sell", "transfer_out"):
             assert txn.quantity_e8 is not None

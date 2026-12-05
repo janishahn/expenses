@@ -565,11 +565,14 @@ def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsO
                     cost_cents=account_cost,
                     value_cents=account_value,
                     lots=[
-                        PortfolioLotOut(
-                            acquired_on=lot.acquired_on,
-                            quantity_e8=lot.quantity_e8,
-                            cost_cents=lot.cost_cents,
-                            value_cents=lot_value,
+                        PortfolioLotOut.model_validate(
+                            {
+                                "acquired_on": lot.acquired_on,
+                                "quantity_e8": lot.quantity_e8,
+                                "cost_cents": lot.cost_cents,
+                                "value_cents": lot_value,
+                                "reason": lot.reason,
+                            }
                         )
                         for lot, lot_value in zip(lots, lot_values, strict=True)
                     ],

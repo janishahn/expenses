@@ -6326,6 +6326,8 @@ export interface components {
             cost_cents: number;
             /** Quantity E8 */
             quantity_e8: number;
+            /** Reason */
+            reason: ("starting_balance" | "not_in_history" | "not_at_bank" | "missing_shares") | null;
             /** Value Cents */
             value_cents: number;
         };

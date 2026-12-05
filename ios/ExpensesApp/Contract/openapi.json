@@ -9356,6 +9356,23 @@
             "title": "Quantity E8",
             "type": "integer"
           },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "starting_balance",
+                  "not_in_history",
+                  "not_at_bank",
+                  "missing_shares"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
           "value_cents": {
             "title": "Value Cents",
             "type": "integer"
@@ -9365,7 +9382,8 @@
           "acquired_on",
           "quantity_e8",
           "cost_cents",
-          "value_cents"
+          "value_cents",
+          "reason"
         ],
         "title": "PortfolioLotOut",
         "type": "object"

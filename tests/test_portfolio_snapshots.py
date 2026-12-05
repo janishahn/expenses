@@ -1,11 +1,13 @@
 """Holdings snapshots from bank files and the entries the ledger derives from
 them and from gaps (`ledger.derive_entries`)."""
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
+from hypothesis import given, settings
+from hypothesis import strategies as st
 from sqlalchemy import create_engine, event, func, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -17,7 +19,9 @@ from expenses.db.models import (
     PortfolioAccount,
     PortfolioHoldingSnapshot,
     PortfolioHoldingSnapshotPosition,
+    PortfolioPreference,
     PortfolioTransaction,
+    PriceDaily,
     User,
 )
 from expenses.schemas import PortfolioTransactionIn
@@ -476,6 +480,67 @@ def test_replays_with_derived_entries_never_run_short() -> None:
     assert [disposal.cost_cents for disposal in replay.disposals] == [None, None]
 
 
+@settings(max_examples=200, deadline=None)
+@given(
+    trades=st.lists(
+        st.tuples(
+            st.integers(0, 30),
+            st.sampled_from(["buy", "sell", "transfer_out"]),
+            st.integers(0, 1),
+            st.integers(1, 10**9),
+        ),
+        max_size=12,
+    ),
+    snapshots=st.lists(
+        st.tuples(
+            st.integers(0, 30),
+            st.integers(0, 3),
+            st.lists(st.integers(0, 10**9), min_size=2, max_size=2),
+        ),
+        max_size=3,
+    ),
+)
+def test_derived_entries_close_every_gap_and_match_each_snapshot(
+    trades, snapshots
+) -> None:
+    instruments = _instruments()[:2]
+    depot = _Depot()
+    start = date(2026, 1, 1)
+    for day, kind, which, quantity in trades:
+        depot.book(kind, start + timedelta(days=day), instruments[which], "0")
+        depot.bookings[-1].quantity_e8 = quantity
+        depot.bookings[-1].net_cents = (
+            -1 if kind == "buy" else (1 if kind == "sell" else 0)
+        )
+    for day, decimals, quantities in snapshots:
+        unit = 10 ** (8 - decimals)
+        depot.snapshot(
+            start + timedelta(days=day),
+            {
+                instrument: (str(Decimal(quantity // unit * unit) / 10**8), 1_000)
+                for instrument, quantity in zip(instruments, quantities, strict=True)
+                if quantity // unit
+            },
+            decimals,
+        )
+    ledger = depot.ledger()
+    replay_depot(ledger.transactions)
+    # At the end of the last snapshot's day, the depot holds what the bank
+    # reported, within the file's last decimal.
+    if depot.snapshots:
+        last = max(
+            depot.snapshots, key=lambda snapshot: (snapshot.taken_on, snapshot.id)
+        )
+        bank = {
+            position.instrument.isin: position.quantity_e8
+            for position in last.positions
+        }
+        held = _held(ledger, last.taken_on)
+        unit = 10 ** (8 - last.quantity_decimals)
+        for isin in set(bank) | set(held):
+            assert abs(held.get(isin, 0) - bank.get(isin, 0)) < unit
+
+
 # Stored depots
 
 
@@ -669,3 +734,131 @@ def test_a_depot_turned_paper_drops_its_bank_number(
     assert response.status_code == 200
     db_session.refresh(account)
     assert (account.kind, account.depot_number) == ("paper", None)
+
+
+def test_every_report_reads_depots_built_from_snapshots(
+    api_client: TestClient, db_session
+) -> None:
+    db = db_session
+    user_id = db.scalar(select(User.id))
+    alone = PortfolioAccount(user_id=user_id, name="Bank")
+    mixed = PortfolioAccount(user_id=user_id, name="Mixed")
+    db.merge(PortfolioPreference(user_id=user_id, portfolio_enabled=True))
+    db.add_all([alone, mixed])
+    db.flush()
+
+    def snapshot(account, on, positions, content_hash):
+        return create_snapshot(
+            db,
+            user_id,
+            account.id,
+            taken_on=on,
+            source="consorsbank_csv",
+            content_hash=content_hash * 64,
+            quantity_decimals=2,
+            positions=[
+                SnapshotPosition(isin, _e8(shares), cost)
+                for isin, shares, cost in positions
+            ],
+        )
+
+    def book(account, kind, on, isin, shares):
+        amount = int(Decimal(shares) * 10_000)
+        return create_transactions(
+            db,
+            user_id,
+            [
+                (
+                    PortfolioTransactionIn(
+                        account_id=account.id,
+                        kind=kind,
+                        occurred_on=on,
+                        isin=isin,
+                        quantity_e8=_e8(shares),
+                        price_micros=100_000_000,
+                        gross_cents=amount,
+                        net_cents=-amount if kind == "buy" else amount,
+                    ),
+                    "csv",
+                    f"{account.id}{kind}{on}",
+                )
+            ],
+        )[0]
+
+    snapshot(alone, date(2026, 1, 30), [(_WORLD_ISIN, "10", 90_000)], "a")
+    # All four reasons and a security that never has a price (SAP).
+    book(mixed, "buy", date(2025, 3, 3), _ALLIANZ_ISIN, "2")
+    book(mixed, "buy", date(2026, 2, 2), _SAP_ISIN, "0.5")
+    snapshot(
+        mixed,
+        date(2026, 6, 30),
+        [(_WORLD_ISIN, "3", 27_000), (_SAP_ISIN, "1", 10_000)],
+        "b",
+    )
+    book(mixed, "sell", date(2026, 7, 10), _WORLD_ISIN, "5")
+    world = db.scalar(select(Instrument).where(Instrument.isin == _WORLD_ISIN))
+    allianz = db.scalar(select(Instrument).where(Instrument.isin == _ALLIANZ_ISIN))
+    for instrument in (world, allianz):
+        db.add_all(
+            PriceDaily(instrument_id=instrument.id, trade_date=on, close_micros=close)
+            for on, close in [
+                (date(2025, 3, 3), 90_000_000),
+                (date(2026, 1, 30), 100_000_000),
+                (date(2026, 2, 2), 110_000_000),
+            ]
+        )
+    db.commit()
+
+    holdings_out = api_client.get(
+        "/api/portfolio/holdings", params={"depot_id": alone.id}
+    ).json()
+    [held] = holdings_out["holdings"]
+    assert held["value_cents"] == 110_000
+    assert holdings_out["unpriced"] == []
+    [lot] = held["accounts"][0]["lots"]
+    assert (lot["acquired_on"], lot["reason"]) == ("2026-01-01", "starting_balance")
+    performance_out = api_client.get(
+        "/api/portfolio/performance", params={"depot_id": alone.id}
+    ).json()
+    assert performance_out["start"] == "2026-01-30"
+    assert performance_out["ttwror"] == pytest.approx(0.1)
+
+    reasons = [
+        entry["reason"]
+        for entry in api_client.get(
+            "/api/portfolio/derived-entries", params={"depot_id": mixed.id}
+        ).json()["entries"]
+    ]
+    assert sorted(reasons) == [
+        "missing_shares",
+        "not_at_bank",
+        "not_in_history",
+        "starting_balance",
+    ]
+    for scope in ({}, {"depot_id": mixed.id}):
+        for path in (
+            "holdings",
+            "performance",
+            "returns",
+            "realized-gains",
+            "dividends",
+            "fees-and-taxes",
+            "net-worth",
+            "intraday",
+            "derived-entries",
+        ):
+            response = api_client.get(f"/api/portfolio/{path}", params=scope)
+            assert response.status_code == 200, (path, response.text)
+    for path, params in (
+        ("price-on", {"isin": _WORLD_ISIN, "on": "2026-02-02"}),
+        ("year-summary", {"year": 2026}),
+        ("year-summary.csv", {"year": 2026}),
+        ("year-summary.csv", {"year": 2026, "table": "closed"}),
+        ("vorabpauschale", {"year": 2026}),
+        ("dividend-income", {}),
+        ("allocation/tags", {"invest_cents": 100_000}),
+    ):
+        response = api_client.get(f"/api/portfolio/{path}", params=params)
+        assert response.status_code == 200, (path, response.text)
+    summary = api_client.get("/api/portfolio/year-summary", params={"year": 2026})
+    assert summary.json()["unknown_cost_sales"] == 1

@@ -1094,6 +1094,7 @@ def test_valuation_reports_exact_amounts(
                 "quantity_e8": 4 * share,
                 "cost_cents": 40_200,
                 "value_cents": 48_000,
+                "reason": None,
             }
         ],
         [
@@ -1102,6 +1103,7 @@ def test_valuation_reports_exact_amounts(
                 "quantity_e8": 2 * share,
                 "cost_cents": 20_100,
                 "value_cents": 24_000,
+                "reason": None,
             }
         ],
     ]
