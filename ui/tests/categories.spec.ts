@@ -137,7 +137,7 @@ test.describe("Categories Page", () => {
       page.getByRole("status").filter({ hasText: `Merged ${sourceName} into ${targetName}.` }),
     ).toBeVisible()
     await expect(dialog).toBeHidden()
-    await expect(page.getByRole("complementary", { name: targetName })).toContainText("in 1 transaction")
+    await expect(page.getByRole("complementary", { name: targetName })).toContainText(/Uses\s*1(?!\d)/)
     await expect.poll(async () => (await fetchCategory(request, sourceName))?.archived_at).not.toBeNull()
   })
 })

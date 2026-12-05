@@ -56,6 +56,7 @@ import { Field, FieldError, FieldGrid, Select, TextField } from "../components/u
 import { Tooltip } from "../components/ui/Tooltip"
 import { useTransactionRecord, type DurableInput, type TransactionRecordState, type TransactionSeed } from "./transaction-record"
 import type { components } from "../app/api-schema"
+import { usePrivacy } from "../app/privacy"
 
 type LinkTo = (transactionId: number) => string
 
@@ -372,6 +373,7 @@ function ReimbursedProperty({
 }
 
 function OpenReimbursementForm({ record, onDone }: { record: TransactionRecordState; onDone: () => void }) {
+  usePrivacy() // Row names hold amounts; redraw when Hide amounts changes.
   const open = useQuery({
     queryKey: ["transaction", String(record.id), "open-reimbursements"],
     queryFn: () => apiFetch<OpenReimbursementsResponse>(`/api/transactions/${record.id}/open-reimbursements`),
@@ -653,12 +655,15 @@ function ReceiptItems({
                   item.quantity !== null && item.unit_price_cents !== null ? (
                     <>
                       {QUANTITY.format(item.quantity)}
-                      {item.unit && item.unit !== "pcs" ? ` ${item.unit}` : ""} × <Amount cents={item.unit_price_cents} />
+                      {item.unit && item.unit !== "pcs" ? ` ${item.unit}` : ""} × <PriceChange item={item} />{" "}
+                      <Amount cents={item.unit_price_cents} />
                     </>
                   ) : undefined
                 }
               >
-                <PriceChange item={item} /> <Amount cents={item.amount_cents} />
+                {/* The arrow sits beside the price it compares: the unit price when shown, else the total. */}
+                {item.quantity === null || item.unit_price_cents === null ? <PriceChange item={item} /> : null}{" "}
+                <Amount cents={item.amount_cents} />
               </Cell>
             </Row>
           ))}
@@ -693,6 +698,7 @@ function ReceiptItems({
 
 // A price that changed since the last receipt: an arrow, with the old unit price as its tooltip.
 function PriceChange({ item }: { item: { previous_price_cents: number | null; unit_price_cents: number | null; amount_cents: number } }) {
+  usePrivacy() // The label holds an amount; redraw when Hide amounts changes.
   if (item.previous_price_cents === null) return null
   const price = item.unit_price_cents ?? item.amount_cents
   if (price === item.previous_price_cents) return null

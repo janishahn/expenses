@@ -979,7 +979,7 @@ private struct ReceiptsSection: View {
         } trailing: {
             VStack(alignment: .trailing, spacing: Spacing.xxs) {
                 HStack(spacing: Spacing.xxs) {
-                    if item.unitPriceCents == nil {
+                    if item.quantity == nil || item.unitPriceCents == nil {
                         priceChange(item)
                     }
                     AmountText(item.amountCents, signed: item.amountCents < 0)

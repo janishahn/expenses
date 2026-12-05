@@ -208,18 +208,14 @@ struct CategoryDetailView: View {
             }
             .fieldError(saves.errors[.order])
 
-            LabeledContent(model.categoriesPeriod.title) {
-                // "4 622,65 € in 60 transactions"
-                if sum != 0 {
-                    HStack(spacing: Spacing.xs) {
-                        AmountText(sum)
-                            .foregroundStyle(category.type == .income ? ExpensesTheme.income(for: scheme) : .secondary)
-                        Text("in \(category.usageCount == 1 ? "1 transaction" : "\(category.usageCount) transactions")")
-                    }
-                } else {
-                    Text(usesText(category.usageCount))
+            // Uses count reimbursements too, so the amount and the count are separate facts.
+            if sum != 0 {
+                LabeledContent(model.categoriesPeriod.title) {
+                    AmountText(sum)
+                        .foregroundStyle(category.type == .income ? ExpensesTheme.income(for: scheme) : .secondary)
                 }
             }
+            LabeledContent("Uses", value: category.usageCount.formatted())
 
             if let archivedAt = category.archivedAt {
                 LabeledContent("Archived", value: AppFormatters.shortDay(archivedAt))

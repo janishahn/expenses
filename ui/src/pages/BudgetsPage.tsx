@@ -18,6 +18,7 @@ import type { components } from "../app/api-schema"
 import type { TagsResponse } from "../app/api-types"
 import { formatAmountPrivate, formatPercent } from "../app/format"
 import { amountInput, dayLabel, parseAmountCents, shortDateLabel } from "../app/transactions"
+import { usePrivacy } from "../app/privacy"
 import { confirmDialog } from "../components/confirm"
 import { Amount } from "../components/ui/Amount"
 import { Button, IconButton } from "../components/ui/Button"
@@ -592,6 +593,7 @@ function LeftOrOver({ remaining }: { remaining: number }) {
 
 // oxlint-disable-next-line complexity
 function BudgetsPage() {
+  usePrivacy() // The Adjusted flag's label holds an amount; redraw when Hide amounts changes.
   const [searchParams, setSearchParams] = useSearchParams()
   const queryClient = useQueryClient()
   const isDesktop = useIsDesktop()

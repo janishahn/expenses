@@ -10,7 +10,7 @@ import { useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch, getApiErrorMessage } from "../app/api"
 import type { CategoriesResponse, CategoryListItem, TransactionsResponse } from "../app/api-types"
 import type { components } from "../app/api-schema"
-import { formatShortDate } from "../app/format"
+import { formatCount, formatShortDate } from "../app/format"
 import { useQueuedSave } from "../app/queued-save"
 import { categoryIconName, DEFAULT_CATEGORY_ICON_KEY } from "../components/categoryIconsCatalog"
 import { ValuePopover } from "../components/FormPopover"
@@ -68,10 +68,6 @@ function parseOrder(raw: string): number | null {
 
 function usesText(count: number): string {
   return count === 1 ? "1 use" : `${count} uses`
-}
-
-function transactionsText(count: number): string {
-  return count === 1 ? "1 transaction" : `${count} transactions`
 }
 
 function sortCategories(rows: CategoryListItem[], field: SortField, direction: SortDirection): CategoryListItem[] {
@@ -327,16 +323,13 @@ function CategoryPeek({
             trigger={<PropertyButton>{category.order ?? 0}</PropertyButton>}
           />
         </Property>
-        <Property label={periodLabel(period, DEFAULT_PERIOD_PRESETS)}>
-          {sum ? (
-            <span>
-              <Amount cents={sum} kind={category.type === "income" ? "income" : "expense"} /> in{" "}
-              {transactionsText(category.usage_count ?? 0)}
-            </span>
-          ) : (
-            usesText(category.usage_count ?? 0)
-          )}
-        </Property>
+        {/* Uses count reimbursements too, so the amount and the count are separate facts. */}
+        {sum ? (
+          <Property label={periodLabel(period, DEFAULT_PERIOD_PRESETS)}>
+            <Amount cents={sum} kind={category.type === "income" ? "income" : "expense"} />
+          </Property>
+        ) : null}
+        <Property label="Uses">{formatCount(category.usage_count ?? 0)}</Property>
         {category.archived_at ? <Property label="Archived">{formatShortDate(category.archived_at)}</Property> : null}
       </PropertyList>
       <PeekSection
