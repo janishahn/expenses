@@ -324,11 +324,9 @@ function CategoryPeek({
           />
         </Property>
         {/* Uses count reimbursements too, so the amount and the count are separate facts. */}
-        {sum ? (
-          <Property label={periodLabel(period, DEFAULT_PERIOD_PRESETS)}>
-            <Amount cents={sum} kind={category.type === "income" ? "income" : "expense"} />
-          </Property>
-        ) : null}
+        <Property label={periodLabel(period, DEFAULT_PERIOD_PRESETS)}>
+          <Amount cents={sum} kind={category.type === "income" ? "income" : "expense"} />
+        </Property>
         <Property label="Uses">{formatCount(category.usage_count ?? 0)}</Property>
         {category.archived_at ? <Property label="Archived">{formatShortDate(category.archived_at)}</Property> : null}
       </PropertyList>

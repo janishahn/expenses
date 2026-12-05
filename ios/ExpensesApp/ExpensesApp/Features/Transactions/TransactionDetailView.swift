@@ -1569,7 +1569,11 @@ private struct AllocationSearchSection: View {
                                     .foregroundStyle(.secondary)
                             }
                         } trailing: {
-                            AmountText(result.remainingUnreimbursedCents)
+                            // "left", so the figure doesn't read as the expense's amount.
+                            HStack(spacing: Spacing.xs) {
+                                AmountText(result.remainingUnreimbursedCents)
+                                Text("left")
+                            }
                         }
                         .contentShape(Rectangle())
                     }

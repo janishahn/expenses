@@ -209,11 +209,9 @@ struct CategoryDetailView: View {
             .fieldError(saves.errors[.order])
 
             // Uses count reimbursements too, so the amount and the count are separate facts.
-            if sum != 0 {
-                LabeledContent(model.categoriesPeriod.title) {
-                    AmountText(sum)
-                        .foregroundStyle(category.type == .income ? ExpensesTheme.income(for: scheme) : .secondary)
-                }
+            LabeledContent(model.categoriesPeriod.title) {
+                AmountText(sum)
+                    .foregroundStyle(category.type == .income ? ExpensesTheme.income(for: scheme) : .secondary)
             }
             LabeledContent("Uses", value: category.usageCount.formatted())
 
