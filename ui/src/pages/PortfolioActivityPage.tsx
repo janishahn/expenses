@@ -191,7 +191,9 @@ function activityItems(bookings: PortfolioTransaction[], entries: PortfolioDeriv
       dayTops.push([derivedItem(entry)])
     }
   }
-  const tops = dayTops.sort((a, b) => b[0].on.localeCompare(a[0].on))
+  // Newest first; on one day, the file the ledger applies last first.
+  const order = (item: Item) => (item.type === "snapshot" ? item.snapshot.id : 0)
+  const tops = dayTops.sort((a, b) => b[0].on.localeCompare(a[0].on) || order(b[0]) - order(a[0]))
   const items: Item[] = []
   let next = 0
   for (const booking of bookings) {
@@ -220,7 +222,7 @@ function filtered(
   corrections: { entries: PortfolioDerivedEntry[]; snapshots: PortfolioSnapshot[] },
   filters: Filters,
   accounts: PortfolioAccount[]
-): { shownBookings: PortfolioTransaction[]; shown: Item[]; missing: PortfolioDerivedEntry[] } {
+): { shownBookings: PortfolioTransaction[]; shown: Item[]; missing: PortfolioDerivedEntry[]; transfersOut: Set<number> } {
   const shownBookings = bookings.filter((booking) => matches(booking, filters, accounts))
   const shown = activityItems(
     shownBookings,
@@ -229,8 +231,9 @@ function filtered(
   )
   const missing = missingBookings(corrections.entries)
     .filter((entry) => (!filters.depot || entry.account_id === filters.depot) && (!filters.security || entry.instrument.id === filters.security))
-    .reverse()
-  return { shownBookings, shown, missing }
+    .sort((a, b) => a.occurred_on.localeCompare(b.occurred_on))
+  const transfersOut = new Set(bookings.filter((booking) => booking.kind === "transfer_out").map((booking) => booking.id))
+  return { shownBookings, shown, missing, transfersOut }
 }
 
 // Items by month, newest first, cut into pages of whole months.
@@ -392,8 +395,9 @@ function SnapshotDialog({
   const queryClient = useQueryClient()
   const onRemove = () =>
     void removeSnapshot(snapshot.id, async () => {
-      onClose()
+      // Closed only once the list no longer holds the file.
       await invalidatePortfolio(queryClient)
+      onClose()
     })
   return (
     <Dialog
@@ -441,7 +445,7 @@ function SnapshotDialog({
 
 // What a derived entry asks for, in words, and the booking that would explain it. The user adds
 // the cost of shares bought, or the price of shares sold; the type stays switchable.
-function missingBooking(entry: PortfolioDerivedEntry): { text: string; action: string; draft: BookingDraft } {
+function missingBooking(entry: PortfolioDerivedEntry, transfersOut: Set<number>): { text: string; action: string; draft: BookingDraft } {
   const shares = formatQuantity(entry.quantity_e8)
   const draft: BookingDraft = {
     account_id: entry.account_id,
@@ -451,7 +455,8 @@ function missingBooking(entry: PortfolioDerivedEntry): { text: string; action: s
   }
   const day = formatShortDate(entry.occurred_on)
   if (entry.reason === "missing_shares") {
-    return { text: `Sold ${shares} more shares than booked on ${day}`, action: "Add the purchase", draft: { ...draft, kind: "transfer_in" } }
+    const moved = entry.sale_id !== null && transfersOut.has(entry.sale_id) ? "Transferred out" : "Sold"
+    return { text: `${moved} ${shares} more shares than booked on ${day}`, action: "Add the purchase", draft: { ...draft, kind: "transfer_in" } }
   }
   if (entry.kind === "transfer_in") {
     return { text: `The bank file of ${day} shows ${shares} more shares than booked`, action: "Add the purchase", draft: { ...draft, kind: "transfer_in" } }
@@ -460,14 +465,26 @@ function missingBooking(entry: PortfolioDerivedEntry): { text: string; action: s
 }
 
 // Above the ledger: each entry that a missing booking would explain, with the booking to add.
-function MissingBookings({ entries, onAdd }: { entries: PortfolioDerivedEntry[]; onAdd: (draft: BookingDraft) => void }) {
-  const [expanded, setExpanded] = useState(false)
+function MissingBookings({
+  entries,
+  transfersOut,
+  expanded,
+  onExpand,
+  onAdd,
+}: {
+  entries: PortfolioDerivedEntry[]
+  // The bookings that move shares out without a sale.
+  transfersOut: Set<number>
+  expanded: boolean
+  onExpand: () => void
+  onAdd: (draft: BookingDraft) => void
+}) {
   const shown = expanded ? entries : entries.slice(0, MISSING_SHOWN)
   if (!entries.length) return null
   return (
     <Sheet title="Missing bookings" meta={entries.length} body="flush">
       {shown.map((entry) => {
-        const missing = missingBooking(entry)
+        const missing = missingBooking(entry, transfersOut)
         return (
           <SettingRow
             key={entry.id}
@@ -485,7 +502,7 @@ function MissingBookings({ entries, onAdd }: { entries: PortfolioDerivedEntry[];
       })}
       {shown.length < entries.length ? (
         <ListFooter>
-          <Button variant="ghost" size="small" onClick={() => setExpanded(true)}>
+          <Button variant="ghost" size="small" onClick={onExpand}>
             All {entries.length}
           </Button>
         </ListFooter>
@@ -735,6 +752,7 @@ function PortfolioActivityPage() {
   // A booking to edit, or a new one, prefilled from a draft.
   const [editing, setEditing] = useState<{ booking?: PortfolioTransaction; draft?: BookingDraft } | null>(null)
   const [openSnapshot, setOpenSnapshot] = useState<PortfolioSnapshot | null>(null)
+  const [allMissing, setAllMissing] = useState(false)
   const [importing, setImporting] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const searchInputRef = useRef<HTMLInputElement | null>(null)
@@ -870,7 +888,7 @@ function PortfolioActivityPage() {
     )
   }
 
-  const { shownBookings, shown, missing } = filtered(all, corrections, filters, depots.data)
+  const { shownBookings, shown, missing, transfersOut } = filtered(all, corrections, filters, depots.data)
   // A month's net counts real depots only, unless the list shows one depot.
   const paperIds = new Set(depots.data.filter((depot) => depot.kind === "paper").map((depot) => depot.id))
   const counted = (item: Item): item is Extract<Item, { type: "booking" }> =>
@@ -898,12 +916,22 @@ function PortfolioActivityPage() {
 
   return (
     <Panel title="Activity" layout="fill" actions={actions} viewRow={viewRow}>
+      {/* All missing bookings and the ledger scroll as one, so neither squeezes the other away. */}
       <PeekLayout
         peek={null}
+        scroll={allMissing}
         main={
           <>
-            {pageNumber === 1 ? <MissingBookings entries={missing} onAdd={(draft) => setEditing({ draft })} /> : null}
-            <List label="Bookings" restoreScroll footer={footer}>
+            {pageNumber === 1 ? (
+              <MissingBookings
+                entries={missing}
+                transfersOut={transfersOut}
+                expanded={allMissing}
+                onExpand={() => setAllMissing(true)}
+                onAdd={(draft) => setEditing({ draft })}
+              />
+            ) : null}
+            <List label="Bookings" restoreScroll scroll={!allMissing} footer={footer}>
               {months.map((group) => (
                 <MonthRows
                   key={group.month}

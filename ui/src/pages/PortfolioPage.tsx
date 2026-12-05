@@ -914,7 +914,8 @@ function PortfolioPage() {
     )
   }
   // A depot from the bank's holdings file alone holds shares without any booking.
-  if (!bookings.data.length && !holdings.data.holdings.length && !holdings.data.unpriced.length) {
+  // Only before anything is booked anywhere; a chosen depot keeps its picker.
+  if (depotId === null && !bookings.data.length && !holdings.data.holdings.length && !holdings.data.unpriced.length) {
     return (
       <Panel title="Portfolio" actions={privacyToggle}>
         <EmptyState
