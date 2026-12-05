@@ -152,7 +152,7 @@ function DerivedLines({ derived }: { derived: NonNullable<PortfolioImportPreview
       ) : null}
       {missing ? (
         <Status tone="ink" wrap>
-          {missing === 1 ? "1 sale has missing shares" : `${formatCount(missing)} sales have missing shares`}
+          {missing === 1 ? "1 booking has missing shares" : `${formatCount(missing)} bookings have missing shares`}
         </Status>
       ) : null}
       {starting ? (

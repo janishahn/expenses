@@ -363,7 +363,7 @@ export function seedHoldingsFile(
 // A synthetic Consorsbank Depotübersicht with (name, WKN, Stück, Einstandswert) rows.
 export function holdingsFile(rows: [string, string, string, string][]): Buffer {
   const header =
-    "Name;WKN;Gattung;Stück/Nominal;Einstandskurs inkl. NK;Währung;Einstandswert;Währung;Kurs;Währung;Datum/Uhrzeit;Handelsplatz;Gesamtwert;Währung;Entwicklung absolut;Währung;Entwicklung %;Veränderung zum Vortag;Währung;Veränderung %"
+    "Name;WKN;Gattung;Stück/Nominal;Einstandskurs inkl. NK;Einstandskurs inkl. NK Währung/Prozent;Einstandswert;Einstandswert Währung;Kurs;Kurs Währung/Prozent;Datum/Uhrzeit;Handelsplatz;Gesamtwert;Gesamtwert Währung;Entwicklung absolut (Heute);Entwicklung absolut (Heute) Währung;Entwicklung prozentual (Heute);Entwicklung absolut (Seit Kauf);Entwicklung absolut (Seit Kauf) Währung;Entwicklung prozentual (Seit Kauf)"
   const lines = [
     "Depot;Inhaber;Portfolio Ansicht;Exportdatum",
     "123456789;Erika Muster;Alle Positionen;24.11.2026, 14:03:22",

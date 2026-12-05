@@ -946,11 +946,30 @@ def test_an_upload_of_too_many_documents_is_refused():
         _upload(("huge.zip", huge))
 
 
-_HOLDINGS_HEADER = (
-    "Name;WKN;Gattung;Stück/Nominal;Einstandskurs inkl. NK;Währung;Einstandswert;"
-    "Währung;Kurs;Währung;Datum/Uhrzeit;Handelsplatz;Gesamtwert;Währung;"
-    "Entwicklung absolut;Währung;Entwicklung %;Veränderung zum Vortag;Währung;"
-    "Veränderung %"
+# The real export's 20 column names; several end in "Währung".
+_HOLDINGS_HEADER = ";".join(
+    [
+        "Name",
+        "WKN",
+        "Gattung",
+        "Stück/Nominal",
+        "Einstandskurs inkl. NK",
+        "Einstandskurs inkl. NK Währung/Prozent",
+        "Einstandswert",
+        "Einstandswert Währung",
+        "Kurs",
+        "Kurs Währung/Prozent",
+        "Datum/Uhrzeit",
+        "Handelsplatz",
+        "Gesamtwert",
+        "Gesamtwert Währung",
+        "Entwicklung absolut (Heute)",
+        "Entwicklung absolut (Heute) Währung",
+        "Entwicklung prozentual (Heute)",
+        "Entwicklung absolut (Seit Kauf)",
+        "Entwicklung absolut (Seit Kauf) Währung",
+        "Entwicklung prozentual (Seit Kauf)",
+    ]
 )
 
 
@@ -1021,6 +1040,13 @@ def test_a_holdings_file_reads_into_positions():
     assert [(s.file_name, s.reason) for s in bound.skipped] == [
         ("BUND 2030", "Bonds are not supported")
     ]
+    # With only bonds, nothing is left to import, so the file is refused.
+    only_bond = holdings_file(("BUND 2030", "113546", "1.000,00", "990,00")).replace(
+        b"Aktie;1.000,00;9,500000;EUR", b"Anleihe;1.000,00;99,000000;%"
+    )
+    assert holdings_csv.parse_holdings(only_bond).errors == [
+        "No position in this file can be imported"
+    ]
     # A stray quote would join rows into one.
     with pytest.raises(holdings_csv.HoldingsFileError, match="not readable"):
         holdings_csv.parse_holdings(
@@ -1048,7 +1074,9 @@ def test_a_holdings_file_reads_into_positions():
         holdings_csv.parse_holdings(holdings_file())
     with pytest.raises(holdings_csv.HoldingsFileError, match="currency"):
         holdings_csv.parse_holdings(
-            content.replace(b"Einstandswert;W\xc3\xa4hrung", b"Einstandswert;Kurs", 1)
+            content.replace(
+                "Einstandswert;Einstandswert Währung".encode(), b"Einstandswert;Kurs", 1
+            )
         )
 
 

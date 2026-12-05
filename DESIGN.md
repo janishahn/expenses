@@ -539,7 +539,7 @@ pages below fix the structure; the current pages show the content.
   reasons (the first five, then Show more); documents without bookings
   (account statements, reports) as one muted count; what the ledger will
   derive, new entries only, as one line per kind ("2 holdings differ from your
-  bookings", "1 sale has missing shares" in body text, "9 securities start
+  bookings", "1 booking has missing shares" in body text, "9 securities start
   from the holdings file" muted), shown only once every holdings row has an
   ISIN; then "Holdings on 24 Nov 2026" with each position's name in the file,
   its ISIN (and the name found for it when that differs), shares and cost. A

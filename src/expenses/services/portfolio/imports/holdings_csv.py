@@ -103,12 +103,14 @@ def parse_holdings(content: bytes) -> HoldingsFile:
         ) from exc
     currency_at = cost_at + 1
     # A bond is quoted in percent of its face value.
+    # Currency columns are named "Einstandswert Währung", "Kurs Währung/Prozent".
     quote_currencies = [
         index + 1
         for index, label in enumerate(header)
-        if label.startswith("Einstandskurs") or label == "Kurs"
+        if (label.startswith("Einstandskurs") and "Währung" not in label)
+        or label == "Kurs"
     ]
-    if header[currency_at : currency_at + 1] != ["Währung"]:
+    if "Währung" not in "".join(header[currency_at : currency_at + 1]):
         raise HoldingsFileError("The holdings file lacks the Einstandswert's currency")
     positions = [row for row in rows[start + 2 :] if any(row)]
     # A file cut short would store an empty depot.
@@ -158,6 +160,9 @@ def parse_holdings(content: bytes) -> HoldingsFile:
             )
         except ValueError as exc:
             errors.append(f"{name or 'A position'}: {exc}")
+    if not holdings and not errors:
+        # Only bonds or emptied positions: importing would store an empty file.
+        errors.append("No position in this file can be imported")
     content_hash = hashlib.sha256(
         "|".join(
             [taken_on.isoformat(), depot_number]
