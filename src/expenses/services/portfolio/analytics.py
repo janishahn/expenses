@@ -694,14 +694,14 @@ def _paid_in(
     quotes: dict[int, Quote],
     sales: dict[int, PortfolioTransaction],
 ) -> int:
-    """Money a booking paid in; a transfer at the shares' value, and missing
-    shares at their part of the sale's proceeds, so selling them moves
+    """Money a booking paid in; a transfer at the shares' value, and shares
+    moved in for a sale at their part of its proceeds, so selling them moves
     nothing."""
     if txn.kind not in _TRANSFERS:
         return -txn.net_cents
     assert txn.instrument_id is not None
     assert txn.quantity_e8 is not None
-    if txn.reason == "missing_shares" and txn.sale_id in sales:
+    if txn.sale_id in sales:
         sale = sales[txn.sale_id]
         assert sale.quantity_e8 is not None
         share = Decimal(sale.net_cents) * txn.quantity_e8 / sale.quantity_e8
@@ -838,11 +838,12 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]: 
         for position, waited in list(waiting.items()):
             # Held and closed in its depot before any price: the cash result
             # is known, the returns stay without it. A transfer would need a
-            # price; a booking of a position never held waits for one.
+            # price, unless it brought shares for a sale; a booking of a
+            # position never held waits for one.
             if held.get(position) == 0 and not any(
-                txn.kind in _TRANSFERS for txn in waited
+                txn.kind in _TRANSFERS and txn.sale_id not in sales for txn in waited
             ):
-                flow += sum(-txn.net_cents for txn in waited)
+                flow += sum(_paid_in(ledger, txn, quotes, sales) for txn in waited)
                 del waiting[position]
         value = sum(
             _worth(

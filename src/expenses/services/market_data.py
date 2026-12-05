@@ -607,7 +607,8 @@ def _tracked_instruments(db: Session) -> list[_Tracked]:
         .subquery()
     )
     # Safe side without lot logic: a position counts as open unless every
-    # depot's bought minus sold quantity is zero or less and no split is booked.
+    # depot's bought minus sold quantity is zero and no split is booked. Less
+    # than zero means shares are missing from the history, so some may be held.
     quantity = func.sum(
         case(
             (tx.kind.in_(("buy", "transfer_in")), tx.quantity_e8),
@@ -622,7 +623,7 @@ def _tracked_instruments(db: Session) -> list[_Tracked]:
             .join(PortfolioPreference, PortfolioPreference.user_id == tx.user_id)
             .where(enabled, tx.instrument_id.is_not(None))
             .group_by(tx.user_id, tx.account_id, tx.instrument_id)
-            .having(or_(quantity > 0, splits > 0))
+            .having(or_(quantity != 0, splits > 0))
         )
     )
     # A benchmark is followed every day, like a held position.

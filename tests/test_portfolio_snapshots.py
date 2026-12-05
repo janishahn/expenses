@@ -468,6 +468,17 @@ def test_missing_shares_and_income_before_any_shares_move_no_return() -> None:
     assert (result.flow_cents, result.gain_cents) == (95_000, 5_000)
 
 
+def test_a_never_priced_close_with_missing_shares_settles_its_cash() -> None:
+    _, sap, _ = _instruments()
+    depot = _Depot()
+    depot.book("sell", date(2026, 3, 2), sap, "1", 50_000)
+    depot.book("buy", date(2026, 4, 1), sap, "1", -10_000)
+    depot.book("sell", date(2026, 5, 4), sap, "1", 13_000)
+
+    result = performance(depot.ledger(), PriceBook({}), None, date(2026, 5, 4))
+    assert (result.flow_cents, result.gain_cents) == (-3_000, 3_000)
+
+
 def test_the_year_summary_leaves_unknown_costs_out_and_counts_them() -> None:
     world, sap, _ = _instruments()
     depot = _Depot()
@@ -714,6 +725,25 @@ def test_a_snapshot_only_security_is_the_users_tracked_and_never_stored_twice(
     assert market_data._earliest_transaction(db, position.instrument_id) == date(
         2026, 1, 31
     )
+
+
+def test_a_position_with_missing_shares_stays_tracked(db) -> None:
+    account = _user(db)
+    [sale, _] = create_transactions(
+        db,
+        account.user_id,
+        [
+            (_trade(account, "sell", date(2026, 2, 2), 10), "csv", "a"),
+            (_trade(account, "buy", date(2026, 3, 2), 5), "csv", "b"),
+        ],
+    )
+    db.commit()
+    [tracked] = [
+        item
+        for item in market_data._tracked_instruments(db)
+        if item.instrument_id == sale.instrument_id
+    ]
+    assert tracked.held
 
 
 def test_snapshots_and_derived_entries_over_the_api(
