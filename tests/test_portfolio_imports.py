@@ -319,18 +319,18 @@ def test_a_statement_the_ledger_refuses_skips_only_its_file(monkeypatch):
             net_cents=-923,
         ),
     }
-    # The refused one names a depot and a bank, but doesn't choose them.
+    # The refused one names a depot, but doesn't choose it.
     monkeypatch.setattr(
         imports,
         "read_statement",
-        lambda content: (
-            Statement("consorsbank_pdf", "987654321", statements[content])
-            if content == b"refused"
-            else Statement("ing_pdf", None, statements[content])
+        lambda content: Statement(
+            "consorsbank_pdf",
+            "987654321" if content == b"refused" else None,
+            statements[content],
         ),
     )
     upload = _upload(("a.pdf", b"refused"), ("b.pdf", b"fine"))
-    assert (upload.depot_numbers, upload.bank) == ([], "ING")
+    assert upload.depot_numbers == []
     target = routing.Target(1, "Depot", "987654321", "")
     parsed = imports.bind(upload, 1, target, max_rows=100)
     assert [booking.origin for booking in parsed.bookings] == ["b.pdf"]
@@ -888,7 +888,10 @@ def test_documents_of_another_depot_are_counted_and_left_out(db):
     assert [booking.origin for booking in parsed.bookings] == [
         "buy.pdf",
         "KAUF_123456789_ord555000112_001_wkn865985.pdf",
-        "ing.pdf",
+    ]
+    # ING's statements name no depot, so a numbered one never takes them.
+    assert [(s.file_name, s.reason) for s in parsed.skipped] == [
+        ("ing.pdf", "ING statement, not of this depot. Upload it on its own.")
     ]
     assert parsed.other_depots == [imports.OtherDepot("…4321", 2)]
 
@@ -983,11 +986,22 @@ def test_a_holdings_file_reads_into_positions():
         )
     )
     assert again.content_hash == parsed.content_hash
-    # A stray quote would join two rows into one.
-    joined = holdings_csv.parse_holdings(
-        content.replace(b";Aktie;12,00", b';"Aktie;12,00', 1)
+    # A stray quote would join rows into one.
+    with pytest.raises(holdings_csv.HoldingsFileError, match="not readable"):
+        holdings_csv.parse_holdings(
+            content.replace(b";Aktie;12,00", b';"Aktie;12,00', 1)
+        )
+    with pytest.raises(holdings_csv.HoldingsFileError, match="not readable"):
+        holdings_csv.parse_holdings(
+            content.replace(b"MUSTER AG;", b'"MUSTER AG;', 1).replace(
+                b"WELT ETF;", b'"WELT ETF";', 1
+            )
+        )
+    # So would an extra field.
+    wide = holdings_csv.parse_holdings(
+        content.replace(b";Aktie;12,00", b";Aktie;;12,00", 1)
     )
-    assert [error.split(":")[0] for error in joined.errors] == ["MUSTER AG"]
+    assert [error.split(":")[0] for error in wide.errors] == ["MUSTER AG"]
     foreign = holdings_csv.parse_holdings(
         holdings_file(("MUSTER INC", "865985", "1,00", "10,00"), currency="USD")
     )

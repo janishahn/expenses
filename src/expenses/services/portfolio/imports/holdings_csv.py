@@ -58,10 +58,14 @@ def parse_holdings(content: bytes) -> HoldingsFile:
         text = content.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
         raise HoldingsFileError("The holdings file is not UTF-8 text") from exc
-    rows = [
-        [cell.strip() for cell in row]
-        for row in csv.reader(io.StringIO(text), delimiter=";")
-    ]
+    try:
+        # Strict, so a quote left open can't swallow the rows after it.
+        rows = [
+            [cell.strip() for cell in row]
+            for row in csv.reader(io.StringIO(text), delimiter=";", strict=True)
+        ]
+    except csv.Error as exc:
+        raise HoldingsFileError(f"The holdings file is not readable: {exc}") from exc
     if len(rows) < 2:
         raise HoldingsFileError("The holdings file has no depot line")
     labels, values = rows[0], rows[1]

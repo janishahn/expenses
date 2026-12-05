@@ -429,6 +429,16 @@ def bind(
         if isinstance(document, SkippedDocument):
             skipped.append(document)
             continue
+        # Only Consorsbank's depots have a number; ING's statements name none.
+        if target.depot_number and document.source != "consorsbank_pdf":
+            skipped.append(
+                SkippedDocument(
+                    document.file_name,
+                    f"{_BANKS[document.source]} statement, not of this depot. "
+                    "Upload it on its own.",
+                )
+            )
+            continue
         # One statement per file, so an equal one elsewhere is a duplicate.
         bookings.append(
             _imported(
