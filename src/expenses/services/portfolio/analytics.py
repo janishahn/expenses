@@ -689,13 +689,23 @@ def _worth(
 
 
 def _paid_in(
-    ledger: Ledger, txn: PortfolioTransaction, quotes: dict[int, Quote]
+    ledger: Ledger,
+    txn: PortfolioTransaction,
+    quotes: dict[int, Quote],
+    sales: dict[int, PortfolioTransaction],
 ) -> int:
-    """Money a booking paid in; a transfer at the shares' value."""
+    """Money a booking paid in; a transfer at the shares' value, and missing
+    shares at their part of the sale's proceeds, so selling them moves
+    nothing."""
     if txn.kind not in _TRANSFERS:
         return -txn.net_cents
     assert txn.instrument_id is not None
     assert txn.quantity_e8 is not None
+    if txn.reason == "missing_shares" and txn.sale_id in sales:
+        sale = sales[txn.sale_id]
+        assert sale.quantity_e8 is not None
+        share = Decimal(sale.net_cents) * txn.quantity_e8 / sale.quantity_e8
+        return int(share.quantize(Decimal(1), rounding=ROUND_HALF_EVEN))
     moved = _worth(
         ledger,
         quotes[txn.instrument_id],
@@ -707,7 +717,7 @@ def _paid_in(
     return moved if txn.kind == "transfer_in" else -moved
 
 
-def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]:
+def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]:  # noqa: C901
     """Daily values and flows from the first booking to `end` (plan §7).
 
     An instrument counts from its first price on. On that day its earlier
@@ -727,6 +737,7 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]:
     bookings: dict[date, list[PortfolioTransaction]] = defaultdict(list)
     for txn in ledger.transactions:
         bookings[txn.occurred_on].append(txn)
+    sales = {txn.id: txn for txn in ledger.transactions if txn.kind == "sell"}
     moves: dict[date, list[tuple[int, int, int]]] = defaultdict(list)
     for account_id, replay in ledger.replays().items():
         for day, instrument_id, quantity in replay.quantities:
@@ -789,14 +800,21 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]:
                 at_close += entry
         for position, waited in list(waiting.items()):
             if counted_from[position[1]] == day:
-                flow += sum(_paid_in(ledger, txn, quotes) for txn in waited)
+                flow += sum(_paid_in(ledger, txn, quotes, sales) for txn in waited)
                 del waiting[position]
         for account_id, instrument_id, quantity in moves.get(day, []):
             held[(account_id, instrument_id)] = quantity
         for txn in bookings.get(day, []):
             if counted(txn.instrument_id, day):
-                amount = _paid_in(ledger, txn, quotes)
+                amount = _paid_in(ledger, txn, quotes, sales)
                 flow += amount
+                if (
+                    txn.instrument_id is not None
+                    and (txn.account_id, txn.instrument_id) not in held
+                ):
+                    # Paid on shares the history does not show yet, as a
+                    # dividend before a starting balance: cash, no return.
+                    continue
                 if txn.kind == "sell":
                     share = unmeasured_share.get((txn.account_id, txn.instrument_id))
                     if share is not None:

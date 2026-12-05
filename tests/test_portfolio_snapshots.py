@@ -440,6 +440,34 @@ def test_returns_start_at_the_snapshot_and_skip_a_never_priced_position() -> Non
     assert (unpriced.instrument.isin, unpriced.cost_cents) == (_SAP_ISIN, 50_000)
 
 
+def test_missing_shares_and_income_before_any_shares_move_no_return() -> None:
+    world, sap, allianz = _instruments()
+    on, next_day = date(2026, 3, 2), date(2026, 3, 3)
+    book = PriceBook(
+        {
+            instrument.id: {
+                day: Quote(price, day, "close")
+                for day, price in ((on, 100_000_000), (next_day, price))
+            }
+            for instrument, price in (
+                (world, 100_000_000),
+                (sap, 120_000_000),
+                (allianz, 50_000_000),
+            )
+        }
+    )
+    depot = _Depot()
+    depot.book("buy", on, world, "10", -100_000)
+    # Sold for €100 a share, all of them missing, closing at €120.
+    depot.book("sell", next_day, sap, "10", 100_000)
+    # A dividend before the history shows any shares of it.
+    depot.book("dividend", next_day, allianz, "0", 5_000)
+
+    result = performance(depot.ledger(), book, None, next_day)
+    assert [point.ttwror for point in result.points] == [0.0, 0.0]
+    assert (result.flow_cents, result.gain_cents) == (95_000, 5_000)
+
+
 def test_the_year_summary_leaves_unknown_costs_out_and_counts_them() -> None:
     world, sap, _ = _instruments()
     depot = _Depot()
@@ -466,6 +494,24 @@ def test_the_year_summary_leaves_unknown_costs_out_and_counts_them() -> None:
     [sale_row] = [row for row in rows if "2026-03-02" in row]
     assert sale_row.endswith(",,"), "no Cost and Gain for an unknown cost"
     assert unknown.id in summary.sales
+
+
+def test_derived_transfers_are_never_shares_in_transit() -> None:
+    world, _, _ = _instruments()
+    depot = _Depot()
+    depot.book("buy", date(2025, 3, 3), world, "10", -100_000)
+    depot.book("sell", date(2025, 12, 1), world, "5", 60_000)
+    # The bank holds none at the end of the year, and a sale follows in January.
+    depot.snapshot(date(2025, 12, 30), {})
+    depot.book("sell", date(2026, 1, 4), world, "2", 30_000)
+
+    [december] = year_summary(depot.ledger(), 2025).closed
+    assert (december.closed_on, december.realized_gain_cents) == (
+        date(2025, 12, 30),
+        10_000,
+    )
+    [january] = year_summary(depot.ledger(), 2026).closed
+    assert (january.proceeds_cents, january.result_cents) == (30_000, None)
 
 
 def test_replays_with_derived_entries_never_run_short() -> None:
@@ -606,7 +652,8 @@ def test_a_manual_change_may_not_open_a_gap_but_an_import_may(db) -> None:
     )
     db.commit()
     assert depot_shortfalls(db, {account.id}) == {imported.id: 2 * 10**8}
-    # An edit that keeps the gap as it is, is fine; one that widens it is not.
+    # An edit that keeps the gap as it is, is fine; one that widens it or moves
+    # it to another security is not.
     update_transaction(
         db,
         user_id,
@@ -617,6 +664,16 @@ def test_a_manual_change_may_not_open_a_gap_but_an_import_may(db) -> None:
     with pytest.raises(LedgerError, match="exceeds the 0 held"):
         update_transaction(
             db, user_id, imported.id, _trade(account, "sell", date(2026, 2, 4), 3)
+        )
+    db.rollback()
+    with pytest.raises(LedgerError, match="exceeds the 0 held"):
+        update_transaction(
+            db,
+            user_id,
+            imported.id,
+            _trade(account, "sell", date(2026, 2, 4), 2).model_copy(
+                update={"isin": _SAP_ISIN}
+            ),
         )
     db.rollback()
 

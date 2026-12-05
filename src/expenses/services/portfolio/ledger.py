@@ -599,34 +599,44 @@ def depot_snapshots(db: Session, account_id: int) -> list[PortfolioHoldingSnapsh
     )
 
 
-def _shortfalls(entries: Iterable[PortfolioTransaction]) -> dict[int, int]:
-    """Missing shares per sale id."""
+# A sale's id, depot and instrument: a gap edited onto another security or
+# depot counts as new.
+Gap = tuple[int, int, int]
+
+
+def _shortfalls(entries: Iterable[PortfolioTransaction]) -> dict[Gap, int]:
+    """Missing shares per sale."""
     return {
-        entry.sale_id: entry.quantity_e8
+        (entry.sale_id, entry.account_id, entry.instrument_id): entry.quantity_e8
         for entry in entries
         if entry.reason == "missing_shares"
         and entry.sale_id is not None
+        and entry.instrument_id is not None
         and entry.quantity_e8 is not None
     }
 
 
-def depot_shortfalls(db: Session, account_ids: Iterable[int]) -> dict[int, int]:
-    """The depots' missing shares per sale id, as stored now."""
-    shortfalls: dict[int, int] = {}
+def _depot_gaps(db: Session, account_ids: Iterable[int]) -> dict[Gap, int]:
+    gaps: dict[Gap, int] = {}
     for account_id in account_ids:
-        shortfalls |= _shortfalls(
+        gaps |= _shortfalls(
             derive_entries(
                 depot_transactions(db, account_id), depot_snapshots(db, account_id)
             )
         )
-    return shortfalls
+    return gaps
+
+
+def depot_shortfalls(db: Session, account_ids: Iterable[int]) -> dict[int, int]:
+    """The depots' missing shares per sale id, as stored now."""
+    return {gap[0]: short for gap, short in _depot_gaps(db, account_ids).items()}
 
 
 def _check_depots(
     db: Session,
     account_ids: set[int],
     written: Sequence[PortfolioTransaction] = (),
-    shortfalls_before: dict[int, int] | None = None,
+    shortfalls_before: dict[Gap, int] | None = None,
 ) -> None:
     """Check each depot and the bookings just added or changed. With the
     shortfalls from before a manual change, refuse one it adds or enlarges:
@@ -643,9 +653,9 @@ def _check_depots(
         if shortfalls_before is not None:
             entries = derive_entries(transactions, depot_snapshots(db, account_id))
             by_id = {txn.id: txn for txn in transactions}
-            for sale_id, short in sorted(_shortfalls(entries).items()):
-                if short > shortfalls_before.get(sale_id, 0):
-                    sale = by_id[sale_id]
+            for gap, short in sorted(_shortfalls(entries).items()):
+                if short > shortfalls_before.get(gap, 0):
+                    sale = by_id[gap[0]]
                     assert sale.quantity_e8 is not None
                     isin = sale.instrument.isin if sale.instrument else "?"
                     raise LedgerError(
@@ -759,7 +769,7 @@ def create_transactions(
     PortfolioNotFoundError like `create_transaction`.
     """
     shortfalls = (
-        depot_shortfalls(
+        _depot_gaps(
             db,
             {user_account(db, user_id, data.account_id).id for data, _, _ in items},
         )
@@ -798,7 +808,7 @@ def update_transaction(
 ) -> PortfolioTransaction:
     txn = user_transaction(db, user_id, transaction_id)
     previous_account_id = txn.account_id
-    shortfalls = depot_shortfalls(
+    shortfalls = _depot_gaps(
         db, {previous_account_id, user_account(db, user_id, data.account_id).id}
     )
     # The import hash moves with the booking, so a re-import into either depot
@@ -826,7 +836,7 @@ def update_transaction(
 def delete_transaction(db: Session, user_id: int, transaction_id: int) -> None:
     """Delete a booking; refused when a sale would lack the shares it sells."""
     before_id = user_transaction(db, user_id, transaction_id).account_id
-    shortfalls = depot_shortfalls(db, {before_id})
+    shortfalls = _depot_gaps(db, {before_id})
     # The depot as stored when the row goes, even if another request moved it.
     account_id = db.execute(
         delete(PortfolioTransaction)
