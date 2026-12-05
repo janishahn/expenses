@@ -60,7 +60,8 @@ def _zip(*entries: tuple[str, bytes]) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, content in entries:
-            archive.writestr(name, content)
+            method = zipfile.ZIP_BZIP2 if name == "packed.pdf" else None
+            archive.writestr(name, content, compress_type=method)
     return buffer.getvalue()
 
 
@@ -680,6 +681,7 @@ def test_pdf_import_reads_statements_and_archives_and_skips_other_files(db):
         ("empty.pdf", empty),
         ("other.pdf", _pdf("Musterbank AG\nWertpapierabrechnung Kauf\n")),
         ("readme.txt", b"hello"),
+        ("packed.pdf", b"bzip2"),
         ("../huge.pdf", b"\0" * (MAX_PDF_BYTES + 1)),
         # Types without bookings are counted without being read.
         ("KONTOAUSZUG_VERRECHNUNGSKONTO_123456789_dat20260101_id1.pdf", b"x"),
@@ -699,6 +701,7 @@ def test_pdf_import_reads_statements_and_archives_and_skips_other_files(db):
         ("empty.pdf", "Unrecognized values"),
         ("other.pdf", "Not a Consorsbank or ING statement"),
         ("readme.txt", "Not a PDF statement"),
+        ("packed.pdf", "Packed in an unsupported way"),
         ("huge.pdf", "Larger than 5 MB; not a single statement"),
         (
             "KUNDENBELEG_KAPITALMASSNAHME_123456789_wkn716460_id3.pdf",
@@ -773,6 +776,12 @@ A, B = "1123456789", "2987654321"
             [A],
             {},
             routing.Target(1, "Broker", A, "Consorsbank"),
+        ),
+        (
+            [_depot(1, "ING"), _depot(2, "Paper", paper=True)],
+            [A],
+            {},
+            routing.Target(None, "Consorsbank", A, "Consorsbank"),
         ),
         (
             [_depot(1, "Mine", sources={"csv"}), _depot(2, "Paper", paper=True)],
@@ -932,7 +941,7 @@ def holdings_file(
 def test_a_holdings_file_reads_into_positions():
     content = holdings_file(
         ("MUSTER AG", "716460", "12,00", "1.140,50"),
-        ("WELT ETF", "a0rpwh", "3,25", "300,00"),
+        ("WELT ETF", "a0rpwh", "3,125", "300,00"),
         ("SOLD AG", "514000", "0,00", "0,00"),
     )
     assert holdings_csv.is_holdings_file(content)
@@ -941,18 +950,18 @@ def test_a_holdings_file_reads_into_positions():
     assert (parsed.depot_number, parsed.taken_on, parsed.quantity_decimals) == (
         "123456789",
         date(2026, 12, 5),
-        2,
+        3,
     )
     assert parsed.rows == [
         holdings_csv.HoldingsRow("MUSTER AG", "716460", 12 * 10**8, 114_050),
-        holdings_csv.HoldingsRow("WELT ETF", "A0RPWH", 325_000_000, 30_000),
+        holdings_csv.HoldingsRow("WELT ETF", "A0RPWH", 312_500_000, 30_000),
     ]
     assert parsed.errors == []
     # Prices change between exports of the same day; the holdings don't.
     again = holdings_csv.parse_holdings(
         holdings_file(
             ("MUSTER AG", "716460", "12,00", "1.140,50"),
-            ("WELT ETF", "A0RPWH", "3,25", "300,00"),
+            ("WELT ETF", "A0RPWH", "3,125", "300,00"),
             price="11,00",
         )
     )
@@ -967,8 +976,22 @@ def test_a_holdings_file_reads_into_positions():
 
 def test_holdings_wkns_resolve_from_statements_then_securities_then_the_bank(db):
     account = _user(db)
+    # Securities give their WKN only to users who booked them.
     db.add(Instrument(isin=WORLD, wkn="A0RPWH", name="World ETF"))
+    db.add(Instrument(isin=APPLE, wkn="865985", name="Apple"))
     db.flush()
+    create_transaction(
+        db,
+        account.user_id,
+        PortfolioTransactionIn(
+            account_id=account.id,
+            kind="dividend",
+            occurred_on=date(2026, 1, 2),
+            isin=WORLD,
+            gross_cents=100,
+            net_cents=100,
+        ),
+    )
     upload = imports.read_upload(
         [
             holdings_file(
@@ -994,7 +1017,7 @@ def test_holdings_wkns_resolve_from_statements_then_securities_then_the_bank(db)
             return None
         raise MarketDataError("down")
 
-    resolved = imports.resolve_wkns(db, parsed, lookup)
+    resolved = imports.resolve_wkns(db, account.user_id, upload, lookup, budget_secs=10)
     assert asked == ["514000", "999999", "865985"]
     assert resolved == {
         "716460": imports.Resolution(SAP, None, None),
@@ -1027,3 +1050,20 @@ def test_holdings_wkns_resolve_from_statements_then_securities_then_the_bank(db)
         0,
         imports.DerivedCounts(0, 0, 0),
     )
+
+
+def test_an_upload_refuses_bookings_csv_with_statements_and_derives_nothing_from_bad_rows(
+    db,
+):
+    account = _user(db)
+    csv = (
+        f"date;isin;kind;quantity;price;gross;net\n2026-03-02;{SAP};buy;;80;963;-963\n"
+    )
+    with pytest.raises(imports.UploadRefusedError, match="on its own"):
+        imports.read_upload(
+            [csv.encode()], [("buy.pdf", io.BytesIO(_pdf(CONSORSBANK_BUY)))]
+        )
+    upload = imports.read_upload([csv.encode()], [])
+    preview = imports.preview_import(db, account.user_id, _bound(upload, account.id))
+    assert preview.errors
+    assert preview.derived is None

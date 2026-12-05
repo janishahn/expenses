@@ -75,6 +75,12 @@ def _archive(name: str, file: BinaryIO) -> list[Document]:
         if not file_name.lower().endswith(".pdf"):
             entries.append(Document(file_name, partial(_skip, "Not a PDF statement")))
             continue
+        # Other methods may inflate far past the bytes asked for in one read.
+        if info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+            entries.append(
+                Document(file_name, partial(_skip, "Packed in an unsupported way"))
+            )
+            continue
         entries.append(Document(file_name, partial(_read_entry, archive, info)))
     return entries
 
@@ -92,7 +98,11 @@ def _check_directory(name: str, file: BinaryIO) -> None:
         raise zipfile.BadZipFile
     (directory_bytes,) = struct.unpack_from("<I", tail, at + 12)
     # A ZIP64 record could claim any size; archives of statements never need one.
-    zip64 = at >= 20 and tail[at - 20 : at - 16] == _ZIP64_LOCATOR
+    locator_at = start + at - 20
+    zip64 = False
+    if locator_at >= 0:
+        file.seek(locator_at)
+        zip64 = file.read(4) == _ZIP64_LOCATOR
     if zip64 or directory_bytes > _MAX_DIRECTORY_BYTES:
         raise UploadRefusedError(
             f"{name} holds too many files. Upload smaller archives."

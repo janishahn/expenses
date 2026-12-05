@@ -12,8 +12,9 @@ import io
 import re
 from dataclasses import dataclass
 from datetime import date, datetime
+from decimal import Decimal
 
-from expenses.services.portfolio.imports._common import exact, parse_decimal
+from expenses.services.portfolio.imports._common import exact, german_decimal
 
 _FIRST_LABELS = ("Depot", "Inhaber")
 _WKN = re.compile(r"[A-Z0-9]{6}")
@@ -116,10 +117,8 @@ def parse_holdings(content: bytes) -> HoldingsFile:
                     f"cost in {row[currency_at] or 'no currency'}; only EUR is read"
                 )
             quantity_text = row[quantity_at]
-            quantity = parse_decimal(quantity_text, "quantity")
-            cost = parse_decimal(row[cost_at], "cost")
-            if quantity < 0 or cost < 0:
-                raise ValueError("negative quantity or cost")
+            quantity = _german(quantity_text, "quantity")
+            cost = _german(row[cost_at], "cost")
             decimals = max(decimals, _decimals(quantity_text))
             # A position sold off may stay listed with nothing left.
             if quantity == 0:
@@ -150,6 +149,16 @@ def parse_holdings(content: bytes) -> HoldingsFile:
         content_hash=content_hash,
         errors=errors,
     )
+
+
+# Consorsbank writes German numbers: 1.234,56 and 3,125.
+_GERMAN = re.compile(r"\d{1,3}(?:\.\d{3})*(?:,\d+)?|\d+(?:,\d+)?")
+
+
+def _german(text: str, what: str) -> Decimal:
+    if not _GERMAN.fullmatch(text.strip()):
+        raise ValueError(f"invalid {what} '{text}'")
+    return german_decimal(text.strip())
 
 
 def _decimals(text: str) -> int:

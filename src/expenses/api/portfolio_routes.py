@@ -99,8 +99,10 @@ router = APIRouter(prefix="/api/portfolio")
 logger = get_logger("expenses.portfolio")
 # The market data backfill starts this long before an instrument's first booking.
 _HISTORY_LEAD = timedelta(days=7)
-# Seconds the import preview waits for Consorsbank to name a WKN's ISIN.
+# Seconds the import preview waits for Consorsbank to name a WKN's ISIN, per
+# request and in all; a WKN it can't name gets an ISIN field instead.
 _WKN_LOOKUP_TIMEOUT = 3.0
+_WKN_LOOKUP_BUDGET = 10.0
 _WKN_ISINS = TypeAdapter(dict[str, str])
 
 
@@ -1079,6 +1081,15 @@ def preview_portfolio_import(
     else the one the documents' depot numbers name; without numbers,
     `suggested_account_id`."""
     upload = _read_upload(files)
+    # Before any write, so the database is never locked while the bank answers.
+    with new_client(timeout=_WKN_LOOKUP_TIMEOUT) as client:
+        resolved = imports.resolve_wkns(
+            db,
+            user_id,
+            upload,
+            lambda wkn: consorsbank.security_for_wkn(client, wkn),
+            budget_secs=_WKN_LOOKUP_BUDGET,
+        )
     target, account = _open_depot(
         db,
         user_id,
@@ -1094,11 +1105,6 @@ def preview_portfolio_import(
             target,
             max_rows=get_settings().csv_import_max_rows,
         )
-        # A short wait: a WKN it can't find gets an ISIN field instead.
-        with new_client(timeout=_WKN_LOOKUP_TIMEOUT) as client:
-            resolved = imports.resolve_wkns(
-                db, parsed, lambda wkn: consorsbank.security_for_wkn(client, wkn)
-            )
         preview = imports.preview_import(
             db, user_id, parsed, {wkn: found.isin for wkn, found in resolved.items()}
         )

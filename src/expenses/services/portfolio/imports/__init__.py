@@ -13,6 +13,7 @@ net amount, each stored booking matching one row, and is left out.
 """
 
 import hashlib
+import time
 from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -242,6 +243,10 @@ def read_upload(csvs: list[bytes], files: list[tuple[str, BinaryIO]]) -> Upload:
         raise UploadRefusedError("Upload one holdings file at a time.")
     if len(plain) > 1:
         raise UploadRefusedError("Upload one CSV file at a time.")
+    # Its rows and the statements may be the same trades, which only stored
+    # bookings are matched against.
+    if plain and files:
+        raise UploadRefusedError("Upload a CSV file of bookings on its own.")
     try:
         holdings = parse_holdings(held[0]) if held else None
     except HoldingsFileError as exc:
@@ -434,27 +439,41 @@ def bind(
 
 
 def resolve_wkns(
-    db: Session, parsed: ParsedImport, lookup: Callable[[str], Security | None]
+    db: Session,
+    user_id: int,
+    upload: Upload,
+    lookup: Callable[[str], Security | None],
+    *,
+    budget_secs: float,
 ) -> dict[str, Resolution]:
     """The ISIN of each WKN of the holdings file: from the upload's statements,
-    then from a security that has the WKN, then from `lookup` (Consorsbank's
-    market data), which is not asked again once it fails."""
-    if parsed.holdings is None:
+    then from a security of the user's own bookings that has the WKN, then from
+    `lookup` (Consorsbank's market data) for up to `budget_secs`, and not again
+    once it fails. Reads only, so no write waits on the network."""
+    if upload.holdings is None:
         return {}
-    wkns = [row.wkn for row in parsed.holdings.rows]
-    found = {wkn: parsed.wkn_pairs[wkn] for wkn in wkns if wkn in parsed.wkn_pairs}
+    wkns = [row.wkn for row in upload.holdings.rows]
+    found = {wkn: upload.wkn_pairs[wkn] for wkn in wkns if wkn in upload.wkn_pairs}
     known: dict[str, set[str]] = defaultdict(set)
     for wkn, isin in db.execute(
         select(Instrument.wkn, Instrument.isin).where(
-            Instrument.wkn.in_([wkn for wkn in wkns if wkn not in found])
+            Instrument.wkn.in_([wkn for wkn in wkns if wkn not in found]),
+            Instrument.id.in_(
+                select(PortfolioTransaction.instrument_id).where(
+                    PortfolioTransaction.user_id == user_id
+                )
+            ),
         )
     ):
         known[wkn].add(isin)
     found |= {wkn: isins.pop() for wkn, isins in known.items() if len(isins) == 1}
     names: dict[str, str | None] = {}
+    deadline = time.monotonic() + budget_secs
     for wkn in wkns:
         if wkn in found:
             continue
+        if time.monotonic() > deadline:
+            break
         try:
             security = lookup(wkn)
         except MarketDataError:
@@ -495,9 +514,20 @@ def preview_import(
     holdings_imported = _holdings_imported(db, parsed)
     holdings = None if holdings_imported else parsed.holdings
     resolved = {wkn: isin for wkn, isin in (isins or {}).items() if isin}
+    if holdings is not None:
+        held = Counter(
+            resolved[row.wkn] for row in holdings.rows if row.wkn in resolved
+        )
+        errors += [
+            f"The holdings list {isin} twice" for isin, n in held.items() if n > 1
+        ]
+    # Rows with errors can't be replayed, and a holdings row without an ISIN
+    # would read as a security the bank no longer holds.
     derived = (
         None
-        if holdings and any(row.wkn not in resolved for row in holdings.rows)
+        if parsed.errors
+        or errors
+        or (holdings and any(row.wkn not in resolved for row in holdings.rows))
         else _derived_counts(db, user_id, parsed, planned, holdings, resolved)
     )
     new = {id(imported) for imported, _ in planned}

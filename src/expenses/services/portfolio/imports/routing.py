@@ -130,13 +130,15 @@ def choose(
 
 
 def _of_another_bank(depot: Depot, bank: str | None) -> bool:
-    """Whether a depot holds another source's imports, or names another bank."""
+    """Whether a depot holds another source's imports, or its name or
+    institution names another bank."""
     source, _ = _BANKS.get(bank or "", (None, set()))
     other_names = {
         name for other, (_, names) in _BANKS.items() if other != bank for name in names
     }
-    return bool(depot.import_sources - {source}) or (
-        (depot.institution or "").strip().casefold() in other_names
+    return bool(depot.import_sources - {source}) or any(
+        (text or "").strip().casefold() in other_names
+        for text in (depot.name, depot.institution)
     )
 
 
