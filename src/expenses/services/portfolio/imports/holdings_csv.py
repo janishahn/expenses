@@ -46,6 +46,9 @@ class HoldingsFile:
     content_hash: str
     # Rows that can't be read, by the security's name; each blocks the commit.
     errors: list[str]
+    # Positions left out, by name, with the reason: bonds, whose Nominal is
+    # a face value, not shares.
+    skipped: list[tuple[str, str]]
 
 
 def is_holdings_file(content: bytes) -> bool:
@@ -99,6 +102,12 @@ def parse_holdings(content: bytes) -> HoldingsFile:
             "The holdings file lacks a Name, WKN, Stück or Einstandswert column"
         ) from exc
     currency_at = cost_at + 1
+    # A bond is quoted in percent of its face value.
+    quote_currencies = [
+        index + 1
+        for index, label in enumerate(header)
+        if label.startswith("Einstandskurs") or label == "Kurs"
+    ]
     if header[currency_at : currency_at + 1] != ["Währung"]:
         raise HoldingsFileError("The holdings file lacks the Einstandswert's currency")
     positions = [row for row in rows[start + 2 :] if any(row)]
@@ -112,6 +121,7 @@ def parse_holdings(content: bytes) -> HoldingsFile:
 
     holdings: list[HoldingsRow] = []
     errors: list[str] = []
+    skipped: list[tuple[str, str]] = []
     decimals = 0
     for row in positions:
         name = row[name_at] if len(row) > name_at else ""
@@ -121,6 +131,9 @@ def parse_holdings(content: bytes) -> HoldingsFile:
                 raise ValueError(
                     f"{len(row)} fields where the header has {len(header)}"
                 )
+            if any(row[index] == "%" for index in quote_currencies):
+                skipped.append((name or row[wkn_at], "Bonds are not supported"))
+                continue
             wkn = row[wkn_at].upper()
             if not _WKN.fullmatch(wkn):
                 raise ValueError(f"invalid WKN '{row[wkn_at]}'")
@@ -160,6 +173,7 @@ def parse_holdings(content: bytes) -> HoldingsFile:
         quantity_decimals=min(decimals, 8),
         content_hash=content_hash,
         errors=errors,
+        skipped=skipped,
     )
 
 

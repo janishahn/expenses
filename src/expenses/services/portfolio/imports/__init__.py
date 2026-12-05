@@ -452,6 +452,8 @@ def bind(
         others[number] += 1
         endings[number] = routing.number_ending(holdings.depot_number)
         holdings = None
+    if holdings is not None:
+        skipped += [SkippedDocument(name, reason) for name, reason in holdings.skipped]
     return ParsedImport(
         account_id,
         bookings,

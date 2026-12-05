@@ -119,12 +119,16 @@ def choose(
             depot = (same_bank or open_)[0]
             return Target(depot.id, depot.name, full[key], new_name)
         return Target(None, new_name, full[key], new_name)
-    # Only Consorsbank's depots have numbers; another bank's statements
-    # don't belong in one.
+    # Statements don't belong in a depot of another bank; only Consorsbank's
+    # depots have numbers.
     fits = [
         depot
         for depot in depots
-        if not (depot.depot_number and bank not in (None, "Consorsbank"))
+        if bank is None
+        or not (
+            _of_another_bank(depot, bank)
+            or (depot.depot_number and bank != "Consorsbank")
+        )
     ]
     if suggested_account_id in {depot.id for depot in fits}:
         depot = by_id[suggested_account_id]

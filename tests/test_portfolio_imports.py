@@ -876,6 +876,11 @@ def test_another_banks_statements_stay_out_of_numbered_depots():
         2, "Mine", None, "ING"
     )
     assert choose([consors], 1) == routing.Target(None, "ING", None, "ING")
+    # Nor one marked as another bank's.
+    marked = _depot(1, "Broker", institution="Consorsbank")
+    assert choose([marked, _depot(2, "Mine")], 1) == routing.Target(
+        2, "Mine", None, "ING"
+    )
 
 
 def test_documents_of_another_depot_are_counted_and_left_out(db):
@@ -999,6 +1004,18 @@ def test_a_holdings_file_reads_into_positions():
         )
     )
     assert again.content_hash == parsed.content_hash
+    # A bond's Nominal is its face value, not shares: it is left out and listed.
+    with_bond = holdings_file(
+        ("MUSTER AG", "716460", "12,00", "1.140,50"),
+        ("BUND 2030", "113546", "1.000,00", "990,00"),
+    ).replace(b"Aktie;1.000,00;9,500000;EUR", b"Anleihe;1.000,00;99,000000;%")
+    bond = holdings_csv.parse_holdings(with_bond)
+    assert ([row.wkn for row in bond.rows], bond.errors) == (["716460"], [])
+    target = routing.Target(1, "Depot", "123456789", "")
+    bound = imports.bind(imports.read_upload([with_bond], []), 1, target, max_rows=10)
+    assert [(s.file_name, s.reason) for s in bound.skipped] == [
+        ("BUND 2030", "Bonds are not supported")
+    ]
     # A stray quote would join rows into one.
     with pytest.raises(holdings_csv.HoldingsFileError, match="not readable"):
         holdings_csv.parse_holdings(
