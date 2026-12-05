@@ -150,12 +150,12 @@ function entryMatches(entry: PortfolioDerivedEntry, filters: Filters, accounts: 
   return haystack.some((text) => text.toLowerCase().includes(needle))
 }
 
-// A holdings file is not a booking type, so a Type filter hides it.
+// A holdings file is not a booking type, so a Type filter hides it. The Security filter is applied
+// where its entries are known (see `filtered`).
 function snapshotMatches(snapshot: PortfolioSnapshot, filters: Filters, accounts: PortfolioAccount[] | undefined): boolean {
   if (filters.year && !snapshot.taken_on.startsWith(filters.year)) return false
   if (filters.kind) return false
   if (filters.depot && snapshot.account_id !== filters.depot) return false
-  if (filters.security && !snapshot.positions.some((position) => position.instrument.id === filters.security)) return false
   const needle = filters.query.trim().toLowerCase()
   if (!needle) return true
   const haystack = [
@@ -168,7 +168,8 @@ function snapshotMatches(snapshot: PortfolioSnapshot, filters: Filters, accounts
 
 type Item =
   | { type: "booking"; key: string; on: string; booking: PortfolioTransaction }
-  | { type: "derived"; key: string; on: string; entry: PortfolioDerivedEntry }
+  // `transfer`: missing shares before a transfer out rather than a sale.
+  | { type: "derived"; key: string; on: string; entry: PortfolioDerivedEntry; transfer?: boolean }
   | { type: "snapshot"; key: string; on: string; snapshot: PortfolioSnapshot }
 
 const bookingItem = (booking: PortfolioTransaction): Item => ({ type: "booking", key: `b${booking.id}`, on: booking.occurred_on, booking })
@@ -200,7 +201,8 @@ function activityItems(bookings: PortfolioTransaction[], entries: PortfolioDeriv
   let next = 0
   for (const booking of bookings) {
     while (next < tops.length && tops[next][0].on >= booking.occurred_on) items.push(...tops[next++])
-    items.push(bookingItem(booking), ...(afterSale.get(booking.id) ?? []).map(derivedItem))
+    const transfer = booking.kind === "transfer_out"
+    items.push(bookingItem(booking), ...(afterSale.get(booking.id) ?? []).map((entry) => ({ ...derivedItem(entry), transfer })))
   }
   while (next < tops.length) items.push(...tops[next++])
   return items
@@ -226,17 +228,28 @@ function filtered(
   accounts: PortfolioAccount[]
 ): { shownBookings: PortfolioTransaction[]; shown: Item[]; missing: PortfolioDerivedEntry[]; transfersOut: Set<number> } {
   const shownBookings = bookings.filter((booking) => matches(booking, filters, accounts))
-  const shown = activityItems(
-    shownBookings,
-    corrections.entries.filter((entry) => entryMatches(entry, filters, accounts)),
-    corrections.snapshots.filter((snapshot) => snapshotMatches(snapshot, filters, accounts))
+  const entries = corrections.entries.filter((entry) => entryMatches(entry, filters, accounts))
+  // A file lists the security, or explains an entry of it, such as one the bank no longer holds.
+  const snapshots = corrections.snapshots.filter(
+    (snapshot) =>
+      snapshotMatches(snapshot, filters, accounts) &&
+      (!filters.security ||
+        snapshot.positions.some((position) => position.instrument.id === filters.security) ||
+        entries.some((entry) => entry.snapshot_id === snapshot.id))
   )
+  const shown = activityItems(shownBookings, entries, snapshots)
+  // As on the Portfolio page: all depots means the real ones.
+  const paper = new Set(accounts.filter((account) => account.kind === "paper").map((account) => account.id))
   const missing = missingBookings(corrections.entries)
-    .filter((entry) => (!filters.depot || entry.account_id === filters.depot) && (!filters.security || entry.instrument.id === filters.security))
+    .filter((entry) => (filters.depot ? entry.account_id === filters.depot : !paper.has(entry.account_id)))
+    .filter((entry) => !filters.security || entry.instrument.id === filters.security)
     .sort((a, b) => a.occurred_on.localeCompare(b.occurred_on))
   const transfersOut = new Set(bookings.filter((booking) => booking.kind === "transfer_out").map((booking) => booking.id))
   return { shownBookings, shown, missing, transfersOut }
 }
+
+// The page the URL asks for, within the pages there are.
+const pageParam = (params: URLSearchParams, pages: number) => Math.min(Math.max(Number(params.get("page")) || 1, 1), Math.max(pages, 1))
 
 // Items by month, newest first, cut into pages of whole months.
 function monthPages(items: Item[]): Array<Array<{ month: string; rows: Item[] }>> {
@@ -306,7 +319,7 @@ function ActivityRow({
 }
 
 // An entry the ledger derives: not editable, so it opens its security in that depot.
-function DerivedRow({ entry, accounts }: { entry: PortfolioDerivedEntry; accounts: PortfolioAccount[] | undefined }) {
+function DerivedRow({ entry, transfer, accounts }: { entry: PortfolioDerivedEntry; transfer: boolean; accounts: PortfolioAccount[] | undefined }) {
   const openHolding = useOpenHolding()
   const name = instrumentName(entry.instrument)
   return (
@@ -315,7 +328,7 @@ function DerivedRow({ entry, accounts }: { entry: PortfolioDerivedEntry; account
       <InstrumentGlyph instrument={entry.instrument} />
       <Cell strong>{name}</Cell>
       <Cell tone="muted">{dayLabel(entry.occurred_on)}</Cell>
-      <Cell tone="muted">{DERIVED_LABEL[entry.reason]}</Cell>
+      <Cell tone="muted">{transfer ? "Shares missing before this transfer" : DERIVED_LABEL[entry.reason]}</Cell>
       <Cell hide="narrow" />
       <Cell tone="muted" hide="narrow">
         {depotName(accounts, entry.account_id)}
@@ -569,7 +582,7 @@ function MonthRows({
         item.type === "booking" ? (
           <ActivityRow key={item.key} booking={item.booking} accounts={accounts} onOpen={() => onEdit(item.booking)} />
         ) : item.type === "derived" ? (
-          <DerivedRow key={item.key} entry={item.entry} accounts={accounts} />
+          <DerivedRow key={item.key} entry={item.entry} transfer={Boolean(item.transfer)} accounts={accounts} />
         ) : (
           <SnapshotRow
             key={item.key}
@@ -916,7 +929,9 @@ function PortfolioActivityPage() {
   const counted = (item: Item): item is Extract<Item, { type: "booking" }> =>
     item.type === "booking" && (filters.depot !== null || !paperIds.has(item.booking.account_id))
   const pages = monthPages(shown)
-  const pageNumber = Math.min(Math.max(Number(searchParams.get("page")) || 1, 1), Math.max(pages.length, 1))
+  const pageNumber = pageParam(searchParams, pages.length)
+  // Missing bookings open the first page, and scroll with the ledger so neither squeezes the other.
+  const warnings = pageNumber === 1 && missing.length > 0
   const months = pages[pageNumber - 1] ?? []
   const first = pages.slice(0, pageNumber - 1).reduce((total, page) => total + page.reduce((sum, group) => sum + group.rows.length, 0), 0) + 1
   const last = first - 1 + months.reduce((sum, group) => sum + group.rows.length, 0)
@@ -938,13 +953,12 @@ function PortfolioActivityPage() {
 
   return (
     <Panel title="Activity" layout="fill" actions={actions} viewRow={viewRow}>
-      {/* All missing bookings and the ledger scroll as one, so neither squeezes the other away. */}
       <PeekLayout
         peek={null}
-        scroll={allMissing}
+        scroll={warnings}
         main={
           <>
-            {pageNumber === 1 ? (
+            {warnings ? (
               <MissingBookings
                 depotId={filters.depot}
                 entries={missing}
@@ -954,7 +968,7 @@ function PortfolioActivityPage() {
                 onAdd={(draft) => setEditing({ draft })}
               />
             ) : null}
-            <List label="Bookings" restoreScroll scroll={!allMissing} footer={footer}>
+            <List label="Bookings" restoreScroll scroll={!warnings} footer={footer}>
               {months.map((group) => (
                 <MonthRows
                   key={group.month}
