@@ -130,7 +130,7 @@ export function SettingRow({
   children,
 }: {
   label: ReactNode
-  // Secondary facts after the label, such as when a token was last used.
+  // One secondary fact on a faint line under the label, such as when a token was last used.
   detail?: ReactNode
   stack?: boolean
   children?: ReactNode
@@ -139,7 +139,7 @@ export function SettingRow({
     <div className={clsx(s.srow, stack && s.srowStack)}>
       <div className={s.srowLabel}>
         {label}
-        {detail != null ? <span className={s.faint}> · {detail}</span> : null}
+        {detail != null ? <div className={s.srowDetail}>{detail}</div> : null}
       </div>
       {children != null ? <div className={s.srowValue}>{children}</div> : null}
     </div>

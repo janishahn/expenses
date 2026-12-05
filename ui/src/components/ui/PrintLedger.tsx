@@ -24,6 +24,7 @@ export function PrintLedger({
   useEffect(() => {
     const pageTitle = document.title
     // Browsers print the title in the page header and name a saved PDF after it.
+    // oxlint-disable-next-line design/no-dot-separator -- a browser title, not a label in the app
     document.title = `Transactions · ${period}`
     window.addEventListener("afterprint", onDone)
     // A timer, so Strict Mode's second mount in development opens one dialog.
@@ -37,15 +38,18 @@ export function PrintLedger({
 
   const { filters } = list
   const tagNames = (ids: number[]) => ids.map((id) => list.tags.find((tag) => tag.id === id)?.name ?? "1 tag").join(", ")
-  const scope = [
-    filters.type === "expense" ? "Expenses" : filters.type === "income" ? "Income" : null,
-    list.categories.find((category) => category.id === filters.category_id)?.name,
-    filters.included_tag_ids.length ? `Only ${tagNames(filters.included_tag_ids)}` : null,
-    filters.excluded_tag_ids.length ? `Excluding ${tagNames(filters.excluded_tag_ids)}` : null,
-    filters.query ? `Matching “${filters.query}”` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ")
+  // One sentence: "Expenses in Food & Groceries tagged Essential and matching “rewe”".
+  const category = list.categories.find((category) => category.id === filters.category_id)?.name
+  const conditions = [
+    filters.included_tag_ids.length ? `tagged ${tagNames(filters.included_tag_ids)}` : null,
+    filters.excluded_tag_ids.length ? `not tagged ${tagNames(filters.excluded_tag_ids)}` : null,
+    filters.query ? `matching “${filters.query}”` : null,
+  ].filter(Boolean)
+  const subject = filters.type === "expense" ? "Expenses" : filters.type === "income" ? "Income" : "Transactions"
+  const scope =
+    filters.type || category || conditions.length
+      ? [subject, category ? `in ${category}` : null, conditions.join(" and ")].filter(Boolean).join(" ")
+      : null
 
   return createPortal(
     <div className={s.print}>

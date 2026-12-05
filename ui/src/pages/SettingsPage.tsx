@@ -139,7 +139,7 @@ function IngestTokenCard({ token }: { token: IngestTokenMetadata | null }) {
     <Sheet title="Ingest token" body="flush">
       <SettingRow
         label={token ? `Token ending in ${token.token_hint}` : "No token"}
-        detail={token ? (token.last_used_at ? `used ${formatShortDateTime(token.last_used_at)}` : "not used yet") : undefined}
+        detail={token ? (token.last_used_at ? `Used ${formatShortDateTime(token.last_used_at)}` : "Not used yet") : undefined}
       >
         <Button
           variant="quiet"

@@ -47,6 +47,7 @@ import {
   MONTH_DAY_POLICIES,
   fullDate,
   needsMonthDayPolicy,
+  nextDatesText,
   repeatsText,
   ruleLabel,
   rulePayload,
@@ -434,7 +435,7 @@ function AddRuleDialog({ data, onClose }: { data: RecurringResponse; onClose: ()
           : upcoming.isError
             ? "Preview unavailable"
             : dates.length
-              ? `Next ${dates.map((date) => shortDate(date, now)).join(" · ")}`
+              ? nextDatesText(dates, now)
               : null}
       </EntryPreview>
     </EntryDialog>

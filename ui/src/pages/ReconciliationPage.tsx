@@ -203,7 +203,8 @@ function OpenRowPeek({
       <PropertyList>
         <Property label="Booked">{formatShortDate(row.booking_date)}</Property>
         <Property label="Account">{row.account_label}</Property>
-        <Property label="Purpose">{row.purpose ?? row.raw_description}</Property>
+        {row.payee && row.booking_text ? <Property label="Booking text">{row.booking_text}</Property> : null}
+        {row.purpose ? <Property label="Purpose">{row.purpose}</Property> : null}
       </PropertyList>
       <PeekSection title="Match">
         {hasCandidates ? null : (
@@ -253,8 +254,7 @@ function OpenRowPeek({
           <PropertyList>
             <Property label="Amount">
               <Switch label="Set the amount to the bank amount" checked={setAmount} onCheckedChange={setSetAmount} />
-              Set to <BankAmount row={row} /> · was{" "}
-              <Amount cents={selected.amount_cents} kind={selected.type} tone="muted" />
+              Change <Amount cents={selected.amount_cents} kind={selected.type} /> to <BankAmount row={row} />
             </Property>
           </PropertyList>
         ) : null}
@@ -307,7 +307,8 @@ function ResolvedRowPeek({
           </Property>
         ) : null}
         {row.resolved_at ? <Property label="Resolved">{formatShortDate(row.resolved_at)}</Property> : null}
-        <Property label="Purpose">{row.purpose ?? row.raw_description}</Property>
+        {row.payee && row.booking_text ? <Property label="Booking text">{row.booking_text}</Property> : null}
+        {row.purpose ? <Property label="Purpose">{row.purpose}</Property> : null}
       </PropertyList>
     </Peek>
   )
@@ -620,7 +621,7 @@ function ReconciliationPage() {
     act({
       rows: [row],
       run: () => post(`${row.id}/ignore`, { reason }).then(() => {}),
-      message: reason ? `Ignored · ${reason}.` : "Ignored.",
+      message: "Ignored.",
       undo: () => reopen(row.id, { resolution: "ignored" }, false),
     })
   // Undoing a create moves the new transaction to Trash.
@@ -658,7 +659,7 @@ function ReconciliationPage() {
         reopen(row.id, resolution ? { resolution, transactionId: transaction?.id } : undefined, trashCreatedTransaction).then(
           () => {}
         ),
-      message: trashCreatedTransaction ? "Moved back to review · transaction moved to Trash." : "Moved back to review.",
+      message: trashCreatedTransaction ? "Moved back to review. The transaction is in Trash." : "Moved back to review.",
       undo:
         resolution === "ignored"
           ? () => post(`${row.id}/ignore`, { reason })
@@ -728,14 +729,17 @@ function ReconciliationPage() {
         {shortDateLabel(row.booking_date)}
       </Cell>
       {status === "suggested" && row.suggested_transaction ? (
-        <Cell hide="narrow">
+        <Cell
+          hide="narrow"
+          detail={row.suggested_transaction.date_delta_days ? dayDistance(row.suggested_transaction.date_delta_days) : undefined}
+        >
           <CategoryGlyph
             inline
             color={categoryColors(row.suggested_transaction.category_id)}
             icon={row.suggested_transaction.category_icon}
             name={row.suggested_transaction.category}
           />
-          {candidateTitle(row.suggested_transaction)} · {dayDistance(row.suggested_transaction.date_delta_days)}
+          {candidateTitle(row.suggested_transaction)}
         </Cell>
       ) : status === "ambiguous" ? (
         <Cell tone="muted" hide="narrow">
@@ -779,14 +783,14 @@ function ReconciliationPage() {
     const transaction = row.suggested_transaction
     return (
       <Row key={row.id} {...RESOLVED_COLUMNS} label={bankRowTitle(row)} selected={row.id === peekId} onOpen={() => openPeek(row.id)}>
-        <IconGlyph icon={OUTCOMES[resolution].icon} />
+        <IconGlyph icon={OUTCOMES[resolution].icon} label={OUTCOMES[resolution].label} />
         <Cell strong>{bankRowTitle(row)}</Cell>
         <Cell tone="muted" hide="mobile">
           {shortDateLabel(row.booking_date)}
         </Cell>
         {resolution === "ignored" || !transaction ? (
           <Cell tone="muted" hide="narrow">
-            {row.ignore_reason ? `Ignored · ${row.ignore_reason}` : OUTCOMES[resolution].label}
+            {row.ignore_reason || OUTCOMES[resolution].label}
           </Cell>
         ) : (
           <Cell hide="narrow">
@@ -824,7 +828,7 @@ function ReconciliationPage() {
         </>
       }
       viewRow={
-        <ViewRow end={isDesktop && latestImport?.last_import_at ? `Last import ${shortDateLabel(latestImport.last_import_at.slice(0, 10))} · ${latestImport.label}` : null}>
+        <ViewRow end={isDesktop && latestImport?.last_import_at ? `${latestImport.label} last imported ${shortDateLabel(latestImport.last_import_at.slice(0, 10))}` : null}>
           <SegmentedControl
             label="Reconcile view"
             value={view}
@@ -952,7 +956,7 @@ function ReconciliationPage() {
             update({ view: null, outcome: null, page: null, peek: null })
             showToast({
               message: duplicates
-                ? `Imported ${plural(imported, "row")} · ${duplicates} already imported.`
+                ? `Imported ${plural(imported, "row")} and skipped ${duplicates} already imported.`
                 : `Imported ${plural(imported, "row")}.`,
             })
           }}

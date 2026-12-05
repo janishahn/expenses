@@ -160,14 +160,33 @@ function amountCondition(min: number | null, max: number | null): ReactNode {
   return null
 }
 
-// `Title contains "amazon" · at most 30,00 € · expenses`
+// "Expenses up to 30,00 € with “amazon” in the title"; a rule on the title alone reads `Title contains "amazon"`.
 function whenText(rule: RulePayload): ReactNode {
-  const amount = amountCondition(rule.min_amount_cents ?? null, rule.max_amount_cents ?? null)
+  const min = rule.min_amount_cents ?? null
+  const max = rule.max_amount_cents ?? null
+  if (!rule.transaction_type && min === null && max === null) return `Title ${titleCondition(rule.match_type, rule.match_value)}`
+  const subject = rule.transaction_type === "income" ? "Income" : rule.transaction_type === "expense" ? "Expenses" : "Transactions"
+  const title =
+    rule.match_type === "contains"
+      ? `with “${rule.match_value}” in the title`
+      : `whose title ${titleCondition(rule.match_type, rule.match_value)}`
   return (
     <>
-      Title {titleCondition(rule.match_type, rule.match_value)}
-      {amount ? <> · {amount}</> : null}
-      {rule.transaction_type ? ` · ${rule.transaction_type === "income" ? "income" : "expenses"} only` : null}
+      {subject}{" "}
+      {min !== null && max !== null ? (
+        <>
+          between <Amount cents={min} /> and <Amount cents={max} />{" "}
+        </>
+      ) : min !== null ? (
+        <>
+          at least <Amount cents={min} />{" "}
+        </>
+      ) : max !== null ? (
+        <>
+          up to <Amount cents={max} />{" "}
+        </>
+      ) : null}
+      {title}
     </>
   )
 }

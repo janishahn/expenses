@@ -90,7 +90,7 @@ test("uses the unified multi-tag filter from each mobile sheet", async ({ page }
   await expect(list.getByRole("listitem", { name: `${marker} regular` })).toBeVisible()
   await expect(page.getByRole("button", { name: "Excluding: 2 tags" })).toBeVisible()
 
-  await page.getByRole("button", { name: "Filter · 1" }).tap()
+  await page.getByRole("button", { name: "Filter", exact: true }).tap()
   sheet = page.getByRole("dialog", { name: "Filter" })
   await sheet.getByRole("radio", { name: "Only include" }).tap()
   await expect(page).toHaveURL(new RegExp(`tags=${tagIds[0]}%2C${tagIds[1]}`))
@@ -120,7 +120,7 @@ test("uses the unified multi-tag filter from each mobile sheet", async ({ page }
   await sheet.getByRole("checkbox", { name: vacationName }).click()
   await expect(page).toHaveURL(new RegExp(`exclude_tags=${tagIds[0]}(?:&|$)`))
   await page.keyboard.press("Escape")
-  await expect(page.getByRole("button", { name: "Filter · 1" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Filter, 1 tag" })).toBeVisible()
   const recent = page.getByRole("region", { name: "Recent" })
   await expect(recent.getByRole("listitem", { name: `${marker} regular` })).toBeVisible()
   await expect(recent.getByRole("listitem", { name: `${marker} vacation` })).toHaveCount(0)
@@ -132,7 +132,7 @@ test("uses the unified multi-tag filter from each mobile sheet", async ({ page }
   await sheet.getByRole("checkbox", { name: projectName }).click()
   await expect(page).toHaveURL(new RegExp(`tags=${tagIds[0]}%2C${tagIds[1]}`))
   await page.keyboard.press("Escape")
-  await expect(page.getByRole("button", { name: "Filter · 2" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Filter, 2 tags" })).toBeVisible()
   await expect(page.getByText("Spent", { exact: true }).first().locator("..")).toContainText("140,00 €")
 
   await isolated.request.dispose()

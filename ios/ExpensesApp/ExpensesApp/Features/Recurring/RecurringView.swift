@@ -231,9 +231,17 @@ private struct RecurringRuleRow: View {
         } content: {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(rule.label)
-                Text("\(rule.intervalUnit.repeats(rule.intervalCount)) · Next \(AppFormatters.shortDay(AppFormatters.localDay(rule.nextOccurrence)))")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                let next = "Next \(AppFormatters.shortDay(AppFormatters.localDay(rule.nextOccurrence)))"
+                let full = "\(next), then \(rule.intervalUnit.repeats(rule.intervalCount).lowercased())"
+                // "Next 5 Dec, then every month"; the cadence goes first when the row is narrow, and
+                // the whole phrase wraps at the largest text sizes.
+                ViewThatFits(in: .horizontal) {
+                    Text(full).lineLimit(1)
+                    Text(next).lineLimit(1)
+                    Text(full)
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
             }
         } trailing: {
             AmountText(rule.amountCents, currencyCode: rule.currencyCode, signed: rule.type == .income)

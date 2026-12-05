@@ -10,6 +10,8 @@ type PillProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   leading?: ReactNode
   // A pill whose value is set shows the selected fill.
   set?: boolean
+  // How many values are set, as a small badge after the label; the caller names it in aria-label.
+  count?: number
   // Shows an ✕ that clears the value without opening the pill.
   onClear?: () => void
   clearLabel?: string
@@ -17,13 +19,18 @@ type PillProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 
 // Filter pills, entry-dialog chips, and the sort pill.
 export const Pill = forwardRef<HTMLButtonElement, PillProps>(function Pill(
-  { icon: IconComponent, leading, set = false, onClear, clearLabel, className, children, type = "button", ...props },
+  { icon: IconComponent, leading, set = false, count, onClear, clearLabel, className, children, type = "button", ...props },
   ref
 ) {
   const pill = (
     <button ref={ref} type={type} className={clsx(s.pill, set && s.pillSet, className)} {...props}>
       {IconComponent ? <IconComponent aria-hidden="true" /> : leading}
       <span className={s.pillLabel}>{children}</span>
+      {count ? (
+        <span className={s.pillCount} aria-hidden="true">
+          {count}
+        </span>
+      ) : null}
     </button>
   )
   if (!onClear) return pill

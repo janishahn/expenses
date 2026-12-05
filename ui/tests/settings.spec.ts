@@ -31,7 +31,7 @@ test.describe.serial("Settings and ordinary-user flows", () => {
     const first = await issued.inputValue()
     expect(first.length).toBeGreaterThan(6)
     await expect(label).toContainText(`Token ending in ${first.slice(-6)}`)
-    await expect(page.getByText("not used yet")).toBeVisible()
+    await expect(page.getByText("Not used yet")).toBeVisible()
     // The clipboard is stubbed, so both outcomes are deterministic.
     await page.evaluate(() => {
       Object.defineProperty(navigator, "clipboard", {

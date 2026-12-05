@@ -10,7 +10,7 @@ import { useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch, getApiErrorMessage } from "../app/api"
 import type { CategoriesResponse, CategoryListItem, TransactionsResponse } from "../app/api-types"
 import type { components } from "../app/api-schema"
-import { formatShortDate } from "../app/format"
+import { formatCount, formatShortDate } from "../app/format"
 import { useQueuedSave } from "../app/queued-save"
 import { categoryIconName, DEFAULT_CATEGORY_ICON_KEY } from "../components/categoryIconsCatalog"
 import { ValuePopover } from "../components/FormPopover"
@@ -323,17 +323,11 @@ function CategoryPeek({
             trigger={<PropertyButton>{category.order ?? 0}</PropertyButton>}
           />
         </Property>
+        {/* Uses count reimbursements too, so the amount and the count are separate facts. */}
         <Property label={periodLabel(period, DEFAULT_PERIOD_PRESETS)}>
-          <span>
-            {usesText(category.usage_count ?? 0)}
-            {sum ? (
-              <>
-                {" · "}
-                <Amount cents={sum} kind={category.type === "income" ? "income" : "expense"} />
-              </>
-            ) : null}
-          </span>
+          <Amount cents={sum} kind={category.type === "income" ? "income" : "expense"} />
         </Property>
+        <Property label="Uses">{formatCount(category.usage_count ?? 0)}</Property>
         {category.archived_at ? <Property label="Archived">{formatShortDate(category.archived_at)}</Property> : null}
       </PropertyList>
       <PeekSection

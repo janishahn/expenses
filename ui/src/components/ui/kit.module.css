@@ -126,6 +126,11 @@
 .pill:has(> svg:first-child) { padding-left: 7px; }
 .pillSet { background: var(--selected); box-shadow: none; }
 .pillLabel { overflow: hidden; text-overflow: ellipsis; }
+.pillCount {
+  min-width: 18px; height: 18px; display: inline-grid; place-items: center; padding: 0 5px; margin-right: -3px;
+  border-radius: var(--r-chip); background: var(--chip); box-shadow: 0 0 0 1px var(--chip-edge);
+  color: var(--ink-2); font-size: var(--text-12); font-variant-numeric: tabular-nums;
+}
 .pillInner {
   display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 0; border: 0;
   background: none; color: inherit; font: inherit; cursor: pointer;
@@ -513,6 +518,12 @@
 /* Room for the buttons' rings inside the cell's clip. */
 .cell > .acts { padding: 2px; }
 .cellWrap { white-space: normal; }
+.cellTwoLine { padding-block: 4px; }
+.cellLine { display: block; overflow: hidden; text-overflow: ellipsis; }
+.cellDetail { font-size: var(--text-12); color: var(--ink-3); }
+.cellDetailMobile { display: none; }
+/* A marker icon before a cell's value, such as a price change's arrow. */
+.cell > svg[role="img"], .cellLine > svg[role="img"] { display: inline-block; width: var(--icon-12); height: var(--icon-12); color: var(--ink-3); vertical-align: -1px; }
 .strong { font-weight: 500; }
 .hasSel .cb, .cb[data-state="checked"], .cb:focus-visible { opacity: 1; }
 /* Room below the last row and the pager for the floating bulk bar. */
@@ -553,6 +564,8 @@
 .statusOk svg { color: var(--income); }
 .statusBad, .statusBad svg { color: var(--over); }
 .statusWrap { white-space: normal; align-items: flex-start; }
+.statusWrap svg { margin-top: 1px; }
+.statusLine { display: block; margin-top: 2px; font-size: var(--text-12); color: var(--ink-3); }
 .statusWrap svg { margin-top: 1px; }
 
 .bulk {
@@ -626,8 +639,9 @@
 .pvCell { min-width: 0; min-height: 30px; display: grid; align-content: center; justify-items: start; }
 .pv > svg { width: var(--icon-16); height: var(--icon-16); flex: none; }
 .pvStrong { font-weight: 600; }
+/* The negative margin lets the hover fill reach past the text; the width cap counts it back in. */
 .recLink {
-  min-width: 0; max-width: 100%; display: inline-flex; align-items: center; gap: 6px; margin: 0 -6px; padding: 3px 6px;
+  min-width: 0; max-width: calc(100% + 12px); display: inline-flex; align-items: center; gap: 6px; margin: 0 -6px; padding: 3px 6px;
   border-radius: var(--r-ctl); color: inherit; text-decoration: none;
 }
 .recLink svg { width: var(--icon-16); height: var(--icon-16); flex: none; }
@@ -704,6 +718,7 @@
 }
 .chartTip { display: grid; gap: 2px; }
 .chartTipTitle { color: var(--ink); font-weight: 500; }
+.chartTipPeriod { margin-top: -2px; color: var(--ink-3); }
 .chartTipRow { display: flex; align-items: center; gap: 6px; }
 .chartTipRow b { margin-left: auto; padding-left: 12px; }
 .pointerTip { position: absolute; z-index: 60; pointer-events: none; }
@@ -925,6 +940,7 @@
 .settingsSplit .sbody { overflow: visible; }
 .srow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; min-height: 48px; padding: 8px 16px; }
 .srowLabel { min-width: 0; }
+.srowDetail { margin-top: 2px; font-size: var(--text-12); color: var(--ink-3); }
 .srowValue { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .srowStack { grid-template-columns: minmax(0, 1fr); }
 .srowStack .srowValue { justify-content: flex-start; }
@@ -1025,11 +1041,14 @@ button.actHead { cursor: pointer; }
 /* Rows share one grid, so dates and amounts line up from row to row. */
 .approvalRows { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto auto; column-gap: 10px; padding: 2px 14px 4px; }
 .approval:is([data-state="dismissed"], [data-state="failed"]) .approvalRows { opacity: 0.55; transition: opacity 200ms var(--ease-out); }
-.approvalRow { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; min-height: 36px; }
+.approvalRow { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; min-height: 36px; padding-block: 4px; }
 /* Rows wrap, so the user sees all of a change before approving it. */
 .approvalText { min-width: 0; overflow-wrap: anywhere; }
 .approvalText b { font-weight: 500; }
 .approvalText > span { margin-left: 6px; color: var(--ink-3); }
+.approvalText > div { color: var(--ink-3); }
+.approvalText > .tags { display: inline-flex; flex-wrap: wrap; overflow: visible; vertical-align: middle; }
+.approvalText > .tags > .tag { flex: 0 1 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .approvalSubDate { display: none; }
 .approvalDate { color: var(--ink-3); white-space: nowrap; }
 .approvalAmount { text-align: right; font-weight: 500; white-space: nowrap; }
@@ -1123,7 +1142,7 @@ button.actHead { cursor: pointer; }
   .approvalRow { min-height: 44px; padding-block: 5px; }
   .approvalText { display: grid; white-space: normal; }
   .approvalText b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .approvalText > span { margin-left: 0; font-size: var(--text-12); }
+  .approvalText > :is(span, div) { margin-left: 0; font-size: var(--text-12); }
   .approvalSubDate { display: inline; }
   .approvalDate { display: none; }
   .iconGrid { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
@@ -1165,6 +1184,8 @@ button.actHead { cursor: pointer; }
   .rowEndControl { grid-row: 1; grid-column: -2; justify-self: end; }
   .hideMobile { display: none !important; }
   .amtMarkMobile { display: inline-block; }
+  .cellTwoLineMobile { padding-block: 4px; }
+  .cellDetailMobile { display: block; }
   .day { padding: 0 16px; }
   /* A band action keeps its 44px target inside the list's clip. */
   .day:has(.btn) { height: 44px; }

@@ -76,7 +76,7 @@ test.describe("Budgets Page", () => {
     ).toBeVisible()
     row = page.getByRole("listitem", { name: categoryName })
     await expect(row).toContainText(/321\s?€/)
-    await expect(row).not.toContainText("adjusted")
+    await expect(row.getByRole("img", { name: /^Adjusted/, includeHidden: true })).toHaveCount(0)
   })
 
   test("applies a peek edit to only the selected month by default, or to later months on request", async ({
@@ -105,18 +105,18 @@ test.describe("Budgets Page", () => {
     await editor.getByRole("textbox", { name: "Amount" }).fill("450.00")
     await editor.getByRole("button", { name: "Save" }).click()
 
-    await expect(peek.getByRole("button", { name: /^Amount/ })).toContainText(
-      /450,00\s?€.*usually 300,00\s?€/,
-    )
+    await expect(peek.getByRole("button", { name: /^Amount/ })).toContainText(/450,00\s?€/)
+    await expect(peek).toContainText(/Usually\s*300,00\s?€/)
     await expect(peek.getByText("Every month")).toBeVisible()
     const row = page.getByRole("listitem", { name: categoryName })
-    await expect(row).toContainText("adjusted")
+    // The flag hides beside the open peek, which shows Usually instead.
+    await expect(row.getByRole("img", { name: /^Adjusted from 300\s?€$/, includeHidden: true })).toBeAttached()
     await expect(row).toContainText(/450\s?€/)
 
     await page.getByRole("button", { name: "Next month" }).click()
     const nextRow = page.getByRole("listitem", { name: categoryName })
     await expect(nextRow).toContainText(/300\s?€/)
-    await expect(nextRow).not.toContainText("adjusted")
+    await expect(nextRow.getByRole("img", { name: /^Adjusted/, includeHidden: true })).toHaveCount(0)
 
     await nextRow.click()
     await peek.getByRole("button", { name: /^Amount/ }).click()
@@ -127,7 +127,7 @@ test.describe("Budgets Page", () => {
     await page.getByRole("button", { name: "Next month" }).click()
     const laterRow = page.getByRole("listitem", { name: categoryName })
     await expect(laterRow).toContainText(/260\s?€/)
-    await expect(laterRow).not.toContainText("adjusted")
+    await expect(laterRow.getByRole("img", { name: /^Adjusted/, includeHidden: true })).toHaveCount(0)
   })
 
   test("shows yearly budgets and creates annual budgets in place", async ({

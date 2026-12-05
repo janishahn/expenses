@@ -263,7 +263,7 @@ struct ReconciliationView: View {
                 await reload()
             }
         } label: {
-            BankRowLabel(row: row, symbol: resolution.symbol, detail: resolvedDetail(row, resolution: resolution))
+            BankRowLabel(row: row, symbol: resolution.symbol, detail: resolvedDetail(row, resolution: resolution), outcome: resolution.title)
         }
         .navigationLinkIndicatorVisibility(.hidden)
         .contextMenu {
@@ -311,20 +311,29 @@ struct ReconciliationView: View {
         let day = AppFormatters.shortDay(AppFormatters.localDay(row.bookingDate))
         switch band {
         case .suggested:
-            return row.suggestedTransaction.map { "\(day) · \($0.displayTitle)" } ?? day
+            return row.suggestedTransaction.map(transactionLine) ?? day
         case .ambiguous:
-            return "\(day) · \(row.candidateCount) possible matches"
+            return "\(row.candidateCount) possible matches on \(day)"
         case .missing:
             return day
         }
     }
 
+    // "Rewe weekly shop on 3 Dec" dates the transaction itself, which can differ from the booking day.
+    private func transactionLine(_ transaction: BankReconciliationTransaction) -> String {
+        "\(transaction.displayTitle) on \(AppFormatters.shortDay(AppFormatters.localDay(transaction.date)))"
+    }
+
     private func resolvedDetail(_ row: BankStatementRow, resolution: BankRowResolution) -> String {
         let day = AppFormatters.shortDay(AppFormatters.localDay(row.bookingDate))
-        if resolution != .ignored, let transaction = row.suggestedTransaction {
-            return "\(day) · \(transaction.displayTitle)"
+        // The glyph (link, plus, eye-slash) and the Resolved segment already say what happened.
+        switch resolution {
+        case .matched, .created:
+            return row.suggestedTransaction.map(transactionLine) ?? day
+        case .ignored:
+            // The eye-slash glyph already says Ignored, so the line gives the reason.
+            return row.ignoreReason.map { "\($0) on \(day)" } ?? "Ignored"
         }
-        return [day, resolution.title, row.ignoreReason].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func reload() async {
@@ -516,7 +525,7 @@ extension BankReconciliationTransaction {
     /// How far the transaction's date is from the booking: "same day", "2 days earlier".
     var dayDistance: String {
         if dateDeltaDays == 0 {
-            return "same day"
+            return "Same day"
         }
         let count = abs(dateDeltaDays)
         return "\(count) \(count == 1 ? "day" : "days") \(dateDeltaDays > 0 ? "earlier" : "later")"
@@ -546,9 +555,12 @@ struct BankAmount: View {
 }
 
 private struct BankRowLabel: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let row: BankStatementRow
     let symbol: String
     let detail: String
+    /// Resolved rows: the outcome the glyph shows, such as Ignored, for VoiceOver.
+    var outcome: String? = nil
 
     var body: some View {
         TrailingRow {
@@ -556,13 +568,16 @@ private struct BankRowLabel: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .glyphColumn()
-                .accessibilityHidden(true)
+                .accessibilityLabel(outcome ?? "")
+                .accessibilityHidden(outcome == nil)
         } content: {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(row.title)
+                // "Salary transfer - ACME GmbH on 2 Dec" wraps rather than lose its date.
                 Text(detail)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
             }
         } trailing: {
             BankAmount(cents: row.amountCents, currency: row.currency)

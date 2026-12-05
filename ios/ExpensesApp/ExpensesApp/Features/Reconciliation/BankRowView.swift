@@ -43,6 +43,10 @@ struct BankRowView: View {
                 Section {
                     LabeledContent("Booked", value: AppFormatters.day(AppFormatters.localDay(row.bookingDate)))
                     LabeledContent("Account", value: row.accountLabel)
+                    // The title is the payee when there is one, so the booking text gets its own row.
+                    if let bookingText = row.bookingText, !bookingText.isEmpty, row.payee?.isEmpty == false {
+                        LabeledContent("Booking text", value: bookingText)
+                    }
                     if resolved, let resolution = row.resolution {
                         LabeledContent("Outcome", value: resolution.title)
                         if resolution == .ignored {
@@ -67,11 +71,14 @@ struct BankRowView: View {
                     .expensesRowBackground()
                 }
 
-                Section("Purpose") {
-                    Text(row.purpose ?? row.rawDescription)
-                        .textSelection(.enabled)
+                // Payee and booking text show above, so only a real purpose shows here.
+                if let purpose = row.purpose {
+                    Section("Purpose") {
+                        Text(purpose)
+                            .textSelection(.enabled)
+                    }
+                    .expensesRowBackground()
                 }
-                .expensesRowBackground()
 
                 if !resolved {
                     matchSection
@@ -196,7 +203,7 @@ struct BankRowView: View {
     private func candidateLabel(_ transaction: BankReconciliationTransaction) -> some View {
         LedgerRow(
             title: transaction.displayTitle,
-            detail: "\(AppFormatters.shortDay(AppFormatters.localDay(transaction.date))) · \(transaction.dayDistance)",
+            detail: transaction.dayDistance,
             categoryID: transaction.categoryID,
             iconKey: transaction.categoryIcon,
             categoryName: transaction.category,

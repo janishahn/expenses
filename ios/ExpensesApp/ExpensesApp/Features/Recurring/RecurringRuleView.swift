@@ -460,9 +460,13 @@ struct RecurringRuleView: View {
                 } else {
                     let end = shown.endDate.map(ruleDay)
                     let dates = preview.occurrences.filter { day in end.map { day <= $0 } ?? true }
-                    // No-break spaces keep each date on one line.
-                    Text(dates.isEmpty ? "None" : dates.map { AppFormatters.shortDay(AppFormatters.localDay($0)).replacingOccurrences(of: " ", with: "\u{00A0}") }.joined(separator: " · "))
-                        .foregroundStyle(dates.isEmpty ? .secondary : .primary)
+                    if dates.isEmpty {
+                        Text("None")
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(dates, id: \.self) { day in
+                        Text(AppFormatters.shortDay(AppFormatters.localDay(day)))
+                    }
                 }
             }
         }

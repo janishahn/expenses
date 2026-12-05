@@ -111,7 +111,7 @@ test("uses one multi-tag include or exclude filter across desktop data surfaces"
   await filterPanel.getByRole("checkbox", { name: projectName }).click()
   await expect(page).toHaveURL(new RegExp(`exclude_tags=${tagIds[0]}%2C${tagIds[1]}`))
   await page.keyboard.press("Escape")
-  await expect(page.getByRole("button", { name: "Filter · 2" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Filter, 2 tags" })).toBeVisible()
   const recent = page.getByRole("region", { name: "Recent" })
   await expect(recent.getByRole("listitem", { name: `${marker} regular` })).toBeVisible()
   await expect(recent.getByRole("listitem", { name: `${marker} vacation` })).toHaveCount(0)
@@ -134,7 +134,7 @@ test("uses one multi-tag include or exclude filter across desktop data surfaces"
   await filterPanel.getByRole("checkbox", { name: projectName }).click()
   await expect(page).toHaveURL(new RegExp(`tags=${tagIds[0]}%2C${tagIds[1]}`))
   await page.keyboard.press("Escape")
-  await expect(page.getByRole("button", { name: "Filter · 2" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Filter, 2 tags" })).toBeVisible()
   await expect(page.getByText("Spent", { exact: true }).first().locator("..")).toContainText("140,00 €")
 
   await isolated.request.dispose()

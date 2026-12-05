@@ -109,30 +109,34 @@ struct CategorizationSettingsView: View {
     }
 
     private func status(_ settings: AutoCategorizationSettings) -> some View {
-        let previous = settings.trainedAt.map { "using the model from \(AppFormatters.shortDay($0))" }
+        let trainedDay = settings.trainedAt.map { AppFormatters.day($0) }
+        let requirement = "Needs \(settings.minHistory) categorized expenses with titles in 2 categories"
         return Group {
             switch settings.trainingStatus {
             case .ready:
                 Label {
-                    Text(settings.trainedAt.map { "Active · trained \(AppFormatters.dateTime($0))" } ?? "Active")
+                    facts("Active", settings.trainedAt.map { "Trained \(AppFormatters.dateTime($0))" })
                 } icon: {
                     Image(systemName: "checkmark.circle")
                         .foregroundStyle(ExpensesTheme.income(for: scheme))
                 }
             case .training:
                 Label {
-                    Text(previous == nil ? "Training" : "Active · retraining")
+                    facts(trainedDay == nil ? "Training" : "Retraining")
                 } icon: {
+                    // A spinner has no text baseline; centre it on the first line's letters.
                     ProgressView()
+                        .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
                 }
             case .insufficientData:
-                Label(
-                    "\(previous.map { "Not enough history to retrain · \($0)" } ?? "Not enough history") · needs \(settings.minHistory) categorized expenses with titles in 2 categories",
-                    systemImage: "exclamationmark.circle"
-                )
+                Label {
+                    facts("Not enough history", requirement, trainedDay.map { "Using the model from \($0)" })
+                } icon: {
+                    Image(systemName: "exclamationmark.circle")
+                }
             case .failed:
                 Label {
-                    Text(previous.map { "Training failed · \($0)" } ?? "Training failed · retries at the next weekly check")
+                    facts("Training failed", trainedDay.map { "Using the model from \($0)" } ?? "Retries at the next weekly check")
                 } icon: {
                     Image(systemName: "exclamationmark.triangle")
                         .foregroundStyle(ExpensesTheme.expense(for: scheme))
@@ -141,10 +145,22 @@ struct CategorizationSettingsView: View {
                 // A status line, so it reads as a sentence.
                 // ast-grep-ignore: ios-title-case
                 Label("Waiting for the first training", systemImage: "hourglass")
+                    .foregroundStyle(.secondary)
             }
         }
+        .labelStyle(FirstLineLabelStyle())
         .font(.subheadline)
-        .foregroundStyle(.secondary)
+    }
+
+    /// The state, then one muted line for each fact about it.
+    private func facts(_ state: String, _ lines: String?...) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.xxs) {
+            Text(state)
+            ForEach(lines.compactMap { $0 }, id: \.self) { line in
+                Text(line)
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 
     private func load() async {
@@ -164,6 +180,17 @@ struct CategorizationSettingsView: View {
             enteredThreshold = nil
         } else {
             error = model.lastError?.message ?? "Couldn't save automatic categorization."
+        }
+    }
+}
+
+/// A label whose icon stays beside the first line when the title runs to several lines.
+private struct FirstLineLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.m) {
+            configuration.icon
+                .glyphColumn()
+            configuration.title
         }
     }
 }

@@ -19,6 +19,11 @@ export function useUsageScope(): UsageScope | null {
   return { feature: feature as AIFeature, backend: params.get("backend"), model }
 }
 
+// A feature's name inside a phrase: "for receipt items", but "for Assistant".
+export function featurePhrase(feature: AIFeature): string {
+  return feature === "spending_chat" ? FEATURE_NAMES[feature] : FEATURE_NAMES[feature].toLowerCase()
+}
+
 export function usageScopeTitle(scope: UsageScope): string {
-  return `${FEATURE_NAMES[scope.feature]} · ${scope.model}`
+  return `${scope.model} for ${featurePhrase(scope.feature)}`
 }

@@ -23,12 +23,11 @@ struct AdminSystemView: View {
                 Section {
                     LabeledContent("Version", value: info.appVersion)
                     LabeledContent("Environment", value: info.environment)
-                    file("Database", detail: "\(info.dbPath) · \(megabytes(info.dbSizeMB))")
+                    file("Database", detail: info.dbPath)
+                    LabeledContent("Database size", value: megabytes(info.dbSizeMB))
                     LabeledContent("Modified", value: info.dbModified.map(AppFormatters.dateTime) ?? "Unknown")
-                    file(
-                        "Logs",
-                        detail: "\(info.logPath) · \(megabytes(info.logSizeMB)) · \(info.logRetainedFiles == 1 ? "1 file" : "\(info.logRetainedFiles) files")"
-                    )
+                    file("Logs", detail: info.logPath)
+                    LabeledContent("Log size", value: "\(megabytes(info.logSizeMB)) in \(info.logRetainedFiles == 1 ? "1 file" : "\(info.logRetainedFiles) files")")
                     LabeledContent("Logs modified", value: info.logModified.map(AppFormatters.dateTime) ?? "Unknown")
                 }
                 .expensesRowBackground()

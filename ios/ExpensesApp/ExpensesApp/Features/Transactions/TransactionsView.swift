@@ -408,6 +408,19 @@ struct DayGroup: Identifiable {
     }
 }
 
+/// Rows in list order, split where the day changes, as `DayGroup` does for the ledger.
+func dayRuns<Row>(_ rows: [Row], day: (Row) -> Date) -> [(date: Date, rows: [Row])] {
+    var runs: [(date: Date, rows: [Row])] = []
+    for row in rows {
+        if runs.last?.date == day(row) {
+            runs[runs.count - 1].rows.append(row)
+        } else {
+            runs.append((date: day(row), rows: [row]))
+        }
+    }
+    return runs
+}
+
 /// Loads the next page when it scrolls into view.
 struct NextPageSection: View {
     let page: Int

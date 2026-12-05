@@ -208,16 +208,12 @@ struct CategoryDetailView: View {
             }
             .fieldError(saves.errors[.order])
 
+            // Uses count reimbursements too, so the amount and the count are separate facts.
             LabeledContent(model.categoriesPeriod.title) {
-                HStack(spacing: Spacing.xs) {
-                    Text(usesText(category.usageCount))
-                    if sum != 0 {
-                        Text("·")
-                        AmountText(sum)
-                            .foregroundStyle(category.type == .income ? ExpensesTheme.income(for: scheme) : .secondary)
-                    }
-                }
+                AmountText(sum)
+                    .foregroundStyle(category.type == .income ? ExpensesTheme.income(for: scheme) : .secondary)
             }
+            LabeledContent("Uses", value: category.usageCount.formatted())
 
             if let archivedAt = category.archivedAt {
                 LabeledContent("Archived", value: AppFormatters.shortDay(archivedAt))

@@ -1,6 +1,7 @@
 import { Fragment, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "react-router-dom"
+import { WarningIcon } from "@phosphor-icons/react/Warning"
 import { apiFetch } from "../app/api"
 import type { AIUsage, AIUsageChat, AIUsageChatDetail, AIUsagePeriod, AIUsageRun, AIUsageSlice } from "../app/api-types"
 import { formatCount, formatShortDate, formatShortDateTime } from "../app/format"
@@ -16,7 +17,7 @@ import { Peek, PeekHeadline, PeekSection } from "../components/ui/Peek"
 import { Property, PropertyList } from "../components/ui/PropertyList"
 import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { MetricStrip, Sheet, type Metric } from "../components/ui/Sheet"
-import { FEATURE_NAMES, type UsageScope } from "./ai-usage"
+import { FEATURE_NAMES, featurePhrase, type UsageScope } from "./ai-usage"
 
 const RUN_STATUS: Record<AIUsageRun["status"], string> = {
   running: "Running",
@@ -37,8 +38,8 @@ const CHAT_COLUMNS: Columns = {
   mobileColumns: "minmax(0, 1fr) auto",
 }
 const RUN_COLUMNS: Columns = {
-  columns: "minmax(0, 1fr) 96px 96px",
-  mobileColumns: "minmax(0, 1fr) auto",
+  columns: "minmax(0, 1fr) auto 96px 96px",
+  mobileColumns: "minmax(0, 1fr) auto auto",
 }
 const MONTH = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" })
 const MONTH_YEAR = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" })
@@ -77,11 +78,11 @@ function sliceColor(index: number): string {
   return `var(--cat-${(index % 8) + 1})`
 }
 
-// "qwen3 on local"; the feature joins it when the same model serves several features.
+// "qwen3 on local"; "for receipt items" joins it when the same model serves several features.
 function sliceName(slice: AIUsageSlice, slices: AIUsageSlice[]): string {
   const name = slice.backend ? `${slice.model} on ${slice.backend}` : slice.model
   const shared = slices.some((other) => other !== slice && other.model === slice.model && other.backend === slice.backend)
-  return shared ? `${name} · ${FEATURE_NAMES[slice.feature]}` : name
+  return shared ? `${name} for ${featurePhrase(slice.feature)}` : name
 }
 
 function scopeHref(slice: AIUsageSlice): string {
@@ -117,10 +118,6 @@ function localTime(iso: string): string {
 }
 
 function usageMetrics(totals: AIUsage["totals"], chats: boolean): Metric[] {
-  const runDetail = [
-    totals.failed_runs ? `${formatCount(totals.failed_runs)} failed` : null,
-    totals.p95_duration_ms != null ? `${seconds(totals.p95_duration_ms)} p95` : null,
-  ].filter(Boolean)
   return [
     {
       label: "Cost",
@@ -137,7 +134,8 @@ function usageMetrics(totals: AIUsage["totals"], chats: boolean): Metric[] {
       value: formatCount(totals.total_tokens),
       detail: `${formatCount(totals.cached_input_tokens)} cached`,
     },
-    { label: "Runs", value: formatCount(totals.runs), detail: runDetail.length ? runDetail.join(" · ") : undefined },
+    { label: "Runs", value: formatCount(totals.runs), detail: totals.failed_runs ? `${formatCount(totals.failed_runs)} failed` : undefined },
+    ...(totals.p95_duration_ms != null ? [{ label: "Response time", value: seconds(totals.p95_duration_ms), detail: "p95" }] : []),
     ...(chats ? [{ label: "Chats", value: formatCount(totals.chats), detail: counted(totals.turns, "turn") }] : []),
   ]
 }
@@ -392,13 +390,12 @@ function RunRow({ run }: { run: AIUsageRun }) {
       {...RUN_COLUMNS}
       label={`${RUN_STATUS[run.status]} turn at ${localTime(run.created_at)}, ${formatCount(run.total_tokens)} tokens, ${run.cost_usd !== null ? usd(run.cost_usd) : "not priced"}`}
     >
+      <Cell>{localTime(run.created_at)}</Cell>
       <Cell>
-        {localTime(run.created_at)}
         {run.status !== "completed" ? (
-          <>
-            {" · "}
-            <Status tone={failed ? "bad" : "neutral"}>{RUN_STATUS[run.status]}</Status>
-          </>
+          <Status icon={failed ? WarningIcon : undefined} tone={failed ? "bad" : "neutral"}>
+            {RUN_STATUS[run.status]}
+          </Status>
         ) : null}
       </Cell>
       <Cell align="right" hide="mobile">

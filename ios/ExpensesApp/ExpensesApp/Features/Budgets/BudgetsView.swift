@@ -70,6 +70,7 @@ extension BudgetsResponse {
 
 struct BudgetsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Binding var month: CalendarMonth
     @State private var comparing = false
     @State private var showsInactive = false
@@ -323,7 +324,7 @@ struct BudgetsView: View {
             }
         } header: {
             AdaptiveRow {
-                Text(kind == .month ? "Monthly" : "Annual · \(period)")
+                Text(kind == .month ? "Monthly" : "Annual")
             } trailing: {
                 if !rows.isEmpty {
                     SpentAgainst(
@@ -347,12 +348,11 @@ struct BudgetsView: View {
         } content: {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(Self.label(template))
-                HStack(spacing: Spacing.xs) {
-                    AmountText(template.amountCents, decimals: false)
-                    Text("per \(yearly ? "year" : "month") · \(period(template.startsOn))\(template.endsOn.map { " – \(period($0))" } ?? " onward")")
-                }
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+                // "180 € per month from Jan 2025 to Jun 2026", one phrase that wraps as a whole.
+                Text("\(model.amountString(template.amountCents, decimals: false)) per \(yearly ? "year" : "month") from \(period(template.startsOn))\(template.endsOn.map { " to \(period($0))" } ?? "")")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
             }
         } trailing: {
             Button {

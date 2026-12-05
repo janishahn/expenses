@@ -108,7 +108,8 @@ test.describe("Transactions Page (mobile)", () => {
 
     await expect(list.getByRole("listitem", { name: `${marker} match` })).toBeVisible()
     await expect(list.getByRole("listitem", { name: `${marker} other` })).toHaveCount(0)
-    await expect(page.getByRole("button", { name: "Filter · 3" })).toBeVisible()
+    // The chips show each filter, so the pill carries no count.
+    await expect(page.getByRole("button", { name: "Filter", exact: true })).toBeVisible()
     await expect(page.getByRole("button", { name: "Clear type filter" })).toBeVisible()
     await expect(page.getByRole("button", { name: "Clear category filter" })).toBeVisible()
     await expect(page.getByRole("button", { name: "Clear tag filter" })).toBeVisible()
@@ -232,7 +233,7 @@ test.describe("Transactions Page (mobile)", () => {
     })
     expect(incomeCategory.ok()).toBeTruthy()
     const today = new Date().toISOString().slice(0, 10)
-    const reimbursementId = await createTransaction(request, token, {
+    await createTransaction(request, token, {
       date: today,
       occurred_at: `${today}T13:00:00`,
       type: "income",
@@ -249,7 +250,7 @@ test.describe("Transactions Page (mobile)", () => {
     await expect(peek.getByRole("button", { name: /^Durable/ })).toHaveCount(0)
     await peek.getByRole("button", { name: "Add reimbursement" }).tap()
     const sheet = page.getByRole("dialog", { name: "Add reimbursement" })
-    await sheet.getByLabel("From").selectOption(String(reimbursementId))
+    await sheet.getByRole("listitem", { name: `Mobile share ${stamp}` }).tap()
     await sheet.getByRole("button", { name: "⅓" }).tap()
     await expect(sheet.getByRole("textbox", { name: "Amount" })).toHaveValue("20,00")
     await sheet.getByRole("button", { name: "Allocate" }).tap()
@@ -261,7 +262,8 @@ test.describe("Transactions Page (mobile)", () => {
     await page.getByRole("menuitem", { name: "Track as durable…" }).tap()
     await page.getByRole("dialog", { name: "Durable purchase" }).getByRole("button", { name: "Track" }).tap()
     // A year at the 40 € left after the reimbursement.
-    await expect(peek.getByRole("button", { name: /^Durable / })).toContainText("0,11 € per day")
+    await expect(peek.getByRole("button", { name: /^Durable / })).toBeVisible()
+    await expect(peek).toContainText(/Per day\s*0,11\s?€/)
     await peek.getByRole("button", { name: /^Durable / }).tap()
     const editor = page.getByRole("dialog", { name: "Durable purchase" })
     await editor.getByLabel("Ended").fill(today)

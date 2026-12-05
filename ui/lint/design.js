@@ -135,11 +135,40 @@ const noHandFormattedNumbers = {
   },
 }
 
+// DESIGN.md "Copy": one label says one thing, so a middle dot never joins two facts.
+const DOT = String.fromCharCode(0xb7)
+const noDotSeparator = {
+  meta: {
+    type: "problem",
+    docs: { description: "Don't join two facts in one label with a middle dot." },
+  },
+  create(context) {
+    const report = (node) =>
+      context.report({
+        node,
+        message:
+          "A middle dot joins two facts: give the second its own place (property, column, row flag, muted line), connect them with real words, or drop it.",
+      })
+    return {
+      Literal(node) {
+        if (typeof node.value === "string" && node.value.includes(DOT)) report(node)
+      },
+      TemplateElement(node) {
+        if ((node.value.cooked ?? "").includes(DOT)) report(node)
+      },
+      JSXText(node) {
+        if (node.value.includes(DOT)) report(node)
+      },
+    }
+  },
+}
+
 export default {
   meta: { name: "design" },
   rules: {
     "no-raw-visual-classes": noRawVisualClasses,
     "icon-size": iconSize,
     "no-hand-formatted-numbers": noHandFormattedNumbers,
+    "no-dot-separator": noDotSeparator,
   },
 }
