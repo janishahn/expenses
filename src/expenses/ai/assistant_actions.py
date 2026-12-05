@@ -1271,7 +1271,9 @@ class CategoryName(BaseModel):
 def _rename_row(category: Category, name: str) -> ApprovalRow:
     return ApprovalRow(
         title=category.name,
-        detail=f"Renamed to {name}",
+        # The type tells apart an income and an expense category with the same name.
+        detail=f"{category.type.value.capitalize()} category",
+        lines=[f"Renamed to {name}"],
         category=_category_card(category),
     )
 
@@ -1450,15 +1452,23 @@ def _restore_rows(
                 row(f"Restores the budget {_span_phrase(target)}", target.amount_cents)
             )
             continue
-        was: list[str] = []
-        if current[target.id].ends_on != target.ends_on:
-            was.append(_span(current[target.id]))
-        if current[target.id].amount_cents != target.amount_cents:
-            was.append(_eur(current[target.id].amount_cents))
-        if was:
+        was = current[target.id]
+        if was.ends_on != target.ends_on:
+            amount = (
+                f" at {_eur(was.amount_cents)}"
+                if was.amount_cents != target.amount_cents
+                else ""
+            )
             rows.append(
                 row(
-                    f"{_span(target)} instead of {' at '.join(was)}",
+                    f"{_span(target)} instead of {_span(was)}{amount}",
+                    target.amount_cents,
+                )
+            )
+        elif was.amount_cents != target.amount_cents:
+            rows.append(
+                row(
+                    f"Changes the budget {_span_phrase(target)} back from {_eur(was.amount_cents)}",
                     target.amount_cents,
                 )
             )

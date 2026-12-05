@@ -398,7 +398,7 @@ function OpenReimbursementForm({ record, onDone }: { record: TransactionRecordSt
           <Row
             key={entry.reimbursement.id}
             columns="minmax(0, 1fr) auto"
-            label={entry.reimbursement.title || "Reimbursement"}
+            label={`${entry.reimbursement.title || "Reimbursement"}, ${shortDateLabel(entry.reimbursement.date)}, ${formatAmountPrivate(entry.remaining_to_allocate_cents)} left`}
             selected={entry.reimbursement.id === selected.reimbursement.id}
             onOpen={() => setSelectedId(entry.reimbursement.id)}
           >

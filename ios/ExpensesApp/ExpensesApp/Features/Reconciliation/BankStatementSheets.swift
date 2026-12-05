@@ -137,9 +137,10 @@ struct ImportStatementSheet: View {
         Section {
             LabeledContent("Rows", value: "\(preview.rows.count)")
             if let first = days.min(), let last = days.max() {
-                // "6 – 9 Nov 2026"; the first day drops its month when both share it.
+                // "6 – 9 Nov 2026"; the first day drops its month when both share it, and its year when both share that.
                 let sameMonth = Calendar.current.isDate(first, equalTo: last, toGranularity: .month)
-                let start = first.formatted(sameMonth ? Date.FormatStyle().day() : Date.FormatStyle().day().month(.abbreviated))
+                let sameYear = Calendar.current.isDate(first, equalTo: last, toGranularity: .year)
+                let start = first.formatted(sameMonth ? Date.FormatStyle().day() : sameYear ? Date.FormatStyle().day().month(.abbreviated) : Date.FormatStyle().day().month(.abbreviated).year())
                 LabeledContent("Dates", value: "\(start) – \(last.formatted(Date.FormatStyle().day().month(.abbreviated).year()))")
             }
             LabeledContent("New", value: "\(preview.newCount)")

@@ -263,7 +263,7 @@ struct ReconciliationView: View {
                 await reload()
             }
         } label: {
-            BankRowLabel(row: row, symbol: resolution.symbol, detail: resolvedDetail(row, resolution: resolution))
+            BankRowLabel(row: row, symbol: resolution.symbol, detail: resolvedDetail(row, resolution: resolution), outcome: resolution.title)
         }
         .navigationLinkIndicatorVisibility(.hidden)
         .contextMenu {
@@ -559,6 +559,8 @@ private struct BankRowLabel: View {
     let row: BankStatementRow
     let symbol: String
     let detail: String
+    /// Resolved rows: the outcome the glyph shows, such as Ignored, for VoiceOver.
+    var outcome: String? = nil
 
     var body: some View {
         TrailingRow {
@@ -566,7 +568,8 @@ private struct BankRowLabel: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .glyphColumn()
-                .accessibilityHidden(true)
+                .accessibilityLabel(outcome ?? "")
+                .accessibilityHidden(outcome == nil)
         } content: {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(row.title)

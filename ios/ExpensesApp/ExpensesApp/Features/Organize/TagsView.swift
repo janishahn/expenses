@@ -71,7 +71,8 @@ func autoAddPhrase(_ period: TagAutoAttachPeriod) -> String {
         let first = ruleDay(period.start), last = ruleDay(period.end)
         let style = Date.FormatStyle(timeZone: .gmt)
         let sameMonth = period.start.prefix(7) == period.end.prefix(7)
-        let from = first.formatted(sameMonth ? style.day() : style.day().month(.abbreviated))
+        let sameYear = period.start.prefix(4) == period.end.prefix(4)
+        let from = first.formatted(sameMonth ? style.day() : sameYear ? style.day().month(.abbreviated) : style.day().month(.abbreviated).year())
         return "\(from) – \(last.formatted(style.day().month(.abbreviated).year()))"
     }
     return "Until \(end)"
