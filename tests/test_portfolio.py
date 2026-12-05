@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
 from fractions import Fraction
@@ -8,7 +9,13 @@ from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 from sqlalchemy import select
 from test_market_data import FakeMarket, _at
-from test_portfolio_imports import CONSORSBANK_BUY, ING_SAVINGS_PLAN_BUY, _pdf, _zip
+from test_portfolio_imports import (
+    CONSORSBANK_BUY,
+    ING_SAVINGS_PLAN_BUY,
+    _pdf,
+    _zip,
+    holdings_file,
+)
 
 from expenses.api import portfolio_routes
 from expenses.db.models import (
@@ -1466,7 +1473,8 @@ def test_an_upload_is_previewed_then_imported_once(
 ) -> None:
     client, headers = api_client, csrf_headers
     # New ISINs are looked up after the response; this market knows none.
-    monkeypatch.setattr(portfolio_routes, "new_client", FakeMarket().client)
+    market = FakeMarket()
+    monkeypatch.setattr(portfolio_routes, "new_client", market.client)
     depot = client.post(
         "/api/portfolio/accounts", headers=headers, json={"name": "Depot"}
     ).json()["id"]
@@ -1505,6 +1513,7 @@ def test_an_upload_is_previewed_then_imported_once(
     assert upload("commit", ("depot.csv", csv)).json() == {
         "account_id": depot,
         "imported_count": 0,
+        "holdings_imported": False,
         "duplicate_count": 1,
         "matched_count": 0,
         "skipped": [],
@@ -1607,6 +1616,82 @@ def test_an_upload_is_previewed_then_imported_once(
     assert route("commit", new_depot_name="Consorsbank").get("detail") == (
         "A depot with this name already exists"
     )
+
+    # The bank's holdings file goes to the depot with its number. Its WKNs take
+    # their ISINs from the statements imported before, or the bank's data.
+    market.wkns["514000"] = ("DE0005140008", "BANK AG")
+    held = (
+        "depot.csv",
+        holdings_file(
+            ("MUSTER AG", "716460", "12,00", "963,00"),
+            ("BANK AG", "514000", "2,00", "20,00"),
+        ),
+    )
+
+    def upload_holdings(step: str, *files: tuple[str, bytes], **form: str):
+        return client.post(
+            f"/api/portfolio/imports/{step}",
+            headers=headers,
+            data=form,
+            files=[("files", file) for file in [held, *files]],
+        ).json()
+
+    preview = upload_holdings("preview")
+    assert preview["depot"]["account_id"] == created["account_id"]
+    assert preview["holdings"] == {
+        "taken_on": "2026-12-05",
+        "positions": [
+            {
+                "file_name": "MUSTER AG",
+                "wkn": "716460",
+                "isin": "DE0007164600",
+                "resolved_name": None,
+                "candidate_isin": None,
+                "quantity_e8": 12 * 10**8,
+                "cost_cents": 96_300,
+            },
+            {
+                "file_name": "BANK AG",
+                "wkn": "514000",
+                "isin": "DE0005140008",
+                "resolved_name": "BANK AG",
+                "candidate_isin": None,
+                "quantity_e8": 2 * 10**8,
+                "cost_cents": 2_000,
+            },
+        ],
+        "already_imported": False,
+    }
+    # The statement's shares match the bank's; the other security starts here.
+    assert preview["derived"] == {
+        "starting_balances": 1,
+        "differences": 0,
+        "missing_shares": 0,
+    }
+    isins = json.dumps({"716460": "DE0007164600", "514000": "DE0005140008"})
+    stored = upload_holdings(
+        "commit", account_id=str(created["account_id"]), isins=isins
+    )
+    assert (stored["holdings_imported"], stored["imported_count"]) == (True, 0)
+    # Dropped again with a later statement, only the statement is new.
+    later = (
+        "sell.pdf",
+        _pdf(
+            "Depotnummer: 1123 456 789\n"
+            + CONSORSBANK_BUY.replace("KAUF AM 02.03.2026", "VERKAUF AM 10.12.2026")
+            .replace("NR. 555000111.001", "NR. 555000113.001")
+            .replace(
+                "zulasten Konto-Nr. 1234567890 969,45",
+                "zugunsten Konto-Nr. 1234567890 956,55",
+            )
+        ),
+    )
+    preview = upload_holdings("preview", later)
+    assert (preview["holdings"]["already_imported"], preview["new_count"]) == (True, 1)
+    stored = upload_holdings(
+        "commit", later, account_id=str(created["account_id"]), isins=isins
+    )
+    assert (stored["holdings_imported"], stored["imported_count"]) == (False, 1)
 
 
 def test_a_paper_depot_counts_only_on_its_own(

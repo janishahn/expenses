@@ -7,7 +7,7 @@ from typing import Literal
 import pypdfium2 as pdfium
 
 from expenses.services.portfolio.imports import consorsbank, ing
-from expenses.services.portfolio.imports._common import Draft, SkipDocument
+from expenses.services.portfolio.imports._common import Draft, SkipDocument, wkn_of
 
 # A broker statement has a few pages; this bounds the work per upload.
 MAX_PAGES = 20
@@ -23,6 +23,8 @@ class Statement:
     depot_number: str | None
     # The booking it holds, or why it holds none.
     draft: Draft | SkipDocument
+    # The security's WKN, when the statement prints it beside the ISIN.
+    wkn: str | None = None
 
 
 def read_statement(content: bytes) -> Statement:
@@ -42,7 +44,8 @@ def read_statement(content: bytes) -> Statement:
     else:
         raise SkipDocument("Not a Consorsbank or ING statement")
     try:
-        return Statement(source, number, parse(text))
+        draft = parse(text)
+        return Statement(source, number, draft, draft.isin and wkn_of(text, draft.isin))
     except SkipDocument as exc:
         return Statement(source, number, exc)
     except ValueError as exc:  # such as a date that doesn't exist

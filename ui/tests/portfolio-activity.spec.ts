@@ -1,6 +1,6 @@
 import type { APIRequestContext, Page } from "@playwright/test"
 import { expect, test } from "./fixtures"
-import { createBooking, createDepot, loginAsIsolatedUser, seedHoldingsFile, setModules } from "./helpers"
+import { createBooking, createDepot, holdingsFile, loginAsIsolatedUser, seedHoldingsFile, setModules } from "./helpers"
 
 test.describe.configure({ mode: "parallel" })
 
@@ -49,6 +49,7 @@ function pdf(text: string): Buffer {
   return Buffer.from(body, "latin1")
 }
 
+// A synthetic Consorsbank holdings file (Depotübersicht): name, WKN, shares, and cost per row.
 // Amounts group thousands with a narrow space and end in a no-break space and €.
 function eur(text: string): RegExp {
   return new RegExp(text.replace("+", "\\+").replace("−", "\\u2212").replace(/ /g, "\\s"))
@@ -330,19 +331,41 @@ test.describe("Portfolio activity", () => {
     expect(second).toBeDefined()
     expect((await stored(request)).filter((booking) => booking.net_cents === -10_495)).toHaveLength(1)
 
-    // Without any depot, the import creates one named after the bank.
+    // Without any depot, the import creates one named after the bank, with the holdings from the
+    // bank's file: a WKN takes its ISIN from the statement, another from the user.
     const fresh = await loginAsIsolatedUser(page)
     await setModules(fresh.request, fresh.csrfToken, { portfolio_enabled: true })
     await page.goto("/portfolio/activity")
     await page.getByRole("button", { name: "Import statements" }).click()
     dialog = page.getByRole("dialog", { name: "Import bookings" })
-    await dialog.getByLabel(FILES_LABEL).setInputFiles({ name: "buy.pdf", mimeType: "application/pdf", buffer: statement })
+    await dialog.getByLabel(FILES_LABEL).setInputFiles([
+      { name: "buy.pdf", mimeType: "application/pdf", buffer: statement },
+      {
+        name: "Depotuebersicht.csv",
+        mimeType: "text/csv",
+        buffer: holdingsFile([
+          ["MUSTER AG", "593393", "4,00", "104,95"],
+          ["BANK AG", "514000", "2,00", "20,00"],
+        ]),
+      },
+    ])
     await expect(dialog.getByLabel("Depot")).toHaveValue("new")
     await expect(dialog.getByLabel("Name")).toHaveValue("Consorsbank")
-    await dialog.getByRole("button", { name: "Import 1 booking" }).click()
-    await expect(page.getByText("Imported 1 booking")).toBeVisible()
-    const created = (await (await fresh.request.get("/api/portfolio/accounts")).json()) as { accounts: { name: string }[] }
+    const holdings = dialog.getByRole("list", { name: "Holdings" })
+    await expect(holdings.getByRole("listitem").first()).toContainText(ISIN)
+    await expect(dialog.getByRole("button", { name: "Import holdings and 1 booking" })).toBeDisabled()
+    await dialog.getByRole("button", { name: "Use DE0005140008" }).click()
+    await expect(dialog.getByLabel("ISIN of BANK AG")).toHaveValue("DE0005140008")
+    await dialog.getByRole("button", { name: "Import holdings and 1 booking" }).click()
+    await expect(page.getByText("Imported holdings and 1 booking")).toBeVisible()
+    const created = (await (await fresh.request.get("/api/portfolio/accounts")).json()) as { accounts: { id: number; name: string }[] }
     expect(created.accounts.map((depot) => depot.name)).toEqual(["Consorsbank"])
+    const snapshots = (await (await fresh.request.get(`/api/portfolio/accounts/${created.accounts[0].id}/snapshots`)).json()) as {
+      snapshots: { taken_on: string; positions: { instrument: { isin: string } }[] }[]
+    }
+    expect(snapshots.snapshots.map((snapshot) => [snapshot.taken_on, snapshot.positions.map((position) => position.instrument.isin).sort()])).toEqual([
+      ["2026-11-24", ["DE0005140008", ISIN]],
+    ])
     await fresh.request.dispose()
     await request.dispose()
   })

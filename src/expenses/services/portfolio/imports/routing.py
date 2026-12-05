@@ -119,10 +119,22 @@ def choose(
             depot = (same_bank or open_)[0]
             return Target(depot.id, depot.name, full[key], new_name)
         return Target(None, new_name, full[key], new_name)
-    if suggested_account_id in by_id:
+    # Statements don't belong in a paper depot or one of another bank; only
+    # Consorsbank's depots have numbers.
+    fits = [
+        depot
+        for depot in depots
+        if bank is None
+        or not (
+            depot.paper
+            or _of_another_bank(depot, bank)
+            or (depot.depot_number and bank != "Consorsbank")
+        )
+    ]
+    if suggested_account_id in {depot.id for depot in fits}:
         depot = by_id[suggested_account_id]
         return Target(depot.id, depot.name, depot.depot_number, new_name)
-    active = [depot for depot in depots if not depot.archived]
+    active = [depot for depot in fits if not depot.archived]
     if active:
         depot = min(active, key=lambda depot: (depot.paper, depot.id))
         return Target(depot.id, depot.name, depot.depot_number, new_name)
@@ -130,13 +142,24 @@ def choose(
 
 
 def _of_another_bank(depot: Depot, bank: str | None) -> bool:
-    """Whether a depot holds another source's imports, or names another bank."""
-    source, _ = _BANKS.get(bank or "", (None, set()))
+    """Whether a depot holds another source's imports, its institution is
+    another than the bank, or its name names another bank; a depot marked
+    as the bank's, by institution or imports, is the bank's whatever else
+    it holds."""
+    source, names = _BANKS.get(bank or "", (None, set()))
+    institution = (depot.institution or "").strip().casefold()
+    if source in depot.import_sources or (institution and institution in names):
+        return False
     other_names = {
-        name for other, (_, names) in _BANKS.items() if other != bank for name in names
+        alias
+        for other, (_, aliases) in _BANKS.items()
+        if other != bank
+        for alias in aliases
     }
-    return bool(depot.import_sources - {source}) or (
-        (depot.institution or "").strip().casefold() in other_names
+    return (
+        bool(depot.import_sources - {source})
+        or bool(institution and institution not in names)
+        or depot.name.strip().casefold() in other_names
     )
 
 

@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright"
 import { expect, test, type Page } from "./fixtures"
-import { createBooking, createDepot, isoDaysAgo, loginAsIsolatedUser, seedHoldingsFile, setModules, waitForPricedHolding } from "./helpers"
+import { createBooking, createDepot, holdingsFile, isoDaysAgo, loginAsIsolatedUser, seedHoldingsFile, setModules, waitForPricedHolding } from "./helpers"
 import { layoutViolations } from "./layout-invariants"
 
 test.describe.configure({ mode: "parallel" })
@@ -204,6 +204,17 @@ test.describe("Portfolio (mobile)", () => {
     await importing.getByLabel("Depot").selectOption("New depot")
     await expect(importing.getByLabel("Name")).toHaveValue("Depot")
     await expect(importing.getByRole("button", { name: "Import 1 booking" })).toBeEnabled()
+    await expectFitsThePhone(page)
+    // So does a holding whose ISIN the user enters.
+    await importing.getByRole("button", { name: "Other files" }).click()
+    await importing.getByLabel("Consorsbank or ING statements, ZIP archives of them, or a CSV file").setInputFiles({
+      name: "Depotuebersicht.csv",
+      mimeType: "text/csv",
+      buffer: holdingsFile([["BANK AG MIT EINEM SEHR LANGEN NAMEN", "514000", "2,00", "20,00"]]),
+    })
+    const isin = importing.getByLabel("ISIN of BANK AG MIT EINEM SEHR LANGEN NAMEN")
+    await expect(importing.getByRole("button", { name: "Use DE0005140008" })).toBeVisible()
+    expect((await isin.boundingBox())?.width).toBeGreaterThan(120)
     await expectFitsThePhone(page)
 
     // A depot from the bank's holdings file alone: its lot reads Starting balance, and the file

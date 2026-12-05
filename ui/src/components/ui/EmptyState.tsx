@@ -33,12 +33,13 @@ export function Status({
   children,
 }: {
   icon?: Icon
-  tone?: "neutral" | "ok" | "bad"
+  // neutral is muted; ink reads as body text, for a line that asks for attention later.
+  tone?: "neutral" | "ink" | "ok" | "bad"
   wrap?: boolean
   children: ReactNode
 }) {
   return (
-    <span className={clsx(s.status, tone === "ok" && s.statusOk, tone === "bad" && s.statusBad, wrap && s.statusWrap)}>
+    <span className={clsx(s.status, tone === "ink" && s.statusInk, tone === "ok" && s.statusOk, tone === "bad" && s.statusBad, wrap && s.statusWrap)}>
       {IconComponent ? <IconComponent aria-hidden="true" /> : null}
       <span>{children}</span>
     </span>

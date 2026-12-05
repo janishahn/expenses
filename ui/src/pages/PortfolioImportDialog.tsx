@@ -17,13 +17,14 @@ import {
   useDepots,
 } from "../app/portfolio"
 import { shortDateLabel } from "../app/transactions"
+import { Amount } from "../components/ui/Amount"
 import { Button } from "../components/ui/Button"
 import { DayBand } from "../components/ui/DayBand"
 import { Dialog } from "../components/ui/Dialog"
 import { Status } from "../components/ui/EmptyState"
 import { FileDrop } from "../components/ui/FileDrop"
 import { useIsDesktop } from "../components/ui/layout-state"
-import { AmountCell, Cell, List, ListFooter, Row, type Columns } from "../components/ui/LedgerRow"
+import { AmountCell, Cell, CellControls, List, ListFooter, Row, type Columns } from "../components/ui/LedgerRow"
 import { Property, PropertyList } from "../components/ui/PropertyList"
 import { Field, FieldError, FieldGrid, Select, TextField } from "../components/ui/TextField"
 import { showToast } from "../components/ui/toast-store"
@@ -31,6 +32,10 @@ import { BookingAmount } from "./BookingDialog"
 import { IMPORT_ACCEPT, IMPORT_LABEL, importPrompt } from "./portfolio-import"
 
 const PREVIEW_COLUMNS: Columns = { columns: "56px minmax(0, 1fr) auto auto" }
+const HOLDING_COLUMNS: Columns = { columns: "minmax(0, 1fr) auto auto" }
+// An unresolved holding's ISIN field, on a full row of its own below the holding.
+const ISIN_COLUMNS: Columns = { columns: "minmax(0, 1fr)" }
+const ISIN_PATTERN = /^[A-Z]{2}[A-Z0-9]{9}\d$/
 const PREVIEW_ROWS = 3
 const PREVIEW_ERRORS = 5
 const NEW_DEPOT = "new"
@@ -82,11 +87,96 @@ function PreviewRow({ row, names }: { row: ImportRow; names: Map<string, string>
   )
 }
 
+type Holding = NonNullable<PortfolioImportPreview["holdings"]>["positions"][number]
+
+// A position of the bank's holdings file: its name there, the ISIN found for its WKN (with the
+// security's name where it was found, when that differs), then shares and cost; without an ISIN, a
+// row below holds an ISIN field with the DE000 guess offered as a button.
+function HoldingRow({ holding, typed, onIsin }: { holding: Holding; typed: string | undefined; onIsin: (isin: string) => void }) {
+  const found = holding.resolved_name && holding.resolved_name.toLowerCase() !== holding.file_name.toLowerCase() ? holding.resolved_name : null
+  return (
+    <>
+      <Row {...HOLDING_COLUMNS}>
+        <Cell wrap>
+          {holding.file_name}
+          {holding.isin ? (
+            <>
+              <br />
+              {holding.isin}
+              {found ? (
+                <>
+                  <br />
+                  {found}
+                </>
+              ) : null}
+            </>
+          ) : null}
+        </Cell>
+        <Cell tone="muted">{formatQuantity(holding.quantity_e8)}</Cell>
+        <AmountCell>
+          <Amount cents={holding.cost_cents} />
+        </AmountCell>
+      </Row>
+      {holding.isin ? null : (
+        <Row {...ISIN_COLUMNS} controls>
+          <CellControls>
+            <TextField
+              aria-label={`ISIN of ${holding.file_name}`}
+              placeholder="ISIN"
+              value={typed ?? ""}
+              maxLength={12}
+              onChange={(event) => onIsin(event.target.value.trim().toUpperCase())}
+            />
+            {holding.candidate_isin && typed !== holding.candidate_isin ? (
+              <Button variant="ghost" onClick={() => onIsin(holding.candidate_isin as string)}>
+                {`Use ${holding.candidate_isin}`}
+              </Button>
+            ) : null}
+          </CellControls>
+        </Row>
+      )}
+    </>
+  )
+}
+
+// The entries the ledger will derive once imported: starting balances muted, differences and missing
+// shares as body text, since they will ask for attention on Activity.
+function DerivedLines({ derived }: { derived: NonNullable<PortfolioImportPreview["derived"]> }) {
+  const { starting_balances: starting, differences, missing_shares: missing } = derived
+  return (
+    <>
+      {differences ? (
+        <Status tone="ink" wrap>
+          {differences === 1 ? "1 holding differs from your bookings" : `${formatCount(differences)} holdings differ from your bookings`}
+        </Status>
+      ) : null}
+      {missing ? (
+        <Status tone="ink" wrap>
+          {missing === 1 ? "1 sale has missing shares" : `${formatCount(missing)} sales have missing shares`}
+        </Status>
+      ) : null}
+      {starting ? (
+        <Status wrap>{starting === 1 ? "1 security starts from the holdings file" : `${formatCount(starting)} securities start from the holdings file`}</Status>
+      ) : null}
+    </>
+  )
+}
+
 // What an upload holds: the depot number its documents name, files and their dates, new and already
 // imported counts, errors that block the import, the files skipped and why (documents without bookings
 // as one count, another depot's as one line each), the first new bookings, then every row that repeats
 // a booking the depot holds from another source, which the import skips.
-function ImportPreview({ data, files }: { data: PortfolioImportPreview; files: File[] }) {
+function ImportPreview({
+  data,
+  files,
+  typed,
+  onIsin,
+}: {
+  data: PortfolioImportPreview
+  files: File[]
+  typed: Record<string, string>
+  onIsin: (wkn: string, isin: string) => void
+}) {
   const bookings = useBookings()
   const [allSkipped, setAllSkipped] = useState(false)
   const skipped = allSkipped ? data.skipped : data.skipped.slice(0, PREVIEW_ERRORS)
@@ -130,6 +220,18 @@ function ImportPreview({ data, files }: { data: PortfolioImportPreview; files: F
         </Button>
       ) : null}
       {data.not_booking_count ? <Status wrap>{`Skipped ${plural(data.not_booking_count, "document")} without bookings, such as account statements`}</Status> : null}
+      {data.derived && !data.errors.length ? <DerivedLines derived={data.derived} /> : null}
+      {data.holdings?.already_imported ? <Status wrap>These holdings were imported before.</Status> : null}
+      {data.holdings && !data.holdings.already_imported && !data.errors.length ? (
+        <>
+          <DayBand label={`Holdings on ${formatDateRange(data.holdings.taken_on, data.holdings.taken_on)}`} end={formatCount(data.holdings.positions.length)} />
+          <List flat label="Holdings">
+            {data.holdings.positions.map((holding) => (
+              <HoldingRow key={holding.wkn} holding={holding} typed={typed[holding.wkn]} onIsin={(isin) => onIsin(holding.wkn, isin)} />
+            ))}
+          </List>
+        </>
+      ) : null}
       {data.errors.length ? null : fresh.length ? (
         <List
           flat
@@ -162,8 +264,9 @@ function ImportPreview({ data, files }: { data: PortfolioImportPreview; files: F
 type Choice = { accountId: number } | { newName: string } | { suggested: number | null }
 type Batch = { files: File[]; choice: Choice }
 
-function upload<T>(path: "preview" | "commit", { files, choice }: Batch): Promise<T> {
+function upload<T>(path: "preview" | "commit", { files, choice }: Batch, isins?: Record<string, string>): Promise<T> {
   const form = new FormData()
+  if (isins) form.append("isins", JSON.stringify(isins))
   if ("accountId" in choice) form.append("account_id", String(choice.accountId))
   else if ("newName" in choice) form.append("new_depot_name", choice.newName)
   else if (choice.suggested !== null) form.append("suggested_account_id", String(choice.suggested))
@@ -179,7 +282,10 @@ function importedMessage(result: PortfolioImportResult): string {
     result.skipped.length ? plural(result.skipped.length, "file") : null,
   ].filter((part): part is string => part !== null)
   const listed = skipped.length > 1 ? `${skipped.slice(0, -1).join(", ")} and ${skipped[skipped.length - 1]}` : skipped[0]
-  return `Imported ${plural(result.imported_count, "booking")}${listed ? `, skipped ${listed}` : ""}`
+  const imported = result.holdings_imported
+    ? `holdings${result.imported_count ? ` and ${plural(result.imported_count, "booking")}` : ""}`
+    : plural(result.imported_count, "booking")
+  return `Imported ${imported}${listed ? `, skipped ${listed}` : ""}`
 }
 
 // Consorsbank or ING statements (PDF), ZIP archives of them, or one CSV file: choose (or start with
@@ -205,14 +311,16 @@ export function PortfolioImportDialog({
   const [batch, setBatch] = useState<Batch | null>(null)
   // A new depot's name as typed; the preview's proposal until then.
   const [newName, setNewName] = useState<string | null>(null)
+  // ISINs typed for holdings rows the preview could not resolve, by WKN.
+  const [typed, setTyped] = useState<Record<string, string>>({})
 
   const preview = useMutation({ mutationFn: (next: Batch) => upload<PortfolioImportPreview>("preview", next) })
   const commit = useMutation({
-    mutationFn: (next: Batch) => upload<PortfolioImportResult>("commit", next),
+    mutationFn: ({ batch: next, isins }: { batch: Batch; isins?: Record<string, string> }) => upload<PortfolioImportResult>("commit", next, isins),
     onSuccess: async (result) => {
       showToast({ message: importedMessage(result) })
       await invalidatePortfolio(queryClient)
-      if (result.imported_count) refreshAfterLookup(queryClient)
+      if (result.imported_count || result.holdings_imported) refreshAfterLookup(queryClient)
       onClose()
     },
   })
@@ -238,6 +346,7 @@ export function PortfolioImportDialog({
   const chooseOther = () => {
     setBatch(null)
     setNewName(null)
+    setTyped({})
     preview.reset()
     commit.reset()
   }
@@ -254,8 +363,11 @@ export function PortfolioImportDialog({
   const importNow = () => {
     if (!batch || !data) return
     commit.mutate({
-      files: batch.files,
-      choice: newDepot(data) ? { newName: name.trim() } : { accountId: data.depot.account_id as number },
+      batch: {
+        files: batch.files,
+        choice: newDepot(data) ? { newName: name.trim() } : { accountId: data.depot.account_id as number },
+      },
+      isins: data.holdings ? holdingIsins(data, typed) : undefined,
     })
   }
   // A taken name shows at the name field.
@@ -273,7 +385,7 @@ export function PortfolioImportDialog({
       footerStart={
         data && !data.errors.length ? (
           <Button variant="ghost" disabled={pending} onClick={chooseOther}>
-            Choose other files
+            Other files
           </Button>
         ) : data ? undefined : (
           <Button variant="ghost" icon={FileCsvIcon} onClick={() => window.location.assign("/api/portfolio/imports/template.csv")}>
@@ -297,11 +409,11 @@ export function PortfolioImportDialog({
           ) : (
             <Button
               variant="primary"
-              disabled={!canImport(data, name) || pending}
+              disabled={!canImport(data, name, typed) || pending}
               aria-busy={commit.isPending || undefined}
               onClick={importNow}
             >
-              {commit.isPending ? "Importing…" : data ? `Import ${plural(data.new_count, "booking")}` : "Import"}
+              {commit.isPending ? "Importing…" : data ? importLabel(data) : "Import"}
             </Button>
           )}
         </>
@@ -320,7 +432,13 @@ export function PortfolioImportDialog({
               commit.reset()
             }}
           />
-          <ImportPreview key={JSON.stringify(batch.choice)} data={data} files={batch.files} />
+          <ImportPreview
+            key={JSON.stringify(batch.choice)}
+            data={data}
+            files={batch.files}
+            typed={typed}
+            onIsin={(wkn, isin) => setTyped((current) => ({ ...current, [wkn]: isin }))}
+          />
         </>
       ) : (
         <FieldGrid narrow>
@@ -375,7 +493,23 @@ function DepotChoice({
   )
 }
 
-const canImport = (data: PortfolioImportPreview | undefined, name: string) =>
-  data !== undefined && data.new_count > 0 && !(newDepot(data) && !name.trim())
+const newHoldings = (data: PortfolioImportPreview) => data.holdings !== null && data.holdings !== undefined && !data.holdings.already_imported
+
+// Every holdings row's ISIN: found by the preview, else typed.
+function holdingIsins(data: PortfolioImportPreview, typed: Record<string, string>): Record<string, string> {
+  return Object.fromEntries((data.holdings?.positions ?? []).map((holding) => [holding.wkn, holding.isin ?? typed[holding.wkn] ?? ""]))
+}
+
+function canImport(data: PortfolioImportPreview | undefined, name: string, typed: Record<string, string>): boolean {
+  if (!data || (newDepot(data) && !name.trim())) return false
+  if (!newHoldings(data)) return data.new_count > 0
+  return Object.values(holdingIsins(data, typed)).every((isin) => ISIN_PATTERN.test(isin))
+}
+
+// "Import holdings and 3 bookings", "Import holdings", or "Import 3 bookings".
+function importLabel(data: PortfolioImportPreview): string {
+  if (!newHoldings(data)) return `Import ${plural(data.new_count, "booking")}`
+  return data.new_count ? `Import holdings and ${plural(data.new_count, "booking")}` : "Import holdings"
+}
 
 const newDepot = (data: PortfolioImportPreview | undefined) => data !== undefined && data.depot.account_id === null

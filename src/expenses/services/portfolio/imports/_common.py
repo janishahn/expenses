@@ -87,6 +87,15 @@ def only_isin(text: str) -> str:
     return found.pop()
 
 
+def wkn_of(text: str, isin: str) -> str | None:
+    """The WKN a statement prints beside the ISIN: "716460 DE0007164600" or
+    "DE0007164600 (716460)"."""
+    match = re.search(
+        rf"\b([A-Z0-9]{{6}}) +{isin}\b|\b{isin} +\(([A-Z0-9]{{6}})\)", text
+    )
+    return (match[1] or match[2]) if match else None
+
+
 def trade_price_micros(
     price: Decimal, currency: str, gross_cents: int, quantity_e8: int
 ) -> int:

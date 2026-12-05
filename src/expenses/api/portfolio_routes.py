@@ -20,6 +20,7 @@ from fastapi import (
     Response,
     UploadFile,
 )
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import Connection, Engine, func, select, true
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -42,7 +43,7 @@ from expenses.db.models import (
     PortfolioTransaction,
     PriceDaily,
 )
-from expenses.infra.market_data import MarketDataError, new_client
+from expenses.infra.market_data import MarketDataError, consorsbank, new_client
 from expenses.recurrence.engine import local_today
 from expenses.schemas import (
     PortfolioAccountIn,
@@ -53,6 +54,9 @@ from expenses.schemas import (
     PortfolioFeesTaxesOut,
     PortfolioHoldingsOut,
     PortfolioImportDepotOut,
+    PortfolioImportDerivedOut,
+    PortfolioImportHoldingOut,
+    PortfolioImportHoldingsOut,
     PortfolioImportOtherDepotOut,
     PortfolioImportPreviewOut,
     PortfolioImportResultOut,
@@ -95,6 +99,11 @@ router = APIRouter(prefix="/api/portfolio")
 logger = get_logger("expenses.portfolio")
 # The market data backfill starts this long before an instrument's first booking.
 _HISTORY_LEAD = timedelta(days=7)
+# Seconds the import preview waits for Consorsbank to name a WKN's ISIN, per
+# request and in all; a WKN it can't name gets an ISIN field instead.
+_WKN_LOOKUP_TIMEOUT = 3.0
+_WKN_LOOKUP_BUDGET = 10.0
+_WKN_ISINS = TypeAdapter(dict[str, str])
 
 
 def current_user_id(request: Request, db: Session = Depends(get_db)) -> int:
@@ -974,20 +983,22 @@ def _read_upload(files: list[UploadFile]) -> imports.Upload:
     §9). Reading touches no database."""
     settings = get_settings()
     csvs = [file for file in files if (file.filename or "").lower().endswith(".csv")]
-    if len(csvs) > 1:
-        raise HTTPException(status_code=422, detail="Upload one CSV file at a time.")
-    csv = (
+    if len(csvs) > 2:
+        raise HTTPException(
+            status_code=422,
+            detail="Upload one CSV file of bookings and one holdings file at most.",
+        )
+    contents = [
         _read_upload_limited(
-            csvs[0],
+            file,
             max_bytes=settings.csv_import_max_bytes,
             detail=f"CSV file too large (max {settings.csv_import_max_bytes} bytes)",
         )
-        if csvs
-        else None
-    )
+        for file in csvs
+    ]
     try:
         return imports.read_upload(
-            csv,
+            contents,
             [(file.filename or "", file.file) for file in files if file not in csvs],
         )
     except imports.UploadRefusedError as exc:
@@ -1070,6 +1081,15 @@ def preview_portfolio_import(
     else the one the documents' depot numbers name; without numbers,
     `suggested_account_id`."""
     upload = _read_upload(files)
+    # Before any write, so the database is never locked while the bank answers.
+    with new_client(timeout=_WKN_LOOKUP_TIMEOUT) as client:
+        resolved = imports.resolve_wkns(
+            db,
+            user_id,
+            upload,
+            lambda wkn: consorsbank.security_for_wkn(client, wkn),
+            budget_secs=_WKN_LOOKUP_BUDGET,
+        )
     target, account = _open_depot(
         db,
         user_id,
@@ -1085,7 +1105,9 @@ def preview_portfolio_import(
             target,
             max_rows=get_settings().csv_import_max_rows,
         )
-        preview = imports.preview_import(db, user_id, parsed)
+        preview = imports.preview_import(
+            db, user_id, parsed, {wkn: found.isin for wkn, found in resolved.items()}
+        )
     finally:
         # A new depot or a depot number exists only once the import commits.
         db.rollback()
@@ -1119,6 +1141,31 @@ def preview_portfolio_import(
             else None,
             new_name=target.new_name,
         ),
+        holdings=PortfolioImportHoldingsOut(
+            taken_on=preview.parsed.holdings.taken_on,
+            positions=[
+                PortfolioImportHoldingOut(
+                    file_name=row.name,
+                    wkn=row.wkn,
+                    isin=resolved[row.wkn].isin,
+                    resolved_name=resolved[row.wkn].name,
+                    candidate_isin=resolved[row.wkn].candidate,
+                    quantity_e8=row.quantity_e8,
+                    cost_cents=row.cost_cents,
+                )
+                for row in preview.parsed.holdings.rows
+            ],
+            already_imported=preview.holdings_imported,
+        )
+        if preview.parsed.holdings
+        else None,
+        derived=PortfolioImportDerivedOut(
+            starting_balances=preview.derived.starting_balances,
+            differences=preview.derived.differences,
+            missing_shares=preview.derived.missing_shares,
+        )
+        if preview.derived
+        else None,
         rows=rows,
         skipped=_skipped_out(preview.parsed.skipped),
         not_booking_count=preview.parsed.not_booking_count,
@@ -1141,18 +1188,26 @@ def commit_portfolio_import(
     files: list[UploadFile] = File(...),
     account_id: Optional[int] = Form(None),
     new_depot_name: Optional[str] = Form(None, max_length=120),
+    isins: Optional[str] = Form(None),
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
     """Store an upload's new bookings in `account_id`, or in a new depot named
     `new_depot_name`, as the preview showed; duplicates, rows matching a booking
     from another source, documents of another depot, and skipped files are
-    left out.
+    left out. A holdings file is stored with `isins`, a JSON object of each
+    WKN's ISIN as the preview showed or the user entered it.
 
     Refused as a whole when the preview would show errors.
     """
     if (account_id is None) == (new_depot_name is None):
         raise HTTPException(status_code=422, detail="Choose a depot.")
+    try:
+        wkn_isins = _WKN_ISINS.validate_json(isins or "{}")
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=422, detail="isins must map WKNs to ISINs"
+        ) from exc
     upload = _read_upload(files)
     target, account = _open_depot(
         db,
@@ -1165,7 +1220,7 @@ def commit_portfolio_import(
         upload, account.id, target, max_rows=get_settings().csv_import_max_rows
     )
     try:
-        result = imports.commit_import(db, user_id, parsed)
+        result = imports.commit_import(db, user_id, parsed, wkn_isins)
         db.commit()
     except PortfolioNotFoundError as exc:
         db.rollback()
@@ -1185,6 +1240,10 @@ def commit_portfolio_import(
         if isin is not None:
             day = imported.booking.occurred_on
             first_booked[isin] = min(first_booked.get(isin, day), day)
+    if result.holdings is not None and parsed.holdings is not None:
+        for isin in result.holdings:
+            day = parsed.holdings.taken_on
+            first_booked[isin] = min(first_booked.get(isin, day), day)
     for instrument in db.scalars(
         select(Instrument).where(Instrument.isin.in_(first_booked))
     ):
@@ -1203,6 +1262,7 @@ def commit_portfolio_import(
     return PortfolioImportResultOut(
         account_id=account.id,
         imported_count=result.imported_count,
+        holdings_imported=result.holdings is not None,
         duplicate_count=result.duplicate_count,
         matched_count=result.matched_count,
         skipped=_skipped_out(result.skipped),

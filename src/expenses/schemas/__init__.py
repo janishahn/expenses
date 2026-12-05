@@ -2534,8 +2534,44 @@ class PortfolioImportOtherDepotOut(OutModel):
     document_count: int
 
 
+class PortfolioImportHoldingOut(OutModel):
+    """A position of the bank's holdings file."""
+
+    # As the file names the security.
+    file_name: str
+    wkn: str
+    # None until found; the user enters it.
+    isin: Optional[str] = None
+    # The security's name where the ISIN was found.
+    resolved_name: Optional[str] = None
+    # DE000 + WKN + check digit, a guess offered while the ISIN is unknown.
+    candidate_isin: Optional[str] = None
+    quantity_e8: int
+    cost_cents: int
+
+
+class PortfolioImportHoldingsOut(OutModel):
+    taken_on: date
+    positions: list[PortfolioImportHoldingOut]
+    # The depot has this file already; the import leaves it out.
+    already_imported: bool
+
+
+class PortfolioImportDerivedOut(OutModel):
+    """Entries the ledger will derive once the upload is imported; new ones only."""
+
+    starting_balances: int
+    # The bank holds more or less than the bookings say.
+    differences: int
+    # Sales larger than the shares held before them.
+    missing_shares: int
+
+
 class PortfolioImportPreviewOut(OutModel):
     depot: PortfolioImportDepotOut
+    holdings: Optional[PortfolioImportHoldingsOut] = None
+    # None while a holdings position has no ISIN.
+    derived: Optional[PortfolioImportDerivedOut] = None
     rows: list[PortfolioImportRowOut]
     skipped: list[PortfolioImportSkippedOut]
     # Documents of a type without bookings, such as account statements.
@@ -2553,6 +2589,7 @@ class PortfolioImportResultOut(OutModel):
     # The depot the bookings went to, possibly created by the import.
     account_id: int
     imported_count: int
+    holdings_imported: bool
     duplicate_count: int
     matched_count: int
     skipped: list[PortfolioImportSkippedOut]
