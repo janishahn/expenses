@@ -502,7 +502,7 @@ pages below fix the structure; the current pages show the content.
   imports in it. Delete sits at the footer's start.
 - **Portfolio import.** Drop or choose Consorsbank's holdings file
   (Depotübersicht CSV), Consorsbank or ING statements (PDF), any number of ZIP
-  archives of them, or one CSV file of bookings; CSV template at the footer's
+  archives of them, or one CSV file of bookings on its own; CSV template at the footer's
   start downloads the bookings CSV's columns with one example per type. The
   preview starts with the Depot: the depot whose number the files name, else
   the only real depot without a number that holds no other bank's imports and
