@@ -16,6 +16,8 @@ class Depot:
     paper: bool
     archived: bool
     depot_number: str | None
+    # Where its bookings were imported from, such as "ing_pdf".
+    import_sources: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -30,6 +32,14 @@ class Target:
     # What a new depot is called unless the user names it: the bank's name,
     # told apart from the user's other depots.
     new_name: str
+
+
+# The banks whose statements the import reads: their import source, and the
+# names a depot's institution may give them.
+_BANKS = {
+    "Consorsbank": ("consorsbank_pdf", {"consorsbank", "consors"}),
+    "ING": ("ing_pdf", {"ing", "ing-diba", "ing diba"}),
+}
 
 
 def number_key(number: str) -> str:
@@ -56,7 +66,8 @@ def choose(
     the broker whose statements carry them, to name a new depot. A depot the
     user chose (`account_id`, or a new one named `new_depot_name`) wins;
     otherwise the depot with the most common number, then the user's only
-    real depot without a number, then a new depot. Without numbers the
+    real depot without a number that holds no imports from another source
+    and names no other bank, then a new depot. Without numbers the
     suggested depot (such as the one Activity is filtered to) is the default.
     """
     by_id = {depot.id: depot for depot in depots}
@@ -95,6 +106,7 @@ def choose(
             depot
             for depot in depots
             if not (depot.paper or depot.archived or depot.depot_number)
+            and not _of_another_bank(depot, bank)
         ]
         same_bank = [
             depot
@@ -115,6 +127,17 @@ def choose(
         depot = min(active, key=lambda depot: (depot.paper, depot.id))
         return Target(depot.id, depot.name, depot.depot_number, new_name)
     return Target(None, new_name, None, new_name)
+
+
+def _of_another_bank(depot: Depot, bank: str | None) -> bool:
+    """Whether a depot holds another source's imports, or names another bank."""
+    source, _ = _BANKS.get(bank or "", (None, set()))
+    other_names = {
+        name for other, (_, names) in _BANKS.items() if other != bank for name in names
+    }
+    return bool(depot.import_sources - {source}) or (
+        (depot.institution or "").strip().casefold() in other_names
+    )
 
 
 def _new_name(depots: list[Depot], bank: str | None, number: str | None) -> str:

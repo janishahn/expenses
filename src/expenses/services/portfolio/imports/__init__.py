@@ -231,6 +231,16 @@ def choose_depot(
     numbers name, else a proposal (see `routing.choose`)."""
     if account_id is not None:
         user_account(db, user_id, account_id)
+    sources: dict[int, set[str]] = defaultdict(set)
+    for account_id_, source in db.execute(
+        select(PortfolioTransaction.account_id, PortfolioTransaction.source)
+        .where(
+            PortfolioTransaction.user_id == user_id,
+            PortfolioTransaction.source != "manual",
+        )
+        .distinct()
+    ):
+        sources[account_id_].add(source)
     depots = [
         routing.Depot(
             id=account.id,
@@ -239,6 +249,7 @@ def choose_depot(
             paper=account.kind == "paper",
             archived=account.archived_at is not None,
             depot_number=account.depot_number,
+            import_sources=frozenset(sources[account.id]),
         )
         for account in db.scalars(
             select(PortfolioAccount)

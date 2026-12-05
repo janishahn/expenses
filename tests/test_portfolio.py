@@ -1583,9 +1583,10 @@ def test_an_upload_is_previewed_then_imported_once(
             files=[("files", ("statements.zip", _zip(("a/buy.pdf", numbered))))],
         ).json()
 
+    # The only unnumbered real depot holds CSV imports, so it is not proposed.
     assert route("preview", suggested_account_id=str(paper))["depot"] == {
-        "account_id": depot,
-        "name": "Depot",
+        "account_id": None,
+        "name": "Consorsbank",
         "number_ending": "…6789",
         "new_name": "Consorsbank",
     }

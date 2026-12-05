@@ -248,8 +248,9 @@ test.describe("Portfolio activity", () => {
     await dialog.getByRole("button", { name: "Cancel" }).click()
     expect(await stored(request)).toHaveLength(2)
 
-    // Statements go to the depot their number names, here the only one without a number. Documents
-    // without bookings are one count, another depot's are left out, and unreadable files say why.
+    // Statements go to the depot their number names; the only one without a number holds CSV imports,
+    // so a new depot named after the bank is proposed. Documents without bookings are one count,
+    // another depot's are left out, and unreadable files say why.
     dialog = await open()
     const statement = pdf(
       [
@@ -274,13 +275,12 @@ test.describe("Portfolio activity", () => {
         junk("KAUF_987654321_ord555000999_001_wkn593393.pdf"),
         junk("notes.pdf"),
       ])
-    await expect(dialog.getByLabel("Depot")).toHaveValue(String(depotId))
+    await expect(dialog.getByLabel("Depot")).toHaveValue("new")
     await expect(dialog).toContainText(/Depot number\s*…6789/)
     await expect(dialog.getByText("Skipped 1 document without bookings, such as account statements")).toBeVisible()
     await expect(dialog.getByText("1 document belongs to another depot (…4321)")).toBeVisible()
     await expect(dialog.getByText("notes.pdf: Not a readable PDF")).toBeVisible()
-    // A new depot instead, named after the bank until the user names it.
-    await dialog.getByLabel("Depot").selectOption("New depot")
+    // Named after the bank, told apart from the depot already so named, until the user names it.
     await expect(dialog.getByLabel("Name")).toHaveValue("Consorsbank 6789")
     await dialog.getByLabel("Name").fill("Consorsbank")
     await dialog.getByRole("button", { name: "Import 1 booking" }).click()

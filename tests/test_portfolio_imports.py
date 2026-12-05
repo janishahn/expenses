@@ -724,6 +724,7 @@ def _depot(id: int, name: str, number: str | None = None, **flags) -> routing.De
         paper=flags.get("paper", False),
         archived=flags.get("archived", False),
         depot_number=number,
+        import_sources=frozenset(flags.get("sources", ())),
     )
 
 
@@ -747,6 +748,29 @@ A, B = "1123456789", "2987654321"
             [A[1:], A],
             {},
             routing.Target(1, "Mine", A, "Consorsbank"),
+        ),
+        # Not one holding another bank's imports or naming another bank;
+        # manual bookings and the same bank's imports are fine.
+        (
+            [_depot(1, "Mine", sources={"ing_pdf"}), _depot(2, "Hand")],
+            [A],
+            {},
+            routing.Target(2, "Hand", A, "Consorsbank"),
+        ),
+        (
+            [
+                _depot(1, "Broker", sources={"consorsbank_pdf"}),
+                _depot(2, "Other", institution="ING"),
+            ],
+            [A],
+            {},
+            routing.Target(1, "Broker", A, "Consorsbank"),
+        ),
+        (
+            [_depot(1, "Mine", sources={"csv"}), _depot(2, "Paper", paper=True)],
+            [A],
+            {},
+            routing.Target(None, "Consorsbank", A, "Consorsbank"),
         ),
         # Of several, the one named after the bank.
         (
