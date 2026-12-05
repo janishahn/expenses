@@ -4,6 +4,7 @@ import { BankIcon } from "@phosphor-icons/react/Bank"
 import { ChartPieSliceIcon } from "@phosphor-icons/react/ChartPieSlice"
 import { EyeIcon } from "@phosphor-icons/react/Eye"
 import { EyeSlashIcon } from "@phosphor-icons/react/EyeSlash"
+import { WarningIcon } from "@phosphor-icons/react/Warning"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch } from "../app/api"
 import type {
@@ -16,7 +17,7 @@ import type {
   PortfolioRealizedGains,
   PortfolioUnpriced,
 } from "../app/api-types"
-import { formatFromTo, formatPercent, formatPricePrivate, formatQuantity, formatShortDate, formatUnbrokenDate } from "../app/format"
+import { formatCount, formatFromTo, formatPercent, formatPricePrivate, formatQuantity, formatShortDate, formatUnbrokenDate } from "../app/format"
 import {
   INSTRUMENT_KIND_LABEL,
   PORTFOLIO_KEY,
@@ -28,7 +29,9 @@ import {
   instrumentName,
   benchmarkName,
   localIsoDate,
+  missingBookings,
   useBookings,
+  useCorrections,
   useDepotScope,
   useDepots,
   useHoldings,
@@ -44,12 +47,13 @@ import { InstrumentGlyph } from "../components/ui/CategoryGlyph"
 import { ChartCard, ChartTable, ChartTooltip, type ChartFocus, type LegendEntry } from "../components/ui/ChartCard"
 import { CardRow, Donut, LineChart, type DonutItem } from "../components/ui/Charts"
 import { DayBand } from "../components/ui/DayBand"
-import { EmptyState } from "../components/ui/EmptyState"
+import { EmptyState, Status } from "../components/ui/EmptyState"
 import { useIsDesktop } from "../components/ui/layout-state"
 import { AmountCell, AmountPrefix, Cell, List, ListHead, Row, type Columns } from "../components/ui/LedgerRow"
 import { Menu, MenuItem, MenuSeparator } from "../components/ui/Menu"
 import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
 import { Pill } from "../components/ui/Pill"
+import { SettingRow } from "../components/ui/SettingsShell"
 import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { MetricStrip, Sheet, SummaryCard, type Metric } from "../components/ui/Sheet"
 import { Term } from "../components/ui/Term"
@@ -57,7 +61,7 @@ import { TextField } from "../components/ui/TextField"
 import { SortMenu, type SortDirection, type SortKey } from "../components/ui/SortMenu"
 import { categoryColor } from "../components/ui/tokens"
 import { BookingDialog } from "./BookingDialog"
-import { PortfolioImportDialog } from "./PortfolioImportDialog"
+import { PortfolioImportDrop } from "./PortfolioImportDrop"
 import { CompareDialog, PeriodCard, ReturnsCard } from "./PortfolioPeriodCards"
 import { VALUE_RANGE_OPTIONS, dayAxis, rangeBase, thinned, timeAxis, valueWindow, type ValueRange } from "./portfolio-ranges"
 import { TagAllocation } from "./TagAllocation"
@@ -547,7 +551,8 @@ type ClosedPosition = {
   instrument: PortfolioInstrument
   accountIds: number[]
   lastSold: string
-  gainCents: number
+  // None once any of its sales has an unknown cost.
+  gainCents: number | null
 }
 
 // Securities sold off in every depot, with their realized gain, the latest sale first. A position
@@ -560,7 +565,7 @@ function closedPositions(sales: PortfolioRealizedGains["sales"], holdings: Portf
     const entry = byId.get(sale.instrument.id) ?? { instrument: sale.instrument, accountIds: [], lastSold: sale.occurred_on, gainCents: 0 }
     if (!entry.accountIds.includes(sale.account_id)) entry.accountIds.push(sale.account_id)
     if (sale.occurred_on > entry.lastSold) entry.lastSold = sale.occurred_on
-    entry.gainCents += sale.gain_cents ?? 0
+    entry.gainCents = entry.gainCents === null || sale.gain_cents === null ? null : entry.gainCents + sale.gain_cents
     byId.set(sale.instrument.id, entry)
   }
   return [...byId.values()].sort((a, b) => b.lastSold.localeCompare(a.lastSold))
@@ -606,9 +611,7 @@ function ClosedList({
             <Cell align="right" tone="muted" hide="mobile">
               {formatShortDate(position.lastSold)}
             </Cell>
-            <AmountCell>
-              <Gain cents={position.gainCents} />
-            </AmountCell>
+            <AmountCell>{position.gainCents === null ? "–" : <Gain cents={position.gainCents} />}</AmountCell>
           </Row>
         ))}
       </List>
@@ -817,6 +820,30 @@ function DepotScope({ depots, depotId, onChange }: { depots: PortfolioAccount[];
   )
 }
 
+// The count of entries a missing booking would explain, with the way to them on Activity. Said
+// once above the figures, as every figure of the scope is off by what they miss.
+function MissingNote({ depots, depotId }: { depots: PortfolioAccount[]; depotId: number | null }) {
+  const navigate = useNavigate()
+  const ids = depotId !== null ? [depotId] : depots.filter((depot) => depot.kind === "real").map((depot) => depot.id)
+  const count = missingBookings(useCorrections(ids).entries).length
+  if (!count) return null
+  return (
+    <Sheet body="flush">
+      <SettingRow
+        label={
+          <Status icon={WarningIcon} wrap>
+            {count === 1 ? "1 missing booking" : `${formatCount(count)} missing bookings`}
+          </Status>
+        }
+      >
+        <Button variant="quiet" onClick={() => navigate(`/portfolio/activity${depotId === null ? "" : `?depot=${depotId}`}`)}>
+          Review
+        </Button>
+      </SettingRow>
+    </Sheet>
+  )
+}
+
 // Two cards side by side on desktop; stacked on phones.
 function Pair({ children }: { children: ReactNode }) {
   return useIsDesktop() ? <CardRow>{children}</CardRow> : children
@@ -854,7 +881,7 @@ function PortfolioPage() {
   const holdings = useHoldings(depotId)
   // Only whether there are any.
   const bookings = useBookings({ limit: 1 })
-  const [adding, setAdding] = useState<"import" | "booking" | null>(null)
+  const [adding, setAdding] = useState(false)
 
   const privacyToggle = (
     <IconButton
@@ -886,24 +913,23 @@ function PortfolioPage() {
       </Panel>
     )
   }
-  if (!bookings.data.length) {
+  // A depot from the bank's holdings file alone holds shares without any booking.
+  if (!bookings.data.length && !holdings.data.holdings.length && !holdings.data.unpriced.length) {
     return (
       <Panel title="Portfolio" actions={privacyToggle}>
         <EmptyState
           icon={ChartPieSliceIcon}
           action={
             <>
-              <Button variant="primary" onClick={() => setAdding("import")}>
-                Import statements
-              </Button>
-              <Button onClick={() => setAdding("booking")}>Add booking</Button>
+              {/* Dropped or chosen files open the import with their preview. */}
+              <PortfolioImportDrop />
+              <Button onClick={() => setAdding(true)}>Add booking</Button>
             </>
           }
         >
           No bookings yet
         </EmptyState>
-        {adding === "import" ? <PortfolioImportDialog onClose={() => setAdding(null)} /> : null}
-        {adding === "booking" ? <BookingDialog onClose={() => setAdding(null)} /> : null}
+        {adding ? <BookingDialog onClose={() => setAdding(false)} /> : null}
       </Panel>
     )
   }
@@ -985,6 +1011,7 @@ function Overview({
     ) : undefined
   return (
     <Panel title="Portfolio" actions={actions} viewRow={viewRow}>
+      <MissingNote depots={depots} depotId={depotId} />
       <Headline range={range} start={start} holdings={data} performance={performance} note={note} />
       <Pair>
         <ValueCard

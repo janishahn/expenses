@@ -19,6 +19,7 @@ import type {
 import { formatAmount, formatClockTime, formatPercent, formatPricePrivate, formatQuantity, formatShortDate } from "../app/format"
 import {
   BOOKING_KIND_LABEL,
+  DERIVED_LABEL,
   INSTRUMENT_KIND_LABEL,
   PORTFOLIO_KEY,
   changeDay,
@@ -26,6 +27,7 @@ import {
   instrumentName,
   invalidatePortfolio,
   localIsoDate,
+  unknownCostText,
   useBookings,
   useDepotScope,
   useDepots,
@@ -383,7 +385,8 @@ function LotsCard({
           >
             {shownLots.map((lot) => (
               <Row key={lot.key} {...LOT_COLUMNS}>
-                <Cell>{formatShortDate(lot.acquired_on)}</Cell>
+                {/* Shares from the bank's holdings file have no purchase date of their own. */}
+                <Cell>{lot.reason ? DERIVED_LABEL[lot.reason] : formatShortDate(lot.acquired_on)}</Cell>
                 <Cell tone="muted" hide="mobile">
                   {depotName(depots, lot.accountId)}
                 </Cell>
@@ -601,7 +604,10 @@ function holdingMetrics(
   dividendCount: number,
   sales: PortfolioRealizedGains["sales"]
 ): Metric[] {
-  const realized = sales.reduce((sum, sale) => sum + (sale.gain_cents ?? 0), 0)
+  // Sales of shares never booked have an unknown cost; the total leaves them out and says so.
+  const known = sales.filter((sale) => sale.gain_cents !== null)
+  const realized = known.reduce((sum, sale) => sum + (sale.gain_cents ?? 0), 0)
+  const unknown = sales.length - known.length
   const stale = holding?.price.stale
   const averageCost = averageCostMicros(holding ?? unpriced)
   return [
@@ -646,7 +652,13 @@ function holdingMetrics(
       ? [{ label: "Dividends", value: <Amount cents={dividendsCents} />, detail: `${dividendCount} ${dividendCount === 1 ? "payment" : "payments"}` }]
       : []),
     ...(sales.length
-      ? [{ ...term("Realized gain"), value: <Gain cents={realized} />, detail: `${sales.length} ${sales.length === 1 ? "sale" : "sales"}` }]
+      ? [
+          {
+            ...term("Realized gain"),
+            value: known.length ? <Gain cents={realized} /> : "–",
+            detail: unknown ? unknownCostText(unknown) : `${sales.length} ${sales.length === 1 ? "sale" : "sales"}`,
+          },
+        ]
       : []),
   ]
 }

@@ -1,6 +1,11 @@
 import { expect, request as playwrightRequest } from "@playwright/test"
 import type { APIRequestContext, Locator, Page } from "@playwright/test"
+import { spawnSync } from "node:child_process"
+import { dirname, join, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
 import { loginWith } from "./auth-helpers"
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..")
 
 // Radix starts handling outside presses and Escape a moment after a layer
 // mounts. Wait for the entrance and one timer tick before dismissing it.
@@ -320,4 +325,37 @@ export function isoDaysAgo(days: number): string {
   const date = new Date()
   date.setDate(date.getDate() - days)
   return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-")
+}
+
+// Stores a bank's holdings file for a depot, and sales of shares the depot never booked, through
+// the ledger in the worker's database: only an import stores a holdings file, and the API refuses
+// a sale beyond the shares held.
+export function seedHoldingsFile(
+  dataDir: string,
+  file: {
+    accountId: number
+    takenOn: string
+    positions: Array<{ isin: string; quantity_e8: number; cost_cents: number }>
+    sales?: Array<{ isin: string; occurred_on: string; quantity_e8: number; price_micros: number; net_cents: number }>
+  }
+): void {
+  const script = [
+    "import json, sys",
+    "from datetime import date",
+    "from sqlalchemy import create_engine",
+    "from sqlalchemy.orm import Session",
+    "from expenses.db.models import PortfolioAccount",
+    "from expenses.schemas import PortfolioTransactionIn",
+    "from expenses.services.portfolio.ledger import SnapshotPosition, create_snapshot, create_transactions",
+    "spec = json.loads(sys.argv[2])",
+    "with Session(create_engine('sqlite:///' + sys.argv[1])) as db:",
+    "    account = db.get(PortfolioAccount, spec['accountId'])",
+    "    sales = [PortfolioTransactionIn(account_id=account.id, kind='sell', gross_cents=sale['net_cents'], **sale) for sale in spec.get('sales', [])]",
+    "    create_transactions(db, account.user_id, [(sale, 'manual', None) for sale in sales])",
+    "    create_snapshot(db, account.user_id, account.id, taken_on=date.fromisoformat(spec['takenOn']), source='consorsbank_csv',",
+    "        content_hash=spec['takenOn'], quantity_decimals=3, positions=[SnapshotPosition(**position) for position in spec['positions']])",
+    "    db.commit()",
+  ].join("\n")
+  const stored = spawnSync("uv", ["run", "python", "-c", script, join(dataDir, "expenses.db"), JSON.stringify(file)], { cwd: repoRoot, encoding: "utf8" })
+  expect(stored.status, stored.stderr).toBe(0)
 }

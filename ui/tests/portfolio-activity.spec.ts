@@ -1,11 +1,12 @@
 import type { APIRequestContext, Page } from "@playwright/test"
 import { expect, test } from "./fixtures"
-import { createBooking, createDepot, loginAsIsolatedUser, setModules } from "./helpers"
+import { createBooking, createDepot, loginAsIsolatedUser, seedHoldingsFile, setModules } from "./helpers"
 
 test.describe.configure({ mode: "parallel" })
 
-// A real ISIN the offline market does not list, so its name stays the ISIN.
+// Real ISINs the offline market does not list, so their names stay the ISIN.
 const ISIN = "DE0005933931"
+const OTHER_ISIN = "IE00B4L5Y983"
 
 type Stored = { id: number; kind: string; quantity_e8: number | null; price_micros: number | null; gross_cents: number; fee_cents: number; net_cents: number }
 
@@ -54,8 +55,8 @@ function eur(text: string): RegExp {
 }
 
 test.describe("Portfolio activity", () => {
-  test("adds, edits and deletes a booking and keeps the input of a refused one", async ({ page }) => {
-    const { request, csrfToken } = await signIn(page)
+  test("adds, edits and deletes a booking, keeps the input of a refused one, and adds what a holdings file leaves missing", async ({ page, backend }) => {
+    const { request, csrfToken, depotId } = await signIn(page)
     await page.goto("/portfolio/activity")
     const empty = page.getByText("No bookings yet").locator("..")
     await expect(empty.getByRole("button", { name: "Import statements" })).toBeVisible()
@@ -181,6 +182,42 @@ test.describe("Portfolio activity", () => {
     await importDialog.getByLabel(FILES_LABEL).setInputFiles({ name: "fees.csv", mimeType: "text/csv", buffer: Buffer.from("date;kind;fee;net\n2026-11-03;fee;1;-1") })
     await expect(importDialog.getByLabel("Depot")).toHaveValue(String(other))
     await importDialog.getByRole("button", { name: "Cancel" }).click()
+
+    // The bank's holdings file starts the first depot, and a later sale of shares it never held
+    // gets missing shares: both show among the bookings, and the overview counts what is missing.
+    seedHoldingsFile(backend.dataDir, {
+      accountId: depotId,
+      takenOn: "2026-11-20",
+      positions: [{ isin: ISIN, quantity_e8: 10e8, cost_cents: 100_000 }],
+      sales: [{ isin: OTHER_ISIN, occurred_on: "2026-11-25", quantity_e8: 3e8, price_micros: 90_000_000, net_cents: 27_000 }],
+    })
+    await page.goto(`/portfolio?depot=${depotId}`)
+    await expect(page.getByText("1 missing booking")).toBeVisible()
+    await page.getByRole("button", { name: "Review" }).click()
+    await expect(page).toHaveURL(new RegExp(`/portfolio/activity\\?depot=${depotId}$`))
+    const ledger = page.getByRole("list", { name: "Bookings" })
+    await expect(ledger.getByRole("listitem", { name: "Holdings from the bank file, 20 Nov 2026" })).toContainText("1 security")
+    await expect(ledger.getByRole("listitem", { name: ISIN })).toContainText(/Starting balance.*\+10 shares/)
+    const gap = ledger.getByRole("listitem", { name: OTHER_ISIN }).filter({ hasText: "Shares missing before this sale" })
+    await expect(gap).toContainText("+3 shares")
+    const missing = page.getByRole("region", { name: "Missing bookings" })
+    await expect(missing).toContainText(`${OTHER_ISIN}: Sold 3 more shares than booked on 25 Nov 2026`)
+    // The purchase starts as the shares the sale took, in its depot and on its day; the user adds the cost.
+    await missing.getByRole("button", { name: "Add the purchase" }).click()
+    dialog = page.getByRole("dialog", { name: "Add booking" })
+    await expect(dialog.getByLabel("Type")).toHaveValue("transfer_in")
+    await expect(dialog.getByLabel("Depot")).toHaveValue(String(depotId))
+    await expect(dialog.getByLabel("Date")).toHaveValue("2026-11-25")
+    await expect(dialog.getByLabel("Shares", { exact: true })).toHaveValue("3")
+    await dialog.getByLabel("Original cost").fill("240")
+    await dialog.getByLabel("Originally bought").fill("2025-03-14")
+    await dialog.getByRole("button", { name: "Add booking" }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(missing).toHaveCount(0)
+    await expect(gap).toHaveCount(0)
+    await page.goto(`/portfolio?depot=${depotId}`)
+    await expect(page.getByRole("radiogroup", { name: "Range" })).toBeVisible()
+    await expect(page.getByText("1 missing booking")).toHaveCount(0)
     await request.dispose()
   })
 

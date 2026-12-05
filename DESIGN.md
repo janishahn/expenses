@@ -448,25 +448,33 @@ pages below fix the structure; the current pages show the content.
   Day, Unrealized (by its percent), Name; a row without the figure stays last
   either way. A row opens the holding. An Open/Closed control in
   the Holdings header (kept in the URL) switches to the securities sold off in
-  every depot: name, depot, the last sale's date, and the realized gain,
+  every depot: name, depot, the last sale's date, and the realized gain ("–"
+  once a sale took missing shares),
   newest sale first, without a sort; mobile rows keep name and gain. While a
   holding is unpriced, the Value figure's detail says so once ("Excludes 1
   unpriced holding"), as a link to the Unpriced band, and a value of only
   unpriced holdings reads "–". Today shows "–" without an earlier price, and
-  the return "–" while nothing was invested in the range. Without bookings
-  the page is one empty state with Import statements and Add booking, which
-  open their dialogs in place.
+  the return "–" while nothing was invested in the range; where the scope's
+  figures start later than the range, at a holdings file or a first booking,
+  Gain names that day ("since 7 Aug 2026"). While entries a missing booking
+  would explain exist in the scope, one warning row above the strip counts
+  them ("4 missing bookings") with Review, which opens Activity in that scope.
+  Without bookings or holdings the page is one empty state: the import's drop
+  target (tap to choose on mobile) beside Add booking.
 - **Holding.** Breadcrumb Portfolio › name; ⋯ holds Add booking, Set price…,
   and Change symbol…. Strip: Value (with the day's change, or the price's date
   when it is old), Unrealized gain (its return on the cost), Average cost (per
   share held, with the price), then Dividends (net, with the payment count)
-  and Realized gain (with the sale count) only once the depots shown have one;
+  and Realized gain (with the sale count, or "Leaves out 1 sale with unknown
+  cost" when a sale took missing shares) only once the depots shown have one;
   the phone's summary card leads with Value. Then the
   price chart, Lots at full width (its six columns don't fit half a laptop
   screen), then Bookings beside Security. Lots lists the three oldest open
   lots (acquired, depot, shares, cost, value, unrealized), then all of them on
-  request, and a Realized band of sales (sold, shares, proceeds, cost, gain,
-  tax); a sale opens its booking. Mobile lots keep acquired, value, and unrealized;
+  request; a lot from a holdings file reads Starting balance or Not in your
+  history in place of its date. Then a Realized band of sales (sold, shares,
+  proceeds, cost, gain, tax; cost and gain "–" when unknown); a sale opens its
+  booking. Mobile lots keep acquired, value, and unrealized;
   mobile sales keep sold, proceeds, and gain (the cost is their difference). Bookings shows the latest three and links to the security's
   Activity. Security lists ISIN, Yahoo symbol with its lookup state
   and Change, kind, depots, shares held, and the latest own price with Remove
@@ -487,8 +495,22 @@ pages below fix the structure; the current pages show the content.
   a transfer its shares. A row opens the booking dialog; the context menu holds
   Edit and Delete. Pages hold about 100 rows and break only between months. A
   paper depot's bookings are listed but leave the month's net unless the list
-  is filtered to that depot. Without bookings, the empty state offers Import
-  statements and Add booking.
+  is filtered to that depot. The ledger's own entries sit among the bookings
+  where the ledger puts them and cannot be edited: a holdings file as
+  "Holdings from the bank file" (its security count and depot) at the top of
+  its day, followed by what it explains, and missing shares right below their
+  sale. They read Starting balance, Not in your history, No longer at the bank,
+  and Shares missing before this sale, with their shares as the amount, and
+  open the security in that depot. A holdings file opens its positions
+  (security, shares, cost) with Remove at the footer's start, also in its
+  context menu, asked first since later sales may then miss shares. Above the
+  list, on the first page, Missing bookings lists each entry but starting
+  balances, oldest first, three before All N, as warning rows that say what
+  happened ("Sold 6 more shares than booked on 21 Oct 2026") with Add the
+  purchase (Shares transferred in) or Add the sale (Sell), opening Add booking
+  with the depot, date, security, and shares filled in; it follows the Depot
+  and Security pills. Without bookings or holdings files, the empty state
+  offers Import statements and Add booking.
 - **Booking dialog.** The type first, then only the fields that type holds.
   The net amount follows gross, fee and tax until the broker's figure is typed,
   as Gross follows shares × price; it carries no sign, and the type signs it. A
@@ -536,7 +558,8 @@ pages below fix the structure; the current pages show the content.
   it is not a tax report, so it names no tax pots. Header: privacy toggle and
   ⋯ with Export bookings CSV and Export closed positions CSV. View row: a year
   stepper. Strip: Gain (the year's row of Returns, with its time-weighted
-  return, "so far" while the year runs), Realized gain (sale count),
+  return, "so far" while the year runs), Realized gain (sale count, or "Leaves
+  out 2 sales with unknown cost"; "–" when no sale has a known cost),
   Dividends (net, with their tax), Taxes. Then By kind (sales, realized gain,
   gross and net dividends per instrument kind), Closed positions: securities
   the real depots sold out of that year, with held dates and, over the whole

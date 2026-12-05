@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright"
 import { expect, test, type Page } from "./fixtures"
-import { createBooking, createDepot, isoDaysAgo, loginAsIsolatedUser, setModules, waitForPricedHolding } from "./helpers"
+import { createBooking, createDepot, isoDaysAgo, loginAsIsolatedUser, seedHoldingsFile, setModules, waitForPricedHolding } from "./helpers"
 import { layoutViolations } from "./layout-invariants"
 
 test.describe.configure({ mode: "parallel" })
@@ -59,7 +59,7 @@ test.describe("Portfolio (mobile)", () => {
     await expect(tabLinks(page)).toHaveText(["Dashboard", "Transactions", "Budgets", "Insights"])
   })
 
-  test("portfolio pages fit the phone and stay accessible", async ({ page }) => {
+  test("portfolio pages fit the phone and stay accessible", async ({ page, backend }) => {
     await page.goto("/")
     const { request, csrfToken } = await loginAsIsolatedUser(page)
     await setModules(request, csrfToken, { portfolio_enabled: true })
@@ -197,5 +197,25 @@ test.describe("Portfolio (mobile)", () => {
     await expect(importing.getByLabel("Name")).toHaveValue("Depot")
     await expect(importing.getByRole("button", { name: "Import 1 booking" })).toBeEnabled()
     await expectFitsThePhone(page)
+
+    // A depot from the bank's holdings file alone: its lot reads Starting balance, and the file
+    // opens from Activity with its positions and Remove, as the phone has no context menu.
+    const bank = await createDepot(request, csrfToken, "Bank")
+    seedHoldingsFile(backend.dataDir, {
+      accountId: bank,
+      takenOn: isoDaysAgo(15),
+      positions: [{ isin: "XXDEMO000015", quantity_e8: 4e8, cost_cents: 40_000 }],
+    })
+    await page.goto(`/portfolio/holdings/${holding.instrument.id}?depot=${bank}`)
+    await expect(page.getByRole("region", { name: "Lots" }).getByText("Starting balance")).toBeVisible()
+    await page.goto(`/portfolio/activity?depot=${bank}`)
+    await page.getByRole("list", { name: "Bookings" }).getByRole("listitem", { name: /^Holdings from the bank file/ }).click()
+    const file = page.getByRole("dialog", { name: "Holdings from the bank file" })
+    await expect(file.getByRole("list", { name: "Positions" }).getByRole("listitem")).toContainText(holding.instrument.name)
+    await expectFitsThePhone(page)
+    await file.getByRole("button", { name: "Remove" }).click()
+    await page.getByRole("dialog", { name: "Remove these holdings?" }).getByRole("button", { name: "Remove" }).click()
+    await expect(file).toHaveCount(0)
+    await expect(page.getByText("No matching bookings")).toBeVisible()
   })
 })

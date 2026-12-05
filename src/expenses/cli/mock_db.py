@@ -1233,8 +1233,9 @@ def _seed(session: Session) -> None:  # noqa: C901
 
 
 def _seed_portfolio(session: Session, today: date) -> None:
-    """Two depots and a paper depot of DEMO_SECURITIES with their stored closes, so the
-    portfolio shows without network access."""
+    """Three depots and a paper depot of DEMO_SECURITIES with their stored closes, so
+    the portfolio shows without network access. The third depot starts from the bank's
+    holdings file, so its gaps show as derived entries."""
     from expenses.db.models import (
         Instrument,
         InstrumentSplit,
@@ -1244,7 +1245,11 @@ def _seed_portfolio(session: Session, today: date) -> None:
     )
     from expenses.schemas import PortfolioTransactionIn
     from expenses.services import market_data
-    from expenses.services.portfolio.ledger import create_transactions
+    from expenses.services.portfolio.ledger import (
+        SnapshotPosition,
+        create_snapshot,
+        create_transactions,
+    )
 
     session.add(
         PortfolioPreference(user_id=1, portfolio_enabled=True, expenses_enabled=True)
@@ -1252,7 +1257,8 @@ def _seed_portfolio(session: Session, today: date) -> None:
     long_term = PortfolioAccount(user_id=1, name="Long-term", institution="Harbor Bank")
     trading = PortfolioAccount(user_id=1, name="Trading", institution="Northbroker")
     ideas = PortfolioAccount(user_id=1, name="Ideas", kind="paper")
-    session.add_all([long_term, trading, ideas])
+    family = PortfolioAccount(user_id=1, name="Family", institution="Riverside Bank")
+    session.add_all([long_term, trading, ideas, family])
     session.flush()
 
     isin = {security.ticker: security.isin for security in DEMO_SECURITIES}
@@ -1430,7 +1436,38 @@ def _seed_portfolio(session: Session, today: date) -> None:
     buy(ideas, "VERPH", ago(60), 10)
     buy(ideas, "NORLE", ago(30), 40)
 
+    # Family: starts from the bank's holdings file. Two sales of shares never
+    # booked, and a later file that holds more of one security and less of
+    # another than the bookings.
+    first_file, second_file = ago(120), ago(15)
+    buy(family, "SOLGD", ago(80), 5)
+    for ticker, on, shares in (("VERPH", ago(45), 6), ("NORLE", ago(30), 4)):
+        trade("sell", family, isin[ticker], on, Decimal(shares), close(ticker, on))
+
     create_transactions(session, 1, [(booking, "manual", None) for booking in bookings])
+
+    files = {
+        first_file: (("MERWE", 30), ("SOLGD", 10)),
+        second_file: (("MERWE", 32), ("SOLGD", 13)),
+    }
+    for taken_on, held in files.items():
+        create_snapshot(
+            session,
+            1,
+            family.id,
+            taken_on=taken_on,
+            source="consorsbank_csv",
+            content_hash=hashlib.sha256(str(taken_on).encode()).hexdigest(),
+            quantity_decimals=3,
+            positions=[
+                SnapshotPosition(
+                    isin=isin[ticker],
+                    quantity_e8=shares * 10**8,
+                    cost_cents=cents(shares * close(ticker, first_file)),
+                )
+                for ticker, shares in held
+            ],
+        )
 
     now = datetime.now(UTC).replace(tzinfo=None)
     earliest: dict[str, date] = {}
@@ -1605,9 +1642,9 @@ def seed(yes: bool = False) -> int:
         "  → budgets, a balance anchor, templates, and three durable purchases\n"
         "  → linked reimbursement example and soft-deleted transaction sample\n"
         "  → generated PNG receipt attachments and bank reconciliation examples\n"
-        "  → a portfolio in two depots and a paper depot: savings plans, sales,"
+        "  → a portfolio in three depots and a paper depot: savings plans, sales,"
         " dividends, taxes, a split, a stale and an unpriced security, a"
-        " comparison ETF, offline closes"
+        " comparison ETF, offline closes, and a depot from holdings files with gaps"
     )
     return 0
 

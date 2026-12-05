@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { ArrowsLeftRightIcon } from "@phosphor-icons/react/ArrowsLeftRight"
 import { BankIcon } from "@phosphor-icons/react/Bank"
 import { CalendarBlankIcon } from "@phosphor-icons/react/CalendarBlank"
@@ -9,35 +10,56 @@ import { FilePdfIcon } from "@phosphor-icons/react/FilePdf"
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/MagnifyingGlass"
 import { PlusIcon } from "@phosphor-icons/react/Plus"
 import { StackIcon } from "@phosphor-icons/react/Stack"
+import { TrashIcon } from "@phosphor-icons/react/Trash"
 import { UploadSimpleIcon } from "@phosphor-icons/react/UploadSimple"
+import { WarningIcon } from "@phosphor-icons/react/Warning"
 import { useSearchParams } from "react-router-dom"
-import type { PortfolioAccount, PortfolioTransaction, PortfolioTransactionKind } from "../app/api-types"
-import { formatCount, formatPricePrivate, formatQuantity } from "../app/format"
+import { apiFetch, getApiErrorMessage } from "../app/api"
+import type {
+  PortfolioAccount,
+  PortfolioDerivedEntry,
+  PortfolioInstrument,
+  PortfolioSnapshot,
+  PortfolioTransaction,
+  PortfolioTransactionKind,
+} from "../app/api-types"
+import { formatCount, formatPricePrivate, formatQuantity, formatShortDate } from "../app/format"
 import { usePrivacy } from "../app/privacy"
 import {
   BOOKING_KIND_LABEL,
-  bookedInstruments,
+  DERIVED_LABEL,
   bookingTitle,
   depotName,
+  holdingPath,
   instrumentName,
+  invalidatePortfolio,
+  missingBookings,
   useBookings,
+  useCorrections,
   useDepots,
+  useOpenHolding,
 } from "../app/portfolio"
+import { confirmDialog } from "../components/confirm"
 import { Amount } from "../components/ui/Amount"
 import { Button, IconButton } from "../components/ui/Button"
 import { IconGlyph, InstrumentGlyph } from "../components/ui/CategoryGlyph"
 import { Combobox } from "../components/ui/Combobox"
 import { DayBand } from "../components/ui/DayBand"
-import { EmptyState } from "../components/ui/EmptyState"
+import { Dialog } from "../components/ui/Dialog"
+import { EmptyState, Status } from "../components/ui/EmptyState"
 import { useIsDesktop } from "../components/ui/layout-state"
-import { AmountCell, Cell, List, ListFooter, Row, RowFlags, type Columns } from "../components/ui/LedgerRow"
+import { AmountCell, Cell, List, ListFooter, ListHead, Row, RowFlags, type Columns } from "../components/ui/LedgerRow"
 import { Menu, MenuItem } from "../components/ui/Menu"
 import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
 import { PeekLayout } from "../components/ui/Peek"
 import { Pill } from "../components/ui/Pill"
+import { Property, PropertyList } from "../components/ui/PropertyList"
+import { SettingRow } from "../components/ui/SettingsShell"
+import { Sheet } from "../components/ui/Sheet"
 import { TextField } from "../components/ui/TextField"
+import { showToast } from "../components/ui/toast-store"
 import { buildSearchParams } from "../lib/searchParams"
-import { BookingAmount, BookingDialog, BookingMenuItems } from "./BookingDialog"
+import { BookingAmount, BookingDialog, BookingMenuItems, type BookingDraft } from "./BookingDialog"
 import { PortfolioImportDialog } from "./PortfolioImportDialog"
 
 // Pages end on a whole month, so a month's band always sums the rows below it.
@@ -45,8 +67,8 @@ const PAGE_SIZE = 100
 
 // The empty first column keeps titles in line with the ledger's bands, which indent past a checkbox.
 const COLUMNS: Columns = {
-  columns: "14px 18px minmax(160px, 1fr) 52px 140px minmax(0, 200px) 120px 20px 140px",
-  narrowColumns: "14px 18px minmax(0, 1fr) 52px 140px 140px",
+  columns: "14px 18px minmax(160px, 1fr) 52px 200px minmax(0, 160px) 120px 20px 140px",
+  narrowColumns: "14px 18px minmax(0, 1fr) 52px 200px 140px",
   // On phones the security keeps room for its name and the day and amount stay whole; the type
   // gives way first.
   mobileColumns: "18px minmax(80px, 1fr) max-content minmax(0, max-content) max-content",
@@ -72,6 +94,18 @@ const SOURCE_MARK: Partial<Record<PortfolioTransaction["source"], { icon: typeof
 }
 
 const plural = (count: number, word: string) => `${formatCount(count)} ${word}${count === 1 ? "" : "s"}`
+
+// "12 bookings", or "14 entries" once the ledger's own entries are among them.
+const countText = (rows: number, bookings: number) =>
+  rows === bookings ? plural(rows, "booking") : `${formatCount(rows)} ${rows === 1 ? "entry" : "entries"}`
+
+// The missing bookings list shows this many before "All N".
+const MISSING_SHOWN = 3
+const SNAPSHOT_TITLE = "Holdings from the bank file"
+const SNAPSHOT_POSITION_COLUMNS: Columns = {
+  columns: "18px minmax(0, 1fr) 120px 120px",
+  mobileColumns: "18px minmax(0, 1fr) auto auto",
+}
 
 type Filters = { year: string | null; kind: PortfolioTransactionKind | null; depot: number | null; security: number | null; query: string }
 
@@ -103,23 +137,119 @@ function matches(booking: PortfolioTransaction, filters: Filters, accounts: Port
   return haystack.some((text) => text.toLowerCase().includes(needle))
 }
 
-// Bookings by month, newest first, cut into pages of whole months.
-function monthPages(bookings: PortfolioTransaction[]): Array<Array<{ month: string; rows: PortfolioTransaction[] }>> {
-  const pages: Array<Array<{ month: string; rows: PortfolioTransaction[] }>> = []
-  let count = PAGE_SIZE
+function entryMatches(entry: PortfolioDerivedEntry, filters: Filters, accounts: PortfolioAccount[] | undefined): boolean {
+  if (filters.year && !entry.occurred_on.startsWith(filters.year)) return false
+  if (filters.kind && entry.kind !== filters.kind) return false
+  if (filters.depot && entry.account_id !== filters.depot) return false
+  if (filters.security && entry.instrument.id !== filters.security) return false
+  const needle = filters.query.trim().toLowerCase()
+  if (!needle) return true
+  const haystack = [instrumentName(entry.instrument), entry.instrument.isin, depotName(accounts, entry.account_id), DERIVED_LABEL[entry.reason]]
+  return haystack.some((text) => text.toLowerCase().includes(needle))
+}
+
+// A holdings file is not a booking type, so a Type filter hides it.
+function snapshotMatches(snapshot: PortfolioSnapshot, filters: Filters, accounts: PortfolioAccount[] | undefined): boolean {
+  if (filters.year && !snapshot.taken_on.startsWith(filters.year)) return false
+  if (filters.kind) return false
+  if (filters.depot && snapshot.account_id !== filters.depot) return false
+  if (filters.security && !snapshot.positions.some((position) => position.instrument.id === filters.security)) return false
+  const needle = filters.query.trim().toLowerCase()
+  if (!needle) return true
+  const haystack = [
+    SNAPSHOT_TITLE,
+    depotName(accounts, snapshot.account_id),
+    ...snapshot.positions.flatMap((position) => [instrumentName(position.instrument), position.instrument.isin]),
+  ]
+  return haystack.some((text) => text.toLowerCase().includes(needle))
+}
+
+type Item =
+  | { type: "booking"; key: string; on: string; booking: PortfolioTransaction }
+  | { type: "derived"; key: string; on: string; entry: PortfolioDerivedEntry }
+  | { type: "snapshot"; key: string; on: string; snapshot: PortfolioSnapshot }
+
+const bookingItem = (booking: PortfolioTransaction): Item => ({ type: "booking", key: `b${booking.id}`, on: booking.occurred_on, booking })
+const derivedItem = (entry: PortfolioDerivedEntry): Item => ({ type: "derived", key: `d${entry.id}`, on: entry.occurred_on, entry })
+
+// Bookings newest first, with the ledger's own entries where the ledger puts them: a holdings
+// file and what it explains at the end of its day, so above that day's bookings, and missing
+// shares just before their sale, so below it.
+function activityItems(bookings: PortfolioTransaction[], entries: PortfolioDerivedEntry[], snapshots: PortfolioSnapshot[]): Item[] {
+  const shownSales = new Set(bookings.map((booking) => booking.id))
+  const afterSale = new Map<number, PortfolioDerivedEntry[]>()
+  const shownSnapshots = new Set(snapshots.map((snapshot) => snapshot.id))
+  // Items that open their day, newest first.
+  const dayTops: Item[][] = snapshots.map((snapshot) => [
+    { type: "snapshot", key: `s${snapshot.id}`, on: snapshot.taken_on, snapshot },
+    ...entries.filter((entry) => entry.snapshot_id === snapshot.id).map(derivedItem),
+  ])
+  for (const entry of entries) {
+    if (entry.sale_id !== null && shownSales.has(entry.sale_id)) {
+      afterSale.set(entry.sale_id, [...(afterSale.get(entry.sale_id) ?? []), entry])
+    } else if (entry.snapshot_id === null || !shownSnapshots.has(entry.snapshot_id)) {
+      dayTops.push([derivedItem(entry)])
+    }
+  }
+  const tops = dayTops.sort((a, b) => b[0].on.localeCompare(a[0].on))
+  const items: Item[] = []
+  let next = 0
   for (const booking of bookings) {
+    while (next < tops.length && tops[next][0].on >= booking.occurred_on) items.push(...tops[next++])
+    items.push(bookingItem(booking), ...(afterSale.get(booking.id) ?? []).map(derivedItem))
+  }
+  while (next < tops.length) items.push(...tops[next++])
+  return items
+}
+
+// The years and securities the filters offer: those of the bookings and of the holdings files.
+function filterChoices(bookings: PortfolioTransaction[], snapshots: PortfolioSnapshot[]): { days: string[]; instruments: PortfolioInstrument[] } {
+  const instruments = new Map<number, PortfolioInstrument>()
+  for (const booking of bookings) if (booking.instrument) instruments.set(booking.instrument.id, booking.instrument)
+  for (const snapshot of snapshots) for (const position of snapshot.positions) instruments.set(position.instrument.id, position.instrument)
+  return {
+    days: [...bookings.map((booking) => booking.occurred_on), ...snapshots.map((snapshot) => snapshot.taken_on)],
+    instruments: [...instruments.values()].sort((a, b) => instrumentName(a).localeCompare(instrumentName(b))),
+  }
+}
+
+// What the filters leave: the bookings, every row of the list, and the entries a missing booking
+// would explain for the depot and security shown, oldest first.
+function filtered(
+  bookings: PortfolioTransaction[],
+  corrections: { entries: PortfolioDerivedEntry[]; snapshots: PortfolioSnapshot[] },
+  filters: Filters,
+  accounts: PortfolioAccount[]
+): { shownBookings: PortfolioTransaction[]; shown: Item[]; missing: PortfolioDerivedEntry[] } {
+  const shownBookings = bookings.filter((booking) => matches(booking, filters, accounts))
+  const shown = activityItems(
+    shownBookings,
+    corrections.entries.filter((entry) => entryMatches(entry, filters, accounts)),
+    corrections.snapshots.filter((snapshot) => snapshotMatches(snapshot, filters, accounts))
+  )
+  const missing = missingBookings(corrections.entries)
+    .filter((entry) => (!filters.depot || entry.account_id === filters.depot) && (!filters.security || entry.instrument.id === filters.security))
+    .reverse()
+  return { shownBookings, shown, missing }
+}
+
+// Items by month, newest first, cut into pages of whole months.
+function monthPages(items: Item[]): Array<Array<{ month: string; rows: Item[] }>> {
+  const pages: Array<Array<{ month: string; rows: Item[] }>> = []
+  let count = PAGE_SIZE
+  for (const item of items) {
     let page = pages[pages.length - 1]
     const group = page?.[page.length - 1]
-    const month = booking.occurred_on.slice(0, 7)
+    const month = item.on.slice(0, 7)
     if (group?.month === month) {
-      group.rows.push(booking)
+      group.rows.push(item)
     } else {
       if (count >= PAGE_SIZE) {
         page = []
         pages.push(page)
         count = 0
       }
-      page.push({ month, rows: [booking] })
+      page.push({ month, rows: [item] })
     }
     count += 1
   }
@@ -170,20 +300,330 @@ function ActivityRow({
   )
 }
 
+// An entry the ledger derives: not editable, so it opens its security in that depot.
+function DerivedRow({ entry, accounts }: { entry: PortfolioDerivedEntry; accounts: PortfolioAccount[] | undefined }) {
+  const openHolding = useOpenHolding()
+  const name = instrumentName(entry.instrument)
+  return (
+    <Row {...COLUMNS} label={name} onOpen={() => openHolding(holdingPath(entry.instrument.id, entry.account_id))}>
+      <Cell hide="mobile" />
+      <InstrumentGlyph instrument={entry.instrument} />
+      <Cell strong>{name}</Cell>
+      <Cell tone="muted">{dayLabel(entry.occurred_on)}</Cell>
+      <Cell tone="muted">{DERIVED_LABEL[entry.reason]}</Cell>
+      <Cell hide="narrow" />
+      <Cell tone="muted" hide="narrow">
+        {depotName(accounts, entry.account_id)}
+      </Cell>
+      <Cell hide="narrow" />
+      <AmountCell>
+        <BookingAmount booking={{ kind: entry.kind, net_cents: 0, quantity_e8: entry.quantity_e8 }} />
+      </AmountCell>
+    </Row>
+  )
+}
+
+// Removing a holdings file is never refused; what only it explained then shows as missing shares.
+async function removeSnapshot(id: number, onRemoved: () => Promise<void>): Promise<void> {
+  const confirmed = await confirmDialog({
+    title: "Remove these holdings?",
+    description: "Sales of shares that only this file shows then have shares missing.",
+    confirmLabel: "Remove",
+  })
+  if (!confirmed) return
+  try {
+    await apiFetch(`/api/portfolio/snapshots/${id}`, { method: "DELETE" })
+  } catch (failure) {
+    showToast({ message: getApiErrorMessage(failure, "Unable to remove the holdings.") })
+    return
+  }
+  await onRemoved()
+}
+
+function SnapshotRow({
+  snapshot,
+  accounts,
+  onOpen,
+  onRemove,
+}: {
+  snapshot: PortfolioSnapshot
+  accounts: PortfolioAccount[] | undefined
+  onOpen: () => void
+  onRemove: () => void
+}) {
+  return (
+    <Row
+      {...COLUMNS}
+      label={`${SNAPSHOT_TITLE}, ${formatShortDate(snapshot.taken_on)}`}
+      onOpen={onOpen}
+      contextMenu={
+        <MenuItem icon={TrashIcon} danger onSelect={onRemove}>
+          Remove
+        </MenuItem>
+      }
+    >
+      <Cell hide="mobile" />
+      <IconGlyph icon={FileCsvIcon} />
+      <Cell strong>{SNAPSHOT_TITLE}</Cell>
+      <Cell tone="muted">{dayLabel(snapshot.taken_on)}</Cell>
+      <Cell tone="muted" />
+      <Cell align="right" tone="muted" hide="narrow">
+        {formatCount(snapshot.positions.length)} {snapshot.positions.length === 1 ? "security" : "securities"}
+      </Cell>
+      <Cell tone="muted" hide="narrow">
+        {depotName(accounts, snapshot.account_id)}
+      </Cell>
+      <Cell hide="narrow" />
+      <AmountCell>{null}</AmountCell>
+    </Row>
+  )
+}
+
+// A holdings file's positions as the bank listed them, with Remove.
+function SnapshotDialog({
+  snapshot,
+  accounts,
+  onClose,
+}: {
+  snapshot: PortfolioSnapshot
+  accounts: PortfolioAccount[] | undefined
+  onClose: () => void
+}) {
+  const queryClient = useQueryClient()
+  const onRemove = () =>
+    void removeSnapshot(snapshot.id, async () => {
+      onClose()
+      await invalidatePortfolio(queryClient)
+    })
+  return (
+    <Dialog
+      open
+      onOpenChange={(next) => {
+        if (!next) onClose()
+      }}
+      title={SNAPSHOT_TITLE}
+      footerStart={
+        <Button variant="danger" onClick={onRemove}>
+          Remove
+        </Button>
+      }
+      footer={
+        <Button variant="primary" onClick={onClose}>
+          Done
+        </Button>
+      }
+    >
+      <PropertyList>
+        <Property label="Depot">{depotName(accounts, snapshot.account_id)}</Property>
+        <Property label="Holdings on">{formatShortDate(snapshot.taken_on)}</Property>
+      </PropertyList>
+      <ListHead {...SNAPSHOT_POSITION_COLUMNS}>
+        <span />
+        <span>Security</span>
+        <Cell align="right">Shares</Cell>
+        <Cell align="right">Cost</Cell>
+      </ListHead>
+      <List flat scroll={false} label="Positions">
+        {snapshot.positions.map((position) => (
+          <Row key={position.instrument.id} {...SNAPSHOT_POSITION_COLUMNS}>
+            <InstrumentGlyph instrument={position.instrument} />
+            <Cell>{instrumentName(position.instrument)}</Cell>
+            <Cell align="right">{formatQuantity(position.quantity_e8)}</Cell>
+            <AmountCell>
+              <Amount cents={position.cost_cents} />
+            </AmountCell>
+          </Row>
+        ))}
+      </List>
+    </Dialog>
+  )
+}
+
+// What a derived entry asks for, in words, and the booking that would explain it. The user adds
+// the cost of shares bought, or the price of shares sold; the type stays switchable.
+function missingBooking(entry: PortfolioDerivedEntry): { text: string; action: string; draft: BookingDraft } {
+  const shares = formatQuantity(entry.quantity_e8)
+  const draft: BookingDraft = {
+    account_id: entry.account_id,
+    isin: entry.instrument.isin,
+    occurred_on: entry.occurred_on,
+    quantity_e8: entry.quantity_e8,
+  }
+  const day = formatShortDate(entry.occurred_on)
+  if (entry.reason === "missing_shares") {
+    return { text: `Sold ${shares} more shares than booked on ${day}`, action: "Add the purchase", draft: { ...draft, kind: "transfer_in" } }
+  }
+  if (entry.kind === "transfer_in") {
+    return { text: `The bank file of ${day} shows ${shares} more shares than booked`, action: "Add the purchase", draft: { ...draft, kind: "transfer_in" } }
+  }
+  return { text: `The bank file of ${day} shows ${shares} fewer shares than booked`, action: "Add the sale", draft: { ...draft, kind: "sell" } }
+}
+
+// Above the ledger: each entry that a missing booking would explain, with the booking to add.
+function MissingBookings({ entries, onAdd }: { entries: PortfolioDerivedEntry[]; onAdd: (draft: BookingDraft) => void }) {
+  const [expanded, setExpanded] = useState(false)
+  const shown = expanded ? entries : entries.slice(0, MISSING_SHOWN)
+  if (!entries.length) return null
+  return (
+    <Sheet title="Missing bookings" meta={entries.length} body="flush">
+      {shown.map((entry) => {
+        const missing = missingBooking(entry)
+        return (
+          <SettingRow
+            key={entry.id}
+            label={
+              <Status icon={WarningIcon} wrap>
+                <strong>{instrumentName(entry.instrument)}</strong>: {missing.text}
+              </Status>
+            }
+          >
+            <Button variant="quiet" onClick={() => onAdd(missing.draft)}>
+              {missing.action}
+            </Button>
+          </SettingRow>
+        )
+      })}
+      {shown.length < entries.length ? (
+        <ListFooter>
+          <Button variant="ghost" size="small" onClick={() => setExpanded(true)}>
+            All {entries.length}
+          </Button>
+        </ListFooter>
+      ) : null}
+    </Sheet>
+  )
+}
+
+// A month's band with its net and its rows: bookings, derived entries and holdings files.
+function MonthRows({
+  month,
+  rows,
+  accounts,
+  counted,
+  onEdit,
+  onSnapshot,
+  onRemoved,
+}: {
+  month: string
+  rows: Item[]
+  accounts: PortfolioAccount[]
+  // The bookings the month's net counts.
+  counted: (item: Item) => item is Extract<Item, { type: "booking" }>
+  onEdit: (booking: PortfolioTransaction) => void
+  onSnapshot: (snapshot: PortfolioSnapshot) => void
+  onRemoved: () => Promise<void>
+}) {
+  const cash = rows.filter(counted)
+  return (
+    <>
+      <DayBand
+        ledger
+        label={monthLabel(month)}
+        end={
+          // Transfers and splits move no cash; a month of only those has no net.
+          cash.some((row) => row.booking.net_cents !== 0) ? (
+            <Amount cents={cash.reduce((total, row) => total + row.booking.net_cents, 0)} kind="signed" />
+          ) : null
+        }
+      />
+      {rows.map((item) =>
+        item.type === "booking" ? (
+          <ActivityRow key={item.key} booking={item.booking} accounts={accounts} onOpen={() => onEdit(item.booking)} />
+        ) : item.type === "derived" ? (
+          <DerivedRow key={item.key} entry={item.entry} accounts={accounts} />
+        ) : (
+          <SnapshotRow
+            key={item.key}
+            snapshot={item.snapshot}
+            accounts={accounts}
+            onOpen={() => onSnapshot(item.snapshot)}
+            onRemove={() => void removeSnapshot(item.snapshot.id, onRemoved)}
+          />
+        )
+      )}
+    </>
+  )
+}
+
+// Paging or the count below the list, else why it is empty.
+function ActivityFooter({
+  rows,
+  bookings,
+  range,
+  anything,
+  onPage,
+  onClear,
+  onImport,
+  onAdd,
+}: {
+  rows: number
+  bookings: number
+  range: { first: number; last: number; page: number; pages: number } | null
+  anything: boolean
+  onPage: (page: number) => void
+  onClear: () => void
+  onImport: () => void
+  onAdd: () => void
+}) {
+  if (rows) {
+    return (
+      <ListFooter>
+        {range ? (
+          <>
+            {range.first}–{range.last} of {formatCount(rows)}
+            <IconButton icon={CaretLeftIcon} label="Previous page" disabled={range.page <= 1} onClick={() => onPage(range.page - 1)} />
+            <IconButton icon={CaretRightIcon} label="Next page" disabled={range.page >= range.pages} onClick={() => onPage(range.page + 1)} />
+          </>
+        ) : (
+          countText(rows, bookings)
+        )}
+      </ListFooter>
+    )
+  }
+  return anything ? (
+    <EmptyState
+      action={
+        <Button variant="quiet" onClick={onClear}>
+          Clear filters
+        </Button>
+      }
+    >
+      No matching bookings
+    </EmptyState>
+  ) : (
+    <EmptyState
+      action={
+        <>
+          <Button variant="quiet" icon={UploadSimpleIcon} onClick={onImport}>
+            Import statements
+          </Button>
+          <Button variant="quiet" icon={PlusIcon} onClick={onAdd}>
+            Add booking
+          </Button>
+        </>
+      }
+    >
+      No bookings yet
+    </EmptyState>
+  )
+}
+
 // Period (all time or a year with bookings), type, depot and security; each set pill clears with ✕.
 function FilterPills({
   filters,
-  bookings,
+  days,
+  instruments,
   accounts,
   update,
 }: {
   filters: Filters
-  bookings: PortfolioTransaction[]
+  // The days of the bookings and holdings files, newest first.
+  days: string[]
+  instruments: PortfolioInstrument[]
   accounts: PortfolioAccount[] | undefined
   update: (changes: Record<string, string | null>) => void
 }) {
-  const years = [...new Set(bookings.map((booking) => booking.occurred_on.slice(0, 4)))]
-  const instruments = bookedInstruments(bookings)
+  const years = [...new Set(days.map((day) => day.slice(0, 4)))].sort().reverse()
   const security = instruments.find((instrument) => instrument.id === filters.security)
   return (
     <>
@@ -288,12 +728,17 @@ function PortfolioActivityPage() {
   const bookings = useBookings()
   const depots = useDepots()
   const [searchParams, setSearchParams] = useSearchParams()
-  const [editing, setEditing] = useState<PortfolioTransaction | "new" | null>(null)
+  const filters = readFilters(searchParams)
+  const queryClient = useQueryClient()
+  // Every depot's holdings files and derived entries, paper ones included, as their bookings are listed.
+  const corrections = useCorrections((depots.data ?? []).map((depot) => depot.id))
+  // A booking to edit, or a new one, prefilled from a draft.
+  const [editing, setEditing] = useState<{ booking?: PortfolioTransaction; draft?: BookingDraft } | null>(null)
+  const [openSnapshot, setOpenSnapshot] = useState<PortfolioSnapshot | null>(null)
   const [importing, setImporting] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   const searchButtonRef = useRef<HTMLButtonElement | null>(null)
-  const filters = readFilters(searchParams)
 
   useEffect(() => {
     if (searchOpen) searchInputRef.current?.focus()
@@ -318,11 +763,11 @@ function PortfolioActivityPage() {
   const clearFilters = () => update({ year: null, kind: null, depot: null, security: null, q: null })
 
   const addButton = isDesktop ? (
-    <Button variant="primary" icon={PlusIcon} onClick={() => setEditing("new")}>
+    <Button variant="primary" icon={PlusIcon} onClick={() => setEditing({})}>
       Add booking
     </Button>
   ) : (
-    <Button variant="primary" icon={PlusIcon} aria-label="Add booking" onClick={() => setEditing("new")}>
+    <Button variant="primary" icon={PlusIcon} aria-label="Add booking" onClick={() => setEditing({})}>
       Add
     </Button>
   )
@@ -354,7 +799,15 @@ function PortfolioActivityPage() {
   const dialogs = (
     <>
       {editing ? (
-        <BookingDialog booking={editing === "new" ? undefined : editing} preferredDepot={filters.depot} onClose={() => setEditing(null)} />
+        <BookingDialog
+          booking={editing.booking}
+          draft={editing.draft}
+          preferredDepot={filters.depot}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
+      {openSnapshot ? (
+        <SnapshotDialog snapshot={openSnapshot} accounts={depots.data} onClose={() => setOpenSnapshot(null)} />
       ) : null}
       {importing ? <PortfolioImportDialog preferredDepot={filters.depot} onClose={() => setImporting(false)} /> : null}
     </>
@@ -390,7 +843,7 @@ function PortfolioActivityPage() {
   const viewRow = (
     <ViewRow>
       {searchField}
-      <FilterPills filters={filters} bookings={all} accounts={depots.data} update={update} />
+      <FilterPills filters={filters} {...filterChoices(all, corrections.snapshots)} accounts={depots.data} update={update} />
       {isDesktop && (filterCount || filters.query) ? (
         <Button variant="ghost" onClick={clearFilters}>
           Clear
@@ -400,7 +853,7 @@ function PortfolioActivityPage() {
   )
 
   // A month's net needs to know which depots are paper ones.
-  if (bookings.isLoading || depots.isLoading) {
+  if (bookings.isLoading || depots.isLoading || corrections.isLoading) {
     return (
       <Panel title="Activity" actions={actions} viewRow={viewRow}>
         <LoadingBody label="Loading bookings…" />
@@ -408,7 +861,7 @@ function PortfolioActivityPage() {
       </Panel>
     )
   }
-  if (bookings.error || !bookings.data || !depots.data) {
+  if (bookings.error || !bookings.data || !depots.data || corrections.isError) {
     return (
       <Panel title="Activity" actions={actions} viewRow={viewRow}>
         <ErrorBody message="Unable to load bookings." />
@@ -417,10 +870,11 @@ function PortfolioActivityPage() {
     )
   }
 
-  const shown = all.filter((booking) => matches(booking, filters, depots.data))
+  const { shownBookings, shown, missing } = filtered(all, corrections, filters, depots.data)
   // A month's net counts real depots only, unless the list shows one depot.
-  const paperIds = new Set((depots.data ?? []).filter((depot) => depot.kind === "paper").map((depot) => depot.id))
-  const counted = (booking: PortfolioTransaction) => filters.depot !== null || !paperIds.has(booking.account_id)
+  const paperIds = new Set(depots.data.filter((depot) => depot.kind === "paper").map((depot) => depot.id))
+  const counted = (item: Item): item is Extract<Item, { type: "booking" }> =>
+    item.type === "booking" && (filters.depot !== null || !paperIds.has(item.booking.account_id))
   const pages = monthPages(shown)
   const pageNumber = Math.min(Math.max(Number(searchParams.get("page")) || 1, 1), Math.max(pages.length, 1))
   const months = pages[pageNumber - 1] ?? []
@@ -428,48 +882,18 @@ function PortfolioActivityPage() {
   const last = first - 1 + months.reduce((sum, group) => sum + group.rows.length, 0)
   const changePage = (next: number) => setSearchParams(buildSearchParams(searchParams, { page: String(next) }))
 
-  const footer = shown.length ? (
-    <ListFooter>
-      {pages.length > 1 ? (
-        <>
-          {first}–{last} of {formatCount(shown.length)}
-          <IconButton icon={CaretLeftIcon} label="Previous page" disabled={pageNumber <= 1} onClick={() => changePage(pageNumber - 1)} />
-          <IconButton
-            icon={CaretRightIcon}
-            label="Next page"
-            disabled={pageNumber >= pages.length}
-            onClick={() => changePage(pageNumber + 1)}
-          />
-        </>
-      ) : (
-        plural(shown.length, "booking")
-      )}
-    </ListFooter>
-  ) : all.length ? (
-    <EmptyState
-      action={
-        <Button variant="quiet" onClick={clearFilters}>
-          Clear filters
-        </Button>
-      }
-    >
-      No matching bookings
-    </EmptyState>
-  ) : (
-    <EmptyState
-      action={
-        <>
-          <Button variant="quiet" icon={UploadSimpleIcon} onClick={() => setImporting(true)}>
-            Import statements
-          </Button>
-          <Button variant="quiet" icon={PlusIcon} onClick={() => setEditing("new")}>
-            Add booking
-          </Button>
-        </>
-      }
-    >
-      No bookings yet
-    </EmptyState>
+  const footer = (
+    <ActivityFooter
+      rows={shown.length}
+      bookings={shownBookings.length}
+      range={pages.length > 1 ? { first, last, page: pageNumber, pages: pages.length } : null}
+      // Filters hide what there is; else there is nothing yet.
+      anything={all.length > 0 || corrections.snapshots.length > 0}
+      onPage={changePage}
+      onClear={clearFilters}
+      onImport={() => setImporting(true)}
+      onAdd={() => setEditing({})}
+    />
   )
 
   return (
@@ -477,25 +901,23 @@ function PortfolioActivityPage() {
       <PeekLayout
         peek={null}
         main={
-          <List label="Bookings" restoreScroll footer={footer}>
-            {months.map((group) => (
-              <Fragment key={group.month}>
-                <DayBand
-                  ledger
-                  label={monthLabel(group.month)}
-                  end={
-                    // Transfers and splits move no cash; a month of only those has no net.
-                    group.rows.some((row) => counted(row) && row.net_cents !== 0) ? (
-                      <Amount cents={group.rows.filter(counted).reduce((total, row) => total + row.net_cents, 0)} kind="signed" />
-                    ) : null
-                  }
+          <>
+            {pageNumber === 1 ? <MissingBookings entries={missing} onAdd={(draft) => setEditing({ draft })} /> : null}
+            <List label="Bookings" restoreScroll footer={footer}>
+              {months.map((group) => (
+                <MonthRows
+                  key={group.month}
+                  month={group.month}
+                  rows={group.rows}
+                  accounts={depots.data}
+                  counted={counted}
+                  onEdit={(booking) => setEditing({ booking })}
+                  onSnapshot={setOpenSnapshot}
+                  onRemoved={() => invalidatePortfolio(queryClient)}
                 />
-                {group.rows.map((booking) => (
-                  <ActivityRow key={booking.id} booking={booking} accounts={depots.data} onOpen={() => setEditing(booking)} />
-                ))}
-              </Fragment>
-            ))}
-          </List>
+              ))}
+            </List>
+          </>
         }
       />
       {dialogs}

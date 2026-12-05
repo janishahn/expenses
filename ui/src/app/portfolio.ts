@@ -1,14 +1,16 @@
-import { useQuery, type QueryClient } from "@tanstack/react-query"
+import { useQueries, useQuery, type QueryClient } from "@tanstack/react-query"
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch } from "./api"
 import { formatCount } from "./format"
 import { announcePortfolioChange, shortDateLabel } from "./transactions"
 import type {
   PortfolioAccount,
+  PortfolioDerivedEntry,
   PortfolioPreferences,
   PortfolioHolding,
   PortfolioHoldings,
   PortfolioInstrument,
+  PortfolioSnapshot,
   PortfolioTransaction,
   PortfolioTransactionKind,
 } from "./api-types"
@@ -242,3 +244,55 @@ export function usePreferences() {
 
 // Holdings without any price count as nothing in a total, so a figure that leaves them out says so.
 export const unpricedText = (count: number) => `Excludes ${count === 1 ? "1 unpriced holding" : `${formatCount(count)} unpriced holdings`}`
+
+// What the ledger derives from the bank's holdings files and from sales of shares never booked.
+// Derived entries are never stored or edited; a booking that explains one makes it go away.
+export const DERIVED_LABEL: Record<PortfolioDerivedEntry["reason"], string> = {
+  starting_balance: "Starting balance",
+  not_in_history: "Not in your history",
+  not_at_bank: "No longer at the bank",
+  missing_shares: "Shares missing before this sale",
+}
+
+// The holdings files and derived entries of the given depots, one request per depot, so paper
+// depots are covered too. Loading until every depot has answered.
+export function useCorrections(depotIds: number[]): {
+  snapshots: PortfolioSnapshot[]
+  entries: PortfolioDerivedEntry[]
+  isLoading: boolean
+  isError: boolean
+} {
+  const queries = useQueries({
+    queries: depotIds.flatMap((id) => [
+      {
+        queryKey: [...PORTFOLIO_KEY, "snapshots", id],
+        queryFn: () => apiFetch<{ snapshots: PortfolioSnapshot[] }>(`/api/portfolio/accounts/${id}/snapshots`),
+      },
+      {
+        queryKey: [...PORTFOLIO_KEY, "derived-entries", id],
+        queryFn: () => apiFetch<{ entries: PortfolioDerivedEntry[] }>(`/api/portfolio/derived-entries?depot_id=${id}`),
+      },
+    ]),
+  })
+  const snapshots: PortfolioSnapshot[] = []
+  const entries: PortfolioDerivedEntry[] = []
+  for (const query of queries) {
+    if (!query.data) continue
+    if ("snapshots" in query.data) snapshots.push(...query.data.snapshots)
+    else entries.push(...query.data.entries)
+  }
+  return {
+    snapshots,
+    entries,
+    isLoading: queries.some((query) => query.isLoading),
+    isError: queries.some((query) => query.isError),
+  }
+}
+
+// The entries that ask for a booking: all but starting balances, which a holdings file explains.
+export function missingBookings(entries: PortfolioDerivedEntry[]): PortfolioDerivedEntry[] {
+  return entries.filter((entry) => entry.reason !== "starting_balance")
+}
+
+// A realized total leaves out sales of shares never booked, whose cost is unknown, and says so.
+export const unknownCostText = (count: number) => `Leaves out ${count === 1 ? "1 sale" : `${formatCount(count)} sales`} with unknown cost`

@@ -204,14 +204,18 @@ test.describe("Portfolio", () => {
 
   test("values a security without a listing at the user's own price", async ({ page }) => {
     const { request, csrfToken, depot, transferIn } = await portfolioUser(page)
-    // Without bookings, the page offers both ways to add them in place.
+    // Without bookings, the page offers both ways to add them in place; dropped files open their preview.
     await page.goto("/portfolio")
     await expect(page.getByText("No bookings yet")).toBeVisible()
     await page.getByRole("button", { name: "Add booking" }).click()
     await expect(page.getByRole("dialog", { name: "Add booking" })).toBeVisible()
     await page.keyboard.press("Escape")
-    await page.getByRole("button", { name: "Import statements" }).click()
-    await expect(page.getByRole("dialog", { name: /Import/ })).toBeVisible()
+    await page.getByLabel("Consorsbank or ING statements, ZIP archives of them, or a CSV file").setInputFiles({
+      name: "fees.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from("date;kind;fee;net\n2026-11-03;fee;1;-1"),
+    })
+    await expect(page.getByRole("dialog", { name: "Import bookings" }).getByRole("button", { name: "Import 1 booking" })).toBeVisible()
     await page.keyboard.press("Escape")
     const { instrument } = await transferIn(UNLISTED, 15, 15_000)
 

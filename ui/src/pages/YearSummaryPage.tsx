@@ -9,7 +9,7 @@ import type { PortfolioReturns, PortfolioYearSummary } from "../app/api-types"
 import { formatCount, formatDateRange } from "../app/format"
 import { setPrivacy, usePrivacy } from "../app/privacy"
 import { term } from "../app/terms"
-import { INSTRUMENT_KIND_LABEL, PORTFOLIO_KEY, holdingPath, instrumentName, localIsoDate } from "../app/portfolio"
+import { INSTRUMENT_KIND_LABEL, PORTFOLIO_KEY, holdingPath, instrumentName, localIsoDate, unknownCostText } from "../app/portfolio"
 import { Amount, Gain, PercentChange } from "../components/ui/Amount"
 import { IconButton } from "../components/ui/Button"
 import { InstrumentGlyph } from "../components/ui/CategoryGlyph"
@@ -61,7 +61,8 @@ function ByKind({ summary }: { summary: PortfolioYearSummary }) {
                   {formatCount(totals.sales)}
                 </Cell>
                 <Cell align="right">
-                  <Gain cents={totals.realized_gain_cents} />
+                  {/* Only sales of shares never booked: no known cost to total. */}
+                  {totals.sales && totals.unknown_cost_sales === totals.sales ? "–" : <Gain cents={totals.realized_gain_cents} />}
                 </Cell>
                 <Cell align="right" hide="mobile">
                   <Amount cents={totals.dividends_gross_cents} tone="muted" />
@@ -271,7 +272,11 @@ function YearSummaryPage() {
         "Unavailable"
       ),
   }
-  const realized: Metric = { ...term("Realized gain"), value: <Gain cents={data.realized_gain_cents} />, detail: plural(sales, "sale") }
+  const realized: Metric = {
+    ...term("Realized gain"),
+    value: sales && data.unknown_cost_sales === sales ? "–" : <Gain cents={data.realized_gain_cents} />,
+    detail: data.unknown_cost_sales ? unknownCostText(data.unknown_cost_sales) : plural(sales, "sale"),
+  }
   const dividends: Metric = {
     label: "Dividends",
     value: <Amount cents={data.dividends_net_cents} />,

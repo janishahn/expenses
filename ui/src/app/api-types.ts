@@ -142,6 +142,8 @@ export type PortfolioInstrumentIntraday = Schemas["PortfolioInstrumentIntradayOu
 export type PortfolioPriceOn = Schemas["PortfolioPriceOnOut"]
 export type PortfolioReturns = Schemas["PortfolioReturnsOut"]
 export type PortfolioPeriodReturn = Schemas["PortfolioPeriodReturnOut"]
+export type PortfolioSnapshot = Schemas["PortfolioSnapshotOut"]
+export type PortfolioDerivedEntry = Schemas["PortfolioDerivedEntryOut"]
 // Portfolio reports: year summary, Vorabpauschale, dividend income, notes and tags.
 export type PortfolioYearSummary = Schemas["PortfolioYearSummaryOut"]
 export type PortfolioVorabpauschale = Schemas["PortfolioVorabpauschaleOut"]
