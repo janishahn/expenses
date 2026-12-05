@@ -20,6 +20,7 @@ from zoneinfo import ZoneInfo
 import httpx
 from sqlalchemy import (
     ColumnElement,
+    and_,
     case,
     delete,
     func,
@@ -33,7 +34,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Engine
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from expenses.core.app_logging import get_logger, log_event
 from expenses.db.models import (
@@ -562,7 +563,6 @@ def _tracked_instruments(db: Session) -> list[_Tracked]:
     tx = PortfolioTransaction
     enabled = PortfolioPreference.portfolio_enabled.is_(True)
     benchmarks = _benchmark_dates().subquery()
-    # Safe side: a security in a holdings snapshot counts as held.
     in_snapshots = (
         select(PortfolioHoldingSnapshotPosition.instrument_id)
         .join(
@@ -606,28 +606,80 @@ def _tracked_instruments(db: Session) -> list[_Tracked]:
         .group_by(PriceDaily.instrument_id)
         .subquery()
     )
-    # Safe side without lot logic: a position counts as open unless every
-    # depot's bought minus sold quantity is zero or less and no split is booked.
-    quantity = func.sum(
-        case(
-            (tx.kind.in_(("buy", "transfer_in")), tx.quantity_e8),
-            (tx.kind.in_(("sell", "transfer_out")), -tx.quantity_e8),
-            else_=0,
-        )
+    # Without lot logic: a position counts as open when a depot's bought minus
+    # sold quantity, plus the shares missing from its history (the lowest
+    # running quantity below zero), is above zero, or a split is booked. A
+    # holdings snapshot settles what came before it, so only later bookings
+    # count; the snapshot itself is read below.
+    signed = case(
+        (tx.kind.in_(("buy", "transfer_in")), tx.quantity_e8),
+        (tx.kind.in_(("sell", "transfer_out")), -tx.quantity_e8),
+        else_=0,
     )
-    splits = func.sum(case((tx.kind == "split", 1), else_=0))
+    moves = (
+        select(
+            tx.user_id,
+            tx.account_id,
+            tx.instrument_id,
+            tx.kind,
+            signed.label("signed"),
+            func.sum(signed)
+            .over(
+                partition_by=(tx.user_id, tx.account_id, tx.instrument_id),
+                # Within a day shares come in before they go out.
+                order_by=(tx.occurred_on, signed < 0, tx.id),
+            )
+            .label("running"),
+        )
+        .join(PortfolioPreference, PortfolioPreference.user_id == tx.user_id)
+        .where(
+            enabled,
+            tx.instrument_id.is_not(None),
+            ~select(PortfolioHoldingSnapshot.id)
+            .where(
+                PortfolioHoldingSnapshot.account_id == tx.account_id,
+                PortfolioHoldingSnapshot.taken_on >= tx.occurred_on,
+            )
+            .exists(),
+        )
+        .subquery()
+    )
+    lowest = func.min(moves.c.running)
     held = set(
         db.scalars(
-            select(tx.instrument_id)
-            .join(PortfolioPreference, PortfolioPreference.user_id == tx.user_id)
-            .where(enabled, tx.instrument_id.is_not(None))
-            .group_by(tx.user_id, tx.account_id, tx.instrument_id)
-            .having(or_(quantity > 0, splits > 0))
+            select(moves.c.instrument_id)
+            .group_by(moves.c.user_id, moves.c.account_id, moves.c.instrument_id)
+            .having(
+                or_(
+                    func.sum(moves.c.signed) - case((lowest < 0, lowest), else_=0) > 0,
+                    func.sum(case((moves.c.kind == "split", 1), else_=0)) > 0,
+                )
+            )
         )
     )
     # A benchmark is followed every day, like a held position.
     held.update(db.scalars(select(benchmarks.c.instrument_id)))
-    held.update(db.scalars(in_snapshots))
+    # Safe side: a security in a depot's latest holdings snapshot counts as
+    # held; one a newer file left out does not.
+    newer = aliased(PortfolioHoldingSnapshot)
+    held.update(
+        db.scalars(
+            in_snapshots.where(
+                ~select(newer.id)
+                .where(
+                    newer.account_id == PortfolioHoldingSnapshot.account_id,
+                    or_(
+                        newer.taken_on > PortfolioHoldingSnapshot.taken_on,
+                        and_(
+                            newer.taken_on == PortfolioHoldingSnapshot.taken_on,
+                            newer.id > PortfolioHoldingSnapshot.id,
+                        ),
+                    ),
+                )
+                .exists()
+            )
+        )
+    )
     rows = db.execute(
         select(
             Instrument.id,

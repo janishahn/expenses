@@ -356,6 +356,16 @@ def test_quantities_compare_at_the_files_precision(
     )
 
 
+def test_a_security_the_file_does_not_list_is_gone_however_few_shares() -> None:
+    world, _, _ = _instruments()
+    depot = _Depot()
+    depot.book("buy", date(2026, 1, 5), world, "0.75", -15_000)
+    depot.snapshot(date(2026, 6, 30), {}, decimals=0)
+    assert [(entry.reason, entry.quantity_e8) for entry in depot.entries()] == [
+        ("not_at_bank", _e8("0.75"))
+    ]
+
+
 def test_a_shortfall_the_file_rounded_away_is_no_gap() -> None:
     world, sap, _ = _instruments()
     depot = _Depot()
@@ -440,6 +450,46 @@ def test_returns_start_at_the_snapshot_and_skip_a_never_priced_position() -> Non
     assert (unpriced.instrument.isin, unpriced.cost_cents) == (_SAP_ISIN, 50_000)
 
 
+def test_missing_shares_and_income_before_any_shares_move_no_return() -> None:
+    world, sap, allianz = _instruments()
+    on, next_day = date(2026, 3, 2), date(2026, 3, 3)
+    book = PriceBook(
+        {
+            instrument.id: {
+                day: Quote(price, day, "close")
+                for day, price in ((on, 100_000_000), (next_day, price))
+            }
+            for instrument, price in (
+                (world, 100_000_000),
+                (sap, 120_000_000),
+                (allianz, 50_000_000),
+            )
+        }
+    )
+    depot = _Depot()
+    depot.book("buy", on, world, "10", -100_000)
+    # Sold for €100 a share, all of them missing, closing at €120.
+    depot.book("sell", next_day, sap, "10", 100_000)
+    # Dividends before the history shows any shares, or on missing ones.
+    depot.book("dividend", next_day, allianz, "0", 5_000)
+    depot.book("dividend", next_day, sap, "0", 2_000)
+
+    result = performance(depot.ledger(), book, None, next_day)
+    assert [point.ttwror for point in result.points] == [0.0, 0.0]
+    assert (result.flow_cents, result.gain_cents) == (93_000, 7_000)
+
+
+def test_a_never_priced_close_with_missing_shares_settles_its_cash() -> None:
+    _, sap, _ = _instruments()
+    depot = _Depot()
+    depot.book("sell", date(2026, 3, 2), sap, "1", 50_000)
+    depot.book("buy", date(2026, 4, 1), sap, "1", -10_000)
+    depot.book("sell", date(2026, 5, 4), sap, "1", 13_000)
+
+    result = performance(depot.ledger(), PriceBook({}), None, date(2026, 5, 4))
+    assert (result.flow_cents, result.gain_cents) == (-3_000, 3_000)
+
+
 def test_the_year_summary_leaves_unknown_costs_out_and_counts_them() -> None:
     world, sap, _ = _instruments()
     depot = _Depot()
@@ -466,6 +516,24 @@ def test_the_year_summary_leaves_unknown_costs_out_and_counts_them() -> None:
     [sale_row] = [row for row in rows if "2026-03-02" in row]
     assert sale_row.endswith(",,"), "no Cost and Gain for an unknown cost"
     assert unknown.id in summary.sales
+
+
+def test_derived_transfers_are_never_shares_in_transit() -> None:
+    world, _, _ = _instruments()
+    depot = _Depot()
+    depot.book("buy", date(2025, 3, 3), world, "10", -100_000)
+    depot.book("sell", date(2025, 12, 1), world, "5", 60_000)
+    # The bank holds none at the end of the year, and a sale follows in January.
+    depot.snapshot(date(2025, 12, 30), {})
+    depot.book("sell", date(2026, 1, 4), world, "2", 30_000)
+
+    [december] = year_summary(depot.ledger(), 2025).closed
+    assert (december.closed_on, december.realized_gain_cents) == (
+        date(2025, 12, 30),
+        10_000,
+    )
+    [january] = year_summary(depot.ledger(), 2026).closed
+    assert (january.proceeds_cents, january.result_cents) == (30_000, None)
 
 
 def test_replays_with_derived_entries_never_run_short() -> None:
@@ -606,7 +674,8 @@ def test_a_manual_change_may_not_open_a_gap_but_an_import_may(db) -> None:
     )
     db.commit()
     assert depot_shortfalls(db, {account.id}) == {imported.id: 2 * 10**8}
-    # An edit that keeps the gap as it is, is fine; one that widens it is not.
+    # An edit that keeps the gap as it is, is fine; one that widens it or moves
+    # it to another security is not.
     update_transaction(
         db,
         user_id,
@@ -617,6 +686,16 @@ def test_a_manual_change_may_not_open_a_gap_but_an_import_may(db) -> None:
     with pytest.raises(LedgerError, match="exceeds the 0 held"):
         update_transaction(
             db, user_id, imported.id, _trade(account, "sell", date(2026, 2, 4), 3)
+        )
+    db.rollback()
+    with pytest.raises(LedgerError, match="exceeds the 0 held"):
+        update_transaction(
+            db,
+            user_id,
+            imported.id,
+            _trade(account, "sell", date(2026, 2, 4), 2).model_copy(
+                update={"isin": _SAP_ISIN}
+            ),
         )
     db.rollback()
 
@@ -657,6 +736,55 @@ def test_a_snapshot_only_security_is_the_users_tracked_and_never_stored_twice(
     assert market_data._earliest_transaction(db, position.instrument_id) == date(
         2026, 1, 31
     )
+    # Bought, then a newer file without it: no longer held.
+    create_transaction(db, account.user_id, _trade(account, "buy", date(2026, 2, 2), 5))
+    create_snapshot(
+        db,
+        account.user_id,
+        account.id,
+        taken_on=date(2026, 3, 31),
+        source="consorsbank_csv",
+        content_hash="f" * 64,
+        quantity_decimals=2,
+        positions=[],
+    )
+    db.commit()
+    [tracked] = [
+        item
+        for item in market_data._tracked_instruments(db)
+        if item.instrument_id == position.instrument_id
+    ]
+    assert not tracked.held
+
+
+def test_a_position_with_missing_shares_stays_tracked(db) -> None:
+    account = _user(db)
+    [sale, _] = create_transactions(
+        db,
+        account.user_id,
+        [
+            (_trade(account, "sell", date(2026, 2, 2), 10), "csv", "a"),
+            (_trade(account, "buy", date(2026, 3, 2), 10), "csv", "b"),
+        ],
+    )
+    db.commit()
+
+    def held() -> bool:
+        [tracked] = [
+            item
+            for item in market_data._tracked_instruments(db)
+            if item.instrument_id == sale.instrument_id
+        ]
+        return tracked.held
+
+    assert held()
+    create_transactions(
+        db,
+        account.user_id,
+        [(_trade(account, "sell", date(2026, 4, 1), 10), "csv", "c")],
+    )
+    db.commit()
+    assert not held()
 
 
 def test_snapshots_and_derived_entries_over_the_api(

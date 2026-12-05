@@ -191,7 +191,12 @@ def _closed_positions(
         by_day: dict[date, list[PortfolioTransaction]] = defaultdict(list)
         for txn in txns:
             by_day[txn.occurred_on].append(txn)
-        moved_in = sorted(txn.occurred_on for txn in txns if txn.kind == "transfer_in")
+        # Stored transfers only: a derived one moves no shares between depots.
+        moved_in = sorted(
+            txn.occurred_on
+            for txn in txns
+            if txn.kind == "transfer_in" and txn.reason is None
+        )
         # The day shares moved out are due in another real depot.
         arriving: date | None = None
         held: dict[int, int] = {}
@@ -242,7 +247,7 @@ def _closed_positions(
                 arriving = None
                 continue
             # Moved out on their way into another real depot: still held.
-            if any(txn.kind == "transfer_out" for txn in booked):
+            if any(txn.kind == "transfer_out" and txn.reason is None for txn in booked):
                 arriving = next(
                     (on for on in moved_in if day < on <= day + _IN_TRANSIT), None
                 )
