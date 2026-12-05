@@ -21,7 +21,8 @@ from expenses.services.portfolio.imports._common import SkipDocument
 MAX_DOCUMENTS = 1000
 # A broker statement has a few pages.
 MAX_PDF_BYTES = 5 * 1024 * 1024
-# The central directory of MAX_DOCUMENTS entries with long names.
+# The list of entries of a few thousand files with long names; it bounds the
+# memory `zipfile` takes for it. Documents are counted once folders are left out.
 _MAX_DIRECTORY_BYTES = 1024 * 1024
 _END_OF_DIRECTORY = b"PK\x05\x06"
 _ZIP64_LOCATOR = b"PK\x06\x07"
@@ -79,7 +80,7 @@ def _archive(name: str, file: BinaryIO) -> list[Document]:
 
 
 def _check_directory(name: str, file: BinaryIO) -> None:
-    """Refuse an archive whose list of entries is too long to read, before
+    """Refuse an archive whose list of entries is too large to read, before
     `zipfile` reads all of it into memory."""
     size = file.seek(0, 2)
     # The end record is 22 bytes, followed by a comment of at most 64 KiB.
@@ -89,12 +90,12 @@ def _check_directory(name: str, file: BinaryIO) -> None:
     at = tail.rfind(_END_OF_DIRECTORY)
     if at < 0 or len(tail) - at < 22:
         raise zipfile.BadZipFile
-    entries, directory_bytes = struct.unpack_from("<HI", tail, at + 10)
+    (directory_bytes,) = struct.unpack_from("<I", tail, at + 12)
     # A ZIP64 record could claim any size; archives of statements never need one.
     zip64 = at >= 20 and tail[at - 20 : at - 16] == _ZIP64_LOCATOR
-    if zip64 or entries > MAX_DOCUMENTS or directory_bytes > _MAX_DIRECTORY_BYTES:
+    if zip64 or directory_bytes > _MAX_DIRECTORY_BYTES:
         raise UploadRefusedError(
-            f"{name} holds more than {MAX_DOCUMENTS} files. Upload smaller archives."
+            f"{name} holds too many files. Upload smaller archives."
         )
     file.seek(0)
 

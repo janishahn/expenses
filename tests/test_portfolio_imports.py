@@ -15,6 +15,7 @@ from expenses.services.portfolio.imports import consorsbank, generic_csv, ing, r
 from expenses.services.portfolio.imports._common import Draft, SkipDocument
 from expenses.services.portfolio.imports.pdf import Statement
 from expenses.services.portfolio.imports.upload import MAX_DOCUMENTS, MAX_PDF_BYTES
+from expenses.services.portfolio.imports.upload import documents as upload_documents
 from expenses.services.portfolio.ledger import create_transaction
 
 SAP = "DE0007164600"
@@ -844,9 +845,18 @@ def test_documents_of_another_depot_are_counted_and_left_out(db):
 
 
 def test_an_upload_of_too_many_documents_is_refused():
-    archive = _zip(*((f"{index}.pdf", b"x") for index in range(MAX_DOCUMENTS + 1)))
-    with pytest.raises(imports.UploadRefusedError, match="holds more than 1000"):
-        _upload(("archive.zip", archive))
-    small = _zip(*((f"{index}.pdf", b"x") for index in range(MAX_DOCUMENTS // 2 + 1)))
+    # Folders and the copies macOS adds don't count.
+    archive = _zip(
+        *(
+            entry
+            for index in range(MAX_DOCUMENTS)
+            for entry in ((f"{index}.pdf", b"x"), (f"__MACOSX/._{index}.pdf", b"x"))
+        )
+    )
+    assert len(upload_documents([("archive.zip", io.BytesIO(archive))])) == 1000
     with pytest.raises(imports.UploadRefusedError, match="at most 1000 documents"):
-        _upload(("a.zip", small), ("b.zip", small))
+        _upload(("archive.zip", archive), ("one.pdf", b"x"))
+    # A list of entries too large to read is refused before it is read.
+    huge = _zip(*((f"{index:0200}.pdf", b"") for index in range(6000)))
+    with pytest.raises(imports.UploadRefusedError, match="too many files"):
+        _upload(("huge.zip", huge))

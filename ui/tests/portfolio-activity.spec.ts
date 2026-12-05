@@ -292,6 +292,21 @@ test.describe("Portfolio activity", () => {
     const second = depots.accounts.find((depot) => depot.name === "Second depot")
     expect(second).toBeDefined()
     expect((await stored(request)).filter((booking) => booking.net_cents === -10_495)).toHaveLength(1)
+
+    // Without any depot, the import creates one named after the bank.
+    const fresh = await loginAsIsolatedUser(page)
+    await setModules(fresh.request, fresh.csrfToken, { portfolio_enabled: true })
+    await page.goto("/portfolio/activity")
+    await page.getByRole("button", { name: "Import statements" }).click()
+    dialog = page.getByRole("dialog", { name: "Import bookings" })
+    await dialog.getByLabel(FILES_LABEL).setInputFiles({ name: "buy.pdf", mimeType: "application/pdf", buffer: statement })
+    await expect(dialog.getByLabel("Depot")).toHaveValue("new")
+    await expect(dialog.getByLabel("Name")).toHaveValue("Consorsbank")
+    await dialog.getByRole("button", { name: "Import 1 booking" }).click()
+    await expect(page.getByText("Imported 1 booking")).toBeVisible()
+    const created = (await (await fresh.request.get("/api/portfolio/accounts")).json()) as { accounts: { name: string }[] }
+    expect(created.accounts.map((depot) => depot.name)).toEqual(["Consorsbank"])
+    await fresh.request.dispose()
     await request.dispose()
   })
 })
