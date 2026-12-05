@@ -18,6 +18,7 @@ import { apiFetch, getApiErrorMessage } from "../app/api"
 import type {
   PortfolioAccount,
   PortfolioDerivedEntry,
+  PortfolioHolding,
   PortfolioInstrument,
   PortfolioSnapshot,
   PortfolioTransaction,
@@ -37,6 +38,7 @@ import {
   useBookings,
   useCorrections,
   useDepots,
+  useHoldings,
   useOpenHolding,
 } from "../app/portfolio"
 import { confirmDialog } from "../components/confirm"
@@ -445,7 +447,12 @@ function SnapshotDialog({
 
 // What a derived entry asks for, in words, and the booking that would explain it. The user adds
 // the cost of shares bought, or the price of shares sold; the type stays switchable.
-function missingBooking(entry: PortfolioDerivedEntry, transfersOut: Set<number>): { text: string; action: string; draft: BookingDraft } {
+function missingBooking(
+  entry: PortfolioDerivedEntry,
+  transfersOut: Set<number>,
+  // The split the entry's depot held into without booking it, if any.
+  split: PortfolioHolding["pending_split"] | undefined
+): { text: string; action: string; draft: BookingDraft } {
   const shares = formatQuantity(entry.quantity_e8)
   const draft: BookingDraft = {
     account_id: entry.account_id,
@@ -458,6 +465,15 @@ function missingBooking(entry: PortfolioDerivedEntry, transfersOut: Set<number>)
     const moved = entry.sale_id !== null && transfersOut.has(entry.sale_id) ? "Transferred out" : "Sold"
     return { text: `${moved} ${shares} more shares than booked on ${day}`, action: "Add the purchase", draft: { ...draft, kind: "transfer_in" } }
   }
+  // A forward split the depot has not booked leaves the file with more shares: booking it explains them.
+  if (entry.reason === "not_in_history" && split?.account_ids.includes(entry.account_id)) {
+    const [numerator, denominator] = split.ratio.split(":").map(Number)
+    return {
+      text: `The bank file of ${day} shows ${shares} more shares than booked, as the ${split.ratio} split on ${formatShortDate(split.on)} is not booked`,
+      action: "Book the split",
+      draft: { account_id: entry.account_id, isin: entry.instrument.isin, kind: "split", occurred_on: split.on, split_numerator: numerator, split_denominator: denominator },
+    }
+  }
   if (entry.kind === "transfer_in") {
     return { text: `The bank file of ${day} shows ${shares} more shares than booked`, action: "Add the purchase", draft: { ...draft, kind: "transfer_in" } }
   }
@@ -466,12 +482,15 @@ function missingBooking(entry: PortfolioDerivedEntry, transfersOut: Set<number>)
 
 // Above the ledger: each entry that a missing booking would explain, with the booking to add.
 function MissingBookings({
+  depotId,
   entries,
   transfersOut,
   expanded,
   onExpand,
   onAdd,
 }: {
+  // The depot the list shows, or null for all of them.
+  depotId: number | null
   entries: PortfolioDerivedEntry[]
   // The bookings that move shares out without a sale.
   transfersOut: Set<number>
@@ -480,11 +499,14 @@ function MissingBookings({
   onAdd: (draft: BookingDraft) => void
 }) {
   const shown = expanded ? entries : entries.slice(0, MISSING_SHOWN)
+  // Pending splits, which explain a file's extra shares; until they load the purchase is offered.
+  const holdings = useHoldings(depotId)
   if (!entries.length) return null
   return (
     <Sheet title="Missing bookings" meta={entries.length} body="flush">
       {shown.map((entry) => {
-        const missing = missingBooking(entry, transfersOut)
+        const split = holdings.data?.holdings.find((holding) => holding.instrument.id === entry.instrument.id)?.pending_split
+        const missing = missingBooking(entry, transfersOut, split)
         return (
           <SettingRow
             key={entry.id}
@@ -924,6 +946,7 @@ function PortfolioActivityPage() {
           <>
             {pageNumber === 1 ? (
               <MissingBookings
+                depotId={filters.depot}
                 entries={missing}
                 transfersOut={transfersOut}
                 expanded={allMissing}

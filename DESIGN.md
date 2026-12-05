@@ -508,8 +508,9 @@ pages below fix the structure; the current pages show the content.
   balances, oldest first, three before All N, as warning rows that say what
   happened ("Sold 6 more shares than booked on 21 Oct 2026") with Add the
   purchase (Shares transferred in) or Add the sale (Sell), opening Add booking
-  with the depot, date, security, and shares filled in; it follows the Depot
-  and Security pills. Without bookings or holdings files, the empty state
+  with the depot, date, security, and shares filled in; extra shares in a depot
+  that has not booked a split say so and offer Book the split instead. It
+  follows the Depot and Security pills. Without bookings or holdings files, the empty state
   offers Import statements and Add booking.
 - **Booking dialog.** The type first, then only the fields that type holds.
   The net amount follows gross, fee and tax until the broker's figure is typed,

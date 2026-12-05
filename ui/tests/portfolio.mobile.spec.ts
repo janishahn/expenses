@@ -150,14 +150,22 @@ test.describe("Portfolio (mobile)", () => {
     await page.getByRole("list", { name: "Holdings" }).getByRole("listitem", { name: holding.instrument.name }).click()
     await expect(page.getByRole("region", { name: "Lots" })).toBeVisible()
     await expectFitsThePhone(page)
-    // Book split starts in the depot that has not booked it.
     const warning = page.getByText(/^A 2:1 split on .+ is not booked, so shares and gains do not match the price$/)
     await expect(warning).toBeVisible()
-    await page.getByRole("button", { name: "Book split" }).click()
+    await expect(page.getByRole("button", { name: "Book split" })).toBeVisible()
+    // The bank's file after the split shows Second's shares doubled: Activity offers the split, which
+    // explains them, and starts it in the depot that has not booked it.
+    seedHoldingsFile(backend.dataDir, { accountId: second, takenOn: isoDaysAgo(3), positions: [{ isin: "XXDEMO000015", quantity_e8: 10e8, cost_cents: 50_000 }] })
+    await page.goto(`/portfolio/activity?depot=${second}`)
+    const missing = page.getByRole("region", { name: "Missing bookings" })
+    await expect(missing).toContainText(/shows 5 more shares than booked, as the 2:1 split on .+ is not booked/)
+    await missing.getByRole("button", { name: "Book the split" }).click()
     const split = page.getByRole("dialog", { name: "Book split" })
     await expect(split.getByLabel("Depot")).toHaveValue(String(second))
     await split.getByRole("button", { name: "Book split" }).click()
     await expect(split).toHaveCount(0)
+    await expect(missing).toHaveCount(0)
+    await page.goBack()
     await expect(warning).toHaveCount(0)
 
     // A tap opens a term's definition.
