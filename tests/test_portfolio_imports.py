@@ -1,3 +1,5 @@
+import io
+import zipfile
 from datetime import date
 
 import pytest
@@ -9,8 +11,10 @@ from test_market_data import _user
 from expenses.db.models import Base, Instrument, PortfolioTransaction
 from expenses.schemas import PortfolioTransactionIn
 from expenses.services.portfolio import imports
-from expenses.services.portfolio.imports import consorsbank, generic_csv, ing
+from expenses.services.portfolio.imports import consorsbank, generic_csv, ing, routing
 from expenses.services.portfolio.imports._common import Draft, SkipDocument
+from expenses.services.portfolio.imports.pdf import Statement
+from expenses.services.portfolio.imports.upload import MAX_DOCUMENTS, MAX_PDF_BYTES
 from expenses.services.portfolio.ledger import create_transaction
 
 SAP = "DE0007164600"
@@ -29,6 +33,26 @@ def db():
     Base.metadata.create_all(engine)
     with sessionmaker(engine, autoflush=False, expire_on_commit=False)() as session:
         yield session
+
+
+def _upload(*files: tuple[str, bytes]) -> imports.Upload:
+    return imports.read_upload(
+        None, [(name, io.BytesIO(content)) for name, content in files]
+    )
+
+
+def _bound(upload: imports.Upload, account_id: int) -> imports.ParsedImport:
+    return imports.bind(
+        upload, account_id, routing.Target(account_id, "Depot", None, ""), max_rows=100
+    )
+
+
+def _zip(*entries: tuple[str, bytes]) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, content in entries:
+            archive.writestr(name, content)
+    return buffer.getvalue()
 
 
 def _stored(db: Session) -> list[PortfolioTransaction]:
@@ -286,11 +310,11 @@ def test_a_statement_the_ledger_refuses_skips_only_its_file(monkeypatch):
         ),
     }
     monkeypatch.setattr(
-        imports, "read_statement", lambda content: ("ing_pdf", statements[content])
+        imports,
+        "read_statement",
+        lambda content: Statement("ing_pdf", None, statements[content]),
     )
-    parsed = imports.read_pdfs(
-        iter([("a.pdf", b"refused"), ("b.pdf", b"fine")]), account_id=1
-    )
+    parsed = _bound(_upload(("a.pdf", b"refused"), ("b.pdf", b"fine")), 1)
     assert [booking.origin for booking in parsed.bookings] == ["b.pdf"]
     assert [(s.file_name, s.reason) for s in parsed.skipped] == [
         ("a.pdf", "A buy needs a quantity. Enter it by hand.")
@@ -629,30 +653,49 @@ def _pdf(text: str) -> bytes:
     return bytes(pdf)
 
 
-def test_pdf_import_reads_statements_and_skips_other_files(db):
+def test_pdf_import_reads_statements_and_archives_and_skips_other_files(db):
     account = _user(db)
     statement = _pdf(ING_SAVINGS_PLAN_BUY)
-    files = [
-        ("ing.pdf", statement),
-        ("consorsbank.pdf", _pdf(CONSORSBANK_BUY)),
+    empty = _pdf(
+        CONSORSBANK_BUY.replace("ST 12", "ST 0").replace(
+            "80,250000 EUR", "80,250000 USD\nKurswert in EUR 963,00 EUR"
+        )
+    )
+    archive = _zip(
+        ("2026/", b""),
+        ("2026/consorsbank.pdf", _pdf(CONSORSBANK_BUY)),
         ("copy.pdf", statement),
+        ("__MACOSX/._copy.pdf", b"resource fork"),
         ("vorabpauschale.pdf", _pdf(ING_VORABPAUSCHALE)),
         ("notes.pdf", b"not a pdf"),
-        (
-            "empty.pdf",
-            _pdf(
-                CONSORSBANK_BUY.replace("ST 12", "ST 0").replace(
-                    "80,250000 EUR", "80,250000 USD\nKurswert in EUR 963,00 EUR"
-                )
-            ),
-        ),
+        ("empty.pdf", empty),
         ("other.pdf", _pdf("Musterbank AG\nWertpapierabrechnung Kauf\n")),
-    ]
-    parsed = imports.read_pdfs(iter(files), account_id=account.id)
+        ("readme.txt", b"hello"),
+        ("../huge.pdf", b"\0" * (MAX_PDF_BYTES + 1)),
+        # Types without bookings are counted without being read.
+        ("KONTOAUSZUG_VERRECHNUNGSKONTO_123456789_dat20260101_id1.pdf", b"x"),
+        ("VERTRAGSRELEVANTE_DOKUMENTE_dat20260101_id2.pdf", b"x"),
+        ("KUNDENBELEG_KAPITALMASSNAHME_123456789_wkn716460_id3.pdf", b"x"),
+    )
+    upload = _upload(
+        ("ing.pdf", statement), ("archive.zip", archive), ("broken.zip", b"PK..")
+    )
+    assert upload.not_booking_count == 2
+    # The file names' depot number goes to the depot chosen.
+    target = imports.choose_depot(db, account.user_id, upload, account_id=account.id)
+    assert target.depot_number == "123456789"
+    parsed = imports.bind(upload, account.id, target, max_rows=100)
     assert [(s.file_name, s.reason) for s in parsed.skipped] == [
         ("notes.pdf", "Not a readable PDF"),
         ("empty.pdf", "Unrecognized values"),
         ("other.pdf", "Not a Consorsbank or ING statement"),
+        ("readme.txt", "Not a PDF statement"),
+        ("huge.pdf", "Larger than 5 MB; not a single statement"),
+        (
+            "KUNDENBELEG_KAPITALMASSNAHME_123456789_wkn716460_id3.pdf",
+            "Corporate action: not imported yet; a newer holdings file accounts for it",
+        ),
+        ("broken.zip", "Not a readable ZIP file"),
     ]
 
     preview = imports.preview_import(db, account.user_id, parsed)
@@ -670,3 +713,140 @@ def test_pdf_import_reads_statements_and_skips_other_files(db):
         (date(2026, 6, 2), "buy", "ing_pdf", 175, 0, -30_175),
     ]
     assert db.scalar(select(func.count()).select_from(Instrument)) == 2
+
+
+def _depot(id: int, name: str, number: str | None = None, **flags) -> routing.Depot:
+    return routing.Depot(
+        id=id,
+        name=name,
+        institution=flags.get("institution"),
+        paper=flags.get("paper", False),
+        archived=flags.get("archived", False),
+        depot_number=number,
+    )
+
+
+A, B = "1123456789", "2987654321"
+
+
+@pytest.mark.parametrize(
+    ("depots", "numbers", "choice", "expected"),
+    [
+        # The depot with the most common number, over the suggested one.
+        (
+            [_depot(1, "ING"), _depot(2, "Consors", A)],
+            [B, A[1:], A],
+            {"suggested_account_id": 1},
+            routing.Target(2, "Consors", A, "Consorsbank"),
+        ),
+        # Else the only real depot without a number takes it; the full number
+        # wins over a file name's nine digits.
+        (
+            [_depot(1, "Mine"), _depot(2, "Paper", paper=True), _depot(3, "Old", B)],
+            [A[1:], A],
+            {},
+            routing.Target(1, "Mine", A, "Consorsbank"),
+        ),
+        # Of several, the one named after the bank.
+        (
+            [_depot(1, "ING"), _depot(2, "Broker", institution="consorsbank")],
+            [A[1:]],
+            {},
+            routing.Target(2, "Broker", A[1:], "Consorsbank"),
+        ),
+        # Else a new depot named after the bank, told apart from one so named.
+        (
+            [_depot(1, "Consorsbank", B), _depot(2, "Paper", paper=True)],
+            [A],
+            {},
+            routing.Target(None, "Consorsbank 6789", A, "Consorsbank 6789"),
+        ),
+        # A chosen depot takes the most common number no other depot holds.
+        (
+            [_depot(1, "Mine"), _depot(2, "Other", A)],
+            [A, A, B],
+            {"account_id": 1},
+            routing.Target(1, "Mine", B, "Consorsbank"),
+        ),
+        (
+            [_depot(1, "Mine", B)],
+            [A],
+            {"new_depot_name": "New"},
+            routing.Target(None, "New", A, "Consorsbank"),
+        ),
+        # Without numbers, the suggested depot, else the first real one.
+        (
+            [_depot(1, "Paper", paper=True), _depot(2, "Mine"), _depot(3, "Two")],
+            [],
+            {"suggested_account_id": 3},
+            routing.Target(3, "Two", None, "Consorsbank"),
+        ),
+        (
+            [_depot(1, "Paper", paper=True), _depot(2, "Mine"), _depot(3, "Two")],
+            [],
+            {},
+            routing.Target(2, "Mine", None, "Consorsbank"),
+        ),
+        ([], [], {}, routing.Target(None, "Consorsbank", None, "Consorsbank")),
+    ],
+)
+def test_an_upload_goes_to_the_depot_its_numbers_name(
+    depots, numbers, choice, expected
+):
+    assert (
+        routing.choose(
+            depots,
+            numbers,
+            "Consorsbank",
+            account_id=choice.get("account_id"),
+            suggested_account_id=choice.get("suggested_account_id"),
+            new_depot_name=choice.get("new_depot_name"),
+        )
+        == expected
+    )
+
+
+def test_documents_of_another_depot_are_counted_and_left_out(db):
+    account = _user(db)
+    number = "Depotnummer: 1123 456 789\n"
+    upload = _upload(
+        ("buy.pdf", _pdf(number + CONSORSBANK_BUY)),
+        (
+            "KAUF_123456789_ord555000112_001_wkn865985.pdf",
+            _pdf(CONSORSBANK_FOREIGN_BUY),
+        ),
+        ("dividend.pdf", _pdf("Depotnummer 2987654321\n" + CONSORSBANK_DIVIDEND)),
+        ("VERK_TEIL-_BEZUGSR_987654321_ord1_001_wknA0RPWH.pdf", b"x"),
+        ("ing.pdf", _pdf(ING_SAVINGS_PLAN_BUY)),
+    )
+    target = imports.choose_depot(
+        db, account.user_id, upload, account_id=None, suggested_account_id=None
+    )
+    assert target == routing.Target(account.id, "Depot", "1123456789", "Consorsbank")
+    depot = imports.open_depot(db, account.user_id, target)
+    assert depot.depot_number == "1123456789"
+    parsed = imports.bind(upload, depot.id, target, max_rows=100)
+    assert [booking.origin for booking in parsed.bookings] == [
+        "buy.pdf",
+        "KAUF_123456789_ord555000112_001_wkn865985.pdf",
+        "ing.pdf",
+    ]
+    assert parsed.other_depots == [imports.OtherDepot("…4321", 2)]
+
+    # A new depot is named after the bank and holds the number.
+    target = routing.Target(None, "Consorsbank", "2987654321", "Consorsbank")
+    depot = imports.open_depot(db, account.user_id, target)
+    assert (depot.name, depot.kind, depot.depot_number) == (
+        "Consorsbank",
+        "real",
+        "2987654321",
+    )
+
+
+def test_an_upload_of_too_many_documents_is_refused():
+    archive = _zip(*((f"{index}.pdf", b"x") for index in range(MAX_DOCUMENTS + 1)))
+    with pytest.raises(imports.UploadRefusedError, match="holds more than 1000"):
+        _upload(("archive.zip", archive))
+    small = _zip(*((f"{index}.pdf", b"x") for index in range(MAX_DOCUMENTS // 2 + 1)))
+    with pytest.raises(imports.UploadRefusedError, match="at most 1000 documents"):
+        _upload(("a.zip", small), ("b.zip", small))

@@ -2768,8 +2768,15 @@
       "Body_commit_portfolio_import_api_portfolio_imports_commit_post": {
         "properties": {
           "account_id": {
-            "title": "Account Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
           },
           "files": {
             "items": {
@@ -2778,10 +2785,21 @@
             },
             "title": "Files",
             "type": "array"
+          },
+          "new_depot_name": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Depot Name"
           }
         },
         "required": [
-          "account_id",
           "files"
         ],
         "title": "Body_commit_portfolio_import_api_portfolio_imports_commit_post",
@@ -2790,8 +2808,15 @@
       "Body_preview_portfolio_import_api_portfolio_imports_preview_post": {
         "properties": {
           "account_id": {
-            "title": "Account Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
           },
           "files": {
             "items": {
@@ -2800,10 +2825,32 @@
             },
             "title": "Files",
             "type": "array"
+          },
+          "new_depot_name": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Depot Name"
+          },
+          "suggested_account_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Account Id"
           }
         },
         "required": [
-          "account_id",
           "files"
         ],
         "title": "Body_preview_portfolio_import_api_portfolio_imports_preview_post",
@@ -8504,8 +8551,73 @@
         "title": "PortfolioHoldingsOut",
         "type": "object"
       },
+      "PortfolioImportDepotOut": {
+        "description": "The depot an upload goes to: an existing one, or a new one to create.",
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "new_name": {
+            "title": "New Name",
+            "type": "string"
+          },
+          "number_ending": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number Ending"
+          }
+        },
+        "required": [
+          "account_id",
+          "name",
+          "number_ending",
+          "new_name"
+        ],
+        "title": "PortfolioImportDepotOut",
+        "type": "object"
+      },
+      "PortfolioImportOtherDepotOut": {
+        "description": "Documents of an upload that name another depot; they are left out.",
+        "properties": {
+          "document_count": {
+            "title": "Document Count",
+            "type": "integer"
+          },
+          "number_ending": {
+            "title": "Number Ending",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number_ending",
+          "document_count"
+        ],
+        "title": "PortfolioImportOtherDepotOut",
+        "type": "object"
+      },
       "PortfolioImportPreviewOut": {
         "properties": {
+          "depot": {
+            "$ref": "#/components/schemas/PortfolioImportDepotOut"
+          },
           "duplicate_count": {
             "title": "Duplicate Count",
             "type": "integer"
@@ -8525,6 +8637,17 @@
             "title": "New Count",
             "type": "integer"
           },
+          "not_booking_count": {
+            "title": "Not Booking Count",
+            "type": "integer"
+          },
+          "other_depots": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioImportOtherDepotOut"
+            },
+            "title": "Other Depots",
+            "type": "array"
+          },
           "rows": {
             "items": {
               "$ref": "#/components/schemas/PortfolioImportRowOut"
@@ -8541,8 +8664,11 @@
           }
         },
         "required": [
+          "depot",
           "rows",
           "skipped",
+          "not_booking_count",
+          "other_depots",
           "errors",
           "new_count",
           "duplicate_count",
@@ -8553,6 +8679,10 @@
       },
       "PortfolioImportResultOut": {
         "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "integer"
+          },
           "duplicate_count": {
             "title": "Duplicate Count",
             "type": "integer"
@@ -8574,6 +8704,7 @@
           }
         },
         "required": [
+          "account_id",
           "imported_count",
           "duplicate_count",
           "matched_count",
@@ -18181,7 +18312,7 @@
     },
     "/api/portfolio/imports/commit": {
       "post": {
-        "description": "Store an upload's new bookings; duplicates, rows matching a booking from\nanother source, and skipped files are left out.\n\nRefused as a whole when the preview would show errors.",
+        "description": "Store an upload's new bookings in `account_id`, or in a new depot named\n`new_depot_name`, as the preview showed; duplicates, rows matching a booking\nfrom another source, documents of another depot, and skipped files are\nleft out.\n\nRefused as a whole when the preview would show errors.",
         "operationId": "commit_portfolio_import_api_portfolio_imports_commit_post",
         "requestBody": {
           "content": {
@@ -18220,7 +18351,7 @@
     },
     "/api/portfolio/imports/preview": {
       "post": {
-        "description": "The bookings an upload holds for a depot, without storing them.",
+        "description": "The bookings an upload holds and the depot they go to, without storing\nthem. The depot is `account_id`, or a new one named `new_depot_name`, or\nelse the one the documents' depot numbers name; without numbers,\n`suggested_account_id`.",
         "operationId": "preview_portfolio_import_api_portfolio_imports_preview_post",
         "requestBody": {
           "content": {

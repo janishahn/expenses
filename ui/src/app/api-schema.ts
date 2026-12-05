@@ -1665,8 +1665,10 @@ export interface paths {
         put?: never;
         /**
          * Commit Portfolio Import
-         * @description Store an upload's new bookings; duplicates, rows matching a booking from
-         *     another source, and skipped files are left out.
+         * @description Store an upload's new bookings in `account_id`, or in a new depot named
+         *     `new_depot_name`, as the preview showed; duplicates, rows matching a booking
+         *     from another source, documents of another depot, and skipped files are
+         *     left out.
          *
          *     Refused as a whole when the preview would show errors.
          */
@@ -1688,7 +1690,10 @@ export interface paths {
         put?: never;
         /**
          * Preview Portfolio Import
-         * @description The bookings an upload holds for a depot, without storing them.
+         * @description The bookings an upload holds and the depot they go to, without storing
+         *     them. The depot is `account_id`, or a new one named `new_depot_name`, or
+         *     else the one the documents' depot numbers name; without numbers,
+         *     `suggested_account_id`.
          */
         post: operations["preview_portfolio_import_api_portfolio_imports_preview_post"];
         delete?: never;
@@ -4077,16 +4082,22 @@ export interface components {
         /** Body_commit_portfolio_import_api_portfolio_imports_commit_post */
         Body_commit_portfolio_import_api_portfolio_imports_commit_post: {
             /** Account Id */
-            account_id: number;
+            account_id?: number | null;
             /** Files */
             files: string[];
+            /** New Depot Name */
+            new_depot_name?: string | null;
         };
         /** Body_preview_portfolio_import_api_portfolio_imports_preview_post */
         Body_preview_portfolio_import_api_portfolio_imports_preview_post: {
             /** Account Id */
-            account_id: number;
+            account_id?: number | null;
             /** Files */
             files: string[];
+            /** New Depot Name */
+            new_depot_name?: string | null;
+            /** Suggested Account Id */
+            suggested_account_id?: number | null;
         };
         /** BreakdownItemOut */
         BreakdownItemOut: {
@@ -5995,8 +6006,33 @@ export interface components {
             /** Value Cents */
             value_cents: number;
         };
+        /**
+         * PortfolioImportDepotOut
+         * @description The depot an upload goes to: an existing one, or a new one to create.
+         */
+        PortfolioImportDepotOut: {
+            /** Account Id */
+            account_id: number | null;
+            /** Name */
+            name: string;
+            /** New Name */
+            new_name: string;
+            /** Number Ending */
+            number_ending: string | null;
+        };
+        /**
+         * PortfolioImportOtherDepotOut
+         * @description Documents of an upload that name another depot; they are left out.
+         */
+        PortfolioImportOtherDepotOut: {
+            /** Document Count */
+            document_count: number;
+            /** Number Ending */
+            number_ending: string;
+        };
         /** PortfolioImportPreviewOut */
         PortfolioImportPreviewOut: {
+            depot: components["schemas"]["PortfolioImportDepotOut"];
             /** Duplicate Count */
             duplicate_count: number;
             /** Errors */
@@ -6005,6 +6041,10 @@ export interface components {
             matched_count: number;
             /** New Count */
             new_count: number;
+            /** Not Booking Count */
+            not_booking_count: number;
+            /** Other Depots */
+            other_depots: components["schemas"]["PortfolioImportOtherDepotOut"][];
             /** Rows */
             rows: components["schemas"]["PortfolioImportRowOut"][];
             /** Skipped */
@@ -6012,6 +6052,8 @@ export interface components {
         };
         /** PortfolioImportResultOut */
         PortfolioImportResultOut: {
+            /** Account Id */
+            account_id: number;
             /** Duplicate Count */
             duplicate_count: number;
             /** Imported Count */

@@ -47,6 +47,46 @@ _TAX_INFO = re.compile(
 )
 
 
+# Labels before the depot's 10 digits, which may be grouped by spaces.
+_DEPOT_NUMBER = re.compile(r"(?:Depotnummer:?|\bDepot Nr\.) *(\d{4} ?\d{3} ?\d{3})\b")
+# File names start with the document type, then the depot number's last nine digits:
+# KAUF_<9>_ord…, DIVIDENDENGUTSCHRIFT_<9>_wkn…, KONTOAUSZUG_VERRECHNUNGSKONTO_<9>_dat….
+_FILE_NAME = re.compile(
+    r"([A-Z][A-Z_-]*?)_(?:(\d{9})_)?(?:ord|wkn|dat)[0-9A-Z]", re.IGNORECASE
+)
+# Document types without a booking, counted but never read.
+NOT_BOOKINGS = (
+    "KONTOAUSZUG_VERRECHNUNGSKONTO",
+    "KONTOABSCHLUSS_VERRECHNUNGSKONTO",
+    "ZINSINFORMATION_VERRECHNUNGSKONTO",
+    "QUARTALSDEPOTAUSZUG_WERTPAPIERE",
+    "JAHRESKOSTENREPORT_WERTPAPIERE",
+    "VERTRAGSRELEVANTE_DOKUMENTE",
+    "WICHTIGE_MITTEILUNG",
+)
+# Document types that change holdings but are not imported, and why.
+UNSUPPORTED = {
+    "KUNDENBELEG_KAPITALMASSNAHME": (
+        "Corporate action: not imported yet; a newer holdings file accounts for it"
+    ),
+    # Fractions sold for cash after a reverse split, often for less than the fee.
+    "VERK_TEIL-_BEZUGSR": "Sale of fractions after a reverse split: not imported",
+}
+
+
+def file_name_parts(file_name: str) -> tuple[str, str | None] | None:
+    """The document type and the depot number's last nine digits a file name
+    carries, if it is named the way Consorsbank names its documents."""
+    match = _FILE_NAME.match(file_name)
+    return (match[1].upper(), match[2]) if match else None
+
+
+def depot_number(text: str) -> str | None:
+    """The depot number a statement names, unless it names several."""
+    found = {match[1].replace(" ", "") for match in _DEPOT_NUMBER.finditer(text)}
+    return found.pop() if len(found) == 1 else None
+
+
 def parse(text: str) -> Draft:
     if find(r"^ *STORNO\b", text):
         raise SkipDocument(
