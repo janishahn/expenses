@@ -169,29 +169,42 @@ function snapshotMatches(snapshot: PortfolioSnapshot, filters: Filters, accounts
 type Item =
   | { type: "booking"; key: string; on: string; booking: PortfolioTransaction }
   // `transfer`: missing shares before a transfer out rather than a sale.
-  | { type: "derived"; key: string; on: string; entry: PortfolioDerivedEntry; transfer?: boolean }
+  | { type: "derived"; key: string; on: string; entry: PortfolioDerivedEntry; transfer: boolean }
   | { type: "snapshot"; key: string; on: string; snapshot: PortfolioSnapshot }
 
 const bookingItem = (booking: PortfolioTransaction): Item => ({ type: "booking", key: `b${booking.id}`, on: booking.occurred_on, booking })
-const derivedItem = (entry: PortfolioDerivedEntry): Item => ({ type: "derived", key: `d${entry.id}`, on: entry.occurred_on, entry })
+const derivedItem = (entry: PortfolioDerivedEntry, transfersOut: Set<number>): Item => ({
+  type: "derived",
+  key: `d${entry.id}`,
+  on: entry.occurred_on,
+  entry,
+  transfer: entry.sale_id !== null && transfersOut.has(entry.sale_id),
+})
 
 // Bookings newest first, with the ledger's own entries where the ledger puts them: a holdings
 // file and what it explains at the end of its day, so above that day's bookings, and missing
 // shares just before their sale, so below it.
-function activityItems(bookings: PortfolioTransaction[], entries: PortfolioDerivedEntry[], snapshots: PortfolioSnapshot[]): Item[] {
+function activityItems(
+  bookings: PortfolioTransaction[],
+  entries: PortfolioDerivedEntry[],
+  snapshots: PortfolioSnapshot[],
+  // Every transfer out, also those the filters hide.
+  transfersOut: Set<number>
+): Item[] {
+  const derived = (entry: PortfolioDerivedEntry) => derivedItem(entry, transfersOut)
   const shownSales = new Set(bookings.map((booking) => booking.id))
   const afterSale = new Map<number, PortfolioDerivedEntry[]>()
   const shownSnapshots = new Set(snapshots.map((snapshot) => snapshot.id))
   // Items that open their day, newest first.
   const dayTops: Item[][] = snapshots.map((snapshot) => [
     { type: "snapshot", key: `s${snapshot.id}`, on: snapshot.taken_on, snapshot },
-    ...entries.filter((entry) => entry.snapshot_id === snapshot.id).map(derivedItem),
+    ...entries.filter((entry) => entry.snapshot_id === snapshot.id).map(derived),
   ])
   for (const entry of entries) {
     if (entry.sale_id !== null && shownSales.has(entry.sale_id)) {
       afterSale.set(entry.sale_id, [...(afterSale.get(entry.sale_id) ?? []), entry])
     } else if (entry.snapshot_id === null || !shownSnapshots.has(entry.snapshot_id)) {
-      dayTops.push([derivedItem(entry)])
+      dayTops.push([derived(entry)])
     }
   }
   // Newest first; on one day, the file the ledger applies last first.
@@ -201,8 +214,7 @@ function activityItems(bookings: PortfolioTransaction[], entries: PortfolioDeriv
   let next = 0
   for (const booking of bookings) {
     while (next < tops.length && tops[next][0].on >= booking.occurred_on) items.push(...tops[next++])
-    const transfer = booking.kind === "transfer_out"
-    items.push(bookingItem(booking), ...(afterSale.get(booking.id) ?? []).map((entry) => ({ ...derivedItem(entry), transfer })))
+    items.push(bookingItem(booking), ...(afterSale.get(booking.id) ?? []).map(derived))
   }
   while (next < tops.length) items.push(...tops[next++])
   return items
@@ -229,22 +241,22 @@ function filtered(
 ): { shownBookings: PortfolioTransaction[]; shown: Item[]; missing: PortfolioDerivedEntry[]; transfersOut: Set<number> } {
   const shownBookings = bookings.filter((booking) => matches(booking, filters, accounts))
   const entries = corrections.entries.filter((entry) => entryMatches(entry, filters, accounts))
-  // A file lists the security, or explains an entry of it, such as one the bank no longer holds.
+  // A file shows with the entries it explains, such as a security the bank no longer holds, and
+  // else by its own day, depot and securities.
   const snapshots = corrections.snapshots.filter(
     (snapshot) =>
-      snapshotMatches(snapshot, filters, accounts) &&
-      (!filters.security ||
-        snapshot.positions.some((position) => position.instrument.id === filters.security) ||
-        entries.some((entry) => entry.snapshot_id === snapshot.id))
+      entries.some((entry) => entry.snapshot_id === snapshot.id) ||
+      (snapshotMatches(snapshot, filters, accounts) &&
+        (!filters.security || snapshot.positions.some((position) => position.instrument.id === filters.security)))
   )
-  const shown = activityItems(shownBookings, entries, snapshots)
+  const transfersOut = new Set(bookings.filter((booking) => booking.kind === "transfer_out").map((booking) => booking.id))
+  const shown = activityItems(shownBookings, entries, snapshots, transfersOut)
   // As on the Portfolio page: all depots means the real ones.
   const paper = new Set(accounts.filter((account) => account.kind === "paper").map((account) => account.id))
   const missing = missingBookings(corrections.entries)
     .filter((entry) => (filters.depot ? entry.account_id === filters.depot : !paper.has(entry.account_id)))
     .filter((entry) => !filters.security || entry.instrument.id === filters.security)
     .sort((a, b) => a.occurred_on.localeCompare(b.occurred_on))
-  const transfersOut = new Set(bookings.filter((booking) => booking.kind === "transfer_out").map((booking) => booking.id))
   return { shownBookings, shown, missing, transfersOut }
 }
 
@@ -479,7 +491,7 @@ function missingBooking(
     return { text: `${moved} ${shares} more shares than booked on ${day}`, action: "Add the purchase", draft: { ...draft, kind: "transfer_in" } }
   }
   // A forward split the depot has not booked leaves the file with more shares: booking it explains them.
-  if (entry.reason === "not_in_history" && split?.account_ids.includes(entry.account_id)) {
+  if (entry.reason === "not_in_history" && split && split.on <= entry.occurred_on && split.account_ids.includes(entry.account_id)) {
     const [numerator, denominator] = split.ratio.split(":").map(Number)
     return {
       text: `The bank file of ${day} shows ${shares} more shares than booked, as the ${split.ratio} split on ${formatShortDate(split.on)} is not booked`,
@@ -582,7 +594,7 @@ function MonthRows({
         item.type === "booking" ? (
           <ActivityRow key={item.key} booking={item.booking} accounts={accounts} onOpen={() => onEdit(item.booking)} />
         ) : item.type === "derived" ? (
-          <DerivedRow key={item.key} entry={item.entry} transfer={Boolean(item.transfer)} accounts={accounts} />
+          <DerivedRow key={item.key} entry={item.entry} transfer={item.transfer} accounts={accounts} />
         ) : (
           <SnapshotRow
             key={item.key}

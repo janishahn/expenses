@@ -55,7 +55,7 @@ function eur(text: string): RegExp {
 }
 
 test.describe("Portfolio activity", () => {
-  test("adds, edits and deletes a booking, keeps the input of a refused one, and adds what a holdings file leaves missing", async ({ page, backend }) => {
+  test("adds, edits and deletes a booking, keeps the input of a refused one, lists a holdings file, and adds the shares a sale is missing", async ({ page, backend }) => {
     const { request, csrfToken, depotId } = await signIn(page)
     await page.goto("/portfolio/activity")
     const empty = page.getByText("No bookings yet").locator("..")
