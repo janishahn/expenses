@@ -23,6 +23,31 @@ async function stored(request: APIRequestContext): Promise<Stored[]> {
   return ((await response.json()) as { transactions: Stored[] }).transactions
 }
 
+const FILES_LABEL = "Consorsbank or ING statements, ZIP archives of them, or a CSV file"
+
+// A one-page PDF that prints each line of text, as a broker's statement does.
+function pdf(text: string): Buffer {
+  const lines = text.split("\n").map((line) => line.replace(/[\\()]/g, (char) => `\\${char}`))
+  const content = Buffer.from(`BT /F1 9 Tf 11 TL 40 800 Td\n${lines.map((line) => `(${line}) Tj T*\n`).join("")}ET`, "latin1")
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    `<< /Length ${content.length} >>\nstream\n${content.toString("latin1")}\nendstream`,
+  ]
+  let body = "%PDF-1.4\n"
+  const offsets = objects.map((object, index) => {
+    const offset = body.length
+    body += `${index + 1} 0 obj\n${object}\nendobj\n`
+    return offset
+  })
+  const xref = body.length
+  body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("")}`
+  body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+  return Buffer.from(body, "latin1")
+}
+
 // Amounts group thousands with a narrow space and end in a no-break space and €.
 function eur(text: string): RegExp {
   return new RegExp(text.replace("+", "\\+").replace("−", "\\u2212").replace(/ /g, "\\s"))
@@ -150,13 +175,16 @@ test.describe("Portfolio activity", () => {
     expect(await stored(request)).toContainEqual(expect.objectContaining({ kind: "dividend", gross_cents: 10_000, tax_cents: 1_500, net_cents: 8_500 }))
     await page.getByRole("button", { name: "Import", exact: true }).click()
     const importDialog = page.getByRole("dialog", { name: "Import bookings" })
-    await expect(importDialog.getByLabel("Depot")).toHaveValue(String(other))
-    await expect(importDialog.getByText("Drop up to 50 Consorsbank or ING statements (PDF) or one CSV file, or choose them")).toBeVisible()
+    await expect(importDialog.getByText("Drop Consorsbank or ING statements (PDF or ZIP) or a CSV file, or choose them")).toBeVisible()
     await expect(importDialog.getByRole("button", { name: "CSV template" })).toBeVisible()
+    // Files without a depot number go to the depot the list is filtered to.
+    await importDialog.getByLabel(FILES_LABEL).setInputFiles({ name: "fees.csv", mimeType: "text/csv", buffer: Buffer.from("date;kind;fee;net\n2026-11-03;fee;1;-1") })
+    await expect(importDialog.getByLabel("Depot")).toHaveValue(String(other))
+    await importDialog.getByRole("button", { name: "Cancel" }).click()
     await request.dispose()
   })
 
-  test("imports a generic CSV after a preview, skips what is already booked, and finds it imported on the second upload", async ({ page }) => {
+  test("imports a generic CSV after a preview, skips what is already booked, finds it imported on the second upload, and routes statements by their depot number", async ({ page }) => {
     const { request, csrfToken, depotId } = await signIn(page)
     // Entered by hand before the broker's file arrives: the CSV's buy repeats it.
     await createBooking(request, csrfToken, {
@@ -182,16 +210,16 @@ test.describe("Portfolio activity", () => {
     const open = async () => {
       await page.getByRole("button", { name: "Import", exact: true }).click()
       const dialog = page.getByRole("dialog", { name: "Import bookings" })
-      await expect(dialog.getByLabel("Depot")).toHaveValue(/\d+/)
       return dialog
     }
 
     let dialog = await open()
-    // A CSV and PDFs together are refused with the server's reason.
-    await dialog.getByLabel("Consorsbank or ING statements, or a CSV file").setInputFiles([csv, { name: "statement.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") }])
-    await expect(dialog.getByRole("alert")).toHaveText("Upload one CSV file, or PDF statements.")
+    // Two CSV files are refused with the server's reason.
+    await dialog.getByLabel(FILES_LABEL).setInputFiles([csv, { ...csv, name: "other.csv" }])
+    await expect(dialog.getByRole("alert")).toHaveText("Upload one CSV file at a time.")
 
-    await dialog.getByLabel("Consorsbank or ING statements, or a CSV file").setInputFiles(csv)
+    await dialog.getByLabel(FILES_LABEL).setInputFiles(csv)
+    await expect(dialog.getByLabel("Depot")).toHaveValue(String(depotId))
     await expect(dialog.getByText("2 – 20 Nov 2026")).toBeVisible()
     await expect(dialog).toContainText(/New\s*1\s*Already booked\s*1/)
     const preview = dialog.getByRole("list", { name: "New bookings" })
@@ -214,11 +242,56 @@ test.describe("Portfolio activity", () => {
     ])
 
     dialog = await open()
-    await dialog.getByLabel("Consorsbank or ING statements, or a CSV file").setInputFiles(csv)
+    await dialog.getByLabel(FILES_LABEL).setInputFiles(csv)
     await expect(dialog).toContainText(/New\s*0\s*Already imported\s*1\s*Already booked\s*1/)
     await expect(dialog.getByRole("button", { name: "Import 0 bookings" })).toBeDisabled()
     await dialog.getByRole("button", { name: "Cancel" }).click()
     expect(await stored(request)).toHaveLength(2)
+
+    // Statements go to the depot their number names, here the only one without a number. Documents
+    // without bookings are one count, another depot's are left out, and unreadable files say why.
+    dialog = await open()
+    const statement = pdf(
+      [
+        "Consorsbank",
+        "Depotnummer: 1123 456 789",
+        "KAUF AM 23.11.2026 UM 10:15:00 XETRA NR. 555000111.001",
+        "Bezeichnung WKN ISIN",
+        `MUSTER AG 593393 ${ISIN}`,
+        "Einheit Umsatz ST 4",
+        "Preis pro Anteil 25,000000 EUR",
+        "Kurswert 100,00 EUR",
+        "Provision 4,95 EUR",
+        "zulasten Konto-Nr. 1234567890 104,95 EUR",
+      ].join("\n")
+    )
+    const junk = (name: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from("not a pdf") })
+    await dialog
+      .getByLabel(FILES_LABEL)
+      .setInputFiles([
+        { name: "buy.pdf", mimeType: "application/pdf", buffer: statement },
+        junk("KONTOAUSZUG_VERRECHNUNGSKONTO_123456789_dat20261101_id0000000001.pdf"),
+        junk("KAUF_987654321_ord555000999_001_wkn593393.pdf"),
+        junk("notes.pdf"),
+      ])
+    await expect(dialog.getByLabel("Depot")).toHaveValue(String(depotId))
+    await expect(dialog).toContainText(/Depot number\s*…6789/)
+    await expect(dialog.getByText("Skipped 1 document without bookings, such as account statements")).toBeVisible()
+    await expect(dialog.getByText("1 document belongs to another depot (…4321)")).toBeVisible()
+    await expect(dialog.getByText("notes.pdf: Not a readable PDF")).toBeVisible()
+    // A new depot instead, named after the bank until the user names it.
+    await dialog.getByLabel("Depot").selectOption("New depot")
+    await expect(dialog.getByLabel("Name")).toHaveValue("Consorsbank 6789")
+    await dialog.getByLabel("Name").fill("Consorsbank")
+    await dialog.getByRole("button", { name: "Import 1 booking" }).click()
+    await expect(dialog.getByLabel("Name")).toHaveAccessibleDescription("A depot with this name already exists")
+    await dialog.getByLabel("Name").fill("Second depot")
+    await dialog.getByRole("button", { name: "Import 1 booking" }).click()
+    await expect(dialog).toHaveCount(0)
+    const depots = (await (await request.get("/api/portfolio/accounts")).json()) as { accounts: { id: number; name: string }[] }
+    const second = depots.accounts.find((depot) => depot.name === "Second depot")
+    expect(second).toBeDefined()
+    expect((await stored(request)).filter((booking) => booking.net_cents === -10_495)).toHaveLength(1)
     await request.dispose()
   })
 })

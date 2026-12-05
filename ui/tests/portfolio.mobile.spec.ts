@@ -184,5 +184,18 @@ test.describe("Portfolio (mobile)", () => {
       await expect(page.getByTestId("route-loading")).toHaveCount(0)
       await expectFitsThePhone(page)
     }
+    // The import preview, with its depot choice, fits the phone.
+    await page.goto("/portfolio/activity")
+    await page.getByRole("button", { name: "Import", exact: true }).click()
+    const importing = page.getByRole("dialog", { name: "Import bookings" })
+    await importing.getByLabel("Consorsbank or ING statements, ZIP archives of them, or a CSV file").setInputFiles({
+      name: "fees.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(`date;isin;kind;quantity;price;gross;fee;tax;net\n${isoDaysAgo(3)};;fee;;;;1;0;-1`),
+    })
+    await importing.getByLabel("Depot").selectOption("New depot")
+    await expect(importing.getByLabel("Name")).toHaveValue("Depot")
+    await expect(importing.getByRole("button", { name: "Import 1 booking" })).toBeEnabled()
+    await expectFitsThePhone(page)
   })
 })
