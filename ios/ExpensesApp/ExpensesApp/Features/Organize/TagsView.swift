@@ -57,10 +57,24 @@ func autoAddRange(_ period: TagAutoAttachPeriod) -> String {
     (ruleDay(period.start)..<ruleDay(period.end)).formatted(Date.IntervalFormatStyle(timeZone: .gmt).day().month(.abbreviated).year())
 }
 
-/// Whether today is before, inside or after a tag's auto-add days.
-func autoAddStatus(_ period: TagAutoAttachPeriod) -> String {
+/// The auto-add days, worded by whether today is before, inside or after them: "Until 12 Dec",
+/// "From 28 Nov to 12 Dec", "10 – 24 Jul 2026".
+func autoAddPhrase(_ period: TagAutoAttachPeriod) -> String {
     let today = AppFormatters.isoDay(.now)
-    return today < period.start ? "upcoming" : today > period.end ? "ended" : "active"
+    let start = AppFormatters.shortDay(AppFormatters.localDay(ruleDay(period.start)))
+    let end = AppFormatters.shortDay(AppFormatters.localDay(ruleDay(period.end)))
+    if today < period.start {
+        return "From \(start) to \(end)"
+    }
+    if today > period.end {
+        // "10 – 24 Jul 2026"; the first day drops its month when both share it.
+        let first = ruleDay(period.start), last = ruleDay(period.end)
+        let style = Date.FormatStyle(timeZone: .gmt)
+        let sameMonth = period.start.prefix(7) == period.end.prefix(7)
+        let from = first.formatted(sameMonth ? style.day() : style.day().month(.abbreviated))
+        return "\(from) – \(last.formatted(style.day().month(.abbreviated).year()))"
+    }
+    return "Until \(end)"
 }
 
 /// Tags with their spending and use in the period; archived ones last.
@@ -172,14 +186,28 @@ private struct TagListRow: View {
     let tag: TagRow
 
     var body: some View {
-        let state = tag.archivedAt.map { "Archived \(AppFormatters.shortDay($0))" }
-            ?? tag.autoAttachPeriod.map { "Auto \(autoAddRange($0)) · \(autoAddStatus($0))" }
         TrailingRow {
             Image(systemName: "tag")
                 .font(.callout)
                 .foregroundStyle(.secondary)
+                .overlay(alignment: .bottomTrailing) {
+                    if tag.autoAttachPeriod != nil {
+                        // A small clock on the tag's corner marks a tag that adds itself.
+                        Image(systemName: "clock.fill")
+                            .font(.caption2.weight(.bold))
+                            .imageScale(.small)
+                            .foregroundStyle(.secondary)
+                            .background(Circle().fill(ExpensesTheme.surface(for: scheme)))
+                            .offset(x: 5, y: 4)
+                            .accessibilityHidden(true)
+                    }
+                }
                 .glyphColumn()
-                .accessibilityHidden(true)
+                .accessibilityHidden(tag.autoAttachPeriod == nil)
+                .accessibilityLabel(tag.autoAttachPeriod.map { period in
+                    let phrase = autoAddPhrase(period)
+                    return "Auto-add \(phrase.prefix(1).lowercased())\(phrase.dropFirst())"
+                } ?? "")
         } content: {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 HStack(spacing: Spacing.s) {
@@ -192,7 +220,7 @@ private struct TagListRow: View {
                             .accessibilityLabel("Excluded from budgets")
                     }
                 }
-                Text(([state, usesText(tag.usageCount)].compactMap { $0 }).joined(separator: " · "))
+                Text(usesText(tag.usageCount))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }

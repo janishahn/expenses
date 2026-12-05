@@ -159,10 +159,13 @@ export function ChartTable({
 // records behind the mark.
 export function ChartTooltip({
   title,
+  period,
   rows,
   actionLabel = "Transactions",
 }: {
   title?: ReactNode
+  // The month or range the values cover, on a muted line under the title.
+  period?: ReactNode
   rows: Array<{ key: string; label: ReactNode; value: ReactNode; color?: string; mark?: LegendEntry["mark"] }>
   // What the pinned tooltip's link opens.
   actionLabel?: string
@@ -171,6 +174,7 @@ export function ChartTooltip({
   return (
     <div className={clsx(s.floatLayer, s.tip, s.chartTip)}>
       {title != null ? <div className={s.chartTipTitle}>{title}</div> : null}
+      {period != null ? <div className={s.chartTipPeriod}>{period}</div> : null}
       {rows.map((row) => (
         <div key={row.key} className={s.chartTipRow}>
           {row.color ? <Swatch color={row.color} mark={row.mark} /> : null}

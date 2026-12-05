@@ -44,13 +44,7 @@ import { Menu, MenuItem, MenuLink, MenuSeparator } from "../components/ui/Menu"
 import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
 import { PeekLayout, PeekLoader } from "../components/ui/Peek"
 import { PeriodControl } from "../components/ui/PeriodControl"
-import {
-  DEFAULT_PERIOD_PRESETS,
-  periodFromSearch,
-  periodLabel,
-  writePeriodToSearch,
-  type PeriodSelection,
-} from "../components/ui/period"
+import { periodFromSearch, writePeriodToSearch, type PeriodSelection } from "../components/ui/period"
 import { Pill } from "../components/ui/Pill"
 import { Popover } from "../components/ui/Popover"
 import { PrintLedger } from "../components/ui/PrintLedger"
@@ -326,10 +320,8 @@ function TransactionsPage() {
     fromParam === "dashboard" || fromParam === "insights" || fromParam === "categories" || fromParam === "digest"
       ? ORIGINS[fromParam]
       : null
-  // A drill-down names its slice, such as "Travel · Aug 2026".
-  const title = origin
-    ? [categoryFilter?.name, periodLabel(period, DEFAULT_PERIOD_PRESETS)].filter(Boolean).join(" · ")
-    : "Transactions"
+  // A drill-down names its category, such as "Travel"; the period pill below shows the period.
+  const title = (origin && categoryFilter?.name) || "Transactions"
   const searchVisible = searchOpen || Boolean(searchQuery)
 
   const updateList = (updates: Record<string, string | null>, replace = false) =>
@@ -619,7 +611,7 @@ function TransactionsPage() {
       align="end"
       trigger={
         <Pill icon={FunnelIcon} set={filterCount > 0}>
-          {filterCount ? `Filter · ${filterCount}` : "Filter"}
+          Filter
         </Pill>
       }
     >

@@ -716,7 +716,7 @@ def tool_detail(tool_name: str, content: dict[str, Any]) -> str | None:
                 return "No budgets set"
             detail = "1 budget" if len(budgets) == 1 else f"{len(budgets)} budgets"
             over = sum(1 for row in budgets if int(row["remaining_cents"]) < 0)
-            return f"{detail} · {over} over" if over else detail
+            return f"{over} of {detail} over" if over else detail
         case "get_balance":
             if months := content.get("forecast", {}).get("months"):
                 return (

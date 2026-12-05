@@ -289,6 +289,7 @@
     ],
     "design/no-raw-visual-classes": "error",
     "design/icon-size": "error",
+    "design/no-dot-separator": "error",
     "eqeqeq": [
       "error",
       "always",
@@ -417,7 +418,8 @@
           }
         ],
         "typescript/no-non-null-assertion": "off",
-        "max-nested-callbacks": "off"
+        "max-nested-callbacks": "off",
+        "design/no-dot-separator": "off"
       }
     },
     {

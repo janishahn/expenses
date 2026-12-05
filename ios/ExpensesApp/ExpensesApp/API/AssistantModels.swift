@@ -51,6 +51,10 @@ struct AssistantApprovalCard: Decodable, Equatable {
 
         let title: String
         let detail: String?
+        /// Shown as tag pills after the detail.
+        let tags: [String]
+        /// Muted lines under the title, one fact each, such as notes or each change an edit makes.
+        let lines: [String]
         let category: Category?
         /// Transaction rows only.
         let date: Date?
@@ -60,7 +64,7 @@ struct AssistantApprovalCard: Decodable, Equatable {
         let income: Bool
 
         enum CodingKeys: String, CodingKey {
-            case title, detail, category, date, income
+            case title, detail, tags, lines, category, date, income
             case amountCents = "amount_cents"
             case ofCents = "of_cents"
         }
@@ -113,7 +117,7 @@ struct AssistantItem: Decodable, Identifiable, Equatable {
     let seconds: Int?
     /// Tool only, such as "Spending by category, May 2026".
     let label: String
-    /// Tool only, what the read found, such as "3 categories · 1 234,56 €".
+    /// Tool only, what the read found, such as "1 of 7 budgets over".
     let detail: String?
     /// Approval only.
     let card: AssistantApprovalCard?

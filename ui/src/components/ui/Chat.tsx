@@ -36,6 +36,7 @@ import { Button, IconButton } from "./Button"
 import { UNCATEGORIZED } from "./nav"
 import { CategoryGlyph, UnknownGlyph } from "./CategoryGlyph"
 import { Status } from "./EmptyState"
+import { TagChips } from "./TagChip"
 import { Menu, MenuItem } from "./Menu"
 import { ErrorBody } from "./Panel"
 import { Tooltip } from "./Tooltip"
@@ -539,22 +540,24 @@ export function ChatApproval({
             ) : (
               <span />
             )}
-            <span className={s.approvalText}>
+            <div className={s.approvalText}>
               <b>
                 <PrivateText text={row.title} />
               </b>
-              {row.detail || row.date ? (
+              {row.detail ? (
                 <span>
-                  {row.detail ? <PrivateText text={row.detail} /> : null}
-                  {row.date ? (
-                    <span className={s.approvalSubDate}>
-                      {row.detail ? " · " : ""}
-                      {cardDate(row.date)}
-                    </span>
-                  ) : null}
+                  <PrivateText text={row.detail} />
                 </span>
               ) : null}
-            </span>
+              {row.tags.length ? <TagChips names={row.tags} max={row.tags.length} /> : null}
+              {row.lines.map((line, index) => (
+                <div key={index}>
+                  <PrivateText text={line} />
+                </div>
+              ))}
+              {/* Narrow cards give the date its own line; wide ones show it in its column. */}
+              {row.date ? <span className={s.approvalSubDate}>{cardDate(row.date)}</span> : null}
+            </div>
             <span className={s.approvalDate}>{row.date ? cardDate(row.date) : null}</span>
             <span className={s.approvalAmount}>
               {row.amount_cents !== null ? <Amount cents={row.amount_cents} kind={row.income ? "income" : "expense"} /> : null}

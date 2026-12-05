@@ -85,27 +85,40 @@ struct ImportExportView: View {
                         Text("The file has no rows to import.")
                             .foregroundStyle(.secondary)
                     }
-                    // A file can hold identical rows, so the rows' ids may repeat.
-                    ForEach(Array(preview.rows.prefix(previewRows).enumerated()), id: \.offset) { _, row in
-                        let category = model.knownCategories.first { $0.id == row.categoryID }
-                        LedgerRow(
-                            title: row.title,
-                            detail: "\(AppFormatters.shortDay(row.date)) · \(row.category ?? "Uncategorized")",
-                            categoryID: row.categoryID,
-                            iconKey: category?.icon,
-                            categoryName: row.category,
-                            color: category?.color,
-                            amountCents: row.amountCents,
-                            income: row.type == "income"
-                        )
-                    }
-                    if preview.rows.count > previewRows {
-                        Text("\(preview.rows.count - previewRows) more rows are not shown.")
-                            .foregroundStyle(.secondary)
-                    }
                 }
             }
             .expensesRowBackground()
+
+            if let preview {
+                // A file can hold identical rows, so the rows' ids may repeat. Newest day first,
+                // as in the ledger, so each day is one section.
+                let shown = Array(preview.rows.prefix(previewRows).enumerated()).sorted { $0.element.date > $1.element.date }
+                ForEach(dayRuns(shown, day: \.element.date), id: \.rows[0].offset) { run in
+                    Section(AppFormatters.bookingDay(run.date)) {
+                        ForEach(run.rows, id: \.offset) { _, row in
+                            let category = model.knownCategories.first { $0.id == row.categoryID }
+                            LedgerRow(
+                                title: row.title,
+                                detail: row.category ?? "Uncategorized",
+                                categoryID: row.categoryID,
+                                iconKey: category?.icon,
+                                categoryName: row.category,
+                                color: category?.color,
+                                amountCents: row.amountCents,
+                                income: row.type == "income"
+                            )
+                        }
+                    }
+                    .expensesRowBackground()
+                }
+                if preview.rows.count > previewRows {
+                    Section {
+                        Text("\(preview.rows.count - previewRows) more rows are not shown.")
+                            .foregroundStyle(.secondary)
+                    }
+                    .expensesRowBackground()
+                }
+            }
         }
         .navigationTitle("Import and Export")
         .expensesScreenStyle()

@@ -95,7 +95,7 @@ export function CreateFromRowDialog({
   const [date, setDate] = useState(row.value_date ?? row.booking_date)
   const [categoryId, setCategoryId] = useState<number | null>(null)
   const [tagNames, setTagNames] = useState<string[]>([])
-  const [notes, setNotes] = useState(row.purpose ?? row.raw_description)
+  const [notes, setNotes] = useState(row.purpose ?? "")
   const [receipt, setReceipt] = useState<File | null>(null)
   const [titleError, setTitleError] = useState<string | null>(null)
 
@@ -399,13 +399,10 @@ export function ImportStatementDialog({
             <Property label="File">{file.name}</Property>
             {data.errors.length ? null : (
               <>
-                <Property label="Rows">
-                  {dates.length ? `${data.rows.length} · ${formatDateRange(dates[0], dates[dates.length - 1])}` : "0"}
-                </Property>
-                <Property label="New">
-                  {data.new_count}
-                  {data.duplicate_count ? ` · ${data.duplicate_count} already imported` : ""}
-                </Property>
+                <Property label="Rows">{data.rows.length}</Property>
+                {dates.length ? <Property label="Dates">{formatDateRange(dates[0], dates[dates.length - 1])}</Property> : null}
+                <Property label="New">{data.new_count}</Property>
+                {data.duplicate_count ? <Property label="Already imported">{data.duplicate_count}</Property> : null}
               </>
             )}
           </PropertyList>

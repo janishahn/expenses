@@ -410,12 +410,6 @@ function DashboardPage() {
           ) : (
             <>
               <Amount cents={overall.remaining_cents} decimals={false} /> left
-              {overall.days_remaining > 0 ? (
-                <>
-                  {" · "}
-                  <Amount cents={overall.daily_remaining_cents} decimals={false} /> per day
-                </>
-              ) : null}
             </>
           ),
         // A finished month has no projection left to make.
@@ -735,8 +729,13 @@ function DashboardPage() {
               label="Filter"
               align="end"
               trigger={
-                <Pill icon={FunnelIcon} set={tagIds.length > 0}>
-                  {tagIds.length ? `Filter · ${tagIds.length}` : "Filter"}
+                <Pill
+                  icon={FunnelIcon}
+                  set={tagIds.length > 0}
+                  count={tagIds.length}
+                  aria-label={tagIds.length ? `Filter, ${tagIds.length} tag${tagIds.length === 1 ? "" : "s"}` : "Filter"}
+                >
+                  Filter
                 </Pill>
               }
             >

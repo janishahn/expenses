@@ -245,7 +245,6 @@ function MaintenanceSection() {
       <Sheet title="Purge deleted transactions" body="flush">
         <SettingRow
           label={<label htmlFor="purge-days">Older than</label>}
-          detail={validDays && count !== undefined ? `${count} transaction${count === 1 ? "" : "s"}` : undefined}
         >
           <TextField
             id="purge-days"
@@ -272,7 +271,7 @@ function MaintenanceSection() {
               if (confirmed) purge.mutate(Number(days))
             }}
           >
-            Purge
+            {validDays && count ? `Purge ${count} transaction${count === 1 ? "" : "s"}` : "Purge"}
           </Button>
         </SettingRow>
         {!validDays ? <SettingRow label={<FieldError>Enter a whole number of days, at least 1.</FieldError>} /> : null}
@@ -426,12 +425,14 @@ function SystemSection() {
       <PropertyList wide>
         <Property label="Version">{data.app_version}</Property>
         <Property label="Environment">{data.environment}</Property>
-        <Property label="Database">{`${data.db_path} · ${DECIMAL.format(data.db_size_mb)} MB`}</Property>
+        <Property label="Database">{data.db_path}</Property>
+        <Property label="Database size">{`${DECIMAL.format(data.db_size_mb)} MB`}</Property>
         <Property label="Modified" empty={!data.db_modified}>
           {data.db_modified ? formatShortDateTime(data.db_modified) : "Unknown"}
         </Property>
-        <Property label="Logs">
-          {`${data.log_path} · ${DECIMAL.format(data.log_size_mb)} MB · ${data.log_retained_files} file${data.log_retained_files === 1 ? "" : "s"}`}
+        <Property label="Logs">{data.log_path}</Property>
+        <Property label="Log size">
+          {`${DECIMAL.format(data.log_size_mb)} MB in ${data.log_retained_files} file${data.log_retained_files === 1 ? "" : "s"}`}
         </Property>
         <Property label="Logs modified" empty={!data.log_modified}>
           {data.log_modified ? formatShortDateTime(data.log_modified) : "Unknown"}

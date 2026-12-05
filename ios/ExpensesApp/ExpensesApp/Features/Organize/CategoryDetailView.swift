@@ -209,13 +209,15 @@ struct CategoryDetailView: View {
             .fieldError(saves.errors[.order])
 
             LabeledContent(model.categoriesPeriod.title) {
-                HStack(spacing: Spacing.xs) {
-                    Text(usesText(category.usageCount))
-                    if sum != 0 {
-                        Text("·")
+                // "4 622,65 € in 60 transactions"
+                if sum != 0 {
+                    HStack(spacing: Spacing.xs) {
                         AmountText(sum)
                             .foregroundStyle(category.type == .income ? ExpensesTheme.income(for: scheme) : .secondary)
+                        Text("in \(category.usageCount == 1 ? "1 transaction" : "\(category.usageCount) transactions")")
                     }
+                } else {
+                    Text(usesText(category.usageCount))
                 }
             }
 

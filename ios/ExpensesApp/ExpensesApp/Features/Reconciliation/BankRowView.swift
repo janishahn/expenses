@@ -67,11 +67,14 @@ struct BankRowView: View {
                     .expensesRowBackground()
                 }
 
-                Section("Purpose") {
-                    Text(row.purpose ?? row.rawDescription)
-                        .textSelection(.enabled)
+                // Booking text and payee have their own places, so only a real purpose shows.
+                if let purpose = row.purpose {
+                    Section("Purpose") {
+                        Text(purpose)
+                            .textSelection(.enabled)
+                    }
+                    .expensesRowBackground()
                 }
-                .expensesRowBackground()
 
                 if !resolved {
                     matchSection
@@ -196,7 +199,7 @@ struct BankRowView: View {
     private func candidateLabel(_ transaction: BankReconciliationTransaction) -> some View {
         LedgerRow(
             title: transaction.displayTitle,
-            detail: "\(AppFormatters.shortDay(AppFormatters.localDay(transaction.date))) · \(transaction.dayDistance)",
+            detail: transaction.dayDistance,
             categoryID: transaction.categoryID,
             iconKey: transaction.categoryIcon,
             categoryName: transaction.category,

@@ -311,9 +311,9 @@ struct ReconciliationView: View {
         let day = AppFormatters.shortDay(AppFormatters.localDay(row.bookingDate))
         switch band {
         case .suggested:
-            return row.suggestedTransaction.map { "\(day) · \($0.displayTitle)" } ?? day
+            return row.suggestedTransaction.map { "\($0.displayTitle) on \(day)" } ?? day
         case .ambiguous:
-            return "\(day) · \(row.candidateCount) possible matches"
+            return "\(row.candidateCount) possible matches on \(day)"
         case .missing:
             return day
         }
@@ -321,10 +321,14 @@ struct ReconciliationView: View {
 
     private func resolvedDetail(_ row: BankStatementRow, resolution: BankRowResolution) -> String {
         let day = AppFormatters.shortDay(AppFormatters.localDay(row.bookingDate))
-        if resolution != .ignored, let transaction = row.suggestedTransaction {
-            return "\(day) · \(transaction.displayTitle)"
+        // The glyph (link, plus, eye-slash) and the Resolved segment already say what happened.
+        switch resolution {
+        case .matched, .created:
+            return row.suggestedTransaction.map { "\($0.displayTitle) on \(day)" } ?? day
+        case .ignored:
+            // The eye-slash glyph already says Ignored, so the line gives the reason.
+            return row.ignoreReason.map { "\($0) on \(day)" } ?? "Ignored"
         }
-        return [day, resolution.title, row.ignoreReason].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func reload() async {
@@ -516,7 +520,7 @@ extension BankReconciliationTransaction {
     /// How far the transaction's date is from the booking: "same day", "2 days earlier".
     var dayDistance: String {
         if dateDeltaDays == 0 {
-            return "same day"
+            return "Same day"
         }
         let count = abs(dateDeltaDays)
         return "\(count) \(count == 1 ? "day" : "days") \(dateDeltaDays > 0 ? "earlier" : "later")"
@@ -546,6 +550,7 @@ struct BankAmount: View {
 }
 
 private struct BankRowLabel: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let row: BankStatementRow
     let symbol: String
     let detail: String
@@ -560,9 +565,11 @@ private struct BankRowLabel: View {
         } content: {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(row.title)
+                // "Salary transfer - ACME GmbH on 2 Dec" wraps rather than lose its date.
                 Text(detail)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
             }
         } trailing: {
             BankAmount(cents: row.amountCents, currency: row.currency)

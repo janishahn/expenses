@@ -88,6 +88,10 @@ class ApprovalCategory(OutModel):
 class ApprovalRow(OutModel):
     title: str
     detail: str | None = None
+    # Shown as tag pills after the detail.
+    tags: list[str] = Field(default_factory=list)
+    # Muted lines under the title, one fact each, such as notes or each change an edit makes.
+    lines: list[str] = Field(default_factory=list)
     category: ApprovalCategory | None = None
     date: dt.date | None = None
     amount_cents: int | None = None
@@ -567,13 +571,9 @@ def propose_create(
         rows.append(
             ApprovalRow(
                 title=title,
-                detail=" · ".join(
-                    [
-                        category.name if category else "Uncategorized",
-                        *tags,
-                        *([f"Notes: {notes}"] if notes else []),
-                    ]
-                ),
+                detail=category.name if category else "Uncategorized",
+                tags=tags,
+                lines=[notes] if notes else [],
                 category=_category_card(category),
                 date=new.date,
                 amount_cents=new.amount_cents,
@@ -593,24 +593,26 @@ def propose_create(
     )
 
 
-def _edit_detail(categories: dict[int, Category], row: EditRow) -> str:
+def _edit_lines(categories: dict[int, Category], row: EditRow) -> list[str]:
     before, after = row.before, row.after
-    parts: list[str] = []
+    lines: list[str] = []
     if before.category_id != after.category_id:
-        parts.append(
-            f"{categories[before.category_id].name} → {categories[after.category_id].name}"
+        lines.append(
+            f"Category: {categories[before.category_id].name} → {categories[after.category_id].name}"
         )
     before_tags = {tag.lower() for tag in before.tags}
     after_tags = {tag.lower() for tag in after.tags}
-    parts += [f"+{tag}" for tag in after.tags if tag.lower() not in before_tags]
-    parts += [f"−{tag}" for tag in before.tags if tag.lower() not in after_tags]
+    lines += [f"Add tag {tag}" for tag in after.tags if tag.lower() not in before_tags]
+    lines += [
+        f"Remove tag {tag}" for tag in before.tags if tag.lower() not in after_tags
+    ]
     if before.title != after.title:
-        parts.append(f"Renamed to {after.title}" if after.title else "Title removed")
+        lines.append(f"Title: {after.title}" if after.title else "Title removed")
     if row.notes is not None:
-        parts.append(
+        lines.append(
             f"Notes: {row.notes.after}" if row.notes.after else "Notes removed"
         )
-    return " · ".join(parts)
+    return lines
 
 
 def _edit_rows(
@@ -621,7 +623,7 @@ def _edit_rows(
     return [
         ApprovalRow(
             title=_shown_title(transactions[row.transaction_id]),
-            detail=_edit_detail(categories, row),
+            lines=_edit_lines(categories, row),
             category=_category_card(categories[row.after.category_id]),
             date=transactions[row.transaction_id].date,
             amount_cents=transactions[row.transaction_id].amount_cents,
@@ -657,7 +659,6 @@ def propose_edit(reader: AssistantReader, edits: list[TransactionEdit]) -> Propo
         txn.id: txn for txn in _existing(reader.session, reader.user_id, ids)
     }
     rows: list[EditRow] = []
-    changes: list[str] = []
     # A new tag named in two edits gets one spelling, as approval creates one tag.
     spelled: dict[str, str] = {}
     for edit in edits:
@@ -712,16 +713,6 @@ def propose_edit(reader: AssistantReader, edits: list[TransactionEdit]) -> Propo
                         notes=notes_change,
                     )
                 )
-        # Each row shows its own changes when the edits differ.
-        if len(edits) == 1:
-            if edit.category_id is not None:
-                changes.append(f"Category {categories[edit.category_id].name}")
-            changes += [f"Add {tag}" for tag in added]
-            changes += [f"Remove {tag}" for tag in removing]
-            if new_title is not None:
-                changes.append(f"Title {new_title}")
-            if edit.notes is not None:
-                changes.append(f"Notes {new_notes}" if new_notes else "Remove notes")
     if not rows:
         raise InvalidProposal("no_change", "These transactions already look like that.")
     rows.sort(key=lambda row: (row.date, row.transaction_id), reverse=True)
@@ -730,7 +721,6 @@ def propose_edit(reader: AssistantReader, edits: list[TransactionEdit]) -> Propo
         summary=f"Updated {_plural(count, 'transaction')}",
         card=ApprovalCard(
             title=f"Update {_plural(count, 'transaction')}",
-            meta=" · ".join(changes) or None,
             verb="Update",
             done="Updated",
             rows=_edit_rows(categories, transactions, rows),
@@ -937,6 +927,7 @@ def propose_budgets(reader: AssistantReader, budgets: list[BudgetRequest]) -> Pr
             None,
         )
         when = f"{date(year, month, 1):%b %Y}"
+        span = f"From {when} on" if budget.applies == "onward" else f"{when} only"
         changes.append(
             BudgetChange(
                 category_id=budget.category_id,
@@ -952,10 +943,11 @@ def propose_budgets(reader: AssistantReader, budgets: list[BudgetRequest]) -> Pr
         rows.append(
             ApprovalRow(
                 title=category.name if category else "Overall budget",
-                detail=(
-                    f"From {when} on" if budget.applies == "onward" else f"{when} only"
-                )
-                + (f" · was {_eur(previous)}" if previous is not None else " · new"),
+                detail=f"{span}, replacing {_eur(previous)}"
+                if previous is not None
+                else f"New from {when} on"
+                if budget.applies == "onward"
+                else f"New for {when} only",
                 category=_category_card(category),
                 amount_cents=budget.amount_cents,
             )
@@ -1279,7 +1271,7 @@ class CategoryName(BaseModel):
 def _rename_row(category: Category, name: str) -> ApprovalRow:
     return ApprovalRow(
         title=category.name,
-        detail=f"{category.type.value.capitalize()} category · Renamed to {name}",
+        detail=f"Renamed to {name}",
         category=_category_card(category),
     )
 
@@ -1405,7 +1397,7 @@ def propose_end_recurring(
         )
         detail = _last_on(end_date)
         if rule.end_date is not None:
-            detail += f" · was {rule.end_date.day} {rule.end_date:%b %Y}"
+            detail += f" instead of {rule.end_date.day} {rule.end_date:%b %Y}"
         rows.append(_recurring_row(rule, detail))
     count = len(rows)
     name = rows[0].title if count == 1 else f"{count} recurring payments"
@@ -1425,6 +1417,13 @@ def _span(row: TemplateRow) -> str:
     if row.ends_on is None:
         return f"From {row.starts_on:%b %Y} on"
     return f"{row.starts_on:%b %Y} – {row.ends_on:%b %Y}"
+
+
+def _span_phrase(row: TemplateRow) -> str:
+    """The span after a verb: "Removes the budget from Dec 2026 on"."""
+    if row.ends_on is None:
+        return f"from {row.starts_on:%b %Y} on"
+    return f"for {row.starts_on:%b %Y} – {row.ends_on:%b %Y}"
 
 
 def _restore_rows(
@@ -1447,7 +1446,9 @@ def _restore_rows(
     current = {template.id: template for template in scope.current.templates}
     for target in scope.target.templates:
         if target.id not in current:
-            rows.append(row(f"{_span(target)} · restored", target.amount_cents))
+            rows.append(
+                row(f"Restores the budget {_span_phrase(target)}", target.amount_cents)
+            )
             continue
         was: list[str] = []
         if current[target.id].ends_on != target.ends_on:
@@ -1456,11 +1457,14 @@ def _restore_rows(
             was.append(_eur(current[target.id].amount_cents))
         if was:
             rows.append(
-                row(f"{_span(target)} · was {', '.join(was)}", target.amount_cents)
+                row(
+                    f"{_span(target)} instead of {' at '.join(was)}",
+                    target.amount_cents,
+                )
             )
     kept = {template.id for template in scope.target.templates}
     rows += [
-        row(f"{_span(template)} · removed", template.amount_cents)
+        row(f"Removes the budget {_span_phrase(template)}", template.amount_cents)
         for template in scope.current.templates
         if template.id not in kept
     ]
@@ -1470,16 +1474,16 @@ def _restore_rows(
     for (year, month), target in before.items():
         when = f"{date(year, month, 1):%b %Y} only"
         if (year, month) not in now:
-            rows.append(row(f"{when} · restored", target.amount_cents))
+            rows.append(row(f"Restores {when}", target.amount_cents))
         elif now[year, month].amount_cents != target.amount_cents:
             rows.append(
                 row(
-                    f"{when} · was {_eur(now[year, month].amount_cents)}",
+                    f"{when} instead of {_eur(now[year, month].amount_cents)}",
                     target.amount_cents,
                 )
             )
     rows += [
-        row(f"{date(year, month, 1):%b %Y} only · removed", override.amount_cents)
+        row(f"Removes the {date(year, month, 1):%b %Y} change", override.amount_cents)
         for (year, month), override in now.items()
         if (year, month) not in before
     ]

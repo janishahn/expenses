@@ -26,27 +26,27 @@ const toPercent = (threshold: number) => String(Number((threshold * 100).toPreci
 
 function TrainingStatus({ settings }: { settings: AutoCategorizationSettingsData }) {
   const { training_status, trained_at, min_history } = settings
-  const previous = trained_at ? `using the model from ${formatShortDate(trained_at)}` : null
+  const previous = trained_at ? `Using the model from ${formatShortDate(trained_at)}` : null
+  const needs = `Needs ${min_history} categorized expenses with titles in 2 categories`
   switch (training_status) {
     case "ready":
       return (
-        <Status icon={CheckCircleIcon} tone="ok">
-          {trained_at ? `Active · trained ${formatShortDateTime(trained_at)}` : "Active"}
+        <Status icon={CheckCircleIcon} tone="ok" lines={trained_at ? [`Trained ${formatShortDateTime(trained_at)}`] : []}>
+          Active
         </Status>
       )
     case "training":
-      return <Status icon={CircleNotchIcon}>{previous ? "Active · retraining" : "Training"}</Status>
+      return <Status icon={CircleNotchIcon}>{previous ? "Retraining" : "Training"}</Status>
     case "insufficient_data":
       return (
-        <Status icon={WarningCircleIcon} wrap>
-          {previous ? `Not enough history to retrain · ${previous}` : "Not enough history"} · needs {min_history} categorized
-          expenses with titles in 2 categories
+        <Status icon={WarningCircleIcon} lines={previous ? [needs, previous] : [needs]}>
+          Not enough history
         </Status>
       )
     case "failed":
       return (
-        <Status icon={WarningIcon} tone="bad" wrap>
-          {previous ? `Training failed · ${previous}` : "Training failed · retries at the next weekly check"}
+        <Status icon={WarningIcon} tone="bad" lines={[previous ?? "Retries at the next weekly check"]}>
+          Training failed
         </Status>
       )
     case "untrained":

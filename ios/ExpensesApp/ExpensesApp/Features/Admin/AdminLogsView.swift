@@ -98,19 +98,29 @@ struct AdminLogsView: View {
     }
 
     private func row(_ entry: AdminLogEntry) -> some View {
-        HStack(alignment: .firstTextBaseline) {
+        TrailingRow {
+            Image(systemName: entry.levelSymbol)
+                .font(.callout)
+                .foregroundStyle(entry.isError ? ExpensesTheme.expense(for: scheme) : .secondary)
+                .glyphColumn()
+                .accessibilityLabel(entry.levelLabel)
+        } content: {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(entry.event)
                     .lineLimit(1)
-                Text([entry.timestamp.map(AppFormatters.occurred), entry.path].compactMap { $0 }.joined(separator: " · "))
+                if let path = entry.path {
+                    Text(path)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+        } trailing: {
+            if let timestamp = entry.timestamp {
+                Text(AppFormatters.occurred(timestamp))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
             }
-            Spacer(minLength: 8)
-            Text(entry.levelLabel)
-                .font(.subheadline)
-                .foregroundStyle(entry.isError ? ExpensesTheme.expense(for: scheme) : .secondary)
         }
     }
 
@@ -202,6 +212,17 @@ private struct AdminLogEntryView: View {
 private extension AdminLogEntry {
     var isError: Bool {
         level == "ERROR" || level == "CRITICAL"
+    }
+
+    var levelSymbol: String {
+        switch level {
+        case "ERROR", "CRITICAL":
+            "xmark.octagon"
+        case "WARNING":
+            "exclamationmark.triangle"
+        default:
+            "info.circle"
+        }
     }
 
     var levelLabel: String {

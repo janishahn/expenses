@@ -118,7 +118,7 @@ test.describe("Transactions Page", () => {
     await expect(page.getByTestId("app-shell-root")).toBeHidden()
     const ledger = page.getByRole("table")
     for (const name of ["lunch", "train", "salary"]) await expect(ledger).toContainText(`${marker} ${name}`)
-    await expect(page.getByText(`Matching “${marker}”`)).toBeVisible()
+    await expect(page.getByText(`Transactions matching “${marker}”`)).toBeVisible()
     for (const [term, amount] of [
       ["Spent", "35,00 €"],
       ["Income", "50,00 €"],
@@ -215,9 +215,8 @@ test.describe("Transactions Page", () => {
     )
     await editor.getByRole("button", { name: "Save" }).click()
     await ended
-    await expect(peek.getByRole("button", { name: /^Durable 2 years from 1 Jan.*, ended 11 Apr/ })).toContainText(
-      "12,00 € per day",
-    )
+    await expect(peek.getByRole("button", { name: /^Durable 2 years from 1 Jan.*, ended 11 Apr/ })).toBeVisible()
+    await expect(peek).toContainText(/Per day\s*12,00\s?€/)
     expect((await fetchTransaction(request, transactionId)).durable_purchase?.ended_on).toBe("2026-04-11")
 
     await peek.getByRole("button", { name: /^Durable/ }).click()
@@ -243,7 +242,7 @@ test.describe("Transactions Page", () => {
     const title = `E2E reimbursed hotel ${stamp}`
     const expenseId = await createExpense(request, token, expenseCategoryId, title, { amount_cents: 8000 })
     const reimbursementTitle = `E2E trip share ${stamp}`
-    const reimbursementId = await createTransaction(request, token, {
+    await createTransaction(request, token, {
       date: today(),
       occurred_at: `${today()}T13:00:00`,
       type: "income",
@@ -253,7 +252,7 @@ test.describe("Transactions Page", () => {
       tags: [],
       is_reimbursement: true,
     })
-    const smallId = await createTransaction(request, token, {
+    await createTransaction(request, token, {
       date: today(),
       occurred_at: `${today()}T14:00:00`,
       type: "income",
@@ -269,11 +268,11 @@ test.describe("Transactions Page", () => {
     await peek.getByRole("button", { name: "Add reimbursement" }).click()
     const popover = page.getByRole("dialog", { name: "Add reimbursement" })
     // 30,00 € left holds a third of the expense but not half.
-    await popover.getByLabel("From").selectOption(String(smallId))
+    await popover.getByRole("listitem", { name: `E2E small share ${stamp}` }).click()
     await expect(popover.getByRole("textbox", { name: "Amount" })).toHaveValue("30,00")
     await expect(popover.getByRole("button", { name: "½" })).toBeDisabled()
     await expect(popover.getByRole("button", { name: "⅓" })).toBeEnabled()
-    await popover.getByLabel("From").selectOption(String(reimbursementId))
+    await popover.getByRole("listitem", { name: reimbursementTitle }).click()
     await expect(popover.getByRole("textbox", { name: "Amount" })).toHaveValue("80,00")
     await popover.getByRole("button", { name: "½" }).click()
     await expect(popover.getByRole("textbox", { name: "Amount" })).toHaveValue("40,00")

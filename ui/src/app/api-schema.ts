@@ -2967,8 +2967,12 @@ export interface components {
              * @default false
              */
             income: boolean;
+            /** Lines */
+            lines: string[];
             /** Of Cents */
             of_cents: number | null;
+            /** Tags */
+            tags: string[];
             /** Title */
             title: string;
         };

@@ -1577,7 +1577,8 @@ async def test_assistant_dismissed_or_ignored_proposals_change_nothing() -> None
     chat_id = events[0]["chat_id"]
     [approval] = [item for item in _final_items(events) if item["kind"] == "approval"]
     assert approval["card"]["title"] == "Add 1 transaction"
-    assert approval["card"]["rows"][0]["detail"] == "Travel · Work"
+    assert approval["card"]["rows"][0]["detail"] == "Travel"
+    assert approval["card"]["rows"][0]["tags"] == ["Work"]
     decided = await _decide(factory, stream, chat_id, approval["id"], approve=False)
     assert _final_items(decided)[0]["state"] == "dismissed"
     assert heard[-1]["status"] == "dismissed"
@@ -1748,7 +1749,7 @@ async def test_assistant_does_not_apply_a_change_the_data_outgrew() -> None:
     events = await _collect(factory, stream, "Move the supermarket run to free time")
     chat_id = events[0]["chat_id"]
     [approval] = [item for item in _final_items(events) if item["kind"] == "approval"]
-    assert approval["card"]["rows"][0]["detail"] == "Groceries → Free time"
+    assert approval["card"]["rows"][0]["lines"] == ["Category: Groceries → Free time"]
     with factory() as session:
         session.get(Transaction, supermarket.id).title = "Supermarket"
         session.commit()
@@ -1899,7 +1900,9 @@ def test_assistant_undo_restores_the_exact_earlier_state() -> None:
                 )
             ],
         )
-        assert create.card.rows[0].detail == "Uncategorized · Trip · Notes: Late flight"
+        assert [(row.detail, row.tags, row.lines) for row in create.card.rows] == [
+            ("Uncategorized", ["Trip"], ["Late flight"])
+        ]
         created = _apply_proposal(session, create)
         assert classification("Taxi")[2] == "Late flight"
         supermarket = session.scalars(
@@ -1928,11 +1931,15 @@ def test_assistant_undo_restores_the_exact_earlier_state() -> None:
             ],
         )
         assert edit.card.meta is None
-        assert {row.title: row.detail for row in edit.card.rows} == {
-            "Weekly supermarket": (
-                "Groceries → Free time · +Festival · +Trip · −Food · Notes: Split with Anna"
-            ),
-            "Big grocery run": "+Festival · Renamed to Costco · Notes: Stock-up",
+        assert {row.title: row.lines for row in edit.card.rows} == {
+            "Weekly supermarket": [
+                "Category: Groceries → Free time",
+                "Add tag Festival",
+                "Add tag Trip",
+                "Remove tag Food",
+                "Notes: Split with Anna",
+            ],
+            "Big grocery run": ["Add tag Festival", "Title: Costco", "Notes: Stock-up"],
         }
         edited = _apply_proposal(session, edit)
         assert classification("Weekly supermarket") == (
@@ -1985,10 +1992,10 @@ def test_assistant_undo_restores_the_exact_earlier_state() -> None:
         assert [
             (row.title, row.detail, row.amount_cents) for row in undo_budgets.card.rows
         ] == [
-            ("Groceries", "From Jan 2026 on · was Jan 2026 – Jun 2026", 35_000),
-            ("Groceries", "From Jul 2026 on · removed", 40_000),
-            ("Groceries", "Jul 2026 only · restored", 38_000),
-            ("Overall budget", "Jul 2026 only · removed", 100_000),
+            ("Groceries", "From Jan 2026 on instead of Jan 2026 – Jun 2026", 35_000),
+            ("Groceries", "Removes the budget from Jul 2026 on", 40_000),
+            ("Groceries", "Restores Jul 2026 only", 38_000),
+            ("Overall budget", "Removes the Jul 2026 change", 100_000),
         ]
         _apply_proposal(session, undo_budgets)
         for action in (edited, created):
@@ -2117,9 +2124,9 @@ def test_assistant_destructive_changes_undo_exactly() -> None:
         assert refused(lambda: propose_remove_budgets(reader, july_on)) == "no_budget"
         undo_removal = propose_undo(reader, removed.id)
         assert [(row.detail, row.amount_cents) for row in undo_removal.card.rows] == [
-            ("Jan 2026 – Aug 2026 · was Jan 2026 – Jun 2026", 12_000),
-            ("From Sep 2026 on · restored", 15_000),
-            ("Aug 2026 only · restored", 20_000),
+            ("Jan 2026 – Aug 2026 instead of Jan 2026 – Jun 2026", 12_000),
+            ("Restores the budget from Sep 2026 on", 15_000),
+            ("Restores Aug 2026 only", 20_000),
         ]
         _apply_proposal(session, undo_removal)
         assert leisure_budgets() == [12_000, 12_000, 20_000, 15_000]
@@ -2233,7 +2240,7 @@ def test_assistant_adds_and_renames_categories_and_undoes_both() -> None:
 
         renaming = rename(ids["groceries_id"], "Food")
         assert [(row.title, row.detail) for row in renaming.card.rows] == [
-            ("Groceries", "Expense category · Renamed to Food")
+            ("Groceries", "Renamed to Food")
         ]
         renamed = _apply_proposal(session, renaming)
         groceries = session.get_one(Category, ids["groceries_id"])

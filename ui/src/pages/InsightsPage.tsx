@@ -215,7 +215,7 @@ function InsightsPage() {
       detail:
         data.average_monthly_expense_cents != null ? (
           <>
-            <Amount cents={data.average_monthly_expense_cents} /> per month · {data.full_month_count}{" "}
+            <Amount cents={data.average_monthly_expense_cents} /> per month over {data.full_month_count}{" "}
             {data.full_month_count === 1 ? "full month" : "full months"}
           </>
         ) : undefined,
@@ -339,8 +339,13 @@ function InsightsPage() {
               label="Filter"
               align="end"
               trigger={
-                <Pill icon={FunnelIcon} set={tagIds.length > 0}>
-                  {tagIds.length ? `Filter · ${tagIds.length}` : "Filter"}
+                <Pill
+                  icon={FunnelIcon}
+                  set={tagIds.length > 0}
+                  count={tagIds.length}
+                  aria-label={tagIds.length ? `Filter, ${tagIds.length} tag${tagIds.length === 1 ? "" : "s"}` : "Filter"}
+                >
+                  Filter
                 </Pill>
               }
             >
@@ -537,7 +542,8 @@ function InsightsPage() {
               const current = index === gridMonths.length - 1
               return (
                 <ChartTooltip
-                  title={`${source?.name} · ${MONTH_YEAR.format(monthDate(gridMonths[index]))}${current ? " so far" : ""}`}
+                  title={source?.name}
+                  period={`${MONTH_YEAR.format(monthDate(gridMonths[index]))}${current ? " so far" : ""}`}
                   rows={[
                     { key: "amount", label: gridKind === "income" ? "Received" : "Spent", value: <Amount cents={row.values[index]} /> },
                     // Mobile drops the change column, so the tooltip carries it.
@@ -674,10 +680,11 @@ function InsightsPage() {
               const source = budgetSources.get(row.key)
               const cell = source?.cells[index]
               const current = budgetMonths[index] === budgets.data?.current_month
-              const title = `${source?.name} · ${MONTH_YEAR.format(monthDate(budgetMonths[index]))}${current ? " so far" : ""}`
+              const period = `${MONTH_YEAR.format(monthDate(budgetMonths[index]))}${current ? " so far" : ""}`
               return (
                 <ChartTooltip
-                  title={title}
+                  title={source?.name}
+                  period={period}
                   actionLabel="Budgets"
                   rows={
                     cell?.budget_cents == null

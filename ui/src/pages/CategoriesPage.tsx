@@ -70,6 +70,10 @@ function usesText(count: number): string {
   return count === 1 ? "1 use" : `${count} uses`
 }
 
+function transactionsText(count: number): string {
+  return count === 1 ? "1 transaction" : `${count} transactions`
+}
+
 function sortCategories(rows: CategoryListItem[], field: SortField, direction: SortDirection): CategoryListItem[] {
   const sign = direction === "asc" ? 1 : -1
   return [...rows].sort((a, b) => {
@@ -324,15 +328,14 @@ function CategoryPeek({
           />
         </Property>
         <Property label={periodLabel(period, DEFAULT_PERIOD_PRESETS)}>
-          <span>
-            {usesText(category.usage_count ?? 0)}
-            {sum ? (
-              <>
-                {" · "}
-                <Amount cents={sum} kind={category.type === "income" ? "income" : "expense"} />
-              </>
-            ) : null}
-          </span>
+          {sum ? (
+            <span>
+              <Amount cents={sum} kind={category.type === "income" ? "income" : "expense"} /> in{" "}
+              {transactionsText(category.usage_count ?? 0)}
+            </span>
+          ) : (
+            usesText(category.usage_count ?? 0)
+          )}
         </Property>
         {category.archived_at ? <Property label="Archived">{formatShortDate(category.archived_at)}</Property> : null}
       </PropertyList>

@@ -135,19 +135,17 @@ struct ImportStatementSheet: View {
     private func previewSections(_ preview: BankStatementPreviewResponse) -> some View {
         let days = preview.rows.map { AppFormatters.localDay($0.bookingDate) }
         Section {
-            LabeledContent("Rows") {
-                if let first = days.min(), let last = days.max() {
-                    Text("\(preview.rows.count) · \(AppFormatters.shortDay(first)) – \(AppFormatters.shortDay(last))")
-                } else {
-                    Text("0")
-                }
+            LabeledContent("Rows", value: "\(preview.rows.count)")
+            if let first = days.min(), let last = days.max() {
+                // "6 – 9 Nov 2026"; the first day drops its month when both share it.
+                let sameMonth = Calendar.current.isDate(first, equalTo: last, toGranularity: .month)
+                let start = first.formatted(sameMonth ? Date.FormatStyle().day() : Date.FormatStyle().day().month(.abbreviated))
+                LabeledContent("Dates", value: "\(start) – \(last.formatted(Date.FormatStyle().day().month(.abbreviated).year()))")
             }
-            LabeledContent(
-                "New",
-                value: preview.duplicateCount > 0
-                    ? "\(preview.newCount) · \(preview.duplicateCount) already imported"
-                    : "\(preview.newCount)"
-            )
+            LabeledContent("New", value: "\(preview.newCount)")
+            if preview.duplicateCount > 0 {
+                LabeledContent("Already imported", value: "\(preview.duplicateCount)")
+            }
         }
         .expensesRowBackground()
 
@@ -273,7 +271,7 @@ struct CreateFromBankRowSheet: View {
         self.onCreated = onCreated
         _title = State(initialValue: row.title)
         _date = State(initialValue: AppFormatters.localDay(row.valueDate ?? row.bookingDate))
-        _notes = State(initialValue: row.purpose ?? row.rawDescription)
+        _notes = State(initialValue: row.purpose ?? "")
     }
 
     var body: some View {
@@ -412,7 +410,7 @@ struct CreateFromBankRowSheet: View {
 
     // The row fills the title, date and notes, so only a change to them is input to lose.
     private var hasInput: Bool {
-        title != row.title || notes != (row.purpose ?? row.rawDescription) || date != AppFormatters.localDay(row.valueDate ?? row.bookingDate)
+        title != row.title || notes != (row.purpose ?? "") || date != AppFormatters.localDay(row.valueDate ?? row.bookingDate)
             || categoryID != nil || !tags.isEmpty || receipt != nil
     }
 

@@ -39,6 +39,7 @@ export function Panel({
 }) {
   useEffect(() => {
     if (typeof title !== "string") return
+    // oxlint-disable-next-line design/no-dot-separator -- a browser tab title, not a label in the app
     document.title = `${title} · Expenses`
     return () => {
       document.title = "Expenses"

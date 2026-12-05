@@ -409,8 +409,11 @@ struct TransactionDetailView: View {
 
             if let bank = transaction.bankRow {
                 LabeledContent("Bank") {
-                    Text("\(bank.accountLabel) · booked \(AppFormatters.shortDay(AppFormatters.localDay(bank.bookingDate)))")
+                    Text(bank.accountLabel)
                         .foregroundStyle(.primary)
+                }
+                if bank.bookingDate != transaction.date {
+                    LabeledContent("Booked", value: AppFormatters.shortDay(AppFormatters.localDay(bank.bookingDate)))
                 }
             }
         }
@@ -961,30 +964,50 @@ private struct ReceiptsSection: View {
         return "\(renameError)\n\(scope)"
     }
 
+    /// The product, with the receipt's label under it when it reads differently; the total,
+    /// with the quantity and unit price under it.
     private func itemRow(_ item: ReceiptItem) -> some View {
         TrailingRow {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(item.product)
-                HStack(spacing: Spacing.xs) {
+                if item.label.lowercased() != item.product.lowercased() {
                     Text(item.label)
-                    if let quantity = item.quantity, let unitPrice = item.unitPriceCents {
-                        Text("· \(Self.quantityText(quantity, unit: item.unit)) ×")
-                            .fixedSize()
-                        AmountText(unitPrice)
-                    }
-                    if let previous = item.previousPriceCents {
-                        Text("· was")
-                            .fixedSize()
-                        AmountText(previous)
-                    }
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
-                .font(.footnote)
-                .foregroundStyle(.secondary)
             }
         } trailing: {
-            AmountText(item.amountCents, signed: item.amountCents < 0)
+            VStack(alignment: .trailing, spacing: Spacing.xxs) {
+                HStack(spacing: Spacing.xxs) {
+                    if item.unitPriceCents == nil {
+                        priceChange(item)
+                    }
+                    AmountText(item.amountCents, signed: item.amountCents < 0)
+                }
+                if let quantity = item.quantity, let unitPrice = item.unitPriceCents {
+                    HStack(spacing: Spacing.xxs) {
+                        priceChange(item)
+                        Text("\(Self.quantityText(quantity, unit: item.unit)) ×")
+                        AmountText(unitPrice)
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                }
+            }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// A small arrow for a price that rose or fell since the last receipt, with the old price
+    /// in its label.
+    @ViewBuilder
+    private func priceChange(_ item: ReceiptItem) -> some View {
+        if let previous = item.previousPriceCents, let now = item.unitPriceCents ?? Optional(item.amountCents), previous != now {
+            Image(systemName: now > previous ? "arrow.up" : "arrow.down")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("was \(model.amountString(previous))")
+        }
     }
 
     // Decimals as in the euro amounts beside it: "0,532 kg"; a count needs no unit: "2".
@@ -1524,33 +1547,34 @@ private struct AllocationSearchSection: View {
                         .foregroundStyle(.secondary)
                 }
                 ForEach(results) { result in
-                    TrailingRow {
-                        VStack(alignment: .leading, spacing: Spacing.xxs) {
-                            Text(result.expense.title ?? result.expense.category?.name ?? "Expense")
-                            HStack(spacing: Spacing.xs) {
-                                Text("\(AppFormatters.shortDay(AppFormatters.localDay(result.expense.date))) ·")
-                                AmountText(result.remainingUnreimbursedCents)
-                                Text("left")
-                            }
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                    // The row opens the Allocate menu; what is left to pay back leads, as it is
+                    // the figure that matters when allocating.
+                    Menu {
+                        AllocationAmountItems(
+                            expenseCents: result.expense.amountCents,
+                            maxCents: result.allocatedToThisCents + result.suggestedAmountCents
+                        ) { cents in
+                            Task { await allocate(result, cents: cents) }
+                        } other: {
+                            amount = AppFormatters.amountInput(result.allocatedToThisCents + result.suggestedAmountCents)
+                            amountError = nil
+                            allocating = result
                         }
-                    } trailing: {
-                        Menu("Allocate") {
-                            AllocationAmountItems(
-                                expenseCents: result.expense.amountCents,
-                                maxCents: result.allocatedToThisCents + result.suggestedAmountCents
-                            ) { cents in
-                                Task { await allocate(result, cents: cents) }
-                            } other: {
-                                amount = AppFormatters.amountInput(result.allocatedToThisCents + result.suggestedAmountCents)
-                                amountError = nil
-                                allocating = result
+                    } label: {
+                        TrailingRow {
+                            VStack(alignment: .leading, spacing: Spacing.xxs) {
+                                Text(result.expense.title ?? result.expense.category?.name ?? "Expense")
+                                Text(AppFormatters.shortDay(AppFormatters.localDay(result.expense.date)))
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
                             }
+                        } trailing: {
+                            AmountText(result.remainingUnreimbursedCents)
                         }
-                        .buttonStyle(.borderless)
-                        .disabled(result.suggestedAmountCents <= 0)
+                        .contentShape(Rectangle())
                     }
+                    .tint(.primary)
+                    .disabled(result.suggestedAmountCents <= 0)
                 }
             }
             if let error {
@@ -1657,7 +1681,7 @@ private struct ReimbursedRow: View {
                         }
                     } label: {
                         Text(entry.reimbursement.title ?? "Reimbursement")
-                        Text("\(AppFormatters.shortDay(AppFormatters.localDay(entry.reimbursement.date))) · \(model.amountString(entry.remainingToAllocateCents)) left")
+                        Text("\(model.amountString(entry.remainingToAllocateCents)) left")
                     }
                     .disabled(entry.suggestedAmountCents <= 0)
                 }

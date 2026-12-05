@@ -830,6 +830,28 @@ private struct AssistantAnswer: View {
 
 /// A change the Assistant proposed. Nothing changes until the user approves it; the card then
 /// keeps the outcome in place of its buttons.
+/// A tag on an approval card row, read-only, like the web tag chip.
+private struct AssistantTagPill: View {
+    @Environment(\.colorSchemeContrast) private var contrast
+    let name: String
+
+    var body: some View {
+        Text(name)
+            .font(.footnote)
+            .foregroundStyle(.primary)
+            .lineLimit(1)
+            .padding(.horizontal, Spacing.s)
+            .padding(.vertical, Spacing.xxs)
+            .background(Color.primary.opacity(0.06), in: .capsule)
+            .overlay {
+                if contrast == .increased {
+                    Capsule()
+                        .strokeBorder(Color.primary.opacity(0.45), lineWidth: 1)
+                }
+            }
+    }
+}
+
 private struct AssistantApprovalCardView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -941,38 +963,37 @@ private struct AssistantApprovalCardView: View {
     /// `LedgerRow`.
     private func rowView(_ row: AssistantApprovalCard.Row, stacked: Bool) -> some View {
         let wraps = typeSize.isAccessibilitySize
-        let detail = row.detail.map { shown($0, amountsHidden: model.amountsHidden) }
         // A date never breaks across lines.
         let day = row.date.map { AppFormatters.bookingDay($0).replacing(" ", with: "\u{00A0}") }
+        // One fact per line: the detail, the tags, each note or change, then the date. The user
+        // reads all of it before approving, so nothing truncates.
         let label = VStack(alignment: .leading, spacing: Spacing.xxs) {
             Text(shown(row.title, amountsHidden: model.amountsHidden))
                 .fontWeight(.medium)
                 .lineLimit(wraps ? 3 : 1)
-            if wraps, detail != nil || day != nil {
-                // The detail can hold a note; the user reads all of it before approving.
-                Text([detail, day].compactMap { $0 }.joined(separator: " · "))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            } else if detail != nil || day != nil {
-                // The detail and date share a line when they fit, or take one line each.
-                ViewThatFits(in: .horizontal) {
-                    Text([detail, day].compactMap { $0 }.joined(separator: " · "))
-                    VStack(alignment: .leading, spacing: Spacing.xxs) {
-                        if let detail {
-                            Text(detail)
-                                .lineLimit(nil)
-                        }
-                        if let day {
-                            Text(day)
+            Group {
+                if let detail = row.detail {
+                    Text(shown(detail, amountsHidden: model.amountsHidden))
+                }
+                if !row.tags.isEmpty {
+                    ChipFlow(spacing: Spacing.xs) {
+                        ForEach(row.tags, id: \.self) { tag in
+                            AssistantTagPill(name: tag)
                         }
                     }
                 }
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+                ForEach(Array(row.lines.enumerated()), id: \.offset) { _, line in
+                    Text(shown(line, amountsHidden: model.amountsHidden))
+                }
+                if let day {
+                    Text(day)
+                }
             }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
         }
-        return HStack(alignment: stacked ? .firstTextBaseline : .center, spacing: Spacing.m) {
+        // The glyph and the amount sit on the title's first line, as in `TrailingRow`.
+        return HStack(alignment: .firstTextBaseline, spacing: Spacing.m) {
             if row.category != nil || row.date != nil {
                 // A transaction without a category shows the Uncategorized glyph.
                 CategoryGlyph(categoryID: row.category?.id, iconKey: row.category?.icon, name: row.category?.name, color: model.categoryColor(row.category?.id))

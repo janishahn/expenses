@@ -134,17 +134,16 @@ struct BudgetDetailView: View {
                 editingAmount = true
             } label: {
                 LabeledContent("Amount") {
-                    HStack(spacing: Spacing.xs) {
-                        AmountText(budget.amountCents)
-                            .foregroundStyle(.primary)
-                        if budget.source == "override", let template {
-                            Text("· usually")
-                            AmountText(template.amountCents)
-                        }
-                    }
+                    AmountText(budget.amountCents)
+                        .foregroundStyle(.primary)
                 }
             }
             .tint(.primary)
+            if budget.source == "override", let template {
+                LabeledContent("Usually") {
+                    AmountText(template.amountCents)
+                }
+            }
 
             LabeledContent("Repeats") {
                 Text(key.kind == .year ? "Every year" : budget.source == "override" && template == nil ? "Only \(month.title)" : "Every month")

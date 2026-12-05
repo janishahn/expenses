@@ -93,7 +93,7 @@ test.describe("Recurring page", () => {
     await page.getByRole("spinbutton", { name: "Every" }).fill("2")
     await page.getByRole("button", { name: "Done" }).click()
     await expect(dialog.getByRole("button", { name: "Repeats Every 2 months" })).toBeVisible()
-    await expect(dialog).toContainText(/^.*Next \d{1,2} \w{3}/s)
+    await expect(dialog).toContainText(/^.*Next on \d{1,2} \w{3}/s)
 
     await dialog.getByRole("button", { name: "Add rule" }).click()
     await expect(dialog).toBeHidden()

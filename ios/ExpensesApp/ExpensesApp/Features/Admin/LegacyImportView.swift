@@ -12,7 +12,7 @@ struct LegacyImportView: View {
     @State private var importing = false
     @State private var confirmingImport = false
     @State private var error: String?
-    @State private var imported: String?
+    @State private var imported: [String: Int]?
     @State private var importRecurringRules = true
     @State private var recurringAutoPost = false
     @State private var linkRecurringTransactions = true
@@ -40,7 +40,7 @@ struct LegacyImportView: View {
                 }
                 if let imported {
                     Label {
-                        Text(imported)
+                        Text(Self.resultText(imported))
                     } icon: {
                         Image(systemName: "checkmark.circle")
                             .foregroundStyle(ExpensesTheme.income(for: scheme))
@@ -149,7 +149,7 @@ struct LegacyImportView: View {
                     }
                 } label: {
                     Text(row.legacyCategory)
-                    Text("\(row.legacyType == "income" ? "Income" : "Expense") · \(row.transactionCount == 1 ? "1 transaction" : "\(row.transactionCount) transactions")")
+                    Text("\(row.transactionCount.formatted()) \(row.legacyType == "income" ? "income" : "expense") \(row.transactionCount == 1 ? "transaction" : "transactions")")
                 } currentValueLabel: {
                     Text(target(row, in: preview.categories))
                 }
@@ -196,6 +196,25 @@ struct LegacyImportView: View {
         return count == 1 ? "Import 1 transaction?" : "Import \(count.formatted()) transactions?"
     }
 
+    /// "Imported 4 transactions and 2 recurring rules.", plus a sentence for what was left out, only when something was.
+    private static func resultText(_ counts: [String: Int]) -> String {
+        func phrase(_ key: String, _ one: String, _ many: String) -> String? {
+            let count = counts[key] ?? 0
+            return count == 0 ? nil : "\(count.formatted()) \(count == 1 ? one : many)"
+        }
+        let transactions = counts["inserted_transactions"] ?? 0
+        let imported = ["\(transactions.formatted()) \(transactions == 1 ? "transaction" : "transactions")",
+                        phrase("imported_recurring_rules", "recurring rule", "recurring rules")].compactMap { $0 }
+        let discarded = [phrase("discarded_transactions", "transaction", "transactions"),
+                         phrase("discarded_recurring_rules", "recurring rule", "recurring rules")].compactMap { $0 }
+        let leftOut = [discarded.isEmpty ? nil : "discarded \(discarded.joined(separator: " and "))",
+                       phrase("skipped_recurring_duplicates", "duplicate rule", "duplicate rules").map { "skipped \($0)" }].compactMap { $0 }
+        let first = "Imported \(imported.joined(separator: " and "))."
+        guard !leftOut.isEmpty else { return first }
+        let second = leftOut.joined(separator: " and ")
+        return "\(first) \(second.prefix(1).uppercased())\(second.dropFirst())."
+    }
+
     private func binding(_ row: LegacySQLiteMappingRow) -> Binding<String> {
         Binding(get: { mapping[row.idx] ?? "create" }, set: { mapping[row.idx] = $0 })
     }
@@ -205,10 +224,18 @@ struct LegacyImportView: View {
         AppFormatters.shortDay(AppFormatters.localDay(date))
     }
 
+    /// "Next 1 Jan, then every month". This preview checks schedules, so the category stays out.
     private func recurringDetail(_ row: LegacySQLiteRecurringRow) -> String {
-        let repeats = row.interval == 1 ? row.recurrenceType : "\(row.recurrenceType) / \(row.interval)"
-        let next = row.computedNextOccurrence.map { "next \(day($0))" }
-        return [row.legacyCategory, repeats, next].compactMap { $0 }.joined(separator: " · ")
+        let unit = switch row.recurrenceType.lowercased() {
+        case "monthly": "month"
+        case "yearly": "year"
+        default: row.recurrenceType.lowercased()
+        }
+        let repeats = row.interval == 1 ? "every \(unit)" : "every \(row.interval) \(unit)s"
+        guard let next = row.computedNextOccurrence else {
+            return repeats.prefix(1).uppercased() + repeats.dropFirst()
+        }
+        return "Next \(day(next)), then \(repeats)"
     }
 
     private func read(_ url: URL) async {
@@ -262,10 +289,7 @@ struct LegacyImportView: View {
             error = model.lastError?.message ?? "Couldn't import the database."
             return
         }
-        let counts = response.result
-            .sorted { $0.key < $1.key }
-            .map { "\($0.key.replacingOccurrences(of: "_", with: " ")): \($0.value)" }
-        imported = counts.isEmpty ? "Import completed" : "Imported. \(counts.joined(separator: " · "))"
+        imported = response.result
         fileName = nil
         self.preview = nil
     }

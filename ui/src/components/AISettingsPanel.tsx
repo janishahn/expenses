@@ -16,7 +16,6 @@ import { Sheet } from "./ui/Sheet"
 import { Switch } from "./ui/Switch"
 import { FieldError, Select, TextField } from "./ui/TextField"
 
-type BackendKind = "anthropic" | "openai" | "openrouter" | "openai-compatible"
 type Thinking = "auto" | "off" | "low" | "medium" | "high"
 type Choice = { enabled: boolean; backend: string; model: string; thinking: Thinking }
 type Feature = Choice & { id: AIFeature; name: string }
@@ -24,12 +23,6 @@ type AISettings = components["schemas"]["AISettingsOut"]
 type Model = { id: string; name: string }
 
 const settingsKey = ["admin", "ai-settings"]
-const KIND_LABELS: Record<BackendKind, string> = {
-  anthropic: "Anthropic",
-  openai: "OpenAI",
-  openrouter: "OpenRouter",
-  "openai-compatible": "OpenAI-compatible",
-}
 const THINKING: Array<{ value: Thinking; label: string }> = [
   { value: "auto", label: "Model default" },
   { value: "off", label: "Off" },
@@ -176,7 +169,7 @@ function FeatureSettings({ settings }: { settings: AISettings }) {
                 {selected.backend && !catalog ? <option value={selected.backend}>{selected.backend} (not configured)</option> : null}
                 {settings.backends.map((backend) => (
                   <option key={backend.name} value={backend.name}>
-                    {`${backend.name} · ${KIND_LABELS[backend.kind]}`}
+                    {backend.name}
                   </option>
                 ))}
               </Select>
