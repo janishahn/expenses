@@ -983,7 +983,8 @@ private struct AssistantApprovalCardView: View {
                     }
                 }
                 ForEach(Array(row.lines.enumerated()), id: \.offset) { _, line in
-                    Text(shown(line, amountsHidden: model.amountsHidden))
+                    // "Restaurants → Shopping" stays together when "Category:" wraps.
+                    Text(shown(line.replacing(" → ", with: "\u{00A0}→\u{00A0}"), amountsHidden: model.amountsHidden))
                 }
                 if let day {
                     Text(day)

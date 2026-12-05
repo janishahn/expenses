@@ -1047,7 +1047,8 @@ button.actHead { cursor: pointer; }
 .approvalText b { font-weight: 500; }
 .approvalText > span { margin-left: 6px; color: var(--ink-3); }
 .approvalText > div { color: var(--ink-3); }
-.approvalText > .tags { display: inline-flex; vertical-align: middle; }
+.approvalText > .tags { display: inline-flex; flex-wrap: wrap; overflow: visible; vertical-align: middle; }
+.approvalText > .tags > .tag { flex: 0 1 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .approvalSubDate { display: none; }
 .approvalDate { color: var(--ink-3); white-space: nowrap; }
 .approvalAmount { text-align: right; font-weight: 500; white-space: nowrap; }
