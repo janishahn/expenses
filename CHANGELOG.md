@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.10] - 2026-12-05
+
+### Changed
+- The Balance chart on the iOS Dashboard labels its grid lines with whole-euro amounts. Its scale fits the balances and the forecast range instead of starting from round bounds such as 0 €, so the line fills the chart.
+
 ## [0.9.9] - 2026-12-05
 
 ### Changed
@@ -776,7 +781,8 @@ Initial public source-available release.
 - Optional, disabled-by-default LLM assistance through an OpenAI-compatible endpoint.
 - Docker and bare-metal deployment paths, with a recommended Tailscale tailnet serving model.
 
-[Unreleased]: https://github.com/janishahn/expenses/compare/v0.9.9...HEAD
+[Unreleased]: https://github.com/janishahn/expenses/compare/v0.9.10...HEAD
+[0.9.10]: https://github.com/janishahn/expenses/compare/v0.9.9...v0.9.10
 [0.9.9]: https://github.com/janishahn/expenses/compare/v0.9.8...v0.9.9
 [0.9.8]: https://github.com/janishahn/expenses/compare/v0.9.7...v0.9.8
 [0.9.7]: https://github.com/janishahn/expenses/compare/v0.9.6...v0.9.7
