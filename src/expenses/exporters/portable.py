@@ -23,6 +23,8 @@ from expenses.db.models import (
     DurablePurchase,
     Instrument,
     PortfolioAccount,
+    PortfolioHoldingSnapshot,
+    PortfolioHoldingSnapshotPosition,
     PortfolioInstrumentSetting,
     PortfolioManualPrice,
     PortfolioPreference,
@@ -84,7 +86,10 @@ a euro) and quantities are `quantity_e8` (units of 1e-8 shares). `net_cents` is 
 broker's signed cash effect on the settlement account: negative for buys, fees and
 taxes, positive for sells, dividends and tax refunds. A depot of `kind` `paper` is a
 paper depot that stays out of the real totals. A tag target's `target_bp` is in basis
-points (2500 is 25 %).
+points (2500 is 25 %). A holdings snapshot is a depot's holdings as its bank reported
+them at the end of `taken_on`, with quantities given to `quantity_decimals` decimals
+and `cost_cents` as the bank's cost; the app derives the differences to the bookings
+and does not store them.
 """
 
 
@@ -357,6 +362,25 @@ class PortfolioAccountExport(ExportModel):
     institution: str | None
     archived_at: datetime | None
     kind: str
+    depot_number: str | None
+
+
+class PortfolioHoldingSnapshotExport(ExportModel):
+    id: int
+    user_id: int
+    account_id: int
+    taken_on: date
+    source: str
+    content_hash: str
+    quantity_decimals: int
+    created_at: datetime
+
+
+class PortfolioHoldingSnapshotPositionExport(ExportModel):
+    snapshot_id: int
+    isin: str
+    quantity_e8: int
+    cost_cents: int
 
 
 class PortfolioTransactionExport(ExportModel):
@@ -423,6 +447,8 @@ DATASET_MODELS: dict[str, type[ExportModel]] = {
     "portfolio_preferences": PortfolioPreferenceExport,
     "portfolio_accounts": PortfolioAccountExport,
     "portfolio_transactions": PortfolioTransactionExport,
+    "portfolio_holding_snapshots": PortfolioHoldingSnapshotExport,
+    "portfolio_holding_snapshot_positions": PortfolioHoldingSnapshotPositionExport,
     "portfolio_manual_prices": PortfolioManualPriceExport,
     "portfolio_instrument_settings": PortfolioInstrumentSettingExport,
     "portfolio_tag_targets": PortfolioTagTargetExport,
@@ -576,6 +602,10 @@ class PortableExportService:
             "portfolio_preferences": self._portfolio_preference_rows,
             "portfolio_accounts": self._portfolio_account_rows,
             "portfolio_transactions": self._portfolio_transaction_rows,
+            "portfolio_holding_snapshots": self._portfolio_holding_snapshot_rows,
+            "portfolio_holding_snapshot_positions": (
+                self._portfolio_holding_snapshot_position_rows
+            ),
             "portfolio_manual_prices": self._portfolio_manual_price_rows,
             "portfolio_instrument_settings": self._portfolio_instrument_setting_rows,
             "portfolio_tag_targets": self._portfolio_tag_target_rows,
@@ -931,6 +961,7 @@ class PortableExportService:
                 institution=row.institution,
                 archived_at=row.archived_at,
                 kind=row.kind,
+                depot_number=row.depot_number,
             )
 
     def _portfolio_transaction_rows(self) -> Iterator[PortfolioTransactionExport]:
@@ -962,6 +993,54 @@ class PortableExportService:
                 import_hash=row.import_hash,
                 note=row.note,
                 created_at=row.created_at,
+            )
+
+    def _portfolio_holding_snapshot_rows(
+        self,
+    ) -> Iterator[PortfolioHoldingSnapshotExport]:
+        rows = self.session.scalars(
+            select(PortfolioHoldingSnapshot)
+            .where(PortfolioHoldingSnapshot.user_id == self.user_id)
+            .order_by(PortfolioHoldingSnapshot.id.asc())
+        ).yield_per(_STREAM_BATCH)
+        for row in rows:
+            yield PortfolioHoldingSnapshotExport(
+                id=row.id,
+                user_id=row.user_id,
+                account_id=row.account_id,
+                taken_on=row.taken_on,
+                source=row.source,
+                content_hash=row.content_hash,
+                quantity_decimals=row.quantity_decimals,
+                created_at=row.created_at,
+            )
+
+    def _portfolio_holding_snapshot_position_rows(
+        self,
+    ) -> Iterator[PortfolioHoldingSnapshotPositionExport]:
+        rows = self.session.execute(
+            select(PortfolioHoldingSnapshotPosition, Instrument.isin)
+            .join(
+                Instrument,
+                Instrument.id == PortfolioHoldingSnapshotPosition.instrument_id,
+            )
+            .join(
+                PortfolioHoldingSnapshot,
+                PortfolioHoldingSnapshot.id
+                == PortfolioHoldingSnapshotPosition.snapshot_id,
+            )
+            .where(PortfolioHoldingSnapshot.user_id == self.user_id)
+            .order_by(
+                PortfolioHoldingSnapshotPosition.snapshot_id.asc(),
+                Instrument.isin.asc(),
+            )
+        ).yield_per(_STREAM_BATCH)
+        for row, isin in rows:
+            yield PortfolioHoldingSnapshotPositionExport(
+                snapshot_id=row.snapshot_id,
+                isin=isin,
+                quantity_e8=row.quantity_e8,
+                cost_cents=row.cost_cents,
             )
 
     def _portfolio_manual_price_rows(self) -> Iterator[PortfolioManualPriceExport]:

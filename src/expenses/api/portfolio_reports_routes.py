@@ -94,6 +94,7 @@ def get_year_summary(
         year=summary.year,
         years=summary.years,
         realized_gain_cents=summary.realized_gain_cents,
+        unknown_cost_sales=summary.unknown_cost_sales,
         dividends_gross_cents=summary.dividends_gross_cents,
         dividends_tax_cents=summary.dividends_tax_cents,
         dividends_net_cents=summary.dividends_net_cents,

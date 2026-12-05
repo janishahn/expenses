@@ -8165,8 +8165,15 @@
             "type": "string"
           },
           "cost_cents": {
-            "title": "Cost Cents",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Cents"
           },
           "dividends_net_cents": {
             "title": "Dividends Net Cents",
@@ -8185,12 +8192,26 @@
             "type": "integer"
           },
           "realized_gain_cents": {
-            "title": "Realized Gain Cents",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Realized Gain Cents"
           },
           "result_cents": {
-            "title": "Result Cents",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Cents"
           },
           "taxes_cents": {
             "title": "Taxes Cents",
@@ -8210,6 +8231,125 @@
           "result_cents"
         ],
         "title": "PortfolioClosedPositionOut",
+        "type": "object"
+      },
+      "PortfolioDerivedEntriesOut": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioDerivedEntryOut"
+            },
+            "title": "Entries",
+            "type": "array"
+          }
+        },
+        "required": [
+          "entries"
+        ],
+        "title": "PortfolioDerivedEntriesOut",
+        "type": "object"
+      },
+      "PortfolioDerivedEntryOut": {
+        "description": "A transfer the ledger derives from holdings snapshots and gaps; never\nstored, not editable, gone once bookings explain it.",
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "integer"
+          },
+          "acquired_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acquired On"
+          },
+          "cost_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Cents"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "instrument": {
+            "$ref": "#/components/schemas/PortfolioInstrumentOut"
+          },
+          "kind": {
+            "enum": [
+              "transfer_in",
+              "transfer_out"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "occurred_on": {
+            "format": "date",
+            "title": "Occurred On",
+            "type": "string"
+          },
+          "quantity_e8": {
+            "title": "Quantity E8",
+            "type": "integer"
+          },
+          "reason": {
+            "enum": [
+              "starting_balance",
+              "not_in_history",
+              "not_at_bank",
+              "missing_shares"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "sale_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sale Id"
+          },
+          "snapshot_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Id"
+          }
+        },
+        "required": [
+          "id",
+          "account_id",
+          "reason",
+          "kind",
+          "occurred_on",
+          "instrument",
+          "quantity_e8",
+          "cost_cents",
+          "acquired_on",
+          "snapshot_id",
+          "sale_id"
+        ],
+        "title": "PortfolioDerivedEntryOut",
         "type": "object"
       },
       "PortfolioDividendIncomeOut": {
@@ -9281,12 +9421,17 @@
           "sales": {
             "title": "Sales",
             "type": "integer"
+          },
+          "unknown_cost_sales": {
+            "title": "Unknown Cost Sales",
+            "type": "integer"
           }
         },
         "required": [
           "kind",
           "sales",
           "realized_gain_cents",
+          "unknown_cost_sales",
           "dividends_gross_cents",
           "dividends_tax_cents",
           "dividends_net_cents"
@@ -9342,6 +9487,23 @@
             "title": "Quantity E8",
             "type": "integer"
           },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "starting_balance",
+                  "not_in_history",
+                  "not_at_bank",
+                  "missing_shares"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
           "value_cents": {
             "title": "Value Cents",
             "type": "integer"
@@ -9351,7 +9513,8 @@
           "acquired_on",
           "quantity_e8",
           "cost_cents",
-          "value_cents"
+          "value_cents",
+          "reason"
         ],
         "title": "PortfolioLotOut",
         "type": "object"
@@ -9996,12 +10159,26 @@
             "type": "integer"
           },
           "cost_cents": {
-            "title": "Cost Cents",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Cents"
           },
           "gain_cents": {
-            "title": "Gain Cents",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gain Cents"
           },
           "instrument": {
             "$ref": "#/components/schemas/PortfolioInstrumentOut"
@@ -10067,6 +10244,10 @@
             "title": "Gain Cents",
             "type": "integer"
           },
+          "unknown_cost_sales": {
+            "title": "Unknown Cost Sales",
+            "type": "integer"
+          },
           "year": {
             "title": "Year",
             "type": "integer"
@@ -10074,7 +10255,8 @@
         },
         "required": [
           "year",
-          "gain_cents"
+          "gain_cents",
+          "unknown_cost_sales"
         ],
         "title": "PortfolioRealizedYearOut",
         "type": "object"
@@ -10102,6 +10284,94 @@
           "years"
         ],
         "title": "PortfolioReturnsOut",
+        "type": "object"
+      },
+      "PortfolioSnapshotOut": {
+        "description": "A depot's holdings as its bank reported them at the end of `taken_on`.",
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioSnapshotPositionOut"
+            },
+            "title": "Positions",
+            "type": "array"
+          },
+          "quantity_decimals": {
+            "title": "Quantity Decimals",
+            "type": "integer"
+          },
+          "source": {
+            "const": "consorsbank_csv",
+            "title": "Source",
+            "type": "string"
+          },
+          "taken_on": {
+            "format": "date",
+            "title": "Taken On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "account_id",
+          "taken_on",
+          "source",
+          "quantity_decimals",
+          "created_at",
+          "positions"
+        ],
+        "title": "PortfolioSnapshotOut",
+        "type": "object"
+      },
+      "PortfolioSnapshotPositionOut": {
+        "properties": {
+          "cost_cents": {
+            "title": "Cost Cents",
+            "type": "integer"
+          },
+          "instrument": {
+            "$ref": "#/components/schemas/PortfolioInstrumentOut"
+          },
+          "quantity_e8": {
+            "title": "Quantity E8",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "instrument",
+          "quantity_e8",
+          "cost_cents"
+        ],
+        "title": "PortfolioSnapshotPositionOut",
+        "type": "object"
+      },
+      "PortfolioSnapshotsOut": {
+        "properties": {
+          "snapshots": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioSnapshotOut"
+            },
+            "title": "Snapshots",
+            "type": "array"
+          }
+        },
+        "required": [
+          "snapshots"
+        ],
+        "title": "PortfolioSnapshotsOut",
         "type": "object"
       },
       "PortfolioSplitOut": {
@@ -11009,6 +11279,10 @@
           "taxes": {
             "$ref": "#/components/schemas/PortfolioYearTaxesOut"
           },
+          "unknown_cost_sales": {
+            "title": "Unknown Cost Sales",
+            "type": "integer"
+          },
           "year": {
             "title": "Year",
             "type": "integer"
@@ -11025,6 +11299,7 @@
           "year",
           "years",
           "realized_gain_cents",
+          "unknown_cost_sales",
           "dividends_gross_cents",
           "dividends_tax_cents",
           "dividends_net_cents",
@@ -18065,6 +18340,46 @@
         "summary": "Restore Account"
       }
     },
+    "/api/portfolio/accounts/{account_id}/snapshots": {
+      "get": {
+        "description": "The depot's holdings snapshots from bank files, oldest first.",
+        "operationId": "list_snapshots_api_portfolio_accounts__account_id__snapshots_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioSnapshotsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Snapshots"
+      }
+    },
     "/api/portfolio/allocation/tags": {
       "get": {
         "description": "The real depots' value by tag, and where `invest_cents` would go.",
@@ -18106,6 +18421,53 @@
           }
         },
         "summary": "Get Tag Allocation"
+      }
+    },
+    "/api/portfolio/derived-entries": {
+      "get": {
+        "description": "The transfers the ledger derives from holdings snapshots and gaps, in\none depot or all real ones.",
+        "operationId": "get_derived_entries_api_portfolio_derived_entries_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "depot_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Depot Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioDerivedEntriesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Derived Entries"
       }
     },
     "/api/portfolio/dividend-income": {
@@ -19266,6 +19628,45 @@
           }
         },
         "summary": "Get Returns"
+      }
+    },
+    "/api/portfolio/snapshots/{snapshot_id}": {
+      "delete": {
+        "operationId": "delete_snapshot_api_portfolio_snapshots__snapshot_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "snapshot_id",
+            "required": true,
+            "schema": {
+              "title": "Snapshot Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Snapshot"
       }
     },
     "/api/portfolio/tag-targets": {

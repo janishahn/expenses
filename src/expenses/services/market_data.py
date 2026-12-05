@@ -39,6 +39,8 @@ from expenses.core.app_logging import get_logger, log_event
 from expenses.db.models import (
     Instrument,
     InstrumentSplit,
+    PortfolioHoldingSnapshot,
+    PortfolioHoldingSnapshotPosition,
     PortfolioPreference,
     PortfolioTransaction,
     PriceDaily,
@@ -511,17 +513,41 @@ class _Tracked:
     held: bool
 
 
+def _snapshot_dates():
+    """Per instrument in holdings snapshots, its first and last snapshot day."""
+    snapshot = PortfolioHoldingSnapshot
+    return (
+        select(
+            PortfolioHoldingSnapshotPosition.instrument_id,
+            func.min(snapshot.taken_on).label("earliest"),
+            func.max(snapshot.taken_on).label("latest"),
+        )
+        .join(snapshot, snapshot.id == PortfolioHoldingSnapshotPosition.snapshot_id)
+        .group_by(PortfolioHoldingSnapshotPosition.instrument_id)
+    )
+
+
 def _benchmark_dates():
     """Per benchmark of users with the portfolio enabled, the earliest first
-    booking of those users: its history starts there, like a booked one's."""
+    booking or holdings snapshot of those users: its history starts there,
+    like a booked one's."""
     preference = PortfolioPreference
+    started = union_all(
+        select(
+            PortfolioTransaction.user_id, PortfolioTransaction.occurred_on.label("on")
+        ),
+        select(
+            PortfolioHoldingSnapshot.user_id,
+            PortfolioHoldingSnapshot.taken_on.label("on"),
+        ),
+    ).subquery()
     return (
         select(
             preference.benchmark_instrument_id.label("instrument_id"),
-            func.min(PortfolioTransaction.occurred_on).label("earliest"),
-            func.min(PortfolioTransaction.occurred_on).label("latest"),
+            func.min(started.c.on).label("earliest"),
+            func.min(started.c.on).label("latest"),
         )
-        .join(PortfolioTransaction, PortfolioTransaction.user_id == preference.user_id)
+        .join(started, started.c.user_id == preference.user_id)
         .where(
             preference.portfolio_enabled.is_(True),
             preference.benchmark_instrument_id.is_not(None),
@@ -531,16 +557,30 @@ def _benchmark_dates():
 
 
 def _tracked_instruments(db: Session) -> list[_Tracked]:
-    """Instruments in the ledgers of users with the portfolio enabled, and their
-    benchmarks, except unresolved ones."""
+    """Instruments in the ledgers and holdings snapshots of users with the
+    portfolio enabled, and their benchmarks, except unresolved ones."""
     tx = PortfolioTransaction
     enabled = PortfolioPreference.portfolio_enabled.is_(True)
     benchmarks = _benchmark_dates().subquery()
+    # Safe side: a security in a holdings snapshot counts as held.
+    in_snapshots = (
+        select(PortfolioHoldingSnapshotPosition.instrument_id)
+        .join(
+            PortfolioHoldingSnapshot,
+            PortfolioHoldingSnapshot.id == PortfolioHoldingSnapshotPosition.snapshot_id,
+        )
+        .join(
+            PortfolioPreference,
+            PortfolioPreference.user_id == PortfolioHoldingSnapshot.user_id,
+        )
+        .where(enabled)
+    )
     tracked_ids = union(
         select(tx.instrument_id)
         .join(PortfolioPreference, PortfolioPreference.user_id == tx.user_id)
         .where(enabled, tx.instrument_id.is_not(None)),
         select(benchmarks.c.instrument_id),
+        in_snapshots,
     )
     booked = (
         select(
@@ -551,7 +591,7 @@ def _tracked_instruments(db: Session) -> list[_Tracked]:
         .where(tx.instrument_id.is_not(None))
         .group_by(tx.instrument_id)
     )
-    both = union_all(booked, _benchmark_dates()).subquery()
+    both = union_all(booked, _benchmark_dates(), _snapshot_dates()).subquery()
     dates = (
         select(
             both.c.instrument_id,
@@ -587,6 +627,7 @@ def _tracked_instruments(db: Session) -> list[_Tracked]:
     )
     # A benchmark is followed every day, like a held position.
     held.update(db.scalars(select(benchmarks.c.instrument_id)))
+    held.update(db.scalars(in_snapshots))
     rows = db.execute(
         select(
             Instrument.id,
@@ -619,9 +660,11 @@ def _tracked_instruments(db: Session) -> list[_Tracked]:
 
 
 def _earliest_transaction(db: Session, instrument_id: int) -> date | None:
-    """The instrument's earliest booking, or as a benchmark the earliest first
-    booking of the users comparing with it."""
+    """The instrument's earliest booking or holdings snapshot, or as a
+    benchmark the earliest first booking or snapshot of the users comparing
+    with it."""
     benchmark = _benchmark_dates().subquery()
+    snapshots = _snapshot_dates().subquery()
     return min(
         (
             day
@@ -634,6 +677,11 @@ def _earliest_transaction(db: Session, instrument_id: int) -> date | None:
                 db.scalar(
                     select(benchmark.c.earliest).where(
                         benchmark.c.instrument_id == instrument_id
+                    )
+                ),
+                db.scalar(
+                    select(snapshots.c.earliest).where(
+                        snapshots.c.instrument_id == instrument_id
                     )
                 ),
             )

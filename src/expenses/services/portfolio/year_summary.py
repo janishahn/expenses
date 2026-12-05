@@ -36,7 +36,9 @@ class KindTotals:
 
     kind: str | None
     sales: int = 0
+    # Without the sales of unknown cost, counted apart.
     realized_gain_cents: int = 0
+    unknown_cost_sales: int = 0
     dividends_gross_cents: int = 0
     dividends_tax_cents: int = 0
     dividends_net_cents: int = 0
@@ -97,30 +99,36 @@ class ClosedPosition:
     closed_on: date
     account_ids: list[int]
     proceeds_cents: int = 0
-    cost_cents: int = 0
+    # None once a sale took missing shares, whose cost is unknown.
+    cost_cents: int | None = 0
     # Proceeds before tax minus FIFO cost, as in the realized gains.
-    realized_gain_cents: int = 0
+    realized_gain_cents: int | None = 0
     dividends_net_cents: int = 0
     # Taxes on the sales and the security's own tax bookings, signed.
     taxes_cents: int = 0
 
     @property
-    def result_cents(self) -> int:
+    def result_cents(self) -> int | None:
         """Gain after the taxes, with the dividends received after theirs."""
+        if self.realized_gain_cents is None:
+            return None
         return self.realized_gain_cents + self.dividends_net_cents - self.taxes_cents
 
 
 @dataclass(frozen=True)
 class Sale:
     transaction: PortfolioTransaction
-    cost_cents: int
+    # None when the sale took missing shares.
+    cost_cents: int | None
 
     @property
     def proceeds_cents(self) -> int:
         return self.transaction.net_cents + self.transaction.tax_cents
 
     @property
-    def gain_cents(self) -> int:
+    def gain_cents(self) -> int | None:
+        if self.cost_cents is None:
+            return None
         return self.proceeds_cents - self.cost_cents
 
 
@@ -140,6 +148,10 @@ class YearSummary:
     @property
     def realized_gain_cents(self) -> int:
         return sum(kind.realized_gain_cents for kind in self.kinds)
+
+    @property
+    def unknown_cost_sales(self) -> int:
+        return sum(kind.unknown_cost_sales for kind in self.kinds)
 
     @property
     def dividends_gross_cents(self) -> int:
@@ -209,8 +221,14 @@ def _closed_positions(
                     sold = sold or day.year == year
                     sale = sales[txn.id]
                     episode.proceeds_cents += sale.proceeds_cents
-                    episode.cost_cents += sale.cost_cents
-                    episode.realized_gain_cents += sale.gain_cents
+                    if episode.cost_cents is None or sale.cost_cents is None:
+                        episode.cost_cents = episode.realized_gain_cents = None
+                    else:
+                        assert episode.realized_gain_cents is not None
+                        episode.cost_cents += sale.cost_cents
+                        episode.realized_gain_cents += (
+                            sale.proceeds_cents - sale.cost_cents
+                        )
                     episode.taxes_cents += txn.tax_cents
                 elif txn.kind == "dividend":
                     episode.dividends_net_cents += txn.net_cents
@@ -277,7 +295,11 @@ def year_summary(ledger: Ledger, year: int) -> YearSummary:
         elif txn.kind == "sell":
             totals = kind_of(txn)
             totals.sales += 1
-            totals.realized_gain_cents += summary.sales[txn.id].gain_cents
+            gain = summary.sales[txn.id].gain_cents
+            if gain is None:
+                totals.unknown_cost_sales += 1
+            else:
+                totals.realized_gain_cents += gain
             taxes.on_sales_cents += txn.tax_cents
             fees.on_sales_cents += txn.fee_cents
         elif txn.kind == "dividend":
@@ -350,7 +372,8 @@ CLOSED_COLUMNS = [
 
 def bookings_csv(summary: YearSummary, depot_names: dict[int, str]) -> Iterator[str]:
     """The year's bookings, one row each. Every money column adds up to the
-    summary: Gain over the sales to the realized gain, Tax to the taxes, Fee to
+    summary: Gain over the sales to the realized gain (a sale of unknown cost
+    has no Cost or Gain), Tax to the taxes, Fee to
     the fees, Gross over the dividends to the gross dividends. Amounts in EUR,
     Gross as booked, Tax signed (a refund is negative)."""
     output = StringIO()

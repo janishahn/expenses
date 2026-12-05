@@ -560,7 +560,7 @@ function closedPositions(sales: PortfolioRealizedGains["sales"], holdings: Portf
     const entry = byId.get(sale.instrument.id) ?? { instrument: sale.instrument, accountIds: [], lastSold: sale.occurred_on, gainCents: 0 }
     if (!entry.accountIds.includes(sale.account_id)) entry.accountIds.push(sale.account_id)
     if (sale.occurred_on > entry.lastSold) entry.lastSold = sale.occurred_on
-    entry.gainCents += sale.gain_cents
+    entry.gainCents += sale.gain_cents ?? 0
     byId.set(sale.instrument.id, entry)
   }
   return [...byId.values()].sort((a, b) => b.lastSold.localeCompare(a.lastSold))

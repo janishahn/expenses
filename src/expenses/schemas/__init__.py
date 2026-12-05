@@ -2105,6 +2105,10 @@ SymbolStatus = Literal["pending", "resolved", "unresolved"]
 PortfolioSource = Literal["manual", "csv", "consorsbank_pdf", "ing_pdf"]
 PortfolioImportSource = Literal["csv", "consorsbank_pdf", "ing_pdf"]
 PortfolioAccountKind = Literal["real", "paper"]
+PortfolioSnapshotSource = Literal["consorsbank_csv"]
+PortfolioDerivedReason = Literal[
+    "starting_balance", "not_in_history", "not_at_bank", "missing_shares"
+]
 
 
 class PortfolioPreferencesIn(BaseModel):
@@ -2231,6 +2235,62 @@ class PortfolioTransactionsOut(OutModel):
     transactions: list[PortfolioTransactionOut]
 
 
+class PortfolioSnapshotPositionOut(OutModel):
+    instrument: PortfolioInstrumentOut
+    quantity_e8: int
+    # The bank's cost (Einstandswert), fees included.
+    cost_cents: int
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PortfolioSnapshotOut(OutModel):
+    """A depot's holdings as its bank reported them at the end of `taken_on`."""
+
+    id: int
+    account_id: int
+    taken_on: date
+    source: PortfolioSnapshotSource
+    # The decimals the file gives quantities in.
+    quantity_decimals: int
+    created_at: datetime
+    positions: list[PortfolioSnapshotPositionOut]
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PortfolioSnapshotsOut(OutModel):
+    snapshots: list[PortfolioSnapshotOut]
+
+
+class PortfolioDerivedEntryOut(OutModel):
+    """A transfer the ledger derives from holdings snapshots and gaps; never
+    stored, not editable, gone once bookings explain it."""
+
+    # Negative, and the same while its snapshot or sale stays.
+    id: int
+    account_id: int
+    reason: PortfolioDerivedReason
+    kind: Literal["transfer_in", "transfer_out"]
+    occurred_on: date
+    instrument: PortfolioInstrumentOut
+    quantity_e8: int
+    # In: the cost it carries; out: the FIFO cost it removes. Null when
+    # unknown (missing shares).
+    cost_cents: Optional[int] = None
+    # A transfer in's acquisition date, for FIFO and the Vorabpauschale.
+    acquired_on: Optional[date] = None
+    # The snapshot that shows the difference.
+    snapshot_id: Optional[int] = None
+    # Missing shares: the sale or transfer out they precede.
+    sale_id: Optional[int] = None
+
+
+class PortfolioDerivedEntriesOut(OutModel):
+    # Newest first, like the bookings.
+    entries: list[PortfolioDerivedEntryOut]
+
+
 class PortfolioManualPriceIn(BaseModel):
     price_date: date = Field(..., ge=MIN_LEDGER_DATE, le=MAX_LEDGER_DATE)
     price_micros: int = Field(..., ge=1, le=MAX_PRICE_MICROS)
@@ -2264,6 +2324,9 @@ class PortfolioLotOut(OutModel):
     quantity_e8: int
     cost_cents: int
     value_cents: int
+    # Set for shares from a holdings file: a starting balance or shares not
+    # in the history.
+    reason: Optional[PortfolioDerivedReason] = None
 
 
 class PortfolioHoldingAccountOut(OutModel):
@@ -2503,13 +2566,16 @@ class PortfolioRealizedGainOut(OutModel):
     quantity_e8: int
     # The sale's net amount before taxes.
     proceeds_cents: int
-    cost_cents: int
-    gain_cents: int
+    # Null when the sale took missing shares, whose cost is unknown.
+    cost_cents: Optional[int] = None
+    gain_cents: Optional[int] = None
 
 
 class PortfolioRealizedYearOut(OutModel):
     year: int
+    # Without the sales of unknown cost.
     gain_cents: int
+    unknown_cost_sales: int
 
 
 class PortfolioRealizedGainsOut(OutModel):
@@ -2628,7 +2694,9 @@ class PortfolioKindTotalsOut(OutModel):
 
     kind: Optional[InstrumentKind] = None
     sales: int
+    # Without the sales of unknown cost, counted apart.
     realized_gain_cents: int
+    unknown_cost_sales: int
     dividends_gross_cents: int
     dividends_tax_cents: int
     dividends_net_cents: int
@@ -2663,12 +2731,13 @@ class PortfolioClosedPositionOut(OutModel):
     closed_on: date
     account_ids: list[int]
     proceeds_cents: int
-    cost_cents: int
-    realized_gain_cents: int
+    # Null when a sale took missing shares, whose cost is unknown.
+    cost_cents: Optional[int] = None
+    realized_gain_cents: Optional[int] = None
     dividends_net_cents: int
     taxes_cents: int
     # Realized gain plus net dividends minus taxes.
-    result_cents: int
+    result_cents: Optional[int] = None
 
 
 class PortfolioYearSummaryOut(OutModel):
@@ -2677,7 +2746,9 @@ class PortfolioYearSummaryOut(OutModel):
 
     year: int
     years: list[int]
+    # Without the sales of unknown cost, counted apart.
     realized_gain_cents: int
+    unknown_cost_sales: int
     dividends_gross_cents: int
     dividends_tax_cents: int
     dividends_net_cents: int

@@ -26,6 +26,8 @@ from expenses.db.models import (
     IntervalUnit,
     MonthDayPolicy,
     PortfolioAccount,
+    PortfolioHoldingSnapshot,
+    PortfolioHoldingSnapshotPosition,
     PortfolioInstrumentSetting,
     PortfolioPreference,
     PortfolioTagTarget,
@@ -286,7 +288,9 @@ def test_portable_export_zip_is_self_describing_and_includes_rare_fields(
         )
         session.commit()
         instrument = Instrument(isin="IE00B4L5Y983", symbol_status="pending")
-        depot = PortfolioAccount(user_id=1, name="Depot", institution="Broker")
+        depot = PortfolioAccount(
+            user_id=1, name="Depot", institution="Broker", depot_number="0123456789"
+        )
         session.add_all([instrument, depot])
         session.flush()
         session.add(
@@ -321,6 +325,22 @@ def test_portable_export_zip_is_self_describing_and_includes_rare_fields(
                     fund_type="equity",
                 ),
                 PortfolioTagTarget(user_id=1, tag="World", target_bp=7000),
+                PortfolioHoldingSnapshot(
+                    user_id=1,
+                    account_id=depot.id,
+                    taken_on=date(2026, 2, 1),
+                    source="consorsbank_csv",
+                    content_hash="f" * 64,
+                    quantity_decimals=2,
+                    created_at=datetime(2026, 2, 1, 9, 0),
+                    positions=[
+                        PortfolioHoldingSnapshotPosition(
+                            instrument_id=instrument.id,
+                            quantity_e8=150_000_000,
+                            cost_cents=15_683,
+                        )
+                    ],
+                ),
             ]
         )
         session.commit()
@@ -409,6 +429,23 @@ def test_portable_export_zip_is_self_describing_and_includes_rare_fields(
                 (row["name"], row["kind"])
                 for row in _read_ndjson(archive, "data/portfolio_accounts.ndjson")
             ] == [("Depot", "real"), ("Ideas", "paper")]
+            [snapshot] = _read_ndjson(
+                archive, "data/portfolio_holding_snapshots.ndjson"
+            )
+            assert (snapshot["taken_on"], snapshot["quantity_decimals"]) == (
+                "2026-02-01",
+                2,
+            )
+            assert _read_ndjson(
+                archive, "data/portfolio_holding_snapshot_positions.ndjson"
+            ) == [
+                {
+                    "snapshot_id": snapshot["id"],
+                    "isin": "IE00B4L5Y983",
+                    "quantity_e8": 150_000_000,
+                    "cost_cents": 15_683,
+                }
+            ]
             [preference] = _read_ndjson(archive, "data/portfolio_preferences.ndjson")
             assert preference["benchmark_isin"] == "IE00B4L5Y983"
             assert _read_ndjson(

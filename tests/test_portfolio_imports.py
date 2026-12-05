@@ -16,7 +16,7 @@ from expenses.services.portfolio.imports._common import Draft, SkipDocument
 from expenses.services.portfolio.imports.pdf import Statement
 from expenses.services.portfolio.imports.upload import MAX_DOCUMENTS, MAX_PDF_BYTES
 from expenses.services.portfolio.imports.upload import documents as upload_documents
-from expenses.services.portfolio.ledger import create_transaction
+from expenses.services.portfolio.ledger import create_transaction, depot_shortfalls
 
 SAP = "DE0007164600"
 APPLE = "US0378331005"
@@ -350,14 +350,14 @@ def test_preview_checks_holdings_in_ledger_order(db):
     parsed = imports.read_csv(fine, account_id=account.id, max_rows=100)
     assert imports.preview_import(db, account.user_id, parsed).errors == []
 
+    # A sale beyond the shares held never blocks: it gets missing shares.
     short = (header + f"2026-02-04;{APPLE};sell;5;100;500;500\n").encode()
     parsed = imports.read_csv(short, account_id=account.id, max_rows=100)
-    assert imports.preview_import(db, account.user_id, parsed).errors == [
-        f"The sell of 5 {APPLE} on 2026-02-04 exceeds the 0 held in this depot then."
-    ]
-    with pytest.raises(imports.ImportRejectedError):
-        imports.commit_import(db, account.user_id, parsed)
-    assert len(_stored(db)) == 1
+    assert imports.preview_import(db, account.user_id, parsed).errors == []
+    imports.commit_import(db, account.user_id, parsed)
+    db.commit()
+    [sale] = [txn for txn in _stored(db) if txn.kind == "sell"]
+    assert depot_shortfalls(db, {account.id}) == {sale.id: 5 * 10**8}
 
 
 CONSORSBANK_BUY = f"""Consorsbank

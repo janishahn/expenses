@@ -714,7 +714,8 @@ One name per figure, on every page and on iOS.
 | Other: the categories a chart folds together | |
 | Invested: money paid in minus money paid out since the first booking | Deposits, Contributions |
 | Unrealized gain: value minus the first-in-first-out cost of the shares held | Paper gain, Open P/L |
-| Realized gain: a sale's proceeds minus the cost of the shares sold | Profit |
+| Realized gain: a sale's proceeds minus the cost of the shares sold. A sale that took missing shares has an unknown cost and shows "–"; totals leave it out and say how many they leave out | Profit |
+| Starting balance: shares a bank's holdings file shows for a security the depot never booked before, at the file's cost and held from January of the file's year; returns before the file are unknown | Opening position |
 | Gain: the change in value over a range, net of money paid in or out, with its time-weighted return after taxes and fees. That return counts a buy from the start of its day and sales, dividends, fees and taxes at its end; a range that never held priced shares has none. A position sold before it had any price adds only its cash result to gain | Performance, P/L |
 | Unpriced: a held security without any price, left out of every total | Missing |
 | Depot: an account that holds securities | Broker account, Portfolio |
