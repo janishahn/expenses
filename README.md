@@ -257,10 +257,18 @@ You can record a card payment without opening Expenses:
 
 ## Native iOS app
 
-The SwiftUI client lives in [`ios/ExpensesApp`](ios/ExpensesApp) and targets iOS 26+. Open `ios/ExpensesApp/ExpensesApp.xcodeproj` in Xcode, or build, install, and launch it on the only paired iPhone with:
+The SwiftUI client lives in [`ios/ExpensesApp`](ios/ExpensesApp) and targets iOS 26+. To run it on an iPhone, create `ios/ExpensesApp/Local.xcconfig` with your signing team (Xcode → Settings → Accounts) and a bundle identifier of your own:
+
+```
+DEVELOPMENT_TEAM = ABCDE12345
+PRODUCT_BUNDLE_IDENTIFIER = com.yourname.expenses
+```
+
+Then open `ios/ExpensesApp/ExpensesApp.xcodeproj` in Xcode, or build, install, and launch it on the paired iPhone with:
 
 ```bash
-uv run run-ios-device
+uv run run-ios-device          # this checkout
+uv run run-ios-device --main   # the latest origin/main
 ```
 
 Set its backend URL to your Expenses HTTPS address. Mobile sessions stay in Keychain, and the app unlocks with Face ID, Touch ID, the device passcode, or the account password.

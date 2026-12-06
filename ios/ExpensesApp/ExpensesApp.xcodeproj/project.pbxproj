@@ -152,6 +152,7 @@
 		002000000000000000000070 /* LegacyImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyImportView.swift; sourceTree = "<group>"; };
 		002000000000000000000071 /* BankRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BankRowView.swift; sourceTree = "<group>"; };
 		002000000000000000000072 /* BankStatementSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BankStatementSheets.swift; sourceTree = "<group>"; };
+		002000000000000000000074 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -169,6 +170,7 @@
 			isa = PBXGroup;
 			children = (
 				004000000000000000000002 /* ExpensesApp */,
+				002000000000000000000074 /* Signing.xcconfig */,
 				004000000000000000000011 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -669,13 +671,13 @@
 		};
 		010000000000000000000003 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 002000000000000000000074 /* Signing.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "";
-				DEVELOPMENT_TEAM = D6C9RY549M;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ExpensesApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Expenses;
@@ -685,7 +687,6 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.janishahn.expenses;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -697,13 +698,13 @@
 		};
 		010000000000000000000004 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 002000000000000000000074 /* Signing.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "";
-				DEVELOPMENT_TEAM = D6C9RY549M;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ExpensesApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Expenses;
@@ -713,7 +714,6 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.janishahn.expenses;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
