@@ -737,6 +737,8 @@ function ReconciliationPage() {
         message: `Matched with ${candidateTitle(transaction)}.`,
         undo: () =>
           reopen(row.id, { resolution: "matched", transactionId: transaction.id, restoreAmountCents: replacedAmount }, false),
+        // Matched from the peek, the row stays until the server confirms, so a failure keeps the search and choices made there.
+        resolved: () => [row.id],
         transactions: setAmount,
       })
     )

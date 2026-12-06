@@ -1051,6 +1051,7 @@ def _worst_case(session: Session) -> None:
         Category,
         RecurringRule,
         Rule,
+        RuleMatchType,
         Tag,
         TransactionTemplate,
         TransactionType,
@@ -1093,7 +1094,8 @@ def _worst_case(session: Session) -> None:
                 "Streaming-Abos (Netflix, Disney+, Spotify Premium Family,"
                 " YouTube Premium) → Abos & Mitgliedschaften"
             )
-            rule.match_value = "netflix|disney|spotify|youtube premium|apple.com/bill"
+            rule.match_type = RuleMatchType.regex
+            rule.match_value = r"netflix|disney|spotify|youtube premium|apple\.com/bill"
 
     for recurring in session.scalars(select(RecurringRule)):
         if recurring.name == "Netflix":

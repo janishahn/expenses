@@ -117,6 +117,8 @@ export function List({
       ref={scrollRef}
       className={clsx(s.list, (!scroll || flat) && s.listStatic, flat && s.listFlat, hasSelection && s.hasSel, minWidth && s.listWide)}
       style={minWidth ? ({ "--list-min": `${minWidth}px` } as CSSProperties) : undefined}
+      // A sideways scroller takes focus so the keyboard reaches its hidden columns; Safari skips it otherwise.
+      {...(minWidth ? { role: "region", "aria-label": label, tabIndex: 0 } : {})}
     >
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- The list hands focus to its first row and moves it between rows. */}
       <div ref={listRef} role="list" aria-label={label} onFocus={onFocus} onKeyDown={onKeyDown}>
