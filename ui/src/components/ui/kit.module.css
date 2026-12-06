@@ -926,6 +926,13 @@
 .drop svg { width: var(--icon-16); height: var(--icon-16); color: var(--ink-3); }
 .dropSmall { justify-content: flex-start; padding: 10px; }
 .dropActive { background: var(--hover); }
+/* Files dragged over a portfolio page: the whole page takes them. */
+.pageDrop {
+  position: fixed; inset: 8px; z-index: 45; display: flex; align-items: center; justify-content: center; gap: 8px;
+  border-radius: var(--r-card); outline: 2px dashed var(--focus); outline-offset: -2px; background: var(--scrim);
+  color: var(--ink); font: 600 var(--text-14)/1.4 var(--font-ui); pointer-events: none;
+}
+.pageDrop svg { width: var(--icon-20); height: var(--icon-20); }
 .viewer {
   position: fixed; z-index: 50; left: 50%; top: 4vh; transform: translateX(-50%); width: min(1080px, 94vw); height: 84vh;
   display: flex; flex-direction: column; overflow: hidden; outline: 0;

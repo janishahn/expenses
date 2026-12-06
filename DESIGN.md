@@ -526,7 +526,10 @@ pages below fix the structure; the current pages show the content.
   states the direction below the fields ("Tax paid 25,00 €", "Tax refund
   +25,00 €"). Activity filtered to one active depot starts new bookings and
   imports in it. Delete sits at the footer's start.
-- **Portfolio import.** Drop or choose Consorsbank's holdings file
+- **Portfolio import.** Import in the header of the overview and Activity
+  opens it; files dragged over any portfolio page show "Drop to import" over
+  the page and open it with their preview, in the depot the page is filtered
+  to. Drop or choose Consorsbank's holdings file
   (Depotübersicht CSV), Consorsbank or ING statements (PDF), any number of ZIP
   archives of them, or one CSV file of bookings on its own; CSV template at the footer's
   start downloads the bookings CSV's columns with one example per type. The

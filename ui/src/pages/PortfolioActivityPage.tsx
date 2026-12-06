@@ -62,7 +62,7 @@ import { TextField } from "../components/ui/TextField"
 import { showToast } from "../components/ui/toast-store"
 import { buildSearchParams } from "../lib/searchParams"
 import { BookingAmount, BookingDialog, BookingMenuItems, type BookingDraft } from "./BookingDialog"
-import { PortfolioImportDialog } from "./PortfolioImportDialog"
+import { useOpenImport } from "./portfolio-import"
 
 // Pages end on a whole month, so a month's band always sums the rows below it.
 const PAGE_SIZE = 100
@@ -800,7 +800,7 @@ function PortfolioActivityPage() {
   const [editing, setEditing] = useState<{ booking?: PortfolioTransaction; draft?: BookingDraft } | null>(null)
   const [openSnapshot, setOpenSnapshot] = useState<PortfolioSnapshot | null>(null)
   const [allMissing, setAllMissing] = useState(false)
-  const [importing, setImporting] = useState(false)
+  const openImport = useOpenImport()
   const [searchOpen, setSearchOpen] = useState(false)
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   const searchButtonRef = useRef<HTMLButtonElement | null>(null)
@@ -837,11 +837,11 @@ function PortfolioActivityPage() {
     </Button>
   )
   const importButton = isDesktop ? (
-    <Button variant="quiet" icon={UploadSimpleIcon} onClick={() => setImporting(true)}>
+    <Button variant="quiet" icon={UploadSimpleIcon} onClick={() => openImport()}>
       Import
     </Button>
   ) : (
-    <IconButton icon={UploadSimpleIcon} label="Import" onClick={() => setImporting(true)} />
+    <IconButton icon={UploadSimpleIcon} label="Import" onClick={() => openImport()} />
   )
   const searchVisible = searchOpen || Boolean(filters.query)
   const actions = (
@@ -874,7 +874,6 @@ function PortfolioActivityPage() {
       {openSnapshot ? (
         <SnapshotDialog snapshot={openSnapshot} accounts={depots.data} onClose={() => setOpenSnapshot(null)} />
       ) : null}
-      {importing ? <PortfolioImportDialog preferredDepot={filters.depot} onClose={() => setImporting(false)} /> : null}
     </>
   )
 
@@ -958,7 +957,7 @@ function PortfolioActivityPage() {
       anything={all.length > 0 || corrections.snapshots.length > 0}
       onPage={changePage}
       onClear={clearFilters}
-      onImport={() => setImporting(true)}
+      onImport={() => openImport()}
       onAdd={() => setEditing({})}
     />
   )

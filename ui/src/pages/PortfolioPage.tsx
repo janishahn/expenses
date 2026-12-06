@@ -4,6 +4,7 @@ import { BankIcon } from "@phosphor-icons/react/Bank"
 import { ChartPieSliceIcon } from "@phosphor-icons/react/ChartPieSlice"
 import { EyeIcon } from "@phosphor-icons/react/Eye"
 import { EyeSlashIcon } from "@phosphor-icons/react/EyeSlash"
+import { UploadSimpleIcon } from "@phosphor-icons/react/UploadSimple"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch } from "../app/api"
 import type {
@@ -61,6 +62,7 @@ import { SortMenu, type SortDirection, type SortKey } from "../components/ui/Sor
 import { categoryColor } from "../components/ui/tokens"
 import { BookingDialog } from "./BookingDialog"
 import { PortfolioImportDrop } from "./PortfolioImportDrop"
+import { useOpenImport } from "./portfolio-import"
 import { CompareDialog, PeriodCard, ReturnsCard } from "./PortfolioPeriodCards"
 import { VALUE_RANGE_OPTIONS, dayAxis, rangeBase, thinned, timeAxis, valueWindow, type ValueRange } from "./portfolio-ranges"
 import { TagAllocation } from "./TagAllocation"
@@ -906,7 +908,16 @@ function PortfolioPage() {
   // Only whether there are any.
   const bookings = useBookings({ limit: 1 })
   const [adding, setAdding] = useState(false)
+  const isDesktop = useIsDesktop()
+  const openImport = useOpenImport()
 
+  const importButton = isDesktop ? (
+    <Button variant="quiet" icon={UploadSimpleIcon} onClick={() => openImport()}>
+      Import
+    </Button>
+  ) : (
+    <IconButton icon={UploadSimpleIcon} label="Import" onClick={() => openImport()} />
+  )
   const privacyToggle = (
     <IconButton
       icon={hidden ? EyeIcon : EyeSlashIcon}
@@ -959,7 +970,20 @@ function PortfolioPage() {
     )
   }
 
-  return <Overview holdings={holdings.data} depots={depots.data ?? []} depotId={depotId} onDepot={setDepotId} actions={privacyToggle} />
+  return (
+    <Overview
+      holdings={holdings.data}
+      depots={depots.data ?? []}
+      depotId={depotId}
+      onDepot={setDepotId}
+      actions={
+        <>
+          {importButton}
+          {privacyToggle}
+        </>
+      }
+    />
+  )
 }
 
 // The page once its holdings have loaded: the headline figures, the range's values, allocation,

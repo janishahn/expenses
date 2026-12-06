@@ -8,6 +8,17 @@ type Files =
   // Several files at once, such as a batch of broker statements.
   | { multiple: true; onFiles: (files: File[]) => void }
 
+// Shown while files are dragged over a page that takes them anywhere; the page's own handler
+// takes the drop, so the cue never catches the pointer.
+export function PageDropCue({ children }: { children: ReactNode }) {
+  return (
+    <div className={s.pageDrop} aria-hidden="true">
+      <UploadSimpleIcon />
+      {children}
+    </div>
+  )
+}
+
 // A dashed target that takes dropped files or opens the file picker.
 export function FileDrop({
   accept,

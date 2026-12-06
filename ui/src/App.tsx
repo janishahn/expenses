@@ -14,6 +14,7 @@ import { BareLoading } from "./components/ui/Bare"
 import { PanelLoading } from "./components/ui/Panel"
 import { AuthProvider, getSafeRedirectTarget, useAuth, useModules } from "./app/auth"
 import { pages, preloadRoute } from "./app/route-preload"
+import { PortfolioImportLayout } from "./pages/PortfolioImportLayout"
 
 const AdminElevationPage = lazy(pages.AdminElevationPage)
 const AdminImportPage = lazy(pages.AdminImportPage)
@@ -231,11 +232,13 @@ function AppRoutes() {
         <Route element={<AppShell />}>
           <Route path="/" element={<HomeRoute />} />
           <Route element={<ModuleRoute module="portfolio" />}>
-            <Route path="/portfolio" element={<PortfolioPage />} />
-            <Route path="/portfolio/holdings/:instrumentId" element={<HoldingPage />} />
-            <Route path="/portfolio/activity" element={<PortfolioActivityPage />} />
-            <Route path="/portfolio/dividends" element={<DividendsPage />} />
-            <Route path="/portfolio/year" element={<YearSummaryPage />} />
+            <Route element={<PortfolioImportLayout />}>
+              <Route path="/portfolio" element={<PortfolioPage />} />
+              <Route path="/portfolio/holdings/:instrumentId" element={<HoldingPage />} />
+              <Route path="/portfolio/activity" element={<PortfolioActivityPage />} />
+              <Route path="/portfolio/dividends" element={<DividendsPage />} />
+              <Route path="/portfolio/year" element={<YearSummaryPage />} />
+            </Route>
           </Route>
           <Route element={<ModuleRoute module="expenses" />}>
             <Route path="/transactions" element={<TransactionsPage />} />

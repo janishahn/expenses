@@ -378,4 +378,39 @@ test.describe("Portfolio activity", () => {
     await fresh.request.dispose()
     await request.dispose()
   })
+
+  test("opens the import from the overview's header and from files dropped anywhere on a portfolio page", async ({ page }) => {
+    const { request, csrfToken, depotId } = await signIn(page)
+    await createBooking(request, csrfToken, {
+      account_id: depotId,
+      kind: "buy",
+      occurred_on: "2026-11-02",
+      isin: ISIN,
+      quantity_e8: 2e8,
+      price_micros: 50_000_000,
+      gross_cents: 10_000,
+      net_cents: -10_000,
+    })
+    await page.goto(`/portfolio?depot=${depotId}`)
+    await page.getByRole("button", { name: "Import", exact: true }).click()
+    const dialog = page.getByRole("dialog", { name: "Import bookings" })
+    await expect(dialog.getByLabel(FILES_LABEL)).toBeAttached()
+    await dialog.getByRole("button", { name: "Cancel" }).click()
+    await expect(dialog).toHaveCount(0)
+
+    // Files dragged over the page show that it takes them; dropped, they open the import with their
+    // preview, in the depot the page is filtered to.
+    const transfer = await page.evaluateHandle(() => {
+      const data = new DataTransfer()
+      data.items.add(new File(["date;kind;fee;net\n2026-11-03;fee;1;-1"], "fees.csv", { type: "text/csv" }))
+      return data
+    })
+    await page.dispatchEvent("main", "dragenter", { dataTransfer: transfer })
+    await expect(page.getByText("Drop to import")).toBeVisible()
+    await page.dispatchEvent("main", "drop", { dataTransfer: transfer })
+    await expect(page.getByText("Drop to import")).toHaveCount(0)
+    await expect(dialog.getByLabel("Depot")).toHaveValue(String(depotId))
+    await expect(dialog.getByRole("button", { name: "Import 1 booking" })).toBeEnabled()
+    await request.dispose()
+  })
 })
