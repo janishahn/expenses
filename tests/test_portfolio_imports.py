@@ -758,7 +758,7 @@ A, B = "1123456789", "2987654321"
             [_depot(1, "ING"), _depot(2, "Consors", A)],
             [B, A[1:], A],
             {"suggested_account_id": 1},
-            routing.Target(2, "Consors", A, "Consorsbank"),
+            routing.Target(2, "Consors", A, "Consorsbank", True),
         ),
         # Else the only real depot without a number takes it; the full number
         # wins over a file name's nine digits.
@@ -792,19 +792,19 @@ A, B = "1123456789", "2987654321"
             ],
             [A],
             {},
-            routing.Target(None, "Consorsbank", A, "Consorsbank"),
+            routing.Target(None, "Consorsbank", A, "Consorsbank", True),
         ),
         (
             [_depot(1, "ING"), _depot(2, "Paper", paper=True)],
             [A],
             {},
-            routing.Target(None, "Consorsbank", A, "Consorsbank"),
+            routing.Target(None, "Consorsbank", A, "Consorsbank", True),
         ),
         (
             [_depot(1, "Mine", sources={"csv"}), _depot(2, "Paper", paper=True)],
             [A],
             {},
-            routing.Target(None, "Consorsbank", A, "Consorsbank"),
+            routing.Target(None, "Consorsbank", A, "Consorsbank", True),
         ),
         # Of several, the one named after the bank.
         (
@@ -813,25 +813,32 @@ A, B = "1123456789", "2987654321"
             {},
             routing.Target(2, "Broker", A[1:], "Consorsbank"),
         ),
+        # Of several without a hint, none: a new depot, which the user confirms.
+        (
+            [_depot(1, "Mine"), _depot(2, "Hand")],
+            [A],
+            {},
+            routing.Target(None, "Consorsbank", A, "Consorsbank"),
+        ),
         # Else a new depot named after the bank, told apart from one so named.
         (
             [_depot(1, "Consorsbank", B), _depot(2, "Paper", paper=True)],
             [A],
             {},
-            routing.Target(None, "Consorsbank 6789", A, "Consorsbank 6789"),
+            routing.Target(None, "Consorsbank 6789", A, "Consorsbank 6789", True),
         ),
         # A chosen depot takes the most common number no other depot holds.
         (
             [_depot(1, "Mine"), _depot(2, "Other", A)],
             [A, A, B],
             {"account_id": 1},
-            routing.Target(1, "Mine", B, "Consorsbank"),
+            routing.Target(1, "Mine", B, "Consorsbank", True),
         ),
         (
             [_depot(1, "Mine", B)],
             [A],
             {"new_depot_name": "New"},
-            routing.Target(None, "New", A, "Consorsbank"),
+            routing.Target(None, "New", A, "Consorsbank", True),
         ),
         # Without numbers, the suggested depot, else the first real one.
         (

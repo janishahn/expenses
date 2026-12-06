@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 from typing import BinaryIO, Literal
 
 from pydantic import ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from expenses.db.models import (
@@ -56,6 +56,7 @@ from expenses.services.portfolio.ledger import (
     check_fields,
     create_snapshot,
     create_transactions,
+    delete_snapshot,
     depot_snapshots,
     depot_transactions,
     derive_entries,
@@ -205,6 +206,9 @@ class ImportResult:
     skipped: list[SkippedDocument]
     # The holdings file was stored; its ISINs and date, for the price history.
     holdings: list[str] | None = None
+    # What the import stored, so it can be undone.
+    transaction_ids: list[int] = field(default_factory=list)
+    snapshot_id: int | None = None
 
     @property
     def imported_count(self) -> int:
@@ -619,7 +623,7 @@ def commit_import(
         raise ImportRejectedError(errors)
     # In ledger order, so same-day bookings get ids in the order the preview
     # checked.
-    create_transactions(
+    stored = create_transactions(
         db,
         user_id,
         [
@@ -627,8 +631,9 @@ def commit_import(
             for imported, _ in planned
         ],
     )
+    snapshot = None
     if holdings is not None:
-        create_snapshot(
+        snapshot = create_snapshot(
             db,
             user_id,
             parsed.account_id,
@@ -655,6 +660,8 @@ def commit_import(
         matched_count=len(matched),
         skipped=parsed.skipped,
         holdings=[position.isin for position in positions] if holdings else None,
+        transaction_ids=[txn.id for txn in stored],
+        snapshot_id=snapshot.id if snapshot else None,
     )
 
 
@@ -904,3 +911,47 @@ def _transaction(
         note=booking.note,
         created_at=created_at,
     )
+
+
+def undo_import(
+    db: Session,
+    user_id: int,
+    account_id: int,
+    *,
+    transaction_ids: list[int],
+    snapshot_id: int | None,
+    depot_created: bool,
+    depot_number_set: bool,
+) -> None:
+    """Remove what one import stored in a depot: its bookings, its holdings
+    file, the number it gave the depot, and the depot it created once nothing
+    is left in it. Never a booking entered by hand. Flushes; the caller
+    commits."""
+    account = user_account(db, user_id, account_id)
+    db.execute(
+        delete(PortfolioTransaction).where(
+            PortfolioTransaction.user_id == user_id,
+            PortfolioTransaction.account_id == account_id,
+            PortfolioTransaction.source != "manual",
+            PortfolioTransaction.id.in_(transaction_ids),
+        )
+    )
+    if snapshot_id is not None:
+        snapshot = db.get(PortfolioHoldingSnapshot, snapshot_id)
+        if snapshot is not None and snapshot.account_id == account_id:
+            delete_snapshot(db, user_id, snapshot_id)
+    if depot_number_set:
+        account.depot_number = None
+    db.flush()
+    holds = (
+        select(PortfolioTransaction.id)
+        .where(PortfolioTransaction.account_id == account_id)
+        .union_all(
+            select(PortfolioHoldingSnapshot.id).where(
+                PortfolioHoldingSnapshot.account_id == account_id
+            )
+        )
+    )
+    if depot_created and db.scalar(holds.limit(1)) is None:
+        db.delete(account)
+        db.flush()

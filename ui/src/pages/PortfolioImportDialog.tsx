@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { CheckCircleIcon } from "@phosphor-icons/react/CheckCircle"
 import { FileCsvIcon } from "@phosphor-icons/react/FileCsv"
 import { WarningIcon } from "@phosphor-icons/react/Warning"
-import { apiFetchFormData, getApiErrorMessage, isApiErrorStatus } from "../app/api"
+import { apiFetch, apiFetchFormData, getApiErrorMessage, isApiErrorStatus } from "../app/api"
 import type { PortfolioImportPreview, PortfolioImportResult } from "../app/api-types"
 import { formatCount, formatDateRange, formatPricePrivate, formatQuantity } from "../app/format"
 import {
@@ -57,7 +58,8 @@ function filesLabel(files: File[]): string {
 }
 
 // The server's reason. A proxy may answer 413 with a page of its own, so that fallback names the cause.
-function failureMessage(previewError: Error | null, commitError: Error | null): string | null {
+function failureMessage(previewError: Error | null, commitError: Error | null, undoError: Error | null): string | null {
+  if (undoError) return getApiErrorMessage(undoError, "Unable to undo the import.")
   const failed = previewError ?? commitError
   if (!failed) return null
   if (isApiErrorStatus(failed, 413)) return getApiErrorMessage(failed, "These files are too large to upload at once. Import fewer files.")
@@ -171,6 +173,55 @@ function DerivedLines({ derived }: { derived: NonNullable<PortfolioImportPreview
   )
 }
 
+// The files an upload leaves out: another depot's documents as one line per depot, the others with
+// their reasons (the first five, then Show more), and documents without bookings as one count.
+function SkippedFiles({ data }: { data: PortfolioImportPreview }) {
+  const [allSkipped, setAllSkipped] = useState(false)
+  const skipped = allSkipped ? data.skipped : data.skipped.slice(0, PREVIEW_ERRORS)
+  return (
+    <>
+      {data.other_depots.map((other) => (
+        <Status key={other.number_ending} icon={WarningIcon} tone="bad" wrap>
+          {`${plural(other.document_count, "document")} ${other.document_count === 1 ? "belongs" : "belong"} to another depot (${other.number_ending})`}
+        </Status>
+      ))}
+      {skipped.map((document, index) => (
+        <Status key={index} icon={WarningIcon} tone="bad" wrap>
+          {`${document.file_name}: ${document.reason}`}
+        </Status>
+      ))}
+      {data.skipped.length > skipped.length ? (
+        <Button variant="ghost" onClick={() => setAllSkipped(true)}>
+          {`Show ${plural(data.skipped.length - skipped.length, "more skipped file")}`}
+        </Button>
+      ) : null}
+      {data.not_booking_count ? <Status wrap>{`Skipped ${plural(data.not_booking_count, "document")} without bookings, such as account statements`}</Status> : null}
+    </>
+  )
+}
+
+// What an import stored, once done: what it imported and skipped, the depot (marked new when the
+// import created it), the files and their dates, the files left out and why, and the gaps the
+// ledger now fills, which Activity lists.
+function ImportDone({ data, files, result, typedName }: { data: PortfolioImportPreview; files: File[]; result: PortfolioImportResult; typedName: string }) {
+  const dates = data.rows.map((row) => row.occurred_on).sort()
+  const depot = (newDepot(data) && typedName.trim()) || data.depot.name
+  return (
+    <>
+      <Status icon={CheckCircleIcon} tone="ok" wrap>
+        {importedMessage(result)}
+      </Status>
+      <PropertyList>
+        <Property label="Depot">{result.depot_created ? `${depot} (new)` : depot}</Property>
+        <Property label="Files">{filesLabel(files)}</Property>
+        {dates.length ? <Property label="Dates">{formatDateRange(dates[0], dates[dates.length - 1])}</Property> : null}
+      </PropertyList>
+      <SkippedFiles data={data} />
+      {data.derived ? <DerivedLines derived={data.derived} /> : null}
+    </>
+  )
+}
+
 // What an upload holds: the depot number its documents name, files and their dates, new and already
 // imported counts, errors that block the import, the files skipped and why (documents without bookings
 // as one count, another depot's as one line each), the first new bookings, then every row that repeats
@@ -189,8 +240,6 @@ function ImportPreview({
   onRetry: () => void
 }) {
   const bookings = useBookings()
-  const [allSkipped, setAllSkipped] = useState(false)
-  const skipped = allSkipped ? data.skipped : data.skipped.slice(0, PREVIEW_ERRORS)
   const names = new Map(bookedInstruments(bookings.data).map((instrument) => [instrument.isin, instrumentName(instrument)]))
   const fresh = data.rows.filter((row) => !row.duplicate && row.matches_transaction_id === null)
   const booked = data.rows.filter((row) => row.matches_transaction_id !== null)
@@ -215,22 +264,7 @@ function ImportPreview({
         </Status>
       ))}
       {data.errors.length > PREVIEW_ERRORS ? <Status>{plural(data.errors.length - PREVIEW_ERRORS, "more problem")}</Status> : null}
-      {data.other_depots.map((other) => (
-        <Status key={other.number_ending} icon={WarningIcon} tone="bad" wrap>
-          {`${plural(other.document_count, "document")} ${other.document_count === 1 ? "belongs" : "belong"} to another depot (${other.number_ending})`}
-        </Status>
-      ))}
-      {skipped.map((document, index) => (
-        <Status key={index} icon={WarningIcon} tone="bad" wrap>
-          {`${document.file_name}: ${document.reason}`}
-        </Status>
-      ))}
-      {data.skipped.length > skipped.length ? (
-        <Button variant="ghost" onClick={() => setAllSkipped(true)}>
-          {`Show ${plural(data.skipped.length - skipped.length, "more skipped file")}`}
-        </Button>
-      ) : null}
-      {data.not_booking_count ? <Status wrap>{`Skipped ${plural(data.not_booking_count, "document")} without bookings, such as account statements`}</Status> : null}
+      <SkippedFiles data={data} />
       {data.derived && !data.errors.length ? <DerivedLines derived={data.derived} /> : null}
       {data.holdings?.already_imported ? <Status wrap>These holdings were imported before.</Status> : null}
       {data.holdings && !data.holdings.already_imported && !data.errors.length ? (
@@ -303,11 +337,13 @@ function importedMessage(result: PortfolioImportResult): string {
 }
 
 // Consorsbank or ING statements (PDF), ZIP archives of them, or one CSV file: choose (or start with
-// `files`, such as files dropped on the empty Portfolio page), preview the bookings they hold and the
-// depot they go to, then import the new ones. The depot follows the depot number the statements name;
-// without one, `preferredDepot` while it is active, else the likely one. The preview's Depot select
-// changes it, and New depot names one the import creates. The CSV template shows the columns the CSV
-// reader takes. Files the reader cannot use are named with the reason; row errors block the import.
+// `files`, such as files dropped on a portfolio page), preview the bookings they hold and the depot
+// they go to, then import the new ones. The depot follows the depot number the statements name;
+// without one, `preferredDepot` while it is active, else the likely one. When the first preview
+// leaves nothing to decide, the files are imported at once; otherwise the preview's Depot select
+// changes the depot, New depot names one the import creates, and Import stores them. Either way the
+// dialog ends on what was imported, with Undo. The CSV template shows the columns the CSV reader
+// takes. Files the reader cannot use are named with the reason; row errors block the import.
 export function PortfolioImportDialog({
   preferredDepot = null,
   files: initialFiles,
@@ -327,29 +363,65 @@ export function PortfolioImportDialog({
   const [newName, setNewName] = useState<string | null>(null)
   // ISINs typed for holdings rows the preview could not resolve, by WKN.
   const [typed, setTyped] = useState<Record<string, string>>({})
+  // The files are being imported without a review, so the preview is not shown meanwhile.
+  const [atOnce, setAtOnce] = useState(false)
 
   const preview = useMutation({ mutationFn: (next: Batch) => upload<PortfolioImportPreview>("preview", next) })
   const commit = useMutation({
     mutationFn: ({ batch: next, isins }: { batch: Batch; isins?: Record<string, string> }) => upload<PortfolioImportResult>("commit", next, isins),
     onSuccess: async (result) => {
-      showToast({ message: importedMessage(result) })
       await invalidatePortfolio(queryClient)
       if (result.imported_count || result.holdings_imported) refreshAfterLookup(queryClient)
+    },
+  })
+  const undo = useMutation({
+    mutationFn: (result: PortfolioImportResult) =>
+      apiFetch("/api/portfolio/imports/undo", {
+        method: "POST",
+        body: JSON.stringify({
+          account_id: result.account_id,
+          transaction_ids: result.transaction_ids,
+          snapshot_id: result.snapshot_id,
+          depot_created: result.depot_created,
+          depot_number_set: result.depot_number_set,
+        }),
+      }),
+    onSuccess: async () => {
+      await invalidatePortfolio(queryClient)
+      showToast({ message: "Import undone" })
       onClose()
     },
   })
-  const pending = preview.isPending || commit.isPending
+  const pending = preview.isPending || commit.isPending || undo.isPending
   const data = batch ? preview.data : undefined
   // The same upload was imported meanwhile: its counts are stale, so it is previewed again.
   const stale = isApiErrorStatus(commit.error, 409) && !newDepot(data)
   const name = newName ?? data?.depot.name ?? ""
+  const stage = stageOf(batch, data, commit.data, preview.isPending, atOnce && commit.isPending)
 
-  const run = (next: Batch) => {
+  const store = (next: Batch, previewed: PortfolioImportPreview, isins: Record<string, string>, depotName: string) =>
+    commit.mutate({
+      batch: {
+        files: next.files,
+        choice: newDepot(previewed) ? { newName: depotName } : { accountId: previewed.depot.account_id as number },
+      },
+      isins: previewed.holdings ? holdingIsins(previewed, isins) : undefined,
+    })
+  const run = (next: Batch, onPreviewed?: (previewed: PortfolioImportPreview) => void) => {
     setBatch(next)
+    setAtOnce(false)
     commit.reset()
-    preview.mutate(next)
+    preview.mutate(next, { onSuccess: onPreviewed })
   }
-  const choose = (chosen: File[]) => run({ files: chosen, choice: { suggested: likelyDepot(bookings.data, depots.data, preferredDepot) } })
+  // The first preview of chosen files imports them at once when it leaves nothing to decide.
+  const choose = (chosen: File[]) => {
+    const next: Batch = { files: chosen, choice: { suggested: likelyDepot(bookings.data, depots.data, preferredDepot) } }
+    run(next, (previewed) => {
+      if (!importsAtOnce(previewed)) return
+      setAtOnce(true)
+      store(next, previewed, {}, previewed.depot.name)
+    })
+  }
   // Files dropped elsewhere are previewed as soon as the dialog opens, once.
   const started = useRef(false)
   useEffect(() => {
@@ -361,6 +433,7 @@ export function PortfolioImportDialog({
     setBatch(null)
     setNewName(null)
     setTyped({})
+    setAtOnce(false)
     preview.reset()
     commit.reset()
   }
@@ -375,18 +448,11 @@ export function PortfolioImportDialog({
     run({ files: batch.files, choice: value === NEW_DEPOT ? { newName: data.depot.new_name } : { accountId: Number(value) } })
   }
   const importNow = () => {
-    if (!batch || !data) return
-    commit.mutate({
-      batch: {
-        files: batch.files,
-        choice: newDepot(data) ? { newName: name.trim() } : { accountId: data.depot.account_id as number },
-      },
-      isins: data.holdings ? holdingIsins(data, typed) : undefined,
-    })
+    if (batch && data) store(batch, data, typed, name.trim())
   }
   // A taken name shows at the name field.
   const nameTaken = newDepot(data) && isApiErrorStatus(commit.error, 409)
-  const failure = nameTaken ? null : failureMessage(preview.error, commit.error)
+  const failure = nameTaken ? null : failureMessage(preview.error, commit.error, undo.error)
 
   return (
     <Dialog
@@ -396,34 +462,28 @@ export function PortfolioImportDialog({
       }}
       title="Import bookings"
       size="wide"
-      footerStart={<FooterStart data={data} reading={batch !== null} disabled={pending} onOther={chooseOther} />}
+      footerStart={<FooterStart stage={stage} data={data} disabled={pending} onOther={chooseOther} />}
       footer={
-        <>
-          <Button variant="ghost" disabled={pending} onClick={onClose}>
-            Cancel
-          </Button>
-          {data?.errors.length ? (
-            <Button variant="primary" onClick={chooseOther}>
-              Choose other files
-            </Button>
-          ) : stale ? (
-            <Button variant="primary" disabled={pending} onClick={previewAgain}>
-              Preview again
-            </Button>
-          ) : (
-            <Button
-              variant="primary"
-              disabled={!canImport(data, name, typed) || pending}
-              aria-busy={commit.isPending || undefined}
-              onClick={importNow}
-            >
-              {commit.isPending ? "Importing…" : data ? importLabel(data) : "Import"}
-            </Button>
-          )}
-        </>
+        stage === "done" ? (
+          <DoneFooter undoing={undo.isPending} onUndo={() => undo.mutate(commit.data as PortfolioImportResult)} onDone={onClose} />
+        ) : (
+          <ReviewFooter
+            data={data}
+            stale={stale}
+            ready={canImport(data, name, typed)}
+            pending={pending}
+            importing={commit.isPending}
+            onCancel={onClose}
+            onOther={chooseOther}
+            onPreviewAgain={previewAgain}
+            onImport={importNow}
+          />
+        )
       }
     >
-      {data && batch ? (
+      {stage === "done" && data && batch && commit.data ? (
+        <ImportDone data={data} files={batch.files} result={commit.data} typedName={name} />
+      ) : stage === "review" && data && batch ? (
         <>
           <DepotChoice
             data={data}
@@ -445,12 +505,12 @@ export function PortfolioImportDialog({
             onRetry={previewAgain}
           />
         </>
-      ) : batch && preview.isPending ? (
+      ) : stage !== "choose" && batch ? (
         <>
           <PropertyList>
             <Property label="Files">{filesLabel(batch.files)}</Property>
           </PropertyList>
-          <Status wrap>Reading the files and looking up their securities…</Status>
+          <Status wrap>{stage === "importing" ? "Importing…" : "Reading the files and looking up their securities…"}</Status>
         </>
       ) : (
         <FieldGrid narrow>
@@ -466,8 +526,93 @@ export function PortfolioImportDialog({
   )
 }
 
-// Other files once a preview stands; before any files, the CSV template; nothing while reading.
-function FooterStart({ data, reading, disabled, onOther }: { data: PortfolioImportPreview | undefined; reading: boolean; disabled: boolean; onOther: () => void }) {
+type Stage = "choose" | "reading" | "importing" | "review" | "done"
+
+// Choosing files; reading them; importing them without a review; the review; or done.
+function stageOf(
+  batch: Batch | null,
+  data: PortfolioImportPreview | undefined,
+  result: PortfolioImportResult | undefined,
+  reading: boolean,
+  importingAtOnce: boolean
+): Stage {
+  if (!batch) return "choose"
+  if (data && result) return "done"
+  if (importingAtOnce) return "importing"
+  if (data) return "review"
+  return reading ? "reading" : "choose"
+}
+
+// Nothing to decide: no errors, the depot certain, no other depot's documents, every holding's ISIN
+// found, and something new to import.
+function importsAtOnce(data: PortfolioImportPreview): boolean {
+  if (data.errors.length || data.other_depots.length || !data.depot.certain) return false
+  if (!(data.holdings?.positions ?? []).every((holding) => holding.isin)) return false
+  return data.new_count > 0 || newHoldings(data)
+}
+
+// Cancel, then Import (or Choose other files after errors, or Preview again once stale).
+function ReviewFooter({
+  data,
+  stale,
+  ready,
+  pending,
+  importing,
+  onCancel,
+  onOther,
+  onPreviewAgain,
+  onImport,
+}: {
+  data: PortfolioImportPreview | undefined
+  stale: boolean
+  ready: boolean
+  pending: boolean
+  importing: boolean
+  onCancel: () => void
+  onOther: () => void
+  onPreviewAgain: () => void
+  onImport: () => void
+}) {
+  return (
+    <>
+      <Button variant="ghost" disabled={pending} onClick={onCancel}>
+        Cancel
+      </Button>
+      {data?.errors.length ? (
+        <Button variant="primary" onClick={onOther}>
+          Choose other files
+        </Button>
+      ) : stale ? (
+        <Button variant="primary" disabled={pending} onClick={onPreviewAgain}>
+          Preview again
+        </Button>
+      ) : (
+        <Button variant="primary" disabled={!ready || pending} aria-busy={importing || undefined} onClick={onImport}>
+          {importing ? "Importing…" : data ? importLabel(data) : "Import"}
+        </Button>
+      )}
+    </>
+  )
+}
+
+// Undo, which removes what the import stored, then Done.
+function DoneFooter({ undoing, onUndo, onDone }: { undoing: boolean; onUndo: () => void; onDone: () => void }) {
+  return (
+    <>
+      <Button variant="ghost" disabled={undoing} onClick={onUndo}>
+        {undoing ? "Undoing…" : "Undo"}
+      </Button>
+      <Button variant="primary" disabled={undoing} onClick={onDone}>
+        Done
+      </Button>
+    </>
+  )
+}
+
+// Other files once a preview stands; before any files, the CSV template; nothing while reading,
+// importing, or done.
+function FooterStart({ stage, data, disabled, onOther }: { stage: Stage; data: PortfolioImportPreview | undefined; disabled: boolean; onOther: () => void }) {
+  if (stage !== "review" && stage !== "choose") return null
   if (data) {
     return data.errors.length ? null : (
       <Button variant="ghost" disabled={disabled} onClick={onOther}>
@@ -475,7 +620,6 @@ function FooterStart({ data, reading, disabled, onOther }: { data: PortfolioImpo
       </Button>
     )
   }
-  if (reading) return null
   return (
     <Button variant="ghost" icon={FileCsvIcon} onClick={() => window.location.assign("/api/portfolio/imports/template.csv")}>
       CSV template

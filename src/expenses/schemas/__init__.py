@@ -2525,6 +2525,9 @@ class PortfolioImportDepotOut(OutModel):
     # A new depot's name unless the user names it: the bank's, told apart
     # from the user's other depots.
     new_name: str
+    # Chosen by the user, or by the documents' number with nothing to weigh;
+    # an upload with nothing else to decide is imported without a review.
+    certain: bool
 
 
 class PortfolioImportOtherDepotOut(OutModel):
@@ -2593,6 +2596,22 @@ class PortfolioImportResultOut(OutModel):
     duplicate_count: int
     matched_count: int
     skipped: list[PortfolioImportSkippedOut]
+    # What the import stored, for undoing it.
+    transaction_ids: list[int]
+    snapshot_id: Optional[int] = None
+    depot_created: bool
+    # The import gave an existing depot the documents' number.
+    depot_number_set: bool
+
+
+class PortfolioImportUndoIn(BaseModel):
+    """An import's result, to remove what it stored."""
+
+    account_id: int
+    transaction_ids: list[int] = Field(max_length=100_000)
+    snapshot_id: Optional[int] = None
+    depot_created: bool
+    depot_number_set: bool
 
 
 class PortfolioRealizedGainOut(OutModel):

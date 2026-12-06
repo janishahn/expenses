@@ -276,8 +276,11 @@ test.describe("Portfolio activity", () => {
     await expect(booked.getByRole("listitem")).toContainText(ISIN)
     await expect(booked.getByRole("listitem")).toContainText("Buy")
     await dialog.getByRole("button", { name: "Import 1 booking" }).click()
+    // The dialog ends on what was imported, in which depot.
+    await expect(dialog.getByText("Imported 1 booking, skipped 1 already booked")).toBeVisible()
+    await expect(dialog).toContainText(/Depot\s*Consorsbank/)
+    await dialog.getByRole("button", { name: "Done" }).click()
     await expect(dialog).toHaveCount(0)
-    await expect(page.getByText("Imported 1 booking, skipped 1 already booked")).toBeVisible()
 
     const rows = page.getByRole("list", { name: "Bookings" }).getByRole("listitem")
     await expect(rows).toHaveCount(2)
@@ -333,6 +336,8 @@ test.describe("Portfolio activity", () => {
     await expect(dialog.getByLabel("Name")).toHaveAccessibleDescription("A depot with this name already exists")
     await dialog.getByLabel("Name").fill("Second depot")
     await dialog.getByRole("button", { name: "Import 1 booking" }).click()
+    await expect(dialog).toContainText(/Depot\s*Second depot \(new\)/)
+    await dialog.getByRole("button", { name: "Done" }).click()
     await expect(dialog).toHaveCount(0)
     const depots = (await (await request.get("/api/portfolio/accounts")).json()) as { accounts: { id: number; name: string }[] }
     const second = depots.accounts.find((depot) => depot.name === "Second depot")
@@ -411,6 +416,53 @@ test.describe("Portfolio activity", () => {
     await expect(page.getByText("Drop to import")).toHaveCount(0)
     await expect(dialog.getByLabel("Depot")).toHaveValue(String(depotId))
     await expect(dialog.getByRole("button", { name: "Import 1 booking" })).toBeEnabled()
+    await request.dispose()
+  })
+
+  test("imports files with nothing to decide at once and undoes the import", async ({ page }) => {
+    await page.goto("/")
+    const { request, csrfToken } = await loginAsIsolatedUser(page)
+    await setModules(request, csrfToken, { portfolio_enabled: true })
+    const statement = {
+      name: "buy.pdf",
+      mimeType: "application/pdf",
+      buffer: pdf(
+        [
+          "Consorsbank",
+          "Depotnummer: 1123 456 789",
+          "KAUF AM 23.11.2026 UM 10:15:00 XETRA NR. 555000111.001",
+          "Bezeichnung WKN ISIN",
+          `MUSTER AG 593393 ${ISIN}`,
+          "Einheit Umsatz ST 4",
+          "Preis pro Anteil 25,000000 EUR",
+          "Kurswert 100,00 EUR",
+          "zulasten Konto-Nr. 1234567890 100,00 EUR",
+        ].join("\n")
+      ),
+    }
+    const depotNames = async () =>
+      ((await (await request.get("/api/portfolio/accounts")).json()) as { accounts: { name: string }[] }).accounts.map((depot) => depot.name)
+
+    // The statement names its depot, which no depot holds yet, and nothing else is open: it is
+    // imported without a review, into a new depot named after the bank.
+    await page.goto("/portfolio")
+    await page.getByLabel(FILES_LABEL).setInputFiles(statement)
+    const dialog = page.getByRole("dialog", { name: "Import bookings" })
+    await expect(dialog.getByText("Imported 1 booking")).toBeVisible()
+    await expect(dialog).toContainText(/Depot\s*Consorsbank \(new\)/)
+    await expect(dialog.getByRole("button", { name: "Import 1 booking" })).toHaveCount(0)
+    // Undo removes the booking and the depot the import created.
+    await dialog.getByRole("button", { name: "Undo" }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.getByText("Import undone")).toBeVisible()
+    expect(await depotNames()).toEqual([])
+    expect(await stored(request)).toHaveLength(0)
+
+    await page.getByLabel(FILES_LABEL).setInputFiles(statement)
+    await expect(dialog.getByText("Imported 1 booking")).toBeVisible()
+    await dialog.getByRole("button", { name: "Done" }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(await depotNames()).toEqual(["Consorsbank"])
     await request.dispose()
   })
 })

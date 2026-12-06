@@ -1517,6 +1517,10 @@ def test_an_upload_is_previewed_then_imported_once(
         "duplicate_count": 1,
         "matched_count": 0,
         "skipped": [],
+        "transaction_ids": [],
+        "snapshot_id": None,
+        "depot_created": False,
+        "depot_number_set": False,
     }
 
     statements = upload(
@@ -1588,6 +1592,14 @@ def test_an_upload_is_previewed_then_imported_once(
     # Statements go to the depot their number names; a new depot holds it.
     numbered = _pdf("Depotnummer: 1123 456 789\n" + CONSORSBANK_BUY)
 
+    def undo(result: dict):
+        keys = ("account_id", "transaction_ids", "snapshot_id", "depot_created")
+        return client.post(
+            "/api/portfolio/imports/undo",
+            headers=headers,
+            json={key: result[key] for key in (*keys, "depot_number_set")},
+        )
+
     def route(step: str, **form: str):
         return client.post(
             f"/api/portfolio/imports/{step}",
@@ -1602,15 +1614,25 @@ def test_an_upload_is_previewed_then_imported_once(
         "name": "Consorsbank",
         "number_ending": "…6789",
         "new_name": "Consorsbank",
+        "certain": True,
     }
     created = route("commit", new_depot_name=" Consorsbank ")
     assert created["imported_count"] == 1
+    # Undone, the booking and the depot the import created are gone.
+    assert (created["depot_created"], len(created["transaction_ids"])) == (True, 1)
+    assert undo(created).status_code == 200
+    assert created["account_id"] not in {
+        depot["id"]
+        for depot in client.get("/api/portfolio/accounts").json()["accounts"]
+    }
+    created = route("commit", new_depot_name=" Consorsbank ")
     preview = route("preview")
     assert preview["depot"] == {
         "account_id": created["account_id"],
         "name": "Consorsbank",
         "number_ending": "…6789",
         "new_name": "Consorsbank 6789",
+        "certain": True,
     }
     assert (preview["new_count"], preview["duplicate_count"]) == (0, 1)
     assert route("commit", new_depot_name="Consorsbank").get("detail") == (
@@ -1673,6 +1695,15 @@ def test_an_upload_is_previewed_then_imported_once(
         "commit", account_id=str(created["account_id"]), isins=isins
     )
     assert (stored["holdings_imported"], stored["imported_count"]) == (True, 0)
+    # Undone, the holdings file is gone and the depot, which the import didn't
+    # create, stays with its number.
+    assert undo(stored).status_code == 200
+    snapshots = client.get(f"/api/portfolio/accounts/{created['account_id']}/snapshots")
+    assert snapshots.json()["snapshots"] == []
+    assert route("preview")["depot"]["account_id"] == created["account_id"]
+    stored = upload_holdings(
+        "commit", account_id=str(created["account_id"]), isins=isins
+    )
     # Dropped again with a later statement, only the statement is new.
     later = (
         "sell.pdf",

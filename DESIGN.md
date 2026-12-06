@@ -559,7 +559,15 @@ pages below fix the structure; the current pages show the content.
   that repeat a booking the depot holds from another source (such as one
   entered by hand) follow in full under an Already booked band; the import
   skips them. An empty Portfolio page carries the same drop target, which
-  opens the dialog on the dropped files.
+  opens the dialog on the dropped files. When the first preview leaves nothing
+  to decide (no errors, no other depot's documents, every holding's ISIN
+  found, the depot certain: the one holding the files' number, or a new one
+  where no depot could take it), the files are imported at once ("Importing…")
+  without showing the preview. Every import ends on what it did: "Imported
+  holdings and 24 bookings, skipped 3 files" with a check, the Depot ("Name
+  (new)" when the import created it), Files, Dates, the skipped files with
+  their reasons, and what the ledger will derive; Undo removes what the import
+  stored (and a depot it created), Done closes.
 - **Dividends.** View row: a year stepper spanning this year and every year
   with a dividend, fee, or tax. Strip, about dividends only: Dividends (net,
   against the same days a year earlier, or "vs 2025" for a whole year), Gross

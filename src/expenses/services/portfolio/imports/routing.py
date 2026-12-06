@@ -32,6 +32,10 @@ class Target:
     # What a new depot is called unless the user names it: the bank's name,
     # told apart from the user's other depots.
     new_name: str
+    # Chosen by the user, or by the documents' number with nothing to weigh: the
+    # depot holding it, or a new one where no depot could take it. A guess
+    # (a depot adopting the number, or one without numbers) is not.
+    certain: bool = False
 
 
 # The banks whose statements the import reads: their import source, and the
@@ -92,16 +96,20 @@ def choose(
     top = full[votes.most_common(1)[0][0]] if votes else None
     new_name = _new_name(depots, bank, top)
     if new_depot_name is not None:
-        return Target(None, new_depot_name, free_number(None), new_name)
+        return Target(None, new_depot_name, free_number(None), new_name, True)
     if account_id is not None:
         depot = by_id[account_id]
         return Target(
-            depot.id, depot.name, depot.depot_number or free_number(depot.id), new_name
+            depot.id,
+            depot.name,
+            depot.depot_number or free_number(depot.id),
+            new_name,
+            True,
         )
     if votes:
         key = votes.most_common(1)[0][0]
         if (owner := numbered.get(key)) is not None:
-            return Target(owner.id, owner.name, owner.depot_number, new_name)
+            return Target(owner.id, owner.name, owner.depot_number, new_name, True)
         open_ = [
             depot
             for depot in depots
@@ -118,7 +126,7 @@ def choose(
         if len(same_bank) == 1 or len(open_) == 1:
             depot = (same_bank or open_)[0]
             return Target(depot.id, depot.name, full[key], new_name)
-        return Target(None, new_name, full[key], new_name)
+        return Target(None, new_name, full[key], new_name, not open_)
     # Statements don't belong in a paper depot or one of another bank; only
     # Consorsbank's depots have numbers.
     fits = [

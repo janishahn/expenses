@@ -8716,6 +8716,10 @@
             ],
             "title": "Account Id"
           },
+          "certain": {
+            "title": "Certain",
+            "type": "boolean"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -8740,7 +8744,8 @@
           "account_id",
           "name",
           "number_ending",
-          "new_name"
+          "new_name",
+          "certain"
         ],
         "title": "PortfolioImportDepotOut",
         "type": "object"
@@ -8970,6 +8975,14 @@
             "title": "Account Id",
             "type": "integer"
           },
+          "depot_created": {
+            "title": "Depot Created",
+            "type": "boolean"
+          },
+          "depot_number_set": {
+            "title": "Depot Number Set",
+            "type": "boolean"
+          },
           "duplicate_count": {
             "title": "Duplicate Count",
             "type": "integer"
@@ -8992,6 +9005,24 @@
             },
             "title": "Skipped",
             "type": "array"
+          },
+          "snapshot_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Id"
+          },
+          "transaction_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Transaction Ids",
+            "type": "array"
           }
         },
         "required": [
@@ -9000,7 +9031,11 @@
           "holdings_imported",
           "duplicate_count",
           "matched_count",
-          "skipped"
+          "skipped",
+          "transaction_ids",
+          "snapshot_id",
+          "depot_created",
+          "depot_number_set"
         ],
         "title": "PortfolioImportResultOut",
         "type": "object"
@@ -9152,6 +9187,50 @@
           "reason"
         ],
         "title": "PortfolioImportSkippedOut",
+        "type": "object"
+      },
+      "PortfolioImportUndoIn": {
+        "description": "An import's result, to remove what it stored.",
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "integer"
+          },
+          "depot_created": {
+            "title": "Depot Created",
+            "type": "boolean"
+          },
+          "depot_number_set": {
+            "title": "Depot Number Set",
+            "type": "boolean"
+          },
+          "snapshot_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Id"
+          },
+          "transaction_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 100000,
+            "title": "Transaction Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "account_id",
+          "transaction_ids",
+          "depot_created",
+          "depot_number_set"
+        ],
+        "title": "PortfolioImportUndoIn",
         "type": "object"
       },
       "PortfolioIncomeByInstrumentOut": {
@@ -18912,6 +18991,45 @@
           }
         },
         "summary": "Get Portfolio Import Template"
+      }
+    },
+    "/api/portfolio/imports/undo": {
+      "post": {
+        "description": "Remove what an import stored, as its result named it.",
+        "operationId": "undo_portfolio_import_api_portfolio_imports_undo_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortfolioImportUndoIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Undo Portfolio Import"
       }
     },
     "/api/portfolio/instrument-settings": {

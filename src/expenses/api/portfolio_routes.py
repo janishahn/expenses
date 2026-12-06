@@ -62,6 +62,7 @@ from expenses.schemas import (
     PortfolioImportResultOut,
     PortfolioImportRowOut,
     PortfolioImportSkippedOut,
+    PortfolioImportUndoIn,
     PortfolioInstrumentIn,
     PortfolioInstrumentIntradayOut,
     PortfolioInstrumentOut,
@@ -1019,9 +1020,10 @@ def _open_depot(
     account_id: Optional[int],
     suggested_account_id: Optional[int] = None,
     new_depot_name: Optional[str],
-) -> tuple[imports.routing.Target, PortfolioAccount]:
-    """The depot an upload goes to, flushed (a new one too); the caller commits
-    or rolls back."""
+) -> tuple[imports.routing.Target, PortfolioAccount, bool]:
+    """The depot an upload goes to, flushed (a new one too), and whether an
+    existing depot just took the documents' number; the caller commits or
+    rolls back."""
     try:
         target = imports.choose_depot(
             db,
@@ -1031,7 +1033,17 @@ def _open_depot(
             suggested_account_id=suggested_account_id,
             new_depot_name=new_depot_name,
         )
-        return target, imports.open_depot(db, user_id, target)
+        existing = (
+            None
+            if target.account_id is None
+            else db.get(PortfolioAccount, target.account_id)
+        )
+        had_number = existing is not None and existing.depot_number is not None
+        account = imports.open_depot(db, user_id, target)
+        number_set = (
+            existing is not None and not had_number and account.depot_number is not None
+        )
+        return target, account, number_set
     except PortfolioNotFoundError as exc:
         db.rollback()
         raise _not_found(exc) from exc
@@ -1090,7 +1102,7 @@ def preview_portfolio_import(
             lambda wkn: consorsbank.security_for_wkn(client, wkn),
             budget_secs=_WKN_LOOKUP_BUDGET,
         )
-    target, account = _open_depot(
+    target, account, number_set = _open_depot(
         db,
         user_id,
         upload,
@@ -1140,6 +1152,7 @@ def preview_portfolio_import(
             if target.depot_number
             else None,
             new_name=target.new_name,
+            certain=target.certain,
         ),
         holdings=PortfolioImportHoldingsOut(
             taken_on=preview.parsed.holdings.taken_on,
@@ -1209,7 +1222,7 @@ def commit_portfolio_import(
             status_code=422, detail="isins must map WKNs to ISINs"
         ) from exc
     upload = _read_upload(files)
-    target, account = _open_depot(
+    target, account, number_set = _open_depot(
         db,
         user_id,
         upload,
@@ -1266,4 +1279,30 @@ def commit_portfolio_import(
         duplicate_count=result.duplicate_count,
         matched_count=result.matched_count,
         skipped=_skipped_out(result.skipped),
+        transaction_ids=result.transaction_ids,
+        snapshot_id=result.snapshot_id,
+        depot_created=target.account_id is None,
+        depot_number_set=number_set,
     )
+
+
+@router.post("/imports/undo", response_model=StatusOut)
+def undo_portfolio_import(
+    payload: PortfolioImportUndoIn,
+    user_id: int = Depends(current_user_id),
+    db: Session = Depends(get_db),
+):
+    """Remove what an import stored, as its result named it."""
+    _save_transaction(
+        db,
+        lambda: imports.undo_import(
+            db,
+            user_id,
+            payload.account_id,
+            transaction_ids=payload.transaction_ids,
+            snapshot_id=payload.snapshot_id,
+            depot_created=payload.depot_created,
+            depot_number_set=payload.depot_number_set,
+        ),
+    )
+    return {"status": "ok"}

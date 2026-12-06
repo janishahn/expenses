@@ -1764,6 +1764,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portfolio/imports/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo Portfolio Import
+         * @description Remove what an import stored, as its result named it.
+         */
+        post: operations["undo_portfolio_import_api_portfolio_imports_undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portfolio/instrument-settings": {
         parameters: {
             query?: never;
@@ -6116,6 +6136,8 @@ export interface components {
         PortfolioImportDepotOut: {
             /** Account Id */
             account_id: number | null;
+            /** Certain */
+            certain: boolean;
             /** Name */
             name: string;
             /** New Name */
@@ -6206,6 +6228,10 @@ export interface components {
         PortfolioImportResultOut: {
             /** Account Id */
             account_id: number;
+            /** Depot Created */
+            depot_created: boolean;
+            /** Depot Number Set */
+            depot_number_set: boolean;
             /** Duplicate Count */
             duplicate_count: number;
             /** Holdings Imported */
@@ -6216,6 +6242,10 @@ export interface components {
             matched_count: number;
             /** Skipped */
             skipped: components["schemas"]["PortfolioImportSkippedOut"][];
+            /** Snapshot Id */
+            snapshot_id: number | null;
+            /** Transaction Ids */
+            transaction_ids: number[];
         };
         /**
          * PortfolioImportRowOut
@@ -6269,6 +6299,22 @@ export interface components {
             file_name: string;
             /** Reason */
             reason: string;
+        };
+        /**
+         * PortfolioImportUndoIn
+         * @description An import's result, to remove what it stored.
+         */
+        PortfolioImportUndoIn: {
+            /** Account Id */
+            account_id: number;
+            /** Depot Created */
+            depot_created: boolean;
+            /** Depot Number Set */
+            depot_number_set: boolean;
+            /** Snapshot Id */
+            snapshot_id?: number | null;
+            /** Transaction Ids */
+            transaction_ids: number[];
         };
         /** PortfolioIncomeByInstrumentOut */
         PortfolioIncomeByInstrumentOut: {
@@ -11364,6 +11410,39 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    undo_portfolio_import_api_portfolio_imports_undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortfolioImportUndoIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
