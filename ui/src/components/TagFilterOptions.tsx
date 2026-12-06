@@ -1,4 +1,4 @@
-import { CheckboxField } from "./ui/Checkbox"
+import { CheckboxField, CheckGroup } from "./ui/Checkbox"
 import { SegmentedControl } from "./ui/SegmentedControl"
 
 export type TagMode = "include" | "exclude"
@@ -27,17 +27,19 @@ export function TagFilterOptions({
         ]}
         onChange={(next) => onChange(next, ids)}
       />
-      {tags.map((tag) => (
-        <CheckboxField
-          key={tag.id}
-          checked={ids.includes(tag.id)}
-          onCheckedChange={(checked) =>
-            onChange(mode, checked ? [...ids, tag.id] : ids.filter((id) => id !== tag.id))
-          }
-        >
-          {tag.name}
-        </CheckboxField>
-      ))}
+      <CheckGroup label="Tags">
+        {tags.map((tag) => (
+          <CheckboxField
+            key={tag.id}
+            checked={ids.includes(tag.id)}
+            onCheckedChange={(checked) =>
+              onChange(mode, checked ? [...ids, tag.id] : ids.filter((id) => id !== tag.id))
+            }
+          >
+            {tag.name}
+          </CheckboxField>
+        ))}
+      </CheckGroup>
     </>
   )
 }
