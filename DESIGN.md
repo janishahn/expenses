@@ -527,6 +527,8 @@ pages below fix the structure; the current pages show the content.
   (Depotübersicht CSV), Consorsbank or ING statements (PDF), any number of ZIP
   archives of them, or one CSV file of bookings on its own; CSV template at the footer's
   start downloads the bookings CSV's columns with one example per type. The
+  dialog is wide; while the files are read, it names them with "Reading the
+  files and looking up their securities…" in place of the drop target. The
   preview starts with the Depot: the depot whose number the files name, else
   the only real depot without a number that holds no other bank's imports and
   names no other bank (it then keeps the number), else New depot with a Name
@@ -543,8 +545,9 @@ pages below fix the structure; the current pages show the content.
   from the holdings file" muted), shown only once every holdings row has an
   ISIN; then "Holdings on 24 Nov 2026" with each position's name in the file,
   its ISIN (and the name found for it when that differs), shares and cost. A
-  WKN without a known ISIN gets an ISIN field with "Use DE000…" (the usual
-  German ISIN, never filled in for the user). A holdings file the depot already
+  WKN without a known ISIN gets an ISIN field, never a guess; above the list,
+  "Consorsbank didn't answer for 2 securities" with Try again, or "Consorsbank
+  doesn't know 1 WKN" asking for its ISIN. A holdings file the depot already
   has reads "These holdings were imported before". The first three bookings
   follow with "N more bookings" before "Import holdings and 12 bookings". Rows
   that repeat a booking the depot holds from another source (such as one

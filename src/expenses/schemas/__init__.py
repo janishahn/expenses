@@ -2544,8 +2544,8 @@ class PortfolioImportHoldingOut(OutModel):
     isin: Optional[str] = None
     # The security's name where the ISIN was found.
     resolved_name: Optional[str] = None
-    # DE000 + WKN + check digit, a guess offered while the ISIN is unknown.
-    candidate_isin: Optional[str] = None
+    # Found; unknown to Consorsbank; or unreachable, when it failed to answer.
+    isin_lookup: Literal["found", "unknown", "unreachable"]
     quantity_e8: int
     cost_cents: int
 

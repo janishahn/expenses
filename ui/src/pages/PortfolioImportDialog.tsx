@@ -32,7 +32,7 @@ import { BookingAmount } from "./BookingDialog"
 import { IMPORT_ACCEPT, IMPORT_LABEL, importPrompt } from "./portfolio-import"
 
 const PREVIEW_COLUMNS: Columns = { columns: "56px minmax(0, 1fr) auto auto" }
-const HOLDING_COLUMNS: Columns = { columns: "minmax(0, 1fr) auto auto" }
+const HOLDING_COLUMNS: Columns = { columns: "minmax(0, 1fr) auto auto auto", mobileColumns: "minmax(0, 1fr) auto auto" }
 // An unresolved holding's ISIN field, on a full row of its own below the holding.
 const ISIN_COLUMNS: Columns = { columns: "minmax(0, 1fr)" }
 const ISIN_PATTERN = /^[A-Z]{2}[A-Z0-9]{9}\d$/
@@ -40,7 +40,7 @@ const PREVIEW_ROWS = 3
 const PREVIEW_ERRORS = 5
 const NEW_DEPOT = "new"
 
-const plural = (count: number, word: string) => `${formatCount(count)} ${word}${count === 1 ? "" : "s"}`
+const plural = (count: number, word: string, words = `${word}s`) => `${formatCount(count)} ${count === 1 ? word : words}`
 
 // "2 ZIP archives and 5 PDFs", or the CSV file's name.
 function filesLabel(files: File[]): string {
@@ -89,28 +89,16 @@ function PreviewRow({ row, names }: { row: ImportRow; names: Map<string, string>
 
 type Holding = NonNullable<PortfolioImportPreview["holdings"]>["positions"][number]
 
-// A position of the bank's holdings file: its name there, the ISIN found for its WKN (with the
-// security's name where it was found, when that differs), then shares and cost; without an ISIN, a
-// row below holds an ISIN field with the DE000 guess offered as a button.
+// A position of the bank's holdings file on one line: the security's name where its ISIN was found,
+// else the file's, the ISIN (not on the phone), shares and cost; without an ISIN, a row below holds
+// an ISIN field.
 function HoldingRow({ holding, typed, onIsin }: { holding: Holding; typed: string | undefined; onIsin: (isin: string) => void }) {
-  const found = holding.resolved_name && holding.resolved_name.toLowerCase() !== holding.file_name.toLowerCase() ? holding.resolved_name : null
   return (
     <>
       <Row {...HOLDING_COLUMNS}>
-        <Cell wrap>
-          {holding.file_name}
-          {holding.isin ? (
-            <>
-              <br />
-              {holding.isin}
-              {found ? (
-                <>
-                  <br />
-                  {found}
-                </>
-              ) : null}
-            </>
-          ) : null}
+        <Cell>{holding.resolved_name ?? holding.file_name}</Cell>
+        <Cell tone="muted" hide="mobile">
+          {holding.isin}
         </Cell>
         <Cell tone="muted">{formatQuantity(holding.quantity_e8)}</Cell>
         <AmountCell>
@@ -127,14 +115,35 @@ function HoldingRow({ holding, typed, onIsin }: { holding: Holding; typed: strin
               maxLength={12}
               onChange={(event) => onIsin(event.target.value.trim().toUpperCase())}
             />
-            {holding.candidate_isin && typed !== holding.candidate_isin ? (
-              <Button variant="ghost" onClick={() => onIsin(holding.candidate_isin as string)}>
-                {`Use ${holding.candidate_isin}`}
-              </Button>
-            ) : null}
           </CellControls>
         </Row>
       )}
+    </>
+  )
+}
+
+// Why holdings lack an ISIN: Consorsbank failed to answer, which may pass on another try, or it
+// doesn't know the WKN, so only the user can enter it.
+function IsinLookupLines({ positions, onRetry }: { positions: Holding[]; onRetry: () => void }) {
+  const unreachable = positions.filter((holding) => holding.isin_lookup === "unreachable").length
+  const unknown = positions.filter((holding) => holding.isin_lookup === "unknown").length
+  return (
+    <>
+      {unreachable ? (
+        <>
+          <Status icon={WarningIcon} tone="bad" wrap>
+            {`Consorsbank didn't answer for ${plural(unreachable, "security", "securities")}`}
+          </Status>
+          <Button onClick={onRetry}>Try again</Button>
+        </>
+      ) : null}
+      {unknown ? (
+        <Status tone="ink" wrap>
+          {unknown === 1
+            ? "Consorsbank doesn't know 1 WKN. Enter its ISIN from a statement."
+            : `Consorsbank doesn't know ${formatCount(unknown)} WKNs. Enter their ISINs from a statement.`}
+        </Status>
+      ) : null}
     </>
   )
 }
@@ -171,11 +180,13 @@ function ImportPreview({
   files,
   typed,
   onIsin,
+  onRetry,
 }: {
   data: PortfolioImportPreview
   files: File[]
   typed: Record<string, string>
   onIsin: (wkn: string, isin: string) => void
+  onRetry: () => void
 }) {
   const bookings = useBookings()
   const [allSkipped, setAllSkipped] = useState(false)
@@ -192,7 +203,7 @@ function ImportPreview({
         {dates.length ? <Property label="Dates">{formatDateRange(dates[0], dates[dates.length - 1])}</Property> : null}
         {data.errors.length ? null : (
           <>
-            <Property label="New">{formatCount(data.new_count)}</Property>
+            {data.rows.length ? <Property label="New">{formatCount(data.new_count)}</Property> : null}
             {data.duplicate_count ? <Property label="Already imported">{formatCount(data.duplicate_count)}</Property> : null}
             {data.matched_count ? <Property label="Already booked">{formatCount(data.matched_count)}</Property> : null}
           </>
@@ -224,6 +235,7 @@ function ImportPreview({
       {data.holdings?.already_imported ? <Status wrap>These holdings were imported before.</Status> : null}
       {data.holdings && !data.holdings.already_imported && !data.errors.length ? (
         <>
+          <IsinLookupLines positions={data.holdings.positions} onRetry={onRetry} />
           <DayBand label={`Holdings on ${formatDateRange(data.holdings.taken_on, data.holdings.taken_on)}`} end={formatCount(data.holdings.positions.length)} />
           <List flat label="Holdings">
             {data.holdings.positions.map((holding) => (
@@ -285,6 +297,8 @@ function importedMessage(result: PortfolioImportResult): string {
   const imported = result.holdings_imported
     ? `holdings${result.imported_count ? ` and ${plural(result.imported_count, "booking")}` : ""}`
     : plural(result.imported_count, "booking")
+  // Holdings alone are a complete start; statements can add the history before them later.
+  if (result.holdings_imported && !result.imported_count && !listed) return "Imported holdings. Add order statements any time for the history before them."
   return `Imported ${imported}${listed ? `, skipped ${listed}` : ""}`
 }
 
@@ -381,18 +395,8 @@ export function PortfolioImportDialog({
         if (!next && !pending) onClose()
       }}
       title="Import bookings"
-      size="narrow"
-      footerStart={
-        data && !data.errors.length ? (
-          <Button variant="ghost" disabled={pending} onClick={chooseOther}>
-            Other files
-          </Button>
-        ) : data ? undefined : (
-          <Button variant="ghost" icon={FileCsvIcon} onClick={() => window.location.assign("/api/portfolio/imports/template.csv")}>
-            CSV template
-          </Button>
-        )
-      }
+      size="wide"
+      footerStart={<FooterStart data={data} reading={batch !== null} disabled={pending} onOther={chooseOther} />}
       footer={
         <>
           <Button variant="ghost" disabled={pending} onClick={onClose}>
@@ -438,19 +442,44 @@ export function PortfolioImportDialog({
             files={batch.files}
             typed={typed}
             onIsin={(wkn, isin) => setTyped((current) => ({ ...current, [wkn]: isin }))}
+            onRetry={previewAgain}
           />
+        </>
+      ) : batch && preview.isPending ? (
+        <>
+          <PropertyList>
+            <Property label="Files">{filesLabel(batch.files)}</Property>
+          </PropertyList>
+          <Status wrap>Reading the files and looking up their securities…</Status>
         </>
       ) : (
         <FieldGrid narrow>
           <Field label="Files">
             <FileDrop multiple accept={IMPORT_ACCEPT} label={IMPORT_LABEL} disabled={pending} onFiles={choose}>
-              {preview.isPending ? "Reading the files…" : importPrompt(isDesktop)}
+              {importPrompt(isDesktop)}
             </FileDrop>
           </Field>
         </FieldGrid>
       )}
       {failure ? <FieldError>{failure}</FieldError> : null}
     </Dialog>
+  )
+}
+
+// Other files once a preview stands; before any files, the CSV template; nothing while reading.
+function FooterStart({ data, reading, disabled, onOther }: { data: PortfolioImportPreview | undefined; reading: boolean; disabled: boolean; onOther: () => void }) {
+  if (data) {
+    return data.errors.length ? null : (
+      <Button variant="ghost" disabled={disabled} onClick={onOther}>
+        Other files
+      </Button>
+    )
+  }
+  if (reading) return null
+  return (
+    <Button variant="ghost" icon={FileCsvIcon} onClick={() => window.location.assign("/api/portfolio/imports/template.csv")}>
+      CSV template
+    </Button>
   )
 }
 

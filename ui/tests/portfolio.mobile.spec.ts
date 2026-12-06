@@ -213,7 +213,7 @@ test.describe("Portfolio (mobile)", () => {
       buffer: holdingsFile([["BANK AG MIT EINEM SEHR LANGEN NAMEN", "514000", "2,00", "20,00"]]),
     })
     const isin = importing.getByLabel("ISIN of BANK AG MIT EINEM SEHR LANGEN NAMEN")
-    await expect(importing.getByRole("button", { name: "Use DE0005140008" })).toBeVisible()
+    await expect(importing.getByText("Consorsbank doesn't know 1 WKN. Enter its ISIN from a statement.")).toBeVisible()
     expect((await isin.boundingBox())?.width).toBeGreaterThan(120)
     await expectFitsThePhone(page)
 

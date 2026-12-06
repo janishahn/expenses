@@ -41,7 +41,6 @@ from expenses.services.portfolio.imports.holdings_csv import (
     HoldingsFile,
     HoldingsFileError,
     is_holdings_file,
-    isin_check_digit_candidate,
     parse_holdings,
 )
 from expenses.services.portfolio.imports.pdf import read_statement
@@ -134,15 +133,22 @@ class ParsedImport:
     wkn_pairs: dict[str, str] = field(default_factory=dict)
 
 
+# Tries per WKN: Consorsbank's answers sometimes stall until the timeout.
+_LOOKUP_ATTEMPTS = 3
+
+# Found; unknown to Consorsbank, so the user enters it; or not looked up,
+# because Consorsbank failed to answer, so the user can try again.
+IsinLookup = Literal["found", "unknown", "unreachable"]
+
+
 @dataclass(frozen=True)
 class Resolution:
-    """The ISIN of a holdings file's WKN, or a guess for the user to confirm."""
+    """The ISIN of a holdings file's WKN, or why there is none."""
 
     isin: str | None
     # The security's name where the ISIN was found, to show beside the file's.
     name: str | None
-    # DE000 + WKN + check digit, offered only while the ISIN is unknown.
-    candidate: str | None
+    lookup: IsinLookup
 
 
 @dataclass(frozen=True)
@@ -476,8 +482,9 @@ def resolve_wkns(
 ) -> dict[str, Resolution]:
     """The ISIN of each WKN of the holdings file: from the upload's statements,
     then from a security of the user's own bookings that has the WKN, then from
-    `lookup` (Consorsbank's market data) for up to `budget_secs`, and not again
-    once it fails. Reads only, so no write waits on the network."""
+    `lookup` (Consorsbank's market data), trying each WKN up to
+    `_LOOKUP_ATTEMPTS` times for up to `budget_secs` in all, since its answers
+    sometimes stall. Reads only, so no write waits on the network."""
     if upload.holdings is None:
         return {}
     wkns = [row.wkn for row in upload.holdings.rows]
@@ -496,21 +503,28 @@ def resolve_wkns(
         known[wkn].add(isin)
     found |= {wkn: isins.pop() for wkn, isins in known.items() if len(isins) == 1}
     names: dict[str, str | None] = {}
+    unknown: set[str] = set()
     deadline = time.monotonic() + budget_secs
     for wkn in wkns:
         if wkn in found:
             continue
-        if time.monotonic() > deadline:
-            break
-        try:
-            security = lookup(wkn)
-        except MarketDataError:
+        security: Security | None = None
+        for _ in range(_LOOKUP_ATTEMPTS):
+            if time.monotonic() > deadline:
+                break
+            try:
+                security = lookup(wkn)
+            except MarketDataError:
+                continue
+            if security is None:
+                unknown.add(wkn)
             break
         if security is None:
             continue
         try:
             found[wkn] = normalize_isin(security.isin)
         except InvalidIsinError:
+            unknown.add(wkn)
             continue
         names[found[wkn]] = security.name
     for isin, name in db.execute(
@@ -523,7 +537,7 @@ def resolve_wkns(
         wkn: Resolution(
             found.get(wkn),
             names.get(found[wkn]) if wkn in found else None,
-            None if wkn in found else isin_check_digit_candidate(wkn),
+            "found" if wkn in found else "unknown" if wkn in unknown else "unreachable",
         )
         for wkn in wkns
     }

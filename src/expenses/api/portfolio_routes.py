@@ -100,9 +100,9 @@ logger = get_logger("expenses.portfolio")
 # The market data backfill starts this long before an instrument's first booking.
 _HISTORY_LEAD = timedelta(days=7)
 # Seconds the import preview waits for Consorsbank to name a WKN's ISIN, per
-# request and in all; a WKN it can't name gets an ISIN field instead.
-_WKN_LOOKUP_TIMEOUT = 3.0
-_WKN_LOOKUP_BUDGET = 10.0
+# request and in all. It usually answers within half a second.
+_WKN_LOOKUP_TIMEOUT = 2.0
+_WKN_LOOKUP_BUDGET = 20.0
 _WKN_ISINS = TypeAdapter(dict[str, str])
 
 
@@ -1149,7 +1149,7 @@ def preview_portfolio_import(
                     wkn=row.wkn,
                     isin=resolved[row.wkn].isin,
                     resolved_name=resolved[row.wkn].name,
-                    candidate_isin=resolved[row.wkn].candidate,
+                    isin_lookup=resolved[row.wkn].lookup,
                     quantity_e8=row.quantity_e8,
                     cost_cents=row.cost_cents,
                 )

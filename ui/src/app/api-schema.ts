@@ -6140,14 +6140,17 @@ export interface components {
          * @description A position of the bank's holdings file.
          */
         PortfolioImportHoldingOut: {
-            /** Candidate Isin */
-            candidate_isin: string | null;
             /** Cost Cents */
             cost_cents: number;
             /** File Name */
             file_name: string;
             /** Isin */
             isin: string | null;
+            /**
+             * Isin Lookup
+             * @enum {string}
+             */
+            isin_lookup: "found" | "unknown" | "unreachable";
             /** Quantity E8 */
             quantity_e8: number;
             /** Resolved Name */

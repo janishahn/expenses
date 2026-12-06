@@ -196,17 +196,3 @@ def _decimals(text: str) -> int:
     """The decimals a German number is written with: 2 for "1.234,50"."""
     _, _, fraction = text.strip().partition(",")
     return len(fraction) if fraction.isdigit() else 0
-
-
-def isin_check_digit_candidate(wkn: str) -> str | None:
-    """DE000 + WKN + check digit: the ISIN a German security often has, never
-    certain. Only a suggestion for the user."""
-    if not _WKN.fullmatch(wkn):
-        return None
-    body = f"DE000{wkn}"
-    digits = "".join(str(int(char, 36)) for char in body)
-    total = 0
-    for index, char in enumerate(reversed(digits)):
-        value = int(char) * (2 if index % 2 == 0 else 1)
-        total += value // 10 + value % 10
-    return f"{body}{(10 - total % 10) % 10}"

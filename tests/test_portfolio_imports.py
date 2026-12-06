@@ -1117,20 +1117,22 @@ def test_holdings_wkns_resolve_from_statements_then_securities_then_the_bank(db)
 
     def lookup(wkn: str) -> Security | None:
         asked.append(wkn)
-        if wkn == "514000":
+        # The bank's first answer stalls; a second try finds the security.
+        if wkn == "514000" and asked.count(wkn) > 1:
             return Security("DE0005140008", "BANK AG")
         if wkn == "999999":
             return None
-        raise MarketDataError("down")
+        raise MarketDataError("timed out")
 
     resolved = imports.resolve_wkns(db, account.user_id, upload, lookup, budget_secs=10)
-    assert asked == ["514000", "999999", "865985"]
+    # A failure ends neither the lookup nor the next WKN's.
+    assert asked == ["514000", "514000", "999999", *["865985"] * 3]
     assert resolved == {
-        "716460": imports.Resolution(SAP, None, None),
-        "A0RPWH": imports.Resolution(WORLD, "World ETF", None),
-        "514000": imports.Resolution("DE0005140008", "BANK AG", None),
-        "999999": imports.Resolution(None, None, "DE0009999995"),
-        "865985": imports.Resolution(None, None, "DE0008659855"),
+        "716460": imports.Resolution(SAP, None, "found"),
+        "A0RPWH": imports.Resolution(WORLD, "World ETF", "found"),
+        "514000": imports.Resolution("DE0005140008", "BANK AG", "found"),
+        "999999": imports.Resolution(None, None, "unknown"),
+        "865985": imports.Resolution(None, None, "unreachable"),
     }
 
     # Without a WKN's ISIN the commit is refused; with all of them the

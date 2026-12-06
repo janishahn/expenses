@@ -8772,17 +8772,6 @@
       "PortfolioImportHoldingOut": {
         "description": "A position of the bank's holdings file.",
         "properties": {
-          "candidate_isin": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Candidate Isin"
-          },
           "cost_cents": {
             "title": "Cost Cents",
             "type": "integer"
@@ -8801,6 +8790,15 @@
               }
             ],
             "title": "Isin"
+          },
+          "isin_lookup": {
+            "enum": [
+              "found",
+              "unknown",
+              "unreachable"
+            ],
+            "title": "Isin Lookup",
+            "type": "string"
           },
           "quantity_e8": {
             "title": "Quantity E8",
@@ -8827,7 +8825,7 @@
           "wkn",
           "isin",
           "resolved_name",
-          "candidate_isin",
+          "isin_lookup",
           "quantity_e8",
           "cost_cents"
         ],

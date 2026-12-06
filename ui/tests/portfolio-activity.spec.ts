@@ -354,8 +354,9 @@ test.describe("Portfolio activity", () => {
     const holdings = dialog.getByRole("list", { name: "Holdings" })
     await expect(holdings.getByRole("listitem").first()).toContainText(ISIN)
     await expect(dialog.getByRole("button", { name: "Import holdings and 1 booking" })).toBeDisabled()
-    await dialog.getByRole("button", { name: "Use DE0005140008" }).click()
-    await expect(dialog.getByLabel("ISIN of BANK AG")).toHaveValue("DE0005140008")
+    // The offline Consorsbank knows no WKN, so the user enters the ISIN.
+    await expect(dialog.getByText("Consorsbank doesn't know 1 WKN. Enter its ISIN from a statement.")).toBeVisible()
+    await dialog.getByLabel("ISIN of BANK AG").fill("DE0005140008")
     await dialog.getByRole("button", { name: "Import holdings and 1 booking" }).click()
     await expect(page.getByText("Imported holdings and 1 booking")).toBeVisible()
     const created = (await (await fresh.request.get("/api/portfolio/accounts")).json()) as { accounts: { id: number; name: string }[] }
