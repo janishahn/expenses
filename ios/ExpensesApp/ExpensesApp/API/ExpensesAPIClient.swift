@@ -7,7 +7,7 @@ struct ExpensesAPIClient {
     // Responses such as receipt images are cached in memory only, never on disk.
     private static let ephemeralSession = URLSession(configuration: .ephemeral)
 
-    private let decoder: JSONDecoder = {
+    let decoder: JSONDecoder = {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .custom { decoder in
             let container = try decoder.singleValueContainer()
@@ -23,7 +23,7 @@ struct ExpensesAPIClient {
         return decoder
     }()
 
-    private let encoder: JSONEncoder = {
+    let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         return encoder
@@ -1302,7 +1302,7 @@ struct ExpensesAPIClient {
         )
     }
 
-    private func request<ResponseBody: Decodable, RequestBody: Encodable>(
+    func request<ResponseBody: Decodable, RequestBody: Encodable>(
         path: String,
         method: String = "GET",
         bearerToken: String? = nil,
@@ -1318,7 +1318,7 @@ struct ExpensesAPIClient {
         )
     }
 
-    private func request<ResponseBody: Decodable>(
+    func request<ResponseBody: Decodable>(
         path: String,
         method: String = "GET",
         bearerToken: String? = nil
@@ -1331,7 +1331,7 @@ struct ExpensesAPIClient {
         )
     }
 
-    private func request<ResponseBody: Decodable>(
+    func request<ResponseBody: Decodable>(
         path: String,
         method: String,
         bearerToken: String?,
@@ -1348,7 +1348,7 @@ struct ExpensesAPIClient {
         )
     }
 
-    private func request<ResponseBody: Decodable>(
+    func request<ResponseBody: Decodable>(
         path: String,
         method: String,
         bearerToken: String?,
@@ -1393,7 +1393,7 @@ struct ExpensesAPIClient {
         return try decoder.decode(ResponseBody.self, from: data)
     }
 
-    private func dataRequest(
+    func dataRequest(
         path: String,
         method: String = "GET",
         bearerToken: String,
@@ -1445,7 +1445,7 @@ struct ExpensesAPIClient {
         throw APIErrorInfo(message: "HTTPS is required for non-local backend URLs.")
     }
 
-    private func filename(from response: HTTPURLResponse) -> String? {
+    func filename(from response: HTTPURLResponse) -> String? {
         guard let disposition = response.value(forHTTPHeaderField: "Content-Disposition") else {
             return nil
         }
@@ -1494,7 +1494,7 @@ struct ExpensesAPIClient {
     }
 }
 
-private struct EmptyResponse: Decodable {}
+struct EmptyResponse: Decodable {}
 
 private enum BackendDateParser {
     private static let iso8601Fractional: ISO8601DateFormatter = {

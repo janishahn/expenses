@@ -7,6 +7,32 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		001000000000000000000101 /* PortfolioModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000100 /* PortfolioModels.swift */; };
+		001000000000000000000103 /* PortfolioAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000102 /* PortfolioAPI.swift */; };
+		001000000000000000000105 /* AppPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000104 /* AppPages.swift */; };
+		001000000000000000000107 /* ModulesSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000106 /* ModulesSettings.swift */; };
+		001000000000000000000109 /* PortfolioOverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000108 /* PortfolioOverviewView.swift */; };
+		001000000000000000000111 /* OverviewCharts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000110 /* OverviewCharts.swift */; };
+		001000000000000000000113 /* OverviewSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000112 /* OverviewSections.swift */; };
+		001000000000000000000115 /* OverviewSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000114 /* OverviewSheets.swift */; };
+		001000000000000000000118 /* HoldingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000117 /* HoldingView.swift */; };
+		001000000000000000000120 /* HoldingCharts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000119 /* HoldingCharts.swift */; };
+		001000000000000000000122 /* HoldingSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000121 /* HoldingSections.swift */; };
+		001000000000000000000124 /* HoldingSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000123 /* HoldingSheets.swift */; };
+		001000000000000000000127 /* PortfolioActivityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000126 /* PortfolioActivityView.swift */; };
+		001000000000000000000129 /* ActivitySections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000128 /* ActivitySections.swift */; };
+		001000000000000000000131 /* BookingSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000130 /* BookingSheet.swift */; };
+		001000000000000000000133 /* ActivitySheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000132 /* ActivitySheets.swift */; };
+		001000000000000000000136 /* PortfolioImportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000135 /* PortfolioImportSheet.swift */; };
+		001000000000000000000138 /* ImportSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000137 /* ImportSections.swift */; };
+		001000000000000000000141 /* DividendsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000140 /* DividendsView.swift */; };
+		001000000000000000000143 /* DividendsSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000142 /* DividendsSections.swift */; };
+		001000000000000000000146 /* YearSummaryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000145 /* YearSummaryView.swift */; };
+		001000000000000000000148 /* YearSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000147 /* YearSections.swift */; };
+		001000000000000000000151 /* PortfolioStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000150 /* PortfolioStore.swift */; };
+		001000000000000000000153 /* PortfolioRoutes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000152 /* PortfolioRoutes.swift */; };
+		001000000000000000000155 /* PortfolioComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000154 /* PortfolioComponents.swift */; };
+		001000000000000000000157 /* DepotsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000156 /* DepotsView.swift */; };
 		001000000000000000000001 /* ExpensesApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000001 /* ExpensesApp.swift */; };
 		001000000000000000000002 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000002 /* AppModel.swift */; };
 		001000000000000000000003 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000003 /* RootView.swift */; };
@@ -80,6 +106,32 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		002000000000000000000100 /* PortfolioModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioModels.swift; sourceTree = "<group>"; };
+		002000000000000000000102 /* PortfolioAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioAPI.swift; sourceTree = "<group>"; };
+		002000000000000000000104 /* AppPages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPages.swift; sourceTree = "<group>"; };
+		002000000000000000000106 /* ModulesSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModulesSettings.swift; sourceTree = "<group>"; };
+		002000000000000000000108 /* PortfolioOverviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioOverviewView.swift; sourceTree = "<group>"; };
+		002000000000000000000110 /* OverviewCharts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverviewCharts.swift; sourceTree = "<group>"; };
+		002000000000000000000112 /* OverviewSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverviewSections.swift; sourceTree = "<group>"; };
+		002000000000000000000114 /* OverviewSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverviewSheets.swift; sourceTree = "<group>"; };
+		002000000000000000000117 /* HoldingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldingView.swift; sourceTree = "<group>"; };
+		002000000000000000000119 /* HoldingCharts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldingCharts.swift; sourceTree = "<group>"; };
+		002000000000000000000121 /* HoldingSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldingSections.swift; sourceTree = "<group>"; };
+		002000000000000000000123 /* HoldingSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldingSheets.swift; sourceTree = "<group>"; };
+		002000000000000000000126 /* PortfolioActivityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioActivityView.swift; sourceTree = "<group>"; };
+		002000000000000000000128 /* ActivitySections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivitySections.swift; sourceTree = "<group>"; };
+		002000000000000000000130 /* BookingSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingSheet.swift; sourceTree = "<group>"; };
+		002000000000000000000132 /* ActivitySheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivitySheets.swift; sourceTree = "<group>"; };
+		002000000000000000000135 /* PortfolioImportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioImportSheet.swift; sourceTree = "<group>"; };
+		002000000000000000000137 /* ImportSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportSections.swift; sourceTree = "<group>"; };
+		002000000000000000000140 /* DividendsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendsView.swift; sourceTree = "<group>"; };
+		002000000000000000000142 /* DividendsSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendsSections.swift; sourceTree = "<group>"; };
+		002000000000000000000145 /* YearSummaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YearSummaryView.swift; sourceTree = "<group>"; };
+		002000000000000000000147 /* YearSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YearSections.swift; sourceTree = "<group>"; };
+		002000000000000000000150 /* PortfolioStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioStore.swift; sourceTree = "<group>"; };
+		002000000000000000000152 /* PortfolioRoutes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRoutes.swift; sourceTree = "<group>"; };
+		002000000000000000000154 /* PortfolioComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioComponents.swift; sourceTree = "<group>"; };
+		002000000000000000000156 /* DepotsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DepotsView.swift; sourceTree = "<group>"; };
 		002000000000000000000001 /* ExpensesApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExpensesApp.swift; sourceTree = "<group>"; };
 		002000000000000000000002 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		002000000000000000000003 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
@@ -166,6 +218,83 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		004000000000000000000116 /* Overview */ = {
+			isa = PBXGroup;
+			children = (
+				002000000000000000000108 /* PortfolioOverviewView.swift */,
+				002000000000000000000110 /* OverviewCharts.swift */,
+				002000000000000000000112 /* OverviewSections.swift */,
+				002000000000000000000114 /* OverviewSheets.swift */,
+			);
+			path = Overview;
+			sourceTree = "<group>";
+		};
+		004000000000000000000125 /* Holding */ = {
+			isa = PBXGroup;
+			children = (
+				002000000000000000000117 /* HoldingView.swift */,
+				002000000000000000000119 /* HoldingCharts.swift */,
+				002000000000000000000121 /* HoldingSections.swift */,
+				002000000000000000000123 /* HoldingSheets.swift */,
+			);
+			path = Holding;
+			sourceTree = "<group>";
+		};
+		004000000000000000000134 /* Activity */ = {
+			isa = PBXGroup;
+			children = (
+				002000000000000000000126 /* PortfolioActivityView.swift */,
+				002000000000000000000128 /* ActivitySections.swift */,
+				002000000000000000000130 /* BookingSheet.swift */,
+				002000000000000000000132 /* ActivitySheets.swift */,
+			);
+			path = Activity;
+			sourceTree = "<group>";
+		};
+		004000000000000000000139 /* Import */ = {
+			isa = PBXGroup;
+			children = (
+				002000000000000000000135 /* PortfolioImportSheet.swift */,
+				002000000000000000000137 /* ImportSections.swift */,
+			);
+			path = Import;
+			sourceTree = "<group>";
+		};
+		004000000000000000000144 /* Dividends */ = {
+			isa = PBXGroup;
+			children = (
+				002000000000000000000140 /* DividendsView.swift */,
+				002000000000000000000142 /* DividendsSections.swift */,
+			);
+			path = Dividends;
+			sourceTree = "<group>";
+		};
+		004000000000000000000149 /* Year */ = {
+			isa = PBXGroup;
+			children = (
+				002000000000000000000145 /* YearSummaryView.swift */,
+				002000000000000000000147 /* YearSections.swift */,
+			);
+			path = Year;
+			sourceTree = "<group>";
+		};
+		004000000000000000000158 /* Portfolio */ = {
+			isa = PBXGroup;
+			children = (
+				004000000000000000000116 /* Overview */,
+				004000000000000000000125 /* Holding */,
+				004000000000000000000134 /* Activity */,
+				004000000000000000000139 /* Import */,
+				004000000000000000000144 /* Dividends */,
+				004000000000000000000149 /* Year */,
+				002000000000000000000150 /* PortfolioStore.swift */,
+				002000000000000000000152 /* PortfolioRoutes.swift */,
+				002000000000000000000154 /* PortfolioComponents.swift */,
+				002000000000000000000156 /* DepotsView.swift */,
+			);
+			path = Portfolio;
+			sourceTree = "<group>";
+		};
 		004000000000000000000001 = {
 			isa = PBXGroup;
 			children = (
@@ -194,6 +323,7 @@
 		004000000000000000000003 /* App */ = {
 			isa = PBXGroup;
 			children = (
+				002000000000000000000104 /* AppPages.swift */,
 				002000000000000000000001 /* ExpensesApp.swift */,
 				002000000000000000000002 /* AppModel.swift */,
 				002000000000000000000003 /* RootView.swift */,
@@ -204,6 +334,8 @@
 		004000000000000000000004 /* API */ = {
 			isa = PBXGroup;
 			children = (
+				002000000000000000000102 /* PortfolioAPI.swift */,
+				002000000000000000000100 /* PortfolioModels.swift */,
 				002000000000000000000004 /* APIModels.swift */,
 				002000000000000000000033 /* AssistantModels.swift */,
 				002000000000000000000036 /* AISettingsModels.swift */,
@@ -236,6 +368,7 @@
 		004000000000000000000007 /* Features */ = {
 			isa = PBXGroup;
 			children = (
+				004000000000000000000158 /* Portfolio */,
 				004000000000000000000021 /* Admin */,
 				004000000000000000000022 /* Assistant */,
 				004000000000000000000008 /* Auth */,
@@ -256,6 +389,7 @@
 		004000000000000000000008 /* Auth */ = {
 			isa = PBXGroup;
 			children = (
+				002000000000000000000106 /* ModulesSettings.swift */,
 				002000000000000000000008 /* SettingsView.swift */,
 				002000000000000000000064 /* ImportExportView.swift */,
 				002000000000000000000063 /* BalanceSnapshotsView.swift */,
@@ -483,6 +617,32 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				001000000000000000000101 /* PortfolioModels.swift in Sources */,
+				001000000000000000000103 /* PortfolioAPI.swift in Sources */,
+				001000000000000000000105 /* AppPages.swift in Sources */,
+				001000000000000000000107 /* ModulesSettings.swift in Sources */,
+				001000000000000000000109 /* PortfolioOverviewView.swift in Sources */,
+				001000000000000000000111 /* OverviewCharts.swift in Sources */,
+				001000000000000000000113 /* OverviewSections.swift in Sources */,
+				001000000000000000000115 /* OverviewSheets.swift in Sources */,
+				001000000000000000000118 /* HoldingView.swift in Sources */,
+				001000000000000000000120 /* HoldingCharts.swift in Sources */,
+				001000000000000000000122 /* HoldingSections.swift in Sources */,
+				001000000000000000000124 /* HoldingSheets.swift in Sources */,
+				001000000000000000000127 /* PortfolioActivityView.swift in Sources */,
+				001000000000000000000129 /* ActivitySections.swift in Sources */,
+				001000000000000000000131 /* BookingSheet.swift in Sources */,
+				001000000000000000000133 /* ActivitySheets.swift in Sources */,
+				001000000000000000000136 /* PortfolioImportSheet.swift in Sources */,
+				001000000000000000000138 /* ImportSections.swift in Sources */,
+				001000000000000000000141 /* DividendsView.swift in Sources */,
+				001000000000000000000143 /* DividendsSections.swift in Sources */,
+				001000000000000000000146 /* YearSummaryView.swift in Sources */,
+				001000000000000000000148 /* YearSections.swift in Sources */,
+				001000000000000000000151 /* PortfolioStore.swift in Sources */,
+				001000000000000000000153 /* PortfolioRoutes.swift in Sources */,
+				001000000000000000000155 /* PortfolioComponents.swift in Sources */,
+				001000000000000000000157 /* DepotsView.swift in Sources */,
 				001000000000000000000072 /* BankStatementSheets.swift in Sources */,
 				001000000000000000000071 /* BankRowView.swift in Sources */,
 				001000000000000000000070 /* LegacyImportView.swift in Sources */,

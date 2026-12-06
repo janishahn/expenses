@@ -188,3 +188,249 @@ enum AppFormatters {
         return formatter
     }()
 }
+
+// MARK: - Portfolio
+
+extension AppFormatters {
+    /// Shares from units of 1e-8, exact: "217,6971", "1 200", "0,00125".
+    static func shares(_ quantityE8: Int) -> String {
+        let magnitude = quantityE8.magnitude
+        let whole = Int(magnitude / 100_000_000)
+        let fraction = magnitude % 100_000_000
+        var text = groupedInteger(whole)
+        if fraction > 0 {
+            let digits = String(fraction)
+            let padded = String(repeating: "0", count: 8 - digits.count) + digits
+            text += "," + padded.replacing(/0+$/, with: "")
+        }
+        return (quantityE8 < 0 ? "\u{2212}" : "") + text
+    }
+
+    /// A price per share from micros (1e-6 €), exact with at least two decimals:
+    /// "104,82 €", "0,3125 €".
+    static func price(_ priceMicros: Int) -> String {
+        let magnitude = priceMicros.magnitude
+        let cents = magnitude / 10_000
+        let rest = magnitude % 10_000
+        var extra = ""
+        if rest > 0 {
+            let digits = String(rest)
+            extra = (String(repeating: "0", count: 4 - digits.count) + digits).replacing(/0+$/, with: "")
+        }
+        let euros = groupedInteger(Int(cents / 100))
+        let decimals = String(format: "%02d", Int(cents % 100))
+        return (priceMicros < 0 ? "\u{2212}" : "") + "\(euros),\(decimals)\(extra)\u{00A0}€"
+    }
+
+    /// A change as a signed percent to one decimal, as returns and price changes read:
+    /// "+0,6 %", "−1,2 %", "0,0 %". `fraction` is 0.006 for 0,6 %.
+    static func percentChange(_ fraction: Double) -> String {
+        let rounded = (fraction * 1000).rounded() / 10
+        return sign(rounded) + tenths(abs(rounded)) + "\u{00A0}%"
+    }
+
+    /// A share of a whole as a percent: "43 %", and "<1 %" for a share that is not zero
+    /// but rounds to it.
+    static func share(_ fraction: Double) -> String {
+        let percent = fraction * 100
+        if percent > 0 && percent.rounded() == 0 {
+            return "<1\u{00A0}%"
+        }
+        return self.percent(fraction)
+    }
+
+    /// A difference of two percentages in percentage points: "+5,0 pp", "−23,2 pp".
+    /// `points` is 5.0 for 5 points.
+    static func points(_ points: Double) -> String {
+        let rounded = (points * 10).rounded() / 10
+        return sign(rounded) + tenths(abs(rounded)) + "\u{00A0}pp"
+    }
+
+    /// A published rate as given, such as the Basiszins or a tax rate: "3,20 %", "26,375 %".
+    static func rate(_ ratio: Double) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "de_DE")
+        formatter.numberStyle = .decimal
+        formatter.minimumFractionDigits = 2
+        formatter.maximumFractionDigits = 3
+        return (formatter.string(from: NSNumber(value: ratio * 100)) ?? "\(ratio * 100)") + "\u{00A0}%"
+    }
+
+    /// A split's ratio: "4:1".
+    static func splitRatio(numerator: Int, denominator: Int) -> String {
+        "\(numerator):\(denominator)"
+    }
+
+    /// "6 Dec 2025": an API day (UTC midnight), always with its year.
+    static func portfolioDate(_ day: Date) -> String {
+        "\(dayMonth(day)) \(CalendarMonth.calendar.component(.year, from: day))"
+    }
+
+    /// "6 Nov", with the year outside the current one: an API day (UTC midnight).
+    static func portfolioShortDate(_ day: Date) -> String {
+        let year = CalendarMonth.calendar.component(.year, from: day)
+        return year == Calendar.gregorianDays.component(.year, from: .now) ? dayMonth(day) : "\(dayMonth(day)) \(year)"
+    }
+
+    /// "6 Dec" for an API day, whatever the device's region writes, as the web names days.
+    private static func dayMonth(_ day: Date) -> String {
+        let parts = CalendarMonth.calendar.dateComponents([.month, .day], from: day)
+        return "\(parts.day!) \(englishMonths[parts.month! - 1])"
+    }
+
+    private static let englishMonths: [String] = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        return formatter.shortMonthSymbols
+    }()
+
+    /// A window in words: "from 3 Mar 2026 to 9 Apr 2026", or "on 3 Mar 2026" for one day.
+    static func fromTo(_ start: Date, _ end: Date) -> String {
+        start == end ? "on \(portfolioDate(start))" : "from \(portfolioDate(start)) to \(portfolioDate(end))"
+    }
+
+    /// A window as one label: "1 – 20 Apr 2026", "28 Mar – 3 Apr 2026",
+    /// "28 Dec 2025 – 3 Jan 2026".
+    static func dateRange(_ start: Date, _ end: Date) -> String {
+        let calendar = CalendarMonth.calendar
+        let first = calendar.dateComponents([.year, .month], from: start)
+        let last = calendar.dateComponents([.year, .month], from: end)
+        let tail = portfolioDate(end)
+        if start == end {
+            return tail
+        }
+        if first.year != last.year {
+            return "\(portfolioDate(start)) – \(tail)"
+        }
+        if first.month != last.month {
+            return "\(dayMonth(start)) – \(tail)"
+        }
+        return "\(calendar.component(.day, from: start)) – \(tail)"
+    }
+
+    /// A quote's time on the device's clock: "15:42".
+    static func clockTime(_ date: Date) -> String {
+        date.formatted(Date.FormatStyle(locale: Locale(identifier: "de_DE")).hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+    }
+
+    /// An intraday point's time: "Fri 6 Sep, 14:20".
+    static func pointTime(_ date: Date) -> String {
+        "\(date.formatted(Date.FormatStyle().weekday(.abbreviated).day().month(.abbreviated))), \(clockTime(date))"
+    }
+
+    /// Units of 10^-places as a field value that `parseScaled` reads back the same:
+    /// "1234,5678" for shares (8 places) or a price (6 places).
+    static func scaledInput(_ units: Int, places: Int) -> String {
+        let digits = String(units.magnitude)
+        let padded = String(repeating: "0", count: max(0, places + 1 - digits.count)) + digits
+        let whole = padded.dropLast(places)
+        let fraction = String(padded.suffix(places)).replacing(/0+$/, with: "")
+        return (units < 0 ? "-" : "") + whole + (fraction.isEmpty ? "" : ",\(fraction)")
+    }
+
+    /// A non-negative decimal typed by the user as an integer of `places` decimal places,
+    /// exactly: "238,15" with 6 places is 238150000. With both marks the last is the decimal
+    /// mark ("1.234,56", "1,234.56"); a lone comma is a decimal mark, and so is a lone dot
+    /// unless it reads as grouping ("1.500"), which is ambiguous and refused. Nil when the
+    /// text is no such number or has more decimals than `places`.
+    static func parseScaled(_ raw: String, places: Int) -> Int? {
+        var text = raw.filter { !$0.isWhitespace && $0 != "€" }
+        let comma = text.lastIndex(of: ",")
+        let dot = text.lastIndex(of: ".")
+        if let comma, let dot, dot > comma {
+            text = text.replacingOccurrences(of: ",", with: "")
+        } else if comma != nil {
+            text = text.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".")
+        } else if text.wholeMatch(of: /\d{1,3}(\.\d{3})+/) != nil {
+            return nil
+        }
+        guard let match = text.wholeMatch(of: /(\d+)(?:\.(\d*))?/) else {
+            return nil
+        }
+        let fraction = String(match.output.2 ?? "")
+        guard fraction.count <= places else {
+            return nil
+        }
+        return Int(String(match.output.1) + fraction.padding(toLength: places, withPad: "0", startingAt: 0))
+    }
+
+    /// Like `parseAmountCents`, also reading a leading minus, as a tax refund is typed.
+    static func parseSignedAmountCents(_ raw: String) -> Int? {
+        let trimmed = raw.trimmingCharacters(in: .whitespaces)
+        if let first = trimmed.first, first == "-" || first == "\u{2212}" {
+            return parseAmountCents(String(trimmed.dropFirst())).map { -$0 }
+        }
+        return parseAmountCents(trimmed)
+    }
+
+    /// Shares × price in cents, rounded half up. The product passes Int64, so it is taken
+    /// in 128 bits.
+    static func marketValueCents(quantityE8: Int, priceMicros: Int) -> Int {
+        Int((Int128(quantityE8) * Int128(priceMicros) + 500_000_000_000) / 1_000_000_000_000)
+    }
+
+    private static func groupedInteger(_ value: Int) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "de_DE")
+        formatter.numberStyle = .decimal
+        formatter.groupingSeparator = "\u{00A0}"
+        formatter.maximumFractionDigits = 0
+        return formatter.string(from: NSNumber(value: value)) ?? String(value)
+    }
+
+    private static func tenths(_ value: Double) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "de_DE")
+        formatter.numberStyle = .decimal
+        formatter.groupingSeparator = "\u{00A0}"
+        formatter.minimumFractionDigits = 1
+        formatter.maximumFractionDigits = 1
+        return formatter.string(from: NSNumber(value: value)) ?? String(value)
+    }
+
+    private static func sign(_ value: Double) -> String {
+        value < 0 ? "\u{2212}" : value > 0 ? "+" : ""
+    }
+}
+
+/// API days are calendar days that decode as UTC midnight. These convert them for requests,
+/// date pickers and day arithmetic.
+enum PortfolioDay {
+    /// "2026-12-06", as a request sends a day.
+    static func iso(_ day: Date) -> String {
+        AppFormatters.isoDay(day, in: .gmt)
+    }
+
+    /// The day in an API string, such as "2026-12-06".
+    static func date(_ iso: String) -> Date? {
+        let parts = iso.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else {
+            return nil
+        }
+        return CalendarMonth.calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    }
+
+    /// Today on the device's calendar, as an API day.
+    static var today: Date {
+        fromLocal(.now)
+    }
+
+    /// The calendar day a date picker shows, as an API day.
+    static func fromLocal(_ date: Date) -> Date {
+        let parts = Calendar.gregorianDays.dateComponents([.year, .month, .day], from: date)
+        return CalendarMonth.calendar.date(from: parts)!
+    }
+
+    /// An API day as a date a picker shows on the same calendar day.
+    static func toLocal(_ day: Date) -> Date {
+        AppFormatters.localDay(day)
+    }
+
+    static func adding(days: Int = 0, to day: Date) -> Date {
+        CalendarMonth.calendar.date(byAdding: .day, value: days, to: day)!
+    }
+
+    static func year(_ day: Date) -> Int {
+        CalendarMonth.calendar.component(.year, from: day)
+    }
+}

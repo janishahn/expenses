@@ -7,6 +7,9 @@ enum ExpensesAppStorage {
     static let tokenKey = "mobileSessionToken"
     // The stored session's username, which the lock screen fills in.
     static let sessionUsernameKey = "expenses.sessionUsername"
+    // The stored session's modules and tab bar, so a launch shows the user's tabs before
+    // the server answers.
+    static let sessionUserKey = "expenses.sessionUser"
     static let defaultLocalBackendURL = "http://localhost:8000"
 }
 
@@ -43,7 +46,16 @@ final class AppModel {
     var serverTimeZone: TimeZone? { status.flatMap { TimeZone(identifier: $0.timezone) } }
     // A mobile session token is stored. The app shows sign-in until there is one.
     private(set) var hasSession = false
-    var identity: MobileAuthIdentity?
+    var identity: MobileAuthIdentity? {
+        didSet {
+            if let user = identity?.user, user != storedUser {
+                storedUser = user
+                UserDefaults.standard.set(try? JSONEncoder().encode(user), forKey: ExpensesAppStorage.sessionUserKey)
+            }
+        }
+    }
+    // The portfolio state the portfolio pages share, reset with the session.
+    var portfolio = PortfolioState()
     var dashboard: DashboardResponse?
     var dashboardPeriod = PeriodSelection.thisMonth
     var dashboardExcludedTagIDs: [Int] = []
@@ -116,6 +128,7 @@ final class AppModel {
     private var transactionsLoadID = 0
 
     private var apiClient: ExpensesAPIClient
+    private var storedUser: AuthUser?
     private let keychain = KeychainStore(service: ExpensesAppStorage.mobileKeychainService)
 
     private static let appearancePreferenceKey = "expenses.appearancePreference"
@@ -132,6 +145,9 @@ final class AppModel {
         amountsHidden = UserDefaults.standard.bool(forKey: Self.amountsHiddenKey)
         apiClient = ExpensesAPIClient(baseURL: URL(string: initialBaseURLString))
         hasSession = token != nil
+        storedUser = UserDefaults.standard.data(forKey: ExpensesAppStorage.sessionUserKey).flatMap {
+            try? JSONDecoder().decode(AuthUser.self, from: $0)
+        }
         try? FileManager.default.removeItem(at: Self.receiptDownloads)
     }
 
@@ -141,6 +157,16 @@ final class AppModel {
 
     var sessionUsername: String? {
         UserDefaults.standard.string(forKey: ExpensesAppStorage.sessionUsernameKey)
+    }
+
+    /// The signed-in user, or the stored session's until the server answers.
+    var currentUser: AuthUser? {
+        identity?.user ?? storedUser
+    }
+
+    /// The modules the user has switched on; at least one is.
+    var modules: AppModules {
+        AppModules(expenses: currentUser?.expensesEnabled ?? true, portfolio: currentUser?.portfolioEnabled ?? false)
     }
 
     var knownCategories: [CategorySummary] {
@@ -1401,6 +1427,22 @@ final class AppModel {
         return await Self.chartResult { try await load(client, token) }
     }
 
+    /// A write for one screen, whose failure the screen shows. A 401 ends the session.
+    func perform<Response>(_ operation: (ExpensesAPIClient, String) async throws -> Response) async -> Result<Response, APIErrorInfo> {
+        guard let token else {
+            return .failure(APIErrorInfo(message: "Sign in to Expenses first."))
+        }
+        let client = apiClient
+        var response: Response?
+        let succeeded = await runRequestReturningSuccess {
+            response = try await operation(client, token)
+        }
+        if succeeded, let response {
+            return .success(response)
+        }
+        return .failure(lastError ?? APIErrorInfo(message: "The request was cancelled."))
+    }
+
     func generateReportPDF(_ body: ReportOptionsRequest) async -> AttachmentDownload? {
         guard let token else {
             return nil
@@ -2366,7 +2408,7 @@ final class AppModel {
     }
 
     private func prewarmPrimaryTabs() async {
-        guard identity?.authenticated == true else {
+        guard identity?.authenticated == true, modules.expenses else {
             return
         }
         if categoryOptions == nil {
@@ -2493,6 +2535,8 @@ final class AppModel {
     private func clearStoredSession() {
         try? keychain.delete(account: ExpensesAppStorage.tokenKey)
         UserDefaults.standard.removeObject(forKey: ExpensesAppStorage.sessionUsernameKey)
+        UserDefaults.standard.removeObject(forKey: ExpensesAppStorage.sessionUserKey)
+        storedUser = nil
         identity = nil
         hasSession = false
     }
@@ -2542,6 +2586,7 @@ final class AppModel {
         transactionReimbursements = nil
         openReimbursements = nil
         reimbursementExpenseSearch = nil
+        portfolio = PortfolioState()
     }
 
     private func mimeType(for fileURL: URL) -> String {
@@ -2558,6 +2603,11 @@ final class AppModel {
             "application/octet-stream"
         }
     }
+}
+
+struct AppModules: Equatable {
+    var expenses: Bool
+    var portfolio: Bool
 }
 
 private enum AuthMode {

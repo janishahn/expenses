@@ -18,15 +18,25 @@ struct SettingsView: View {
                     Label("Appearance", systemImage: "circle.lefthalf.filled")
                 }
                 .pickerStyle(.menu)
+                // The web keeps the phone tab bar in Appearance.
+                link("Tab Bar", systemImage: "menubar.dock.rectangle") { TabBarSettingsView() }
             }
             .expensesRowBackground()
 
+            ModulesSection()
+
+            // Sections of a module that is off hide.
             Section {
-                link("Categorization", systemImage: "square.on.circle") { CategorizationSettingsView() }
-                if model.aiFeatures.contains("spending_chat") {
-                    link("Assistant", systemImage: "bubble.left.and.bubble.right") { AssistantSettingsView() }
+                if model.modules.expenses {
+                    link("Categorization", systemImage: "square.on.circle") { CategorizationSettingsView() }
+                    if model.aiFeatures.contains("spending_chat") {
+                        link("Assistant", systemImage: "bubble.left.and.bubble.right") { AssistantSettingsView() }
+                    }
+                    link("Balance Snapshots", systemImage: "scalemass") { BalanceSnapshotsView() }
                 }
-                link("Balance Snapshots", systemImage: "scalemass") { BalanceSnapshotsView() }
+                if model.modules.portfolio {
+                    link("Depots", systemImage: "building.columns") { DepotsView() }
+                }
                 link("Import and Export", systemImage: "arrow.up.arrow.down") { ImportExportView() }
             }
             .expensesRowBackground()

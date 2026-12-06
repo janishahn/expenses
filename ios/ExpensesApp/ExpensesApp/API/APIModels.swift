@@ -38,7 +38,7 @@ struct MobileAuthRequest: Codable {
 
 struct MobileAuthIdentity: Codable, Equatable {
     let authenticated: Bool
-    let user: AuthUser?
+    var user: AuthUser?
     let token: String?
     let session: MobileSession?
 
@@ -56,11 +56,28 @@ struct AuthUser: Codable, Equatable {
     let id: Int
     let username: String
     let isAdmin: Bool
+    // The user's modules and phone tab bar, which a saved preference change updates.
+    var expensesEnabled: Bool
+    var portfolioEnabled: Bool
+    var phoneTabs: [PhoneTab]?
 
     enum CodingKeys: String, CodingKey {
         case id
         case username
         case isAdmin = "is_admin"
+        case expensesEnabled = "expenses_enabled"
+        case portfolioEnabled = "portfolio_enabled"
+        case phoneTabs = "phone_tabs"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(Int.self, forKey: .id)
+        username = try container.decode(String.self, forKey: .username)
+        isAdmin = try container.decode(Bool.self, forKey: .isAdmin)
+        expensesEnabled = try container.decode(Bool.self, forKey: .expensesEnabled)
+        portfolioEnabled = try container.decode(Bool.self, forKey: .portfolioEnabled)
+        phoneTabs = try PhoneTab.decodeStored(container, forKey: .phoneTabs)
     }
 }
 

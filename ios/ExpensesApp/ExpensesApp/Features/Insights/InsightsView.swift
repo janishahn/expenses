@@ -35,7 +35,8 @@ struct InsightsView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        // The stack is the tab's or More's, so Insights works in either.
+        Group {
             List {
                 switch insights?.result {
                 case nil:
