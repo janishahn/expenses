@@ -51,7 +51,7 @@ export function PeriodCard({
   }
   return (
     <Sheet title="Period" meta={since ? `since ${formatUnbrokenDate(since)}` : formatDateRange(performance.start, performance.end)}>
-      <PropertyList wide>
+      <PropertyList wide keepRows>
         <Property label="Opening value">
           <Amount cents={performance.start_value_cents} />
         </Property>
