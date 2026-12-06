@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { Fragment, useState, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { DotsThreeIcon } from "@phosphor-icons/react/DotsThree"
 import { WarningIcon } from "@phosphor-icons/react/Warning"
@@ -34,7 +34,6 @@ import {
   useHoldingParent,
   useHoldings,
 } from "../app/portfolio"
-import { usePrivacy } from "../app/privacy"
 import { TERMS, term } from "../app/terms"
 import { shortDateLabel } from "../app/transactions"
 import { Amount, Gain } from "../components/ui/Amount"
@@ -46,7 +45,7 @@ import { EmptyState, Status } from "../components/ui/EmptyState"
 import { useIsDesktop } from "../components/ui/layout-state"
 import { AmountCell, Cell, List, ListFooter, ListHead, Row, type Columns } from "../components/ui/LedgerRow"
 import { Menu, MenuItem } from "../components/ui/Menu"
-import { ErrorBody, LoadingBody, Panel, PanelError } from "../components/ui/Panel"
+import { ErrorBody, LoadingBody, Panel, PanelError, ViewRow } from "../components/ui/Panel"
 import { Property, PropertyList } from "../components/ui/PropertyList"
 import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { SettingRow } from "../components/ui/SettingsShell"
@@ -54,28 +53,29 @@ import { MetricStrip, Sheet, SummaryCard, type Metric } from "../components/ui/S
 import { showToast } from "../components/ui/toast-store"
 import { confirmDialog } from "../components/confirm"
 import { BookingDialog, type BookingDraft } from "./BookingDialog"
+import { DepotScope } from "./DepotScope"
 import { ManualPriceDialog, SymbolDialog } from "./HoldingDialogs"
-import { RANGE_OPTIONS, dayAxis, parseRange, rangeStart, thinned, timeAxis, type ChartRange } from "./portfolio-ranges"
+import { RANGE_OPTIONS, dayAxis, formatPointTime, parseRange, rangeStart, thinned, timeAxis, type ChartRange } from "./portfolio-ranges"
+import { Price } from "./Price"
 import { HoldingNotes, HoldingTagProperties } from "./HoldingNotes"
 
 // Fixed widths on phones too, so each column lines up with its heading. Phones keep three columns,
-// which hold a full date and six-figure amounts at 375px.
+// which hold a full date and six-figure amounts at 375px. Acquired holds "Not in your history".
 const LOT_COLUMNS: Columns = {
-  columns: "84px minmax(0, 1fr) 72px 88px 88px 88px",
+  columns: "136px minmax(0, 1fr) 72px 88px 88px 88px",
   mobileColumns: "minmax(0, 1fr) 96px 96px",
 }
 const SALE_COLUMNS: Columns = {
   columns: "minmax(84px, 1fr) 72px 88px 88px 88px 72px",
   mobileColumns: "minmax(0, 1fr) 96px 96px",
 }
+// A tight card and phones move shares × price under the type, so prices are never cut.
 const BOOKING_COLUMNS: Columns = {
   columns: "96px 88px minmax(0, 1fr) auto",
-  mobileColumns: "auto minmax(0, 1fr) auto",
+  tightColumns: "96px minmax(0, 1fr) auto",
 }
 // Lots and bookings show this many at first; a savings plan adds a lot every month.
 const ROWS_SHOWN = 3
-const FULL_DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
-const DATE_TIME = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
 const PRICE_ENTRY: LegendEntry = { key: "close", label: "Price", color: "var(--ink)", mark: "line" }
 const COST_ENTRY: LegendEntry = { key: "cost", label: "Average cost", color: "var(--ink-3)", mark: "dash" }
 const BOOKING_ENTRIES: LegendEntry[] = [
@@ -93,14 +93,18 @@ function averageCostMicros(position: { cost_cents: number; quantity_e8: number }
 }
 
 // Shares × price of a booking, when it has both.
-function bookingDetail(booking: PortfolioTransaction): string | null {
+function bookingDetail(booking: PortfolioTransaction): ReactNode {
   if (booking.kind === "split" && booking.split_numerator && booking.split_denominator) {
     return `${booking.split_numerator}:${booking.split_denominator}`
   }
   if (booking.quantity_e8 === null) return null
-  return booking.price_micros === null
-    ? formatQuantity(booking.quantity_e8)
-    : `${formatQuantity(booking.quantity_e8)} × ${formatPricePrivate(booking.price_micros)}`
+  return booking.price_micros === null ? (
+    formatQuantity(booking.quantity_e8)
+  ) : (
+    <>
+      {formatQuantity(booking.quantity_e8)} × <Price micros={booking.price_micros} />
+    </>
+  )
 }
 
 // A booking's cash effect: money paid shows in ink, money received in the income tone.
@@ -156,7 +160,7 @@ function pricePlot(
       ...timeAxis(points.map((point) => point.at)),
       values,
       dates: days,
-      pointLabel: (index) => DATE_TIME.format(new Date(points[index].at)),
+      pointLabel: (index) => formatPointTime(points[index].at),
       bookingsAt: booked,
       markers: markersFor(booked, values),
     }
@@ -179,7 +183,7 @@ function pricePlot(
     ...dayAxis(dates),
     values,
     dates,
-    pointLabel: (index) => FULL_DATE.format(new Date(`${dates[index]}T00:00:00Z`)),
+    pointLabel: (index) => formatShortDate(dates[index]),
     bookingsAt: booked,
     markers: markersFor(booked, values),
   }
@@ -242,16 +246,17 @@ function PriceCard({
     setSearchParams(params, { replace: true })
   }
   const price = holding?.price
-  // The latest quote as quoted, like the chart. The holding's price is in the shares held, which
-  // differ from the quote's after a split booked since; an intraday price is never before one.
+  // The latest quote as quoted, like the chart, also once no shares are held. The holding's price is
+  // in the shares held, which differ from the quote's after a split booked since; an intraday price
+  // is never before one.
   const quoted = history.prices[history.prices.length - 1]
   const meta = price?.at ? (
     <>
-      {formatPricePrivate(price.price_micros)} at {formatClockTime(price.at)}
+      <Price micros={price.price_micros} /> at {formatClockTime(price.at)}
     </>
-  ) : price && quoted ? (
+  ) : quoted ? (
     <>
-      {formatPricePrivate(quoted.price_micros)} on {shortDateLabel(quoted.on)}
+      <Price micros={quoted.price_micros} /> on {shortDateLabel(quoted.on)}
     </>
   ) : undefined
   // A booking on a day without a price of its own, such as a Saturday, sits on the price before it
@@ -260,22 +265,39 @@ function PriceCard({
     plot && booking.occurred_on !== plot.dates[index]
       ? `${BOOKING_KIND_LABEL[booking.kind]} on ${shortDateLabel(booking.occurred_on)}`
       : BOOKING_KIND_LABEL[booking.kind]
-  const bookingLine = (booking: PortfolioTransaction, index: number) => `${bookingLabel(booking, index)} ${bookingDetail(booking) ?? ""}`.trim()
+  const bookingsAt = (index: number) =>
+    (plot?.bookingsAt.get(index) ?? []).map((booking, position) => (
+      <Fragment key={booking.id}>
+        {position ? ", " : null}
+        {bookingLabel(booking, index)} {bookingDetail(booking)}
+      </Fragment>
+    ))
+  // A security that never had a price has no range to choose.
+  const neverPriced = !history.prices.length && !intraday.data?.points.length
   return (
     <ChartCard
       title="Price"
       meta={meta}
-      controls={<SegmentedControl label="Range" value={range} options={RANGE_OPTIONS} onChange={setRange} fullWidth={!isDesktop} />}
+      controls={
+        neverPriced ? undefined : <SegmentedControl label="Range" value={range} options={RANGE_OPTIONS} onChange={setRange} fullWidth={!isDesktop} />
+      }
       controlsBelow
-      legend={[PRICE_ENTRY, ...(costValues ? [COST_ENTRY] : []), ...(plot?.markers.length ? BOOKING_ENTRIES : [])]}
+      // A buy or sell entry only for the markers the range draws.
+      legend={[
+        PRICE_ENTRY,
+        ...(costValues ? [COST_ENTRY] : []),
+        ...BOOKING_ENTRIES.filter((entry) => plot?.markers.some((marker) => marker.group === entry.key)),
+      ]}
       empty={
         plot
           ? undefined
           : intradayRange && intraday.isLoading
             ? "Loading…"
-            : range === "1d"
-              ? "No prices today yet"
-              : "No prices in this range"
+            : neverPriced
+              ? "No prices yet"
+              : range === "1d"
+                ? "No prices today yet"
+                : "No prices in this range"
       }
       table={
         plot ? (
@@ -286,9 +308,9 @@ function PriceCard({
               key: String(index),
               cells: [
                 plot.pointLabel(index),
-                formatPricePrivate(value),
-                ...(costValues ? [costValues[index] === null ? "–" : formatPricePrivate(costValues[index])] : []),
-                (plot.bookingsAt.get(index) ?? []).map((booking) => bookingLine(booking, index)).join(", ") || "–",
+                <Price micros={value} />,
+                ...(costValues ? [costValues[index] === null ? "–" : <Price micros={costValues[index]} />] : []),
+                plot.bookingsAt.has(index) ? bookingsAt(index) : "–",
               ],
             }))}
           />
@@ -313,14 +335,14 @@ function PriceCard({
               <ChartTooltip
                 title={plot.pointLabel(index)}
                 rows={[
-                  { key: "close", label: "Price", value: formatPricePrivate(plot.values[index]), color: "var(--ink)", mark: "line" },
+                  { key: "close", label: "Price", value: <Price micros={plot.values[index]} />, color: "var(--ink)", mark: "line" },
                   ...(costValues?.[index] != null
-                    ? [{ key: "cost", label: "Average cost", value: formatPricePrivate(costValues[index]), color: "var(--ink-3)", mark: "dash" as const }]
+                    ? [{ key: "cost", label: "Average cost", value: <Price micros={costValues[index]} />, color: "var(--ink-3)", mark: "dash" as const }]
                     : []),
                   ...(plot.bookingsAt.get(index) ?? []).map((booking) => ({
                     key: String(booking.id),
                     label: bookingLabel(booking, index),
-                    value: bookingDetail(booking) ?? "",
+                    value: bookingDetail(booking),
                     color: "var(--ink)",
                     mark: booking.kind === "sell" ? ("ring" as const) : ("dot" as const),
                   })),
@@ -355,7 +377,8 @@ function LotsCard({
   const [expanded, setExpanded] = useState(false)
   const shownLots = expanded ? lots : lots.slice(0, ROWS_SHOWN)
   return (
-    <Sheet title="Lots" meta={lots.length} body="flush">
+    // An unpriced holding's lots wait for a price, so no count yet.
+    <Sheet title="Lots" meta={unpriced ? undefined : lots.length} body="flush">
       {lots.length ? (
         <>
           <ListHead {...LOT_COLUMNS}>
@@ -498,8 +521,10 @@ function BookingsCard({
           {bookings.slice(0, ROWS_SHOWN).map((booking) => (
             <Row key={booking.id} {...BOOKING_COLUMNS} label={`${BOOKING_KIND_LABEL[booking.kind]} ${formatShortDate(booking.occurred_on)}`} onOpen={() => onOpen(booking)}>
               <Cell tone="muted">{formatShortDate(booking.occurred_on)}</Cell>
-              <Cell>{BOOKING_KIND_LABEL[booking.kind]}</Cell>
-              <Cell tone="muted" hide="mobile">
+              <Cell detail={bookingDetail(booking)} detailOn="tight">
+                {BOOKING_KIND_LABEL[booking.kind]}
+              </Cell>
+              <Cell tone="muted" hide="tight">
                 {bookingDetail(booking)}
               </Cell>
               <AmountCell>
@@ -569,7 +594,7 @@ function SecurityCard({
         {latestManual ? (
           <Property label="Own price" definition={TERMS["Own price"]} editable>
             <span>
-              {formatPricePrivate(latestManual.price_micros)} on {formatShortDate(latestManual.price_date)}{" "}
+              <Price micros={latestManual.price_micros} /> on {formatShortDate(latestManual.price_date)}{" "}
               <Button
                 variant="ghost"
                 size="small"
@@ -596,7 +621,7 @@ function SecurityCard({
 }
 
 // Value, Unrealized gain and Average cost; Dividends and Realized gain only once the scope has
-// one, since most savings-plan positions have neither.
+// one, since most savings-plan positions have neither. A position sold off leads with those two.
 function holdingMetrics(
   holding: PortfolioHolding | undefined,
   unpriced: PortfolioUnpriced | undefined,
@@ -610,13 +635,13 @@ function holdingMetrics(
   const unknown = sales.length - known.length
   const stale = holding?.price.stale
   const averageCost = averageCostMicros(holding ?? unpriced)
-  return [
+  const held: Metric[] = [
     {
       label: "Value",
       value: holding ? <Amount cents={holding.value_cents} /> : "–",
       detail: holding ? (
         stale ? (
-          `Price of ${formatShortDate(holding.price.on)}`
+          `Price on ${shortDateLabel(holding.price.on)}`
         ) : holding.day_change_cents !== null ? (
           <>
             <Gain cents={holding.day_change_cents} /> {changeDay([holding.price.on])}
@@ -642,12 +667,19 @@ function holdingMetrics(
       ? [
           {
             ...term("Average cost"),
-            value: formatPricePrivate(averageCost),
+            value: <Price micros={averageCost} />,
             // While a split is pending the price counts other shares than the cost.
-            detail: holding && !holding.pending_split ? `Price ${formatPricePrivate(holding.price.price_micros)}` : undefined,
+            detail:
+              holding && !holding.pending_split ? (
+                <>
+                  Price <Price micros={holding.price.price_micros} />
+                </>
+              ) : undefined,
           },
         ]
       : []),
+  ]
+  const past: Metric[] = [
     ...(dividendCount
       ? [{ label: "Dividends", value: <Amount cents={dividendsCents} />, detail: `${dividendCount} ${dividendCount === 1 ? "payment" : "payments"}` }]
       : []),
@@ -661,6 +693,7 @@ function holdingMetrics(
         ]
       : []),
   ]
+  return holding || unpriced || !past.length ? [...held, ...past] : past
 }
 
 type HoldingDialog = { kind: "booking"; booking?: PortfolioTransaction; draft?: BookingDraft } | { kind: "price" } | { kind: "symbol" } | null
@@ -668,11 +701,9 @@ type HoldingDialog = { kind: "booking"; booking?: PortfolioTransaction; draft?: 
 // oxlint-disable-next-line complexity
 function HoldingPage() {
   const isDesktop = useIsDesktop()
-  // Prices format through formatPricePrivate, so the page renders again when privacy mode changes.
-  usePrivacy()
   const instrumentId = Number(useParams().instrumentId)
   const [dialog, setDialog] = useState<HoldingDialog>(null)
-  const { depotId } = useDepotScope()
+  const { depotId, setDepotId } = useDepotScope()
   const scope = depotId === null ? "" : `?depot_id=${depotId}`
   const crumbs = [useHoldingParent(depotId === null ? "/portfolio" : `/portfolio?depot=${depotId}`)]
   const history = useQuery({
@@ -703,6 +734,13 @@ function HoldingPage() {
     placeholderData: undefined,
   })
 
+  // While one depot is chosen the page says so, and the pill's ✕ widens it to all depots.
+  const scopeRow =
+    depotId !== null && depots.data ? (
+      <ViewRow>
+        <DepotScope depots={depots.data} depotId={depotId} onChange={setDepotId} />
+      </ViewRow>
+    ) : undefined
   if (!Number.isInteger(instrumentId) || isApiErrorStatus(history.error, 404)) {
     return <PanelError title="Security" parents={crumbs} message="This security is not in your portfolio." returnTo={crumbs[0]} />
   }
@@ -716,7 +754,7 @@ function HoldingPage() {
   }
   if (!history.data || !holdings.data || !allBookings.data || !depots.data || !realized.data || !dividends.data) {
     return (
-      <Panel title="Security" parents={crumbs}>
+      <Panel title="Security" parents={crumbs} viewRow={scopeRow}>
         <ErrorBody message="Unable to load the holding." />
       </Panel>
     )
@@ -742,6 +780,7 @@ function HoldingPage() {
     <Panel
       title={name}
       parents={crumbs}
+      viewRow={scopeRow}
       actions={
         <Menu label="More actions" trigger={<IconButton icon={DotsThreeIcon} label="More actions" />}>
           <MenuItem onSelect={() => setDialog({ kind: "booking", draft: { isin: instrument.isin, account_id: firstDepot } })}>Add booking</MenuItem>
@@ -799,7 +838,8 @@ function HoldingPage() {
           </SettingRow>
         </Sheet>
       ) : null}
-      {isDesktop ? (
+      {/* A sold-off position may have one figure, which needs no summary rows. */}
+      {isDesktop || metrics.length === 1 ? (
         <MetricStrip metrics={metrics} />
       ) : (
         <SummaryCard lead={metrics[0]} metrics={metrics.slice(1)} details />

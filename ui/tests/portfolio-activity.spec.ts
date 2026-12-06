@@ -103,8 +103,10 @@ test.describe("Portfolio activity", () => {
     dialog = page.getByRole("dialog", { name: "Add booking" })
     await dialog.getByLabel("Type").selectOption("sell")
     await dialog.getByLabel("Date").fill("2026-11-03")
-    // A sale needs a security; No security is offered for a fee or tax only.
-    await expect(dialog.getByRole("option", { name: "No security" })).toBeDisabled()
+    // A sale needs a security, so its empty choice is blank and disabled; No security is offered for a fee or tax only.
+    const noSecurity = dialog.getByLabel("Security").locator('option[value=""]')
+    await expect(noSecurity).toHaveText("")
+    await expect(noSecurity).toBeDisabled()
     await dialog.getByLabel("Security").selectOption({ label: ISIN })
     await dialog.getByLabel("Shares", { exact: true }).fill("5")
     await dialog.getByLabel("Price", { exact: true }).fill("110")
@@ -183,6 +185,37 @@ test.describe("Portfolio activity", () => {
     await importDialog.getByLabel(FILES_LABEL).setInputFiles({ name: "fees.csv", mimeType: "text/csv", buffer: Buffer.from("date;kind;fee;net\n2026-11-03;fee;1;-1") })
     await expect(importDialog.getByLabel("Depot")).toHaveValue(String(other))
     await importDialog.getByRole("button", { name: "Cancel" }).click()
+    // Reading stores nothing, so Cancel works while the files are read. A late preview that would
+    // import at once (its depot certain) then neither reopens the dialog nor imports.
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route("**/api/portfolio/imports/preview", async (route) => {
+      await held
+      const response = await route.fetch()
+      const previewed = await response.json()
+      await route.fulfill({ response, json: { ...previewed, depot: { ...previewed.depot, certain: true } } })
+    })
+    let committed = 0
+    page.on("request", (sent) => {
+      if (sent.url().endsWith("/api/portfolio/imports/commit")) committed += 1
+    })
+    const before = await stored(request)
+    await page.getByRole("button", { name: "Import", exact: true }).click()
+    await importDialog.getByLabel(FILES_LABEL).setInputFiles({ name: "fees.csv", mimeType: "text/csv", buffer: Buffer.from("date;kind;fee;net\n2026-11-03;fee;1;-1") })
+    await expect(importDialog.getByText("Reading the files and looking up their securities…")).toBeVisible()
+    await importDialog.getByRole("button", { name: "Cancel" }).click()
+    await expect(importDialog).toHaveCount(0)
+    const late = page.waitForResponse("**/api/portfolio/imports/preview")
+    release()
+    await late
+    await page.unroute("**/api/portfolio/imports/preview")
+    await expect(importDialog).toHaveCount(0)
+    // Opened again, the import starts afresh.
+    await page.getByRole("button", { name: "Import", exact: true }).click()
+    await expect(importDialog.getByRole("button", { name: "CSV template" })).toBeVisible()
+    await importDialog.getByRole("button", { name: "Cancel" }).click()
+    expect(committed).toBe(0)
+    expect(await stored(request)).toEqual(before)
 
     // The bank's holdings file starts the first depot, and a later sale of shares it never held
     // gets missing shares: both show among the bookings, and the overview counts what is missing.
@@ -267,8 +300,9 @@ test.describe("Portfolio activity", () => {
     await dialog.getByLabel(FILES_LABEL).setInputFiles(csv)
     await expect(dialog.getByLabel("Depot")).toHaveValue(String(depotId))
     await expect(dialog.getByText("2 – 20 Nov 2026")).toBeVisible()
-    await expect(dialog).toContainText(/New\s*1\s*Already booked\s*1/)
+    await expect(dialog).toContainText(/Already booked\s*1/)
     const preview = dialog.getByRole("list", { name: "New bookings" })
+    await expect(preview).toContainText(/^New\s*1/)
     await expect(preview.getByRole("listitem")).toHaveCount(1)
     await expect(preview.getByRole("listitem")).toContainText(eur("+2,60 €"))
     const booked = dialog.getByRole("list", { name: "Already booked" })
@@ -292,8 +326,12 @@ test.describe("Portfolio activity", () => {
 
     dialog = await open()
     await dialog.getByLabel(FILES_LABEL).setInputFiles(csv)
-    await expect(dialog).toContainText(/New\s*0\s*Already imported\s*1\s*Already booked\s*1/)
-    await expect(dialog.getByRole("button", { name: "Import 0 bookings" })).toBeDisabled()
+    await expect(dialog).toContainText(/Already imported\s*1\s*Already booked\s*1/)
+    // Nothing in them is new, so the way on is other files.
+    await expect(dialog.getByRole("list", { name: "New bookings" })).toHaveCount(0)
+    await expect(dialog.getByRole("button", { name: "Choose other files" })).toBeVisible()
+    await expect(dialog.getByRole("button", { name: "Other files", exact: true })).toHaveCount(0)
+    await expect(dialog.getByRole("button", { name: /^Import / })).toHaveCount(0)
     await dialog.getByRole("button", { name: "Cancel" }).click()
     expect(await stored(request)).toHaveLength(2)
 

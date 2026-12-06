@@ -28,7 +28,7 @@ import { BudgetBar, ChartLoading, LineChart } from "../components/ui/Charts"
 import { Combobox } from "../components/ui/Combobox"
 import { DayBand } from "../components/ui/DayBand"
 import { EmptyState } from "../components/ui/EmptyState"
-import { EntryAmount, EntryChips, EntryDialog, EntryPreview } from "../components/ui/EntryDialog"
+import { EntryAmount, EntryChips, EntryDialog } from "../components/ui/EntryDialog"
 import { useIsDesktop } from "../components/ui/layout-state"
 import { Cell, List, Row, RowActions, RowFlags, type Columns } from "../components/ui/LedgerRow"
 import { Menu, MenuItem, MenuSeparator } from "../components/ui/Menu"
@@ -44,7 +44,7 @@ import { MetricStrip, Sheet, type Metric } from "../components/ui/Sheet"
 import { Field, FieldGrid, TextField } from "../components/ui/TextField"
 import { Tooltip } from "../components/ui/Tooltip"
 import { buildSearchParams } from "../lib/searchParams"
-import { OVER_PACE, paceState } from "./budget-pace"
+import { overPace } from "./budget-pace"
 
 type BudgetRow = {
   scope_category_id: number | null
@@ -187,15 +187,23 @@ function useSaveBudget(onSaved: () => void, onFailed: (message: string) => void)
   })
 }
 
-// Cumulative spending by day against an even pace to the budget, with the previous month when compared.
-function paceLines(data: BurndownResponse, elapsed: number) {
+// Cumulative spending by day against the budget, with the previous month when compared. While the
+// month runs, a dashed line leads from today's spending to the projected month total; the days
+// between only draw the line, so the tooltip and table show the projection on the last day alone.
+function paceLines(data: BurndownResponse, elapsed: number, projected: number | null) {
   const days = Array.from({ length: data.days_in_month }, (_, index) => index + 1)
   const actual = new Map(data.daily_series.map((row) => [row.day, row.cumulative_cents]))
   const previous = new Map(data.compare_daily_series.map((row) => [row.day, row.cumulative_cents]))
+  const today = actual.get(elapsed)
+  const remaining = data.days_in_month - elapsed
   return {
     days,
-    even: days.map((day) => Math.round((data.budget_amount_cents * day) / data.days_in_month)),
+    budget: days.map(() => data.budget_amount_cents),
     actual: days.map((day) => (day <= elapsed ? (actual.get(day) ?? null) : null)),
+    projection:
+      projected !== null && today !== undefined && remaining > 0
+        ? days.map((day) => (day < elapsed ? null : today + ((projected - today) * (day - elapsed)) / remaining))
+        : [],
     previous: data.compare_daily_series.length ? days.map((day) => previous.get(day) ?? null) : [],
   }
 }
@@ -204,6 +212,7 @@ function PaceChart({
   data,
   month,
   elapsed,
+  projected,
   height,
   xEvery,
   focus,
@@ -211,13 +220,16 @@ function PaceChart({
   data: BurndownResponse
   month: string
   elapsed: number
+  // The projected month total while the month runs, else null.
+  projected: number | null
   height: number
   xEvery: number
   focus?: ChartFocus
 }) {
-  const lines = paceLines(data, elapsed)
+  const lines = paceLines(data, elapsed, projected)
   const start = monthDate(month)
   const dayDate = (day: number) => new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), day))
+  const last = data.days_in_month - 1
   return (
     <LineChart
       labels={lines.days.map(String)}
@@ -227,18 +239,22 @@ function PaceChart({
       idle={elapsed > 0 ? elapsed - 1 : undefined}
       focus={focus}
       series={[
-        { key: "even", values: lines.even, color: "var(--ink-3)", dash: true, width: 1.25 },
+        { key: "budget", values: lines.budget, color: "var(--ink-3)", dash: true, width: 1.25 },
         ...(lines.previous.length ? [{ key: "previous", values: lines.previous, color: "var(--ink-3)", width: 1.25 }] : []),
+        ...(lines.projection.length ? [{ key: "projected", values: lines.projection, dash: true }] : []),
         { key: "actual", values: lines.actual },
       ]}
       tooltip={(index) => (
         <ChartTooltip
           title={shortDateLabel(dayDate(index + 1).toISOString().slice(0, 10))}
           rows={[
-            { key: "even", label: "Even pace", value: <Amount cents={lines.even[index]} decimals={false} />, color: "var(--ink-3)", mark: "dash" },
             ...(lines.actual[index] !== null
               ? [{ key: "actual", label: "Actual", value: <Amount cents={lines.actual[index]} decimals={false} />, color: "var(--ink)", mark: "line" as const }]
               : []),
+            ...(projected !== null && lines.projection.length && index === last
+              ? [{ key: "projected", label: "Projected", value: <Amount cents={projected} decimals={false} />, color: "var(--ink)", mark: "dash" as const }]
+              : []),
+            { key: "budget", label: "Budget", value: <Amount cents={data.budget_amount_cents} decimals={false} />, color: "var(--ink-3)", mark: "dash" },
             ...(lines.previous[index] != null
               ? [{ key: "previous", label: "Previous month", value: <Amount cents={lines.previous[index]} decimals={false} />, color: "var(--ink-3)", mark: "line" as const }]
               : []),
@@ -252,19 +268,22 @@ function PaceChart({
 function OverallPace({
   month,
   elapsed,
+  projected,
   onEdit,
 }: {
   month: string
   elapsed: number
+  projected: number | null
   onEdit: () => void
 }) {
   const isDesktop = useIsDesktop()
   const [compare, setCompare] = useState(false)
   const burndown = useBurndown(month, "overall", compare)
-  const lines = burndown.data ? paceLines(burndown.data, elapsed) : null
+  const lines = burndown.data ? paceLines(burndown.data, elapsed, projected) : null
   const legend: LegendEntry[] = [
-    { key: "actual", label: "Actual", color: "var(--ink)", mark: "line" },
-    { key: "even", label: "Even pace", color: "var(--ink-3)", mark: "dash" },
+    ...(elapsed > 0 ? [{ key: "actual", label: "Actual", color: "var(--ink)", mark: "line" as const }] : []),
+    ...(lines?.projection.length ? [{ key: "projected", label: "Projected", color: "var(--ink)", mark: "dash" as const }] : []),
+    { key: "budget", label: "Budget", color: "var(--ink-3)", mark: "dash" },
     ...(lines?.previous.length ? [{ key: "previous", label: "Previous month", color: "var(--ink-3)", mark: "line" as const }] : []),
   ]
   return (
@@ -284,16 +303,25 @@ function OverallPace({
       legend={legend}
       empty={burndown.isError ? "The pace chart is unavailable" : undefined}
       table={
-        lines ? (
+        lines && burndown.data ? (
           <ChartTable
             label="Overall pace by day"
-            columns={["Day", "Even pace", "Actual", ...(lines.previous.length ? ["Previous month"] : [])]}
+            columns={[
+              "Day",
+              "Actual",
+              ...(lines.projection.length ? ["Projected"] : []),
+              "Budget",
+              ...(lines.previous.length ? ["Previous month"] : []),
+            ]}
             rows={lines.days.map((day, index) => ({
               key: String(day),
               cells: [
                 String(day),
-                <Amount cents={lines.even[index]} />,
                 lines.actual[index] === null ? "–" : <Amount cents={lines.actual[index]} />,
+                ...(lines.projection.length
+                  ? [projected !== null && index === lines.days.length - 1 ? <Amount cents={projected} /> : "–"]
+                  : []),
+                <Amount cents={lines.budget[index]} />,
                 ...(lines.previous.length
                   ? [lines.previous[index] === null ? "–" : <Amount cents={lines.previous[index]} />]
                   : []),
@@ -305,7 +333,15 @@ function OverallPace({
     >
       {(focus) =>
         burndown.data ? (
-          <PaceChart data={burndown.data} month={month} elapsed={elapsed} height={150} xEvery={isDesktop ? 5 : 10} focus={focus} />
+          <PaceChart
+            data={burndown.data}
+            month={month}
+            elapsed={elapsed}
+            projected={projected}
+            height={150}
+            xEvery={isDesktop ? 5 : 10}
+            focus={focus}
+          />
         ) : (
           <ChartLoading height={150} />
         )
@@ -456,6 +492,7 @@ function AddBudgetDialog({ data, onClose }: { data: BudgetResponse; onClose: () 
   const [categoryId, setCategoryId] = useState<number | null>(null)
   const [start, setStart] = useState(data.month_value)
   const [end, setEnd] = useState("")
+  const [amountError, setAmountError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const save = useSaveBudget(onClose, setError)
   const yearly = frequency === "yearly"
@@ -466,10 +503,8 @@ function AddBudgetDialog({ data, onClose }: { data: BudgetResponse; onClose: () 
   const submit = () => {
     setError(null)
     const amountCents = parseAmountCents(amount)
-    if (amountCents === null) {
-      setError("Enter a valid amount.")
-      return
-    }
+    setAmountError(amountCents === null ? (amount.trim() ? "Enter a valid amount." : "Enter an amount.") : null)
+    if (amountCents === null) return
     const startsOn = yearly ? `${start}-01-01` : `${start}-01`
     const existing = data.templates.find(
       (template) =>
@@ -526,11 +561,13 @@ function AddBudgetDialog({ data, onClose }: { data: BudgetResponse; onClose: () 
       pending={save.isPending}
       error={error}
     >
-      <EntryAmount autoFocus placeholder="0,00 €" value={amount} onChange={(event) => setAmount(event.target.value)} />
-      <EntryPreview>
-        {yearly ? "Per year" : "Per month"}, from {yearly ? start : MONTH_LONG.format(monthDate(start))}
-        {end ? ` until ${yearly ? end : MONTH_LONG.format(monthDate(end))}` : ""}
-      </EntryPreview>
+      <EntryAmount
+        autoFocus
+        placeholder="0,00 €"
+        value={amount}
+        error={amountError}
+        onChange={(event) => setAmount(event.target.value)}
+      />
       <EntryChips>
         <Combobox
           label="Category"
@@ -642,11 +679,6 @@ function BudgetsPage() {
   const viewRow = (
     <ViewRow>
       <MonthPicker value={shownMonth} onChange={setMonth} loading={isPlaceholderData} />
-      {shownMonth === currentMonth(now) ? null : (
-        <Button variant="ghost" onClick={() => setMonth(currentMonth(now))}>
-          Today
-        </Button>
-      )}
     </ViewRow>
   )
   if (isLoading) {
@@ -669,9 +701,11 @@ function BudgetsPage() {
   const closePeek = () => setSearchParams(buildSearchParams(searchParams, { peek: null }), { replace: true })
 
   const monthLabel = MONTH_LONG.format(monthDate(data.month_value))
-  const elapsed = daysElapsed(data.month_value, now)
   const daysInMonth = monthDays(data.month_value)
-  const pace = data.month_value === currentMonth(now) ? elapsed / daysInMonth : null
+  // The server's days, so the projection and the pace state agree with the spending it counted.
+  const elapsed = data.progress[0]?.days_elapsed ?? daysElapsed(data.month_value, now)
+  // Only a month in progress has a projection; a past month is settled, a future one not begun.
+  const inProgress = elapsed > 0 && elapsed < daysInMonth
   const categoriesById = new Map(data.categories.map((category) => [category.id, category]))
   const progressByScope = new Map(data.progress.map((row) => [scopeKey(row.scope_category_id), row]))
   const yearlySpent = new Map(data.yearly_spent.map((row) => [scopeKey(row.scope_category_id), row.spent_cents]))
@@ -695,7 +729,6 @@ function BudgetsPage() {
     overallProgress?.projected_total_cents ??
     sum(categoryBudgets, (row) => progressByScope.get(scopeKey(row.scope_category_id))?.projected_total_cents ?? 0)
   const daysRemaining = daysInMonth - elapsed
-  const ratio = allocation ? projected / allocation : 0
   const hasBudgets = data.budgets.length > 0 || data.yearly_budgets.length > 0
 
   const metrics: Metric[] = [
@@ -726,17 +759,15 @@ function BudgetsPage() {
           </>
         ) : undefined,
     },
-    {
-      label: "Projected",
-      value: <Amount cents={projected} tone={projected > allocation * OVER_PACE ? "over" : undefined} />,
-      detail:
-        elapsed === 0
-          ? `Pacing starts in ${monthLabel}`
-          : allocation === 0 && projected > 0
-            ? // A zero budget has no ratio to show.
-              "Over pace"
-            : paceState(ratio),
-    },
+    ...(inProgress
+      ? [
+          {
+            label: "Projected",
+            value: <Amount cents={projected} tone={overPace(projected, allocation) ? "over" : undefined} />,
+            detail: overPace(projected, allocation) ? "Over pace" : "On pace",
+          },
+        ]
+      : []),
   ]
 
   const budgetRow = (kind: Kind, row: BudgetRow) => {
@@ -747,6 +778,7 @@ function BudgetsPage() {
     const usual = (kind === "month" ? monthlyTemplates : yearlyTemplates).get(scopeKey(row.scope_category_id))?.amount_cents
     const adjusted =
       row.source === "override" ? (usual === undefined ? "Adjusted" : `Adjusted from ${formatAmountPrivate(usual, "balance", false)}`) : null
+    const rowProjected = kind === "month" && inProgress ? progressByScope.get(scopeKey(row.scope_category_id))?.projected_total_cents : undefined
     return (
       <Row
         key={key}
@@ -767,12 +799,16 @@ function BudgetsPage() {
         <BudgetBar
           ratio={row.amount_cents ? rowSpent / row.amount_cents : 0}
           over={rowRemaining < 0}
-          pace={kind === "month" ? pace : null}
+          // The tick marks the projected month total; nothing projected draws none.
+          pace={rowProjected && row.amount_cents ? rowProjected / row.amount_cents : null}
         />
         <Cell align="right" tone="muted" hide="narrow">
           <SpentAgainst spent={rowSpent} amount={row.amount_cents} />
         </Cell>
-        <Cell align="right">
+        <Cell
+          align="right"
+          detail={rowProjected !== undefined && rowRemaining >= 0 && overPace(rowProjected, row.amount_cents) ? "Over pace" : undefined}
+        >
           <LeftOrOver remaining={rowRemaining} />
         </Cell>
       </Row>
@@ -901,9 +937,9 @@ function BudgetsPage() {
               {kind === "year" ? template.ends_on.slice(0, 4) : MONTH_SHORT.format(monthDate(template.ends_on.slice(0, 7)))}
             </Property>
           ) : null}
-          {progress && progress.days_elapsed > 0 ? (
+          {progress && inProgress ? (
             <Property label="Projected">
-              <Amount cents={progress.projected_total_cents} tone={progress.projected_total_cents > row.amount_cents * OVER_PACE ? "over" : undefined} />
+              <Amount cents={progress.projected_total_cents} tone={overPace(progress.projected_total_cents, row.amount_cents) ? "over" : undefined} />
             </Property>
           ) : null}
           {progress && progress.remaining_cents > 0 && progress.days_remaining > 0 ? (
@@ -923,7 +959,14 @@ function BudgetsPage() {
           <>
             <PeekSection title="Pace">
               {burndown ? (
-                <PaceChart data={burndown} month={data.month_value} elapsed={elapsed} height={110} xEvery={10} />
+                <PaceChart
+                  data={burndown}
+                  month={data.month_value}
+                  elapsed={elapsed}
+                  projected={progress && inProgress ? progress.projected_total_cents : null}
+                  height={110}
+                  xEvery={10}
+                />
               ) : peekBurndown.isError ? (
                 <EmptyState inline>The pace chart is unavailable</EmptyState>
               ) : (
@@ -987,7 +1030,12 @@ function BudgetsPage() {
           <>
             {data.budgets.length ? <MetricStrip metrics={metrics} /> : null}
             {overall ? (
-              <OverallPace month={data.month_value} elapsed={elapsed} onEdit={() => openPeek("month", overall)} />
+              <OverallPace
+                month={data.month_value}
+                elapsed={elapsed}
+                projected={inProgress ? (overallProgress?.projected_total_cents ?? null) : null}
+                onEdit={() => openPeek("month", overall)}
+              />
             ) : null}
             {showList ? (
               <List scroll={false} label="Budgets">

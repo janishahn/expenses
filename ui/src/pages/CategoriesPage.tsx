@@ -28,7 +28,7 @@ import { MenuItem } from "../components/ui/Menu"
 import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
 import { Peek, PeekHeadline, PeekLayout, PeekSection } from "../components/ui/Peek"
 import { PeriodControl } from "../components/ui/PeriodControl"
-import { DEFAULT_PERIOD_PRESETS, periodFromSearch, periodLabel, writePeriodToSearch, type PeriodSelection } from "../components/ui/period"
+import { periodFromSearch, writePeriodToSearch, type PeriodSelection } from "../components/ui/period"
 import { Pill } from "../components/ui/Pill"
 import { PaletteRadio } from "../components/ui/Radio"
 import { InlineText, Property, PropertyButton, PropertyList } from "../components/ui/PropertyList"
@@ -49,7 +49,7 @@ type SortField = "usage" | "name"
 
 const DEFAULT_PERIOD: PeriodSelection = { slug: "all" }
 const CATEGORY_COLUMNS: Columns = { columns: "18px minmax(0, 1fr) 100px" }
-const RECENT_COLUMNS = "minmax(0, 1fr) auto"
+const RECENT_COLUMNS = "minmax(0, 1fr) auto auto"
 const SORT_KEYS: ReadonlyArray<SortKey<SortField>> = [
   { key: "usage", label: "Usage", directions: { asc: "Least used first", desc: "Most used first" }, defaultDirection: "desc" },
   { key: "name", label: "Name", directions: { asc: "A to Z", desc: "Z to A" }, defaultDirection: "asc" },
@@ -196,22 +196,106 @@ function categoryMergeCounts(counts: Record<string, number>) {
   )
 }
 
+// Archive offers Undo. The hooks live in the menu, so they run only while a menu is open.
+function useCategoryLifecycle(category: CategoryListItem) {
+  const queryClient = useQueryClient()
+  const restore = useMutation({
+    mutationFn: () => apiFetch(`/api/categories/${category.id}/restore`, { method: "POST" }),
+    onSuccess: () => invalidateCategories(queryClient),
+    onError: (failure) => showToast({ message: getApiErrorMessage(failure, "Unable to restore the category.") }),
+  })
+  const archive = useMutation({
+    mutationFn: () => apiFetch(`/api/categories/${category.id}/archive`, { method: "POST" }),
+    onSuccess: () => {
+      invalidateCategories(queryClient)
+      showToast({ message: `Archived ${category.name}.`, action: { label: "Undo", onClick: () => restore.mutate() } })
+    },
+    onError: (failure) => showToast({ message: getApiErrorMessage(failure, "Unable to archive the category.") }),
+  })
+  return { archive: () => archive.mutate(), restore: () => restore.mutate() }
+}
+
+// The app files transactions without a category under this one, found by its name.
+function isFixedCategory(category: CategoryListItem): boolean {
+  return category.name.toLowerCase() === "uncategorized"
+}
+
+function mergeTargetsOf(category: CategoryListItem, categories: CategoryListItem[]): CategoryListItem[] {
+  return categories.filter((entry) => entry.id !== category.id && entry.type === category.type && !entry.archived_at)
+}
+
+// The peek's ⋯ menu and the row's context menu; an active fixed category has none.
+function categoryMenu(category: CategoryListItem, categories: CategoryListItem[], onMerge: () => void) {
+  if (!category.archived_at && isFixedCategory(category)) return
+  return <CategoryMenuItems category={category} onMerge={mergeTargetsOf(category, categories).length ? onMerge : undefined} />
+}
+
+// Absent `onMerge` means there is no category to merge into.
+function CategoryMenuItems({ category, onMerge }: { category: CategoryListItem; onMerge?: () => void }) {
+  const { archive, restore } = useCategoryLifecycle(category)
+  if (category.archived_at) {
+    return (
+      <MenuItem icon={ArrowCounterClockwiseIcon} onSelect={restore}>
+        Restore
+      </MenuItem>
+    )
+  }
+  return (
+    <>
+      {onMerge ? (
+        <MenuItem icon={GitMergeIcon} onSelect={onMerge}>
+          Merge into…
+        </MenuItem>
+      ) : null}
+      <MenuItem icon={ArchiveIcon} onSelect={archive}>
+        Archive
+      </MenuItem>
+    </>
+  )
+}
+
+function CategoryMergeDialog({
+  source,
+  targets,
+  onClose,
+  onMerged,
+}: {
+  source: CategoryListItem
+  targets: CategoryListItem[]
+  onClose: () => void
+  onMerged: (target: CategoryListItem) => void
+}) {
+  return (
+    <MergeDialog
+      source={source}
+      targets={targets}
+      noun="category"
+      errorMessage="Unable to merge categories."
+      endpoint="/api/categories/merge"
+      body={(targetId) => ({ source_category_id: source.id, target_category_id: targetId })}
+      invalidate={["categories", "transactions", "insights", "budgets", "recurring", "rules"]}
+      renderCounts={categoryMergeCounts}
+      onClose={onClose}
+      onMerged={onMerged}
+    />
+  )
+}
+
 function CategoryPeek({
   category: stored,
   period,
   categories,
   onClose,
-  onMerged,
+  onMerge,
 }: {
   category: CategoryListItem
   period: PeriodSelection
   categories: CategoryListItem[]
   onClose: () => void
-  onMerged: (target: CategoryListItem) => void
+  onMerge: () => void
 }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const [merging, setMerging] = useState(false)
   const {
     view: category,
     errors,
@@ -229,24 +313,8 @@ function CategoryPeek({
     queryKey: ["transactions", "category-recent", category.id, ledgerParams.toString()],
     queryFn: () => apiFetch<TransactionsResponse>(`/api/transactions?${ledgerParams.toString()}&limit=5`),
   })
-  const restore = useMutation({
-    mutationFn: () => apiFetch(`/api/categories/${category.id}/restore`, { method: "POST" }),
-    onSuccess: () => invalidateCategories(queryClient),
-    onError: (failure) => showToast({ message: getApiErrorMessage(failure, "Unable to restore the category.") }),
-  })
-  const archive = useMutation({
-    mutationFn: () => apiFetch(`/api/categories/${category.id}/archive`, { method: "POST" }),
-    onSuccess: () => {
-      invalidateCategories(queryClient)
-      showToast({ message: `Archived ${category.name}.`, action: { label: "Undo", onClick: () => restore.mutate() } })
-    },
-    onError: (failure) => showToast({ message: getApiErrorMessage(failure, "Unable to archive the category.") }),
-  })
-  const archived = Boolean(category.archived_at)
-  // The app files transactions without a category under this one, found by its name.
-  const fixed = category.name.toLowerCase() === "uncategorized"
-  const sum = category.type === "income" ? category.income_cents : category.expense_cents
-  const mergeTargets = categories.filter((entry) => entry.id !== category.id && entry.type === category.type && !entry.archived_at)
+  const fixed = isFixedCategory(category)
+  const income = category.type === "income"
   const recentItems = recent.data?.items ?? []
   const fromParams = new URLSearchParams(ledgerParams)
   fromParams.set("from", "categories")
@@ -256,24 +324,7 @@ function CategoryPeek({
       parent="Categories"
       title={category.name}
       onClose={onClose}
-      menu={
-        archived ? (
-          <MenuItem icon={ArrowCounterClockwiseIcon} onSelect={() => restore.mutate()}>
-            Restore
-          </MenuItem>
-        ) : fixed ? undefined : (
-          <>
-            {mergeTargets.length ? (
-              <MenuItem icon={GitMergeIcon} onSelect={() => setMerging(true)}>
-                Merge into…
-              </MenuItem>
-            ) : null}
-            <MenuItem icon={ArchiveIcon} onSelect={() => archive.mutate()}>
-              Archive
-            </MenuItem>
-          </>
-        )
-      }
+      menu={categoryMenu(category, categories, onMerge)}
     >
       {fixed ? (
         <PeekHeadline title={category.name} />
@@ -293,6 +344,11 @@ function CategoryPeek({
           }}
         />
       )}
+      {/* Uses count reimbursements too, so the amount and the count are separate facts. */}
+      <PeekHeadline
+        figure={<Amount cents={income ? category.income_cents : category.expense_cents} kind={income ? "income" : "expense"} />}
+        detail={income ? "received" : "spent"}
+      />
       <PropertyList>
         <Property label="Type">{category.type === "income" ? "Income" : "Expense"}</Property>
         <Property label="Icon" editable error={errors.icon}>
@@ -326,10 +382,6 @@ function CategoryPeek({
             trigger={<PropertyButton>{category.order ?? 0}</PropertyButton>}
           />
         </Property>
-        {/* Uses count reimbursements too, so the amount and the count are separate facts. */}
-        <Property label={periodLabel(period, DEFAULT_PERIOD_PRESETS)}>
-          <Amount cents={sum} kind={category.type === "income" ? "income" : "expense"} />
-        </Property>
         <Property label="Uses">{formatCount(category.usage_count ?? 0)}</Property>
         {category.archived_at ? <Property label="Archived">{formatShortDate(category.archived_at)}</Property> : null}
       </PropertyList>
@@ -353,6 +405,7 @@ function CategoryPeek({
                 onOpen={() => navigate(`/transactions/${item.id}`)}
               >
                 <Cell>{item.title ?? "Untitled"}</Cell>
+                <Cell tone="muted">{formatShortDate(item.date)}</Cell>
                 <AmountCell>
                   <TransactionAmount row={item} />
                 </AmountCell>
@@ -363,23 +416,6 @@ function CategoryPeek({
           <EmptyState inline>{recent.isLoading ? "Loading…" : recent.isError ? "Unable to load transactions." : "None"}</EmptyState>
         )}
       </PeekSection>
-      {merging ? (
-        <MergeDialog
-          source={category}
-          targets={mergeTargets}
-          noun="category"
-          errorMessage="Unable to merge categories."
-          endpoint="/api/categories/merge"
-          body={(targetId) => ({ source_category_id: category.id, target_category_id: targetId })}
-          invalidate={["categories", "transactions", "insights", "budgets", "recurring", "rules"]}
-          renderCounts={categoryMergeCounts}
-          onClose={() => setMerging(false)}
-          onMerged={(target) => {
-            setMerging(false)
-            onMerged(target)
-          }}
-        />
-      ) : null}
     </Peek>
   )
 }
@@ -388,6 +424,7 @@ function CategoriesPage() {
   const isDesktop = useIsDesktop()
   const [searchParams, setSearchParams] = useSearchParams()
   const [adding, setAdding] = useState(false)
+  const [merging, setMerging] = useState<CategoryListItem | null>(null)
   const [sort, setSort] = useState<{ field: SortField; direction: SortDirection }>({ field: "usage", direction: "desc" })
   const period = periodFromSearch(searchParams, DEFAULT_PERIOD)
   const peekId = Number(searchParams.get("peek")) || null
@@ -398,19 +435,41 @@ function CategoriesPage() {
     queryFn: () => apiFetch<CategoriesPageResponse>(`/api/categories?${queryString}`),
   })
 
-  const periodControl = <PeriodControl value={period} onChange={(next) => setSearchParams(writePeriodToSearch(searchParams, next))} loading={isPlaceholderData} />
-  // The period control stays, so a period that fails to load can be left.
+  // The header and view row stay in every state, so the page does not move when the list arrives,
+  // and a period that fails to load can be left.
+  const addButton = (
+    <Button variant="primary" icon={PlusIcon} aria-label="Add category" onClick={() => setAdding(true)}>
+      {isDesktop ? "Add category" : "Add"}
+    </Button>
+  )
+  const viewRow = (
+    <ViewRow
+      end={
+        <SortMenu
+          keys={SORT_KEYS}
+          value={sort.field}
+          direction={sort.direction}
+          onChange={(field, direction) => setSort({ field, direction })}
+        />
+      }
+    >
+      <PeriodControl value={period} onChange={(next) => setSearchParams(writePeriodToSearch(searchParams, next))} loading={isPlaceholderData} />
+    </ViewRow>
+  )
+  const addDialog = adding ? <AddCategoryDialog onClose={() => setAdding(false)} /> : null
   if (isLoading) {
     return (
-      <Panel title="Categories" viewRow={<ViewRow>{periodControl}</ViewRow>}>
+      <Panel title="Categories" actions={addButton} viewRow={viewRow}>
         <LoadingBody label="Loading categories…" />
+        {addDialog}
       </Panel>
     )
   }
   if (error || !data) {
     return (
-      <Panel title="Categories" viewRow={<ViewRow>{periodControl}</ViewRow>}>
+      <Panel title="Categories" actions={addButton} viewRow={viewRow}>
         <ErrorBody message="Unable to load categories." />
+        {addDialog}
       </Panel>
     )
   }
@@ -431,10 +490,7 @@ function CategoriesPage() {
       period={period}
       categories={data.categories}
       onClose={() => update({ peek: null }, true)}
-      onMerged={(target) => {
-        showToast({ message: `Merged ${peekCategory.name} into ${target.name}.` })
-        update({ peek: String(target.id) }, true)
-      }}
+      onMerge={() => setMerging(peekCategory)}
     />
   ) : null
 
@@ -450,6 +506,7 @@ function CategoriesPage() {
             dim={Boolean(category.archived_at)}
             selected={category.id === peekId}
             onOpen={() => update({ peek: String(category.id) })}
+            contextMenu={categoryMenu(category, data.categories, () => setMerging(category))}
           >
             <CategoryGlyph color={category.color} icon={category.icon} name={category.name} />
             <Cell strong>{category.name}</Cell>
@@ -476,32 +533,22 @@ function CategoriesPage() {
   )
 
   return (
-    <Panel
-      title="Categories"
-      layout="fill"
-      peekOpen={peek !== null}
-      actions={
-        <Button variant="primary" icon={PlusIcon} aria-label="Add category" onClick={() => setAdding(true)}>
-          {isDesktop ? "Add category" : "Add"}
-        </Button>
-      }
-      viewRow={
-        <ViewRow
-          end={
-            <SortMenu
-              keys={SORT_KEYS}
-              value={sort.field}
-              direction={sort.direction}
-              onChange={(field, direction) => setSort({ field, direction })}
-            />
-          }
-        >
-          {periodControl}
-        </ViewRow>
-      }
-    >
+    <Panel title="Categories" layout="fill" peekOpen={peek !== null} actions={addButton} viewRow={viewRow}>
       <PeekLayout peek={peek} main={main} />
-      {adding ? <AddCategoryDialog onClose={() => setAdding(false)} /> : null}
+      {addDialog}
+      {merging ? (
+        <CategoryMergeDialog
+          source={merging}
+          targets={mergeTargetsOf(merging, data.categories)}
+          onClose={() => setMerging(null)}
+          onMerged={(target) => {
+            setMerging(null)
+            showToast({ message: `Merged ${merging.name} into ${target.name}.` })
+            // A merge from the open peek moves the peek to the target; one from a row leaves it.
+            if (merging.id === peekId) update({ peek: String(target.id) }, true)
+          }}
+        />
+      ) : null}
     </Panel>
   )
 }

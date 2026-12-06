@@ -143,9 +143,12 @@ function TagDetail({
     >
       <MetricStrip
         metrics={[
-          { label: "Expenses", value: <Amount cents={kpis.expenses} /> },
-          { label: "Income", value: <Amount cents={kpis.income} /> },
-          { label: "Balance", value: <Amount cents={kpis.balance} /> },
+          { label: "Spent", value: <Amount cents={kpis.expenses} /> },
+          { label: "Income", value: <Amount cents={kpis.income} kind="income" /> },
+          {
+            label: "Net",
+            value: <Amount cents={kpis.balance} kind="signed" tone={kpis.balance > 0 ? "income" : undefined} />,
+          },
         ]}
       />
       <CardRow wide>

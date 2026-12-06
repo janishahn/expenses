@@ -1,6 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react"
 import { useQuery, type UseQueryResult } from "@tanstack/react-query"
-import { BankIcon } from "@phosphor-icons/react/Bank"
 import { ChartPieSliceIcon } from "@phosphor-icons/react/ChartPieSlice"
 import { EyeIcon } from "@phosphor-icons/react/Eye"
 import { EyeSlashIcon } from "@phosphor-icons/react/EyeSlash"
@@ -17,7 +16,7 @@ import type {
   PortfolioRealizedGains,
   PortfolioUnpriced,
 } from "../app/api-types"
-import { formatCount, formatFromTo, formatPercent, formatPricePrivate, formatQuantity, formatShortDate, formatUnbrokenDate } from "../app/format"
+import { formatCount, formatFromTo, formatPercent, formatQuantity, formatShortDate, formatUnbrokenDate } from "../app/format"
 import {
   INSTRUMENT_KIND_LABEL,
   PORTFOLIO_KEY,
@@ -50,10 +49,7 @@ import { DayBand } from "../components/ui/DayBand"
 import { EmptyState, Status } from "../components/ui/EmptyState"
 import { useIsDesktop } from "../components/ui/layout-state"
 import { AmountCell, AmountPrefix, Cell, List, ListHead, Row, type Columns } from "../components/ui/LedgerRow"
-import { Menu, MenuItem, MenuSeparator } from "../components/ui/Menu"
 import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
-import { Pill } from "../components/ui/Pill"
-import { SettingRow } from "../components/ui/SettingsShell"
 import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { MetricStrip, Sheet, SummaryCard, type Metric } from "../components/ui/Sheet"
 import { Term } from "../components/ui/Term"
@@ -61,25 +57,27 @@ import { TextField } from "../components/ui/TextField"
 import { SortMenu, type SortDirection, type SortKey } from "../components/ui/SortMenu"
 import { categoryColor } from "../components/ui/tokens"
 import { BookingDialog } from "./BookingDialog"
+import { DepotScope } from "./DepotScope"
 import { PortfolioImportDrop } from "./PortfolioImportDrop"
 import { useOpenImport } from "./portfolio-import"
 import { CompareDialog, PeriodCard, ReturnsCard } from "./PortfolioPeriodCards"
-import { VALUE_RANGE_OPTIONS, dayAxis, rangeBase, thinned, timeAxis, valueWindow, type ValueRange } from "./portfolio-ranges"
+import { VALUE_RANGE_OPTIONS, dayAxis, formatPointTime, sinceDay, thinned, timeAxis, valueWindow, type ValueRange } from "./portfolio-ranges"
+import { Price } from "./Price"
 import { TagAllocation } from "./TagAllocation"
 
+// A chosen depot drops the Depot column, which would repeat it on every row.
 const HOLDING_COLUMNS: Columns = {
   columns: "18px minmax(100px, 1fr) minmax(0, 140px) 88px 112px 68px 160px 120px",
   narrowColumns: "18px minmax(0, 1fr) 112px 68px 160px 120px",
   mobileColumns: "18px minmax(0, 1fr) auto auto",
 }
+const HOLDING_COLUMNS_ONE_DEPOT: Columns = { ...HOLDING_COLUMNS, columns: "18px minmax(100px, 1fr) 88px 112px 68px 160px 120px" }
 const CLOSED_COLUMNS: Columns = {
   columns: "18px minmax(160px, 1fr) minmax(0, 140px) 104px 128px",
   narrowColumns: "18px minmax(0, 1fr) 104px 128px",
   mobileColumns: "18px minmax(0, 1fr) auto",
 }
-
-const FULL_DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
-const DATE_TIME = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+const CLOSED_COLUMNS_ONE_DEPOT: Columns = { ...CLOSED_COLUMNS, columns: "18px minmax(160px, 1fr) 104px 128px" }
 
 type SortField = "value" | "name" | "today" | "unrealized"
 const SORT_KEYS: ReadonlyArray<SortKey<SortField>> = [
@@ -117,7 +115,7 @@ function intradayPlot(points: PortfolioIntraday["points"]): Plot {
     ...timeAxis(points.map((point) => point.at)),
     values: points.map((point) => point.value_cents),
     invested: null,
-    pointLabel: (index) => DATE_TIME.format(new Date(points[index].at)),
+    pointLabel: (index) => formatPointTime(points[index].at),
     dates: points.map((point) => localIsoDate(new Date(point.at))),
   }
 }
@@ -127,7 +125,7 @@ function dailyPlot(points: PortfolioPerformance["points"]): Plot {
     ...dayAxis(points.map((point) => point.date)),
     values: points.map((point) => point.value_cents),
     invested: points.map((point) => point.invested_cents),
-    pointLabel: (index) => FULL_DATE.format(new Date(`${points[index].date}T00:00:00Z`)),
+    pointLabel: (index) => formatShortDate(points[index].date),
     dates: points.map((point) => point.date),
   }
 }
@@ -139,13 +137,14 @@ const signedPercent = (percent: number) => formatPercent(percent, { signed: true
 // a day of daily closes would contradict today's change beside it.
 function Headline({
   range,
-  start,
+  since,
   holdings,
   performance,
   note,
 }: {
   range: ValueRange
-  start: string | null
+  // The day the range's gain counts from; none for a custom window.
+  since: string | null
   holdings: PortfolioHoldings
   performance: UseQueryResult<PortfolioPerformance>
   note: ReactNode
@@ -178,7 +177,6 @@ function Headline({
     ) : undefined,
   }
   const data = performance.data
-  const since = !data || range === "custom" ? null : data.start === start ? rangeBase(range) : data.start
   const gain: Metric = {
     ...term("Gain"),
     value: data ? <Gain cents={data.gain_cents} /> : "–",
@@ -226,6 +224,18 @@ const VALUE_LEGEND: LegendEntry[] = [
   { key: "value", label: "Value", color: "var(--ink)", mark: "line" },
   { key: "invested", label: <Term label="Invested" definition={TERMS.Invested} />, color: "var(--ink-3)", mark: "line" },
 ]
+const ABOVE_ENTRY: LegendEntry = { key: "above", label: "Above invested", color: "var(--saved)", mark: "area" }
+const BELOW_ENTRY: LegendEntry = { key: "below", label: "Below invested", color: "var(--overspent)", mark: "area" }
+
+// The value's gap to the money invested, shaded where the value is above it and where below; a
+// legend entry only for a side the range reaches.
+function valueLegend(values: number[], invested: number[]): LegendEntry[] {
+  return [
+    ...VALUE_LEGEND,
+    ...(values.some((value, index) => value > invested[index]) ? [ABOVE_ENTRY] : []),
+    ...(values.some((value, index) => value < invested[index]) ? [BELOW_ENTRY] : []),
+  ]
+}
 const BENCHMARK_COLOR = "var(--cat-1)"
 
 // The portfolio's time-weighted return per day beside the comparison ETF's price change since the
@@ -243,7 +253,7 @@ function returnPlot(performance: PortfolioPerformance) {
     // None while the range never held priced shares, as the period's return.
     portfolio: points.map((point) => (performance.ttwror === null ? null : point.ttwror * 100)),
     benchmark,
-    pointLabel: (index: number) => FULL_DATE.format(new Date(`${points[index].date}T00:00:00Z`)),
+    pointLabel: (index: number) => formatShortDate(points[index].date),
   }
 }
 
@@ -270,7 +280,7 @@ function ReturnChart({ performance, focus, height }: { performance: PortfolioPer
         <ChartTooltip
           title={plot.pointLabel(index)}
           rows={[
-            { key: "portfolio", label: "Portfolio", value: percentOrDash(plot.portfolio[index]), color: "var(--ink)", mark: "line" },
+            { key: "portfolio", label: "Time-weighted return", value: percentOrDash(plot.portfolio[index]), color: "var(--ink)", mark: "line" },
             ...(name ? [{ key: "benchmark", label: `${name}, price`, value: percentOrDash(plot.benchmark[index]), color: BENCHMARK_COLOR, mark: "line" as const }] : []),
           ]}
         />
@@ -285,7 +295,7 @@ function returnTable(performance: PortfolioPerformance) {
   return (
     <ChartTable
       label="Portfolio return"
-      columns={["Date", "Portfolio", ...(name ? [`${name}, price`] : [])]}
+      columns={["Date", "Time-weighted return", ...(name ? [`${name}, price`] : [])]}
       rows={plot.portfolio.map((value, index) => ({
         key: String(index),
         cells: [plot.pointLabel(index), percentOrDash(value), ...(name ? [percentOrDash(plot.benchmark[index])] : [])],
@@ -361,17 +371,27 @@ function ValueCard({
   const benchmark = daily?.benchmark ? benchmarkName(daily.benchmark.instrument) : null
   const legend: LegendEntry[] = asReturn
     ? [
-        { key: "portfolio", label: "Portfolio", color: "var(--ink)", mark: "line" },
+        { key: "portfolio", label: <Term label="Time-weighted return" definition={TERMS["Time-weighted return"]} />, color: "var(--ink)", mark: "line" },
         ...(benchmark
           ? [{ key: "benchmark", label: <Term label={`${benchmark}, price`} definition={TERMS.Comparison} />, color: BENCHMARK_COLOR, mark: "line" as const }]
           : []),
       ]
     : plot?.invested
-      ? VALUE_LEGEND
+      ? valueLegend(plot.values, plot.invested)
       : []
+  // The returns at the range's end, which the chart draws without an axis.
+  const benchmarkEnd = asReturn && daily && benchmark ? returnPlot(daily).benchmark.at(-1) : null
+  const lead =
+    asReturn && daily && points
+      ? {
+          value: daily.ttwror === null ? "–" : signedPercent(daily.ttwror * 100),
+          detail: benchmarkEnd != null ? `against ${signedPercent(benchmarkEnd)} for ${benchmark}, price` : undefined,
+        }
+      : undefined
   return (
     <ChartCard
       title="Value"
+      lead={lead}
       view={
         <SegmentedControl
           label="Chart"
@@ -420,6 +440,14 @@ function ValueCard({
               { key: "value", values: plot.values },
               ...(plot.invested ? [{ key: "invested", values: plot.invested, color: "var(--ink-3)", width: 1.25, step: true }] : []),
             ]}
+            bands={
+              plot.invested
+                ? [
+                    { key: "above", lo: plot.invested, hi: plot.values, fill: "var(--saved)", clip: "above" },
+                    { key: "below", lo: plot.invested, hi: plot.values, fill: "var(--overspent)", clip: "below" },
+                  ]
+                : undefined
+            }
             tooltip={(index) => (
               <ChartTooltip
                 title={plot.pointLabel(index)}
@@ -449,7 +477,10 @@ function AllocationCard({
 }) {
   const openHolding = useOpenHolding()
   const isDesktop = useIsDesktop()
-  const [by, setBy] = useState<AllocationBy>("holding")
+  const [chosenBy, setBy] = useState<AllocationBy>("holding")
+  // One chosen depot would draw a single full ring by depot.
+  const byOptions = depotId === null ? (["holding", "kind", "depot"] as const) : (["holding", "kind"] as const)
+  const by = depotId !== null && chosenBy === "depot" ? "holding" : chosenBy
   const total = holdings.value_cents
   const share = (value: number) => formatPercent(total ? (value / total) * 100 : 0, { share: true })
   type Slice = { key: string; label: string; value: number; slot: number | null }
@@ -500,7 +531,7 @@ function AllocationCard({
         <SegmentedControl
           label="Allocation by"
           value={by}
-          options={(["holding", "kind", "depot"] as const).map((value) => ({ value, label: byLabel[value] }))}
+          options={byOptions.map((value) => ({ value, label: byLabel[value] }))}
           onChange={setBy}
         />
       }
@@ -585,12 +616,13 @@ function ClosedList({
   if (closed === "loading") return <EmptyState inline>Loading…</EmptyState>
   if (!closed) return <EmptyState inline>Closed positions are unavailable</EmptyState>
   if (!closed.length) return <EmptyState inline>No closed positions</EmptyState>
+  const columns = depotId === null ? CLOSED_COLUMNS : CLOSED_COLUMNS_ONE_DEPOT
   return (
     <>
-      <ListHead {...CLOSED_COLUMNS}>
+      <ListHead {...columns}>
         <span />
         <span>Security</span>
-        <Cell hide="narrow">Depot</Cell>
+        {depotId === null ? <Cell hide="narrow">Depot</Cell> : null}
         <Cell align="right" hide="mobile">
           Sold
         </Cell>
@@ -600,15 +632,17 @@ function ClosedList({
         {closed.map((position) => (
           <Row
             key={position.instrument.id}
-            {...CLOSED_COLUMNS}
+            {...columns}
             label={instrumentName(position.instrument)}
             onOpen={() => openHolding(holdingPath(position.instrument.id, depotId))}
           >
             <InstrumentGlyph instrument={position.instrument} />
             <Cell>{instrumentName(position.instrument)}</Cell>
-            <Cell tone="muted" hide="narrow">
-              {position.accountIds.length > 1 ? `${position.accountIds.length} depots` : depotName(depots, position.accountIds[0])}
-            </Cell>
+            {depotId === null ? (
+              <Cell tone="muted" hide="narrow">
+                {position.accountIds.length > 1 ? `${position.accountIds.length} depots` : depotName(depots, position.accountIds[0])}
+              </Cell>
+            ) : null}
             <Cell align="right" tone="muted" hide="mobile">
               {formatShortDate(position.lastSold)}
             </Cell>
@@ -658,12 +692,23 @@ function HoldingsCard({
     placeholderData: undefined,
   })
   const closed = realized.isLoading ? "loading" : realized.data ? closedPositions(realized.data.sales, holdings) : undefined
+  const columns = depotId === null ? HOLDING_COLUMNS : HOLDING_COLUMNS_ONE_DEPOT
+  const depotCell = (children: ReactNode) =>
+    depotId === null ? (
+      <Cell tone="muted" hide="narrow">
+        {children}
+      </Cell>
+    ) : null
   return (
     <Sheet
       title="Holdings"
       meta={view === "open" ? count : Array.isArray(closed) ? closed.length : undefined}
       actions={
         <>
+          {/* Before the control, so leaving Open never moves it. */}
+          {view === "open" ? (
+            <SortMenu keys={SORT_KEYS} value={sort.field} direction={sort.direction} onChange={(field, direction) => setSort({ field, direction })} />
+          ) : null}
           <SegmentedControl
             label="Positions"
             value={view}
@@ -673,9 +718,6 @@ function HoldingsCard({
             ]}
             onChange={onView}
           />
-          {view === "open" ? (
-            <SortMenu keys={SORT_KEYS} value={sort.field} direction={sort.direction} onChange={(field, direction) => setSort({ field, direction })} />
-          ) : null}
         </>
       }
       body="flush"
@@ -684,10 +726,10 @@ function HoldingsCard({
         <ClosedList closed={closed} depots={depots} depotId={depotId} />
       ) : count ? (
         <>
-          <ListHead {...HOLDING_COLUMNS}>
+          <ListHead {...columns}>
             <span />
             <span>Security</span>
-            <Cell hide="narrow">Depot</Cell>
+            {depotId === null ? <Cell hide="narrow">Depot</Cell> : null}
             <Cell align="right" hide="narrow">
               Shares
             </Cell>
@@ -707,21 +749,19 @@ function HoldingsCard({
               return (
                 <Row
                   key={holding.instrument.id}
-                  {...HOLDING_COLUMNS}
+                  {...columns}
                   label={instrumentName(holding.instrument)}
                   onOpen={() => openHolding(holdingPath(holding.instrument.id, depotId))}
                 >
                   <InstrumentGlyph instrument={holding.instrument} />
                   <Cell>{instrumentName(holding.instrument)}</Cell>
-                  <Cell tone="muted" hide="narrow">
-                    {depotsLabel(holding, depots)}
-                  </Cell>
+                  {depotCell(depotsLabel(holding, depots))}
                   <Cell align="right" hide="narrow">
                     {formatQuantity(holding.quantity_e8)}
                   </Cell>
                   <Cell align="right" hide="mobile">
                     {holding.price.stale ? <AmountPrefix>{shortDateLabel(holding.price.on)}</AmountPrefix> : null}
-                    {formatPricePrivate(holding.price.price_micros)}
+                    <Price micros={holding.price.price_micros} />
                   </Cell>
                   <Cell align="right">
                     {isDesktop || phoneShowsDay ? (
@@ -746,13 +786,13 @@ function HoldingsCard({
             {holdings.unpriced.map((entry) => (
               <Row
                 key={entry.instrument.id}
-                {...HOLDING_COLUMNS}
+                {...columns}
                 label={instrumentName(entry.instrument)}
                 onOpen={() => openHolding(holdingPath(entry.instrument.id, depotId))}
               >
                 <InstrumentGlyph instrument={entry.instrument} />
                 <Cell>{instrumentName(entry.instrument)}</Cell>
-                <Cell tone="muted" hide="narrow" />
+                {depotCell(null)}
                 <Cell align="right" hide="narrow">
                   {formatQuantity(entry.quantity_e8)}
                 </Cell>
@@ -787,40 +827,6 @@ function query(params: Record<string, string | number | null>): string {
   ).toString()
 }
 
-// Which depots the page's figures cover: all depots (paper ones left out), one real depot, or one
-// paper depot, listed after the real ones. The menu ends in the depots' settings.
-function DepotScope({ depots, depotId, onChange }: { depots: PortfolioAccount[]; depotId: number | null; onChange: (id: number | null) => void }) {
-  const navigate = useNavigate()
-  const byArchive = (a: PortfolioAccount, b: PortfolioAccount) => Number(Boolean(a.archived_at)) - Number(Boolean(b.archived_at))
-  const real = depots.filter((depot) => depot.kind !== "paper").sort(byArchive)
-  const paper = depots.filter((depot) => depot.kind === "paper").sort(byArchive)
-  const item = (depot: PortfolioAccount) => (
-    <MenuItem key={depot.id} checked={depotId === depot.id} onSelect={() => onChange(depot.id)}>
-      {depotName(depots, depot.id)}
-    </MenuItem>
-  )
-  return (
-    <Menu
-      label="Depot"
-      align="start"
-      trigger={
-        <Pill icon={BankIcon} set={depotId !== null} onClear={depotId !== null ? () => onChange(null) : undefined} clearLabel="Show all depots">
-          {depotId === null ? "All depots" : depotName(depots, depotId)}
-        </Pill>
-      }
-    >
-      <MenuItem checked={depotId === null} onSelect={() => onChange(null)}>
-        All depots
-      </MenuItem>
-      {real.map(item)}
-      {paper.length ? <MenuSeparator /> : null}
-      {paper.map(item)}
-      <MenuSeparator />
-      <MenuItem onSelect={() => navigate("/settings/depots")}>Manage depots…</MenuItem>
-    </Menu>
-  )
-}
-
 const DISMISSED_GAPS_KEY = "ew.portfolio.dismissedGaps"
 
 // Dismissed missing bookings are a per-browser preference, like hidden dashboard cards.
@@ -841,10 +847,10 @@ function storeDismissedGaps(ids: number[]) {
   }
 }
 
-// The count of entries a missing booking would explain, with the way to them on Activity. The
-// figures already follow the bank, so it stays quiet, and Dismiss hides it until a new gap appears;
-// Activity keeps listing them all.
-function MissingNote({ depots, depotId }: { depots: PortfolioAccount[]; depotId: number | null }) {
+// The count of entries a missing booking would explain, with the way to them on Activity, for the
+// end of the view row. The figures already follow the bank, so it stays quiet, and Dismiss hides it
+// until a new gap appears; Activity keeps listing them all.
+function useMissingNote(depots: PortfolioAccount[], depotId: number | null): ReactNode {
   const navigate = useNavigate()
   const [dismissed, setDismissed] = useState(readDismissedGaps)
   const ids = depotId !== null ? [depotId] : depots.filter((depot) => depot.kind === "real").map((depot) => depot.id)
@@ -857,16 +863,15 @@ function MissingNote({ depots, depotId }: { depots: PortfolioAccount[]; depotId:
     setDismissed(next)
   }
   return (
-    <Sheet body="flush">
-      <SettingRow label={<Status wrap>{count === 1 ? "1 missing booking" : `${formatCount(count)} missing bookings`}</Status>}>
-        <Button variant="quiet" onClick={dismiss}>
-          Dismiss
-        </Button>
-        <Button variant="quiet" onClick={() => navigate(`/portfolio/activity${depotId === null ? "" : `?depot=${depotId}`}`)}>
-          Review
-        </Button>
-      </SettingRow>
-    </Sheet>
+    <>
+      <Status>{count === 1 ? "1 missing booking" : `${formatCount(count)} missing bookings`}</Status>
+      <Button variant="ghost" size="small" onClick={dismiss}>
+        Dismiss
+      </Button>
+      <Button variant="ghost" size="small" onClick={() => navigate(`/portfolio/activity${depotId === null ? "" : `?depot=${depotId}`}`)}>
+        Review
+      </Button>
+    </>
   )
 }
 
@@ -951,8 +956,9 @@ function PortfolioPage() {
   // A depot from the bank's holdings file alone holds shares without any booking.
   // Only before anything is booked anywhere; a chosen depot keeps its picker.
   if (depotId === null && !bookings.data.length && !holdings.data.holdings.length && !holdings.data.unpriced.length) {
+    // Nothing to hide yet, so no privacy toggle.
     return (
-      <Panel title="Portfolio" actions={privacyToggle}>
+      <Panel title="Portfolio">
         <EmptyState
           icon={ChartPieSliceIcon}
           action={
@@ -983,6 +989,19 @@ function PortfolioPage() {
         </>
       }
     />
+  )
+}
+
+// The missing bookings end the view row; a phone gives them a row of their own, so neither the
+// date fields nor Review leave the screen.
+function overviewViewRow(scope: ReactNode, missingNote: ReactNode, isDesktop: boolean) {
+  return isDesktop ? (
+    <ViewRow end={missingNote}>{scope}</ViewRow>
+  ) : (
+    <>
+      {scope ? <ViewRow>{scope}</ViewRow> : null}
+      {missingNote ? <ViewRow>{missingNote}</ViewRow> : null}
+    </>
   )
 }
 
@@ -1041,9 +1060,11 @@ function Overview({
   // Said once, under the value: every total on the page leaves the same holdings out.
   const note = unpricedCount ? <UnpricedNote count={unpricedCount} onJump={showUnpriced} /> : undefined
   const performanceUnpriced = performance.data?.unpriced.length ?? 0
+  const since = performance.data ? sinceDay(range, start, performance.data.start) : null
   const period = (
     <PeriodCard
       performance={performance.data}
+      since={since}
       failed={performance.isError}
       // A past window may have left out other holdings than today's.
       note={end !== null && performanceUnpriced ? unpricedText(performanceUnpriced) : undefined}
@@ -1051,17 +1072,19 @@ function Overview({
   )
   // A sole paper depot is reachable only through the scope.
   const chooseDepot = depots.length > 1 || depotId !== null || depots.some((depot) => depot.kind === "paper")
-  const viewRow =
+  const missingNote = useMissingNote(depots, depotId)
+  const isDesktop = useIsDesktop()
+  const scope =
     chooseDepot || range === "custom" ? (
-      <ViewRow>
+      <>
         {chooseDepot ? <DepotScope depots={depots} depotId={depotId} onChange={onDepot} /> : null}
         {range === "custom" ? <WindowFields start={start} end={end} onChange={setParams} /> : null}
-      </ViewRow>
-    ) : undefined
+      </>
+    ) : null
+  const viewRow = scope || missingNote ? overviewViewRow(scope, missingNote, isDesktop) : undefined
   return (
     <Panel title="Portfolio" actions={actions} viewRow={viewRow}>
-      <MissingNote depots={depots} depotId={depotId} />
-      <Headline range={range} start={start} holdings={data} performance={performance} note={note} />
+      <Headline range={range} since={since} holdings={data} performance={performance} note={note} />
       <Pair>
         <ValueCard
           holdings={data}

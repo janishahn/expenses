@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiFetch, getApiErrorMessage } from "../app/api"
 import type { PortfolioInstrument, PortfolioPerformance, PortfolioPreferences, PortfolioReturns } from "../app/api-types"
-import { formatDateRange, formatFromTo, formatPercent } from "../app/format"
+import { formatDateRange, formatFromTo, formatPercent, formatUnbrokenDate } from "../app/format"
 import { BENCHMARK_PRESETS, PORTFOLIO_KEY, invalidatePortfolio, refreshAfterLookup } from "../app/portfolio"
 import { TERMS } from "../app/terms"
 import { Amount, Gain, PercentChange } from "../components/ui/Amount"
@@ -29,13 +29,16 @@ const percent = (ratio: number | null) => (ratio === null ? "–" : formatPercen
 
 // The figures only the range has: what the depots held at its start, the money paid in or out
 // during it, the money-weighted return, and the deepest fall. The headline gives its gain and
-// time-weighted return. `note` follows the figures.
+// time-weighted return. A preset range names its base close as Gain does (`since`); a custom one its
+// first and last day. `note` follows the figures.
 export function PeriodCard({
   performance,
+  since,
   failed,
   note,
 }: {
   performance: PortfolioPerformance | undefined
+  since: string | null
   failed: boolean
   note?: ReactNode
 }) {
@@ -47,7 +50,7 @@ export function PeriodCard({
     )
   }
   return (
-    <Sheet title="Period" meta={formatDateRange(performance.start, performance.end)}>
+    <Sheet title="Period" meta={since ? `since ${formatUnbrokenDate(since)}` : formatDateRange(performance.start, performance.end)}>
       <PropertyList wide>
         <Property label="Opening value">
           <Amount cents={performance.start_value_cents} />

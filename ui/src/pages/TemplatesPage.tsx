@@ -23,7 +23,7 @@ import { useIsDesktop } from "../components/ui/layout-state"
 import { AmountCell, Cell, type Columns } from "../components/ui/LedgerRow"
 import { SortableList, SortableRow } from "../components/ui/Sortable"
 import { Menu, MenuItem } from "../components/ui/Menu"
-import { Panel, PanelError, PanelLoading } from "../components/ui/Panel"
+import { ErrorBody, LoadingBody, Panel } from "../components/ui/Panel"
 import { Peek, PeekLayout } from "../components/ui/Peek"
 import { Pill } from "../components/ui/Pill"
 import { InlineText, Property, PropertyButton, PropertyList } from "../components/ui/PropertyList"
@@ -31,6 +31,7 @@ import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { Sheet } from "../components/ui/Sheet"
 import { TagChip, TagChips } from "../components/ui/TagChip"
 import { FieldError } from "../components/ui/TextField"
+import { showToast } from "../components/ui/toast-store"
 import { buildSearchParams } from "../lib/searchParams"
 import type { components } from "../app/api-schema"
 
@@ -40,7 +41,7 @@ type TemplateField = "name" | "type" | "category" | "amount" | "title" | "tags"
 type TemplatePayload = components["schemas"]["TransactionTemplateIn"]
 
 const TEMPLATE_COLUMNS: Columns = {
-  columns: "16px 18px minmax(0, 220px) minmax(0, 1fr) minmax(0, 180px) 100px",
+  columns: "16px 18px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 180px) 100px",
   narrowColumns: "16px 18px minmax(0, 1fr) 100px",
   mobileColumns: "16px 18px minmax(0, 1fr) auto",
 }
@@ -115,8 +116,8 @@ function AddTemplateDialog({
 
   const submit = () => {
     setError(null)
-    if (!name.trim()) return setError("Name is required.")
-    if (categoryId === null) return setError("Category is required.")
+    if (!name.trim()) return setError("Enter a template name.")
+    if (categoryId === null) return setError("Select a category.")
     const cents = parseDefaultAmount(amount)
     if (cents === "invalid") return setError(AMOUNT_ERROR)
     create.mutate({
@@ -200,6 +201,30 @@ function AddTemplateDialog({
   )
 }
 
+// The template's actions, in the peek's ⋯ menu.
+function TemplateMenuItems({ template, onDeleted }: { template: TemplateRow; onDeleted: () => void }) {
+  const queryClient = useQueryClient()
+  return (
+    <MenuItem
+      icon={TrashIcon}
+      danger
+      onSelect={async () => {
+        if (!(await confirmDialog({ title: `Delete template "${template.name}"?`, confirmLabel: "Delete", tone: "danger" }))) return
+        try {
+          await apiFetch(`/api/templates/${template.id}`, { method: "DELETE" })
+        } catch (failure) {
+          showToast({ message: getApiErrorMessage(failure, "Unable to delete template.") })
+          return
+        }
+        onDeleted()
+        invalidateTemplates(queryClient)
+      }}
+    >
+      Delete template
+    </MenuItem>
+  )
+}
+
 function TemplatePeek({
   template: stored,
   categories,
@@ -224,13 +249,6 @@ function TemplatePeek({
     onSaved: () => invalidateTemplates(queryClient),
     draftFields: ["name"],
   })
-  const remove = useMutation({
-    mutationFn: () => apiFetch(`/api/templates/${template.id}`, { method: "DELETE" }),
-    onSuccess: () => {
-      onClose()
-      invalidateTemplates(queryClient)
-    },
-  })
   const category = categories.find((entry) => entry.id === template.category_id) ?? template.category
 
   return (
@@ -238,19 +256,7 @@ function TemplatePeek({
       parent="Templates"
       title={template.name}
       onClose={onClose}
-      menu={
-        <MenuItem
-          icon={TrashIcon}
-          danger
-          onSelect={async () => {
-            if (await confirmDialog({ title: `Delete template "${template.name}"?`, confirmLabel: "Delete", tone: "danger" })) {
-              remove.mutate()
-            }
-          }}
-        >
-          Delete template
-        </MenuItem>
-      }
+      menu={<TemplateMenuItems template={template} onDeleted={onClose} />}
     >
       <InlineText
         variant="title"
@@ -260,13 +266,34 @@ function TemplatePeek({
         onCancel={() => setError("name", null)}
         onSave={(next) => {
           if (!next.trim()) {
-            setError("name", "Name is required.")
+            setError("name", "Enter a template name.")
             return false
           }
           return save("name", { name: next.trim() })
         }}
       />
-      {remove.isError ? <FieldError>{getApiErrorMessage(remove.error, "Unable to delete template.")}</FieldError> : null}
+      <InlineText
+        variant="amount"
+        label="Default amount"
+        inputMode="decimal"
+        value={template.default_amount_cents === null ? "" : amountInput(template.default_amount_cents)}
+        placeholder="Variable"
+        display={
+          template.default_amount_cents === null ? undefined : (
+            <Amount cents={template.default_amount_cents} kind={template.type === "income" ? "income" : "expense"} />
+          )
+        }
+        error={errors.amount}
+        onCancel={() => setError("amount", null)}
+        onSave={(next) => {
+          const cents = parseDefaultAmount(next)
+          if (cents === "invalid") {
+            setError("amount", AMOUNT_ERROR)
+            return false
+          }
+          return save("amount", { default_amount_cents: cents })
+        }}
+      />
       <PropertyList>
         <Property label="Type" editable error={errors.type}>
           <Menu label="Type" align="start" trigger={<PropertyButton>{template.type === "income" ? "Income" : "Expense"}</PropertyButton>}>
@@ -305,28 +332,6 @@ function TemplatePeek({
                   </>
                 ) : (
                   "Unknown category"
-                )}
-              </PropertyButton>
-            }
-          />
-        </Property>
-        <Property label="Amount" editable error={errors.amount}>
-          <ValuePopover
-            label="Default amount"
-            inputMode="decimal"
-            value={template.default_amount_cents === null ? "" : amountInput(template.default_amount_cents)}
-            onSave={(next) => {
-              const cents = parseDefaultAmount(next)
-              if (cents === "invalid") return AMOUNT_ERROR
-              void save("amount", { default_amount_cents: cents })
-              return null
-            }}
-            trigger={
-              <PropertyButton empty={template.default_amount_cents === null}>
-                {template.default_amount_cents === null ? (
-                  "Variable"
-                ) : (
-                  <Amount cents={template.default_amount_cents} kind={template.type === "income" ? "income" : "expense"} />
                 )}
               </PropertyButton>
             }
@@ -407,8 +412,26 @@ function TemplatesPage() {
     },
   })
 
-  if (isLoading) return <PanelLoading title="Templates" label="Loading templates…" />
-  if (error || !data) return <PanelError title="Templates" message="Unable to load templates." />
+  // The header stays in every state, so the page does not move when the templates arrive.
+  const addButton = (
+    <Button variant="primary" icon={PlusIcon} aria-label="Add template" disabled={!data} onClick={() => setAdding(true)}>
+      {isDesktop ? "Add template" : "Add"}
+    </Button>
+  )
+  if (isLoading) {
+    return (
+      <Panel title="Templates" actions={addButton}>
+        <LoadingBody label="Loading templates…" />
+      </Panel>
+    )
+  }
+  if (error || !data) {
+    return (
+      <Panel title="Templates" actions={addButton}>
+        <ErrorBody message="Unable to load templates." />
+      </Panel>
+    )
+  }
 
   const templates = data.templates
   const peekTemplate = templates.find((template) => template.id === peekId)
@@ -476,11 +499,7 @@ function TemplatesPage() {
       title="Templates"
       layout="fill"
       peekOpen={peek !== null}
-      actions={
-        <Button variant="primary" icon={PlusIcon} aria-label="Add template" onClick={() => setAdding(true)}>
-          {isDesktop ? "Add template" : "Add"}
-        </Button>
-      }
+      actions={addButton}
     >
       {reorder.isError ? <FieldError>{getApiErrorMessage(reorder.error, "Unable to reorder templates.")}</FieldError> : null}
       <PeekLayout peek={peek} main={main} />

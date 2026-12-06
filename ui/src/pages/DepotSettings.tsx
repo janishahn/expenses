@@ -124,7 +124,7 @@ export function DepotDialog({
         <FieldGrid narrow>
           <Field label="Name" error={nameError}>
             <TextField
-              autoFocus
+              autoFocus={!depot}
               maxLength={120}
               value={name}
               placeholder="Savings plans"

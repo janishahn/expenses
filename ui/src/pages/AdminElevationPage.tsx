@@ -4,7 +4,7 @@ import { getApiErrorMessage, getSafeRedirectTarget, useAuth } from "../app/auth"
 import { Button, LinkButton } from "../components/ui/Button"
 import { LoadingBody } from "../components/ui/Panel"
 import { LockedCard, SettingsShell } from "../components/ui/SettingsShell"
-import { FieldError, TextField } from "../components/ui/TextField"
+import { Field, FieldGrid, TextField } from "../components/ui/TextField"
 import { adminSectionOf, useSettingsGroups } from "./settings-nav"
 
 function toSafeAdminRedirect(raw: string | null): string {
@@ -49,6 +49,10 @@ function AdminElevationPage() {
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (!password) {
+      setErrorMessage("Enter your password.")
+      return
+    }
     setSubmitting(true)
     setErrorMessage("")
     try {
@@ -81,18 +85,17 @@ function AdminElevationPage() {
             </>
           }
         >
-          <TextField
-            type="password"
-            aria-label="Password"
-            placeholder="Password"
-            autoComplete="current-password"
-            autoFocus
-            required
-            invalid={Boolean(errorMessage)}
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-          {errorMessage ? <FieldError>{errorMessage}</FieldError> : null}
+          <FieldGrid stacked>
+            <Field label="Password" error={errorMessage || null}>
+              <TextField
+                type="password"
+                autoComplete="current-password"
+                autoFocus
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+            </Field>
+          </FieldGrid>
         </LockedCard>
       )}
     </SettingsShell>

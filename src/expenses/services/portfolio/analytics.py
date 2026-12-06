@@ -31,6 +31,7 @@ from expenses.db.models import (
     Transaction,
     TransactionType,
 )
+from expenses.recurrence.engine import local_now
 from expenses.schemas import (
     PortfolioAccountValueOut,
     PortfolioBenchmarkOut,
@@ -1217,14 +1218,17 @@ def net_worth_dates(start: date, end: date) -> list[date]:
     return [*days, end]
 
 
-def expense_balances(db: Session, user_id: int, days: list[date]) -> list[int]:
-    """The expense balance at the end of each of the ascending days.
+def expense_balances(
+    db: Session, user_id: int, days: list[date], now: datetime | None = None
+) -> list[int]:
+    """The expense balance at the end of each of the ascending days, or at
+    `now` for the day it falls on, like the dashboard's balance "as of today".
 
     The rule of `BalanceAnchorService.balances_as_of`: the latest balance
     snapshot at or before the time, plus income and minus expenses after it.
     Computed in one pass instead of two SQL columns per day.
     """
-    ends = [datetime.combine(day, time.max) for day in days]
+    ends = [min(datetime.combine(day, time.max), now or datetime.max) for day in days]
     earliest = datetime(1970, 1, 1)
     anchors = db.execute(
         select(BalanceAnchor.as_of_at, BalanceAnchor.balance_cents)
@@ -1283,7 +1287,7 @@ def net_worth(
 ) -> PortfolioNetWorthOut:
     """The expense balance plus the portfolio value at the end of each day."""
     days = net_worth_dates(start, end)
-    balances = expense_balances(db, user_id, days)
+    balances = expense_balances(db, user_id, days, now=local_now().replace(tzinfo=None))
     values = {point.day: point.value_cents for point in value_series(ledger, book, end)}
     points = []
     for day, balance in zip(days, balances, strict=True):

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { apiFetch } from "../app/api"
 import type { PortfolioNetWorth } from "../app/api-types"
+import { formatShortDate } from "../app/format"
 import { PORTFOLIO_KEY, unpricedText } from "../app/portfolio"
 import { Amount } from "../components/ui/Amount"
 import { ChartCard, ChartTable, ChartTooltip } from "../components/ui/ChartCard"
@@ -8,8 +9,6 @@ import { LineChart } from "../components/ui/Charts"
 import { useIsDesktop } from "../components/ui/layout-state"
 import { MenuItem, MenuLink, MenuSeparator } from "../components/ui/Menu"
 import { dayAxis, thinned } from "./portfolio-ranges"
-
-const FULL_DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
 
 const LINES = [
   { key: "total", label: "Net worth", color: "var(--ink)" },
@@ -39,7 +38,7 @@ export function NetWorthCard({ onHide }: { onHide: () => void }) {
   const unknown = (key: (typeof LINES)[number]["key"], index: number) =>
     key === "portfolio" && unpriced > 0 && index === points.length - 1 && points[index].portfolio_cents === 0
   const lineValue = (key: (typeof LINES)[number]["key"], index: number) => (unknown(key, index) ? "–" : <Amount cents={value(key, index)} />)
-  const dateLabel = (index: number) => FULL_DATE.format(new Date(`${points[index].date}T00:00:00Z`))
+  const dateLabel = (index: number) => formatShortDate(points[index].date)
   return (
     <ChartCard
       title="Net worth"

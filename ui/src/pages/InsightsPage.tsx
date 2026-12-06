@@ -204,14 +204,15 @@ function InsightsPage() {
   const saved = income - spent
   const recurring = data.recurring_cents
   const seriesMonths = series.map((point) => `${point.year}-${String(point.month).padStart(2, "0")}`)
-  const seriesLabels = axisLabels(seriesMonths)
+  // Across more than a year, the axis names the first month and then each January by its year.
+  const longSeries = seriesMonths.length > 13
+  const seriesLabels = longSeries
+    ? seriesMonths.map((month, index) => (index > 0 && month.endsWith("-01") ? month.slice(0, 4) : MONTH_YEAR.format(monthDate(month))))
+    : axisLabels(seriesMonths)
   const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
   const seriesPartial = seriesMonths[seriesMonths.length - 1] === thisMonth ? seriesMonths.length - 1 : undefined
   const flowIncome = series.map((point) => point.income_cents)
   const flowExpenses = series.map((point) => point.expense_cents)
-  const splitFull = split.data?.rows.slice(0, -1) ?? []
-  const recurringFull = sum(splitFull.map((row) => row.recurring_cents))
-  const spentFull = recurringFull + sum(splitFull.map((row) => row.other_cents))
 
   const metrics: Metric[] = [
     { label: "Income", value: <Amount cents={income} /> },
@@ -247,7 +248,10 @@ function InsightsPage() {
   if (series.some((point, index) => index !== seriesPartial && point.expense_cents > point.income_cents)) {
     flowLegend.push({ key: "overspent", label: "Overspent", color: "var(--overspent)", mark: "area" })
   }
-  const flowEvery = seriesLabels.length <= 13 ? (isDesktop ? 1 : 3) : Math.ceil(seriesLabels.length / (isDesktop ? 6 : 3))
+  if (seriesPartial !== undefined) flowLegend.push({ key: "partial", label: "In progress", color: "var(--ink-2)", mark: "dash" })
+  const flowEmpty = series.every((point) => !point.income_cents && !point.expense_cents)
+  const flowEvery = isDesktop ? 1 : 3
+  const flowTicks = longSeries ? seriesMonths.flatMap((month, index) => (index === 0 || month.endsWith("-01") ? [index] : [])) : undefined
 
   // Rolling windows: the last 12 full months and the month in progress.
   // Months before the records start take no slot.
@@ -378,7 +382,8 @@ function InsightsPage() {
           title="Income and expenses"
           meta={income > 0 ? `${formatPercent(100 * Math.abs(saved) / income)} ${saved < 0 ? "overspent" : "saved"}` : undefined}
           legend={flowLegend}
-          empty={series.length ? undefined : "No transactions in this period"}
+          // A single month draws no line; the strip holds its figures.
+          empty={flowEmpty ? "No transactions in this period" : series.length < 2 ? "Choose a longer period to compare months" : undefined}
           table={
             <ChartTable
               label="Income and expenses by month"
@@ -403,6 +408,7 @@ function InsightsPage() {
               zero
               formatY={amountTick}
               xEvery={flowEvery}
+              ticks={flowTicks}
               partial={seriesPartial}
               focus={focus}
               series={[
@@ -438,7 +444,7 @@ function InsightsPage() {
         </ChartCard>
         <ChartCard
           title="Recurring and other spending"
-          meta={spentFull ? `${formatPercent(100 * recurringFull / spentFull)} recurring` : undefined}
+          meta="last 12 months"
           legend={split.data ? splitLegend : SPLIT_LOADING_LEGEND}
           empty={split.isError ? "Recurring spending is unavailable" : undefined}
           table={
@@ -490,6 +496,8 @@ function InsightsPage() {
       </CardRow>
       <ChartCard
         title="By month"
+        meta="last 12 months"
+        controlsBelow
         controls={
           <SegmentedControl
             label="Rows"
@@ -577,7 +585,8 @@ function InsightsPage() {
       </ChartCard>
       <ChartCard
         title="Daily spending"
-        meta="without recurring"
+        meta="last 12 months"
+        lead={{ note: "Without recurring" }}
         empty={calendar.isError ? "Daily spending is unavailable" : undefined}
         table={
           calendar.data && days ? (
@@ -674,6 +683,7 @@ function InsightsPage() {
       </ChartCard>
       <ChartCard
         title="Budget history"
+        meta="last 12 months"
         controls={<IconButton icon={ArrowRightIcon} label="Open budgets" onClick={() => navigate("/budgets")} />}
         empty={
           budgets.isError ? "Budget history is unavailable." : !budgets.data ? "Loading…" : budgetRows.length ? undefined : "No budgets yet."

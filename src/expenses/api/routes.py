@@ -5493,7 +5493,6 @@ def api_insights(
     insights = InsightsService(db, user_id=user_id)
     series = insights.monthly_series(
         period,
-        months_back=12,
         tag_ids=tag_ids,
         excluded_tag_ids=excluded_tag_ids,
         spread_durables=spread_durables,

@@ -101,12 +101,15 @@ const plural = (count: number, word: string) => `${formatCount(count)} ${word}${
 const countText = (rows: number, bookings: number) =>
   rows === bookings ? plural(rows, "booking") : `${formatCount(rows)} ${rows === 1 ? "entry" : "entries"}`
 
-// The missing bookings list shows this many before "All N".
+// The missing bookings list shows this many before "All N"; the phone shows one, so the ledger
+// stays in its first screen.
 const MISSING_SHOWN = 3
+const MISSING_SHOWN_MOBILE = 1
 const SNAPSHOT_TITLE = "Holdings from the bank file"
+// Fixed figure tracks, so the column labels sit over every row's figures.
 const SNAPSHOT_POSITION_COLUMNS: Columns = {
   columns: "18px minmax(0, 1fr) 120px 120px",
-  mobileColumns: "18px minmax(0, 1fr) auto auto",
+  mobileColumns: "18px minmax(0, 1fr) 72px 100px",
 }
 
 type Filters = { year: string | null; kind: PortfolioTransactionKind | null; depot: number | null; security: number | null; query: string }
@@ -357,7 +360,7 @@ function DerivedRow({ entry, transfer, accounts }: { entry: PortfolioDerivedEntr
 async function removeSnapshot(id: number, onRemoved: () => Promise<void>): Promise<void> {
   const confirmed = await confirmDialog({
     title: "Remove these holdings?",
-    description: "Sales of shares that only this file shows then have shares missing.",
+    description: "Sales that only this file explains will then have missing shares.",
     confirmLabel: "Remove",
   })
   if (!confirmed) return
@@ -523,12 +526,24 @@ function MissingBookings({
   onExpand: () => void
   onAdd: (draft: BookingDraft) => void
 }) {
-  const shown = expanded ? entries : entries.slice(0, MISSING_SHOWN)
+  const isDesktop = useIsDesktop()
+  const shown = expanded ? entries : entries.slice(0, isDesktop ? MISSING_SHOWN : MISSING_SHOWN_MOBILE)
   // Pending splits, which explain a file's extra shares; until they load the purchase is offered.
   const holdings = useHoldings(depotId)
   if (!entries.length) return null
   return (
-    <Sheet title="Missing bookings" meta={entries.length} body="flush">
+    <Sheet
+      title="Missing bookings"
+      meta={entries.length}
+      actions={
+        shown.length < entries.length ? (
+          <Button variant="ghost" size="small" onClick={onExpand}>
+            All {entries.length}
+          </Button>
+        ) : null
+      }
+      body="flush"
+    >
       {shown.map((entry) => {
         const split = holdings.data?.holdings.find((holding) => holding.instrument.id === entry.instrument.id)?.pending_split
         const missing = missingBooking(entry, transfersOut, split)
@@ -547,13 +562,6 @@ function MissingBookings({
           </SettingRow>
         )
       })}
-      {shown.length < entries.length ? (
-        <ListFooter>
-          <Button variant="ghost" size="small" onClick={onExpand}>
-            All {entries.length}
-          </Button>
-        </ListFooter>
-      ) : null}
     </Sheet>
   )
 }

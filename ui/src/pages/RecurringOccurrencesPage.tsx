@@ -1,47 +1,32 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import { DotsThreeIcon } from "@phosphor-icons/react/DotsThree"
-import { TrashIcon } from "@phosphor-icons/react/Trash"
 import { useNavigate, useParams } from "react-router-dom"
-import { apiFetch, getApiErrorMessage, isApiErrorStatus } from "../app/api"
-import { confirmDialog } from "../components/confirm"
-import { Amount } from "../components/ui/Amount"
+import { apiFetch } from "../app/api"
+import type { CategorySummary } from "../app/api-types"
 import { IconButton } from "../components/ui/Button"
-import { CategoryGlyph } from "../components/ui/CategoryGlyph"
-import { EmptyState } from "../components/ui/EmptyState"
-import { AmountCell, Cell, List, Row } from "../components/ui/LedgerRow"
-import { Menu, MenuItem } from "../components/ui/Menu"
+import { useIsDesktop } from "../components/ui/layout-state"
+import { Menu } from "../components/ui/Menu"
 import { Panel, PanelError, PanelLoading } from "../components/ui/Panel"
-import { MetricStrip, Sheet } from "../components/ui/Sheet"
-import { FieldError } from "../components/ui/TextField"
-import { fullDate, repeatsText, ruleLabel, type OccurrencesResponse } from "./recurring-rule"
+import { FullView, PeekSection } from "../components/ui/Peek"
+import { ruleLabel, type RecurringResponse, type RecurringRule } from "./recurring-rule"
+import { RuleCost, RuleHead, RuleMenuItems, RulePosted, RuleProperties, RuleUpcoming } from "./RecurringRuleRecord"
+import { useRuleRecord } from "./recurring-record"
 
 const PARENTS = [{ label: "Recurring", to: "/recurring" }]
-const OCCURRENCE_COLUMNS = {
-  columns: "110px 18px minmax(0, 1fr) auto",
-  mobileColumns: "96px 18px minmax(0, 1fr) auto",
-}
 
-// Every transaction a recurring rule has posted, newest first.
+// The rule's peek at page width: name, amount, Cost, Upcoming, and every posted transaction on
+// the left, the editable properties on the right. Mobile keeps the peek's order in one column.
 function RecurringOccurrencesPage() {
   const { ruleId } = useParams()
-  const navigate = useNavigate()
-  const queryClient = useQueryClient()
-
   const { data, isLoading, error } = useQuery({
-    queryKey: ["recurring", Number(ruleId), "occurrences"],
-    queryFn: () => apiFetch<OccurrencesResponse>(`/api/recurring/${ruleId}/occurrences`),
-    enabled: Boolean(ruleId),
-    placeholderData: undefined,
-  })
-  const remove = useMutation({
-    mutationFn: () => apiFetch(`/api/recurring/${ruleId}`, { method: "DELETE" }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["recurring"] })
-      navigate("/recurring", { replace: true })
-    },
+    queryKey: ["recurring"],
+    queryFn: () => apiFetch<RecurringResponse>("/api/recurring"),
   })
 
-  if (!ruleId || isApiErrorStatus(error, 404)) {
+  if (isLoading) return <PanelLoading title="Recurring rule" parents={PARENTS} label="Loading rule…" />
+  if (error || !data) return <PanelError title="Recurring rule" parents={PARENTS} message="Unable to load the rule." />
+  const rule = data.rules.find((entry) => entry.id === Number(ruleId))
+  if (!rule) {
     return (
       <PanelError
         title="Recurring rule"
@@ -51,90 +36,39 @@ function RecurringOccurrencesPage() {
       />
     )
   }
-  if (isLoading) return <PanelLoading title="Recurring rule" parents={PARENTS} label="Loading occurrences…" />
-  if (error || !data) return <PanelError title="Recurring rule" parents={PARENTS} message="Unable to load occurrences." />
+  return <RuleFullView key={rule.id} rule={rule} categories={data.categories} />
+}
 
-  const { rule, occurrences } = data
-  const label = ruleLabel(rule)
-  const total = occurrences.reduce((sum, occurrence) => sum + occurrence.amount_cents, 0)
+function RuleFullView({ rule: stored, categories }: { rule: RecurringRule; categories: CategorySummary[] }) {
+  const navigate = useNavigate()
+  const isDesktop = useIsDesktop()
+  const record = useRuleRecord(stored)
+  const rule = record.view
+  const properties = <RuleProperties record={record} categories={categories} />
 
   return (
     <Panel
-      title={label}
+      title={ruleLabel(rule)}
       parents={PARENTS}
+      layout="fill"
       actions={
         <Menu label="More actions" trigger={<IconButton icon={DotsThreeIcon} label="More actions" />}>
-          <MenuItem
-            icon={TrashIcon}
-            danger
-            onSelect={async () => {
-              if (await confirmDialog({ title: `Delete recurring rule "${label}"?`, confirmLabel: "Delete", tone: "danger" })) {
-                remove.mutate()
-              }
-            }}
-          >
-            Delete rule
-          </MenuItem>
+          <RuleMenuItems rule={rule} onDeleted={() => navigate("/recurring", { replace: true })} />
         </Menu>
       }
     >
-      {remove.isError ? <FieldError>{getApiErrorMessage(remove.error, "Unable to delete the rule.")}</FieldError> : null}
-      <MetricStrip
-        metrics={[
-          {
-            label: "Amount",
-            value: <Amount cents={rule.amount_cents} kind={rule.type} currency={rule.currency_code} />,
-            detail: repeatsText(rule.interval_unit, rule.interval_count).toLowerCase(),
-          },
-          { label: "Next", value: fullDate(rule.next_occurrence), detail: `since ${fullDate(rule.anchor_date)}` },
-          {
-            label: "Posting",
-            value: rule.auto_post ? "Automatic" : "Manual",
-            detail: rule.end_date ? `until ${fullDate(rule.end_date)}` : "no end date",
-          },
-          {
-            label: "Posted",
-            value: String(occurrences.length),
-            detail: occurrences.length ? (
-              <>
-                <Amount cents={total} kind={rule.type} /> in total
-              </>
-            ) : (
-              "nothing yet"
-            ),
-          },
-        ]}
+      <FullView
+        main={
+          <>
+            <RuleHead record={record} />
+            {isDesktop ? null : properties}
+            <RuleCost rule={rule} />
+            <RuleUpcoming rule={rule} />
+            <RulePosted rule={rule} />
+          </>
+        }
+        side={isDesktop ? <PeekSection title="Settings">{properties}</PeekSection> : undefined}
       />
-      {occurrences.length ? (
-        <List scroll={false} label="Posted transactions">
-          {occurrences.map((occurrence) => {
-            const category = occurrence.category ?? rule.category
-            return (
-              <Row
-                key={occurrence.id}
-                {...OCCURRENCE_COLUMNS}
-                label={`${occurrence.title ?? label}, ${occurrence.occurrence_date ? fullDate(occurrence.occurrence_date) : "no date"}`}
-                onOpen={() => navigate(`/transactions/${occurrence.id}`)}
-              >
-                <Cell tone="muted">{occurrence.occurrence_date ? fullDate(occurrence.occurrence_date) : "–"}</Cell>
-                <CategoryGlyph
-                  color={category?.color}
-                  icon={category?.icon}
-                  name={category?.name}
-                />
-                <Cell>{occurrence.title ?? label}</Cell>
-                <AmountCell>
-                  <Amount cents={occurrence.amount_cents} kind={rule.type} />
-                </AmountCell>
-              </Row>
-            )
-          })}
-        </List>
-      ) : (
-        <Sheet>
-          <EmptyState inline>No occurrences posted yet</EmptyState>
-        </Sheet>
-      )}
     </Panel>
   )
 }

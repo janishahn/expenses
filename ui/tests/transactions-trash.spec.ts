@@ -99,4 +99,19 @@ test.describe("Trash page", () => {
     expect(remaining).not.toContain(id)
     expect(remaining).toContain(keptId)
   })
+
+  test("restores one transaction from its context menu", async ({ page, request }) => {
+    const token = await getCsrfToken(request)
+    const title = `E2E Trash menu ${Date.now()}`
+    const id = await createDeleted(request, token, title, 700)
+
+    await page.goto("/transactions/deleted")
+    const row = page.getByRole("list", { name: "Deleted transactions" }).getByRole("listitem", { name: title })
+    await row.click({ button: "right" })
+    await page.getByRole("menuitem", { name: "Restore" }).click()
+
+    await expect(page.getByRole("status")).toContainText("Restored 1 transaction")
+    await expect(row).toHaveCount(0)
+    expect((await request.get(`/api/transactions/${id}`)).ok()).toBeTruthy()
+  })
 })

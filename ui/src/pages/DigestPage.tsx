@@ -7,33 +7,37 @@ import { apiFetch } from "../app/api"
 import type { components } from "../app/api-schema"
 import type { CategoriesResponse } from "../app/api-types"
 import { formatComparisonWindow, formatDateRange, formatPercent } from "../app/format"
-import { foldCategories, useCategoryColors } from "../app/category-colors"
+import { useCategoryColors } from "../app/category-colors"
 import { Amount } from "../components/ui/Amount"
 import { IconButton } from "../components/ui/Button"
 import { CategoryGlyph } from "../components/ui/CategoryGlyph"
-import { ChartCard, ChartTable, ChartTooltip } from "../components/ui/ChartCard"
-import { BudgetBar, CardRow, ShareBar, type DonutItem } from "../components/ui/Charts"
+import { BudgetBar, CardRow } from "../components/ui/Charts"
 import { EmptyState } from "../components/ui/EmptyState"
 import { AmountCell, Cell, List, Row, type Columns } from "../components/ui/LedgerRow"
 import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
 import { WeekStepper } from "../components/ui/PeriodControl"
 import { MetricStrip, Sheet } from "../components/ui/Sheet"
-import { ICON_SIZE, categoryColor } from "../components/ui/tokens"
+import { Tooltip } from "../components/ui/Tooltip"
+import { ICON_SIZE } from "../components/ui/tokens"
 
 type DigestResponse = components["schemas"]["DigestResponseOut"]
 
 const TOP_COLUMNS: Columns = {
   columns: "18px minmax(96px, 1fr) minmax(80px, 1fr) 84px 96px",
+  tightColumns: "18px minmax(0, 1fr) 84px 96px",
   mobileColumns: "18px minmax(0, 1fr) 72px 84px",
 }
 const BUDGET_COLUMNS: Columns = {
   columns: "18px minmax(110px, 1fr) minmax(80px, 1fr) 110px",
+  // A narrow card keeps the whole amount; the bar gives way.
+  tightColumns: "18px minmax(0, 1fr) minmax(40px, 80px) auto",
   mobileColumns: "18px minmax(0, 2fr) minmax(40px, 1fr) 104px",
 }
 const ROW_COLUMNS = "18px minmax(0, 1fr) auto auto"
 const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" })
 // en-US, because en-GB writes September as "Sept".
 const SHORT_MONTH = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" })
+const ABOVE_AVERAGE = `More than ${formatPercent(50)} above its average`
 
 function shiftDays(isoDate: string, days: number): string {
   const date = new Date(`${isoDate}T00:00:00Z`)
@@ -49,10 +53,6 @@ function weekStartOf(isoDate: string): string {
 function dayLabel(isoDate: string): string {
   const date = new Date(`${isoDate}T00:00:00Z`)
   return `${WEEKDAY.format(date)} ${date.getUTCDate()} ${SHORT_MONTH.format(date)}`
-}
-
-function share(part: number, total: number): string {
-  return formatPercent(total ? (100 * part) / total : 0, { share: true })
 }
 
 function DigestPage() {
@@ -80,6 +80,8 @@ function DigestPage() {
       <WeekStepper
         label={formatDateRange(weekStart, shiftDays(weekStart, 6))}
         loading={isPlaceholderData}
+        // Weeks after the current one have no spending yet.
+        nextDisabled={weekStart >= weekStartOf(today)}
         onStep={(direction) => {
           const params = new URLSearchParams(searchParams)
           params.set("week_of", shiftDays(weekStart, direction * 7))
@@ -116,26 +118,10 @@ function DigestPage() {
     navigate(`/transactions?${params.toString()}`)
   }
 
-  // The week's spending: the top categories, then everything else as Other.
-  // Categories with nothing spent this week are not part of it.
+  // Categories with nothing spent this week are not part of it. The server sends the five
+  // largest; the rest of the week's spending follows as Other, so the list adds up to Spent.
   const spentCategories = data.top_categories.filter((category) => category.amount_cents > 0)
-  const topTotal = spentCategories.reduce((sum, category) => sum + category.amount_cents, 0)
-  const weekTotal = Math.max(headline.total_spent_cents, topTotal)
-  const weekNamed = foldCategories(spentCategories, (category) => category.category_id).named
-  const otherCents = weekTotal - weekNamed.reduce((sum, category) => sum + category.amount_cents, 0)
-  const weekItems: DonutItem[] = [
-    ...weekNamed.map((category) => ({
-      key: String(category.category_id),
-      label: category.name,
-      value: category.amount_cents,
-      color: categoryColor(category.color),
-      amount: <Amount cents={category.amount_cents} decimals={false} />,
-      share: share(category.amount_cents, weekTotal),
-    })),
-    ...(otherCents > 0
-      ? [{ key: "other", label: "Other", value: otherCents, color: categoryColor(null), amount: <Amount cents={otherCents} decimals={false} />, share: share(otherCents, weekTotal) }]
-      : []),
-  ]
+  const otherCents = headline.total_spent_cents - spentCategories.reduce((sum, category) => sum + category.amount_cents, 0)
 
   // Budgets of the month the week ends in, with even pace as of the week's last day.
   const weekEnd = new Date(`${data.week_end}T00:00:00Z`)
@@ -178,28 +164,6 @@ function DigestPage() {
           },
         ]}
       />
-      <ChartCard
-        title="Week"
-        empty={weekItems.length ? undefined : "No spending this week"}
-        table={
-          <ChartTable
-            label="Spending this week by category"
-            columns={["Category", "Amount", "Share"]}
-            rows={weekItems.map((item) => ({ key: item.key, cells: [item.label, <Amount cents={item.value} />, item.share] }))}
-          />
-        }
-      >
-        {(focus) => (
-          <ShareBar
-            focus={focus}
-            items={weekItems}
-            tooltip={(item) => <ChartTooltip rows={[{ key: item.key, label: item.label, value: item.amount, color: item.color }]} />}
-            onSelect={(item) => {
-              if (item.key !== "other") openLedger(Number(item.key))
-            }}
-          />
-        )}
-      </ChartCard>
       <CardRow>
         <Sheet title="Top categories">
           {spentCategories.length ? (
@@ -208,18 +172,34 @@ function DigestPage() {
                 <Row key={category.category_id} {...TOP_COLUMNS} label={category.name} onOpen={() => openLedger(category.category_id)}>
                   <CategoryGlyph color={category.color} icon={category.icon} name={category.name} />
                   <Cell>{category.name}</Cell>
-                  <Cell hide="mobile">
+                  <Cell hide="tight">
                     <BudgetBar ratio={category.bar_percent / 100} />
                   </Cell>
                   <AmountCell>
                     <Amount cents={category.amount_cents} decimals={false} />
                   </AmountCell>
                   <Cell align="right" tone="faint">
-                    {category.is_above_trailing_50 ? <ArrowUpRightIcon size={ICON_SIZE.chrome} role="img" aria-label="Above its average" /> : null} avg{" "}
+                    {category.is_above_trailing_50 ? (
+                      <Tooltip label={ABOVE_AVERAGE}>
+                        <ArrowUpRightIcon size={ICON_SIZE.chrome} role="img" aria-label={ABOVE_AVERAGE} />
+                      </Tooltip>
+                    ) : null}{" "}
+                    avg{" "}
                     <Amount cents={category.trailing_weekly_avg_cents} decimals={false} />
                   </Cell>
                 </Row>
               ))}
+              {otherCents > 0 ? (
+                <Row {...TOP_COLUMNS} label="Other">
+                  <span />
+                  <Cell>Other</Cell>
+                  <Cell hide="tight" />
+                  <AmountCell>
+                    <Amount cents={otherCents} decimals={false} />
+                  </AmountCell>
+                  <span />
+                </Row>
+              ) : null}
             </List>
           ) : (
             <EmptyState inline>No spending this week</EmptyState>

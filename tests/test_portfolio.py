@@ -34,6 +34,7 @@ from expenses.schemas import PortfolioTransactionIn
 from expenses.services import market_data
 from expenses.services.main import BalanceAnchorService
 from expenses.services.market_data import IntradayQuote
+from expenses.services.portfolio import analytics
 from expenses.services.portfolio.analytics import (
     Ledger,
     benchmark_series,
@@ -1466,6 +1467,46 @@ def test_net_worth_balances_match_the_expense_balance(
         ).balances_as_of([datetime.combine(day, time.max) for day in days])
     finally:
         db_session.rollback()
+
+
+def test_net_worth_counts_today_up_to_now_like_the_dashboard_balance(
+    api_client: TestClient, csrf_headers: dict[str, str], db_session, monkeypatch
+) -> None:
+    client, headers = api_client, csrf_headers
+    client.put(
+        "/api/portfolio/preferences",
+        headers=headers,
+        json={"expenses_enabled": True, "portfolio_enabled": True},
+    )
+    category = Category(name="General", type=TransactionType.expense)
+    db_session.add(category)
+    db_session.flush()
+    day = date(2026, 3, 10)
+    for hour, amount in ((9, 1_000), (19, 500)):
+        db_session.add(
+            Transaction(
+                user_id=1,
+                date=day,
+                occurred_at=datetime.combine(day, time(hour)),
+                type=TransactionType.expense,
+                amount_cents=amount,
+                category_id=category.id,
+            )
+        )
+    db_session.commit()
+    params = {"start": day.isoformat(), "end": day.isoformat()}
+
+    def last_balance() -> int:
+        return client.get("/api/portfolio/net-worth", params=params).json()["points"][
+            -1
+        ]["balance_cents"]
+
+    # A past day counts whole; today counts only what is booked by now.
+    assert last_balance() == -1_500
+    monkeypatch.setattr(
+        analytics, "local_now", lambda: datetime.combine(day, time(12), UTC)
+    )
+    assert last_balance() == -1_000
 
 
 def test_an_upload_is_previewed_then_imported_once(

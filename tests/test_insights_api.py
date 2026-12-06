@@ -326,25 +326,61 @@ def test_insights_totals_cover_the_exact_period(
             on=date.fromisoformat(day),
             category_id=category_id,
         )
-    with patch("expenses.api.routes.local_today", return_value=date(2026, 12, 2)):
+    with (
+        patch("expenses.api.routes.local_today", return_value=date(2026, 12, 2)),
+        patch("expenses.services.main.local_today", return_value=date(2026, 12, 2)),
+    ):
         all_time = api_client.get("/api/insights?period=all").json()
         mid_month = api_client.get(
             "/api/insights?period=custom&start=2026-09-15&end=2026-12-31"
         ).json()
-    # The charted months with spending, September and November, without the
-    # month in progress; October 2025 lies before the twelve charted months.
+        long_range = api_client.get(
+            "/api/insights?period=custom&start=2023-06-01&end=2026-11-30"
+        ).json()
+        far_range = api_client.get(
+            "/api/insights?period=custom&start=2026-11-01&end=2199-12-31"
+        ).json()
+        future = api_client.get(
+            "/api/insights?period=custom&start=2027-01-01&end=2027-01-31"
+        )
+        before_records = api_client.get(
+            "/api/insights?period=custom&start=2020-01-01&end=2020-03-31"
+        ).json()
+    # All time charts every month from the first transaction's. The average
+    # takes the months with spending, January 2024, October 2025, September
+    # and November 2026, without the month in progress.
+    assert all_time["series"][0]["label"] == "2024-01"
+    assert all_time["series"][-1]["label"] == "2026-12"
+    assert len(all_time["series"]) == 36
     assert (
         all_time["full_month_count"],
         all_time["average_monthly_expense_cents"],
     ) == (
-        2,
-        3_501,
+        4,
+        28_500,
     )
     # October and November; September starts before the period.
     assert (
         mid_month["full_month_count"],
         mid_month["average_monthly_expense_cents"],
     ) == (2, 1_500)
+    # A custom range charts all its months from the first transaction's on,
+    # and averages over every one of them, the months without spending too.
+    assert [point["label"] for point in long_range["series"]][::17] == [
+        "2024-01",
+        "2025-06",
+        "2026-11",
+    ]
+    assert (
+        long_range["full_month_count"],
+        long_range["average_monthly_expense_cents"],
+    ) == (35, 3_257)
+    # Months after today and the last transaction take no slot either.
+    assert [point["label"] for point in far_range["series"]] == ["2026-11", "2026-12"]
+    # A period wholly after the records, or before them, charts nothing.
+    assert future.status_code == 200
+    assert future.json()["series"] == []
+    assert before_records["series"] == []
 
 
 def test_month_grid_returns_thirteen_months_per_category_income_and_tag(

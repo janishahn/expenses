@@ -135,6 +135,11 @@ test.describe("Scenarios Page", () => {
     const total = impact.getByRole("listitem").last()
     await expect(total).toContainText("Total")
     await expect(total).toContainText(/150\s?€/)
+
+    // The adjustments last for the tab, so a reload keeps them.
+    await page.reload()
+    await expect(adjustments(page).getByRole("listitem")).toHaveCount(2)
+    await expect(page.getByText("after 2 adjustments")).toBeVisible()
   })
 
   test("shows and changes a dollar rule in dollars", async ({ page, request }) => {

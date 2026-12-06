@@ -63,8 +63,8 @@ test.describe("Admin Page", () => {
     await openSection(page, "Maintenance", "/admin/maintenance")
     const purgeCard = page.getByRole("region", { name: "Purge deleted transactions" })
     const days = purgeCard.getByLabel("Older than")
-    // The button counts what it would purge, and reads "Purge" when there is nothing.
-    const purge = purgeCard.getByRole("button", { name: /^Purge/ })
+    // The button counts what it would purge, and says when there is nothing to purge.
+    const purge = purgeCard.getByRole("button")
 
     await expect(days).toHaveValue("30")
     await expect(purge).toHaveText("Purge 1 transaction")
@@ -76,7 +76,7 @@ test.describe("Admin Page", () => {
     await expect(purge).toBeDisabled()
 
     await days.fill("90")
-    await expect(purge).toHaveText("Purge")
+    await expect(purge).toHaveText("Nothing to purge")
     await expect(purge).toBeDisabled()
 
     await days.fill("30")
@@ -86,7 +86,7 @@ test.describe("Admin Page", () => {
     await expect(confirm).toContainText("Deleted more than 30 days ago.")
     await confirm.getByRole("button", { name: "Purge" }).click()
     await expect(page.getByRole("status").filter({ hasText: "Purged 1 deleted transaction." })).toBeVisible()
-    await expect(purge).toHaveText("Purge")
+    await expect(purge).toHaveText("Nothing to purge")
     await expect(purge).toBeDisabled()
   })
 })

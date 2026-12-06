@@ -306,16 +306,22 @@ Chart styles:
   80 % range. The tooltip shows the likely value and the range for projected
   months. The card title carries the likely end value ("likely 31.690 € in
   Apr"). ⋯ holds "Show forecast range" (on by default) and "Open in Forecast".
-- Forecast and What If use the same balance anatomy. What If shades the
-  difference between scenario and baseline with `band`.
-- Pace (budget burndown): actual cumulative spend in `ink`, even pace dashed in
-  `ink-3`, today mark.
+- Forecast and What If use the same balance anatomy, without actual balances.
+  Forecast draws Likely in `ink` and Recurring only as a thin solid `ink-3`
+  line, so it never reads as a dashed projection. What If draws the scenario
+  in `ink`, the baseline dashed in `ink-3`, and shades the difference between
+  them with `band`.
+- Pace (budget burndown): actual cumulative spend in `ink`, the budget as a
+  flat line dashed in `ink-3`, today mark. While the month runs, a dashed `ink`
+  line leads from today's spend to the projected month total on the last day;
+  the tooltip and table show the projection on that day only.
 - Category share: a donut with the total in the center and a legend table that
   lists the amount and percentage. A card under 460px wide takes the 120px
   ring and lists names and percentages, so names never vanish; the tooltip and
   table keep the amounts.
-- Budgets: neutral fill, `over` when over budget, an `ink` tick at today's pace
-  with a 1px `sheet` outline, so it shows on a fill that reaches it.
+- Budgets: neutral fill, `over` when over budget. While the month runs, an `ink`
+  tick at the projected month total with a 1px `sheet` outline, so it shows on
+  a fill that reaches it; nothing projected draws no tick.
 - Income and expenses: an `income` line and an `ink` line with the gap between
   them filled in `saved` where income is higher and `overspent` where expenses
   are. The month in progress is dashed and unfilled. The title carries the
@@ -337,26 +343,33 @@ Chart styles:
   in the legend. On mobile the most recent weeks show and older weeks are
   clipped on the left.
 - Portfolio value: an `ink` line for the value and Invested as an `ink-3` step
-  line. Range control 1D, 1W, 1M, YTD, 1Y, Max, Custom; 1D and 1W draw delayed
+  line, the gap between them filled in `saved` where the value is above
+  Invested and `overspent` where below, so a sale that lowers both reads as
+  money taken out; the legend adds "Above invested" and "Below invested" for
+  the sides the range reaches. Range control 1D, 1W, 1M, YTD, 1Y, Max, Custom; 1D and 1W draw delayed
   intraday values, the others daily ones. Long ranges draw at most about 600
   real points, never interpolated ones. An axis of months across more than a
   year names the year at January. Custom takes From and To dates in the view
   row, starting as the range shown before it. The view control Value | Return
   (kept in the URL) draws Return as the time-weighted return in `ink` and the
   comparison's price return in a category color ("MSCI World (EUNL), price" in
-  the legend); its legend ends in Compare with…, a dialog of five ETF presets,
+  the legend). Without a y-axis, its lead gives the range's time-weighted
+  return and the comparison's ("+5,0 %", "against +7,2 % for MSCI World
+  (EUNL), price"); its legend ends in Compare with…, a dialog of five ETF presets,
   Other ISIN…, and None. Return is disabled on 1D, which has no closes to draw
   a return from; the choice stays in the URL for the next range.
 - Price: an `ink` line of one security's price with the same ranges, buys as
   `ink` dots and sells as `ink` rings on their day's price, and the average
   cost per share held as a dashed `ink-3` level (not on 1D and 1W, and not
   while a split is pending, when the quotes count other shares). The legend
-  reads Price, Average cost, Buy, Sell; the table lists each day's bookings.
+  reads Price, Average cost, Buy, Sell, with Buy or Sell only when the range
+  draws one; the table lists each day's bookings. A security that never had a
+  price shows "No prices yet" without the range control.
 - Dividends: monthly or yearly stacked columns by security, the seven largest
   named by size in palette order, Other on top; the table adds a Total
   row.
 - Allocation: a donut by Holding, Kind, or Depot (a segmented control in the
-  header), with the seven largest slices and Other; the table lists every
+  header; no Depot while one depot is chosen), with the seven largest slices and Other; the table lists every
   slice. Holdings and depots take palette colors by size, so named slices
   never share one. Selecting a holding opens it.
 - Returns: one signed column per month (the latest twelve) or year, the
@@ -402,11 +415,11 @@ strip under 600px wide, on a phone or beside a peek, takes two columns; its
 figures never shrink below 16px.
 
 - **Dashboard.** Strip: Balance, Income, Spent, Net, Budget pace (the state,
-  with the ratio as its detail). Each change names its window. Then Balance
-  and Recent side by side, Spending by category full width, Category share and
+  with the projected total as its detail, while the month runs). Each change
+  names its window. Then Balance and Recent side by side, Spending by category full width, Category share and
   Budgets side by side, Durable purchases. No create action. The header holds
   the privacy toggle. On mobile a summary card replaces the strip: Spent with its
-  comparison, the overall budget (bar, left, likely total) when one
+  comparison, the overall budget (bar, left, projected total) when one
   is set, then Balance, Income, and Net in one row. Then Budgets, Recent,
   Balance, Spending by category, Category share as a small ring with its five
   largest shares, and Durable purchases. With the portfolio on too, Net worth
@@ -424,23 +437,35 @@ figures never shrink below 16px.
   and Net under a double rule. Paper is always light, and hidden amounts stay
   hidden.
 - **Budgets.** View row: month control. Strip: Overall budget, Spent, Left,
-  Projected. Overall pace chart. One list with Monthly and Annual bands; each
-  row shows the bar with the pace tick and "left" or "over"; a row adjusted for
+  Projected (while the month runs). Overall pace chart. One list with Monthly
+  and Annual bands; each row shows the bar with the projected tick and "left"
+  or "over", with "Over pace" under it while the month runs; a row adjusted for
   the month carries a sliders flag ("Adjusted from 450 €"). The peek shows the
-  amount, Usually when adjusted, Applies to, Projected (in `over`
-  when it exceeds the limit), daily allowance, the pace chart, and top spending
-  days.
+  amount, Usually when adjusted, Applies to, Projected (while the month runs,
+  in `over` when over pace), daily allowance, the pace chart, and top spending
+  days. The Dashboard's Budgets rows show the same tick and "Over pace", and
+  open their budget's peek in the Dashboard's month.
 - **Forecast.** View row: horizon and model segmented controls. Strip: balance
   at the horizon with its 80 % range, average monthly net, and Below zero (the
-  first month at risk, or "Not expected"). Balance chart with a dashed
-  recurring-only line and an ⓘ naming the model, then a monthly outlook list;
-  a month's peek splits Recurring, Estimated, and One-time.
-- **What If.** Strip: baseline, scenario, difference. Scenario chart, impact
-  table, and an Adjustments card with an Add menu, a 340px column beside the
-  others that moves below them when the page is under 1100px wide.
+  first month at risk, "Today" when the balance is already below zero, or "Not
+  expected"). Balance chart with the recurring-only line, an ⓘ ("Forecast
+  model") whose click or tap describes the model, and a lead note with what is still expected this month ("Includes
+  −732,23 € still expected this month"), then a monthly outlook list whose
+  range column shows only with a range; a month's peek splits Recurring,
+  Estimated, and One-time.
+- **What If.** Strip: baseline, scenario, difference, in whole euros like
+  Forecast. Scenario chart, impact table (its first month column also holds
+  the rest of this month: "Dec–Jan"), and an Adjustments card with an Add
+  menu, a 340px column beside the others that moves below them when the page
+  is under 1100px wide. The adjustments last for the browser tab.
 - **Insights.** One view. View row: the period control, a Spread durables toggle that counts each durable's cost per day of its life, and Filter. Then a strip (Income, Spent with its average per full month, Saved with its share of income,
   Recurring with its share of spending), then Income and expenses beside the
-  Recurring split, the month grid ("By month", with Expenses, Income, and Tags
+  Recurring split. The strip and Income and expenses follow the period and
+  Filter; Income and expenses charts every month of the period from the first
+  transaction on, naming each January by its year past 13 months; a single
+  month leaves it to the strip. The other cards cover a rolling
+  window and name it in their meta ("last 12 months"); Daily spending's lead
+  notes "Without recurring". Then the month grid ("By month", with Expenses, Income, and Tags
   segments), Daily spending (the day calendar without recurring, beside
   average spending by weekday and the weekend share), and Budget history with
   a "Within" count of full months. No horizontal bar lists.
@@ -455,7 +480,8 @@ figures never shrink below 16px.
   2026"); 1D leaves Gain out, since today's change is its whole range. On
   mobile the summary card leads with Value. Then Value beside Allocation,
   Holdings full width, Tags, then Period beside Returns (Returns alone on 1D).
-  Period lists only what the strip lacks: opening value, net invested,
+  Period names its window as Gain does ("since 4 Dec 2025"; a custom window
+  "1 Mar – 3 Apr 2026") and lists only what the strip lacks: opening value, net invested,
   money-weighted return ("a year" when annualized), and max drawdown with its
   dates ("−3,7 % from 6 Apr 2026 to 29 Sep 2026"); a past window names its
   unpriced holdings as text. Holdings rows: security glyph (the company logo
@@ -465,10 +491,11 @@ figures never shrink below 16px.
   keep name, one change, and value, where the change is the day's when sorted
   by Day and the unrealized gain in percent otherwise, and the column head
   says which. Securities without any price follow in an Unpriced band with
-  dashes, the price column saying "Looking up" or "No symbol". Sort: Value,
+  dashes, the price column saying "Looking up" or "No symbol". While one depot
+  is chosen, Holdings and the closed list leave out the depot column. Sort: Value,
   Day, Unrealized (by its percent), Name; a row without the figure stays last
-  either way. A row opens the holding. An Open/Closed control in
-  the Holdings header (kept in the URL) switches to the securities sold off in
+  either way. A row opens the holding. An Open/Closed control at the end of
+  the Holdings header, after the sort, so it never moves (kept in the URL), switches to the securities sold off in
   every depot: name, depot, the last sale's date, and the realized gain ("–"
   once a sale took missing shares),
   newest sale first, without a sort; mobile rows keep name and gain. While a
@@ -478,20 +505,23 @@ figures never shrink below 16px.
   the return "–" while nothing was invested in the range; where the scope's
   figures start later than the range, at a holdings file or a first booking,
   Gain names that day ("since 7 Aug 2026"). While entries a missing booking
-  would explain exist in the scope, one muted row above the strip counts them
-  ("4 missing bookings") with Dismiss and Review, which opens Activity in that
-  scope. The figures already follow the bank, so the row stays quiet; Dismiss
+  would explain exist in the scope, the end of the view row (a row of its own
+  on mobile) counts them ("4 missing bookings") with ghost Dismiss and Review
+  buttons; Review opens Activity in that scope. The figures already follow the bank, so the row stays quiet; Dismiss
   hides it in this browser until a new gap appears, and Activity keeps listing
   every gap.
   Without bookings or holdings the page is one empty state: the import's drop
-  target (tap to choose on mobile) beside Add booking.
+  target (tap to choose on mobile) beside Add booking, and the header has no
+  privacy toggle, as there is nothing to hide.
 - **Holding.** Breadcrumb Portfolio › name; ⋯ holds Add booking, Set price…,
-  and Change symbol…. Strip: Value (with the day's change, or the price's date
-  when it is old), Unrealized gain (its return on the cost), Average cost (per
+  and Change symbol…. Opened for one depot, the view row holds that depot's
+  pill, whose ✕ widens the page to all depots. Strip: Value (with the day's
+  change, or "Price on 6 Nov" when the price is old), Unrealized gain (its return on the cost), Average cost (per
   share held, with the price), then Dividends (net, with the payment count)
   and Realized gain (with the sale count, or "Leaves out 1 sale with unknown
   cost" when a sale took missing shares) only once the depots shown have one;
-  the phone's summary card leads with Value. Then the
+  a position sold off leaves out Value and Unrealized gain while it has either.
+  The phone's summary card leads with the first. Then the
   price chart, Lots at full width (its six columns don't fit half a laptop
   screen), then Bookings beside Security. Lots lists the three oldest open
   lots (acquired, depot, shares, cost, value, unrealized), then all of them on
@@ -499,8 +529,10 @@ figures never shrink below 16px.
   history in place of its date. Then a Realized band of sales (sold, shares,
   proceeds, cost, gain, tax; cost and gain "–" when unknown); a sale opens its
   booking. Mobile lots keep acquired, value, and unrealized;
-  mobile sales keep sold, proceeds, and gain (the cost is their difference). Bookings shows the latest three and links to the security's
-  Activity. Security lists ISIN, Yahoo symbol with its lookup state
+  mobile sales keep sold, proceeds, and gain (the cost is their difference).
+  An unpriced holding's Lots header has no count. Bookings shows the latest
+  three (date, type, shares × price, amount; a narrow card and phones put
+  shares × price under the type) and links to the security's Activity. Security lists ISIN, Yahoo symbol with its lookup state
   and Change, kind, depots, shares held, and the latest own price with Remove
   (asked first; the price before it then shows). Warning rows above the
   strip: an unpriced holding's "No price for this security yet" with Set
@@ -529,7 +561,8 @@ figures never shrink below 16px.
   (security, shares, cost) with Remove at the footer's start, also in its
   context menu, asked first since later sales may then miss shares. Above the
   list, on the first page, Missing bookings lists each entry but starting
-  balances, oldest first, three before All N, as warning rows that say what
+  balances, oldest first, three before All N in its header (one on the
+  phone), as warning rows that say what
   happened ("Sold 6 more shares than booked on 21 Oct 2026") with Add the
   purchase (Shares transferred in) or Add the sale (Sell), opening Add booking
   with the depot, date, security, and shares filled in; extra shares in a depot
@@ -542,7 +575,8 @@ figures never shrink below 16px.
   buy or sell starts its price at the security's stored close or own price on
   that day until a price is typed. With nothing booked yet, the security is an
   ISIN field; afterwards a Security select lists the booked securities, No
-  security (for a fee or tax only), and Other ISIN…. A refund is a negative
+  security (for a fee or tax only; for other types the empty choice is blank),
+  and Other ISIN…. A Split is titled Book split. A refund is a negative
   tax; a tax booking has no net field, since it moves exactly its tax, and
   states the direction below the fields ("Tax paid 25,00 €", "Tax refund
   +25,00 €"). Activity filtered to one active depot starts new bookings and
@@ -554,8 +588,10 @@ figures never shrink below 16px.
   (Depotübersicht CSV), Consorsbank or ING statements (PDF), any number of ZIP
   archives of them, or one CSV file of bookings on its own; CSV template at the footer's
   start downloads the bookings CSV's columns with one example per type. The
-  dialog is wide; while the files are read, it names them with "Reading the
-  files and looking up their securities…" in place of the drop target. The
+  dialog is wide and starts with the drop target alone; while the files are
+  read, it names them with "Reading the files and looking up their
+  securities…" in place of the drop target, and Cancel still closes it, since
+  reading stores nothing. The
   preview starts with the Depot: the depot whose number the files name, else
   the only real depot without a number that holds no other bank's imports and
   names no other bank (it then keeps the number), else New depot with a Name
@@ -563,20 +599,24 @@ figures never shrink below 16px.
   filtered to, or the likely one. Changing the Depot previews again; a new
   depot is created by the import, never by the preview. Then it lists the
   depot number by its last digits ("…6789"), the files, their dates, and the
-  new, already imported, and already booked counts as separate properties;
+  already imported and already booked counts as separate properties;
   documents of another depot as one line per depot; skipped files with their
   reasons (the first five, then Show more); documents without bookings
   (account statements, reports) as one muted count; what the ledger will
   derive, new entries only, as one line per kind ("2 holdings differ from your
   bookings", "1 booking has missing shares" in body text, "9 securities start
   from the holdings file" muted), shown only once every holdings row has an
-  ISIN; then "Holdings on 24 Nov 2026" with each position's name in the file,
-  its ISIN (and the name found for it when that differs), shares and cost. A
+  ISIN; then "Holdings on 24 Nov 2026" with column labels (Security, ISIN,
+  Shares, Cost; no ISIN on the phone) over each position's name in the file
+  (wrapped, never cut), its ISIN (and the name found for it when that
+  differs), shares and cost. A
   WKN without a known ISIN gets an ISIN field, never a guess; above the list,
   "Consorsbank didn't answer for 2 securities" with Try again, or "Consorsbank
   doesn't know 1 WKN" asking for its ISIN. A holdings file the depot already
-  has reads "These holdings were imported before". The first three bookings
-  follow with "N more bookings" before "Import holdings and 12 bookings". Rows
+  has reads "These holdings were imported before". A New band with the count
+  of new bookings follows, then the first three with "N more bookings", before
+  "Import holdings and 12 bookings"; when nothing is new, the primary button is
+  Choose other files, as after errors. Rows
   that repeat a booking the depot holds from another source (such as one
   entered by hand) follow in full under an Already booked band; the import
   skips them. An empty Portfolio page carries the same drop target, which
@@ -647,7 +687,12 @@ figures never shrink below 16px.
   shortfalls first, never past a target, and Without a target for the rest.
 - **Recurring.** Views: Commitments (strip, Expenses and Income bands) and Audit
   (annual totals, Annual mix donut, true-cost list). The peek holds the
-  schedule, Cost, Upcoming, and Posted sections.
+  schedule, Cost, Upcoming (the next dates as one line), and Posted (the
+  latest three, then All N). Its full view puts the name, amount, Cost,
+  Upcoming, and every posted transaction in the main column and the
+  properties under Settings on the right; mobile keeps the peek's order.
+  Posted rows show the date and amount, and the transaction's title only
+  when it differs from the rule's.
 - **Tags.** Rows: tag, archive date, flags for auto-add now or later
   ("Auto-add until 12 Dec") and budget exclusion, uses, and the tag's expenses
   in the selected period (the figure its detail view shows), with income as a
@@ -658,8 +703,10 @@ figures never shrink below 16px.
 - **Reports.** Generate PDF in the header. One form card at page width; on
   desktop its groups sit in two columns (options left; Sections and Scope
   right; Notes across), so the header action sits above content. Below 720px
-  the groups stack in that source order. A generated file appears as a row at
-  the top of the card. On mobile each option keeps its label left and its
+  the groups stack in that source order. Every choice applies at once,
+  including the date range once both dates make one. A missing choice shows
+  under its group after Generate; the top of the card holds a generated file
+  as a row, and server errors. On mobile each option keeps its label left and its
   control right, and Sections list one per row.
 - **Uncategorized.** Category suggestions come only from local automatic
   categorization and appear only while it is on; there are no LLM suggestions.
@@ -706,7 +753,8 @@ figures never shrink below 16px.
   is no Save button. Server sections need the admin password, shown as a
   single locked card. Health shows current readings, without history. Balance
   snapshots record a known balance at a moment;
-  they are not reconciliation and never use that word.
+  they are not reconciliation and never use that word. Add snapshot sits in
+  the header. A section's cards never repeat the section's name as a title.
 - **Modules, Depots, Phone tab bar.** Modules is two switches; the last one
   on is disabled. Switching Portfolio on shows a toast with Open. Depots lists each depot with its institution, "Paper" for a
   paper one, archived ones last, and Add depot in the card header; a row
@@ -794,7 +842,8 @@ One name per figure, on every page and on iOS.
 | Likely: the forecast's central projection | Expected |
 | Recurring only: the forecast line from recurring rules alone | |
 | Today: the current day in charts and controls | Now |
-| On pace, Over pace: a budget's only states. Over pace once spending runs more than 10 % ahead of even pace | Under pace, At risk, Behind |
+| Projected: a budget's month total if the month's spending goes on at its daily rate so far, with the month's recurring charges in full | Likely, Expected |
+| On pace, Over pace: a budget's only states, while its month runs. Over pace once the projected total is more than 10 % above the budget | Under pace, At risk, Behind |
 | vs and the window compared, from `comparison_period`: "vs 1–2 Nov", "vs Nov", "vs 3–9 Nov 2025" | vs previous, vs last period |
 | In progress: the month not yet over, in legends; tooltips add "so far" | Partial |
 | Other: the categories a chart folds together | |

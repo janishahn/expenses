@@ -66,6 +66,14 @@ export function rangeBase(range: ChartRange, today = new Date()): string | null 
   }
 }
 
+// The day a value range's change counts from, as Gain and Period name it ("since 6 Dec 2025"): the
+// range's base close, or the day the scope's figures start (`first`) when that is later. None for a
+// custom window, which names its first and last day.
+export function sinceDay(range: ValueRange, start: string | null, first: string): string | null {
+  if (range === "custom") return null
+  return first === start ? rangeBase(range) : first
+}
+
 // The first day a daily range shows: the day after its base.
 export function rangeStart(range: ChartRange, today = new Date()): string | null {
   const base = rangeBase(range, today)
@@ -74,10 +82,17 @@ export function rangeStart(range: ChartRange, today = new Date()): string | null
   return localIsoDate(new Date(year, month - 1, day + 1))
 }
 
+// en-US months, because en-GB writes September as "Sept".
 const MONTH = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" })
-const DAY_MONTH = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })
+const LOCAL_MONTH = new Intl.DateTimeFormat("en-US", { month: "short" })
 const WEEKDAY = new Intl.DateTimeFormat("en-US", { weekday: "short" })
 const HOUR = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit" })
+
+// An intraday point's time in the browser's time zone: "Fri 6 Sep, 14:20".
+export function formatPointTime(iso: string): string {
+  const date = new Date(iso)
+  return `${WEEKDAY.format(date)} ${date.getDate()} ${LOCAL_MONTH.format(date)}, ${HOUR.format(date)}`
+}
 
 // Axis labels for daily dates: years across long ranges, months across a few months, else days.
 // `ticks` are the indexes worth labelling; the chart thins them to fit.
@@ -92,12 +107,14 @@ export function dayAxis(dates: string[]): { labels: string[]; ticks: number[] } 
     if (unit === "year") return String(parsed.getUTCFullYear())
     // Past a year, January names its year so repeated months stay apart.
     if (unit === "month") return spanDays > 366 && parsed.getUTCMonth() === 0 ? String(parsed.getUTCFullYear()) : MONTH.format(parsed)
-    return DAY_MONTH.format(parsed)
+    return `${parsed.getUTCDate()} ${MONTH.format(parsed)}`
   })
-  // Days every week from the first; months and years where a new one starts.
+  // Days every week from the first, or every day across a week or so; months and years where a new
+  // one starts.
+  const everyDay = spanDays < 10
   const ticks = dates
     .map((_, index) => index)
-    .filter((index) => (unit === "day" ? index % 7 === 0 : index > 0 && labels[index] !== labels[index - 1]))
+    .filter((index) => (unit === "day" ? everyDay || index % 7 === 0 : index > 0 && labels[index] !== labels[index - 1]))
   return { labels, ticks }
 }
 

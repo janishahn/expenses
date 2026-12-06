@@ -476,8 +476,9 @@ export function DepotField({
   )
 }
 
-// A known security, No security (offered for a fee or tax only), or Other ISIN…, which shows an
-// ISIN field. With nothing booked yet, the dialog shows the ISIN field alone instead.
+// A known security, No security (offered for a fee or tax only; elsewhere the empty choice is blank,
+// so it never reads as a value), or Other ISIN…, which shows an ISIN field. With nothing booked yet,
+// the dialog shows the ISIN field alone instead.
 function SecurityField({
   kind,
   value,
@@ -495,7 +496,7 @@ function SecurityField({
     <Field label="Security" error={error}>
       <Select value={value} onChange={(event) => onChange(event.target.value)}>
         <option value="" disabled={!SECURITY_OPTIONAL.has(kind)}>
-          No security
+          {SECURITY_OPTIONAL.has(kind) ? "No security" : ""}
         </option>
         {instruments.map((instrument) => (
           <option key={instrument.id} value={instrument.id}>
@@ -633,7 +634,7 @@ export function BookingDialog({
     if (await confirmDialog({ title: "Delete this booking?", description: "This cannot be undone." })) remove.mutate()
   }
 
-  const title = booking ? "Edit booking" : draft?.kind === "split" ? "Book split" : "Add booking"
+  const title = booking ? "Edit booking" : kind === "split" ? "Book split" : "Add booking"
 
   return (
     <>

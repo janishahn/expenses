@@ -98,8 +98,9 @@ test.describe("Portfolio", () => {
     const closed = page.getByRole("list", { name: "Closed positions" })
     await expect(closed.getByRole("listitem", { name: SOLD })).toContainText(euros(2_000, "+"))
     await closed.getByRole("listitem", { name: SOLD }).click()
-    await expect(metric(page, "Value")).toContainText("No shares held")
+    // Sold off, its strip leads with the realized gain, without an empty value.
     await expect(metric(page, "Realized gain")).toContainText(euros(2_000, "+"))
+    await expect(page.getByText("No shares held")).toHaveCount(0)
     await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Portfolio" }).click()
     await expect(page).toHaveURL(/holdings=closed/)
     await expect(closed.getByRole("listitem", { name: SOLD })).toBeVisible()
@@ -162,7 +163,8 @@ test.describe("Portfolio", () => {
     const scoped = (await (await request.get(`/api/portfolio/holdings?depot_id=${ideas}`)).json()) as { value_cents: number }
     await expect(metric(page, "Value")).toContainText(euros(scoped.value_cents))
     await expect(holdings.getByRole("listitem")).toHaveCount(1)
-    await expect(holdings.getByRole("listitem", { name: holding.instrument.name })).toContainText("Ideas (paper)")
+    // The chosen depot is in the pill, not repeated on every row.
+    await expect(holdings.getByRole("listitem", { name: holding.instrument.name })).not.toContainText("Ideas (paper)")
 
     // A custom range sums up its period; returns go by month and year.
     await page.getByRole("radiogroup", { name: "Range" }).getByRole("radio", { name: "Custom" }).click()

@@ -29,7 +29,7 @@ export function ModulesCard() {
   const save = useSavePreferences()
   const pending = save.isPending ? save.variables : {}
   return (
-    <Sheet title="Modules" body="flush">
+    <Sheet body="flush">
       <SettingRow label="Expenses">
         <Switch
           label="Expenses"

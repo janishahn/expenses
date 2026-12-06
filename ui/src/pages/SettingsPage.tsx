@@ -1,5 +1,6 @@
 import { useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { CalendarBlankIcon } from "@phosphor-icons/react/CalendarBlank"
 import { CopyIcon } from "@phosphor-icons/react/Copy"
 import { DownloadSimpleIcon } from "@phosphor-icons/react/DownloadSimple"
 import { PlusIcon } from "@phosphor-icons/react/Plus"
@@ -12,17 +13,20 @@ import { useAuth, useModules } from "../app/auth"
 import { copyText } from "../app/clipboard"
 import { formatShortDate, formatShortDateTime } from "../app/format"
 import { PORTFOLIO_KEY } from "../app/portfolio"
-import { amountInput, parseSignedAmountCents } from "../app/transactions"
+import { amountInput, currentLocalDateTime, occurredChipLabel, parseSignedAmountCents } from "../app/transactions"
 import AutoCategorizationSettings, { type AutoCategorizationSettingsData } from "../components/AutoCategorizationSettings"
 import { confirmDialog } from "../components/confirm"
+import { FormPopover } from "../components/FormPopover"
 import { Amount } from "../components/ui/Amount"
 import { Button, IconButton, LinkButton } from "../components/ui/Button"
 import { Dialog } from "../components/ui/Dialog"
+import { EntryAmount, EntryChips, EntryDialog, EntryName } from "../components/ui/EntryDialog"
 import { EmptyState } from "../components/ui/EmptyState"
 import { FileDrop } from "../components/ui/FileDrop"
 import { useIsDesktop } from "../components/ui/layout-state"
 import { AmountCell, Cell, List, Row, RowActions, type Columns } from "../components/ui/LedgerRow"
 import { ErrorBody, LoadingBody } from "../components/ui/Panel"
+import { Pill } from "../components/ui/Pill"
 import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { SettingRow, SettingsShell } from "../components/ui/SettingsShell"
 import { Sheet } from "../components/ui/Sheet"
@@ -70,11 +74,8 @@ const THEME_OPTIONS: Array<{ value: ThemePreference; label: string }> = [
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
 ]
-// The settings column is narrower than a list's narrow breakpoint, so cells drop only on mobile.
-const SNAPSHOT_COLUMNS: Columns = {
-  columns: "160px 120px minmax(0, 1fr) 28px",
-  mobileColumns: "minmax(0, 1fr) auto 28px",
-}
+// The note sits under the date, so the amount lines up with the current balance above.
+const SNAPSHOT_COLUMNS: Columns = { columns: "minmax(0, 1fr) auto 28px" }
 const PREVIEW_COLUMNS: Columns = {
   columns: "96px minmax(0, 1fr) minmax(0, 160px) 110px",
   mobileColumns: "minmax(0, 1fr) auto",
@@ -209,7 +210,7 @@ function IngestTokenCard({ token }: { token: IngestTokenMetadata | null }) {
 function AppearanceCard() {
   const { preference, setPreference } = useThemePreference()
   return (
-    <Sheet title="Appearance" body="flush">
+    <Sheet body="flush">
       <SettingRow label="Theme">
         <SegmentedControl label="Theme" value={preference} options={THEME_OPTIONS} onChange={setPreference} />
       </SettingRow>
@@ -252,18 +253,112 @@ function invalidateSnapshotViews(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: [...PORTFOLIO_KEY, "net-worth"] })
 }
 
-function SnapshotDialog({ anchor, onClose }: { anchor: BalanceAnchor | null; onClose: () => void }) {
+function AsOfChip({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const [draft, setDraft] = useState(value)
+  const [error, setError] = useState<string | null>(null)
+  return (
+    <FormPopover
+      label="As of"
+      submitLabel="Done"
+      error={error}
+      onOpen={() => {
+        setDraft(value)
+        setError(null)
+      }}
+      onSubmit={() => {
+        if (!draft) {
+          setError("Select a date and time.")
+          return false
+        }
+        onChange(draft)
+        return true
+      }}
+      trigger={
+        <Pill icon={CalendarBlankIcon} aria-label={`As of ${occurredChipLabel(value)}`}>
+          {occurredChipLabel(value)}
+        </Pill>
+      }
+    >
+      <Field label="As of">
+        <TextField type="datetime-local" autoFocus value={draft} onChange={(event) => setDraft(event.target.value)} />
+      </Field>
+    </FormPopover>
+  )
+}
+
+function AddSnapshotDialog({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient()
-  const [asOf, setAsOf] = useState(anchor ? anchor.as_of_at.slice(0, 16) : "")
-  const [balance, setBalance] = useState(anchor ? amountInput(anchor.balance_cents) : "")
-  const [note, setNote] = useState(anchor?.note ?? "")
+  const [asOf, setAsOf] = useState(currentLocalDateTime)
+  const [balance, setBalance] = useState("")
+  const [note, setNote] = useState("")
+  const [balanceError, setBalanceError] = useState<string | null>(null)
+  const create = useMutation({
+    mutationFn: (payload: Record<string, unknown>) =>
+      apiFetch<{ id: number }>("/api/settings/balance-anchors", { method: "POST", body: JSON.stringify(payload) }),
+    onSuccess: () => {
+      invalidateSnapshotViews(queryClient)
+      onClose()
+    },
+  })
+  const submit = () => {
+    const balanceCents = parseBalance(balance)
+    setBalanceError(balanceCents === null ? "Enter a valid balance." : null)
+    if (balanceCents === null) return
+    create.mutate({ as_of_at: `${asOf}:00`, balance_cents: balanceCents, note: note.trim() || null })
+  }
+  return (
+    <EntryDialog
+      open
+      onOpenChange={(next) => {
+        if (!next) onClose()
+      }}
+      title="Add snapshot"
+      submitLabel="Add snapshot"
+      onSubmit={submit}
+      pending={create.isPending}
+      error={create.error ? getApiErrorMessage(create.error, "Unable to save the snapshot.") : null}
+    >
+      {/* A balance may be negative, and the decimal keypad has no minus. */}
+      <EntryAmount
+        autoFocus
+        inputMode="text"
+        aria-label="Balance"
+        placeholder="0,00 €"
+        value={balance}
+        error={balanceError}
+        onChange={(event) => setBalance(event.target.value)}
+      />
+      <EntryName aria-label="Note" placeholder="Note" maxLength={200} value={note} onChange={(event) => setNote(event.target.value)} />
+      <EntryChips>
+        <AsOfChip value={asOf} onChange={setAsOf} />
+      </EntryChips>
+    </EntryDialog>
+  )
+}
+
+// In the page header, like every other create action.
+function AddSnapshotAction() {
+  const isDesktop = useIsDesktop()
+  const [adding, setAdding] = useState(false)
+  return (
+    <>
+      <Button variant="primary" icon={PlusIcon} aria-label="Add snapshot" onClick={() => setAdding(true)}>
+        {isDesktop ? "Add snapshot" : "Add"}
+      </Button>
+      {adding ? <AddSnapshotDialog onClose={() => setAdding(false)} /> : null}
+    </>
+  )
+}
+
+function SnapshotDialog({ anchor, onClose }: { anchor: BalanceAnchor; onClose: () => void }) {
+  const queryClient = useQueryClient()
+  const [asOf, setAsOf] = useState(anchor.as_of_at.slice(0, 16))
+  const [balance, setBalance] = useState(amountInput(anchor.balance_cents))
+  const [note, setNote] = useState(anchor.note ?? "")
   const [errors, setErrors] = useState<{ asOf?: string; balance?: string }>({})
   const save = useMutation({
     mutationFn: (payload: Record<string, unknown>) =>
-      apiFetch<{ id: number }>(anchor ? `/api/settings/balance-anchors/${anchor.id}` : "/api/settings/balance-anchors", {
-        method: anchor ? "PUT" : "POST",
-        body: JSON.stringify(payload),
-      }),
+      apiFetch<{ id: number }>(`/api/settings/balance-anchors/${anchor.id}`, { method: "PUT", body: JSON.stringify(payload) }),
     onSuccess: () => {
       invalidateSnapshotViews(queryClient)
       onClose()
@@ -294,20 +389,18 @@ function SnapshotDialog({ anchor, onClose }: { anchor: BalanceAnchor | null; onC
       onOpenChange={(open) => {
         if (!open) onClose()
       }}
-      title={anchor ? "Edit snapshot" : "Add snapshot"}
+      title="Edit snapshot"
       size="narrow"
       footerStart={
-        anchor ? (
-          <Button
-            variant="danger"
-            disabled={remove.isPending}
-            onClick={async () => {
-              if (await confirmSnapshotDelete()) remove.mutate(anchor.id)
-            }}
-          >
-            Delete
-          </Button>
-        ) : null
+        <Button
+          variant="danger"
+          disabled={remove.isPending}
+          onClick={async () => {
+            if (await confirmSnapshotDelete()) remove.mutate(anchor.id)
+          }}
+        >
+          Delete
+        </Button>
       }
       footer={
         <>
@@ -352,22 +445,14 @@ async function confirmSnapshotDelete() {
 function SnapshotsCard({ data }: { data: SettingsPayload }) {
   const queryClient = useQueryClient()
   const isDesktop = useIsDesktop()
-  const [editing, setEditing] = useState<BalanceAnchor | "new" | null>(null)
+  const [editing, setEditing] = useState<BalanceAnchor | null>(null)
   const remove = useMutation({
     mutationFn: (id: number) => apiFetch<{ status: string }>(`/api/settings/balance-anchors/${id}`, { method: "DELETE" }),
     onSuccess: () => invalidateSnapshotViews(queryClient),
   })
   return (
     <>
-      <Sheet
-        title="Balance snapshots"
-        actions={
-          <Button variant="quiet" icon={PlusIcon} onClick={() => setEditing("new")}>
-            Add snapshot
-          </Button>
-        }
-        body="flush"
-      >
+      <Sheet body="flush">
         <SettingRow label="Current balance">
           <Amount cents={data.current_balance} />
         </SettingRow>
@@ -380,13 +465,10 @@ function SnapshotsCard({ data }: { data: SettingsPayload }) {
                 label={`Snapshot ${formatShortDateTime(anchor.as_of_at)}`}
                 onOpen={() => setEditing(anchor)}
               >
-                <Cell>{formatShortDateTime(anchor.as_of_at)}</Cell>
+                <Cell detail={anchor.note || undefined}>{formatShortDateTime(anchor.as_of_at)}</Cell>
                 <AmountCell>
                   <Amount cents={anchor.balance_cents} />
                 </AmountCell>
-                <Cell tone="muted" hide="mobile">
-                  {anchor.note}
-                </Cell>
                 <RowActions reveal={isDesktop}>
                   <IconButton
                     icon={XIcon}
@@ -406,7 +488,7 @@ function SnapshotsCard({ data }: { data: SettingsPayload }) {
         )}
         {remove.error ? <SettingRow label={<FieldError>{getApiErrorMessage(remove.error, "Unable to delete the snapshot.")}</FieldError>} /> : null}
       </Sheet>
-      {editing ? <SnapshotDialog anchor={editing === "new" ? null : editing} onClose={() => setEditing(null)} /> : null}
+      {editing ? <SnapshotDialog anchor={editing} onClose={() => setEditing(null)} /> : null}
     </>
   )
 }
@@ -532,7 +614,12 @@ function SettingsPage() {
   const needsData = key === "account" || key === "categorization" || key === "snapshots"
 
   return (
-    <SettingsShell title="Settings" groups={groups} current={key}>
+    <SettingsShell
+      title="Settings"
+      groups={groups}
+      current={key}
+      actions={key === "snapshots" ? <AddSnapshotAction /> : undefined}
+    >
       {needsData && isLoading ? <LoadingBody label="Loading settings…" /> : null}
       {needsData && !isLoading && (error || !data) ? <ErrorBody message="Unable to load settings." /> : null}
       {key === "account" && data ? (

@@ -10,6 +10,12 @@ function localMonth(offset = 0): string {
   return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}`
 }
 
+// Only a month before its last day has a projection.
+function monthInProgress(): boolean {
+  const now = new Date()
+  return now.getDate() < new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+}
+
 function localDate(): string {
   const value = new Date()
   return `${localMonth()}-${String(value.getDate()).padStart(2, "0")}`
@@ -211,7 +217,7 @@ test.describe("Budgets Page", () => {
     await row.click()
     const peek = page.getByRole("complementary", { name: categoryName })
     await expect(peek).toContainText(/500,00\s?€\s*of 400,00\s?€/)
-    await expect(peek.getByText("Projected", { exact: true })).toBeVisible()
+    await expect(peek.getByText("Projected", { exact: true })).toHaveCount(monthInProgress() ? 1 : 0)
     // Over budget, there is no daily allowance left.
     await expect(peek.getByText("Allowance")).toHaveCount(0)
     await expect(peek.getByRole("heading", { name: "Pace" })).toBeVisible()
@@ -228,7 +234,12 @@ test.describe("Budgets Page", () => {
     await page.getByRole("menuitemcheckbox", { name: "Show as table" }).click()
     await expect(page.getByRole("menu")).toBeHidden()
     const table = card.getByRole("table", { name: "Overall pace by day" })
-    await expect(table.getByRole("columnheader")).toHaveText(["Day", "Even pace", "Actual"])
+    await expect(table.getByRole("columnheader")).toHaveText([
+      "Day",
+      "Actual",
+      ...(monthInProgress() ? ["Projected"] : []),
+      "Budget",
+    ])
     const today = String(new Date().getDate())
     await expect(
       table.getByRole("row").filter({ has: page.getByRole("rowheader", { name: today, exact: true }) }),
@@ -274,14 +285,18 @@ test.describe("Budgets Page", () => {
     await request.dispose()
 
     await page.goto("/budgets")
-    const projected = page.getByText("Projected", { exact: true }).first().locator("..")
-    await expect(projected).toContainText("Over pace")
-    await expect(projected).not.toContainText("×")
+    if (monthInProgress()) {
+      const projected = page.getByText("Projected", { exact: true }).first().locator("..")
+      await expect(projected).toContainText("Over pace")
+      await expect(projected).not.toContainText("×")
+    }
 
     await page.goto("/?period=this_month")
-    const pace = page.getByText("Budget pace", { exact: true }).first().locator("..")
-    await expect(pace).toContainText(/120\s?€ over/)
-    await expect(pace).not.toContainText("×")
+    if (monthInProgress()) {
+      const pace = page.getByText("Budget pace", { exact: true }).first().locator("..")
+      await expect(pace).toContainText(/120\s?€ over/)
+      await expect(pace).not.toContainText("×")
+    }
 
     await page.goto("/insights")
     const history = page.getByRole("region", { name: "Budget history" })

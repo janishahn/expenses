@@ -31,7 +31,8 @@ const THINKING: Array<{ value: Thinking; label: string }> = [
   { value: "high", label: "High" },
 ]
 const FEATURE_COLUMNS: Columns = {
-  columns: "180px minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr) 52px",
+  // Backend and Thinking keep room for "Choose a backend" and "Model default".
+  columns: "180px minmax(150px, 1fr) minmax(0, 1.4fr) minmax(136px, 1fr) 52px",
   mobileColumns: "minmax(0, 1fr) minmax(0, 1fr)",
 }
 const errorText = (error: unknown) => getApiErrorMessage(error, "Unable to update AI settings.")

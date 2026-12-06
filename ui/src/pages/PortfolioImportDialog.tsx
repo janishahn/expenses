@@ -25,7 +25,7 @@ import { Dialog } from "../components/ui/Dialog"
 import { Status } from "../components/ui/EmptyState"
 import { FileDrop } from "../components/ui/FileDrop"
 import { useIsDesktop } from "../components/ui/layout-state"
-import { AmountCell, Cell, CellControls, List, ListFooter, Row, type Columns } from "../components/ui/LedgerRow"
+import { AmountCell, Cell, CellControls, List, ListFooter, ListHead, Row, type Columns } from "../components/ui/LedgerRow"
 import { Property, PropertyList } from "../components/ui/PropertyList"
 import { Field, FieldError, FieldGrid, Select, TextField } from "../components/ui/TextField"
 import { showToast } from "../components/ui/toast-store"
@@ -33,7 +33,8 @@ import { BookingAmount } from "./BookingDialog"
 import { IMPORT_ACCEPT, IMPORT_LABEL, importPrompt } from "./portfolio-import"
 
 const PREVIEW_COLUMNS: Columns = { columns: "56px minmax(0, 1fr) auto auto" }
-const HOLDING_COLUMNS: Columns = { columns: "minmax(0, 1fr) auto auto auto", mobileColumns: "minmax(0, 1fr) auto auto" }
+// Fixed figure tracks, so the column labels sit over every row's figures.
+const HOLDING_COLUMNS: Columns = { columns: "minmax(0, 1fr) 120px 96px 120px", mobileColumns: "minmax(0, 1fr) 88px 112px" }
 // An unresolved holding's ISIN field, on a full row of its own below the holding.
 const ISIN_COLUMNS: Columns = { columns: "minmax(0, 1fr)" }
 const ISIN_PATTERN = /^[A-Z]{2}[A-Z0-9]{9}\d$/
@@ -98,11 +99,13 @@ function HoldingRow({ holding, typed, onIsin }: { holding: Holding; typed: strin
   return (
     <>
       <Row {...HOLDING_COLUMNS}>
-        <Cell>{holding.resolved_name ?? holding.file_name}</Cell>
+        <Cell wrap>{holding.resolved_name ?? holding.file_name}</Cell>
         <Cell tone="muted" hide="mobile">
           {holding.isin}
         </Cell>
-        <Cell tone="muted">{formatQuantity(holding.quantity_e8)}</Cell>
+        <Cell tone="muted" align="right">
+          {formatQuantity(holding.quantity_e8)}
+        </Cell>
         <AmountCell>
           <Amount cents={holding.cost_cents} />
         </AmountCell>
@@ -252,7 +255,6 @@ function ImportPreview({
         {dates.length ? <Property label="Dates">{formatDateRange(dates[0], dates[dates.length - 1])}</Property> : null}
         {data.errors.length ? null : (
           <>
-            {data.rows.length ? <Property label="New">{formatCount(data.new_count)}</Property> : null}
             {data.duplicate_count ? <Property label="Already imported">{formatCount(data.duplicate_count)}</Property> : null}
             {data.matched_count ? <Property label="Already booked">{formatCount(data.matched_count)}</Property> : null}
           </>
@@ -270,8 +272,14 @@ function ImportPreview({
       {data.holdings && !data.holdings.already_imported && !data.errors.length ? (
         <>
           <IsinLookupLines positions={data.holdings.positions} onRetry={onRetry} />
-          <DayBand label={`Holdings on ${formatDateRange(data.holdings.taken_on, data.holdings.taken_on)}`} end={formatCount(data.holdings.positions.length)} />
           <List flat label="Holdings">
+            <DayBand label={`Holdings on ${formatDateRange(data.holdings.taken_on, data.holdings.taken_on)}`} end={formatCount(data.holdings.positions.length)} />
+            <ListHead flat {...HOLDING_COLUMNS}>
+              <span>Security</span>
+              <Cell hide="mobile">ISIN</Cell>
+              <Cell align="right">Shares</Cell>
+              <Cell align="right">Cost</Cell>
+            </ListHead>
             {data.holdings.positions.map((holding) => (
               <HoldingRow key={holding.wkn} holding={holding} typed={typed[holding.wkn]} onIsin={(isin) => onIsin(holding.wkn, isin)} />
             ))}
@@ -284,6 +292,7 @@ function ImportPreview({
           label="New bookings"
           footer={fresh.length > PREVIEW_ROWS ? <ListFooter>{plural(fresh.length - PREVIEW_ROWS, "more booking")}</ListFooter> : null}
         >
+          <DayBand label="New" end={formatCount(fresh.length)} />
           {fresh.slice(0, PREVIEW_ROWS).map((row, index) => (
             <PreviewRow key={index} row={row} names={names} />
           ))}
@@ -292,14 +301,12 @@ function ImportPreview({
         <Status>Every booking in these files was imported before.</Status>
       ) : null}
       {booked.length ? (
-        <>
+        <List flat label="Already booked">
           <DayBand label="Already booked" end={formatCount(booked.length)} />
-          <List flat label="Already booked">
-            {booked.map((row, index) => (
-              <PreviewRow key={index} row={row} names={names} />
-            ))}
-          </List>
-        </>
+          {booked.map((row, index) => (
+            <PreviewRow key={index} row={row} names={names} />
+          ))}
+        </List>
       ) : null}
     </>
   )
@@ -394,6 +401,8 @@ export function PortfolioImportDialog({
     },
   })
   const pending = preview.isPending || commit.isPending || undo.isPending
+  // Reading stores nothing, so it can be cancelled; its result then lands on a closed dialog.
+  const storing = commit.isPending || undo.isPending
   const data = batch ? preview.data : undefined
   // The same upload was imported meanwhile: its counts are stale, so it is previewed again.
   const stale = isApiErrorStatus(commit.error, 409) && !newDepot(data)
@@ -459,7 +468,7 @@ export function PortfolioImportDialog({
     <Dialog
       open
       onOpenChange={(next) => {
-        if (!next && !pending) onClose()
+        if (!next && !storing) onClose()
       }}
       title="Import bookings"
       size="wide"
@@ -507,13 +516,9 @@ export function PortfolioImportDialog({
       ) : stage !== "choose" && batch ? (
         <Outcome stage={stage} files={batch.files} data={data} result={commit.data} typedName={name} />
       ) : (
-        <FieldGrid narrow>
-          <Field label="Files">
-            <FileDrop multiple accept={IMPORT_ACCEPT} label={IMPORT_LABEL} disabled={pending} onFiles={choose}>
-              {importPrompt(isDesktop)}
-            </FileDrop>
-          </Field>
-        </FieldGrid>
+        <FileDrop multiple accept={IMPORT_ACCEPT} label={IMPORT_LABEL} disabled={pending} onFiles={choose}>
+          {importPrompt(isDesktop)}
+        </FileDrop>
       )}
       {failure ? <FieldError>{failure}</FieldError> : null}
     </Dialog>
@@ -589,8 +594,8 @@ function NothingNew({ data, files }: { data: PortfolioImportPreview; files: File
   )
 }
 
-// Cancel, then, once a preview stands, Import (or Choose other files after errors, or Preview again
-// once stale).
+// Cancel, then, once a preview stands, Import (or Choose other files after errors or when nothing is
+// new, or Preview again once stale).
 function ReviewFooter({
   data,
   stale,
@@ -614,10 +619,10 @@ function ReviewFooter({
 }) {
   return (
     <>
-      <Button variant="ghost" disabled={pending} onClick={onCancel}>
+      <Button variant="ghost" disabled={importing} onClick={onCancel}>
         Cancel
       </Button>
-      {!data ? null : data.errors.length ? (
+      {!data ? null : !importable(data) ? (
         <Button variant="primary" onClick={onOther}>
           Choose other files
         </Button>
@@ -665,11 +670,11 @@ function DoneFooter({
 function FooterStart({ stage, data, disabled, onOther }: { stage: Stage; data: PortfolioImportPreview | undefined; disabled: boolean; onOther: () => void }) {
   if (stage !== "review" && stage !== "choose") return null
   if (data) {
-    return data.errors.length ? null : (
+    return importable(data) ? (
       <Button variant="ghost" disabled={disabled} onClick={onOther}>
         Other files
       </Button>
-    )
+    ) : null
   }
   return (
     <Button variant="ghost" icon={FileCsvIcon} onClick={() => window.location.assign("/api/portfolio/imports/template.csv")}>
@@ -716,6 +721,9 @@ function DepotChoice({
     </FieldGrid>
   )
 }
+
+// No errors, and new bookings or new holdings to store.
+const importable = (data: PortfolioImportPreview) => !data.errors.length && (data.new_count > 0 || newHoldings(data))
 
 const newHoldings = (data: PortfolioImportPreview) => data.holdings !== null && data.holdings !== undefined && !data.holdings.already_imported
 

@@ -16,7 +16,7 @@ import { CategoryGlyph, UnknownGlyph } from "../components/ui/CategoryGlyph"
 import { EmptyState } from "../components/ui/EmptyState"
 import { useIsDesktop } from "../components/ui/layout-state"
 import { AmountCell, Cell, List, ListFooter, Row, RowLead, type Columns } from "../components/ui/LedgerRow"
-import { MenuItem } from "../components/ui/Menu"
+import { MenuItem, MenuSeparator } from "../components/ui/Menu"
 import { Panel, PanelError, PanelLoading } from "../components/ui/Panel"
 import { showToast } from "../components/ui/toast-store"
 import { buildSearchParams } from "../lib/searchParams"
@@ -37,8 +37,8 @@ type DeletedResponse = { transactions: DeletedTransaction[]; total: number }
 const LIMIT = 50
 
 const COLUMNS: Columns = {
-  columns: "14px 18px minmax(0, 1fr) 120px 110px 110px",
-  narrowColumns: "14px 18px minmax(0, 1fr) 110px 110px",
+  columns: "14px 18px minmax(0, 1fr) 96px 120px 110px 110px",
+  narrowColumns: "14px 18px minmax(0, 1fr) 96px 110px 110px",
   mobileColumns: "18px minmax(0, 1fr) auto auto",
 }
 
@@ -94,12 +94,12 @@ function DeletedTransactionsPage() {
     if (removed >= rows.length && page > 1) changePage(page - 1)
   }
 
-  const restore = async () => {
+  const restore = async (ids: number[]) => {
     setPending(true)
     try {
       const result = await apiFetch<{ restored: number }>("/api/transactions/deleted/restore", {
         method: "POST",
-        body: JSON.stringify({ ids: selected }),
+        body: JSON.stringify({ ids }),
       })
       afterRemoval(result.restored)
       invalidateTransactionData(queryClient)
@@ -111,9 +111,9 @@ function DeletedTransactionsPage() {
     }
   }
 
-  const purge = async () => {
+  const purge = async (ids: number[]) => {
     const confirmed = await confirmDialog({
-      title: `Delete ${countLabel(selected.length)} forever?`,
+      title: `Delete ${countLabel(ids.length)} forever?`,
       description: "This cannot be undone.",
       confirmLabel: "Delete forever",
     })
@@ -122,7 +122,7 @@ function DeletedTransactionsPage() {
     try {
       const result = await apiFetch<{ deleted: number }>("/api/transactions/deleted/purge", {
         method: "POST",
-        body: JSON.stringify({ ids: selected }),
+        body: JSON.stringify({ ids }),
       })
       afterRemoval(result.deleted)
       void queryClient.invalidateQueries({ queryKey: ["transactions", "deleted"] })
@@ -168,6 +168,17 @@ function DeletedTransactionsPage() {
               label={title}
               selected={isChecked(row.id)}
               onOpen={() => setChecked(row.id, !isChecked(row.id))}
+              contextMenu={
+                <>
+                  <MenuItem icon={ArrowCounterClockwiseIcon} disabled={pending} onSelect={() => void restore([row.id])}>
+                    Restore
+                  </MenuItem>
+                  <MenuSeparator />
+                  <MenuItem icon={TrashIcon} danger disabled={pending} onSelect={() => void purge([row.id])}>
+                    Delete forever
+                  </MenuItem>
+                </>
+              }
             >
               <RowLead
                 glyph={
@@ -182,7 +193,12 @@ function DeletedTransactionsPage() {
                 selecting={!isDesktop}
                 onCheckedChange={(checked) => setChecked(row.id, checked)}
               />
-              <Cell strong>{title}</Cell>
+              <Cell strong detail={shortDateLabel(row.date)} detailOn="mobile">
+                {title}
+              </Cell>
+              <Cell tone="muted" hide="mobile">
+                {shortDateLabel(row.date)}
+              </Cell>
               <Cell tone="muted" hide="narrow">
                 {row.category?.name}
               </Cell>
@@ -203,10 +219,10 @@ function DeletedTransactionsPage() {
           </MenuItem>
         }
       >
-        <Button icon={ArrowCounterClockwiseIcon} disabled={pending} onClick={() => void restore()}>
+        <Button icon={ArrowCounterClockwiseIcon} disabled={pending} onClick={() => void restore(selected)}>
           Restore
         </Button>
-        <Button variant="danger" icon={TrashIcon} disabled={pending} onClick={() => void purge()}>
+        <Button variant="danger" icon={TrashIcon} disabled={pending} onClick={() => void purge(selected)}>
           Delete forever
         </Button>
       </BulkBar>
