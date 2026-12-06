@@ -69,6 +69,8 @@ type Schedule = { unit: IntervalUnit; count: number; policy: MonthDayPolicy }
 const COMMITMENT_COLUMNS: Columns = {
   columns: "18px minmax(0, 1fr) 120px 120px 120px 20px 110px",
   narrowColumns: "18px minmax(0, 1fr) 120px 20px 110px",
+  // Next moves under the title, as on mobile.
+  tightColumns: "18px minmax(0, 1fr) auto",
   mobileColumns: "18px minmax(0, 1fr) auto",
 }
 const AUDIT_COLUMNS: Columns = {
@@ -774,7 +776,7 @@ function RecurringRulesPage() {
       onOpen={() => update({ peek: String(rule.id) })}
     >
       <CategoryGlyph color={rule.category?.color} icon={rule.category?.icon} name={rule.category?.name} />
-      <Cell strong detail={`Next ${shortDate(rule.next_occurrence, now)}`} detailOn="mobile">
+      <Cell strong detail={`Next ${shortDate(rule.next_occurrence, now)}`} detailOn="tight">
         {ruleLabel(rule)}
       </Cell>
       <Cell tone="muted" hide="narrow">
@@ -783,10 +785,10 @@ function RecurringRulesPage() {
       <Cell tone="muted" hide="narrow">
         {repeatsText(rule.interval_unit, rule.interval_count)}
       </Cell>
-      <Cell tone="muted" hide="mobile">
+      <Cell tone="muted" hide="tight">
         Next {shortDate(rule.next_occurrence, now)}
       </Cell>
-      <Cell tone="faint" hide="mobile">
+      <Cell tone="faint" hide="tight">
         {rule.auto_post ? <LightningIcon size={ICON_SIZE.chrome} role="img" aria-label="Posts automatically" /> : null}
       </Cell>
       <AmountCell>

@@ -386,7 +386,7 @@ function InsightsPage() {
               rows={series.map((point, index) => ({
                 key: seriesMonths[index],
                 cells: [
-                  MONTH_YEAR.format(monthDate(seriesMonths[index])),
+                  <TableLink to={ledgerUrl(monthBounds(seriesMonths[index]))}>{MONTH_YEAR.format(monthDate(seriesMonths[index]))}</TableLink>,
                   <Amount cents={point.income_cents} />,
                   <Amount cents={point.expense_cents} />,
                   <Amount cents={point.income_cents - point.expense_cents} />,
@@ -413,6 +413,7 @@ function InsightsPage() {
                 { key: "saved", lo: flowExpenses, hi: flowIncome, fill: "var(--saved)", clip: "above" },
                 { key: "overspent", lo: flowExpenses, hi: flowIncome, fill: "var(--overspent)", clip: "below" },
               ]}
+              onSelect={(index) => openLedger(monthBounds(seriesMonths[index]))}
               tooltip={(index) => {
                 const point = series[index]
                 const pointSaved = point.income_cents - point.expense_cents
@@ -446,7 +447,11 @@ function InsightsPage() {
               columns={["Month", "Recurring", "Other"]}
               rows={splitRows.map((row) => ({
                 key: row.month,
-                cells: [MONTH_YEAR.format(monthDate(row.month)), <Amount cents={row.recurring_cents} />, <Amount cents={row.other_cents} />],
+                cells: [
+                  <TableLink to={ledgerUrl(monthBounds(row.month))}>{MONTH_YEAR.format(monthDate(row.month))}</TableLink>,
+                  <Amount cents={row.recurring_cents} />,
+                  <Amount cents={row.other_cents} />,
+                ],
               }))}
             />
           }
@@ -463,6 +468,7 @@ function InsightsPage() {
                   { key: "other", values: splitRows.map((row) => row.other_cents), color: "var(--ink-2)" },
                   { key: "recurring", values: splitRows.map((row) => row.recurring_cents), color: "var(--rec)" },
                 ]}
+                onSelect={(index) => openLedger(monthBounds(splitRows[index].month))}
                 tooltip={(index) => {
                   const row = splitRows[index]
                   return (

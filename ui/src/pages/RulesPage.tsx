@@ -98,7 +98,8 @@ const MATCH_TYPES: Array<{ value: MatchType; label: string; phrase: string }> = 
 ]
 const RULE_COLUMNS: Columns = {
   columns: "32px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 240px) 32px",
-  narrowColumns: "32px minmax(0, 1fr) minmax(0, 220px) 32px",
+  // Then shares the room with the name rather than taking it first.
+  narrowColumns: "32px minmax(0, 1.4fr) minmax(0, 1fr) 32px",
   // The priority gives its room to the name and the action on phones.
   mobileColumns: "minmax(0, 1fr) minmax(0, 1fr) 28px",
 }

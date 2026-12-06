@@ -123,17 +123,19 @@ function MetricLabel({ metric }: { metric: Metric }) {
 
 export function MetricStrip({ metrics }: { metrics: Metric[] }) {
   return (
-    <section className={clsx(s.card, s.strip)} style={{ "--n": metrics.length } as CSSProperties}>
-      {metrics.map((metric) => (
-        <div key={metric.label}>
-          <div className={s.lab}>
-            <MetricLabel metric={metric} />
+    <div className={s.stripWrap}>
+      <section className={clsx(s.card, s.strip)} style={{ "--n": metrics.length } as CSSProperties}>
+        {metrics.map((metric) => (
+          <div key={metric.label}>
+            <div className={s.lab}>
+              <MetricLabel metric={metric} />
+            </div>
+            <div className={s.num}>{metric.value}</div>
+            {metric.detail != null ? <div className={s.delta}>{metric.detail}</div> : null}
           </div>
-          <div className={s.num}>{metric.value}</div>
-          {metric.detail != null ? <div className={s.delta}>{metric.detail}</div> : null}
-        </div>
-      ))}
-    </section>
+        ))}
+      </section>
+    </div>
   )
 }
 

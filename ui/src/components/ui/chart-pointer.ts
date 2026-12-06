@@ -48,6 +48,9 @@ export function useChartTip<T>(onShow?: (item: T | null) => void, resetKey?: unk
   const root = useRef<HTMLDivElement>(null)
   const [tip, setTip] = useState<ChartTip<T> | null>(null)
   const current = useRef<ChartTip<T> | null>(null)
+  // The tooltip as the press began, so a mark that a scrubbing finger pins on the way down
+  // does not count as already tapped.
+  const pressed = useRef<ChartTip<T> | null>(null)
   const touch = useRef(false)
   const show = useCallback(
     (next: ChartTip<T> | null) => {
@@ -83,16 +86,19 @@ export function useChartTip<T>(onShow?: (item: T | null) => void, resetKey?: unk
       document.removeEventListener("keydown", escape)
     }
   }, [pinned, show])
-  // On the chart root: remembers whether the next click comes from a finger.
+  // On the chart root, before any mark's own handler (a capture handler where marks act on
+  // pointerdown): remembers whether the next click comes from a finger.
   const down = useCallback((event: PointerEvent) => {
     touch.current = event.pointerType === "touch"
+    pressed.current = current.current
   }, [])
-  // Hover. A finger only moves a tooltip when `drag` is set, such as scrubbing a line.
+  // Hover. A finger only moves a tooltip when `drag` is set, such as scrubbing a line; the
+  // tooltip it pins then links to `select`.
   const move = useCallback(
-    (key: string, item: T, event: PointerEvent, drag = false) => {
+    (key: string, item: T, event: PointerEvent, drag = false, select?: () => void) => {
       const finger = event.pointerType === "touch"
       if (!root.current || (finger && !drag)) return
-      show({ key, item, at: pointerAt(event, root.current), pinned: finger })
+      show({ key, item, at: pointerAt(event, root.current), pinned: finger, select })
     },
     [show]
   )
@@ -103,7 +109,7 @@ export function useChartTip<T>(onShow?: (item: T | null) => void, resetKey?: unk
   const cancel = useCallback(() => show(null), [show])
   const tap = useCallback(
     (key: string, item: T, event: MouseEvent, select?: () => void) => {
-      const last = current.current
+      const last = pressed.current
       if (!touch.current || (select && last?.pinned && last.key === key)) {
         select?.()
         return

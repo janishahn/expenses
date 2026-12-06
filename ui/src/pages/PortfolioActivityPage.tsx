@@ -448,7 +448,7 @@ function SnapshotDialog({
         <Property label="Depot">{depotName(accounts, snapshot.account_id)}</Property>
         <Property label="Holdings on">{formatShortDate(snapshot.taken_on)}</Property>
       </PropertyList>
-      <ListHead {...SNAPSHOT_POSITION_COLUMNS}>
+      <ListHead flat {...SNAPSHOT_POSITION_COLUMNS}>
         <span />
         <span>Security</span>
         <Cell align="right">Shares</Cell>

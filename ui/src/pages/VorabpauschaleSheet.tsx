@@ -78,7 +78,7 @@ export function VorabpauschaleSheet({ year }: { year: number }) {
   return (
     <>
       <Sheet title={title} meta={data.running && pricedOn ? `Prices of ${formatShortDate(pricedOn)}` : undefined}>
-        <PropertyList wide>
+        <PropertyList wide keepRows>
           <Property label="Basiszins" definition={TERMS.Basiszins}>{formatRate(data.basiszins)}</Property>
           <Property label="Vorabpauschale" definition={TERMS.Vorabpauschale}>
             <Amount cents={data.vorabpauschale_cents} />

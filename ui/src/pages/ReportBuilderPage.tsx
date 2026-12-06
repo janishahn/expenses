@@ -232,7 +232,7 @@ function ReportBuilderPage() {
           ) : undefined
         }
         main={
-          <PropertyList wide>
+          <PropertyList wide keepRows>
             <Property label="Date range" editable>
               <RangePopover value={range} onSave={setRange} />
             </Property>
@@ -289,7 +289,7 @@ function ReportBuilderPage() {
               </CheckGroup>
             </PeekSection>
             <PeekSection title="Scope">
-              <PropertyList wide>
+              <PropertyList wide keepRows>
                 <Property label="Categories">
                   <SegmentedControl
                     label="Categories"

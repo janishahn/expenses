@@ -1,4 +1,4 @@
-import { useId, type CSSProperties, type PointerEvent, type ReactNode } from "react"
+import { useId, useLayoutEffect, useRef, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 import clsx from "clsx"
 import { usePrivacy } from "../../app/privacy"
 import { Swatch, type ChartFocus } from "./ChartCard"
@@ -67,18 +67,73 @@ function runs(values: Array<number | null>): number[][] {
   return out
 }
 
-// The floating box beside the pointer. `open` is a pinned touch tooltip's drill-down.
+// The tooltip keeps this far from the screen's sides.
+const SCREEN_INSET = 8
+
+// The floating box beside the pointer. `open` is a pinned touch tooltip's drill-down. A box that
+// would cross a side of the screen moves back inside it.
 export function PointerTip({ at, open, children }: { at: PointerAt; open?: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const tip = ref.current
+    if (!tip) return
+    tip.style.marginLeft = ""
+    const box = tip.getBoundingClientRect()
+    const right = document.documentElement.clientWidth - SCREEN_INSET
+    const shift = box.left < SCREEN_INSET ? SCREEN_INSET - box.left : box.right > right ? right - box.right : 0
+    if (shift) tip.style.marginLeft = `${shift}px`
+  })
   const dx = at.flip ? "calc(-100% - 14px)" : "14px"
   const dy = at.above ? "calc(-100% - 14px)" : "14px"
   return (
     <div
+      ref={ref}
       className={s.pointerTip}
       style={{ left: at.x, top: at.y, transform: `translate(${dx}, ${dy})`, pointerEvents: open ? "auto" : undefined }}
     >
       <TipOpen.Provider value={open ?? null}>{children}</TipOpen.Provider>
     </div>
   )
+}
+
+// Canvas text measurement, created on first use.
+let measureContext: CanvasRenderingContext2D | null | undefined
+
+function textWidth(text: string, font: string): number {
+  if (measureContext === undefined) measureContext = document.createElement("canvas").getContext("2d")
+  if (!measureContext) return text.length * 7
+  measureContext.font = font
+  return measureContext.measureText(text).width
+}
+
+// The axis labels' font, from the theme tokens.
+function axisFont(): string {
+  const style = getComputedStyle(document.documentElement)
+  return `${style.getPropertyValue("--text-12")} ${style.getPropertyValue("--font-ui")}`
+}
+
+// The x-axis labels that fit side by side: the first and last pinned to the plot's edges, the
+// others centred on their points. A label that would touch the one before it, or the pinned last
+// label, is left out.
+function fittingLabels(candidates: number[], labels: string[], at: (index: number) => number, plotWidth: number, font: string) {
+  const n = labels.length
+  const box = (index: number): [number, number] => {
+    const width = textWidth(labels[index], font)
+    if (index === 0) return [0, width]
+    if (index === n - 1) return [plotWidth - width, plotWidth]
+    return [at(index) - width / 2, at(index) + width / 2]
+  }
+  const GAP = 8
+  const last = candidates.includes(n - 1) ? box(n - 1) : null
+  const shown = new Set<number>()
+  let end = -Infinity
+  for (const index of candidates) {
+    const [left, right] = box(index)
+    if (left < end + GAP || (index !== n - 1 && last && right + GAP > last[0])) continue
+    shown.add(index)
+    end = right
+  }
+  return shown
 }
 
 export type LineSeries = {
@@ -117,6 +172,7 @@ export function LineChart({
   markers = [],
   focus,
   tooltip,
+  onSelect,
 }: {
   labels: string[]
   series: LineSeries[]
@@ -141,10 +197,13 @@ export function LineChart({
   markers?: LineMarker[]
   focus?: ChartFocus
   tooltip: (index: number) => ReactNode
+  // Opens the records behind a point, such as its month in the ledger: a click, or a finger's
+  // second tap on the same point or the pinned tooltip's link.
+  onSelect?: (index: number) => void
 }) {
   const hidden = usePrivacy()
   const seriesKey = series.map((entry) => `${entry.key}:${entry.values.join(",")}`).join("|")
-  const { root, tip: hover, down, move, leave, cancel } = useChartTip<number>(undefined, seriesKey)
+  const { root, tip: hover, down, move, leave, cancel, tap, open } = useChartTip<number>(undefined, seriesKey)
   const clipId = useId()
   const H = height
   const n = labels.length
@@ -182,12 +241,17 @@ export function LineChart({
   const { ticks, yLabels } = labelTicks(niceTicks(lo, hi, 3), hidden, formatY)
   const cut = partial ?? n
 
-  // A finger scrubs the line too; its tooltip stays until a tap outside the chart.
-  const track = (event: PointerEvent<HTMLDivElement>) => {
+  // The point nearest the pointer.
+  const indexAt = (event: MouseEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect()
     const ratio = (event.clientX - box.left) / box.width
-    const index = Math.max(0, Math.min(n - 1, n > 1 ? Math.round(((ratio * W - 8) / (W - 16)) * (n - 1)) : 0))
-    move(String(index), index, event, true)
+    return Math.max(0, Math.min(n - 1, n > 1 ? Math.round(((ratio * W - 8) / (W - 16)) * (n - 1)) : 0))
+  }
+  const selectAt = (index: number) => (onSelect ? () => onSelect(index) : undefined)
+  // A finger scrubs the line too; its tooltip stays until a tap outside the chart.
+  const track = (event: PointerEvent<HTMLDivElement>) => {
+    const index = indexAt(event)
+    move(String(index), index, event, true, selectAt(index))
   }
   const active = hover?.item ?? idle
   // Thinned labels step from today's mark; the last point keeps one unless another sits close before it.
@@ -196,13 +260,18 @@ export function LineChart({
     const offset = (((index - (mark ?? 0)) % every) + every) % every
     return offset === 0 || (index === n - 1 && offset >= every / 2)
   }
+  const candidates = labels.map((_, index) => index).filter(labelled)
+  const shownLabels =
+    plotWidth > 0
+      ? fittingLabels(candidates, labels, (index) => (x(index) / W) * plotWidth, plotWidth, axisFont())
+      : new Set(candidates)
 
   return (
     <div
       ref={root}
       className={clsx(s.chartWrap, yAxis && s.chartWrapY)}
       style={yAxis ? yAxisStyle(yLabels) : undefined}
-      onPointerDown={down}
+      onPointerDownCapture={down}
     >
       {yAxis ? (
         <div className={s.yax} style={{ height: H }} aria-hidden="true">
@@ -213,7 +282,22 @@ export function LineChart({
           ))}
         </div>
       ) : null}
-      <div className={s.plot} onPointerMove={track} onPointerDown={track} onPointerLeave={leave} onPointerCancel={cancel}>
+      <div
+        className={s.plot}
+        data-clickable={onSelect ? "" : undefined}
+        onPointerMove={track}
+        onPointerDown={track}
+        onPointerLeave={leave}
+        onPointerCancel={cancel}
+        onClick={
+          onSelect
+            ? (event) => {
+                const index = indexAt(event)
+                tap(String(index), index, event, selectAt(index))
+              }
+            : undefined
+        }
+      >
         <svg className={s.chart} style={{ height: H }} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
           {ticks.map((tick) => (
             <line key={tick} x1={0} x2={W} y1={y(tick)} y2={y(tick)} stroke="var(--grid)" vectorEffect="non-scaling-stroke" />
@@ -325,7 +409,7 @@ export function LineChart({
       </div>
       <div className={s.xlab} aria-hidden="true">
         {labels.map((label, index) =>
-          labelled(index) ? (
+          shownLabels.has(index) ? (
             <span
               key={index}
               style={
@@ -341,7 +425,11 @@ export function LineChart({
           ) : null
         )}
       </div>
-      {hover ? <PointerTip at={hover.at}>{tooltip(hover.item)}</PointerTip> : null}
+      {hover ? (
+        <PointerTip at={hover.at} open={open}>
+          {tooltip(hover.item)}
+        </PointerTip>
+      ) : null}
     </div>
   )
 }
@@ -630,6 +718,7 @@ export function ColumnChart({
   negativeColor,
   minSpan = 0,
   tooltip,
+  onSelect,
 }: {
   labels: string[]
   // One-letter labels for mobile widths.
@@ -645,10 +734,12 @@ export function ColumnChart({
   // The least the axis spans, so tiny values keep tick labels apart at the labels' precision.
   minSpan?: number
   tooltip: (index: number) => ReactNode
+  // Opens the records behind a column, as LineChart's does.
+  onSelect?: (index: number) => void
 }) {
   const hidden = usePrivacy()
   const seriesKey = series.map((entry) => `${entry.key}:${entry.values.join(",")}`).join("|")
-  const { root, tip: hover, down, move, leave, tap } = useChartTip<number>(undefined, seriesKey)
+  const { root, tip: hover, down, move, leave, tap, open } = useChartTip<number>(undefined, seriesKey)
   const totals = labels.map((_, index) => series.reduce((sum, entry) => sum + (entry.values[index] ?? 0), 0))
   const signed = negativeColor !== undefined
   let bottom = signed ? Math.min(...totals, 0) * 1.06 : 0
@@ -689,8 +780,9 @@ export function ColumnChart({
           {labels.map((_, index) => (
             <div
               key={index}
+              data-clickable={onSelect ? "" : undefined}
               onPointerMove={(event) => move(String(index), index, event)}
-              onClick={(event) => tap(String(index), index, event)}
+              onClick={(event) => tap(String(index), index, event, onSelect && (() => onSelect(index)))}
             >
               {(() => {
                 const inProgress = partial !== undefined && index >= partial
@@ -739,7 +831,11 @@ export function ColumnChart({
           </span>
         ))}
       </div>
-      {hover ? <PointerTip at={hover.at}>{tooltip(hover.item)}</PointerTip> : null}
+      {hover ? (
+        <PointerTip at={hover.at} open={open}>
+          {tooltip(hover.item)}
+        </PointerTip>
+      ) : null}
     </div>
   )
 }

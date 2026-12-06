@@ -11,8 +11,11 @@ const PropertyLabelContext = createContext<string | undefined>(undefined)
 // A save that takes longer than a moment dims the field it came from.
 const SAVING_STYLE = { opacity: 0.6, transition: "opacity 150ms var(--ease-out) 150ms" } as const
 
-export function PropertyList({ wide = false, children }: { wide?: boolean; children: ReactNode }) {
-  return <div className={clsx(s.props, wide && s.propsWide)}>{children}</div>
+// `wide` takes a 140px label column, and below 420px puts each value under its label. With
+// `keepRows`, a wide list keeps each value on its label's row there instead, at the right edge:
+// for figures that add up to a total, and for switches.
+export function PropertyList({ wide = false, keepRows = false, children }: { wide?: boolean; keepRows?: boolean; children: ReactNode }) {
+  return <div className={clsx(s.props, wide && s.propsWide, wide && keepRows && s.propsRows)}>{children}</div>
 }
 
 // One label and value. Editable values pass a PropertyButton (usually a picker trigger) or an

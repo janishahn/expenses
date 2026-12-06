@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react"
+import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react"
 import { CaretDownIcon } from "@phosphor-icons/react/CaretDown"
 import { GearIcon } from "@phosphor-icons/react/Gear"
 import { ListIcon } from "@phosphor-icons/react/List"
@@ -110,9 +110,26 @@ export function AppFrame({
       }))
     : []
   const tabs = phoneTabs(tabChoice, modules, aiFeatures)
-  // More lists every page the tab bar leaves out, Uncategorized after the primary pages.
+  // More lists every page the tab bar leaves out, in the sidebar's groups, Uncategorized after the primary pages.
   const more = destinations(modules, aiFeatures).filter((item) => !tabs.includes(item))
-  const afterPrimary = more.filter((item) => PRIMARY.includes(item)).length
+  const moreGroups = [PRIMARY, PORTFOLIO_ITEMS, ...GROUPS.map((group) => group.items)]
+    .map((section, index) => [
+      ...more
+        .filter((item) => section.includes(item))
+        .map((item) => (
+          <MenuLink key={item.to} to={href(item.to)} icon={item.icon}>
+            {item.fullLabel ?? item.label}
+          </MenuLink>
+        )),
+      ...(index === 0 && modules.expenses && uncategorizedCount > 0
+        ? [
+            <MenuLink key={UNCATEGORIZED} to={href(UNCATEGORIZED)} icon={TrayIcon}>
+              Uncategorized
+            </MenuLink>,
+          ]
+        : []),
+    ])
+    .filter((links) => links.length > 0)
   const toggleGroup = (label: string) =>
     setCollapsed((current) => {
       const next = new Set(current)
@@ -213,7 +230,8 @@ export function AppFrame({
                             {group.label}
                             <CaretDownIcon aria-hidden="true" />
                           </button>
-                          {open ? group.items.map((item) => navLink(item)) : null}
+                          {/* A collapsed group keeps the current page in view. */}
+                          {(open ? group.items : group.items.filter((item) => isActive(item.to, pathname))).map((item) => navLink(item))}
                         </div>
                       )
                     })}
@@ -245,22 +263,13 @@ export function AppFrame({
                 </button>
               }
             >
-              {more.slice(0, afterPrimary).map((item) => (
-                <MenuLink key={item.to} to={href(item.to)} icon={item.icon}>
-                  {item.fullLabel ?? item.label}
-                </MenuLink>
+              {moreGroups.map((links, index) => (
+                <Fragment key={index}>
+                  {index ? <MenuSeparator /> : null}
+                  {links}
+                </Fragment>
               ))}
-              {modules.expenses && uncategorizedCount > 0 ? (
-                <MenuLink to={href(UNCATEGORIZED)} icon={TrayIcon}>
-                  Uncategorized
-                </MenuLink>
-              ) : null}
-              {more.slice(afterPrimary).map((item) => (
-                <MenuLink key={item.to} to={href(item.to)} icon={item.icon}>
-                  {item.fullLabel ?? item.label}
-                </MenuLink>
-              ))}
-              {more.length || (modules.expenses && uncategorizedCount > 0) ? <MenuSeparator /> : null}
+              {moreGroups.length ? <MenuSeparator /> : null}
               <MenuLink to="/settings" icon={GearIcon}>
                 Settings
               </MenuLink>

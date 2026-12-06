@@ -190,18 +190,22 @@ export function BudgetGrid({
           <i className={s.bc} />
           Within
         </span>
-        <span className={s.scaleItem}>
-          <i className={clsx(s.bc, s.bcOver)} />
-          Over
-        </span>
+        {rows.some((row) => row.cells.some((cell) => cell.state === "over")) ? (
+          <span className={s.scaleItem}>
+            <i className={clsx(s.bc, s.bcOver)} />
+            Over
+          </span>
+        ) : null}
         <span className={s.scaleItem}>
           <i className={clsx(s.bc, s.hmNow)} />
-          In progress, not counted
+          In progress
         </span>
-        <span className={s.scaleItem}>
-          <i className={clsx(s.bc, s.bcNone)} />
-          No budget
-        </span>
+        {rows.some((row) => row.cells.some((cell) => cell.state === "none")) ? (
+          <span className={s.scaleItem}>
+            <i className={clsx(s.bc, s.bcNone)} />
+            No budget
+          </span>
+        ) : null}
       </div>
       {tip ? (
         <PointerTip at={tip.at} open={open}>

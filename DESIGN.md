@@ -27,7 +27,7 @@ The app uses bundled Phosphor icons and never loads remote assets.
   without it, in More and the tab picker, they read Portfolio activity,
   Portfolio dividends, and Portfolio year. Collapsible groups: Manage
   (Recurring, Templates, Rules, Categories, Tags) and Tools (What If, Reconcile,
-  Reports, Digest, Assistant).
+  Reports, Digest, Assistant). A collapsed group still lists the current page.
 - Each user switches two modules, Expenses and Portfolio, in Settings ›
   Modules; at least one stays on. Navigation, routes, and settings sections
   follow the switches. With the portfolio alone, the sidebar lists Portfolio,
@@ -180,15 +180,17 @@ These tokens, the money colors, and number formatting are shared with iOS.
   amount struck through and muted before it. Reimbursement income is `ink-3` and
   carries the reimbursed marker, since its expense already counts it. Day bands
   use the same rules, so a day's rows add up to its band.
-- Columns drop by container width: tags and markers first. Mobile rows show glyph,
-  title, and amount only; the charged amount drops, and the reimbursed marker
-  moves before the amount.
+- Columns drop by container width: tags and markers first. Beside the peek on a
+  laptop screen (a list under 560px) the category drops too and the amount takes
+  the width it needs. A row drops a column before it cuts a name to a few
+  characters. Mobile rows show glyph, title, and amount only; the charged amount
+  drops, and the reimbursed marker moves before the amount.
 - No per-row buttons. Row actions live in the context menu; multi-row actions
   live in the floating bulk bar that appears with a selection.
 - Triage queues are the one exception: Uncategorized, Reconcile, and rule
   suggestions show their accept and reject actions on each desktop row, so a
-  queue can be cleared without opening anything. On mobile these actions live
-  in the peek.
+  queue can be cleared without opening anything. On mobile, and in a list
+  narrowed under 560px by the peek, these actions live in the peek.
 - Clicking a row opens the peek. Back restores scroll position and selection.
 - Non-ledger lists (budgets, recurring, rules, categories, tags, templates) use
   the same sheet, row height, and bands. Bands name the group and carry its
@@ -260,7 +262,9 @@ has a direction. Amount comes first in the large entry style, then the name,
 then chips for the remaining properties; a set chip shows its value with the
 `selected` fill. Previews of derived values (next dates, matched count) sit in
 one muted line below the chips. The footer holds Cancel and the ink create
-button named for the record ("Add transaction", "Add budget").
+button named for the record ("Add transaction", "Add budget"). A failed
+create outlines each invalid field, and the footer shows the first error
+beside the buttons.
 
 Add transaction also shows template chips above the amount and Notes below the
 chips.
@@ -284,7 +288,10 @@ Every chart is a `ChartCard`:
 - Body below, then an interactive legend. Hovering a legend item or a mark
   focuses that category and dims the others to 22% opacity.
 - A floating tooltip shows the exact values. It follows the pointer without
-  animating its position.
+  animating its position, and stays inside the screen; a long label wraps,
+  amounts never do.
+- X-axis labels keep their measured width apart. The first and last sit on the
+  plot's edges, and a label that would touch one is left out.
 - Clicking a mark opens the ledger filtered to that slice, with a breadcrumb such
   as "Dashboard › Travel" and the period in the period pill. On touch, the first
   tap shows the tooltip with a Transactions link.
@@ -304,8 +311,11 @@ Chart styles:
 - Pace (budget burndown): actual cumulative spend in `ink`, even pace dashed in
   `ink-3`, today mark.
 - Category share: a donut with the total in the center and a legend table that
-  lists the amount and percentage.
-- Budgets: neutral fill, `over` when over budget, an `ink` tick at today's pace.
+  lists the amount and percentage. A card under 460px wide takes the 120px
+  ring and lists names and percentages, so names never vanish; the tooltip and
+  table keep the amounts.
+- Budgets: neutral fill, `over` when over budget, an `ink` tick at today's pace
+  with a 1px `sheet` outline, so it shows on a fill that reaches it.
 - Income and expenses: an `income` line and an `ink` line with the gap between
   them filled in `saved` where income is higher and `overspent` where expenses
   are. The month in progress is dashed and unfilled. The title carries the
@@ -320,7 +330,8 @@ Chart styles:
   uses `track`. Shading compares months within a row only, and the legend says
   so. Budget history uses the same grid with 16px squares: `rec`-toned when
   within the budget, `over` when over, and an empty outline for months before
-  the budget existed.
+  the budget existed. Its legend reads Within, Over, In progress, and No
+  budget, and names Over and No budget only when a cell shows them.
 - Day calendar: 53 week columns by 7 weekday rows of square cells. Five fixed
   amount steps from `track` to `ink` at 82%, with the euro range of each step
   in the legend. On mobile the most recent weeks show and older weeks are
@@ -386,7 +397,9 @@ Data integrity:
 ## Pages
 
 Each page is a metric strip (optional), cards or one list, and a peek. The
-pages below fix the structure; the current pages show the content.
+pages below fix the structure; the current pages show the content. A metric
+strip under 600px wide, on a phone or beside a peek, takes two columns; its
+figures never shrink below 16px.
 
 - **Dashboard.** Strip: Balance, Income, Spent, Net, Budget pace (the state,
   with the ratio as its detail). Each change names its window. Then Balance
@@ -423,7 +436,8 @@ pages below fix the structure; the current pages show the content.
   recurring-only line and an ⓘ naming the model, then a monthly outlook list;
   a month's peek splits Recurring, Estimated, and One-time.
 - **What If.** Strip: baseline, scenario, difference. Scenario chart, impact
-  table, and an Adjustments card with an Add menu.
+  table, and an Adjustments card with an Add menu, a 340px column beside the
+  others that moves below them when the page is under 1100px wide.
 - **Insights.** One view. View row: the period control, a Spread durables toggle that counts each durable's cost per day of its life, and Filter. Then a strip (Income, Spent with its average per full month, Saved with its share of income,
   Recurring with its share of spending), then Income and expenses beside the
   Recurring split, the month grid ("By month", with Expenses, Income, and Tags
@@ -645,7 +659,8 @@ pages below fix the structure; the current pages show the content.
   desktop its groups sit in two columns (options left; Sections and Scope
   right; Notes across), so the header action sits above content. Below 720px
   the groups stack in that source order. A generated file appears as a row at
-  the top of the card.
+  the top of the card. On mobile each option keeps its label left and its
+  control right, and Sections list one per row.
 - **Uncategorized.** Category suggestions come only from local automatic
   categorization and appear only while it is on; there are no LLM suggestions.
   Columns: Title, Date, Suggestion (a category pill that opens the picker),
@@ -833,7 +848,7 @@ movement; the working highlight becomes a slow fade.
   with the portfolio alone. Each user picks the tabs in Settings › Appearance;
   the choice is stored on the server. When switching Expenses off leaves a
   choice without Portfolio, Portfolio leads what is left. More opens a navigation sheet with every
-  other page.
+  other page, in the sidebar's groups with a separator between them.
 - Menus, filters, and dialogs become bottom sheets.
 - One bottom-anchored layer at a time. The tab bar hides while the bulk bar or a
   sheet is showing, and while an input has focus or the keyboard is open.

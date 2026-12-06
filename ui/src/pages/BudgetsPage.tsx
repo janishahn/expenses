@@ -106,6 +106,8 @@ const MONTH_SHORT = new Intl.DateTimeFormat("en-US", { month: "short", year: "nu
 const BUDGET_COLUMNS: Columns = {
   columns: "18px minmax(0, 1fr) 16px minmax(80px, 220px) 150px 120px",
   narrowColumns: "18px minmax(0, 1fr) 72px 104px",
+  // The bar narrows, so the name keeps its room; the amounts keep one column, so the bars line up.
+  tightColumns: "18px minmax(0, 1fr) 40px 104px",
   mobileColumns: "18px minmax(0, 2fr) minmax(40px, 1fr) 104px",
 }
 const INACTIVE_COLUMNS: Columns = {

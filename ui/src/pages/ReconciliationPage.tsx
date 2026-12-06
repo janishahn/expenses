@@ -80,16 +80,19 @@ const OUTCOMES: Record<BankRowResolution, { label: string; icon: Icon }> = {
   ignored: { label: "Ignored", icon: EyeSlashIcon },
 }
 
-// The match cell and the row actions drop beside the peek; mobile rows show the icon, name, and amount.
+// The match cell drops beside the peek, and the row actions too when the list is tight, since the
+// peek's footer holds them; mobile rows show the icon, name, and amount.
 // The actions column has one width, so Ignore and Match, Choose or Create… line up across bands.
 const OPEN_COLUMNS: Columns = {
   columns: "18px minmax(0, 220px) 56px minmax(0, 1fr) 160px 110px",
   narrowColumns: "18px minmax(0, 1fr) 56px 160px 110px",
+  tightColumns: "18px minmax(0, 1fr) 56px auto",
   mobileColumns: "18px minmax(0, 1fr) auto",
 }
 const RESOLVED_COLUMNS: Columns = {
   columns: "18px minmax(0, 220px) 56px minmax(0, 1fr) 110px",
   narrowColumns: "18px minmax(0, 1fr) 56px 110px",
+  tightColumns: "18px minmax(0, 1fr) 56px auto",
   mobileColumns: "18px minmax(0, 1fr) auto",
 }
 const CANDIDATE_COLUMNS: Columns = { columns: "16px 18px minmax(0, 1fr) auto auto" }
@@ -876,7 +879,7 @@ function ReconciliationPage() {
           No transaction with this amount
         </Cell>
       )}
-      <Cell hide="mobile">
+      <Cell hide="tight">
         <RowActions>
           <IgnoreMenu
             trigger={ignoreTrigger(pendingIds.has(row.id))}

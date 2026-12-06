@@ -13,8 +13,10 @@ type Files =
 export function PageDropCue({ children }: { children: ReactNode }) {
   return (
     <div className={s.pageDrop} aria-hidden="true">
-      <UploadSimpleIcon />
-      {children}
+      <span className={s.pageDropChip}>
+        <UploadSimpleIcon />
+        {children}
+      </span>
     </div>
   )
 }
