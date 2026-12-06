@@ -40,7 +40,9 @@ unnecessary background work.
 - Before calling web or iOS UI work done, look at the affected screens in light
   and dark on each layout (`uv run ui-shots` for web, the simulator for iOS) and
   go through the review checklist in `DESIGN.md` or `ios/DESIGN.md`.
-- Run device builds with `-allowProvisioningUpdates` only while the Mac is
+- To build, sign, and install the iOS app on the user's iPhone, run
+  `uv run run-ios-device` (`--main` builds the latest `origin/main`). For other
+  device builds, pass `-allowProvisioningUpdates` only while the Mac is
   unlocked. On a locked Mac, Xcode drops the signed-in Apple ID, so build from
   a cached profile instead.
 - Shut down iOS simulators once you no longer need them

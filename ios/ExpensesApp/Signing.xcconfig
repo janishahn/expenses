@@ -1,0 +1,10 @@
+// Device builds need your own signing team and a bundle identifier that no
+// other team uses. Put them in Local.xcconfig next to this file (gitignored):
+//
+//   DEVELOPMENT_TEAM = ABCDE12345
+//   PRODUCT_BUNDLE_IDENTIFIER = com.yourname.expenses
+//
+// Simulator builds work without it.
+PRODUCT_BUNDLE_IDENTIFIER = com.example.expenses
+
+#include? "Local.xcconfig"

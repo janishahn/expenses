@@ -56,3 +56,6 @@ xcuserdata/
 # Playwright artifacts
 output/playwright/
 .playwright-cli/
+
+# Per-developer iOS signing (see ios/ExpensesApp/Signing.xcconfig)
+ios/ExpensesApp/Local.xcconfig
