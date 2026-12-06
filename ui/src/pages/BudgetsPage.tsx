@@ -24,7 +24,7 @@ import { Amount } from "../components/ui/Amount"
 import { Button, IconButton } from "../components/ui/Button"
 import { CategoryGlyph } from "../components/ui/CategoryGlyph"
 import { ChartCard, ChartTable, ChartTooltip, type ChartFocus, type LegendEntry } from "../components/ui/ChartCard"
-import { BudgetBar, LineChart } from "../components/ui/Charts"
+import { BudgetBar, ChartLoading, LineChart } from "../components/ui/Charts"
 import { Combobox } from "../components/ui/Combobox"
 import { DayBand } from "../components/ui/DayBand"
 import { EmptyState } from "../components/ui/EmptyState"
@@ -106,6 +106,7 @@ const MONTH_SHORT = new Intl.DateTimeFormat("en-US", { month: "short", year: "nu
 const BUDGET_COLUMNS: Columns = {
   columns: "18px minmax(0, 1fr) 16px minmax(80px, 220px) 150px 120px",
   narrowColumns: "18px minmax(0, 1fr) 72px 104px",
+  mobileColumns: "18px minmax(0, 2fr) minmax(40px, 1fr) 104px",
 }
 const INACTIVE_COLUMNS: Columns = {
   columns: "18px minmax(0, 1fr) 28px",
@@ -279,7 +280,7 @@ function OverallPace({
         </>
       }
       legend={legend}
-      empty={burndown.isError ? "The pace chart is unavailable" : burndown.data ? undefined : "Loading…"}
+      empty={burndown.isError ? "The pace chart is unavailable" : undefined}
       table={
         lines ? (
           <ChartTable
@@ -303,7 +304,9 @@ function OverallPace({
       {(focus) =>
         burndown.data ? (
           <PaceChart data={burndown.data} month={month} elapsed={elapsed} height={150} xEvery={isDesktop ? 5 : 10} focus={focus} />
-        ) : null
+        ) : (
+          <ChartLoading height={150} />
+        )
       }
     </ChartCard>
   )
@@ -427,6 +430,7 @@ function TimingChip({
             <TextField
               autoFocus
               type={yearly ? "number" : "month"}
+              inputMode={yearly ? "numeric" : undefined}
               min={yearly ? 1970 : undefined}
               max={yearly ? 3000 : undefined}
               value={draft}
@@ -920,7 +924,9 @@ function BudgetsPage() {
                 <PaceChart data={burndown} month={data.month_value} elapsed={elapsed} height={110} xEvery={10} />
               ) : peekBurndown.isError ? (
                 <EmptyState inline>The pace chart is unavailable</EmptyState>
-              ) : null}
+              ) : (
+                <ChartLoading height={110} />
+              )}
             </PeekSection>
             <PeekSection title="Top spending days">
               {burndown?.top_spending_days.length ? (

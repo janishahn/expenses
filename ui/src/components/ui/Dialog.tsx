@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
+import { createPortal } from "react-dom"
 import { Dialog as DialogPrimitive } from "radix-ui"
 import { XIcon } from "@phosphor-icons/react/X"
 import clsx from "clsx"
@@ -42,6 +43,22 @@ function focusReturnTarget() {
   return opener ?? active
 }
 
+// Where the errors of a dialog's fields go: its footer, beside the buttons, so the form never moves
+// when one appears. Undefined outside a dialog with a footer; null until the footer has mounted.
+const FooterErrors = createContext<HTMLElement | null | undefined>(undefined)
+
+// A field's error line. In a dialog with a footer it shows in the footer; elsewhere in place.
+export function ErrorText({ id, children }: { id?: string; children: ReactNode }) {
+  const slot = useContext(FooterErrors)
+  const text = (
+    <span id={id} role="alert" className={s.errText}>
+      {children}
+    </span>
+  )
+  if (slot === undefined) return text
+  return slot ? createPortal(text, slot) : null
+}
+
 // Centered on desktop, a bottom sheet on mobile (kit CSS handles the placement).
 export function Dialog({
   open,
@@ -58,13 +75,20 @@ export function Dialog({
 }: DialogProps) {
   const isDesktop = useIsDesktop()
   useBottomLayer(open && !isDesktop)
-  const { ref: dragRef, overlayRef, handleProps: dragHandleProps } = useSheetDrag(!isDesktop, () => onOpenChange(false))
+  const { ref: dragRef, overlayRef, handleProps: dragHandleProps, beforeClose } = useSheetDrag(!isDesktop, () => onOpenChange(false))
   // Dialogs open without a Radix trigger, so focus returns to whatever had it as the dialog opened.
   // It is read while rendering the open state, before an autofocused field inside takes focus.
   const [opener, setOpener] = useState(() => ({ open, element: open ? focusReturnTarget() : null }))
+  const [errorSlot, setErrorSlot] = useState<HTMLElement | null>(null)
   if (opener.open !== open) setOpener({ open, element: open ? focusReturnTarget() : opener.element })
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+    <DialogPrimitive.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) beforeClose()
+        onOpenChange(next)
+      }}
+    >
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay ref={overlayRef} className={s.scrim} />
         <DialogPrimitive.Content
@@ -94,15 +118,15 @@ export function Dialog({
             ) : null}
           </div>
           {warning ? <DialogPrimitive.Description className={s.warn}>{warning}</DialogPrimitive.Description> : null}
-          {children != null ? <div className={s.dgBody}>{children}</div> : null}
+          {children != null ? (
+            <div className={s.dgBody}>
+              <FooterErrors.Provider value={footer ? errorSlot : undefined}>{children}</FooterErrors.Provider>
+            </div>
+          ) : null}
           {footer ? (
             <div className={s.dgFoot}>
-              {footerStart ? (
-                <>
-                  {footerStart}
-                  <span className={s.sp} />
-                </>
-              ) : null}
+              {footerStart}
+              <div ref={setErrorSlot} className={s.dgErrors} />
               {footer}
             </div>
           ) : null}

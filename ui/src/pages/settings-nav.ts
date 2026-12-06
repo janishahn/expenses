@@ -19,6 +19,13 @@ export type AdminSectionKey = "health" | "maintenance" | "ai" | "usage" | "logs"
 export const SETTINGS_SECTIONS: SettingsSectionKey[] = ["account", "appearance", "categorization", "assistant", "snapshots", "data"]
 export const ADMIN_SECTIONS: AdminSectionKey[] = ["health", "maintenance", "ai", "usage", "logs", "system"]
 
+// The server section an admin path such as "/admin/logs" belongs to.
+export function adminSectionOf(path: string): AdminSectionKey {
+  const segment = path.split(/[/?#]/)[2] ?? ""
+  if (segment === "import") return "maintenance"
+  return ADMIN_SECTIONS.includes(segment as AdminSectionKey) ? (segment as AdminSectionKey) : "health"
+}
+
 // Settings and Admin share one section list; the Server group is for admins only.
 export function useSettingsGroups(): SettingsGroup[] {
   const { user, aiFeatures } = useAuth()

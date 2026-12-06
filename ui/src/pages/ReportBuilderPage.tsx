@@ -199,8 +199,15 @@ function ReportBuilderPage() {
     <Panel
       title="Reports"
       actions={
-        <Button variant="primary" icon={FilePdfIcon} aria-label="Generate PDF" disabled={generating} onClick={() => void generate()}>
-          {generating ? "Generating…" : isDesktop ? "Generate PDF" : "Generate"}
+        <Button
+          variant="primary"
+          icon={FilePdfIcon}
+          aria-label="Generate PDF"
+          disabled={generating}
+          aria-busy={generating || undefined}
+          onClick={() => void generate()}
+        >
+          {isDesktop ? "Generate PDF" : "Generate"}
         </Button>
       }
     >

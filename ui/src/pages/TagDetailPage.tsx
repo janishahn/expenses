@@ -40,10 +40,10 @@ const DEFAULT_PERIOD: PeriodSelection = { slug: "all" }
 const PARENTS = [{ label: "Tags", to: "/tags" }]
 const TRANSACTION_COLUMNS: Columns = {
   columns: "18px minmax(0, 1fr) 96px auto",
-  mobileColumns: "18px minmax(0, 1fr) 84px auto",
+  mobileColumns: "18px minmax(0, 1fr) auto",
 }
 
-function BreakdownCard({ title, items, centerLabel, empty }: { title: string; items: BreakdownItem[]; centerLabel: string; empty: string }) {
+function BreakdownCard({ title, items, empty }: { title: string; items: BreakdownItem[]; empty: string }) {
   const total = items.reduce((sum, item) => sum + item.amount_cents, 0)
   const categoryColors = useCategoryColors()
   const fold = foldCategories(items, (item) => item.id)
@@ -66,8 +66,7 @@ function BreakdownCard({ title, items, centerLabel, empty }: { title: string; it
       {(focus) => (
         <Donut
           focus={focus}
-          center={<Amount cents={total} />}
-          centerLabel={centerLabel}
+          center={<Amount cents={total} decimals={false} />}
           items={[
             ...fold.named.map((item) => ({
               key: String(item.id),
@@ -118,8 +117,8 @@ function TagDetail({
   const tags = useQuery({
     queryKey: ["tags", "options"],
     queryFn: () => apiFetch<{ tags: TagRecord[] }>("/api/tags/options"),
-    enabled: merging,
   })
+  const mergeTargets = tags.data?.tags.filter((entry) => entry.id !== tag.id) ?? []
 
   return (
     <Panel
@@ -129,7 +128,7 @@ function TagDetail({
         <Menu label="More actions" trigger={<IconButton icon={DotsThreeIcon} label="More actions" />}>
           <TagMenuItems
             archived={Boolean(tag.archived_at)}
-            onMerge={() => setMerging(true)}
+            onMerge={mergeTargets.length ? () => setMerging(true) : undefined}
             onArchive={archive}
             onRestore={restore}
             onDelete={() => void confirmDelete()}
@@ -157,8 +156,12 @@ function TagDetail({
               return (
                 <Row key={item.id} {...TRANSACTION_COLUMNS} label={title} onOpen={() => navigate(`/transactions/${item.id}`)}>
                   <CategoryGlyph color={item.category?.color} icon={item.category?.icon} name={item.category?.name ?? "Uncategorized"} />
-                  <Cell strong>{title}</Cell>
-                  <Cell tone="muted">{formatShortDate(item.date)}</Cell>
+                  <Cell strong detail={formatShortDate(item.date)} detailOn="mobile">
+                    {title}
+                  </Cell>
+                  <Cell tone="muted" hide="mobile">
+                    {formatShortDate(item.date)}
+                  </Cell>
                   <AmountCell>
                     <TransactionAmount row={item} />
                   </AmountCell>
@@ -197,16 +200,16 @@ function TagDetail({
               {tag.archived_at ? <Property label="Archived">{formatShortDate(tag.archived_at)}</Property> : null}
             </TagSettingsList>
           </Sheet>
-          <BreakdownCard title="Expenses" items={donut.expense_breakdown} centerLabel={tag.name} empty="No spending in this period" />
+          <BreakdownCard title="Expenses" items={donut.expense_breakdown} empty="No spending in this period" />
           {donut.income_breakdown.length ? (
-            <BreakdownCard title="Income" items={donut.income_breakdown} centerLabel={tag.name} empty="No income in this period" />
+            <BreakdownCard title="Income" items={donut.income_breakdown} empty="No income in this period" />
           ) : null}
         </CardStack>
       </CardRow>
-      {merging && tags.data ? (
+      {merging ? (
         <TagMergeDialog
           source={tag}
-          targets={tags.data.tags.filter((entry) => entry.id !== tag.id)}
+          targets={mergeTargets}
           onClose={() => setMerging(false)}
           onMerged={(target) => {
             setMerging(false)

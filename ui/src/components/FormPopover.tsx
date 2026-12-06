@@ -111,6 +111,7 @@ export function ValuePopover({
         <TextField
           autoFocus
           inputMode={inputMode}
+          enterKeyHint="done"
           value={draft}
           aria-invalid={error ? true : undefined}
           onChange={(event) => setDraft(event.target.value)}

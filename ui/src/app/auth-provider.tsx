@@ -17,6 +17,8 @@ type AuthBootstrapStatus = {
   ai_features: AIFeature[]
   authenticated: boolean
   user: AuthUser | null
+  // Null while signed out.
+  uncategorized_count: number | null
 }
 
 type AuthIdentity = {
@@ -84,10 +86,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryClient.removeQueries({ queryKey: ["admin"] })
   }, [queryClient])
 
+  // The sidebar's Uncategorized count arrives with the status, so the row is there on first paint.
+  const applyBootstrapStatus = useCallback(
+    (payload: AuthBootstrapStatus) => {
+      if (typeof payload.uncategorized_count === "number") {
+        queryClient.setQueryData(["transactions", "uncategorized", "count"], { total: payload.uncategorized_count })
+      }
+      setState(toAuthState(payload))
+    },
+    [queryClient]
+  )
+
   const refreshAuthState = useCallback(async () => {
     const payload = await apiFetch<AuthBootstrapStatus>("/api/auth/bootstrap-status")
-    setState(toAuthState(payload))
-  }, [])
+    applyBootstrapStatus(payload)
+  }, [applyBootstrapStatus])
 
   useEffect(() => {
     let active = true
@@ -96,7 +109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!active) {
           return
         }
-        setState(toAuthState(payload))
+        applyBootstrapStatus(payload)
       })
       .catch(() => {
         if (!active) {
@@ -107,7 +120,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false
     }
-  }, [])
+  }, [applyBootstrapStatus])
 
   const setup = useCallback(
     async (credentials: AuthCredentials) => {

@@ -67,13 +67,15 @@ export function ChartCard({
         <h2 id={titleId}>{title}</h2>
         {meta != null ? <span className={s.meta}>{meta}</span> : null}
         <span className={s.sp} />
-        {controls}
-        <Menu label="Chart options" trigger={<IconButton icon={DotsThreeIcon} label="Chart options" />}>
-          <MenuItem checked={asTable} onSelect={() => setAsTable(!asTable)}>
-            Show as table
-          </MenuItem>
-          {menu}
-        </Menu>
+        <div className={s.chEnd}>
+          {controls}
+          <Menu label="Chart options" trigger={<IconButton icon={DotsThreeIcon} label="Chart options" />}>
+            <MenuItem checked={asTable} onSelect={() => setAsTable(!asTable)}>
+              Show as table
+            </MenuItem>
+            {menu}
+          </Menu>
+        </div>
       </div>
       <div className={s.cbody}>
         {empty != null ? (

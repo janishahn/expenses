@@ -153,7 +153,7 @@ function FeatureSettings({ settings }: { settings: AISettings }) {
           )
           return (
             <Row key={feature.id} {...FEATURE_COLUMNS} label={feature.name} controls>
-              <Cell strong>
+              <Cell strong wrap>
                 <span id={`ai-feature-${feature.id}`}>{feature.name}</span>
               </Cell>
               <Select

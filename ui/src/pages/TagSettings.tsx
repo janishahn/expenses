@@ -115,7 +115,8 @@ export function TagMenuItems({
   onDelete,
 }: {
   archived: boolean
-  onMerge: () => void
+  // Absent when there is no other tag to merge into.
+  onMerge?: () => void
   onArchive: () => void
   onRestore: () => void
   onDelete: () => void
@@ -128,9 +129,11 @@ export function TagMenuItems({
         </MenuItem>
       ) : (
         <>
-          <MenuItem icon={GitMergeIcon} onSelect={onMerge}>
-            Merge into…
-          </MenuItem>
+          {onMerge ? (
+            <MenuItem icon={GitMergeIcon} onSelect={onMerge}>
+              Merge into…
+            </MenuItem>
+          ) : null}
           <MenuItem icon={ArchiveIcon} onSelect={onArchive}>
             Archive
           </MenuItem>

@@ -29,6 +29,7 @@ export function LocationMap({ latitude, longitude }: { latitude: number; longitu
       scrollWheelZoom: false,
       boxZoom: false,
       keyboard: false,
+      fadeAnimation: false,
     }).setView([latitude, longitude], 16)
     if (mapTileURL) {
       L.tileLayer(mapTileURL, { maxZoom: 19, attribution: mapTileAttribution }).addTo(map)

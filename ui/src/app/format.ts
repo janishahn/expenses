@@ -93,12 +93,18 @@ export function formatCoordinate(value: number): string {
 // balance: "−" only when negative. Expenses are never red.
 export type AmountKind = "expense" | "income" | "signed" | "balance"
 
+// The value a figure shows: whole euros that round to zero carry no sign, so −0,40 € reads "0 €", never "−0 €".
+export function shownValue(cents: number, decimals: boolean): number {
+  return decimals || Math.round(Math.abs(cents) / 100) > 0 ? cents : 0
+}
+
 export function formatAmount(cents: number, kind: AmountKind = "balance", decimals = true, symbol = "€"): string {
   const value = formatCurrency(Math.abs(cents), decimals)
   const amount = `${value}${NBSP}${symbol}`
+  const shown = shownValue(cents, decimals)
   if (kind === "income") return formatSigned(1, amount)
-  if (kind === "signed") return formatSigned(cents, amount)
-  if (kind === "balance") return formatSigned(Math.min(cents, 0), amount)
+  if (kind === "signed") return formatSigned(shown, amount)
+  if (kind === "balance") return formatSigned(Math.min(shown, 0), amount)
   return amount
 }
 

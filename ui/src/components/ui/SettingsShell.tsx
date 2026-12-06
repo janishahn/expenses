@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type FormEvent, type ReactNode } from "react"
+import { useLayoutEffect, useRef, type FormEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import type { Icon } from "@phosphor-icons/react"
 import { CaretLeftIcon } from "@phosphor-icons/react/CaretLeft"
@@ -67,7 +67,8 @@ export function SettingsShell({
   }, [current, isDesktop])
   const sidebar = useFrameSidebar()
   const { setOverridden } = sidebar
-  useEffect(() => {
+  // Before paint, so the app nav and the section list never show together.
+  useLayoutEffect(() => {
     if (!isDesktop) return
     setOverridden(true)
     return () => setOverridden(false)

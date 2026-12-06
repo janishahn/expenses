@@ -37,6 +37,7 @@ def test_bootstrap_status_reports_setup_required_and_blocks_login_signup(
         "ai_features": [],
         "authenticated": False,
         "user": None,
+        "uncategorized_count": None,
     }
 
     login = api_client.post("/api/auth/login", json=_credentials("admin", "pw"))
@@ -88,6 +89,7 @@ def test_setup_creates_bootstrap_admin_user_one_and_is_one_time(
         "ai_features": [],
         "authenticated": True,
         "user": {"id": 1, "username": "bootstrap", "is_admin": True},
+        "uncategorized_count": 0,
     }
 
     api_client.cookies.clear()

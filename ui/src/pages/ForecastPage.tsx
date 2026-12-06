@@ -17,7 +17,7 @@ import { LineChart } from "../components/ui/Charts"
 import { EmptyState, Status } from "../components/ui/EmptyState"
 import { useIsDesktop } from "../components/ui/layout-state"
 import { AmountCell, Cell, List, ListHead, Row, type Columns } from "../components/ui/LedgerRow"
-import { Panel, PanelError, PanelLoading, ViewRow } from "../components/ui/Panel"
+import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
 import { Peek, PeekHeadline, PeekLayout, PeekSection } from "../components/ui/Peek"
 import { Property, PropertyList } from "../components/ui/PropertyList"
 import { SegmentedControl } from "../components/ui/SegmentedControl"
@@ -76,11 +76,52 @@ function ForecastPage() {
     queryFn: () => apiFetch<CategoriesResponse>("/api/categories/options"),
   })
 
-  if (forecast.isLoading) return <PanelLoading title="Forecast" label="Loading forecast…" />
-  if (forecast.error || !forecast.data) return <PanelError title="Forecast" message="Unable to load forecast." />
+  const update = (values: Record<string, string | null>) => setSearchParams(buildSearchParams(searchParams, values))
+  // The header and view row stay in every state, so the page does not move when the forecast arrives.
+  const actions = (
+    <LinkButton variant="ghost" icon={FlaskIcon} to={`/scenarios?horizon=${horizon}&mode=${mode}`}>
+      What If
+    </LinkButton>
+  )
+  const viewRow = (
+    <ViewRow>
+      <SegmentedControl
+        label="Forecast horizon"
+        value={horizon}
+        options={[
+          { value: "3", label: isDesktop ? "3 months" : "3M" },
+          { value: "6", label: isDesktop ? "6 months" : "6M" },
+          { value: "12", label: isDesktop ? "12 months" : "12M" },
+        ]}
+        onChange={(next) => update({ horizon: next, peek: null })}
+      />
+      <SegmentedControl
+        label="Forecast model"
+        value={mode}
+        options={[
+          { value: "recurring", label: "Recurring only" },
+          { value: "full", label: "With estimates" },
+        ]}
+        onChange={(next) => update({ mode: next })}
+      />
+    </ViewRow>
+  )
+  if (forecast.isLoading) {
+    return (
+      <Panel title="Forecast" actions={actions} viewRow={viewRow}>
+        <LoadingBody label="Loading forecast…" />
+      </Panel>
+    )
+  }
+  if (forecast.error || !forecast.data) {
+    return (
+      <Panel title="Forecast" actions={actions} viewRow={viewRow}>
+        <ErrorBody message="Unable to load forecast." />
+      </Panel>
+    )
+  }
   const data = forecast.data
 
-  const update = (values: Record<string, string | null>) => setSearchParams(buildSearchParams(searchParams, values))
   const closePeek = () => setSearchParams(buildSearchParams(searchParams, { peek: null }), { replace: true })
   const iconFor = new Map((categories.data?.categories ?? []).map((category) => [category.id, category.icon]))
 
@@ -108,7 +149,7 @@ function ForecastPage() {
   const modelNote =
     data.model.method === "recurring_only"
       ? "Recurring commitments only."
-      : `${data.model.method === "seasonal_average" ? "Seasonal average" : "Recent average"} of ${data.model.history_months} months of history.`
+      : `${data.model.method === "seasonal_average" ? "Seasonal average" : "Recent average"} of ${data.model.history_months} ${data.model.history_months === 1 ? "month" : "months"} of history.`
   const expectedNote = `Includes ${formatAmountPrivate(data.current_month_net_cents, "signed")} still expected this month.`
 
   const belowZero: Metric = (() => {
@@ -252,34 +293,8 @@ function ForecastPage() {
       title="Forecast"
       layout="fill"
       peekOpen={peek !== null}
-      actions={
-        <LinkButton variant="ghost" icon={FlaskIcon} to={`/scenarios?horizon=${horizon}&mode=${mode}`}>
-          What If
-        </LinkButton>
-      }
-      viewRow={
-        <ViewRow>
-          <SegmentedControl
-            label="Forecast horizon"
-            value={horizon}
-            options={[
-              { value: "3", label: isDesktop ? "3 months" : "3M" },
-              { value: "6", label: isDesktop ? "6 months" : "6M" },
-              { value: "12", label: isDesktop ? "12 months" : "12M" },
-            ]}
-            onChange={(next) => update({ horizon: next, peek: null })}
-          />
-          <SegmentedControl
-            label="Forecast model"
-            value={mode}
-            options={[
-              { value: "recurring", label: "Recurring only" },
-              { value: "full", label: "With estimates" },
-            ]}
-            onChange={(next) => update({ mode: next })}
-          />
-        </ViewRow>
-      }
+      actions={actions}
+      viewRow={viewRow}
     >
       <PeekLayout
         scroll

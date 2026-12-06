@@ -22,7 +22,7 @@ import { TrashIcon } from "@phosphor-icons/react/Trash"
 import { XIcon } from "@phosphor-icons/react/X"
 import { useLocation, useNavigate, useOutletContext, useSearchParams } from "react-router-dom"
 import { apiFetch, getApiErrorMessage } from "../app/api"
-import type { TagsResponse, TransactionsResponse, TransactionsSummary } from "../app/api-types"
+import type { TagsResponse, TemplatesResponse, TransactionsResponse, TransactionsSummary } from "../app/api-types"
 import type { AppShellOutletContext } from "../app/AppShell"
 import { setPrivacy, usePrivacy } from "../app/privacy"
 import { dayNet, groupByDay, invalidateTransactionData, reimbursementOf, relativeDayLabel, rowTitle, useSettledSearch } from "../app/transactions"
@@ -168,6 +168,11 @@ function TransactionsPage() {
     queryKey: ["tags", "options"],
     queryFn: () => apiFetch<TagsResponse>("/api/tags/options"),
   })
+  // Loaded ahead for the add dialog, whose templates row would otherwise appear after it opens and move the form.
+  useQuery({
+    queryKey: ["templates"],
+    queryFn: () => apiFetch<TemplatesResponse>("/api/templates"),
+  })
   // Query-wide bulk edits trust only a count fetched for the current filters.
   const settled = isFetching || isPlaceholderData ? undefined : data
 
@@ -288,16 +293,24 @@ function TransactionsPage() {
       />
     </ViewRow>
   )
+  // Search and ⋯ hold their places until the list arrives, so Add does not move.
+  const loadingActions = (
+    <>
+      <IconButton icon={MagnifyingGlassIcon} label="Search" disabled />
+      {addButton}
+      <IconButton icon={DotsThreeIcon} label="More actions" disabled />
+    </>
+  )
   if (isLoading) {
     return (
-      <Panel title="Transactions" actions={<>{null}{addButton}{null}</>} viewRow={loadingViewRow}>
+      <Panel title="Transactions" actions={loadingActions} viewRow={loadingViewRow}>
         <LoadingBody label="Loading transactions…" />
       </Panel>
     )
   }
   if (error || !data) {
     return (
-      <Panel title="Transactions" actions={<>{null}{addButton}{null}</>} viewRow={loadingViewRow}>
+      <Panel title="Transactions" actions={loadingActions} viewRow={loadingViewRow}>
         <ErrorBody message="Unable to load transactions." />
       </Panel>
     )

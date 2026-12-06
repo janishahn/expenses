@@ -65,7 +65,7 @@ function autoAddFlag(tag: TagRecord, now: Date) {
 }
 
 const TAG_COLUMNS: Columns = {
-  columns: "minmax(0, 160px) minmax(0, 1fr) minmax(24px, auto) 72px 190px",
+  columns: "minmax(0, 340px) minmax(0, 1fr) minmax(24px, auto) 72px 190px",
   narrowColumns: "minmax(0, 1fr) minmax(24px, auto) auto",
   mobileColumns: "minmax(0, 1fr) minmax(24px, auto) auto",
 }
@@ -199,6 +199,7 @@ function TagPeek({
     queryFn: () => apiFetch<TransactionsResponse>(`/api/transactions?${recentParams.toString()}`),
   })
   const recentItems = recent.data?.items ?? []
+  const mergeTargets = tags.filter((entry) => entry.id !== tag.id && !entry.archived_at)
 
   return (
     <Peek
@@ -209,7 +210,7 @@ function TagPeek({
       menu={
         <TagMenuItems
           archived={Boolean(tag.archived_at)}
-          onMerge={() => setMerging(true)}
+          onMerge={mergeTargets.length ? () => setMerging(true) : undefined}
           onArchive={archive}
           onRestore={restore}
           onDelete={() => void confirmDelete()}
@@ -276,7 +277,7 @@ function TagPeek({
       {merging ? (
         <TagMergeDialog
           source={tag}
-          targets={tags.filter((entry) => entry.id !== tag.id && !entry.archived_at)}
+          targets={mergeTargets}
           onClose={() => setMerging(false)}
           onMerged={(target) => {
             setMerging(false)

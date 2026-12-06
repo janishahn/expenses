@@ -3,6 +3,7 @@ import { CalendarBlankIcon } from "@phosphor-icons/react/CalendarBlank"
 import { CaretLeftIcon } from "@phosphor-icons/react/CaretLeft"
 import { CaretRightIcon } from "@phosphor-icons/react/CaretRight"
 import clsx from "clsx"
+import { formatDateRange } from "../../app/format"
 import { Button, IconButton } from "./Button"
 import { Dialog } from "./Dialog"
 import { Menu, MenuItem, MenuSeparator } from "./Menu"
@@ -70,7 +71,9 @@ export function PeriodControl({
         align="start"
         trigger={
           <button type="button" className={s.pillInner} aria-label={`Period: ${label}`}>
-            <span className={s.pillLabel}>{label}</span>
+            <span className={s.pillLabel} data-sizer={previous || next ? MONTH_SIZER : undefined}>
+              {label}
+            </span>
           </button>
         }
       >
@@ -135,6 +138,11 @@ export function PeriodControl({
 
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 const MONTH_LABEL = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })
+// Every label a stepper can show, one per line; the label reserves the widest so ‹ › hold still.
+const MONTH_SIZER = Array.from({ length: 12 }, (_, month) => MONTH_LABEL.format(new Date(Date.UTC(2000, month, 1)))).join("\n")
+const WEEK_SIZER = Array.from({ length: 11 }, (_, month) =>
+  formatDateRange(new Date(Date.UTC(2000, month, 28)).toISOString().slice(0, 10), new Date(Date.UTC(2000, month + 1, 3)).toISOString().slice(0, 10))
+).join("\n")
 
 function shiftMonth(month: string, delta: number): string {
   const [year, index] = month.split("-").map(Number)
@@ -169,7 +177,9 @@ export function MonthPicker({
         }}
         trigger={
           <button type="button" className={s.pillInner} aria-label={`Month: ${label}`}>
-            <span className={s.pillLabel}>{label}</span>
+            <span className={s.pillLabel} data-sizer={MONTH_SIZER}>
+              {label}
+            </span>
           </button>
         }
       >
@@ -216,7 +226,9 @@ export function WeekStepper({ label, onStep }: { label: string; onStep: (directi
         <CaretLeftIcon aria-hidden="true" />
       </button>
       <span className={s.pillInner}>
-        <span className={s.pillLabel}>{label}</span>
+        <span className={s.pillLabel} data-sizer={WEEK_SIZER}>
+          {label}
+        </span>
       </span>
       <button type="button" className={s.pillStep} aria-label="Next week" onClick={() => onStep(1)}>
         <CaretRightIcon aria-hidden="true" />

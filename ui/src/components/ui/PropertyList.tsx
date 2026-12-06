@@ -228,6 +228,7 @@ export function InlineText({
     style: saving ? SAVING_STYLE : undefined,
     value: draft ?? value,
     placeholder,
+    enterKeyHint: multiline ? undefined : ("done" as const),
     onFocus: () => {
       refused.current = null
     },
@@ -243,6 +244,11 @@ export function InlineText({
           className={clsx(className, s.inlineInput)}
           onChange={(event) => type(event.target.value)}
         />
+      ) : variant === "title" ? (
+        // A title wraps as it does when shown: a hidden copy of the text sizes the field.
+        <div className={clsx(className, s.inlineInput, s.titleInput)} data-value={draft ?? value}>
+          <textarea {...shared} rows={1} onChange={(event) => type(event.target.value.replace(/[\r\n]+/g, " "))} />
+        </div>
       ) : (
         <input
           {...shared}
