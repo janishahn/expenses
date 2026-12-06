@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.11] - 2026-12-06
+
+### Changed
+- The web app holds up with long names, large amounts and non-Latin text. Long category and tag names, unbreakable payees and seven-digit amounts no longer overflow cards, push controls off screen or cut amounts: detail views wrap names, lists end them with "…", tag lists keep their "+N" count, and every tab, filter and segmented control stays reachable on a 320px phone. Dashboard summary tiles use two columns on phones, What If keeps its month columns at 12 months and scrolls sideways, and Settings shows the current balance as its own row. `uv run mock-db --worst-case` and `uv run ui-shots --worst-case` seed this kind of data for development.
+- Pages no longer jump while they load or after you act. Loading states keep the final layout of chart cards, page headers, controls and the settings and admin sidebar. Period steppers keep their width, dialog errors appear in the footer instead of pushing the submit button down, and Reconcile rows leave at the click and come back if the request fails. `GET /api/auth/bootstrap-status` adds `uncategorized_count`.
+- The web app feels more native on phones. Controls respond the moment they are tapped, control labels no longer select on a long press, the page no longer bounces past its edges, and fields open a matching keyboard. Mobile sheets close from where they are, backdrops fade in step with their dialog, map tiles no longer fade in, and sending an Assistant message scrolls without animation.
+
 ## [0.9.10] - 2026-12-05
 
 ### Changed
@@ -781,7 +788,8 @@ Initial public source-available release.
 - Optional, disabled-by-default LLM assistance through an OpenAI-compatible endpoint.
 - Docker and bare-metal deployment paths, with a recommended Tailscale tailnet serving model.
 
-[Unreleased]: https://github.com/janishahn/expenses/compare/v0.9.10...HEAD
+[Unreleased]: https://github.com/janishahn/expenses/compare/v0.9.11...HEAD
+[0.9.11]: https://github.com/janishahn/expenses/compare/v0.9.10...v0.9.11
 [0.9.10]: https://github.com/janishahn/expenses/compare/v0.9.9...v0.9.10
 [0.9.9]: https://github.com/janishahn/expenses/compare/v0.9.8...v0.9.9
 [0.9.8]: https://github.com/janishahn/expenses/compare/v0.9.7...v0.9.8
