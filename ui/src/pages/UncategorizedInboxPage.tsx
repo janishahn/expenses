@@ -33,7 +33,7 @@ import {
   type Columns,
 } from "../components/ui/LedgerRow"
 import { Menu, MenuItem } from "../components/ui/Menu"
-import { Panel, PanelError, PanelLoading, ViewRow } from "../components/ui/Panel"
+import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
 import { PeekLayout, PeekLoader } from "../components/ui/Peek"
 import { PeriodControl } from "../components/ui/PeriodControl"
 import { periodFromSearch, writePeriodToSearch, type PeriodSelection } from "../components/ui/period"
@@ -136,11 +136,43 @@ function UncategorizedInboxPage() {
   // Query-wide bulk edits trust only a count fetched for the current search.
   const settled = isFetching || isPlaceholderData ? undefined : data
 
-  if (isLoading || autoCategorization.isLoading) {
-    return <PanelLoading title="Uncategorized" label="Loading uncategorized transactions…" />
+  const period = periodFromSearch(searchParams, DEFAULT_PERIOD)
+  const updateList = (updates: Record<string, string | null>, replace = false) =>
+    setSearchParams(buildSearchParams(searchParams, { ...updates, page: "1" }), { replace })
+  const setPeriod = (next: PeriodSelection) => {
+    const params = writePeriodToSearch(searchParams, next)
+    params.set("page", "1")
+    setSearchParams(params)
   }
+  // The breadcrumb and view row stay in every state, so the page does not move when the list arrives.
+  const parents = [{ label: "Transactions", to: "/transactions" }]
+  const viewRow = (
+    <ViewRow>
+      <PeriodControl value={period} onChange={setPeriod} loading={isPlaceholderData} />
+      <TextField
+        type="search"
+        icon={MagnifyingGlassIcon}
+        aria-label="Search uncategorized transactions"
+        placeholder="Search"
+        value={searchQuery}
+        onChange={(event) => updateList({ q: event.target.value || null }, true)}
+        onClear={() => updateList({ q: null }, true)}
+      />
+    </ViewRow>
+  )
+  const loadingPanel = (
+    <Panel title="Uncategorized" parents={parents} viewRow={viewRow}>
+      <LoadingBody label="Loading uncategorized transactions…" />
+    </Panel>
+  )
+
+  if (isLoading || autoCategorization.isLoading) return loadingPanel
   if (error || !data) {
-    return <PanelError title="Uncategorized" message="Unable to load uncategorized transactions." />
+    return (
+      <Panel title="Uncategorized" parents={parents} viewRow={viewRow}>
+        <ErrorBody message="Unable to load uncategorized transactions." />
+      </Panel>
+    )
   }
 
   const { items, has_more, page, limit, total, categories, definition } = data
@@ -149,7 +181,7 @@ function UncategorizedInboxPage() {
     return (
       <>
         <Navigate replace to={{ search: buildSearchParams(searchParams, { page: String(Math.ceil(total / limit)) }).toString() }} />
-        <PanelLoading title="Uncategorized" label="Loading uncategorized transactions…" />
+        {loadingPanel}
       </>
     )
   }
@@ -161,15 +193,6 @@ function UncategorizedInboxPage() {
   const suggestionFor = (row: InboxItem): { category: CategorySummary; confidence: number } | null => {
     const category = row.suggestion ? targets.find((entry) => entry.id === row.suggestion?.category_id) : undefined
     return row.suggestion && category ? { category, confidence: row.suggestion.confidence } : null
-  }
-  const period = periodFromSearch(searchParams, DEFAULT_PERIOD)
-
-  const updateList = (updates: Record<string, string | null>, replace = false) =>
-    setSearchParams(buildSearchParams(searchParams, { ...updates, page: "1" }), { replace })
-  const setPeriod = (next: PeriodSelection) => {
-    const params = writePeriodToSearch(searchParams, next)
-    params.set("page", "1")
-    setSearchParams(params)
   }
   const changePage = (nextPage: number) => setSearchParams(buildSearchParams(searchParams, { page: String(nextPage) }))
 
@@ -400,7 +423,7 @@ function UncategorizedInboxPage() {
   return (
     <Panel
       title="Uncategorized"
-      parents={[{ label: "Transactions", to: "/transactions" }]}
+      parents={parents}
       peekOpen={peekId !== null}
       layout="fill"
       actions={
@@ -412,20 +435,7 @@ function UncategorizedInboxPage() {
           </Menu>
         )
       }
-      viewRow={
-        <ViewRow>
-          <PeriodControl value={period} onChange={setPeriod} loading={isPlaceholderData} />
-          <TextField
-            type="search"
-            icon={MagnifyingGlassIcon}
-            aria-label="Search uncategorized transactions"
-            placeholder="Search"
-            value={searchQuery}
-            onChange={(event) => updateList({ q: event.target.value || null }, true)}
-            onClear={() => updateList({ q: null }, true)}
-          />
-        </ViewRow>
-      }
+      viewRow={viewRow}
     >
       <PeekLayout
         main={

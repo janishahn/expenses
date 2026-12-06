@@ -137,7 +137,7 @@ export function CreateFromRowDialog({
         if (!next) onClose()
       }}
       title="Create transaction"
-      submitLabel={pending ? "Creating…" : "Create and match"}
+      submitLabel="Create and match"
       onSubmit={submit}
       pending={pending}
       error={error}
@@ -384,9 +384,10 @@ export function ImportStatementDialog({
             <Button
               variant="primary"
               disabled={!data || !file || pending || data.new_count === 0}
+              aria-busy={commit.isPending || undefined}
               onClick={() => file && commit.mutate(file)}
             >
-              {commit.isPending ? "Importing…" : data ? `Import ${plural(data.new_count, "row")}` : "Import"}
+              {data ? `Import ${plural(data.new_count, "row")}` : "Import"}
             </Button>
           )}
         </>

@@ -37,11 +37,15 @@ export function Sheet({
           {title != null ? <h2 id={titleId}>{title}</h2> : null}
           {meta != null ? <span className={s.meta}>{meta}</span> : null}
           <span className={s.sp} />
-          {actions}
-          {menu ? (
-            <Menu label="More actions" trigger={<IconButton icon={DotsThreeIcon} label="More actions" />}>
-              {menu}
-            </Menu>
+          {actions || menu ? (
+            <div className={s.chEnd}>
+              {actions}
+              {menu ? (
+                <Menu label="More actions" trigger={<IconButton icon={DotsThreeIcon} label="More actions" />}>
+                  {menu}
+                </Menu>
+              ) : null}
+            </div>
           ) : null}
         </div>
       ) : null}

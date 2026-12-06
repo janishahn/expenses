@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { ArrowRightIcon } from "@phosphor-icons/react/ArrowRight"
 import { ArrowUpRightIcon } from "@phosphor-icons/react/ArrowUpRight"
@@ -14,7 +15,7 @@ import { ChartCard, ChartTable, ChartTooltip } from "../components/ui/ChartCard"
 import { BudgetBar, CardRow, ShareBar, type DonutItem } from "../components/ui/Charts"
 import { EmptyState } from "../components/ui/EmptyState"
 import { AmountCell, Cell, List, Row, type Columns } from "../components/ui/LedgerRow"
-import { Panel, PanelError, PanelLoading, ViewRow } from "../components/ui/Panel"
+import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
 import { WeekStepper } from "../components/ui/PeriodControl"
 import { MetricStrip, Sheet } from "../components/ui/Sheet"
 import { ICON_SIZE, categoryColor } from "../components/ui/tokens"
@@ -22,12 +23,12 @@ import { ICON_SIZE, categoryColor } from "../components/ui/tokens"
 type DigestResponse = components["schemas"]["DigestResponseOut"]
 
 const TOP_COLUMNS: Columns = {
-  columns: "18px 96px minmax(0, 1fr) 84px 96px",
+  columns: "18px minmax(96px, 1fr) minmax(80px, 1fr) 84px 96px",
   mobileColumns: "18px minmax(0, 1fr) 72px 84px",
 }
 const BUDGET_COLUMNS: Columns = {
-  columns: "18px 110px minmax(0, 1fr) 110px",
-  mobileColumns: "18px minmax(0, 1fr) 72px 84px",
+  columns: "18px minmax(110px, 1fr) minmax(80px, 1fr) 110px",
+  mobileColumns: "18px minmax(0, 2fr) minmax(40px, 1fr) 104px",
 }
 const ROW_COLUMNS = "18px minmax(0, 1fr) auto auto"
 const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" })
@@ -38,6 +39,11 @@ function shiftDays(isoDate: string, days: number): string {
   const date = new Date(`${isoDate}T00:00:00Z`)
   date.setUTCDate(date.getUTCDate() + days)
   return date.toISOString().slice(0, 10)
+}
+
+// The Monday that starts the week holding the date, as the server counts weeks.
+function weekStartOf(isoDate: string): string {
+  return shiftDays(isoDate, -((new Date(`${isoDate}T00:00:00Z`).getUTCDay() + 6) % 7))
 }
 
 function dayLabel(isoDate: string): string {
@@ -54,7 +60,8 @@ function DigestPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const weekOf = searchParams.get("week_of")
-  const { data, isLoading, error } = useQuery({
+  const [now] = useState(() => new Date())
+  const { data, isLoading, isPlaceholderData, error } = useQuery({
     queryKey: ["digest", weekOf ?? ""],
     queryFn: () => apiFetch<DigestResponse>(weekOf ? `/api/digest?week_of=${weekOf}` : "/api/digest"),
   })
@@ -64,8 +71,38 @@ function DigestPage() {
     queryFn: () => apiFetch<CategoriesResponse>("/api/categories/options"),
   })
 
-  if (isLoading) return <PanelLoading title="Digest" label="Loading digest…" />
-  if (error || !data) return <PanelError title="Digest" message="Unable to load digest." />
+  // The week shown comes from the request, so the stepper changes at the click; it stays busy while the previous week's figures are still on screen.
+  const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())).toISOString().slice(0, 10)
+  const requested = weekOf && !Number.isNaN(Date.parse(`${weekOf}T00:00:00Z`)) ? weekOf : null
+  const weekStart = weekStartOf(requested ?? (data && !isPlaceholderData ? data.week_start : today))
+  const viewRow = (
+    <ViewRow>
+      <WeekStepper
+        label={formatDateRange(weekStart, shiftDays(weekStart, 6))}
+        loading={isPlaceholderData}
+        onStep={(direction) => {
+          const params = new URLSearchParams(searchParams)
+          params.set("week_of", shiftDays(weekStart, direction * 7))
+          setSearchParams(params)
+        }}
+      />
+    </ViewRow>
+  )
+
+  if (isLoading) {
+    return (
+      <Panel title="Digest" viewRow={viewRow}>
+        <LoadingBody label="Loading digest…" />
+      </Panel>
+    )
+  }
+  if (error || !data) {
+    return (
+      <Panel title="Digest" viewRow={viewRow}>
+        <ErrorBody message="Unable to load digest." />
+      </Panel>
+    )
+  }
 
   const { headline } = data
   const openLedger = (categoryId: number) => {
@@ -107,21 +144,7 @@ function DigestPage() {
   const categoryIcons = new Map((categories.data?.categories ?? []).map((category) => [category.id, category.icon]))
 
   return (
-    <Panel
-      title="Digest"
-      viewRow={
-        <ViewRow>
-          <WeekStepper
-            label={formatDateRange(data.week_start, data.week_end)}
-            onStep={(direction) => {
-              const params = new URLSearchParams(searchParams)
-              params.set("week_of", shiftDays(data.week_start, direction * 7))
-              setSearchParams(params)
-            }}
-          />
-        </ViewRow>
-      }
-    >
+    <Panel title="Digest" viewRow={viewRow}>
       <MetricStrip
         metrics={[
           {

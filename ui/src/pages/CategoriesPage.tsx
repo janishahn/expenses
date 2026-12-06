@@ -246,6 +246,7 @@ function CategoryPeek({
   // The app files transactions without a category under this one, found by its name.
   const fixed = category.name.toLowerCase() === "uncategorized"
   const sum = category.type === "income" ? category.income_cents : category.expense_cents
+  const mergeTargets = categories.filter((entry) => entry.id !== category.id && entry.type === category.type && !entry.archived_at)
   const recentItems = recent.data?.items ?? []
   const fromParams = new URLSearchParams(ledgerParams)
   fromParams.set("from", "categories")
@@ -262,9 +263,11 @@ function CategoryPeek({
           </MenuItem>
         ) : fixed ? undefined : (
           <>
-            <MenuItem icon={GitMergeIcon} onSelect={() => setMerging(true)}>
-              Merge into…
-            </MenuItem>
+            {mergeTargets.length ? (
+              <MenuItem icon={GitMergeIcon} onSelect={() => setMerging(true)}>
+                Merge into…
+              </MenuItem>
+            ) : null}
             <MenuItem icon={ArchiveIcon} onSelect={() => archive.mutate()}>
               Archive
             </MenuItem>
@@ -363,7 +366,7 @@ function CategoryPeek({
       {merging ? (
         <MergeDialog
           source={category}
-          targets={categories.filter((entry) => entry.id !== category.id && entry.type === category.type && !entry.archived_at)}
+          targets={mergeTargets}
           noun="category"
           errorMessage="Unable to merge categories."
           endpoint="/api/categories/merge"

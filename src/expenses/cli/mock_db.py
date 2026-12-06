@@ -1040,10 +1040,163 @@ def _seed(session: Session) -> None:  # noqa: C901
     )
 
 
+def _worst_case(session: Session) -> None:
+    """Swap the demo names for the longest and oddest values real data produces.
+
+    Names are renamed in place so every page keeps its normal shape; the extra
+    transactions go through TransactionService so rollups stay consistent.
+    """
+    from expenses.db.models import (
+        BankStatementRow,
+        Category,
+        RecurringRule,
+        Rule,
+        RuleMatchType,
+        Tag,
+        TransactionTemplate,
+        TransactionType,
+    )
+    from expenses.schemas import TransactionIn
+    from expenses.services.main import TransactionService, local_today
+
+    category_names = {
+        # 100 characters: the column and schema limit.
+        "Housing": "Wohnen, Nebenkosten & Grundsteuer – Mietwohnung Prenzlauer Berg"
+        " (inkl. Hausgeld & Rücklagen 2026)",
+        "Food & Groceries": "Lebensmittel",
+        "Restaurants": "🍜 Restaurants & Lieferdienste",
+        "Transport": "Öffentlicher Personennahverkehr (Deutschlandticket)",
+        "Subscriptions": "Abos",
+        "Healthcare": "Здоровье и медицина",
+        "Shopping": "X",
+        "Salary": "Gehalt Northwind Industries Holdings GmbH & Co. KGaA",
+    }
+    for category in session.scalars(select(Category)):
+        if category.name in category_names:
+            category.name = category_names[category.name][:100]
+
+    tag_names = {
+        # 50 characters: the column and schema limit.
+        "Reimbursable": "Steuerlich absetzbar – Arbeitszimmer (Anlage N)",
+        "Work": "Arbeit",
+        "Travel": "✈️ Reisen",
+        "Family": "Familie Wiśniewska-Kowalczyk",
+        "Health": "健康",
+        "Online": "a",
+    }
+    for tag in session.scalars(select(Tag)):
+        if tag.name in tag_names:
+            tag.name = tag_names[tag.name][:50]
+
+    for rule in session.scalars(select(Rule)):
+        if rule.name.startswith("Netflix"):
+            rule.name = (
+                "Streaming-Abos (Netflix, Disney+, Spotify Premium Family,"
+                " YouTube Premium) → Abos & Mitgliedschaften"
+            )
+            rule.match_type = RuleMatchType.regex
+            rule.match_value = r"netflix|disney|spotify|youtube premium|apple\.com/bill"
+
+    for recurring in session.scalars(select(RecurringRule)):
+        if recurring.name == "Netflix":
+            recurring.name = (
+                "Kfz-Versicherung HUK-COBURG Vollkasko Vertragsnummer"
+                " 123/456789-K (halbjährlich, SEPA-Lastschrift)"
+            )
+        elif recurring.name == "iCloud+":
+            recurring.name = "Ö"
+
+    for template in session.scalars(select(TransactionTemplate)):
+        if template.name == "Weekly groceries":
+            template.name = (
+                "Wocheneinkauf Großmarkt Metro Cash & Carry Berlin-Friedrichshain"
+                " (Familie + Nachbarn)"
+            )
+            template.title = template.name
+
+    for row in session.scalars(select(BankStatementRow)):
+        if row.payee == "Unknown merchant":
+            row.payee = "PAYPAL *bartholomew.fitzgerald@northwind-industries-holdings.example.com"
+            row.purpose = (
+                "SEPA-Lastschrift Vodafone GmbH Kundennummer 123456789 Rechnung vom"
+                " 01.12.2026 Mandatsreferenz VF-DE-000123456789-0001"
+                " Gläubiger-ID DE12ZZZ00000123456 End-to-End-Ref. NOTPROVIDED"
+            )
+    session.commit()
+
+    today = local_today()
+    categories = {c.name: c.id for c in session.scalars(select(Category))}
+    housing = categories[category_names["Housing"][:100]]
+    salary = categories[category_names["Salary"]]
+    txn_svc = TransactionService(session)
+    for days_ago, txn_type, amount_cents, category_id, title, tags, description in [
+        (
+            1,
+            TransactionType.expense,
+            124_999_999,
+            housing,
+            "Kaufpreis Eigentumswohnung Kastanienallee 12, 10435 Berlin"
+            " – Notaranderkonto Dr. Wiśniewska-Kowalczyk",
+            [
+                "Steuerlich absetzbar – Arbeitszimmer (Anlage N)",
+                "Familie Wiśniewska-Kowalczyk",
+                "Essential",
+                "Personal",
+                "Arbeit",
+                "✈️ Reisen",
+                "健康",
+                "a",
+            ],
+            "Notarvertrag UR-Nr. 1234/2026 vom 14.11.2026. "
+            + "Zahlung in zwei Raten laut § 3 des Kaufvertrags; " * 12,
+        ),
+        (
+            2,
+            TransactionType.expense,
+            1,
+            housing,
+            "PAYPAL *bartholomew.fitzgerald@northwind-industries-holdings.example.com",
+            ["a"],
+            None,
+        ),
+        (
+            3,
+            TransactionType.income,
+            98_765_432,
+            salary,
+            "J",
+            [],
+            None,
+        ),
+        (
+            4,
+            TransactionType.expense,
+            4_299,
+            categories["Здоровье и медицина"],
+            "Аптека «Здоровье» на Невском проспекте — витамины и лекарства",
+            ["健康"],
+            None,
+        ),
+    ]:
+        day = today - timedelta(days=days_ago)
+        txn_svc.create(
+            TransactionIn(
+                date=day,
+                occurred_at=datetime.combine(day, time(12, 0)),
+                type=txn_type,
+                amount_cents=amount_cents,
+                category_id=category_id,
+                title=title[:200],
+                description=description,
+                tags=tags,
+            )
+        )
+
+
 # ── public entry points ───────────────────────────────────────────────────────
 
 
-def seed(yes: bool = False) -> int:
+def seed(yes: bool = False, worst_case: bool = False) -> int:
     """Create schema and seed mock data. Returns 0 on success, non-zero on abort."""
     root_dir = Path(__file__).resolve().parents[3]
 
@@ -1095,6 +1248,8 @@ def seed(yes: bool = False) -> int:
     session = SessionLocal()
     try:
         _seed(session)
+        if worst_case:
+            _worst_case(session)
     finally:
         session.close()
 
@@ -1123,8 +1278,13 @@ def main() -> int:
         action="store_true",
         help="Overwrite existing database without prompting.",
     )
+    parser.add_argument(
+        "--worst-case",
+        action="store_true",
+        help="Replace demo names and amounts with realistic worst-case values.",
+    )
     args = parser.parse_args()
-    return seed(yes=args.yes)
+    return seed(yes=args.yes, worst_case=args.worst_case)
 
 
 if __name__ == "__main__":

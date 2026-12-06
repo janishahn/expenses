@@ -26,9 +26,15 @@ export function BottomSheet({
   onCloseAutoFocus?: (event: Event) => void
 }) {
   useBottomLayer(open)
-  const { ref: dragRef, overlayRef, handleProps: dragHandleProps } = useSheetDrag(true, () => onOpenChange(false))
+  const { ref: dragRef, overlayRef, handleProps: dragHandleProps, beforeClose } = useSheetDrag(true, () => onOpenChange(false))
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+    <DialogPrimitive.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) beforeClose()
+        onOpenChange(next)
+      }}
+    >
       {trigger ? <DialogPrimitive.Trigger asChild>{trigger}</DialogPrimitive.Trigger> : null}
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay ref={overlayRef} className={s.scrim} />

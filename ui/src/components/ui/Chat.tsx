@@ -764,6 +764,7 @@ export const ChatComposer = forwardRef<
           aria-label={label}
           placeholder={placeholder}
           rows={1}
+          enterKeyHint="send"
           value={value}
           onChange={(event: ChangeEvent<HTMLTextAreaElement>) => onChange(event.target.value)}
           onPaste={(event: ClipboardEvent<HTMLTextAreaElement>) => {

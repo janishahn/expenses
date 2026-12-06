@@ -74,7 +74,7 @@
   position: relative; min-height: 40px; flex: none; display: flex; align-items: center; gap: 6px;
   padding: 0 12px; color: var(--ink-2); overflow-x: auto; scrollbar-width: none;
 }
-.viewrowEnd { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.viewrowEnd { flex: none; margin-left: auto; display: flex; align-items: center; gap: 6px; }
 .content {
   flex: 1; min-height: 0; overflow: auto; padding: 4px 8px 8px; scrollbar-gutter: stable;
   display: grid; gap: 8px; align-content: start;
@@ -87,7 +87,7 @@
 }
 .btn, .ib, .pill, .pillStep, .segItem, .tabItem { touch-action: manipulation; }
 /* A long press on a control acts on it rather than selecting its label. */
-.tabItem, .pill, .btn, .segItem, .bulk { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.tabItem, .pill, .btn, .segItem, .bulk, .ib, .mi, .nav, .navGroup, .brand, .pkBack, .send, .recentRow, .chk { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .btn {
   position: relative; height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px;
   border-radius: var(--r-ctl); color: var(--ink); font-size: var(--text-13); font-weight: 500; white-space: nowrap;
@@ -96,7 +96,7 @@
 .btn svg { width: var(--icon-16); height: var(--icon-16); flex: none; }
 /* Glyphs carry their own inset, so the icon side takes a pixel less padding to look even. */
 .btn:not(.btnSmall):has(> svg:first-child) { padding-left: 9px; }
-.btn:active:not(:disabled), .ib:active:not(:disabled), .pill:active:not(:disabled) { transform: scale(0.98); }
+.btn:active:not(:disabled), .ib:active:not(:disabled), .pill:active:not(:disabled), .pkBack:active { transform: scale(0.98); }
 .btn:disabled, .ib:disabled, .pill:disabled { opacity: 0.45; cursor: default; }
 /* A save in flight keeps the button as it was, not dimmed like an unavailable action. */
 .btn[aria-busy="true"]:disabled { opacity: 1; cursor: progress; }
@@ -125,6 +125,8 @@
 .pill > svg { width: var(--icon-16); height: var(--icon-16); color: var(--ink-3); flex: none; }
 .pill:has(> svg:first-child) { padding-left: 7px; }
 .pillSet { background: var(--selected); box-shadow: none; }
+/* Set filter pills share the view row's free width and ellipsize, so the Filter button and each ✕ stay on screen. */
+.viewrow > .pillSet:not(.pillStepper) { flex: 1 1 0; min-width: 64px; max-width: max-content; }
 .pillLabel { overflow: hidden; text-overflow: ellipsis; }
 .pillCount {
   min-width: 18px; height: 18px; display: inline-grid; place-items: center; padding: 0 5px; margin-right: -3px;
@@ -142,6 +144,9 @@
 .pill.pillStepper { gap: 0; padding: 0 2px; cursor: default; }
 .pill.pillStepper:active { transform: none; }
 .pillStepper .pillInner { height: 100%; padding: 0 4px; }
+/* The label keeps the width of the widest label the stepper can show (data-sizer, one per line). */
+.pillStepper .pillLabel { text-align: center; font-variant-numeric: tabular-nums; }
+.pillStepper .pillLabel[data-sizer]::after { content: attr(data-sizer); display: block; height: 0; overflow: hidden; visibility: hidden; white-space: pre; }
 .pillStepper[aria-busy="true"] .pillLabel { opacity: 0.5; transition: opacity 150ms var(--ease-out) 150ms; }
 .pillStep {
   position: relative; width: 22px; height: 22px; flex: none; display: inline-grid; place-items: center; padding: 0; border: 0;
@@ -186,6 +191,7 @@
 .input input[type="search"]::-webkit-search-decoration { -webkit-appearance: none; appearance: none; }
 .input input:autofill { background-clip: text; -webkit-text-fill-color: var(--ink); caret-color: var(--ink); }
 .inputSuffix { color: var(--ink-2); flex: none; }
+.inputClearIdle { visibility: hidden; }
 .inputErr { box-shadow: inset 0 0 0 1px var(--over); }
 .inputShort { width: 84px; flex: none; }
 .inputShort input { text-align: right; font-variant-numeric: tabular-nums; }
@@ -261,6 +267,15 @@
   .tag .tagRemove { display: inline-grid; opacity: 0; }
   .tag:hover .tagRemove, .tag:focus-within .tagRemove { opacity: 1; }
 }
+/* Touch has no hover, so a press shows the hover tone while the finger is down. With a mouse,
+   the pointer is already hovering, so nothing changes there. */
+.nav:active, .brand:active, .ib:active:not(:disabled), .btnGhost:active:not(:disabled), .btnDanger:active:not(:disabled),
+.row[data-clickable]:active, .rrow:active, .recLink:active, .navGroup:active, .ed:active, .legendItem:active, .pillStep:active,
+.mpGrid button:active:not(:disabled), .iconChoice:active, .recentRow:active, .mi:active:not(:disabled, [data-disabled]) {
+  background: var(--hover);
+}
+.segItem:is([aria-checked="false"], [aria-selected="false"]):active { background: var(--hover); color: var(--ink); }
+.tabItem:active { color: var(--ink); }
 
 /* Floating layers */
 /* Controls on a floating layer take its tone instead of sinking into a darker sheet fill. */
@@ -284,8 +299,8 @@
   color: var(--ink); font-size: var(--text-13); text-align: left; white-space: nowrap; cursor: pointer; outline: 0; text-decoration: none;
 }
 .mi > svg:first-child { width: var(--icon-16); height: var(--icon-16); color: var(--ink-2); flex: none; }
-.mi[data-disabled] { opacity: 0.45; cursor: default; }
-.miCheck { margin-left: auto; color: var(--focus); width: var(--icon-16); height: var(--icon-16); }
+.mi[data-disabled], .mi:disabled { opacity: 0.45; cursor: default; }
+.miCheck { flex: none; margin-left: auto; color: var(--focus); width: var(--icon-16); height: var(--icon-16); }
 .miEnd { margin-left: auto; color: var(--ink-2); font-size: var(--text-12); }
 .miDanger, .miDanger > svg:first-child { color: var(--over); }
 .msep { height: 1px; margin: 4px -4px; background: var(--line-soft); }
@@ -307,6 +322,10 @@
   padding: 4px; transform-origin: var(--radix-popover-content-transform-origin, top);
   max-height: var(--radix-popover-content-available-height, 70vh); overflow: auto;
 }
+/* A scroller keeps its own bounce at its edges instead of handing the drag to the page. Only
+   outermost scrollers: Chromium lets a nested one that does not overflow swallow the wheel. */
+.sidebar, .content, .splitScroll, .splitAside, .peek, .full, .bareMain,
+.menu, .popover, .dialog, .vwStage { overscroll-behavior-y: contain; }
 .popoverForm { width: 300px; padding: 12px; display: grid; gap: 10px; }
 .popoverActions { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
 .iconGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(30px, 1fr)); gap: 4px; }
@@ -326,26 +345,28 @@
   font-variant-numeric: tabular-nums; pointer-events: none;
 }
 .tip b, .tip strong { color: var(--ink); font-weight: 600; }
+/* Centred by auto margins rather than a 50% offset, so a long message can use the full width before it wraps. */
 .toast {
-  position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 70;
+  position: fixed; left: 0; right: 0; bottom: 20px; z-index: 70; width: fit-content;
+  max-width: calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)); margin-inline: auto;
   display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; white-space: nowrap;
   animation: toastIn 220ms var(--ease-drawer);
 }
-@keyframes toastIn { from { opacity: 0; transform: translate(-50%, 8px); } }
+@keyframes toastIn { from { opacity: 0; transform: translateY(8px); } }
 /* The toast clears the bulk bar (36px tall, 20px up) while that shows. */
 :global(html[data-bulk-open="true"]) .toast { bottom: 64px; }
-.toastText { overflow: hidden; text-overflow: ellipsis; }
+.toastText { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
 
 .scrim {
   position: fixed; inset: 0; z-index: 40; background: var(--scrim);
 }
-.scrim[data-state="open"] { animation: fadeIn 180ms ease; }
-.scrim[data-state="closed"] { animation: fadeOut 120ms ease; }
+.scrim[data-state="open"] { animation: fadeIn 180ms var(--ease-out); }
+.scrim[data-state="closed"] { animation: fadeOut 120ms var(--ease-out); }
 @keyframes fadeIn { from { opacity: 0; } }
 @keyframes fadeOut { to { opacity: 0; } }
 .dialog {
-  position: fixed; z-index: 50; left: 50%; top: 12vh; transform: translateX(-50%);
-  width: min(580px, calc(100vw - 32px)); max-height: 76vh; overflow: auto; padding: 12px 12px 0; outline: 0;
+  position: fixed; z-index: 50; left: 50%; top: 12dvh; transform: translateX(-50%);
+  width: min(580px, calc(100vw - 32px)); max-height: 76dvh; overflow: auto; padding: 12px 12px 0; outline: 0;
 }
 .dialog[data-state="open"] { animation: dialogIn 180ms var(--ease-out); }
 .dialog[data-state="closed"] { animation: dialogOut 120ms var(--ease-out); }
@@ -360,6 +381,10 @@
   position: sticky; bottom: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: 0 -12px; padding: 10px 12px;
   border-top: 1px solid var(--line-soft); background: var(--float);
 }
+/* Field errors share the footer row with the buttons. Two lines fit beside a 28px button, so the
+   footer keeps its height and the form never moves. */
+.dgErrors { flex: 1; min-width: 0; font-size: var(--text-12); line-height: 14px; }
+.dgErrors > .errText { display: inline; margin-right: 6px; }
 .warn { margin: 0; padding: 4px 4px 14px; color: var(--ink-2); }
 .sheetMenu { padding: 2px 0 6px; }
 .sheetForm { display: grid; gap: 12px; padding: 4px 4px 16px; }
@@ -391,6 +416,8 @@
 .fileMeta { color: var(--ink-3); font-size: var(--text-12); white-space: nowrap; }
 .ch { height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 16px; }
 .ch h2 { margin: 0; font-size: var(--text-13); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The header's controls stay together, and keep the right edge when they wrap below the title. */
+.chEnd { flex: none; display: flex; align-items: center; gap: inherit; margin-left: auto; }
 .meta { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cbody { position: relative; padding: 4px 16px 16px; }
 .cbodyFlush { padding: 0 0 8px; }
@@ -399,6 +426,8 @@
 .empty > svg { width: var(--icon-16); height: var(--icon-16); color: var(--ink-3); }
 /* Inside cards an empty state sits on the text edge, like a row. */
 .emptyInline { padding: 16px 0; justify-items: start; text-align: left; }
+/* A flush card or list has no inset of its own, so the line takes the row inset. */
+.cbodyFlush > .emptyInline, .list:not(.listFlat) > .emptyInline { padding-inline: 16px; }
 /* Can't reach the server: a receipt prints from a slot while the page retries. The feed
    clips the paper at the slot until it tears off; its padding leaves room for the shadow. */
 .receipt { display: grid; justify-items: center; padding: 8px 16px 48px; text-align: center; transition: opacity 260ms var(--ease-out); }
@@ -430,6 +459,8 @@
 .strip > div { min-width: 0; padding: 12px 16px 14px; border-left: 1px solid var(--line-soft); container-type: inline-size; }
 .strip > div:first-child { border-left: 0; }
 .lab { color: var(--ink-2); font-size: var(--text-12); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A strip label names its comparison window, so it wraps rather than cutting it. */
+.strip .lab { white-space: normal; }
 /* Shrinks with its column so a long amount never runs into the next metric. */
 .num { margin: 2px 0; font-size: min(var(--text-22), 12cqi); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; white-space: nowrap; }
 /* Wraps rather than clips: a detail often carries an amount. */
@@ -443,8 +474,8 @@
 /* A narrow right inset leaves room for a full amount in wide fonts; labels keep the card's left edge. */
 .summaryRow > div { min-width: 0; padding: 10px 8px 12px 16px; border-left: 1px solid var(--line-soft); container-type: inline-size; }
 .summaryRow > div:first-child { border-left: 0; }
-/* Shrinks on narrow phones so the currency sign stays on the amount's line. */
-.summaryValue { margin-top: 1px; font-size: min(var(--text-16), 15cqi); font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+/* Shrinks on narrow phones; an amount never breaks, and may use the tile's right inset. */
+.summaryValue { margin-top: 1px; font-size: min(var(--text-16), 15cqi); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .in { color: var(--income); }
 .over { color: var(--over); }
 .tab { font-variant-numeric: tabular-nums; }
@@ -460,6 +491,8 @@
   box-shadow: var(--edge); container-type: inline-size;
 }
 .listStatic { flex: none; overflow: visible; }
+.listWide { overflow-x: auto; }
+.listWide > [role="list"] { min-width: var(--list-min); }
 .listFlat { margin: 0 -8px; background: transparent; box-shadow: none; }
 .listFlat .row { padding: 0 8px; min-height: 32px; }
 /* A flat list that spans a flush card keeps the card's gutter, in line with its header band. */
@@ -503,11 +536,13 @@
 @media (hover: hover) and (pointer: fine) {
   .grip:hover { color: var(--ink-2); }
 }
-.grip[aria-disabled="true"] { cursor: default; opacity: 0.4; }
+/* A reorder in flight dims the grips only once it takes a moment, so a quick save does not flash them. */
+.grip[aria-disabled="true"] { cursor: default; opacity: 0.4; transition: opacity 150ms var(--ease-out) 150ms; }
 .grip svg { width: var(--icon-16); height: var(--icon-16); }
 .rowDragging .grip { cursor: grabbing; }
 .cardFlat .row { padding: 0 8px; min-height: 32px; }
 @container (max-width: 780px) {
+  .listWide > [role="list"] { min-width: 0; }
   .row[data-cols-narrow], .lhead[data-cols-narrow] { grid-template-columns: var(--cols-narrow); }
   .hideNarrow { display: none !important; }
 }
@@ -517,7 +552,7 @@
 .cell > svg { display: inline-block; vertical-align: -1px; }
 /* Room for the buttons' rings inside the cell's clip. */
 .cell > .acts { padding: 2px; }
-.cellWrap { white-space: normal; }
+.cellWrap { white-space: normal; overflow-wrap: anywhere; padding-block: 4px; }
 .cellTwoLine { padding-block: 4px; }
 .cellLine { display: block; overflow: hidden; text-overflow: ellipsis; }
 .cellDetail { font-size: var(--text-12); color: var(--ink-3); }
@@ -536,15 +571,22 @@
 .title { min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* The padding holds the chips' outset rings inside the clip. */
 .tags { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; padding: 1px; margin: -1px; }
+/* Chips in a row share its width: each takes an even share or less, a long name ellipsizes, and "+N" stays whole. */
+.tags > .tag { flex: 1 1 0; min-width: 0; max-width: max-content; }
+.tagsWrap { flex-wrap: wrap; overflow: visible; }
+.tagsWrap > .tag { flex: none; max-width: 100%; }
 .tag {
-  height: 18px; display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border-radius: var(--r-chip);
+  height: 18px; display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 0 6px; border-radius: var(--r-chip);
   background: var(--chip); box-shadow: 0 0 0 1px var(--chip-edge); color: var(--ink-2); font-size: var(--text-12); white-space: nowrap; flex: none;
 }
+.tagText { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* A property value or dialog shows the whole name, wrapped. */
+.pv > .tag, .dgChips > .tag { height: auto; min-height: 18px; white-space: normal; overflow-wrap: anywhere; }
 /* The ✕ appears on hover or keyboard focus; touch layouts remove tags through the picker. */
-.tagRemove { position: relative; display: none; place-items: center; padding: 0; border: 0; background: transparent; color: var(--ink-3); cursor: pointer; }
+.tagRemove { position: relative; display: none; flex: none; place-items: center; padding: 0; border: 0; background: transparent; color: var(--ink-3); cursor: pointer; }
 .tagRemove::before { content: ""; position: absolute; inset: -6px; }
 .tagRemove svg { width: var(--icon-12); height: var(--icon-12); }
-.more { color: var(--ink-3); font-size: var(--text-12); }
+.more { flex: none; color: var(--ink-3); font-size: var(--text-12); }
 .flags { display: flex; justify-content: flex-end; gap: 6px; color: var(--ink-3); }
 .flags svg { width: var(--icon-16); height: var(--icon-16); }
 .amt { text-align: right; justify-self: end; font-variant-numeric: tabular-nums; font-weight: 500; white-space: nowrap; }
@@ -576,6 +618,8 @@
 @keyframes bulkIn { from { opacity: 0; transform: translate(-50%, 8px); } }
 .bulk .btn { border-radius: calc(var(--r-float) - 4px); }
 .bulkN { margin-right: 8px; font-weight: 500; }
+/* Room for two digits, so the actions hold still while rows are picked. */
+.bulkCount { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
 .btn.bulkN { margin-left: -8px; margin-right: 4px; color: var(--ink); }
 .btn.bulkN svg { width: var(--icon-16); height: var(--icon-16); color: var(--ink-3); }
 
@@ -599,7 +643,7 @@
 .pkCrumb { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .pkCrumb b { color: var(--ink); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pkCrumb svg { width: var(--icon-16); height: var(--icon-16); flex: none; }
-.pkBack { display: none; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.pkBack { display: none; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; transition: transform 120ms var(--ease-out); }
 .pkBack svg { width: var(--icon-16); height: var(--icon-16); }
 .pkBody { padding: 4px 20px 24px; }
 .pkFoot {
@@ -614,7 +658,7 @@
 }
 .pkTitle {
   display: block; width: calc(100% + 12px); margin: 4px -6px 2px; padding: 2px 6px; border-radius: var(--r-ctl);
-  font-size: var(--text-16); font-weight: 600; line-height: 1.35;
+  font-size: var(--text-16); font-weight: 600; line-height: 1.35; overflow-wrap: anywhere;
 }
 .pkAmt {
   display: block; width: fit-content; margin: 0 -6px 14px; padding: 0 6px; border-radius: var(--r-ctl);
@@ -631,11 +675,17 @@
 .pkSec h3 { margin: 0; font: inherit; }
 .props { display: grid; grid-template-columns: 92px minmax(0, 1fr); row-gap: 2px; column-gap: 8px; align-items: start; }
 .propsWide { grid-template-columns: 140px minmax(0, 1fr); }
+/* Too narrow for the label column: each label sits above its value. */
+@container (max-width: 420px) {
+  .propsWide, .formCard .propsWide { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; }
+  .propsWide .pl { min-height: 0; margin-top: 8px; }
+}
 .pl { min-height: 30px; display: flex; align-items: center; color: var(--ink-2); font-size: var(--text-12); }
 .pv {
-  position: relative; min-height: 30px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-  margin-left: -6px; padding: 4px 6px; border-radius: var(--r-ctl);
+  position: relative; min-height: 30px; min-width: 0; max-width: calc(100% + 6px); display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin-left: -6px; padding: 4px 6px; border-radius: var(--r-ctl); overflow-wrap: anywhere;
 }
+.pv .tab { white-space: nowrap; }
 .pvCell { min-width: 0; min-height: 30px; display: grid; align-content: center; justify-items: start; }
 .pv > svg { width: var(--icon-16); height: var(--icon-16); flex: none; }
 .pvStrong { font-weight: 600; }
@@ -647,10 +697,21 @@
 .recLink svg { width: var(--icon-16); height: var(--icon-16); flex: none; }
 .recLinkText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recLinkEnd { flex: none; font-variant-numeric: tabular-nums; }
-/* A long value wraps beside its glyph rather than onto a line of its own. */
-.pv.ed { width: calc(100% + 6px); flex-wrap: nowrap; }
+/* A long value wraps beside its glyph rather than onto a line of its own. The glyph stays on the first
+   line, and the padding centres a one-line value in the row. */
+.pv.ed { width: calc(100% + 6px); flex-wrap: nowrap; align-items: flex-start; padding-block: calc((30px - 1.4em) / 2); }
+.pv.ed > :is(svg, .glyph) { margin-top: calc(0.7em - 8px); }
 .notes.ed { display: block; width: calc(100% + 6px); }
 .pkTitle.inlineInput, .pkAmt.inlineInput { width: calc(100% + 12px); }
+/* The title field and a hidden copy of its text share one cell, so the field wraps to the height the title has when shown. */
+.titleInput { display: grid; }
+.titleInput:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
+.titleInput > textarea, .titleInput::after {
+  grid-area: 1 / 1; min-width: 0; margin: 0; padding: 0; border: 0; font: inherit; overflow-wrap: anywhere; white-space: pre-wrap;
+}
+.titleInput > textarea { overflow: hidden; resize: none; background: transparent; color: inherit; }
+.titleInput > textarea:focus-visible { outline: 0; }
+.titleInput::after { content: attr(data-value) " "; visibility: hidden; }
 .fullMain .pkTitle { font-size: var(--text-22); }
 .notes { margin-left: -6px; padding: 4px 6px; border-radius: var(--r-ctl); line-height: 1.5; }
 .notesText { cursor: text; }
@@ -697,9 +758,12 @@
 .chartBody { position: relative; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 14px; color: var(--ink-2); font-size: var(--text-12); }
 .legendItem {
-  display: inline-flex; align-items: center; padding: 2px 6px; border: 0; border-radius: var(--r-chip);
-  background: transparent; color: inherit; font: inherit; white-space: nowrap; cursor: default; transition: opacity 120ms ease;
+  display: inline-flex; align-items: flex-start; max-width: 100%; padding: 2px 6px; border: 0; border-radius: var(--r-chip);
+  background: transparent; color: inherit; font: inherit; overflow-wrap: anywhere; cursor: default; transition: opacity 120ms ease;
 }
+/* A long name wraps; its swatch stays centred on the first line. */
+.legendItem > .swatch { margin-top: calc(0.7em - 4px); }
+.legendItem > :is(.swatchLine, .swatchDash) { margin-top: calc(0.7em - 1px); }
 .legendItem[data-dim] { opacity: 0.22; }
 .swatch { display: inline-block; flex: none; width: 8px; height: 8px; margin-right: 6px; border-radius: 2px; }
 .swatchLine { width: 14px; height: 2px; border-radius: 1px; }
@@ -732,12 +796,13 @@
 .yax { position: absolute; left: 0; top: 0; width: max(50px, var(--yw, 0px)); }
 .ylab { position: absolute; right: 0; color: var(--ink-2); font-size: var(--text-12); font-variant-numeric: tabular-nums; white-space: nowrap; transform: translateY(-50%); }
 .dot { position: absolute; width: 7px; height: 7px; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
-.bands { position: relative; display: grid; row-gap: 10px; }
-.bandRow { display: grid; grid-template-columns: 40px minmax(0, 1fr) 86px; column-gap: 12px; align-items: center; }
+/* One grid for all bands, so a long total widens the total column for every row and the bars stay comparable. */
+.bands { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr) minmax(86px, max-content); gap: 10px 12px; align-items: center; }
+.bandRow { display: contents; }
 .bandLabel { color: var(--ink-2); }
 .bandTotal { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .track { height: 14px; display: flex; gap: 1px; }
-.track > span { height: 100%; cursor: pointer; transition: opacity 120ms ease; }
+.track > span, .track > .partialRun > span { height: 100%; cursor: pointer; transition: opacity 120ms ease; }
 .track > span:first-child { border-radius: 3px 0 0 3px; }
 .track > span:last-child { border-radius: 0 3px 3px 0; }
 .track > span:only-child { border-radius: 3px; }
@@ -783,9 +848,10 @@
   display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 6px; margin-top: 4px;
   color: var(--ink-2); font-size: var(--text-12); text-align: center; white-space: nowrap;
 }
-.hm { display: grid; grid-template-columns: 128px repeat(var(--n), minmax(0, 1fr)) 84px; gap: 3px; align-items: center; font-size: var(--text-13); }
-.hmChanges { grid-template-columns: 128px repeat(var(--n), minmax(0, 1fr)) 84px 76px; }
-.hmBudget { grid-template-columns: 128px repeat(var(--n), minmax(0, 1fr)) 76px; }
+/* The total column grows for a long total rather than letting it run past the card. */
+.hm { display: grid; grid-template-columns: 128px repeat(var(--n), minmax(0, 1fr)) minmax(84px, max-content); gap: 3px; align-items: center; font-size: var(--text-13); }
+.hmChanges { grid-template-columns: 128px repeat(var(--n), minmax(0, 1fr)) minmax(84px, max-content) 76px; }
+.hmBudget { grid-template-columns: 128px repeat(var(--n), minmax(0, 1fr)) minmax(76px, max-content); }
 .hmRow { display: contents; }
 .hmHead { height: 22px; line-height: 22px; text-align: center; color: var(--ink-2); font-size: var(--text-12); white-space: nowrap; }
 .hmRight { text-align: right; }
@@ -799,7 +865,7 @@
 .track > .partialRun { height: 100%; }
 .cols > div > .partialRun { display: flex; flex-direction: column; justify-content: flex-end; }
 .cols .partialRun > span { width: 100%; }
-.hmTotal { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hmTotal { padding-left: 6px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .hmCell[data-clickable], .bc[data-clickable], .calCell[data-clickable] { cursor: pointer; }
 .bc { justify-self: center; width: 16px; height: 16px; border-radius: 4px; background: var(--rec); }
 .bcOver { background: color-mix(in srgb, var(--over) 80%, var(--sheet)); }
@@ -841,6 +907,10 @@
 .calLegend i { width: 11px; height: 11px; border-radius: 2px; }
 .calLegend i:first-of-type { margin-left: 3px; }
 .calLegend i:last-of-type { margin-right: 3px; }
+/* The loading line sits where an inline empty state would, over a hidden frame of the chart's size. */
+.chartLoading { position: relative; }
+.chartLoadingFrame { visibility: hidden; }
+.chartLoading > .emptyInline { position: absolute; top: 0; left: 0; }
 .wkdHead { display: flex; align-items: center; gap: 6px; height: 18px; margin-bottom: 14px; font-size: var(--text-12); white-space: nowrap; }
 .wkd { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; height: 92px; }
 .wkd > div { display: flex; flex-direction: column; justify-content: flex-end; }
@@ -889,7 +959,7 @@
 .dropSmall { justify-content: flex-start; padding: 10px; }
 .dropActive { background: var(--hover); }
 .viewer {
-  position: fixed; z-index: 50; left: 50%; top: 4vh; transform: translateX(-50%); width: min(1080px, 94vw); height: 84vh;
+  position: fixed; z-index: 50; left: 50%; top: 4dvh; transform: translateX(-50%); width: min(1080px, 94vw); height: 84dvh;
   display: flex; flex-direction: column; overflow: hidden; outline: 0;
 }
 .viewer[data-state="open"] { animation: dialogIn 180ms var(--ease-out); }
@@ -911,6 +981,8 @@
 .dgAmtIn { color: var(--income); }
 .dgName { width: 100%; min-height: 0; padding: 2px 6px 12px; border: 0; outline: 0; box-shadow: none; background: transparent; color: var(--ink); font: inherit; font-size: var(--text-16); }
 .dgAmt::placeholder, .dgName::placeholder, .dgNotes::placeholder { color: var(--ink-3); }
+/* Their error shows in the footer, so the borderless fields turn the error colour. */
+.dgAmt[aria-invalid], .dgName[aria-invalid], .dgAmt[aria-invalid]::placeholder, .dgName[aria-invalid]::placeholder { color: var(--over); }
 /* Borderless entry fields show only the caret, as the combobox query does. */
 .dgAmt:focus-visible, .dgName:focus-visible, .dgNotes:focus-visible, .comboQuery input:focus-visible { outline: 0; }
 .dgChips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 6px 12px; }
@@ -918,7 +990,8 @@
   width: 100%; min-height: 44px; padding: 6px; border: 0; outline: 0; box-shadow: none; resize: vertical; background: transparent;
   color: var(--ink); font: inherit; line-height: 1.5;
 }
-.dgPreview { padding: 0 6px 12px; color: var(--ink-2); }
+/* One line stays reserved, so a preview that arrives after typing does not grow the dialog. */
+.dgPreview { min-height: calc(1lh + 12px); padding: 0 6px 12px; color: var(--ink-2); }
 .tplRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 6px 0; scrollbar-width: none; }
 
 /* Settings */
@@ -947,7 +1020,7 @@
 .srowStack .srowValue > .input { flex: 1; }
 
 /* Bare pages: sign in, setup, 404 */
-.bareMain { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; padding: 12vh 16px 32px; }
+.bareMain { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; padding: 12svh 16px 32px; }
 .bareBrand { display: flex; align-items: center; justify-content: center; gap: 8px; height: 32px; margin-bottom: 18px; font-weight: 600; }
 .bareBrand svg { width: var(--icon-16); height: var(--icon-16); }
 .auth { width: min(340px, 100%); }
@@ -1119,9 +1192,10 @@ button.actHead { cursor: pointer; }
 /* Mobile tab bar */
 .tabbar { display: none; }
 .tabItem {
-  display: grid; justify-items: center; align-content: center; gap: 2px; color: var(--ink-2); font-size: var(--text-12);
+  min-width: 0; display: grid; justify-items: center; align-content: center; gap: 2px; color: var(--ink-2); font-size: var(--text-12);
   text-decoration: none; cursor: pointer;
 }
+.tabLabel { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tabItem svg { width: var(--icon-20); height: var(--icon-20); }
 .tabItem[aria-current="page"] { color: var(--ink); }
 
@@ -1151,7 +1225,7 @@ button.actHead { cursor: pointer; }
   .sidebar { display: none; }
   .panel { border-radius: 0; }
   .tabbar {
-    flex: none; display: grid; grid-template-columns: repeat(5, 1fr); height: calc(56px + env(safe-area-inset-bottom));
+    flex: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); height: calc(56px + env(safe-area-inset-bottom));
     padding-bottom: env(safe-area-inset-bottom); background: var(--panel);
   }
   .frame[data-bottom-layer] .tabbar { display: none; }
@@ -1161,9 +1235,9 @@ button.actHead { cursor: pointer; }
   .strip > div:nth-child(n + 3) { box-shadow: 0 -1px 0 var(--line-soft); }
   .strip > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .cardRow, .cardRowWide { grid-template-columns: minmax(0, 1fr); }
-  .hm, .hmChanges { grid-template-columns: 104px repeat(var(--n), minmax(0, 1fr)) 62px; gap: 2px; }
+  .hm, .hmChanges { grid-template-columns: 104px repeat(var(--n), minmax(0, 1fr)) minmax(62px, max-content); gap: 2px; }
   .hmChange { display: none; }
-  .hmBudget { grid-template-columns: 100px repeat(var(--n), minmax(0, 1fr)) 54px; }
+  .hmBudget { grid-template-columns: 100px repeat(var(--n), minmax(0, 1fr)) minmax(54px, max-content); }
   .hmHead[data-short], .colLabels [data-short] { font-size: 0; }
   .hmHead[data-short]::before, .colLabels [data-short]::before { content: attr(data-short); font-size: var(--text-12); }
   .hmCell { height: 20px; border-radius: 3px; }
@@ -1193,7 +1267,7 @@ button.actHead { cursor: pointer; }
   .dayLedger { padding-left: 46px; }
   .bulk { left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right)); bottom: calc(8px + env(safe-area-inset-bottom)); transform: none; justify-content: space-between; animation: none; }
   .list.hasSel { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
-  .toast { bottom: calc(72px + env(safe-area-inset-bottom)); max-width: calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)); }
+  .toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
   :global(html[data-bulk-open="true"]) .toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
   .split { position: relative; margin-bottom: 0; }
   /* The peek covers the list, which stays laid out so Back returns to the same scroll position. */
@@ -1223,12 +1297,14 @@ button.actHead { cursor: pointer; }
   .fullMain { padding: 12px 16px 20px; }
   .fullSide { position: static; }
   .dialog, .dialogNarrow, .dialogWide, .viewer {
-    left: env(safe-area-inset-left); right: env(safe-area-inset-right); top: auto; bottom: var(--kb, 0px); width: auto; max-height: calc(var(--vvh, 100vh) * 0.88); transform: none;
+    left: env(safe-area-inset-left); right: env(safe-area-inset-right); top: auto; bottom: var(--kb, 0px); width: auto; max-height: calc(var(--vvh, 100dvh) * 0.88); transform: none;
     border-radius: var(--r-card) var(--r-card) 0 0; padding-bottom: env(safe-area-inset-bottom);
   }
   .viewer { height: calc(var(--vvh, 100dvh) * 0.88); }
   .dialog[data-state="open"], .viewer[data-state="open"] { animation: sheetIn 240ms var(--ease-drawer); }
   .dialog[data-state="closed"], .viewer[data-state="closed"] { animation: sheetOut 200ms var(--ease-drawer); }
+  .scrim[data-state="open"] { animation: fadeIn 240ms var(--ease-drawer); }
+  .scrim[data-state="closed"] { animation: fadeOut 200ms var(--ease-drawer); }
   .dgFoot { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
   /* Compact controls keep their look and reach 44px touch targets through hit areas.
      The view row is 44px tall because it scrolls sideways and clips anything beyond it. */
@@ -1277,6 +1353,7 @@ button.actHead { cursor: pointer; }
   .grip::before { content: ""; position: absolute; inset: -10px -12px -10px -16px; }
   .props { row-gap: 0; }
   .pl, .pv, .pvCell { min-height: 44px; }
+  .pv.ed { padding-block: calc((44px - 1.4em) / 2); }
   .recentRow { height: 44px; font-size: var(--text-14); }
   .dlRow > span { min-height: 44px; display: flex; align-items: center; }
   .dlAmount, .dlShare { justify-content: flex-end; }
@@ -1296,6 +1373,21 @@ button.actHead { cursor: pointer; }
   .map :global(.leaflet-control-attribution a) { position: relative; }
   .map :global(.leaflet-control-attribution a)::before { content: ""; position: absolute; right: -4px; bottom: 0; left: -4px; height: 44px; }
 }
+/* Below 360px equal tabs would cut "Transactions"; tabs take their labels' widths, each still a 44px target. */
+@media (min-width: 220px) and (max-width: 359px) {
+  .tabbar { grid-template-columns: repeat(5, minmax(44px, auto)); }
+}
+/* Three summary tiles leave no room for a long amount on a phone, so they take two columns, as the metric strip does. */
+@media (max-width: 430px) {
+  .summaryRow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .summaryRow > div:nth-child(odd) { border-left: 0; }
+  .summaryRow > div:nth-child(n + 3) { box-shadow: 0 -1px 0 var(--line-soft); }
+  .summaryRow > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (max-width: 359px) {
+  /* A card title keeps its line; controls that no longer fit move below it, still on the right. */
+  .ch { flex-wrap: wrap; height: auto; min-height: 44px; padding-block: 8px; row-gap: 4px; }
+}
 @keyframes sheetIn { from { transform: translateY(100%); } }
 @keyframes sheetOut { to { transform: translateY(100%); } }
 
@@ -1307,10 +1399,10 @@ button.actHead { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   .menu[data-state], .popover[data-state], .toast, .bulk { animation-name: fadeIn; }
   .menu[data-state="closed"], .popover[data-state="closed"] { animation-name: fadeOut; }
-  .dialog[data-state="open"], .viewer[data-state="open"] { animation: fadeIn 180ms ease; }
-  .dialog[data-state="closed"], .viewer[data-state="closed"] { animation: fadeOut 120ms ease; }
+  .dialog[data-state="open"], .viewer[data-state="open"], .scrim[data-state="open"] { animation: fadeIn 180ms ease; }
+  .dialog[data-state="closed"], .viewer[data-state="closed"], .scrim[data-state="closed"] { animation: fadeOut 120ms ease; }
   .navGroup svg, .sw::after { transition: none; }
-  .btn:active, .ib:active, .pill:active, .send:active { transform: none !important; }
+  .btn:active, .ib:active, .pill:active, .send:active, .pkBack:active { transform: none !important; }
   .calEnter::after, .calTwinkle::after { animation: fadeIn 480ms both; animation-delay: var(--d); }
   .receiptDots span { animation-name: fadeIn; }
   .bubbleEnter, .stepEnter, .actIn, .approvalEnter { animation-name: fadeIn; }

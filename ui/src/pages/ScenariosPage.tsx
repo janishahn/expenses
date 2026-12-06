@@ -26,7 +26,7 @@ import { EmptyState, Status } from "../components/ui/EmptyState"
 import { useIsDesktop } from "../components/ui/layout-state"
 import { Cell, List, ListHead, Row, RowActions, type Columns } from "../components/ui/LedgerRow"
 import { Menu, MenuItem } from "../components/ui/Menu"
-import { Panel, PanelError, PanelLoading, ViewRow } from "../components/ui/Panel"
+import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
 import { AsideLayout } from "../components/ui/Peek"
 import { MonthPicker } from "../components/ui/PeriodControl"
 import { PopoverActions } from "../components/ui/Popover"
@@ -337,12 +337,63 @@ function ScenariosPage() {
     placeholderData: keepPreviousData,
   })
 
-  if (baseline.isLoading) return <PanelLoading title="What If" label="Loading scenarios…" />
-  if (baseline.error || !baseline.data) return <PanelError title="What If" message="Unable to load scenario simulator." />
+  const update = (values: Record<string, string | null>) => setSearchParams(buildSearchParams(searchParams, values))
+  // The header and view row stay in every state, so the page does not move when the baseline arrives.
+  const actions = (
+    <Menu label="More actions" trigger={<IconButton icon={DotsThreeIcon} label="More actions" />}>
+      <MenuItem
+        icon={EraserIcon}
+        danger
+        disabled={!modifications.length}
+        onSelect={() => {
+          setModifications([])
+          setDraft(null)
+        }}
+      >
+        Clear all adjustments
+      </MenuItem>
+    </Menu>
+  )
+  const viewRow = (
+    <ViewRow>
+      <SegmentedControl
+        label="Scenario horizon"
+        value={horizon}
+        options={[
+          { value: "3", label: isDesktop ? "3 months" : "3M" },
+          { value: "6", label: isDesktop ? "6 months" : "6M" },
+          { value: "12", label: isDesktop ? "12 months" : "12M" },
+        ]}
+        onChange={(next) => update({ horizon: next })}
+      />
+      <SegmentedControl
+        label="Scenario model"
+        value={mode}
+        options={[
+          { value: "recurring", label: "Recurring only" },
+          { value: "full", label: "With estimates" },
+        ]}
+        onChange={(next) => update({ mode: next })}
+      />
+    </ViewRow>
+  )
+  if (baseline.isLoading) {
+    return (
+      <Panel title="What If" actions={actions} viewRow={viewRow}>
+        <LoadingBody label="Loading scenarios…" />
+      </Panel>
+    )
+  }
+  if (baseline.error || !baseline.data) {
+    return (
+      <Panel title="What If" actions={actions} viewRow={viewRow}>
+        <ErrorBody message="Unable to load scenario simulator." />
+      </Panel>
+    )
+  }
 
   const rules = recurring.data?.rules ?? []
   const expenseCategories = recurring.data?.categories.filter((row) => row.type === "expense") ?? []
-  const update = (values: Record<string, string | null>) => setSearchParams(buildSearchParams(searchParams, values))
 
   const describe = (row: ScenarioModification): ReactNode => {
     const ruleName = (id: number) => rules.find((rule) => rule.id === id)?.name || "rule"
@@ -433,10 +484,16 @@ function ScenariosPage() {
     : [{ key: "baseline", label: "Baseline", color: "var(--ink)", mark: "line" }]
 
   const impact = result?.result.impact
+  // A year of month columns cannot fit beside the adjustment, so that table scrolls sideways
+  // (row padding and the 12px column gaps included) rather than cutting an amount.
+  const wideImpact = months.length > 6
   const impactColumns: Columns = {
-    columns: `minmax(0, 1fr) repeat(${months.length}, minmax(44px, 64px)) 88px`,
-    narrowColumns: "minmax(0, 1fr) 96px",
+    columns: wideImpact
+      ? `minmax(160px, 1fr) repeat(${months.length}, 80px) 104px`
+      : `minmax(48px, 1fr) repeat(${months.length}, minmax(80px, 88px)) 104px`,
+    narrowColumns: "minmax(0, 1fr) 104px",
   }
+  const impactMinWidth = wideImpact ? 28 + 160 + months.length * (80 + 12) + 12 + 104 : undefined
 
   const addModification = (modification: ScenarioModification) => {
     setModifications((previous) => [...previous, modification])
@@ -479,7 +536,7 @@ function ScenariosPage() {
           {modifications.map((row) => (
             <Row key={row.id} columns={ADJUSTMENT_COLUMNS}>
               <IconGlyph icon={KIND_ICON[row.type]} />
-              <Cell>{describe(row)}</Cell>
+              <Cell wrap>{describe(row)}</Cell>
               <RowActions reveal={isDesktop}>
                 <IconButton
                   icon={XIcon}
@@ -501,44 +558,8 @@ function ScenariosPage() {
     <Panel
       title="What If"
       layout="fill"
-      actions={
-        <Menu label="More actions" trigger={<IconButton icon={DotsThreeIcon} label="More actions" />}>
-          <MenuItem
-            icon={EraserIcon}
-            danger
-            disabled={!modifications.length}
-            onSelect={() => {
-              setModifications([])
-              setDraft(null)
-            }}
-          >
-            Clear all adjustments
-          </MenuItem>
-        </Menu>
-      }
-      viewRow={
-        <ViewRow>
-          <SegmentedControl
-            label="Scenario horizon"
-            value={horizon}
-            options={[
-              { value: "3", label: isDesktop ? "3 months" : "3M" },
-              { value: "6", label: isDesktop ? "6 months" : "6M" },
-              { value: "12", label: isDesktop ? "12 months" : "12M" },
-            ]}
-            onChange={(next) => update({ horizon: next })}
-          />
-          <SegmentedControl
-            label="Scenario model"
-            value={mode}
-            options={[
-              { value: "recurring", label: "Recurring only" },
-              { value: "full", label: "With estimates" },
-            ]}
-            onChange={(next) => update({ mode: next })}
-          />
-        </ViewRow>
-      }
+      actions={actions}
+      viewRow={viewRow}
     >
       <AsideLayout
         aside={adjustments}
@@ -632,7 +653,7 @@ function ScenariosPage() {
               )}
             </ChartCard>
             {impact && result ? (
-              <List scroll={false} label="Impact by adjustment">
+              <List scroll={false} label="Impact by adjustment" minWidth={impactMinWidth}>
                 <ListHead {...impactColumns}>
                   <span>Adjustment</span>
                   {months.map((row) => (
@@ -645,9 +666,7 @@ function ScenariosPage() {
                 {impact.by_modification.map((row) => (
                   <Row key={row.index} {...impactColumns}>
                     <Cell>{result.adjustments[row.index] ? describe(result.adjustments[row.index]) : null}</Cell>
-                    {monthlyChange(row.monthly_delta).map((cents, index) => (
-                      <ChangeCell key={index} cents={cents} />
-                    ))}
+                    {monthlyChange(row.monthly_delta).map((cents, index) => <ChangeCell key={index} cents={cents} />)}
                     <Cell align="right" strong>
                       <Amount cents={row.final_delta_cents} kind="signed" decimals={false} />
                     </Cell>
@@ -656,9 +675,7 @@ function ScenariosPage() {
                 {impact.by_modification.length > 1 ? (
                   <Row {...impactColumns}>
                     <Cell strong>Total</Cell>
-                    {monthlyChange(impact.monthly_delta).map((cents, index) => (
-                      <ChangeCell key={index} cents={cents} />
-                    ))}
+                    {monthlyChange(impact.monthly_delta).map((cents, index) => <ChangeCell key={index} cents={cents} />)}
                     <Cell align="right" strong>
                       <Amount
                         cents={impact.final_delta_cents}

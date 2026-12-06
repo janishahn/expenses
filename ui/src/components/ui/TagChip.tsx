@@ -1,5 +1,6 @@
 import type { ReactNode } from "react"
 import { XIcon } from "@phosphor-icons/react/X"
+import clsx from "clsx"
 import s from "./kit.module.css"
 
 export function TagChip({
@@ -14,7 +15,7 @@ export function TagChip({
   return (
     <span className={s.tag}>
       {leading}
-      {children}
+      <span className={s.tagText}>{children}</span>
       {onRemove ? (
         <button type="button" className={s.tagRemove} aria-label={`Remove ${typeof children === "string" ? children : "tag"}`} onClick={onRemove}>
           <XIcon aria-hidden="true" />
@@ -24,13 +25,13 @@ export function TagChip({
   )
 }
 
-// Up to `max` chips, then "+N".
-export function TagChips({ names, max = 2 }: { names: string[]; max?: number }) {
+// Up to `max` chips, then "+N". In a row the chips shorten to fit; `wrap` shows each in full on as many lines as needed.
+export function TagChips({ names, max = 2, wrap = false }: { names: string[]; max?: number; wrap?: boolean }) {
   return (
-    <span className={s.tags}>
+    <span className={clsx(s.tags, wrap && s.tagsWrap)}>
       {names.slice(0, max).map((name) => (
         <span key={name} className={s.tag}>
-          {name}
+          <span className={s.tagText}>{name}</span>
         </span>
       ))}
       {names.length > max ? <span className={s.more}>+{names.length - max}</span> : null}

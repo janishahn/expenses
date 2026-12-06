@@ -324,7 +324,7 @@ function Conversation({
     setAnswerReserve({ key, px: Math.max(0, thread.clientHeight - userEl.offsetHeight - 60) })
     window.requestAnimationFrame(() => {
       const top = userEl.getBoundingClientRect().top - thread.getBoundingClientRect().top + thread.scrollTop - 20
-      thread.scrollTo({ top: Math.max(0, top), behavior: scrollBehavior() })
+      thread.scrollTo({ top: Math.max(0, top) })
     })
   }, [turns])
 

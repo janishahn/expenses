@@ -2,7 +2,7 @@
 
 Usage:
     uv run ui-shots [--out DIR] [--routes SUBSTR ...] [--layout desktop|mobile]
-                    [--scheme light|dark] [--build]
+                    [--scheme light|dark] [--build] [--worst-case]
 """
 
 import argparse
@@ -25,6 +25,7 @@ def main() -> int:
     parser.add_argument("--layout", choices=["desktop", "mobile"])
     parser.add_argument("--scheme", choices=["light", "dark"])
     parser.add_argument("--build", action="store_true")
+    parser.add_argument("--worst-case", action="store_true")
     args = parser.parse_args()
 
     if args.build:
@@ -45,7 +46,7 @@ def main() -> int:
         os.environ.pop("EXPENSES_DATABASE_URL", None)
         from expenses.cli.mock_db import seed
 
-        if seed(yes=True) != 0:
+        if seed(yes=True, worst_case=args.worst_case) != 0:
             return 1
 
         with socket.socket() as probe:

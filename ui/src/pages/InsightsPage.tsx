@@ -14,7 +14,7 @@ import { Amount } from "../components/ui/Amount"
 import { IconButton } from "../components/ui/Button"
 import { CategoryGlyph } from "../components/ui/CategoryGlyph"
 import { ChartCard, ChartTable, ChartTooltip, TableLink, type LegendEntry } from "../components/ui/ChartCard"
-import { CardRow, ChartWithAside, ColumnChart, LineChart, WeekdayBars } from "../components/ui/Charts"
+import { CardRow, ChartLoading, ChartWithAside, ColumnChart, LineChart, WeekdayBars } from "../components/ui/Charts"
 import { BudgetGrid, DayCalendar, MonthGrid, type BudgetGridRow, type CalendarLevel, type MonthGridRow } from "../components/ui/Grids"
 import { useIsDesktop } from "../components/ui/layout-state"
 import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
@@ -69,6 +69,13 @@ const MONTH_YEAR = new Intl.DateTimeFormat("en-US", { month: "short", year: "num
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 const DAY_LEVELS = ["None", "Under 25 €", "25–60 €", "60–120 €", "120 € or more"]
 const DAY_MS = 24 * 60 * 60 * 1000
+// While the data loads, the charts keep their size: the split legend's entries, and a year of empty days.
+const SPLIT_LOADING_LEGEND: LegendEntry[] = [
+  { key: "recurring", label: "Recurring", color: "var(--rec)" },
+  { key: "other", label: "Other", color: "var(--ink-2)" },
+]
+const LOADING_DAYS: null[] = Array.from({ length: 53 * 7 }, () => null)
+const LOADING_WEEKDAYS = [0, 0, 0, 0, 0, 0, 0]
 
 function monthDate(month: string): Date {
   return new Date(`${month}-01T00:00:00Z`)
@@ -431,8 +438,8 @@ function InsightsPage() {
         <ChartCard
           title="Recurring and other spending"
           meta={spentFull ? `${formatPercent(100 * recurringFull / spentFull)} recurring` : undefined}
-          legend={splitLegend}
-          empty={split.isError ? "Recurring spending is unavailable" : split.data ? undefined : "Loading…"}
+          legend={split.data ? splitLegend : SPLIT_LOADING_LEGEND}
+          empty={split.isError ? "Recurring spending is unavailable" : undefined}
           table={
             <ChartTable
               label="Recurring and other spending by month"
@@ -469,7 +476,9 @@ function InsightsPage() {
                   )
                 }}
               />
-            ) : null
+            ) : (
+              <ChartLoading height={150} axis="columns" />
+            )
           }
         </ChartCard>
       </CardRow>
@@ -563,7 +572,7 @@ function InsightsPage() {
       <ChartCard
         title="Daily spending"
         meta="without recurring"
-        empty={calendar.isError ? "Daily spending is unavailable" : days ? undefined : "Loading…"}
+        empty={calendar.isError ? "Daily spending is unavailable" : undefined}
         table={
           calendar.data && days ? (
             <>
@@ -638,7 +647,23 @@ function InsightsPage() {
                 />
               }
             />
-          ) : null
+          ) : (
+            <ChartLoading>
+              <ChartWithAside
+                chart={<DayCalendar days={LOADING_DAYS} scale={DAY_LEVELS} />}
+                aside={
+                  <WeekdayBars
+                    values={LOADING_WEEKDAYS}
+                    labels={["M", "T", "W", "T", "F", "S", "S"]}
+                    marked={[5, 6]}
+                    heading="Average by weekday"
+                    summary={null}
+                    tooltip={() => null}
+                  />
+                }
+              />
+            </ChartLoading>
+          )
         }
       </ChartCard>
       <ChartCard

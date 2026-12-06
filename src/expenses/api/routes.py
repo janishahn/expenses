@@ -731,6 +731,7 @@ def api_auth_bootstrap_status(
 ) -> dict[str, object]:
     setup_required = _is_bootstrap_required(db)
     settings = get_settings()
+    user = resolve_auth_context(request, db).user
     return {
         "setup_required": setup_required,
         "setup_allowed": setup_required,
@@ -738,7 +739,12 @@ def api_auth_bootstrap_status(
         and settings.auth_setup_token is not None,
         "signup_allowed": not setup_required and settings.auth_signup_enabled,
         "ai_features": enabled_features(db),
-        **_serialize_auth_identity(request, db),
+        "authenticated": user is not None,
+        "user": _serialize_auth_user(user) if user is not None else None,
+        # The web sidebar shows the Uncategorized row from its first paint.
+        "uncategorized_count": (
+            _uncategorized_count(db, user.id) if user is not None else None
+        ),
     }
 
 
@@ -5269,6 +5275,27 @@ def api_transactions_summary(request: Request, db: Session = Depends(get_db)):
     return TransactionService(db, user_id=user_id).summary_for_period(period, filters)
 
 
+def _uncategorized_category_ids(db: Session, user_id: int) -> list[int]:
+    return [
+        int(row.id)
+        for row in db.execute(
+            select(Category.id).where(
+                Category.user_id == user_id,
+                func.lower(Category.name) == "uncategorized",
+            )
+        )
+    ]
+
+
+def _uncategorized_count(db: Session, user_id: int) -> int:
+    return TransactionService(db, user_id=user_id).count_for_period(
+        resolve_period("all", None, None, today=local_today()),
+        TransactionFilters(
+            matched_category_ids=_uncategorized_category_ids(db, user_id)
+        ),
+    )
+
+
 @router.get(
     "/api/transactions/uncategorized",
     response_model=UncategorizedTransactionsResponseOut,
@@ -5284,15 +5311,7 @@ def api_uncategorized_transactions(request: Request, db: Session = Depends(get_d
     offset = (page - 1) * limit
 
     txn_service = TransactionService(db, user_id=user_id)
-    uncategorized_ids = [
-        int(row.id)
-        for row in db.execute(
-            select(Category.id).where(
-                Category.user_id == txn_service.user_id,
-                func.lower(Category.name) == "uncategorized",
-            )
-        )
-    ]
+    uncategorized_ids = _uncategorized_category_ids(db, user_id)
 
     filters.matched_category_ids = uncategorized_ids
     items = txn_service.list_for_period(

@@ -13,6 +13,7 @@ import { CaretDownIcon } from "@phosphor-icons/react/CaretDown"
 import { XIcon } from "@phosphor-icons/react/X"
 import clsx from "clsx"
 import { IconButton } from "./Button"
+import { ErrorText } from "./Dialog"
 import s from "./kit.module.css"
 
 const FieldContext = createContext<{ id?: string; errorId?: string; invalid: boolean }>({ invalid: false })
@@ -24,9 +25,19 @@ type TextFieldProps = InputHTMLAttributes<HTMLInputElement> & {
   invalid?: boolean
   // A few characters wide, such as a percentage or a number of days.
   short?: boolean
-  // Shows a clear button while the field has a value, in place of the browser's own.
+  // Shows a clear button while the field has a value, in place of the browser's own. Its
+  // space stays reserved while the field is empty, so the field keeps its width.
   onClear?: () => void
 }
+
+// Search fields filter as you type: no form history, and no correcting of payee names or IDs.
+const SEARCH_KEYBOARD = {
+  enterKeyHint: "search",
+  autoComplete: "off",
+  autoCapitalize: "none",
+  autoCorrect: "off",
+  spellCheck: false,
+} as const
 
 export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function TextField(
   { icon: IconComponent, suffix, invalid, short, onClear, id, className, ...props },
@@ -42,10 +53,19 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
         id={id ?? field.id}
         aria-invalid={isInvalid || undefined}
         aria-describedby={isInvalid ? field.errorId : undefined}
+        {...(props.type === "search" ? SEARCH_KEYBOARD : null)}
         {...props}
       />
-      {suffix != null ? <span className={s.inputSuffix}>{suffix}</span> : null}
-      {onClear && props.value ? <IconButton icon={XIcon} label="Clear" size="small" onClick={onClear} /> : null}
+      {suffix != null ?<span className={s.inputSuffix}>{suffix}</span> : null}
+      {onClear ? (
+        <IconButton
+          icon={XIcon}
+          label="Clear"
+          size="small"
+          onClick={onClear}
+          className={props.value ? undefined : s.inputClearIdle}
+        />
+      ) : null}
     </span>
   )
 })
@@ -104,7 +124,7 @@ export function Field({
   children,
 }: {
   label: ReactNode
-  // Shown under the control; the control is marked invalid.
+  // Shown under the control, or in the footer of a dialog; the control is marked invalid.
   error?: string | null
   // Spans both columns, for controls such as notes that need the width.
   full?: boolean
@@ -119,11 +139,7 @@ export function Field({
       </label>
       <div className={clsx(s.fieldCtl, full && s.formFull)}>
         {children}
-        {error ? (
-          <span id={errorId} role="alert" className={s.errText}>
-            {error}
-          </span>
-        ) : null}
+        {error ? <ErrorText id={errorId}>{error}</ErrorText> : null}
       </div>
     </FieldContext.Provider>
   )

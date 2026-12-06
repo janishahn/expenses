@@ -37,7 +37,7 @@ export function ReceiptViewer({
 }) {
   const isDesktop = useIsDesktop()
   useBottomLayer(open && !isDesktop)
-  const { ref: dragRef, handleProps: dragHandleProps } = useSheetDrag(!isDesktop, () => onOpenChange(false))
+  const { ref: dragRef, overlayRef, handleProps: dragHandleProps, beforeClose } = useSheetDrag(!isDesktop, () => onOpenChange(false))
   const [zoom, setZoom] = useState<Zoom>({ mode: "fit" })
   const [natural, setNatural] = useState<{ width: number; height: number } | null>(null)
   const [stage, setStage] = useState<HTMLDivElement | null>(null)
@@ -80,12 +80,15 @@ export function ReceiptViewer({
     <DialogPrimitive.Root
       open={open}
       onOpenChange={(next) => {
-        if (!next) setZoom({ mode: "fit" })
+        if (!next) {
+          beforeClose()
+          setZoom({ mode: "fit" })
+        }
         onOpenChange(next)
       }}
     >
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className={s.scrim} />
+        <DialogPrimitive.Overlay ref={overlayRef} className={s.scrim} />
         <DialogPrimitive.Content
           ref={dragRef}
           aria-describedby={undefined}
@@ -102,7 +105,7 @@ export function ReceiptViewer({
             if (opener.element instanceof HTMLElement) opener.element.focus()
           }}
         >
-          <div className={s.vwBar} {...dragHandleProps}>
+          <div className={s.vwBar} {...dragHandleProps} style={isDesktop ? undefined : { touchAction: "none" }}>
             {file.pdf ? <FilePdfIcon aria-hidden="true" className={s.faint} /> : <ImageIcon aria-hidden="true" className={s.faint} />}
             <DialogPrimitive.Title className={s.vwName}>{file.name}</DialogPrimitive.Title>
             <span className={s.sz}>{formatFileSize(file.sizeBytes)}</span>

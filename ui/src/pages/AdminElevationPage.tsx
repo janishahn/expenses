@@ -5,18 +5,11 @@ import { Button, LinkButton } from "../components/ui/Button"
 import { LoadingBody } from "../components/ui/Panel"
 import { LockedCard, SettingsShell } from "../components/ui/SettingsShell"
 import { FieldError, TextField } from "../components/ui/TextField"
-import { ADMIN_SECTIONS, useSettingsGroups, type AdminSectionKey } from "./settings-nav"
+import { adminSectionOf, useSettingsGroups } from "./settings-nav"
 
 function toSafeAdminRedirect(raw: string | null): string {
   const target = getSafeRedirectTarget(raw, "/admin")
   return target.startsWith("/admin") ? target : "/admin"
-}
-
-// The server section the password unlocks, so the section list marks where the admin is going.
-function sectionOf(target: string): AdminSectionKey {
-  const segment = target.split(/[/?#]/)[2] ?? ""
-  if (segment === "import") return "maintenance"
-  return ADMIN_SECTIONS.includes(segment as AdminSectionKey) ? (segment as AdminSectionKey) : "health"
 }
 
 function AdminElevationPage() {
@@ -70,7 +63,7 @@ function AdminElevationPage() {
   }
 
   return (
-    <SettingsShell title="Admin" groups={groups} current={sectionOf(redirectTarget)}>
+    <SettingsShell title="Admin" groups={groups} current={adminSectionOf(redirectTarget)}>
       {checking ? (
         <LoadingBody label="Checking admin access…" />
       ) : (

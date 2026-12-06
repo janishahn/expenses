@@ -212,6 +212,7 @@ function MaintenanceSection() {
           <Button
             variant="quiet"
             disabled={rebuild.isPending}
+            aria-busy={rebuild.isPending || undefined}
             onClick={async () => {
               if (await confirmDialog({ title: "Rebuild monthly totals now?", confirmLabel: "Rebuild", tone: "primary" })) {
                 catchUp.reset()
@@ -219,19 +220,20 @@ function MaintenanceSection() {
               }
             }}
           >
-            {rebuild.isPending ? "Rebuilding…" : "Rebuild"}
+            Rebuild
           </Button>
         </SettingRow>
         <SettingRow label="Post overdue recurring transactions">
           <Button
             variant="quiet"
             disabled={catchUp.isPending}
+            aria-busy={catchUp.isPending || undefined}
             onClick={() => {
               rebuild.reset()
               catchUp.mutate()
             }}
           >
-            {catchUp.isPending ? "Running…" : "Run"}
+            Run
           </Button>
         </SettingRow>
         <SettingRow label="Legacy SQLite import">
@@ -250,7 +252,7 @@ function MaintenanceSection() {
             id="purge-days"
             short
             inputMode="numeric"
-            suffix="days"
+            suffix={Number(days) === 1 ? "day" : "days"}
             value={days}
             invalid={!validDays}
             onChange={(event) => {
@@ -264,7 +266,7 @@ function MaintenanceSection() {
             onClick={async () => {
               const confirmed = await confirmDialog({
                 title: `Purge ${count} deleted transaction${count === 1 ? "" : "s"}?`,
-                description: `Deleted more than ${days} days ago. This cannot be undone.`,
+                description: `Deleted more than ${days} ${Number(days) === 1 ? "day" : "days"} ago. This cannot be undone.`,
                 confirmLabel: "Purge",
                 tone: "danger",
               })

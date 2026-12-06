@@ -56,7 +56,14 @@ export function SortableRow({
   children,
   ...props
 }: Omit<RowProps, "dim"> & { id: number; label: string; disabled?: boolean }) {
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id, disabled })
+  // The new order arrives a render after the drop, so a layout animation would replay the move from the wrong place;
+  // the rows already stand where they land.
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
+    id,
+    disabled,
+    animateLayoutChanges: () => false,
+    transition: { duration: 200, easing: "var(--ease-out)" },
+  })
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
   return (
     <div

@@ -122,7 +122,7 @@ test.describe("Categories Page", () => {
     await page.getByRole("menuitem", { name: "Merge into…" }).click()
 
     const dialog = page.getByRole("dialog", { name: `Merge ${sourceName}` })
-    await expect(dialog).toContainText(`${sourceName} is archived after the merge.`)
+    await expect(dialog).toContainText("This category is archived after the merge.")
     await expect(dialog.getByRole("button", { name: "Merge", exact: true })).toBeDisabled()
 
     await dialog.getByLabel("Into").selectOption(String(conflictId))

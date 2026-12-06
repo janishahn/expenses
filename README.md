@@ -218,7 +218,7 @@ uv run dev
 
 Create the sample database with `uv run mock-db`. It adds a local demo user with the username and password `test`.
 
-Run `uv run ui-shots` to save light and dark, desktop and mobile screenshots of every web route to `test-results/ui-shots` (needs `npm --prefix ui run build` or `--build`).
+Run `uv run ui-shots` to save light and dark, desktop and mobile screenshots of every web route to `test-results/ui-shots` (needs `npm --prefix ui run build` or `--build`). Pass `--worst-case` to either command to replace the demo names and amounts with the longest and oddest values real data produces.
 
 For a private preview on your current Tailscale network, run `uv run dev --tailnet`. Add `--detach` to keep it running after the terminal closes, then stop it with `uv run dev --tailnet --stop`.
 

@@ -152,6 +152,8 @@ These tokens, the money colors, and number formatting are shared with iOS.
   borders, or bold text for selection.
 - Focus is separate from selection: a 2px `focus` ring on `:focus-visible` only.
 - Hover is the `hover` tone, gated by `(hover: hover) and (pointer: fine)`.
+  `:active` shows the same tone on every input, so a tap gets feedback the
+  moment the finger lands.
 - Icon-only buttons have an accessible name and a tooltip with the same text.
 - A filter pill counts its set values in a small badge ("Filter" 2) and names
   them in its accessible name ("Filter, 2 tags"). Where chips beside it show

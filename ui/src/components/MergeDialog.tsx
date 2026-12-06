@@ -24,7 +24,7 @@ export function MergeDialog<T extends Named>({
 }: {
   source: T
   targets: T[]
-  // "category" or "tag", for the empty choice.
+  // "category" or "tag", for the empty choice and the warning.
   noun: string
   errorMessage: string
   // The merge endpoint; its preview lives at `${endpoint}/preview`.
@@ -63,14 +63,14 @@ export function MergeDialog<T extends Named>({
       }}
       title={`Merge ${source.name}`}
       size="narrow"
-      warning={`${source.name} is archived after the merge.`}
+      warning={`This ${noun} is archived after the merge.`}
       footer={
         <>
           <Button variant="ghost" disabled={merge.isPending} onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" disabled={!counts || merge.isPending} onClick={() => merge.mutate()}>
-            {merge.isPending ? "Merging…" : "Merge"}
+          <Button variant="primary" disabled={!counts || merge.isPending} aria-busy={merge.isPending || undefined} onClick={() => merge.mutate()}>
+            Merge
           </Button>
         </>
       }
