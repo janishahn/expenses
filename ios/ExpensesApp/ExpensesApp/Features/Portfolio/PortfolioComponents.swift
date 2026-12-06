@@ -96,10 +96,13 @@ private struct RangeWindowSheet: View {
     }
 
     var body: some View {
+        // Days are local noon, so the bounds are too: before noon `Date.now` is earlier than
+        // today's day.
+        let today = PortfolioDay.toLocal(PortfolioDay.today)
         NavigationStack {
             Form {
-                DatePicker("From", selection: $start, in: ...Date.now, displayedComponents: .date)
-                DatePicker("To", selection: $end, in: start...Date.now, displayedComponents: .date)
+                DatePicker("From", selection: $start, in: ...today, displayedComponents: .date)
+                DatePicker("To", selection: $end, in: min(start, today)...today, displayedComponents: .date)
             }
             .navigationTitle("Custom Range")
             .navigationBarTitleDisplayMode(.inline)

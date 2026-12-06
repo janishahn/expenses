@@ -101,11 +101,13 @@ extension AppModel {
     }
 
     func loadDepots() async {
-        portfolio.depotLoads += 1
-        let load = portfolio.depotLoads
+        // A load that a later one, or another session, overtook is dropped.
+        let state = portfolio
+        state.depotLoads += 1
+        let load = state.depotLoads
         let result = await chart { try await $0.portfolioAccounts(token: $1) }
-        if load == portfolio.depotLoads {
-            portfolio.setDepots(result)
+        if state === portfolio, load == state.depotLoads {
+            state.setDepots(result)
         }
     }
 
@@ -170,6 +172,10 @@ extension AppModel {
         }
         // A session that changed meanwhile keeps its own preferences.
         if case .success(let saved) = result, identity?.user?.id == userID {
+            if update.expensesEnabled != nil || update.portfolioEnabled != nil {
+                // A module change made since sign-up replaces a choice still waiting to save.
+                UserDefaults.standard.removeObject(forKey: ExpensesAppStorage.pendingModulesKey)
+            }
             identity?.user?.expensesEnabled = saved.expensesEnabled
             identity?.user?.portfolioEnabled = saved.portfolioEnabled
             identity?.user?.phoneTabs = saved.phoneTabs

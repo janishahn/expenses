@@ -273,8 +273,9 @@ final class AppModel {
     private func savePendingModules() async {
         guard let token,
               let data = UserDefaults.standard.data(forKey: ExpensesAppStorage.pendingModulesKey),
-              let modules = try? JSONDecoder().decode(AppModules.self, from: data),
-              let saved = try? await apiClient.savePortfolioPreferences(PortfolioPreferencesUpdate(expensesEnabled: modules.expenses, portfolioEnabled: modules.portfolio), token: token) else {
+              let pending = try? JSONDecoder().decode(PendingModules.self, from: data),
+              pending.server == baseURLString, pending.userID == identity?.user?.id,
+              let saved = try? await apiClient.savePortfolioPreferences(PortfolioPreferencesUpdate(expensesEnabled: pending.modules.expenses, portfolioEnabled: pending.modules.portfolio), token: token) else {
             return
         }
         UserDefaults.standard.removeObject(forKey: ExpensesAppStorage.pendingModulesKey)
@@ -2365,8 +2366,9 @@ final class AppModel {
             }
             try keychain.save(token, account: ExpensesAppStorage.tokenKey)
             UserDefaults.standard.set(response.user?.username, forKey: ExpensesAppStorage.sessionUsernameKey)
-            if let modules {
-                UserDefaults.standard.set(try JSONEncoder().encode(modules), forKey: ExpensesAppStorage.pendingModulesKey)
+            if let modules, let userID = response.user?.id {
+                let pending = PendingModules(server: baseURLString, userID: userID, modules: modules)
+                UserDefaults.standard.set(try JSONEncoder().encode(pending), forKey: ExpensesAppStorage.pendingModulesKey)
             }
             clearUserScopedState()
             identity = response.withoutToken()
@@ -2638,6 +2640,13 @@ final class AppModel {
 struct AppModules: Codable, Equatable {
     var expenses: Bool
     var portfolio: Bool
+}
+
+/// A new account's module choice that has yet to save, for that account only.
+private struct PendingModules: Codable {
+    let server: String
+    let userID: Int
+    let modules: AppModules
 }
 
 private enum AuthMode {
