@@ -36,6 +36,15 @@ struct SignInView: View {
             case .both: "Both"
             }
         }
+
+        /// The modules to save; nil keeps the server's default, Expenses alone.
+        var modules: AppModules? {
+            switch self {
+            case .expenses: nil
+            case .portfolio: AppModules(expenses: false, portfolio: true)
+            case .both: AppModules(expenses: true, portfolio: true)
+            }
+        }
     }
 
     private enum Mode {
@@ -214,13 +223,9 @@ struct SignInView: View {
         case .signIn:
             await model.login(username: name, password: password, deviceName: device)
         case .createAccount:
-            await model.signup(username: name, password: password, deviceName: device)
+            await model.signup(username: name, password: password, deviceName: device, modules: tracks.modules)
         case .setup:
-            await model.setup(username: name, password: password, deviceName: device, setupToken: trimmedSetupToken)
-        }
-        // The account exists now; a module choice that fails to save is made again in Settings.
-        if mode != .signIn, tracks != .expenses, model.identity?.authenticated == true {
-            _ = await model.savePreferences(PortfolioPreferencesUpdate(expensesEnabled: tracks == .both, portfolioEnabled: true))
+            await model.setup(username: name, password: password, deviceName: device, setupToken: trimmedSetupToken, modules: tracks.modules)
         }
     }
 }

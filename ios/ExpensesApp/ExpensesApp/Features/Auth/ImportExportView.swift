@@ -44,50 +44,53 @@ struct ImportExportView: View {
             }
             .expensesRowBackground()
 
-            Section("Import CSV") {
-                Button {
-                    choosingFile = true
-                } label: {
-                    Label(file?.lastPathComponent ?? "Choose CSV file", systemImage: "doc.badge.plus")
-                }
-                .disabled(previewing || importing)
-
-                if let file, let rows = preview?.rows, !rows.isEmpty {
-                    Button(importing ? "Importing…" : "Import \(rows.count) \(rows.count == 1 ? "transaction" : "transactions")") {
-                        Task { await commit(file) }
+            // CSV import adds expense transactions, so it shows only with Expenses on.
+            if model.modules.expenses {
+                Section("Import CSV") {
+                    Button {
+                        choosingFile = true
+                    } label: {
+                        Label(file?.lastPathComponent ?? "Choose CSV file", systemImage: "doc.badge.plus")
                     }
-                    .fontWeight(.semibold)
-                    // The server rejects the whole file while the preview has errors.
-                    .disabled(importing || preview?.errors.isEmpty == false)
-                }
+                    .disabled(previewing || importing)
 
-                if previewing {
-                    Text("Reading the file…")
-                        .foregroundStyle(.secondary)
-                }
-                if let importError {
-                    FieldError(importError)
-                }
-                if let importedCount {
-                    Label {
-                        Text("Imported \(importedCount) \(importedCount == 1 ? "transaction" : "transactions")")
-                    } icon: {
-                        Image(systemName: "checkmark.circle")
-                            .foregroundStyle(ExpensesTheme.income(for: scheme))
+                    if let file, let rows = preview?.rows, !rows.isEmpty {
+                        Button(importing ? "Importing…" : "Import \(rows.count) \(rows.count == 1 ? "transaction" : "transactions")") {
+                            Task { await commit(file) }
+                        }
+                        .fontWeight(.semibold)
+                        // The server rejects the whole file while the preview has errors.
+                        .disabled(importing || preview?.errors.isEmpty == false)
                     }
-                }
 
-                if let preview {
-                    ForEach(preview.errors.prefix(8), id: \.self) { message in
-                        FieldError(message)
-                    }
-                    if preview.rows.isEmpty {
-                        Text("The file has no rows to import.")
+                    if previewing {
+                        Text("Reading the file…")
                             .foregroundStyle(.secondary)
                     }
+                    if let importError {
+                        FieldError(importError)
+                    }
+                    if let importedCount {
+                        Label {
+                            Text("Imported \(importedCount) \(importedCount == 1 ? "transaction" : "transactions")")
+                        } icon: {
+                            Image(systemName: "checkmark.circle")
+                                .foregroundStyle(ExpensesTheme.income(for: scheme))
+                        }
+                    }
+
+                    if let preview {
+                        ForEach(preview.errors.prefix(8), id: \.self) { message in
+                            FieldError(message)
+                        }
+                        if preview.rows.isEmpty {
+                            Text("The file has no rows to import.")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
+                .expensesRowBackground()
             }
-            .expensesRowBackground()
 
             if let preview {
                 // A file can hold identical rows, so the rows' ids may repeat. Newest day first,

@@ -17,6 +17,8 @@ final class PortfolioState {
     var scope: Int?
     private var logos: [Int: UIImage] = [:]
     private var lookupRefresh: Task<Void, Never>?
+    // Counts depot loads, so one that finishes after a later one is dropped.
+    fileprivate var depotLoads = 0
 
     /// Marks a saved change. `lookingUp` refreshes again a few times while the server looks
     /// up a new security or fetches the prices a backdated booking needs, as the web does.
@@ -45,6 +47,25 @@ final class PortfolioState {
             return
         }
         depots = result
+    }
+
+    /// Puts a saved depot in the list at once, before the reload confirms it.
+    fileprivate func saved(_ depot: PortfolioAccount) {
+        guard case .success(var list) = depots else {
+            return
+        }
+        if let index = list.firstIndex(where: { $0.id == depot.id }) {
+            list[index] = depot
+        } else {
+            list.append(depot)
+        }
+        depots = .success(list)
+    }
+
+    fileprivate func deleted(_ id: Int) {
+        if case .success(let list) = depots {
+            depots = .success(list.filter { $0.id != id })
+        }
     }
 
     fileprivate func logo(_ id: Int) -> UIImage? {
@@ -80,7 +101,12 @@ extension AppModel {
     }
 
     func loadDepots() async {
-        portfolio.setDepots(await chart { try await $0.portfolioAccounts(token: $1) })
+        portfolio.depotLoads += 1
+        let load = portfolio.depotLoads
+        let result = await chart { try await $0.portfolioAccounts(token: $1) }
+        if load == portfolio.depotLoads {
+            portfolio.setDepots(result)
+        }
     }
 
     /// A portfolio write: on success every portfolio page reloads. `lookingUp` for a change
@@ -106,6 +132,9 @@ extension AppModel {
                 try await client.createPortfolioAccount(body, token: token)
             }
         }
+        if case .success(let depot) = result {
+            portfolio.saved(depot)
+        }
         await loadDepots()
         return result
     }
@@ -116,6 +145,9 @@ extension AppModel {
                 ? try await client.archivePortfolioAccount(id: id, token: token)
                 : try await client.restorePortfolioAccount(id: id, token: token)
         }
+        if case .success(let depot) = result {
+            portfolio.saved(depot)
+        }
         await loadDepots()
         return result
     }
@@ -123,16 +155,21 @@ extension AppModel {
     /// Refused while the depot has bookings.
     func deleteDepot(id: Int) async -> Result<Void, APIErrorInfo> {
         let result = await portfolioWrite { try await $0.deletePortfolioAccount(id: id, token: $1) }
+        if case .success = result {
+            portfolio.deleted(id)
+        }
         await loadDepots()
         return result
     }
 
     /// Saves module, tab bar or comparison choices; the tabs follow the saved modules.
     func savePreferences(_ update: PortfolioPreferencesUpdate) async -> Result<PortfolioPreferences, APIErrorInfo> {
+        let userID = currentUser?.id
         let result = await portfolioWrite(lookingUp: update.benchmarkISIN != nil) {
             try await $0.savePortfolioPreferences(update, token: $1)
         }
-        if case .success(let saved) = result {
+        // A session that changed meanwhile keeps its own preferences.
+        if case .success(let saved) = result, identity?.user?.id == userID {
             identity?.user?.expensesEnabled = saved.expensesEnabled
             identity?.user?.portfolioEnabled = saved.portfolioEnabled
             identity?.user?.phoneTabs = saved.phoneTabs

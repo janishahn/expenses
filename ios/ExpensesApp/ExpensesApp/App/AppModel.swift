@@ -10,6 +10,7 @@ enum ExpensesAppStorage {
     // The stored session's modules and tab bar, so a launch shows the user's tabs before
     // the server answers.
     static let sessionUserKey = "expenses.sessionUser"
+    static let pendingModulesKey = "expenses.pendingModules"
     static let defaultLocalBackendURL = "http://localhost:8000"
 }
 
@@ -262,15 +263,32 @@ final class AppModel {
             }
         }
         if identity?.authenticated == true {
+            await savePendingModules()
             Task { await prewarmPrimaryTabs() }
         }
+    }
+
+    /// Saves the modules a new account chose. A choice that fails to save stays stored and is
+    /// saved at the next launch.
+    private func savePendingModules() async {
+        guard let token,
+              let data = UserDefaults.standard.data(forKey: ExpensesAppStorage.pendingModulesKey),
+              let modules = try? JSONDecoder().decode(AppModules.self, from: data),
+              let saved = try? await apiClient.savePortfolioPreferences(PortfolioPreferencesUpdate(expensesEnabled: modules.expenses, portfolioEnabled: modules.portfolio), token: token) else {
+            return
+        }
+        UserDefaults.standard.removeObject(forKey: ExpensesAppStorage.pendingModulesKey)
+        identity?.user?.expensesEnabled = saved.expensesEnabled
+        identity?.user?.portfolioEnabled = saved.portfolioEnabled
+        identity?.user?.phoneTabs = saved.phoneTabs
     }
 
     func setup(
         username: String,
         password: String,
         deviceName: String,
-        setupToken: String? = nil
+        setupToken: String? = nil,
+        modules: AppModules? = nil
     ) async {
         await authenticate(
             request: .init(
@@ -280,7 +298,8 @@ final class AppModel {
                 deviceName: deviceName
             ),
             mode: .setup,
-            setupToken: setupToken
+            setupToken: setupToken,
+            modules: modules
         )
     }
 
@@ -296,7 +315,7 @@ final class AppModel {
         )
     }
 
-    func signup(username: String, password: String, deviceName: String) async {
+    func signup(username: String, password: String, deviceName: String, modules: AppModules? = nil) async {
         await authenticate(
             request: .init(
                 username: username,
@@ -304,7 +323,8 @@ final class AppModel {
                 deviceID: DeviceIdentity.currentID,
                 deviceName: deviceName
             ),
-            mode: .signup
+            mode: .signup,
+            modules: modules
         )
     }
 
@@ -2318,7 +2338,8 @@ final class AppModel {
     private func authenticate(
         request: MobileAuthRequest,
         mode: AuthMode,
-        setupToken: String? = nil
+        setupToken: String? = nil,
+        modules: AppModules? = nil
     ) async {
         // A 401 here means wrong credentials, so the lock screen keeps the stored session.
         await runRequest(clearsSessionOnUnauthorized: false) {
@@ -2337,13 +2358,21 @@ final class AppModel {
             case .login:
                 response = try await apiClient.mobileLogin(request)
             }
-            if let token = response.token {
-                try keychain.save(token, account: ExpensesAppStorage.tokenKey)
-                UserDefaults.standard.set(response.user?.username, forKey: ExpensesAppStorage.sessionUsernameKey)
-                hasSession = true
+            guard let token = response.token else {
+                clearUserScopedState()
+                identity = response.withoutToken()
+                return
+            }
+            try keychain.save(token, account: ExpensesAppStorage.tokenKey)
+            UserDefaults.standard.set(response.user?.username, forKey: ExpensesAppStorage.sessionUsernameKey)
+            if let modules {
+                UserDefaults.standard.set(try JSONEncoder().encode(modules), forKey: ExpensesAppStorage.pendingModulesKey)
             }
             clearUserScopedState()
             identity = response.withoutToken()
+            // A new account's modules apply before its tabs show.
+            await savePendingModules()
+            hasSession = true
         }
         if identity?.authenticated == true {
             Task { await prewarmPrimaryTabs() }
@@ -2536,6 +2565,7 @@ final class AppModel {
         try? keychain.delete(account: ExpensesAppStorage.tokenKey)
         UserDefaults.standard.removeObject(forKey: ExpensesAppStorage.sessionUsernameKey)
         UserDefaults.standard.removeObject(forKey: ExpensesAppStorage.sessionUserKey)
+        UserDefaults.standard.removeObject(forKey: ExpensesAppStorage.pendingModulesKey)
         storedUser = nil
         identity = nil
         hasSession = false
@@ -2605,7 +2635,7 @@ final class AppModel {
     }
 }
 
-struct AppModules: Equatable {
+struct AppModules: Codable, Equatable {
     var expenses: Bool
     var portfolio: Bool
 }

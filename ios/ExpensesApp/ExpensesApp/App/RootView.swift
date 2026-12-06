@@ -107,7 +107,8 @@ struct RootView: View {
         return true
     }
 
-    // Opens a page at its root: its tab, else in More.
+    // Opens a page at its root: its tab, else in More. Opened from a page in More, such as
+    // the Assistant, it goes on top, so Back returns there.
     private func open(_ destination: AppDestination, then routes: [any Hashable] = []) {
         transactionsSelecting = false
         if tabs.contains(destination) {
@@ -116,7 +117,7 @@ struct RootView: View {
             paths[destination] = path
             selectedTab = destination
         } else {
-            var path = NavigationPath()
+            var path = shownTab == .more ? paths[.more] ?? NavigationPath() : NavigationPath()
             path.append(destination)
             routes.forEach { path.append($0) }
             paths[.more] = path

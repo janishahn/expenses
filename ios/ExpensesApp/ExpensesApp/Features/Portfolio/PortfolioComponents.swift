@@ -148,7 +148,7 @@ struct SecurityGlyph: View {
         }
         .glyphColumn()
         .accessibilityHidden(true)
-        .task(id: instrument.id) {
+        .task(id: "\(instrument.id)-\(instrument.hasLogo)") {
             logo = instrument.hasLogo ? await model.instrumentLogo(instrument) : nil
         }
     }

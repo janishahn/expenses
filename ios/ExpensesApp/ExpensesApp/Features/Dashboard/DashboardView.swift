@@ -15,6 +15,7 @@ struct DashboardView: View {
     @State private var loadedKey: String?
     @State private var loadedBalanceRevision: Int?
     @State private var loadedAt = Date.distantPast
+    @State private var netWorth: Result<PortfolioNetWorth, APIErrorInfo>?
 
     // An edit to a transaction reloads the charts with the summary.
     private var reloadKey: String {
@@ -117,7 +118,7 @@ struct DashboardView: View {
 
                     BalanceSection(history: model.dashboardBalanceHistory, forecast: model.dashboardForecast)
                     if model.modules.portfolio {
-                        NetWorthSection(openPortfolio: openPortfolio)
+                        NetWorthSection(netWorth: netWorth, openPortfolio: openPortfolio)
                     }
                     SpendingBandsSection(bands: model.dashboardSpendingBands)
                     CategoryShareSection(donut: dashboard.donut)
@@ -163,7 +164,15 @@ struct DashboardView: View {
             .refreshable {
                 async let period: Void = loadPeriodData()
                 async let balance: Void = model.loadDashboardBalance()
+                if model.modules.portfolio {
+                    await loadNetWorth()
+                }
                 _ = await (period, balance)
+            }
+            .task(id: model.modules.portfolio ? "\(model.ledgerRevision)-\(model.portfolio.revision)" : nil) {
+                if model.modules.portfolio {
+                    await loadNetWorth()
+                }
             }
             .quickAddButton()
             .navigationTitle("Dashboard")
@@ -241,6 +250,13 @@ struct DashboardView: View {
     private var excludedTagNames: [String] {
         excludedTagIDs.sorted().compactMap { id in
             currentTags.first(where: { $0.id == id })?.name
+        }
+    }
+
+    private func loadNetWorth() async {
+        let result = await model.chart { try await $0.portfolioNetWorth(token: $1) }
+        if !Task.isCancelled {
+            netWorth = result
         }
     }
 
@@ -681,9 +697,9 @@ private struct CategoryShareSection: View {
 private struct NetWorthSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
-    @State private var netWorth: Result<PortfolioNetWorth, APIErrorInfo>?
     @State private var selected: Date?
 
+    let netWorth: Result<PortfolioNetWorth, APIErrorInfo>?
     let openPortfolio: () -> Void
 
     private enum Line: CaseIterable {
@@ -742,12 +758,6 @@ private struct NetWorthSection: View {
                 }
             }
         }
-        .task(id: "\(model.ledgerRevision)-\(model.portfolio.revision)") {
-            let result = await model.chart { try await $0.portfolioNetWorth(token: $1) }
-            if !Task.isCancelled {
-                netWorth = result
-            }
-        }
     }
 
     private func section(today: PortfolioNetWorthPoint? = nil, @ViewBuilder content: () -> some View) -> some View {
@@ -756,14 +766,24 @@ private struct NetWorthSection: View {
         } header: {
             Button(action: openPortfolio) {
                 HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
-                    Text("Net worth")
-                    Spacer(minLength: Spacing.s)
-                    if let today {
-                        HStack(spacing: Spacing.xs) {
-                            AmountText(today.totalCents, decimals: false)
-                            Text("today")
+                    AdaptiveRow(alignment: .firstTextBaseline) {
+                        Text("Net worth")
+                    } trailing: {
+                        if let today {
+                            // At the largest sizes "today" goes under the amount rather than
+                            // breaking.
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: Spacing.xs) {
+                                    AmountText(today.totalCents, decimals: false)
+                                    Text("today")
+                                }
+                                VStack(alignment: .leading, spacing: 0) {
+                                    AmountText(today.totalCents, decimals: false)
+                                    Text("today")
+                                }
+                            }
+                            .font(.subheadline)
                         }
-                        .font(.subheadline)
                     }
                     Image(systemName: "chevron.forward")
                         .font(.subheadline.weight(.semibold))

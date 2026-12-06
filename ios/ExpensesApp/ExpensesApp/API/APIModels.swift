@@ -75,8 +75,9 @@ struct AuthUser: Codable, Equatable {
         id = try container.decode(Int.self, forKey: .id)
         username = try container.decode(String.self, forKey: .username)
         isAdmin = try container.decode(Bool.self, forKey: .isAdmin)
-        expensesEnabled = try container.decode(Bool.self, forKey: .expensesEnabled)
-        portfolioEnabled = try container.decode(Bool.self, forKey: .portfolioEnabled)
+        // A server from before modules tracks expenses alone.
+        expensesEnabled = try container.decodeIfPresent(Bool.self, forKey: .expensesEnabled) ?? true
+        portfolioEnabled = try container.decodeIfPresent(Bool.self, forKey: .portfolioEnabled) ?? false
         phoneTabs = try PhoneTab.decodeStored(container, forKey: .phoneTabs)
     }
 }
