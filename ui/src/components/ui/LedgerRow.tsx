@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type FocusEvent, type KeyboardEvent, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode } from "react"
 import { ArrowsLeftRightIcon } from "@phosphor-icons/react/ArrowsLeftRight"
 import { MapPinIcon } from "@phosphor-icons/react/MapPin"
 import { PaperclipIcon } from "@phosphor-icons/react/Paperclip"
@@ -28,6 +28,7 @@ export function List({
   hasSelection = false,
   label,
   restoreScroll = false,
+  minWidth,
 }: {
   children: ReactNode
   // Paging or an empty state below the rows; it stays outside the list role, which holds only rows and bands.
@@ -40,6 +41,8 @@ export function List({
   label?: string
   // The page has one such list; leaving and coming Back restores its scroll offset.
   restoreScroll?: boolean
+  // Wider than the narrow layout, rows narrower than this scroll sideways instead of squeezing their columns.
+  minWidth?: number
 }) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const location = useLocation()
@@ -110,7 +113,11 @@ export function List({
     next.focus()
   }
   return (
-    <div ref={scrollRef} className={clsx(s.list, (!scroll || flat) && s.listStatic, flat && s.listFlat, hasSelection && s.hasSel)}>
+    <div
+      ref={scrollRef}
+      className={clsx(s.list, (!scroll || flat) && s.listStatic, flat && s.listFlat, hasSelection && s.hasSel, minWidth && s.listWide)}
+      style={minWidth ? ({ "--list-min": `${minWidth}px` } as CSSProperties) : undefined}
+    >
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- The list hands focus to its first row and moves it between rows. */}
       <div ref={listRef} role="list" aria-label={label} onFocus={onFocus} onKeyDown={onKeyDown}>
         {children}

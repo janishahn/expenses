@@ -71,7 +71,7 @@ function DigestPage() {
     queryFn: () => apiFetch<CategoriesResponse>("/api/categories/options"),
   })
 
-  // The week shown comes from the request, so the stepper changes at the click rather than when the digest arrives.
+  // The week shown comes from the request, so the stepper changes at the click; it stays busy while the previous week's figures are still on screen.
   const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())).toISOString().slice(0, 10)
   const requested = weekOf && !Number.isNaN(Date.parse(`${weekOf}T00:00:00Z`)) ? weekOf : null
   const weekStart = weekStartOf(requested ?? (data && !isPlaceholderData ? data.week_start : today))
@@ -79,6 +79,7 @@ function DigestPage() {
     <ViewRow>
       <WeekStepper
         label={formatDateRange(weekStart, shiftDays(weekStart, 6))}
+        loading={isPlaceholderData}
         onStep={(direction) => {
           const params = new URLSearchParams(searchParams)
           params.set("week_of", shiftDays(weekStart, direction * 7))

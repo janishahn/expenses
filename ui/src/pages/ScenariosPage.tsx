@@ -484,12 +484,16 @@ function ScenariosPage() {
     : [{ key: "baseline", label: "Baseline", color: "var(--ink)", mark: "line" }]
 
   const impact = result?.result.impact
-  // A year of month columns leaves no room for the adjustment or its amounts, so it shows only the total.
-  const showMonths = months.length <= 6
+  // A year of month columns cannot fit beside the adjustment, so that table scrolls sideways
+  // (row padding and the 12px column gaps included) rather than cutting an amount.
+  const wideImpact = months.length > 6
   const impactColumns: Columns = {
-    columns: showMonths ? `minmax(48px, 1fr) repeat(${months.length}, minmax(80px, 88px)) 104px` : "minmax(0, 1fr) 104px",
+    columns: wideImpact
+      ? `minmax(160px, 1fr) repeat(${months.length}, 80px) 104px`
+      : `minmax(48px, 1fr) repeat(${months.length}, minmax(80px, 88px)) 104px`,
     narrowColumns: "minmax(0, 1fr) 104px",
   }
+  const impactMinWidth = wideImpact ? 28 + 160 + months.length * (80 + 12) + 12 + 104 : undefined
 
   const addModification = (modification: ScenarioModification) => {
     setModifications((previous) => [...previous, modification])
@@ -649,22 +653,20 @@ function ScenariosPage() {
               )}
             </ChartCard>
             {impact && result ? (
-              <List scroll={false} label="Impact by adjustment">
+              <List scroll={false} label="Impact by adjustment" minWidth={impactMinWidth}>
                 <ListHead {...impactColumns}>
                   <span>Adjustment</span>
-                  {showMonths
-                    ? months.map((row) => (
-                        <Cell key={row.month} align="right" hide="narrow">
-                          {SHORT_MONTH.format(monthDate(row.month))}
-                        </Cell>
-                      ))
-                    : null}
+                  {months.map((row) => (
+                    <Cell key={row.month} align="right" hide="narrow">
+                      {SHORT_MONTH.format(monthDate(row.month))}
+                    </Cell>
+                  ))}
                   <Cell align="right">Total</Cell>
                 </ListHead>
                 {impact.by_modification.map((row) => (
                   <Row key={row.index} {...impactColumns}>
                     <Cell>{result.adjustments[row.index] ? describe(result.adjustments[row.index]) : null}</Cell>
-                    {showMonths ? monthlyChange(row.monthly_delta).map((cents, index) => <ChangeCell key={index} cents={cents} />) : null}
+                    {monthlyChange(row.monthly_delta).map((cents, index) => <ChangeCell key={index} cents={cents} />)}
                     <Cell align="right" strong>
                       <Amount cents={row.final_delta_cents} kind="signed" decimals={false} />
                     </Cell>
@@ -673,7 +675,7 @@ function ScenariosPage() {
                 {impact.by_modification.length > 1 ? (
                   <Row {...impactColumns}>
                     <Cell strong>Total</Cell>
-                    {showMonths ? monthlyChange(impact.monthly_delta).map((cents, index) => <ChangeCell key={index} cents={cents} />) : null}
+                    {monthlyChange(impact.monthly_delta).map((cents, index) => <ChangeCell key={index} cents={cents} />)}
                     <Cell align="right" strong>
                       <Amount
                         cents={impact.final_delta_cents}

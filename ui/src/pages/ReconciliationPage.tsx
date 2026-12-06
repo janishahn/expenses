@@ -469,8 +469,9 @@ function ReconciliationPage() {
   }
 
   const { items, total } = rows.data
-  // Resolving the last rows of a later page moves to the last page that has rows.
-  if (!items.length && page > 1 && total > 0 && !rows.isPlaceholderData) {
+  // Resolving the last rows of a later page moves to the last page that has rows, once no action is
+  // pending: a failed action brings its row back, and an open dialog keeps what was typed.
+  if (!items.length && page > 1 && total > 0 && !rows.isPlaceholderData && pendingIds.size === 0) {
     const next = new URLSearchParams(searchParams)
     next.set("page", String(Math.ceil(total / PAGE_SIZE)))
     return (
@@ -592,6 +593,7 @@ function ReconciliationPage() {
     const rowsKey = ["reconciliation", "rows", view, rowsParams]
     const optimistic = !resolved
     const before = queryClient.getQueryData<BankRowsPage>(rowsKey)
+    const pathBefore = window.location.pathname
     const peekBefore = new URLSearchParams(window.location.search).get("peek")
     let peekAfter = peekBefore
     if (optimistic) {
@@ -612,9 +614,9 @@ function ReconciliationPage() {
           const restored = [...data.items, ...missing].sort((a, b) => (order.get(a.id) ?? order.size) - (order.get(b.id) ?? order.size))
           return { ...data, items: restored, total: data.total + missing.length }
         })
-        // The peek returns to the row too, unless it has moved since.
+        // The peek returns to the row too, unless it has moved or the user has left Reconcile since.
         const current = new URLSearchParams(window.location.search)
-        if (peekBefore !== peekAfter && current.get("peek") === peekAfter) {
+        if (window.location.pathname === pathBefore && peekBefore !== peekAfter && current.get("peek") === peekAfter) {
           if (peekBefore) current.set("peek", peekBefore)
           else current.delete("peek")
           setSearchParams(current, { replace: true })

@@ -491,6 +491,8 @@
   box-shadow: var(--edge); container-type: inline-size;
 }
 .listStatic { flex: none; overflow: visible; }
+.listWide { overflow-x: auto; }
+.listWide > [role="list"] { min-width: var(--list-min); }
 .listFlat { margin: 0 -8px; background: transparent; box-shadow: none; }
 .listFlat .row { padding: 0 8px; min-height: 32px; }
 /* A flat list that spans a flush card keeps the card's gutter, in line with its header band. */
@@ -540,6 +542,7 @@
 .rowDragging .grip { cursor: grabbing; }
 .cardFlat .row { padding: 0 8px; min-height: 32px; }
 @container (max-width: 780px) {
+  .listWide > [role="list"] { min-width: 0; }
   .row[data-cols-narrow], .lhead[data-cols-narrow] { grid-template-columns: var(--cols-narrow); }
   .hideNarrow { display: none !important; }
 }
