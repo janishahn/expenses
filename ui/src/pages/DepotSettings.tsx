@@ -14,6 +14,7 @@ import { ErrorBody, LoadingBody } from "../components/ui/Panel"
 import { Sheet } from "../components/ui/Sheet"
 import { Switch } from "../components/ui/Switch"
 import { Field, FieldError, FieldGrid, TextField } from "../components/ui/TextField"
+import { useIsDesktop } from "../components/ui/layout-state"
 import { Term } from "../components/ui/Term"
 import { showToast } from "../components/ui/toast-store"
 import { TERMS } from "../app/terms"
@@ -147,23 +148,29 @@ export function DepotDialog({
   )
 }
 
+// In the page header, like every other create action.
+export function AddDepotAction() {
+  const isDesktop = useIsDesktop()
+  const [adding, setAdding] = useState(false)
+  return (
+    <>
+      <Button variant="primary" icon={PlusIcon} aria-label="Add depot" onClick={() => setAdding(true)}>
+        {isDesktop ? "Add depot" : "Add"}
+      </Button>
+      {adding ? <DepotDialog depot={null} onClose={() => setAdding(false)} /> : null}
+    </>
+  )
+}
+
 export function DepotsCard() {
   const depots = useDepots()
-  const [editing, setEditing] = useState<PortfolioAccount | "new" | null>(null)
+  const [editing, setEditing] = useState<PortfolioAccount | null>(null)
   if (depots.isLoading) return <LoadingBody label="Loading depots…" />
   if (depots.error || !depots.data) return <ErrorBody message="Unable to load depots." />
   const ordered = [...depots.data].sort((a, b) => Number(Boolean(a.archived_at)) - Number(Boolean(b.archived_at)))
   return (
     <>
-      <Sheet
-        title="Depots"
-        actions={
-          <Button variant="quiet" icon={PlusIcon} onClick={() => setEditing("new")}>
-            Add depot
-          </Button>
-        }
-        body="flush"
-      >
+      <Sheet body="flush">
         {ordered.length ? (
           <List flat label="Depots">
             {ordered.map((depot) => (
@@ -182,7 +189,7 @@ export function DepotsCard() {
           <EmptyState inline>No depots yet</EmptyState>
         )}
       </Sheet>
-      {editing ? <DepotDialog depot={editing === "new" ? null : editing} onClose={() => setEditing(null)} /> : null}
+      {editing ? <DepotDialog depot={editing} onClose={() => setEditing(null)} /> : null}
     </>
   )
 }

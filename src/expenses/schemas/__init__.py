@@ -1693,6 +1693,7 @@ class RuleToggleIn(BaseModel):
 
 class RulePreviewSampleOut(OutModel):
     id: int
+    date: date
     title: Optional[str] = None
     amount_cents: int
     type: str

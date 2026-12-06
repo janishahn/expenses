@@ -305,6 +305,10 @@ def test_tags_rules_and_recurring_api_flows(
     )
     assert response.status_code == 200
     assert response.json()["matches_count"] >= 1
+    seeded = next(
+        row for row in response.json()["sample"] if row["title"] == "Netflix seed"
+    )
+    assert seeded["date"] == date.today().isoformat()
 
     response = api_client.post(
         "/api/rules",

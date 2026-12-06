@@ -24,7 +24,7 @@ import type {
   PortfolioTransaction,
   PortfolioTransactionKind,
 } from "../app/api-types"
-import { formatCount, formatPricePrivate, formatQuantity, formatShortDate } from "../app/format"
+import { formatCount, formatQuantity, formatShortDate } from "../app/format"
 import { usePrivacy } from "../app/privacy"
 import {
   BOOKING_KIND_LABEL,
@@ -63,6 +63,7 @@ import { showToast } from "../components/ui/toast-store"
 import { buildSearchParams } from "../lib/searchParams"
 import { BookingAmount, BookingDialog, BookingMenuItems, type BookingDraft } from "./BookingDialog"
 import { useOpenImport } from "./portfolio-import"
+import { Price } from "./Price"
 
 // Pages end on a whole month, so a month's band always sums the rows below it.
 const PAGE_SIZE = 100
@@ -312,9 +313,11 @@ function ActivityRow({
       <Cell tone="muted">{dayLabel(booking.occurred_on)}</Cell>
       <Cell tone="muted">{BOOKING_KIND_LABEL[booking.kind]}</Cell>
       <Cell align="right" tone="muted" hide="narrow">
-        {booking.quantity_e8 && booking.price_micros
-          ? `${formatQuantity(booking.quantity_e8)} × ${formatPricePrivate(booking.price_micros)}`
-          : null}
+        {booking.quantity_e8 && booking.price_micros ? (
+          <>
+            {formatQuantity(booking.quantity_e8)} × <Price micros={booking.price_micros} />
+          </>
+        ) : null}
       </Cell>
       <Cell tone="muted" hide="narrow">
         {depotName(accounts, booking.account_id)}

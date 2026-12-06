@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useRef, useState, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { CalendarBlankIcon } from "@phosphor-icons/react/CalendarBlank"
 import { CopyIcon } from "@phosphor-icons/react/Copy"
@@ -34,7 +34,7 @@ import { Field, FieldError, FieldGrid, TextField } from "../components/ui/TextFi
 import { showToast } from "../components/ui/toast-store"
 import type { ThemePreference } from "../theme/runtime"
 import { useThemePreference } from "../theme/useThemePreference"
-import { DepotsCard } from "./DepotSettings"
+import { AddDepotAction, DepotsCard } from "./DepotSettings"
 import { ModulesCard, TabBarCard } from "./ModuleSettings"
 import { SETTINGS_SECTIONS, useSettingsGroups, type SettingsSectionKey } from "./settings-nav"
 
@@ -594,6 +594,12 @@ function CsvImportCard() {
   )
 }
 
+// A section's create action, in the page header.
+const SECTION_ACTIONS: Partial<Record<SettingsSectionKey, ReactNode>> = {
+  snapshots: <AddSnapshotAction />,
+  depots: <AddDepotAction />,
+}
+
 function SettingsPage() {
   const { section = "account" } = useParams()
   const groups = useSettingsGroups()
@@ -618,7 +624,7 @@ function SettingsPage() {
       title="Settings"
       groups={groups}
       current={key}
-      actions={key === "snapshots" ? <AddSnapshotAction /> : undefined}
+      actions={SECTION_ACTIONS[key]}
     >
       {needsData && isLoading ? <LoadingBody label="Loading settings…" /> : null}
       {needsData && !isLoading && (error || !data) ? <ErrorBody message="Unable to load settings." /> : null}

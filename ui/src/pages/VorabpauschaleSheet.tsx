@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "react-router-dom"
 import { apiFetch } from "../app/api"
 import type { PortfolioAccount, PortfolioInstrument, PortfolioVorabpauschale } from "../app/api-types"
-import { formatCount, formatPercent, formatPricePrivate, formatQuantity, formatRate, formatShortDate } from "../app/format"
+import { formatCount, formatPercent, formatQuantity, formatRate, formatShortDate } from "../app/format"
 import { INSTRUMENT_KIND_LABEL, PORTFOLIO_KEY, depotName, holdingPath, instrumentName, useDepots } from "../app/portfolio"
 import { fundTypeLabel } from "../app/portfolio-reports"
 import { TERMS } from "../app/terms"
@@ -16,6 +16,7 @@ import { AmountCell, Cell, List, ListHead, Row, type Columns } from "../componen
 import { ErrorBody, LoadingBody } from "../components/ui/Panel"
 import { Property, PropertyList } from "../components/ui/PropertyList"
 import { Sheet } from "../components/ui/Sheet"
+import { Price } from "./Price"
 
 // The booked column shows once the year is over.
 const COLUMNS: Columns = {
@@ -176,7 +177,7 @@ function FundRows({
                   {formatQuantity(row.quantity_e8)}
                 </Cell>
                 <Cell align="right" tone="muted" hide="narrow">
-                  {formatPricePrivate(row.first_price.price_micros)} → {formatPricePrivate(row.last_price.price_micros)}
+                  <Price micros={row.first_price.price_micros} /> → <Price micros={row.last_price.price_micros} />
                 </Cell>
                 <Cell tone="muted" hide="narrow">
                   {row.fund_type_assumed ? `${fundTypeLabel(row.fund_type)}, assumed` : fundTypeLabel(row.fund_type)}

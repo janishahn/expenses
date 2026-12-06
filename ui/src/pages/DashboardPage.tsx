@@ -233,10 +233,10 @@ function DashboardPage() {
     params.set("from", "dashboard")
     return `/transactions?${params.toString()}`
   }
-  // The ledger cannot filter to Other's several categories or to no category, so those marks
-  // open the period's spending or income.
+  // The ledger cannot filter to no category, so that mark opens the period's spending or income.
+  // Other's several categories can't be filtered either; its marks only show their tooltip.
   const openSlice = (key: string, range: { start: string; end: string } | null, type: "expense" | "income") =>
-    navigate(key === "null" || key === "other" ? ledgerUrl(null, range, type) : ledgerUrl(Number(key), range))
+    navigate(key === "null" ? ledgerUrl(null, range, type) : ledgerUrl(Number(key), range))
 
   // Strip
   const { kpis, deltas } = data
@@ -257,7 +257,7 @@ function DashboardPage() {
     value: <Amount cents={kpis.balance} />,
     detail: data.period.end >= today ? "as of today" : `as of ${MONTH_YEAR.format(new Date(`${data.period.end}T00:00:00Z`))}`,
   }
-  const incomeMetric: Metric = { label: "Income", value: <Amount cents={kpis.income} />, detail: deltas ? delta(kpis.income, deltas.income) : undefined }
+  const incomeMetric: Metric = { label: "Income", value: <Amount cents={kpis.income} kind="income" />, detail: deltas ? delta(kpis.income, deltas.income) : undefined }
   const spentMetric: Metric = { label: "Spent", value: <Amount cents={kpis.expenses} />, detail: deltas ? delta(kpis.expenses, deltas.expenses) : undefined }
   const netMetric: Metric = {
     label: "Net",
@@ -381,7 +381,7 @@ function DashboardPage() {
           .filter((segment) => bandNamed.has(String(segment.category_id)))
           // oxlint-disable-next-line typescript/no-non-null-assertion -- bandLegend has every named category.
           .map((segment) => ({ key: String(segment.category_id), value: segment.amount_cents, color: bandColor.get(String(segment.category_id))! })),
-        ...(otherCents ? [{ key: "other", value: otherCents, color: categoryColor(null) }] : []),
+        ...(otherCents ? [{ key: "other", value: otherCents, color: categoryColor(null), selectable: false }] : []),
       ],
     }
   })
@@ -671,6 +671,7 @@ function DashboardPage() {
                     color: categoryColor(null),
                     amount: <Amount cents={shareOtherCents} />,
                     share: formatPercent(shareFold.other.reduce((sum, item) => sum + item.percent, 0), { share: true }),
+                    selectable: false,
                   },
                 ]
               : []),

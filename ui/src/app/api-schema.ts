@@ -7690,6 +7690,11 @@ export interface components {
             amount_cents: number;
             /** Before Category */
             before_category: string;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
             /** Id */
             id: number;
             /** Title */

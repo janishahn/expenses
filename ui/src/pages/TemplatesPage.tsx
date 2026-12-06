@@ -201,7 +201,7 @@ function AddTemplateDialog({
   )
 }
 
-// The template's actions, in the peek's ⋯ menu.
+// The template's actions, in the peek's ⋯ menu and the row's context menu.
 function TemplateMenuItems({ template, onDeleted }: { template: TemplateRow; onDeleted: () => void }) {
   const queryClient = useQueryClient()
   return (
@@ -457,6 +457,14 @@ function TemplatesPage() {
           disabled={reorder.isPending}
           selected={template.id === peekId}
           onOpen={() => setSearchParams(buildSearchParams(searchParams, { peek: String(template.id) }))}
+          contextMenu={
+            <TemplateMenuItems
+              template={template}
+              onDeleted={() => {
+                if (template.id === peekId) closePeek()
+              }}
+            />
+          }
         >
           <CategoryGlyph color={template.category?.color} icon={template.category?.icon} name={template.category?.name} />
           <Cell strong>{template.name}</Cell>

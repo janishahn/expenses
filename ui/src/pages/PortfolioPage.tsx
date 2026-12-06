@@ -443,8 +443,8 @@ function ValueCard({
             bands={
               plot.invested
                 ? [
-                    { key: "above", lo: plot.invested, hi: plot.values, fill: "var(--saved)", clip: "above" },
-                    { key: "below", lo: plot.invested, hi: plot.values, fill: "var(--overspent)", clip: "below" },
+                    { key: "above", lo: plot.invested, hi: plot.values, fill: "var(--saved)", clip: "above", stepLo: true },
+                    { key: "below", lo: plot.invested, hi: plot.values, fill: "var(--overspent)", clip: "below", stepLo: true },
                   ]
                 : undefined
             }

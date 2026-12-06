@@ -5,7 +5,7 @@ import { FileCsvIcon } from "@phosphor-icons/react/FileCsv"
 import { WarningIcon } from "@phosphor-icons/react/Warning"
 import { apiFetch, apiFetchFormData, getApiErrorMessage, isApiErrorStatus } from "../app/api"
 import type { PortfolioImportPreview, PortfolioImportResult } from "../app/api-types"
-import { formatCount, formatDateRange, formatPricePrivate, formatQuantity } from "../app/format"
+import { formatCount, formatDateRange, formatQuantity } from "../app/format"
 import {
   BOOKING_KIND_LABEL,
   bookedInstruments,
@@ -31,6 +31,7 @@ import { Field, FieldError, FieldGrid, Select, TextField } from "../components/u
 import { showToast } from "../components/ui/toast-store"
 import { BookingAmount } from "./BookingDialog"
 import { IMPORT_ACCEPT, IMPORT_LABEL, importPrompt } from "./portfolio-import"
+import { Price } from "./Price"
 
 const PREVIEW_COLUMNS: Columns = { columns: "56px minmax(0, 1fr) auto auto" }
 // Fixed figure tracks, so the column labels sit over every row's figures.
@@ -78,7 +79,7 @@ function PreviewRow({ row, names }: { row: ImportRow; names: Map<string, string>
         {row.quantity_e8 && row.price_micros ? (
           <>
             <br />
-            {`${formatQuantity(row.quantity_e8)} × ${formatPricePrivate(row.price_micros)}`}
+            {formatQuantity(row.quantity_e8)} × <Price micros={row.price_micros} />
           </>
         ) : null}
       </Cell>

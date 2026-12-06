@@ -18,7 +18,7 @@ import { apiFetch, getApiErrorMessage } from "../app/api"
 import type { components } from "../app/api-schema"
 import type { CategorySummary } from "../app/api-types"
 import { useAuth } from "../app/auth"
-import { formatPercent } from "../app/format"
+import { formatPercent, formatShortDate } from "../app/format"
 import { useQueuedSave } from "../app/queued-save"
 import { amountInput, parseAmountCents } from "../app/transactions"
 import { confirmDialog } from "../components/confirm"
@@ -107,11 +107,8 @@ const SUGGESTION_COLUMNS: Columns = {
   columns: "18px minmax(0, 1fr) minmax(0, 180px) 44px 64px",
   mobileColumns: "18px minmax(0, 1fr) minmax(0, 110px) 64px",
 }
-const MATCH_COLUMNS: Columns = {
-  columns: "minmax(0, 1fr) fit-content(50%) auto",
-  // The category change moves under the title on phones.
-  mobileColumns: "minmax(0, 1fr) auto",
-}
+// The category change sits under the title, leaving room for the date.
+const MATCH_COLUMNS: Columns = { columns: "minmax(0, 1fr) auto auto" }
 // Category picker value for "leave the category unchanged".
 const KEEP = 0
 
@@ -815,12 +812,8 @@ function RulePeek({ rule: stored, data, onClose }: { rule: RuleRow; data: RulesR
                   label={match.title ?? "Untitled"}
                   onOpen={() => navigate(`/transactions/${match.id}`)}
                 >
-                  <Cell detail={change ?? undefined} detailOn="mobile">
-                    {match.title ?? "Untitled"}
-                  </Cell>
-                  <Cell tone="muted" hide="mobile">
-                    {change}
-                  </Cell>
+                  <Cell detail={change ?? undefined}>{match.title ?? "Untitled"}</Cell>
+                  <Cell tone="muted">{formatShortDate(match.date)}</Cell>
                   <AmountCell>
                     <Amount cents={match.amount_cents} kind={match.type === "income" ? "income" : "expense"} />
                   </AmountCell>

@@ -2952,6 +2952,7 @@ def api_preview_rule(data: RuleIn, request: Request, db: Session = Depends(get_d
         sample.append(
             {
                 "id": txn.id,
+                "date": txn.date,
                 "title": txn.title,
                 "amount_cents": txn.amount_cents,
                 "type": txn.type.value,

@@ -467,6 +467,9 @@
 .emptyInline { padding: 16px 0; justify-items: start; text-align: left; }
 .emptyActions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .emptyInline .emptyActions { justify-content: start; }
+/* A drop target among the actions takes its content width, so the buttons sit beside it. */
+.emptyActions:has(> .drop) { align-items: center; }
+.emptyActions > .drop { width: auto; }
 /* A flush card or list has no inset of its own, so the line takes the row inset. */
 .cbodyFlush > .emptyInline, .list:not(.listFlat) > .emptyInline { padding-inline: 16px; }
 /* Can't reach the server: a receipt prints from a slot while the page retries. The feed
@@ -566,6 +569,12 @@
   height: 28px; padding: 0 12px 0 16px; background: var(--day); color: var(--ink-2); font-size: var(--text-12); font-weight: 500;
 }
 .dayLedger { padding-left: 72px; }
+/* In a flat list the band's text takes its rows' insets, as a flat head does. */
+.listFlat .day { padding: 0 8px; }
+.cbodyFlush > .listFlat .day { padding: 0 12px 0 16px; }
+/* A dialog scrolls under its 12px top padding, so the bands and heads it scrolls stick at its top
+   edge and nothing shows above them. */
+.dialog :is(.day, .lhead):not(.list:not(.listStatic) *) { top: -12px; }
 .day:first-child { border-radius: var(--r-card) var(--r-card) 0 0; }
 .dayCount { color: var(--ink-3); font-variant-numeric: tabular-nums; }
 /* Inline, so a total such as "1 447 € of 2 150 €" keeps single word spaces. */
@@ -912,6 +921,8 @@
 .donut { position: relative; width: 180px; height: 180px; }
 .donut svg { display: block; transform: rotate(-90deg); }
 .donut circle { cursor: pointer; transition: opacity 120ms ease; }
+/* A mark that only shows its tooltip, such as Other. */
+.track span[data-static], .donut circle[data-static] { cursor: default; }
 .donutCenter { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; }
 .donutValue { font-size: var(--text-16); font-weight: 600; font-variant-numeric: tabular-nums; }
 .donutLabel { color: var(--ink-2); font-size: var(--text-12); }

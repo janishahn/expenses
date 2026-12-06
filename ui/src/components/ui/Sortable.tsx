@@ -5,6 +5,7 @@ import { CSS } from "@dnd-kit/utilities"
 import { DotsSixVerticalIcon } from "@phosphor-icons/react/DotsSixVertical"
 import clsx from "clsx"
 import { List } from "./LedgerRow"
+import { ContextMenu } from "./Menu"
 import { columnStyle, rowProps, type RowProps } from "./row-layout"
 import s from "./kit.module.css"
 
@@ -53,9 +54,16 @@ export function SortableList({
 export function SortableRow({
   id,
   disabled = false,
+  contextMenu,
   children,
   ...props
-}: Omit<RowProps, "dim"> & { id: number; label: string; disabled?: boolean }) {
+}: Omit<RowProps, "dim"> & {
+  id: number
+  label: string
+  disabled?: boolean
+  // Desktop right-click menu items, as on a Row.
+  contextMenu?: ReactNode
+}) {
   // The new order arrives a render after the drop, so a layout animation would replay the move from the wrong place;
   // the rows already stand where they land.
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
@@ -65,7 +73,7 @@ export function SortableRow({
     transition: { duration: 200, easing: "var(--ease-out)" },
   })
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  return (
+  const row = (
     <div
       ref={setNodeRef}
       className={clsx(s.row, isDragging && s.rowDragging)}
@@ -87,4 +95,5 @@ export function SortableRow({
       {children}
     </div>
   )
+  return contextMenu ? <ContextMenu items={contextMenu}>{row}</ContextMenu> : row
 }

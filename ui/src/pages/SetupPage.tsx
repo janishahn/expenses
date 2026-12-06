@@ -22,6 +22,7 @@ function SetupPage() {
   const [setupToken, setSetupToken] = useState("")
   const [modules, setModules] = useState<ModuleChoice>("expenses")
   const [errorMessage, setErrorMessage] = useState("")
+  const [fieldErrors, setFieldErrors] = useState<{ username?: string; setupToken?: string; password?: string }>({})
   const [submitting, setSubmitting] = useState(false)
 
   const redirectTarget = searchParams.get("redirect")
@@ -29,6 +30,13 @@ function SetupPage() {
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setErrorMessage("")
+    const empty = {
+      username: username.trim() ? undefined : "Enter a username.",
+      setupToken: !setupTokenRequired || setupToken.trim() ? undefined : "Enter the setup token.",
+      password: password ? undefined : "Enter a password.",
+    }
+    setFieldErrors(empty)
+    if (empty.username || empty.setupToken || empty.password) return
     setSubmitting(true)
     try {
       await setup({ username, password, setupToken: setupToken.trim() })
@@ -61,7 +69,7 @@ function SetupPage() {
       error={errorMessage}
     >
       <FieldGrid stacked>
-        <Field label="Username">
+        <Field label="Username" error={fieldErrors.username}>
           <TextField
             value={username}
             onChange={(event) => setUsername(event.target.value)}
@@ -74,7 +82,7 @@ function SetupPage() {
           />
         </Field>
         {setupTokenRequired ? (
-          <Field label="Setup token">
+          <Field label="Setup token" error={fieldErrors.setupToken}>
             <TextField
               type="password"
               value={setupToken}
@@ -84,7 +92,7 @@ function SetupPage() {
             />
           </Field>
         ) : null}
-        <Field label="Password">
+        <Field label="Password" error={fieldErrors.password}>
           <TextField
             type="password"
             value={password}

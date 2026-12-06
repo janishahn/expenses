@@ -116,6 +116,12 @@ test.describe.serial("Auth bootstrap and route guards", () => {
     await expect(page).toHaveURL(/\/login(?:\?|$)/)
     await expect(page.getByTestId("app-shell-root")).toHaveCount(0)
 
+    // An empty field shows the app's own error, not the browser's bubble.
+    await page.getByLabel("Username").fill(bootstrapUser.username)
+    await page.getByRole("button", { name: "Sign in" }).click()
+    await expect(page.getByRole("alert")).toHaveText("Enter your password.")
+    await expect(page.getByLabel("Password")).toHaveAttribute("aria-invalid", "true")
+
     await submitAuthForm(page, "Sign in", {
       username: bootstrapUser.username,
       password: "wrong-password",

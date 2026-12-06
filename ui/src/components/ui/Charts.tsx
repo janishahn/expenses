@@ -152,8 +152,16 @@ export type LineSeries = {
 export type LineMarker = { key: string; index: number; value: number; group: string; ring?: boolean; color?: string }
 
 // A shaded area between two value lists, such as the forecast's 80 % range. `clip` keeps only the
-// part above or below the lo line, such as where income is above or below expenses.
-export type LineBand = { key: string; lo: Array<number | null>; hi: Array<number | null>; fill?: string; clip?: "above" | "below" }
+// part above or below the lo line, such as where income is above or below expenses. `stepLo`
+// follows a lo line drawn as a `step` series.
+export type LineBand = {
+  key: string
+  lo: Array<number | null>
+  hi: Array<number | null>
+  fill?: string
+  clip?: "above" | "below"
+  stepLo?: boolean
+}
 
 // oxlint-disable-next-line complexity
 export function LineChart({
@@ -212,8 +220,9 @@ export function LineChart({
   )
   const width = useInlineSize(root, n > 0 && values.length > 0)
   if (!n || !values.length) return null
-  // Thins labels further when the chart is too narrow to fit them about 40px apart.
-  const plotWidth = width - (yAxis ? 56 : 0)
+  // Thins labels further when the chart is too narrow to fit them about 40px apart. The measured
+  // width is the plot's: the y-axis sits in the root's padding.
+  const plotWidth = width
   const every = plotWidth > 0 && n > 1 ? Math.max(xEvery, Math.ceil((40 * (n - 1)) / plotWidth)) : xEvery
   // Explicit ticks keep at least 40px apart, from the first.
   const shownTicks = new Set<number>()
@@ -307,7 +316,10 @@ export function LineChart({
           ) : null}
           {bands.map((band) =>
             runs(band.lo.map((value, index) => (value === null || band.hi[index] === null || index >= cut ? null : value))).map((run) => {
-              const lo = run.map((index) => `${x(index)},${y(band.lo[index] as number)}`)
+              const lo = run.flatMap((index, position) => {
+                const point = `${x(index)},${y(band.lo[index] as number)}`
+                return band.stepLo && position > 0 ? [`${x(index)},${y(band.lo[run[position - 1]] as number)}`, point] : [point]
+              })
               const clip = `${clipId}${band.key}${run[0]}`
               const edge = band.clip === "above" ? 0 : H
               return (
@@ -434,7 +446,8 @@ export function LineChart({
   )
 }
 
-export type BandSegment = { key: string; value: number; color: string }
+// `selectable: false` keeps a mark to its tooltip where the ledger can't show that slice, such as Other.
+export type BandSegment = { key: string; value: number; color: string; selectable?: boolean }
 // `partial` marks the month in progress: its segments sit inside one dashed outline.
 export type StackedRow = { key: string; label: ReactNode; total: ReactNode; segments: BandSegment[]; partial?: boolean }
 
@@ -473,9 +486,12 @@ export function StackedBands({
                   <span
                     key={segment.key}
                     data-dim={dimmed(focus, segment.key) ? "" : undefined}
+                    data-static={segment.selectable === false ? "" : undefined}
                     style={{ width: `${width * 100}%`, background: segment.color }}
                     onPointerMove={(event) => move(key, { row, segment }, event)}
-                    onClick={(event) => tap(key, { row, segment }, event, onSelect && (() => onSelect(row, segment)))}
+                    onClick={(event) =>
+                      tap(key, { row, segment }, event, onSelect && segment.selectable !== false ? () => onSelect(row, segment) : undefined)
+                    }
                   />
                 )
               })
@@ -500,7 +516,21 @@ export function StackedBands({
   )
 }
 
-export type DonutItem = { key: string; label: ReactNode; value: number; color: string; amount: ReactNode; share: string }
+// `selectable: false` as on a BandSegment.
+export type DonutItem = {
+  key: string
+  label: ReactNode
+  value: number
+  color: string
+  amount: ReactNode
+  share: string
+  selectable?: boolean
+}
+
+// The drill-down for an item, unless it opts out.
+function selectItem(item: DonutItem, onSelect?: (item: DonutItem) => void) {
+  return onSelect && item.selectable !== false ? () => onSelect(item) : undefined
+}
 
 // A ring of shares with the total in the center, beside a list of amounts and percentages.
 export function Donut({
@@ -546,8 +576,9 @@ export function Donut({
               strokeDasharray={`${Math.max(lengths[index] - gap, 0)} ${L}`}
               strokeDashoffset={-offsets[index]}
               data-dim={dimmed(focus, item.key) ? "" : undefined}
+              data-static={item.selectable === false ? "" : undefined}
               onPointerMove={(event) => move(item.key, item, event)}
-              onClick={(event) => tap(item.key, item, event, onSelect && (() => onSelect(item)))}
+              onClick={(event) => tap(item.key, item, event, selectItem(item, onSelect))}
             />
           ))}
         </svg>
@@ -607,6 +638,7 @@ function ShareList({
     <div className={s.dl} role="list" onPointerLeave={onLeave}>
       {items.map((item) => {
         const dim = dimmed(focus, item.key) ? "" : undefined
+        const select = selectItem(item, onSelect)
         const name = (
           <>
             <span aria-hidden="true" className={s.swatch} style={{ background: item.color }} />
@@ -616,11 +648,11 @@ function ShareList({
         return (
           <div key={item.key} role="listitem" className={s.dlRow} onPointerEnter={() => focus.set(item.key)}>
             <span className={s.dlName} data-dim={dim}>
-              {onSelect ? (
+              {select ? (
                 <button
                   type="button"
                   style={shareButton}
-                  onClick={() => onSelect(item)}
+                  onClick={select}
                   onFocus={() => focus.set(item.key)}
                   onBlur={() => focus.set(null)}
                 >
@@ -665,9 +697,10 @@ export function ShareBar({
           <span
             key={item.key}
             data-dim={dimmed(focus, item.key) ? "" : undefined}
+            data-static={item.selectable === false ? "" : undefined}
             style={{ width: `${total ? (item.value / total) * 100 : 0}%`, background: item.color }}
             onPointerMove={(event) => move(item.key, item, event)}
-            onClick={(event) => tap(item.key, item, event, onSelect && (() => onSelect(item)))}
+            onClick={(event) => tap(item.key, item, event, selectItem(item, onSelect))}
           />
         ))}
       </div>

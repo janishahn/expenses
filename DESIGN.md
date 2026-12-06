@@ -294,7 +294,8 @@ Every chart is a `ChartCard`:
   plot's edges, and a label that would touch one is left out.
 - Clicking a mark opens the ledger filtered to that slice, with a breadcrumb such
   as "Dashboard › Travel" and the period in the period pill. On touch, the first
-  tap shows the tooltip with a Transactions link.
+  tap shows the tooltip with a Transactions link. Other, which no ledger filter
+  can show, only shows its tooltip.
 
 Chart styles:
 
@@ -757,7 +758,7 @@ figures never shrink below 16px.
   the header. A section's cards never repeat the section's name as a title.
 - **Modules, Depots, Phone tab bar.** Modules is two switches; the last one
   on is disabled. Switching Portfolio on shows a toast with Open. Depots lists each depot with its institution, "Paper" for a
-  paper one, archived ones last, and Add depot in the card header; a row
+  paper one, archived ones last, and Add depot in the header; a row
   opens its dialog (name, institution, a Paper depot switch whose consequence
   shows as the dialog's warning while it is on), whose footer holds
   Archive or Restore and Delete. Phone tab bar sits in Appearance: four
@@ -784,7 +785,8 @@ figures never shrink below 16px.
   continues below the card. A transaction the answer names is an underlined
   link that opens it in a peek beside the conversation; the URL names it.
 - **Sign in, setup, 404.** Bare pages: a centered sheet with the app name, the
-  fields, and one ink button. No marketing copy.
+  fields, and one ink button. No marketing copy. An empty field shows its own
+  error under it ("Enter your password."), never the browser's bubble.
 - **404.** The app name, then a monochrome spending calendar in the Insights
   day-calendar style (17 weeks, month and weekday labels, a Less/More legend,
   an outlined today) whose darkest days spell 404, with only faint days around

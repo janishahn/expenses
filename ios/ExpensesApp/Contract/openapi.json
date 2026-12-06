@@ -13167,6 +13167,11 @@
             "title": "Before Category",
             "type": "string"
           },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -13189,6 +13194,7 @@
         },
         "required": [
           "id",
+          "date",
           "title",
           "amount_cents",
           "type",

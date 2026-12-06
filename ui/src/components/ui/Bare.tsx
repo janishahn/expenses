@@ -40,7 +40,8 @@ export function BareBrand() {
   )
 }
 
-// A centered sheet with the app name, the fields, and one ink button.
+// A centered sheet with the app name, the fields, and one ink button. The pages mark empty fields
+// with their own errors, never the browser's bubble.
 export function AuthCard({
   title,
   onSubmit,
@@ -67,7 +68,7 @@ export function AuthCard({
     <BarePage>
       <div className={s.auth}>
         <BareBrand />
-        <form className={clsx(s.card, s.authCard)} onSubmit={onSubmit}>
+        <form noValidate className={clsx(s.card, s.authCard)} onSubmit={onSubmit}>
           <h1 className={s.authTitle}>{title}</h1>
           {notice ? (
             <p role="status" className={s.authNotice}>
