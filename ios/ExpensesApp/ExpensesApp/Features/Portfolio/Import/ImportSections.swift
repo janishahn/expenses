@@ -1,3 +1,451 @@
 // Owner: D
 import SwiftUI
 
+private let previewRows = 3
+private let previewErrors = 5
+
+func importPlural(_ count: Int, _ word: String, _ words: String? = nil) -> String {
+    "\(count.formatted()) \(count == 1 ? word : words ?? "\(word)s")"
+}
+
+/// "2 ZIP archives and 5 PDFs", or the CSV file's name.
+func importFilesLabel(_ files: [PortfolioImportFile]) -> String {
+    let csv = files.filter { $0.name.lowercased().hasSuffix(".csv") }
+    let zips = files.filter { $0.name.lowercased().hasSuffix(".zip") }.count
+    let pdfs = files.count - csv.count - zips
+    let parts = csv.map(\.name) + [
+        zips > 0 ? importPlural(zips, "ZIP archive") : nil,
+        pdfs > 0 ? importPlural(pdfs, "PDF") : nil,
+    ].compactMap { $0 }
+    return importList(parts)
+}
+
+/// "a, b and c".
+private func importList(_ parts: [String]) -> String {
+    parts.count > 1 ? "\(parts.dropLast().joined(separator: ", ")) and \(parts.last!)" : parts.first ?? ""
+}
+
+/// "Imported 3 bookings, skipped 1 already imported and 2 files".
+func importedMessage(_ result: PortfolioImportResult) -> String {
+    let skipped = [
+        result.duplicateCount > 0 ? "\(result.duplicateCount.formatted()) already imported" : nil,
+        result.matchedCount > 0 ? "\(result.matchedCount.formatted()) already booked" : nil,
+        result.skipped.isEmpty ? nil : importPlural(result.skipped.count, "file"),
+    ].compactMap { $0 }
+    let imported = result.holdingsImported
+        ? "holdings\(result.importedCount > 0 ? " and \(importPlural(result.importedCount, "booking"))" : "")"
+        : importPlural(result.importedCount, "booking")
+    // Holdings alone are a complete start; statements can add the history before them later.
+    if result.holdingsImported && result.importedCount == 0 && skipped.isEmpty && result.depotCreated {
+        return "Imported holdings. Add order statements any time for the history before them."
+    }
+    return "Imported \(imported)\(skipped.isEmpty ? "" : ", skipped \(importList(skipped))")"
+}
+
+/// The first and last day the files' bookings fall on.
+func importDates(_ preview: PortfolioImportPreview) -> String? {
+    let days = preview.rows.map(\.occurredOn)
+    guard let first = days.min(), let last = days.max() else {
+        return nil
+    }
+    return AppFormatters.dateRange(first, last)
+}
+
+/// A line of the preview or result: a warning, an ok, or a plain or muted note.
+struct ImportLine: View {
+    enum Tone {
+        case bad
+        case ok
+        case ink
+        case muted
+    }
+
+    @Environment(\.colorScheme) private var scheme
+
+    let text: String
+    var tone = Tone.muted
+
+    var body: some View {
+        switch tone {
+        case .bad:
+            Label {
+                Text(text)
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(ExpensesTheme.expense(for: scheme))
+            }
+        case .ok:
+            Label {
+                Text(text)
+            } icon: {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(ExpensesTheme.income(for: scheme))
+            }
+        case .ink:
+            Text(text)
+        case .muted:
+            Text(text)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// The files an upload leaves out: another depot's documents as one line per depot, the others
+/// with their reasons (the first five, then Show More), and documents without bookings as one
+/// count.
+struct ImportSkippedLines: View {
+    @State private var showsAll = false
+
+    let preview: PortfolioImportPreview
+
+    var body: some View {
+        let skipped = showsAll ? preview.skipped : Array(preview.skipped.prefix(previewErrors))
+        ForEach(preview.otherDepots, id: \.numberEnding) { other in
+            ImportLine(
+                text: "\(importPlural(other.documentCount, "document")) \(other.documentCount == 1 ? "belongs" : "belong") to another depot (\(other.numberEnding))",
+                tone: .bad
+            )
+        }
+        ForEach(Array(skipped.enumerated()), id: \.offset) { _, document in
+            ImportLine(text: "\(document.fileName): \(document.reason)", tone: .bad)
+        }
+        if preview.skipped.count > skipped.count {
+            Button("Show \(importPlural(preview.skipped.count - skipped.count, "More Skipped File"))") {
+                showsAll = true
+            }
+        }
+        if preview.notBookingCount > 0 {
+            ImportLine(text: "Skipped \(importPlural(preview.notBookingCount, "document")) without bookings, such as account statements")
+        }
+    }
+}
+
+/// The entries the ledger will derive once imported: differences and missing shares as body
+/// text, since they will ask for attention on Activity, starting balances muted.
+struct ImportDerivedLines: View {
+    let derived: PortfolioImportDerived
+
+    var body: some View {
+        if derived.differences > 0 {
+            ImportLine(
+                text: derived.differences == 1 ? "1 holding differs from your bookings" : "\(derived.differences.formatted()) holdings differ from your bookings",
+                tone: .ink
+            )
+        }
+        if derived.missingShares > 0 {
+            ImportLine(
+                text: derived.missingShares == 1 ? "1 booking has missing shares" : "\(derived.missingShares.formatted()) bookings have missing shares",
+                tone: .ink
+            )
+        }
+        if derived.startingBalances > 0 {
+            ImportLine(
+                text: derived.startingBalances == 1
+                    ? "1 security starts from the holdings file"
+                    : "\(derived.startingBalances.formatted()) securities start from the holdings file"
+            )
+        }
+    }
+}
+
+extension PortfolioImportDerived {
+    var isEmpty: Bool {
+        differences == 0 && missingShares == 0 && startingBalances == 0
+    }
+}
+
+/// A booking the files hold: its security, what happened and when, and its amount.
+struct ImportBookingRow: View {
+    @Environment(\.colorScheme) private var scheme
+
+    let row: PortfolioImportRow
+    /// Booked securities' names by ISIN.
+    let names: [String: String]
+
+    var body: some View {
+        TrailingRow {
+            EmptyView()
+        } content: {
+            Text(row.isin.map { names[$0] ?? $0 } ?? "No security")
+        } trailing: {
+            amount
+        } below: {
+            Text(event)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    // "Buy 2 × 115,40 € on 3 Nov".
+    private var event: String {
+        var text = row.kind.label
+        if let quantity = row.quantityE8, let price = row.priceMicros {
+            text += " \(AppFormatters.shares(quantity)) × \(AppFormatters.price(price))"
+        }
+        return "\(text) on \(AppFormatters.portfolioShortDate(row.occurredOn))"
+    }
+
+    // Paid out is ink without a sign, received is green with a plus; a split names its
+    // ratio and a transfer its shares.
+    @ViewBuilder
+    private var amount: some View {
+        if row.netCents < 0 {
+            AmountText(-row.netCents)
+        } else if row.netCents > 0 {
+            AmountText(row.netCents, signed: true)
+                .foregroundStyle(ExpensesTheme.income(for: scheme))
+        } else if let quantity = row.quantityE8 {
+            Text("\(row.kind == .transferOut ? "\u{2212}" : "+")\(AppFormatters.shares(quantity)) shares")
+                .monospacedDigit()
+        }
+    }
+}
+
+/// A position of the bank's holdings file: the name found for its ISIN, else the file's
+/// (wrapped, never cut), its cost, and its shares below. Without an ISIN, a field below
+/// takes it.
+struct ImportHoldingRow: View {
+    let holding: PortfolioImportHolding
+    @Binding var typed: String
+    let disabled: Bool
+
+    var body: some View {
+        TrailingRow {
+            EmptyView()
+        } content: {
+            Text(holding.resolvedName ?? holding.fileName)
+                .lineLimit(nil)
+        } trailing: {
+            AmountText(holding.costCents)
+        } below: {
+            Text("\(AppFormatters.shares(holding.quantityE8)) shares")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+        if holding.isin == nil {
+            TextField("ISIN", text: Binding(
+                get: { typed },
+                set: { typed = String($0.trimmingCharacters(in: .whitespaces).uppercased().prefix(12)) }
+            ))
+            .textInputAutocapitalization(.characters)
+            .autocorrectionDisabled()
+            .disabled(disabled)
+            .accessibilityLabel("ISIN of \(holding.fileName)")
+        }
+    }
+}
+
+/// Why holdings lack an ISIN: Consorsbank failed to answer, which may pass on another try, or
+/// it doesn't know the WKN, so only the user can enter it.
+struct ImportISINLookupLines: View {
+    let positions: [PortfolioImportHolding]
+    let disabled: Bool
+    let retry: () -> Void
+
+    var body: some View {
+        let unreachable = positions.filter { $0.isinLookup == .unreachable }.count
+        let unknown = positions.filter { $0.isinLookup == .unknown }.count
+        if unreachable > 0 {
+            ImportLine(text: "Consorsbank didn't answer for \(importPlural(unreachable, "security", "securities"))", tone: .bad)
+            Button("Try Again", action: retry)
+                .disabled(disabled)
+        }
+        if unknown > 0 {
+            ImportLine(
+                text: unknown == 1
+                    ? "Consorsbank doesn't know 1 WKN. Enter its ISIN from a statement."
+                    : "Consorsbank doesn't know \(unknown.formatted()) WKNs. Enter their ISINs from a statement.",
+                tone: .ink
+            )
+        }
+    }
+}
+
+/// What an upload holds: the depot number its documents name, the files and their dates, new
+/// and already imported counts, errors that block the import, the files skipped and why, the
+/// holdings with ISIN fields where none was found, the first new bookings, then every row that
+/// repeats a booking the depot holds from another source, which the import skips.
+struct ImportPreviewSections: View {
+    let preview: PortfolioImportPreview
+    let files: [PortfolioImportFile]
+    let names: [String: String]
+    @Binding var typed: [String: String]
+    /// While a request runs.
+    let disabled: Bool
+    let retry: () -> Void
+    /// Nil when there is nothing new to import, as Choose Other Files is then the main action.
+    let chooseOther: (() -> Void)?
+
+    var body: some View {
+        let blocked = !preview.errors.isEmpty
+        let fresh = preview.rows.filter { !$0.duplicate && $0.matchesTransactionID == nil }
+        let booked = preview.rows.filter { $0.matchesTransactionID != nil }
+
+        Section {
+            if let ending = preview.depot.numberEnding {
+                LabeledContent("Depot number", value: ending)
+            }
+            LabeledContent("Files", value: importFilesLabel(files))
+            if let dates = importDates(preview) {
+                LabeledContent("Dates", value: dates)
+            }
+            if !blocked {
+                if preview.duplicateCount > 0 {
+                    LabeledContent("Already imported", value: preview.duplicateCount.formatted())
+                }
+                if preview.matchedCount > 0 {
+                    LabeledContent("Already booked", value: preview.matchedCount.formatted())
+                }
+            }
+            if let chooseOther {
+                Button("Choose Other Files", action: chooseOther)
+                    .disabled(disabled)
+            }
+        }
+        .expensesRowBackground()
+
+        let derived = blocked ? nil : preview.derived.flatMap { $0.isEmpty ? nil : $0 }
+        let alreadyHeld = preview.holdings?.alreadyImported == true
+        if blocked || !preview.skipped.isEmpty || !preview.otherDepots.isEmpty || preview.notBookingCount > 0 || derived != nil || alreadyHeld {
+            Section {
+                ForEach(Array(preview.errors.prefix(previewErrors).enumerated()), id: \.offset) { _, message in
+                    ImportLine(text: message, tone: .bad)
+                }
+                if preview.errors.count > previewErrors {
+                    ImportLine(text: importPlural(preview.errors.count - previewErrors, "more problem"))
+                }
+                ImportSkippedLines(preview: preview)
+                if let derived {
+                    ImportDerivedLines(derived: derived)
+                }
+                if alreadyHeld {
+                    ImportLine(text: "These holdings were imported before.")
+                }
+            }
+            .expensesRowBackground()
+        }
+
+        if let holdings = preview.holdings, !holdings.alreadyImported, !blocked {
+            Section {
+                ImportISINLookupLines(positions: holdings.positions, disabled: disabled, retry: retry)
+                ForEach(holdings.positions, id: \.wkn) { holding in
+                    ImportHoldingRow(
+                        holding: holding,
+                        typed: Binding(get: { typed[holding.wkn] ?? "" }, set: { typed[holding.wkn] = $0 }),
+                        disabled: disabled
+                    )
+                }
+            } header: {
+                ImportBandHeader(title: "Holdings on \(AppFormatters.portfolioDate(holdings.takenOn))", count: holdings.positions.count)
+            }
+            .expensesRowBackground()
+        }
+
+        if !blocked {
+            if !fresh.isEmpty {
+                Section {
+                    ForEach(Array(fresh.prefix(previewRows).enumerated()), id: \.offset) { _, row in
+                        ImportBookingRow(row: row, names: names)
+                    }
+                    if fresh.count > previewRows {
+                        ImportLine(text: importPlural(fresh.count - previewRows, "more booking"))
+                    }
+                } header: {
+                    ImportBandHeader(title: "New", count: fresh.count)
+                }
+                .expensesRowBackground()
+            } else if preview.duplicateCount > 0 && booked.isEmpty {
+                Section {
+                    ImportLine(text: "Every booking in these files was imported before.")
+                }
+                .expensesRowBackground()
+            }
+        }
+
+        if !booked.isEmpty {
+            Section {
+                ForEach(Array(booked.enumerated()), id: \.offset) { _, row in
+                    ImportBookingRow(row: row, names: names)
+                }
+            } header: {
+                ImportBandHeader(title: "Already booked", count: booked.count)
+            }
+            .expensesRowBackground()
+        }
+    }
+}
+
+/// A band's title with its count.
+struct ImportBandHeader: View {
+    let title: String
+    let count: Int
+
+    var body: some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text(count.formatted())
+        }
+    }
+}
+
+/// What an import stored: what it imported and skipped, the depot (marked new when the import
+/// created it), the files and their dates, the files left out and why, and the gaps the ledger
+/// now fills, which Activity lists.
+struct ImportDoneSections: View {
+    let preview: PortfolioImportPreview
+    let files: [PortfolioImportFile]
+    let result: PortfolioImportResult
+    let depotName: String
+
+    var body: some View {
+        Section {
+            ImportLine(text: importedMessage(result), tone: .ok)
+        }
+        .expensesRowBackground()
+        Section {
+            LabeledContent("Depot", value: result.depotCreated ? "\(depotName) (new)" : depotName)
+            LabeledContent("Files", value: importFilesLabel(files))
+            if let dates = importDates(preview) {
+                LabeledContent("Dates", value: dates)
+            }
+        }
+        .expensesRowBackground()
+        let derived = preview.derived.flatMap { $0.isEmpty ? nil : $0 }
+        if !preview.skipped.isEmpty || !preview.otherDepots.isEmpty || preview.notBookingCount > 0 || derived != nil {
+            Section {
+                ImportSkippedLines(preview: preview)
+                if let derived {
+                    ImportDerivedLines(derived: derived)
+                }
+            }
+            .expensesRowBackground()
+        }
+    }
+}
+
+/// Files the depot holds already: said once, with the depot, the files, and what was left out.
+struct ImportNothingNewSections: View {
+    let preview: PortfolioImportPreview
+    let files: [PortfolioImportFile]
+
+    var body: some View {
+        Section {
+            ImportLine(text: "Everything in these files was imported before.", tone: .ok)
+        }
+        .expensesRowBackground()
+        Section {
+            LabeledContent("Depot", value: preview.depot.name)
+            LabeledContent("Files", value: importFilesLabel(files))
+        }
+        .expensesRowBackground()
+        if !preview.skipped.isEmpty || !preview.otherDepots.isEmpty || preview.notBookingCount > 0 {
+            Section {
+                ImportSkippedLines(preview: preview)
+            }
+            .expensesRowBackground()
+        }
+    }
+}

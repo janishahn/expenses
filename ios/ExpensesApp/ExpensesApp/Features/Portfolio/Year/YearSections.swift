@@ -1,3 +1,655 @@
 // Owner: D
 import SwiftUI
+import UniformTypeIdentifiers
 
+/// ‹ 2026 › in a toolbar menu, as Budgets steps its month, for the pages that run by
+/// calendar year. "This Year" returns to the current one.
+struct PortfolioYearMenu: View {
+    @Binding var year: Int
+    let years: ClosedRange<Int>
+
+    var body: some View {
+        let thisYear = PortfolioDay.year(PortfolioDay.today)
+        Menu {
+            MonthSteps(title: String(year)) { step in
+                year += step
+            } canStep: { step in
+                years.contains(year + step)
+            }
+            Button("This Year", systemImage: "calendar") {
+                year = thisYear
+            }
+            .disabled(year == thisYear)
+        } label: {
+            Label("Year", systemImage: "calendar")
+        }
+    }
+}
+
+/// A CSV file the server built, saved through the Files export dialog.
+struct PortfolioCSVDocument: FileDocument {
+    static let readableContentTypes: [UTType] = [.commaSeparatedText]
+
+    let data: Data
+    let filename: String
+
+    init(_ download: AttachmentDownload) {
+        data = download.data
+        filename = download.filename
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        data = configuration.file.regularFileContents ?? Data()
+        filename = configuration.file.filename ?? "portfolio.csv"
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}
+
+extension View {
+    /// Saves `document` through the Files export dialog while it is set.
+    func portfolioCSVExporter(_ document: Binding<PortfolioCSVDocument?>) -> some View {
+        fileExporter(
+            isPresented: Binding(get: { document.wrappedValue != nil }, set: { if !$0 { document.wrappedValue = nil } }),
+            document: document.wrappedValue,
+            contentType: .commaSeparatedText,
+            defaultFilename: document.wrappedValue?.filename
+        ) { _ in
+            document.wrappedValue = nil
+        }
+    }
+}
+
+/// A section header that opens the screen with every figure of its list, with an optional
+/// meta on the right, such as "Whole time held".
+struct PortfolioLinkHeader<Route: Hashable>: View {
+    let title: String
+    var meta: String?
+    let route: Route
+
+    var body: some View {
+        NavigationLink(value: route) {
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
+                Text(title)
+                Spacer(minLength: Spacing.s)
+                if let meta {
+                    Text(meta)
+                        .textCase(nil)
+                        .foregroundStyle(.secondary)
+                }
+                Image(systemName: "chevron.forward")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Shows every figure")
+    }
+}
+
+/// A plain label and an amount, as the year's property lists show them.
+struct PortfolioAmountLine: View {
+    let label: String
+    let cents: Int
+    var signed = false
+    var strong = false
+
+    var body: some View {
+        AdaptiveRow {
+            Text(label)
+        } trailing: {
+            AmountText(cents, signed: signed)
+        }
+        .fontWeight(strong ? .semibold : nil)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The screens behind the year summary's section headers.
+enum YearSummaryRoute: Hashable {
+    case byKind
+    case closed
+    case funds
+}
+
+private func plural(_ count: Int, _ word: String, _ words: String? = nil) -> String {
+    "\(count.formatted()) \(count == 1 ? word : words ?? "\(word)s")"
+}
+
+private func kindLabel(_ kind: InstrumentKind?) -> String {
+    kind?.label ?? "Unknown kind"
+}
+
+// MARK: - Summary
+
+/// Gain (the year's row of Returns), Realized gain, Dividends, and Taxes.
+struct YearSummaryCard: View {
+    let summary: PortfolioYearSummary
+    let returns: Result<PortfolioReturns, APIErrorInfo>?
+
+    var body: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Gain")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                gain
+                    .font(.title.weight(.semibold))
+                gainDetail
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+
+                Divider()
+                    .padding(.vertical, Spacing.m)
+
+                MetricGrid {
+                    GridRow {
+                        realized
+                        dividends
+                    }
+                    GridRow {
+                        taxes
+                    }
+                }
+            }
+            .padding(.vertical, Spacing.s)
+        }
+        .expensesRowBackground()
+    }
+
+    private var period: PortfolioPeriodReturn? {
+        guard case .success(let data) = returns else {
+            return nil
+        }
+        return data.years.first { $0.year == summary.year }
+    }
+
+    @ViewBuilder
+    private var gain: some View {
+        if let period {
+            GainText(period.gainCents)
+        } else {
+            Text("–")
+        }
+    }
+
+    // A year without a row has no gain to show; a failed request says so.
+    @ViewBuilder
+    private var gainDetail: some View {
+        if let ttwror = period?.ttwror {
+            HStack(spacing: Spacing.xs) {
+                PercentChangeText(ttwror)
+                Text(summary.year == PortfolioDay.year(PortfolioDay.today) ? "return so far" : "return")
+            }
+        } else if case .failure = returns {
+            Text("Unavailable")
+        }
+    }
+
+    private var sales: Int {
+        summary.kinds.reduce(0) { $0 + $1.sales }
+    }
+
+    private var realized: some View {
+        Metric("Realized gain") {
+            // Only sales of shares never booked: no known cost to total.
+            if sales > 0 && summary.unknownCostSales == sales {
+                Text("–")
+            } else {
+                GainText(summary.realizedGainCents)
+            }
+        } detail: {
+            Text(summary.unknownCostSales > 0 ? unknownCostText(summary.unknownCostSales) : plural(sales, "sale"))
+        }
+    }
+
+    private var dividends: some View {
+        Metric("Dividends") {
+            AmountText(summary.dividendsNetCents)
+        } detail: {
+            if summary.dividendsTaxCents != 0 {
+                HStack(spacing: Spacing.xs) {
+                    Text("Tax")
+                    AmountText(summary.dividendsTaxCents)
+                }
+            }
+        }
+    }
+
+    private var taxes: some View {
+        Metric("Taxes") {
+            AmountText(summary.taxes.totalCents, signed: summary.taxes.totalCents < 0)
+        } detail: {}
+    }
+}
+
+// MARK: - By kind
+
+/// Realized gain per instrument kind, with its dividends below. Every figure is behind the
+/// header.
+struct YearByKindSection: View {
+    let summary: PortfolioYearSummary
+
+    var body: some View {
+        Section {
+            if summary.kinds.isEmpty {
+                Text("No sales or dividends in \(String(summary.year))")
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(summary.kinds, id: \.kind) { totals in
+                    TrailingRow {
+                        EmptyView()
+                    } content: {
+                        Text(kindLabel(totals.kind))
+                    } trailing: {
+                        YearRealizedGain(totals: totals)
+                    } below: {
+                        HStack(spacing: Spacing.xs) {
+                            Text("Dividends")
+                            AmountText(totals.dividendsNetCents)
+                        }
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        } header: {
+            if summary.kinds.isEmpty {
+                Text("By kind")
+            } else {
+                PortfolioLinkHeader(title: "By kind", route: YearSummaryRoute.byKind)
+            }
+        }
+        .expensesRowBackground()
+    }
+}
+
+/// A kind's realized gain, or "–" when every sale of it has an unknown cost.
+private struct YearRealizedGain: View {
+    let totals: PortfolioKindTotals
+
+    var body: some View {
+        if totals.sales > 0 && totals.unknownCostSales == totals.sales {
+            Text("–")
+        } else {
+            GainText(totals.realizedGainCents)
+        }
+    }
+}
+
+/// Every figure per kind: sales, realized gain, gross and net dividends.
+struct YearByKindList: View {
+    let summary: PortfolioYearSummary
+
+    var body: some View {
+        List {
+            ForEach(summary.kinds, id: \.kind) { totals in
+                Section(kindLabel(totals.kind)) {
+                    LabeledContent("Sales", value: totals.sales.formatted())
+                    AdaptiveRow {
+                        Text("Realized gain")
+                    } trailing: {
+                        YearRealizedGain(totals: totals)
+                    }
+                    .accessibilityElement(children: .combine)
+                    PortfolioAmountLine(label: "Dividends, gross", cents: totals.dividendsGrossCents)
+                    PortfolioAmountLine(label: "Dividends", cents: totals.dividendsNetCents)
+                }
+                .expensesRowBackground()
+            }
+        }
+        .navigationTitle("By Kind")
+        .navigationSubtitle(String(summary.year))
+        .expensesScreenStyle()
+    }
+}
+
+// MARK: - Closed positions
+
+/// The securities the real depots sold out of in the year, with their result over the whole
+/// time held. A row opens the holding.
+struct YearClosedSection: View {
+    let summary: PortfolioYearSummary
+
+    var body: some View {
+        Section {
+            if summary.closed.isEmpty {
+                Text("No positions closed in \(String(summary.year))")
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(summary.closed, id: \.self) { position in
+                    NavigationLink(value: PortfolioRoute.holding(instrumentID: position.instrument.id, depotID: nil)) {
+                        SecurityRow(instrument: position.instrument) {
+                            YearResult(cents: position.resultCents)
+                        } below: {
+                            Text(AppFormatters.dateRange(position.openedOn, position.closedOn))
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+        } header: {
+            if summary.closed.isEmpty {
+                Text("Closed positions")
+            } else {
+                // Earlier years' sales count too, so the meta says so.
+                PortfolioLinkHeader(title: "Closed positions", meta: "Whole time held", route: YearSummaryRoute.closed)
+            }
+        }
+        .expensesRowBackground()
+    }
+}
+
+/// A gain, or "–" when it is unknown.
+private struct YearResult: View {
+    let cents: Int?
+
+    var body: some View {
+        if let cents {
+            GainText(cents)
+        } else {
+            Text("–")
+        }
+    }
+}
+
+/// Every figure of each closed position: held dates, realized gain, dividends, tax on
+/// sales, and the result.
+struct YearClosedList: View {
+    let summary: PortfolioYearSummary
+
+    var body: some View {
+        List {
+            ForEach(summary.closed, id: \.self) { position in
+                Section {
+                    NavigationLink(value: PortfolioRoute.holding(instrumentID: position.instrument.id, depotID: nil)) {
+                        SecurityRow(instrument: position.instrument) {}
+                            .fontWeight(.semibold)
+                    }
+                    LabeledContent("Held", value: AppFormatters.dateRange(position.openedOn, position.closedOn))
+                    AdaptiveRow {
+                        Text("Realized gain")
+                    } trailing: {
+                        YearResult(cents: position.realizedGainCents)
+                    }
+                    .accessibilityElement(children: .combine)
+                    PortfolioAmountLine(label: "Dividends", cents: position.dividendsNetCents)
+                    PortfolioAmountLine(label: "Tax on sales", cents: position.taxesCents, signed: position.taxesCents < 0)
+                    AdaptiveRow {
+                        Text("Result")
+                    } trailing: {
+                        YearResult(cents: position.resultCents)
+                    }
+                    .fontWeight(.semibold)
+                    .accessibilityElement(children: .combine)
+                }
+                .expensesRowBackground()
+            }
+        }
+        .navigationTitle("Closed Positions")
+        .navigationSubtitle("Whole time held")
+        .expensesScreenStyle()
+    }
+}
+
+// MARK: - Taxes and fees
+
+/// The year's taxes by kind, adding up to the total. A refund is negative; a Vorabpauschale
+/// booked in January is the one for the year before.
+struct YearTaxesSection: View {
+    let summary: PortfolioYearSummary
+
+    var body: some View {
+        let taxes = summary.taxes
+        let lines: [(String, Int)] = [
+            ("On sales", taxes.onSalesCents),
+            ("On dividends", taxes.onDividendsCents),
+            ("On purchases", taxes.onPurchasesCents),
+            ("Vorabpauschale for \(String(summary.year - 1))", taxes.vorabpauschaleCents),
+            ("Other tax", taxes.otherCents),
+            ("Refunds", taxes.refundsCents),
+        ]
+        Section("Taxes") {
+            ForEach(lines.filter { $0.1 != 0 || $0.0 == "On sales" || $0.0 == "On dividends" }, id: \.0) { label, cents in
+                PortfolioAmountLine(label: label, cents: cents, signed: cents < 0)
+            }
+            PortfolioAmountLine(label: "Total", cents: taxes.totalCents, signed: taxes.totalCents < 0, strong: true)
+        }
+        .expensesRowBackground()
+    }
+}
+
+/// The year's fees, adding up to the total. Fees on trades are already in the realized gains.
+struct YearFeesSection: View {
+    let summary: PortfolioYearSummary
+
+    var body: some View {
+        let fees = summary.fees
+        let lines: [(String, Int)] = [
+            ("On purchases", fees.onPurchasesCents),
+            ("On sales", fees.onSalesCents),
+            ("On dividends", fees.onDividendsCents),
+            ("Depot fees", fees.standaloneCents),
+        ]
+        Section("Fees") {
+            ForEach(lines.filter { $0.1 != 0 || $0.0 == "On purchases" || $0.0 == "On sales" }, id: \.0) { label, cents in
+                PortfolioAmountLine(label: label, cents: cents)
+            }
+            PortfolioAmountLine(label: "Total", cents: fees.totalCents, strong: true)
+        }
+        .expensesRowBackground()
+    }
+}
+
+// MARK: - Vorabpauschale
+
+/// The estimate for one year: what the depots likely owe in January of the next, then its
+/// funds behind the header and the bands that ask for an action.
+struct VorabpauschaleSections: View {
+    let year: Int
+    /// Nil while it loads.
+    let estimate: Result<PortfolioVorabpauschale, APIErrorInfo>?
+    let retry: () async -> Void
+
+    private let title = "Vorabpauschale estimate"
+
+    var body: some View {
+        switch estimate {
+        case nil:
+            Section(title) {
+                ChartMessage(text: "Loading…", minHeight: 44)
+            }
+            .expensesRowBackground()
+        case .failure:
+            Section(title) {
+                Text("The estimate is unavailable.")
+                    .foregroundStyle(.secondary)
+                Button("Try Again") {
+                    Task { await retry() }
+                }
+            }
+            .expensesRowBackground()
+        case .success(let data):
+            if data.basiszins == nil {
+                Section(title) {
+                    Text("No Basiszins for \(String(year))")
+                        .foregroundStyle(.secondary)
+                }
+                .expensesRowBackground()
+            } else {
+                estimateSection(data)
+                VorabpauschaleFundSections(data: data)
+            }
+        }
+    }
+
+    private func estimateSection(_ data: PortfolioVorabpauschale) -> some View {
+        // The latest price the running estimate uses.
+        let pricedOn = data.rows.map(\.lastPrice.on).max()
+        let nothing = data.rows.isEmpty && data.missing.isEmpty && data.unclassified.isEmpty
+        return Section {
+            LabeledContent("Basiszins", value: AppFormatters.rate(data.basiszins ?? 0))
+            PortfolioAmountLine(label: "Vorabpauschale", cents: data.vorabpauschaleCents)
+            PortfolioAmountLine(label: "Taxable", cents: data.taxableCents)
+            AdaptiveRow {
+                Text("Tax before allowance")
+            } trailing: {
+                HStack(spacing: Spacing.xs) {
+                    AmountText(data.taxCents)
+                    Text("at \(AppFormatters.rate(data.taxRate))")
+                }
+            }
+            .fontWeight(.semibold)
+            .accessibilityElement(children: .combine)
+            if !data.running {
+                if data.bookedTaxCents != 0 {
+                    PortfolioAmountLine(label: "Booked tax", cents: data.bookedTaxCents)
+                } else {
+                    LabeledContent("Booked tax", value: "None in \(String(year + 1))")
+                }
+            }
+            LabeledContent("Debited", value: "January \(String(year + 1))")
+            if nothing {
+                Text("No funds held at the end of \(String(year))")
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title)
+                Spacer(minLength: Spacing.s)
+                if data.running, let pricedOn {
+                    Text("Prices of \(AppFormatters.portfolioShortDate(pricedOn))")
+                        .textCase(nil)
+                }
+            }
+        }
+        .expensesRowBackground()
+    }
+}
+
+/// The funds behind "Show 3 Funds", then the bands that stay open since they ask for an
+/// action: Not estimated and Set a fund type. Their rows open the holding.
+private struct VorabpauschaleFundSections: View {
+    let data: PortfolioVorabpauschale
+
+    var body: some View {
+        if !data.rows.isEmpty {
+            Section("Vorabpauschale by fund") {
+                let funds = Set(data.rows.map(\.instrument.id)).count
+                NavigationLink(value: YearSummaryRoute.funds) {
+                    Text("Show \(plural(funds, "Fund"))")
+                }
+            }
+            .expensesRowBackground()
+        }
+        if !data.missing.isEmpty {
+            Section {
+                ForEach(data.missing, id: \.self) { row in
+                    holdingLink(row.instrument, accountID: row.accountID) {
+                        Text(missingReason(row.reason))
+                    }
+                }
+            } header: {
+                bandHeader("Not estimated", count: data.missing.count)
+            }
+            .expensesRowBackground()
+        }
+        if !data.unclassified.isEmpty {
+            Section {
+                ForEach(data.unclassified) { instrument in
+                    holdingLink(instrument, accountID: nil) {
+                        Text(kindLabel(instrument.kind))
+                    }
+                }
+            } header: {
+                bandHeader("Set a fund type", count: data.unclassified.count)
+            }
+            .expensesRowBackground()
+        }
+    }
+
+    private func bandHeader(_ title: String, count: Int) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text(count.formatted())
+        }
+    }
+
+    private func holdingLink(_ instrument: PortfolioInstrument, accountID: Int?, @ViewBuilder below: () -> some View) -> some View {
+        NavigationLink(value: PortfolioRoute.holding(instrumentID: instrument.id, depotID: accountID)) {
+            SecurityRow(instrument: instrument) {
+                EmptyView()
+            } below: {
+                below()
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func missingReason(_ reason: VorabpauschaleMissingReason) -> String {
+        switch reason {
+        case .noFirstPrice: "No price at the start of the year"
+        case .noLastPrice: "No price at the end of the year"
+        case .splitNotBooked: "A split in the year is not booked here"
+        }
+    }
+}
+
+/// Each fund per depot with every figure of its estimate. A fund opens its holding, whose
+/// Security card sets the fund type.
+struct VorabpauschaleFundList: View {
+    @Environment(AppModel.self) private var model
+
+    let data: PortfolioVorabpauschale
+
+    var body: some View {
+        List {
+            ForEach(data.rows, id: \.self) { row in
+                Section {
+                    NavigationLink(value: PortfolioRoute.holding(instrumentID: row.instrument.id, depotID: row.accountID)) {
+                        SecurityRow(instrument: row.instrument) {}
+                            .fontWeight(.semibold)
+                    }
+                    LabeledContent("Depot", value: model.depotList.depotName(row.accountID))
+                    LabeledContent("Shares", value: AppFormatters.shares(row.quantityE8))
+                    AdaptiveRow {
+                        Text("Prices")
+                    } trailing: {
+                        HStack(spacing: Spacing.xs) {
+                            PriceText(row.firstPrice.priceMicros)
+                            Text("to")
+                            PriceText(row.lastPrice.priceMicros)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                    LabeledContent("Fund type", value: row.fundTypeAssumed ? "\(row.fundType.label), assumed" : row.fundType.label)
+                    LabeledContent("Exempt", value: AppFormatters.percent(Double(row.partialExemptionBP) / 10_000))
+                    PortfolioAmountLine(label: "Vorabpauschale", cents: row.vorabpauschaleCents)
+                    PortfolioAmountLine(label: "Tax before allowance", cents: row.taxCents, strong: true)
+                    if !data.running {
+                        if let booked = row.bookedTaxCents {
+                            PortfolioAmountLine(label: "Booked tax", cents: booked)
+                        } else {
+                            LabeledContent("Booked tax", value: "–")
+                        }
+                    }
+                }
+                .expensesRowBackground()
+            }
+        }
+        .navigationTitle("Vorabpauschale by Fund")
+        .navigationSubtitle(String(data.year))
+        .expensesScreenStyle()
+        .task {
+            if model.portfolio.depots == nil {
+                await model.loadDepots()
+            }
+        }
+    }
+}
