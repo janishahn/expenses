@@ -463,6 +463,13 @@ test.describe("Portfolio activity", () => {
     await dialog.getByRole("button", { name: "Done" }).click()
     await expect(dialog).toHaveCount(0)
     expect(await depotNames()).toEqual(["Consorsbank"])
+    // Dropped again, nothing is new, and the dialog says so without a review.
+    await page.getByRole("button", { name: "Import", exact: true }).click()
+    await dialog.getByLabel(FILES_LABEL).setInputFiles(statement)
+    await expect(dialog.getByText("Everything in these files was imported before.")).toBeVisible()
+    await expect(dialog.getByRole("button", { name: "Undo" })).toHaveCount(0)
+    await dialog.getByRole("button", { name: "Done" }).click()
+    expect(await stored(request)).toHaveLength(1)
     await request.dispose()
   })
 })

@@ -563,7 +563,9 @@ pages below fix the structure; the current pages show the content.
   to decide (no errors, no other depot's documents, every holding's ISIN
   found, the depot certain: the one holding the files' number, or a new one
   where no depot could take it), the files are imported at once ("Importing…")
-  without showing the preview. Every import ends on what it did: "Imported
+  without showing the preview, or, when nothing in them is new, the dialog
+  says "Everything in these files was imported before." with Done. Every
+  import ends on what it did: "Imported
   holdings and 24 bookings, skipped 3 files" with a check, the Depot ("Name
   (new)" when the import created it), Files, Dates, the skipped files with
   their reasons, and what the ledger will derive; Undo removes what the import

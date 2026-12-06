@@ -332,7 +332,7 @@ function importedMessage(result: PortfolioImportResult): string {
     ? `holdings${result.imported_count ? ` and ${plural(result.imported_count, "booking")}` : ""}`
     : plural(result.imported_count, "booking")
   // Holdings alone are a complete start; statements can add the history before them later.
-  if (result.holdings_imported && !result.imported_count && !listed) return "Imported holdings. Add order statements any time for the history before them."
+  if (result.holdings_imported && !result.imported_count && !listed && result.depot_created) return "Imported holdings. Add order statements any time for the history before them."
   return `Imported ${imported}${listed ? `, skipped ${listed}` : ""}`
 }
 
@@ -363,8 +363,9 @@ export function PortfolioImportDialog({
   const [newName, setNewName] = useState<string | null>(null)
   // ISINs typed for holdings rows the preview could not resolve, by WKN.
   const [typed, setTyped] = useState<Record<string, string>>({})
-  // The files are being imported without a review, so the preview is not shown meanwhile.
-  const [atOnce, setAtOnce] = useState(false)
+  // The first preview left nothing to decide: the files are imported without a review, or nothing in
+  // them is new.
+  const [atOnce, setAtOnce] = useState<"import" | "nothing new" | null>(null)
 
   const preview = useMutation({ mutationFn: (next: Batch) => upload<PortfolioImportPreview>("preview", next) })
   const commit = useMutation({
@@ -397,7 +398,7 @@ export function PortfolioImportDialog({
   // The same upload was imported meanwhile: its counts are stale, so it is previewed again.
   const stale = isApiErrorStatus(commit.error, 409) && !newDepot(data)
   const name = newName ?? data?.depot.name ?? ""
-  const stage = stageOf(batch, data, commit.data, preview.isPending, atOnce && commit.isPending)
+  const stage = stageOf(batch, data, commit.data, preview.isPending, atOnce, commit.isPending)
 
   const store = (next: Batch, previewed: PortfolioImportPreview, isins: Record<string, string>, depotName: string) =>
     commit.mutate({
@@ -409,7 +410,7 @@ export function PortfolioImportDialog({
     })
   const run = (next: Batch, onPreviewed?: (previewed: PortfolioImportPreview) => void) => {
     setBatch(next)
-    setAtOnce(false)
+    setAtOnce(null)
     commit.reset()
     preview.mutate(next, { onSuccess: onPreviewed })
   }
@@ -417,9 +418,9 @@ export function PortfolioImportDialog({
   const choose = (chosen: File[]) => {
     const next: Batch = { files: chosen, choice: { suggested: likelyDepot(bookings.data, depots.data, preferredDepot) } }
     run(next, (previewed) => {
-      if (!importsAtOnce(previewed)) return
-      setAtOnce(true)
-      store(next, previewed, {}, previewed.depot.name)
+      const decided = atOnceFor(previewed)
+      setAtOnce(decided)
+      if (decided === "import") store(next, previewed, {}, previewed.depot.name)
     })
   }
   // Files dropped elsewhere are previewed as soon as the dialog opens, once.
@@ -433,7 +434,7 @@ export function PortfolioImportDialog({
     setBatch(null)
     setNewName(null)
     setTyped({})
-    setAtOnce(false)
+    setAtOnce(null)
     preview.reset()
     commit.reset()
   }
@@ -464,11 +465,11 @@ export function PortfolioImportDialog({
       size="wide"
       footerStart={<FooterStart stage={stage} data={data} disabled={pending} onOther={chooseOther} />}
       footer={
-        stage === "done" ? (
-          <DoneFooter undoing={undo.isPending} onUndo={() => undo.mutate(commit.data as PortfolioImportResult)} onDone={onClose} />
+        stage === "done" || stage === "nothing new" ? (
+          <DoneFooter result={commit.data} undoing={undo.isPending} onUndo={undo.mutate} onDone={onClose} />
         ) : (
           <ReviewFooter
-            data={data}
+            data={stage === "review" ? data : undefined}
             stale={stale}
             ready={canImport(data, name, typed)}
             pending={pending}
@@ -481,9 +482,7 @@ export function PortfolioImportDialog({
         )
       }
     >
-      {stage === "done" && data && batch && commit.data ? (
-        <ImportDone data={data} files={batch.files} result={commit.data} typedName={name} />
-      ) : stage === "review" && data && batch ? (
+      {stage === "review" && data && batch ? (
         <>
           <DepotChoice
             data={data}
@@ -506,12 +505,7 @@ export function PortfolioImportDialog({
           />
         </>
       ) : stage !== "choose" && batch ? (
-        <>
-          <PropertyList>
-            <Property label="Files">{filesLabel(batch.files)}</Property>
-          </PropertyList>
-          <Status wrap>{stage === "importing" ? "Importing…" : "Reading the files and looking up their securities…"}</Status>
-        </>
+        <Outcome stage={stage} files={batch.files} data={data} result={commit.data} typedName={name} />
       ) : (
         <FieldGrid narrow>
           <Field label="Files">
@@ -526,32 +520,77 @@ export function PortfolioImportDialog({
   )
 }
 
-type Stage = "choose" | "reading" | "importing" | "review" | "done"
+type Stage = "choose" | "reading" | "importing" | "review" | "done" | "nothing new"
 
-// Choosing files; reading them; importing them without a review; the review; or done.
+// Choosing files; reading them; importing them without a review; the review; done; or nothing new.
 function stageOf(
   batch: Batch | null,
   data: PortfolioImportPreview | undefined,
   result: PortfolioImportResult | undefined,
   reading: boolean,
-  importingAtOnce: boolean
+  atOnce: "import" | "nothing new" | null,
+  storing: boolean
 ): Stage {
   if (!batch) return "choose"
   if (data && result) return "done"
-  if (importingAtOnce) return "importing"
-  if (data) return "review"
+  if (atOnce === "import" && storing) return "importing"
+  if (data) return atOnce === "nothing new" ? "nothing new" : "review"
   return reading ? "reading" : "choose"
 }
 
-// Nothing to decide: no errors, the depot certain, no other depot's documents, every holding's ISIN
-// found, and something new to import.
-function importsAtOnce(data: PortfolioImportPreview): boolean {
-  if (data.errors.length || data.other_depots.length || !data.depot.certain) return false
-  if (!(data.holdings?.positions ?? []).every((holding) => holding.isin)) return false
-  return data.new_count > 0 || newHoldings(data)
+// Nothing to decide (no errors, the depot certain, no other depot's documents, every holding's ISIN
+// found): the files are imported at once, or said to be imported before when nothing is new.
+function atOnceFor(data: PortfolioImportPreview): "import" | "nothing new" | null {
+  if (data.errors.length || data.other_depots.length || !data.depot.certain) return null
+  if (!(data.holdings?.positions ?? []).every((holding) => holding.isin)) return null
+  return data.new_count > 0 || newHoldings(data) ? "import" : "nothing new"
 }
 
-// Cancel, then Import (or Choose other files after errors, or Preview again once stale).
+// While the files are read or imported, their names and what happens; then what the import did,
+// or that nothing in them is new.
+function Outcome({
+  stage,
+  files,
+  data,
+  result,
+  typedName,
+}: {
+  stage: Stage
+  files: File[]
+  data: PortfolioImportPreview | undefined
+  result: PortfolioImportResult | undefined
+  typedName: string
+}) {
+  if (stage === "done" && data && result) return <ImportDone data={data} files={files} result={result} typedName={typedName} />
+  if (stage === "nothing new" && data) return <NothingNew data={data} files={files} />
+  return (
+    <>
+      <PropertyList>
+        <Property label="Files">{filesLabel(files)}</Property>
+      </PropertyList>
+      <Status wrap>{stage === "importing" ? "Importing…" : "Reading the files and looking up their securities…"}</Status>
+    </>
+  )
+}
+
+// Files the depot holds already: said once, with the depot, the files, and what was left out.
+function NothingNew({ data, files }: { data: PortfolioImportPreview; files: File[] }) {
+  return (
+    <>
+      <Status icon={CheckCircleIcon} tone="ok" wrap>
+        Everything in these files was imported before.
+      </Status>
+      <PropertyList>
+        <Property label="Depot">{data.depot.name}</Property>
+        <Property label="Files">{filesLabel(files)}</Property>
+      </PropertyList>
+      <SkippedFiles data={data} />
+    </>
+  )
+}
+
+// Cancel, then, once a preview stands, Import (or Choose other files after errors, or Preview again
+// once stale).
 function ReviewFooter({
   data,
   stale,
@@ -578,7 +617,7 @@ function ReviewFooter({
       <Button variant="ghost" disabled={pending} onClick={onCancel}>
         Cancel
       </Button>
-      {data?.errors.length ? (
+      {!data ? null : data.errors.length ? (
         <Button variant="primary" onClick={onOther}>
           Choose other files
         </Button>
@@ -588,20 +627,32 @@ function ReviewFooter({
         </Button>
       ) : (
         <Button variant="primary" disabled={!ready || pending} aria-busy={importing || undefined} onClick={onImport}>
-          {importing ? "Importing…" : data ? importLabel(data) : "Import"}
+          {importing ? "Importing…" : importLabel(data)}
         </Button>
       )}
     </>
   )
 }
 
-// Undo, which removes what the import stored, then Done.
-function DoneFooter({ undoing, onUndo, onDone }: { undoing: boolean; onUndo: () => void; onDone: () => void }) {
+// Undo, which removes what the import stored (when it stored anything), then Done.
+function DoneFooter({
+  result,
+  undoing,
+  onUndo,
+  onDone,
+}: {
+  result: PortfolioImportResult | undefined
+  undoing: boolean
+  onUndo: (result: PortfolioImportResult) => void
+  onDone: () => void
+}) {
   return (
     <>
-      <Button variant="ghost" disabled={undoing} onClick={onUndo}>
-        {undoing ? "Undoing…" : "Undo"}
-      </Button>
+      {result ? (
+        <Button variant="ghost" disabled={undoing} onClick={() => onUndo(result)}>
+          {undoing ? "Undoing…" : "Undo"}
+        </Button>
+      ) : null}
       <Button variant="primary" disabled={undoing} onClick={onDone}>
         Done
       </Button>
