@@ -103,10 +103,8 @@ private struct TemplateListRow: View {
     let template: TemplateRow
 
     var body: some View {
-        let detail = ([template.title] + [template.tags.isEmpty ? nil : template.tags.joined(separator: ", ")])
-            .compactMap { $0 }
-            .filter { !$0.isEmpty }
-            .joined(separator: " · ")
+        // The line is the transaction title; tags show on the template screen.
+        let detail = template.title ?? ""
         TrailingRow {
             CategoryGlyph(categoryID: template.category?.id, iconKey: template.category?.icon, name: template.category?.name, color: template.category?.color)
         } content: {

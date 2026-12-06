@@ -1,0 +1,14 @@
+id: no-dot-separator
+language: python
+files:
+  - src/**/*.py
+severity: error
+message: A middle dot joins two facts in a string the apps show.
+note: >-
+  Strings the server writes for the web and iOS apps, such as Assistant card
+  details and PDF text, follow DESIGN.md "Copy": one label says one thing.
+  Send separate fields and let each client lay them out, or connect the parts
+  with real words.
+rule:
+  kind: string
+  regex: "·"

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type FocusEvent, type KeyboardEvent, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode } from "react"
 import { ArrowsLeftRightIcon } from "@phosphor-icons/react/ArrowsLeftRight"
 import { MapPinIcon } from "@phosphor-icons/react/MapPin"
 import { PaperclipIcon } from "@phosphor-icons/react/Paperclip"
@@ -28,6 +28,7 @@ export function List({
   hasSelection = false,
   label,
   restoreScroll = false,
+  minWidth,
 }: {
   children: ReactNode
   // Paging or an empty state below the rows; it stays outside the list role, which holds only rows and bands.
@@ -40,6 +41,8 @@ export function List({
   label?: string
   // The page has one such list; leaving and coming Back restores its scroll offset.
   restoreScroll?: boolean
+  // Wider than the narrow layout, rows narrower than this scroll sideways instead of squeezing their columns.
+  minWidth?: number
 }) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const location = useLocation()
@@ -110,7 +113,13 @@ export function List({
     next.focus()
   }
   return (
-    <div ref={scrollRef} className={clsx(s.list, (!scroll || flat) && s.listStatic, flat && s.listFlat, hasSelection && s.hasSel)}>
+    <div
+      ref={scrollRef}
+      className={clsx(s.list, (!scroll || flat) && s.listStatic, flat && s.listFlat, hasSelection && s.hasSel, minWidth && s.listWide)}
+      style={minWidth ? ({ "--list-min": `${minWidth}px` } as CSSProperties) : undefined}
+      // A sideways scroller takes focus so the keyboard reaches its hidden columns; Safari skips it otherwise.
+      {...(minWidth ? { role: "region", "aria-label": label, tabIndex: 0 } : {})}
+    >
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- The list hands focus to its first row and moves it between rows. */}
       <div ref={listRef} role="list" aria-label={label} onFocus={onFocus} onKeyDown={onKeyDown}>
         {children}
@@ -167,6 +176,8 @@ export function Cell({
   strong = false,
   tone,
   wrap = false,
+  detail,
+  detailOn,
 }: {
   children?: ReactNode
   align?: "left" | "right"
@@ -175,6 +186,10 @@ export function Cell({
   strong?: boolean
   tone?: "muted" | "faint"
   wrap?: boolean
+  // One more fact on a muted line under the cell's text. `detailOn="mobile"` shows it only on
+  // mobile, for a fact that has its own column on desktop, such as a row's date.
+  detail?: ReactNode
+  detailOn?: "mobile"
 }) {
   return (
     <span
@@ -186,10 +201,18 @@ export function Cell({
         strong && s.strong,
         tone === "muted" && s.muted,
         tone === "faint" && s.faint,
-        wrap && s.cellWrap
+        wrap && s.cellWrap,
+        detail != null && (detailOn === "mobile" ? s.cellTwoLineMobile : s.cellTwoLine)
       )}
     >
-      {children}
+      {detail != null ? (
+        <>
+          <span className={s.cellLine}>{children}</span>
+          <span className={clsx(s.cellLine, s.cellDetail, detailOn === "mobile" && s.cellDetailMobile)}>{detail}</span>
+        </>
+      ) : (
+        children
+      )}
     </span>
   )
 }
@@ -314,9 +337,11 @@ export function LedgerRow({
   return contextMenu ? <ContextMenu items={contextMenu}>{row}</ContextMenu> : row
 }
 
-// Small marker icons in a row, such as a tag excluded from budgets; each icon carries its own label.
-export function RowFlags({ children }: { children: ReactNode }) {
-  return <span className={s.flags}>{children}</span>
+// Small marker icons in a row, such as a tag excluded from budgets; each icon carries its own label
+// and a tooltip with the same text. `hide="narrow"` drops them on mobile and with the peek open,
+// like a transaction's markers, when the peek shows the same fact.
+export function RowFlags({ children, hide }: { children: ReactNode; hide?: "narrow" }) {
+  return <span className={clsx(s.flags, hide === "narrow" && [s.hideNarrow, s.hideMobile])}>{children}</span>
 }
 
 // A smaller figure before the main amount, such as a tag's income before its spending; hidden on mobile.

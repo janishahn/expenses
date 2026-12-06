@@ -194,7 +194,7 @@ struct TagDetailView: View {
                 choosingAutoAdd = true
             } label: {
                 LabeledContent("Auto-add") {
-                    Text(shown.autoAttachPeriod.map(autoAddRange) ?? "Off")
+                    Text(shown.autoAttachPeriod.map(autoAddPhrase) ?? "Off")
                         .foregroundStyle(shown.autoAttachPeriod == nil ? .secondary : .primary)
                 }
             }

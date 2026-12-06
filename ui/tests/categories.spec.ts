@@ -122,7 +122,7 @@ test.describe("Categories Page", () => {
     await page.getByRole("menuitem", { name: "Merge into…" }).click()
 
     const dialog = page.getByRole("dialog", { name: `Merge ${sourceName}` })
-    await expect(dialog).toContainText(`${sourceName} is archived after the merge.`)
+    await expect(dialog).toContainText("This category is archived after the merge.")
     await expect(dialog.getByRole("button", { name: "Merge", exact: true })).toBeDisabled()
 
     await dialog.getByLabel("Into").selectOption(String(conflictId))
@@ -137,7 +137,7 @@ test.describe("Categories Page", () => {
       page.getByRole("status").filter({ hasText: `Merged ${sourceName} into ${targetName}.` }),
     ).toBeVisible()
     await expect(dialog).toBeHidden()
-    await expect(page.getByRole("complementary", { name: targetName })).toContainText("1 use")
+    await expect(page.getByRole("complementary", { name: targetName })).toContainText(/Uses\s*1(?!\d)/)
     await expect.poll(async () => (await fetchCategory(request, sourceName))?.archived_at).not.toBeNull()
   })
 })

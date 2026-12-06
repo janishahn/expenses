@@ -103,8 +103,8 @@ function ProfileCard() {
     <Sheet title="Profile" body="flush">
       <SettingRow label="Username">{user?.username}</SettingRow>
       <SettingRow label="Session">
-        <Button variant="quiet" icon={SignOutIcon} disabled={signingOut} onClick={() => void signOut()}>
-          {signingOut ? "Signing out…" : "Sign out"}
+        <Button variant="quiet" icon={SignOutIcon} disabled={signingOut} aria-busy={signingOut || undefined} onClick={() => void signOut()}>
+          Sign out
         </Button>
       </SettingRow>
     </Sheet>
@@ -142,7 +142,7 @@ function IngestTokenCard({ token }: { token: IngestTokenMetadata | null }) {
     <Sheet title="Ingest token" body="flush">
       <SettingRow
         label={token ? `Token ending in ${token.token_hint}` : "No token"}
-        detail={token ? (token.last_used_at ? `used ${formatShortDateTime(token.last_used_at)}` : "not used yet") : undefined}
+        detail={token ? (token.last_used_at ? `Used ${formatShortDateTime(token.last_used_at)}` : "Not used yet") : undefined}
       >
         <Button
           variant="quiet"
@@ -314,8 +314,8 @@ function SnapshotDialog({ anchor, onClose }: { anchor: BalanceAnchor | null; onC
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" disabled={save.isPending} onClick={submit}>
-            {save.isPending ? "Saving…" : "Save"}
+          <Button variant="primary" disabled={save.isPending} aria-busy={save.isPending || undefined} onClick={submit}>
+            Save
           </Button>
         </>
       }
@@ -331,7 +331,7 @@ function SnapshotDialog({ anchor, onClose }: { anchor: BalanceAnchor | null; onC
             <TextField type="datetime-local" value={asOf} autoFocus onChange={(event) => setAsOf(event.target.value)} />
           </Field>
           <Field label="Balance" error={errors.balance}>
-            <TextField inputMode="decimal" suffix="€" placeholder="0,00" value={balance} onChange={(event) => setBalance(event.target.value)} />
+            <TextField suffix="€" placeholder="0,00" value={balance} onChange={(event) => setBalance(event.target.value)} />
           </Field>
           <Field label="Note">
             <TextField maxLength={200} placeholder="Bank statement" value={note} onChange={(event) => setNote(event.target.value)} />
@@ -361,11 +361,6 @@ function SnapshotsCard({ data }: { data: SettingsPayload }) {
     <>
       <Sheet
         title="Balance snapshots"
-        meta={
-          <>
-            current <Amount cents={data.current_balance} />
-          </>
-        }
         actions={
           <Button variant="quiet" icon={PlusIcon} onClick={() => setEditing("new")}>
             Add snapshot
@@ -373,6 +368,9 @@ function SnapshotsCard({ data }: { data: SettingsPayload }) {
         }
         body="flush"
       >
+        <SettingRow label="Current balance">
+          <Amount cents={data.current_balance} />
+        </SettingRow>
         {data.balance_anchors.length ? (
           <List flat label="Balance snapshots">
             {data.balance_anchors.map((anchor) => (
@@ -472,10 +470,8 @@ function CsvImportCard() {
       meta={file ? file.name : undefined}
       actions={
         file && result?.rows.length && !result.errors.length ? (
-          <Button variant="primary" disabled={commit.isPending} onClick={() => commit.mutate(file)}>
-            {commit.isPending
-              ? "Importing…"
-              : `Import ${result.rows.length} transaction${result.rows.length === 1 ? "" : "s"}`}
+          <Button variant="primary" disabled={commit.isPending} aria-busy={commit.isPending || undefined} onClick={() => commit.mutate(file)}>
+            {`Import ${result.rows.length} transaction${result.rows.length === 1 ? "" : "s"}`}
           </Button>
         ) : null
       }
@@ -510,7 +506,7 @@ function CsvImportCard() {
         )
       ) : null}
       {result && result.rows.length > PREVIEW_ROWS ? (
-        <EmptyState inline>{`${result.rows.length - PREVIEW_ROWS} more rows are not shown.`}</EmptyState>
+        <EmptyState inline>{result.rows.length - PREVIEW_ROWS === 1 ? "1 more row is not shown." : `${result.rows.length - PREVIEW_ROWS} more rows are not shown.`}</EmptyState>
       ) : null}
     </Sheet>
   )

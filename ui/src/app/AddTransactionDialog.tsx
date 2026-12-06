@@ -305,7 +305,7 @@ function AddTransactionDialog({ open, onClose }: { open: boolean; onClose: () =>
           onChange={changeTags}
           trigger={
             <Pill icon={TagIcon} set={tags.length > 0} aria-label={tags.length ? `Tags ${tags.join(", ")}` : undefined}>
-              {tags.length ? tags.join(", ") : "Tags"}
+              {tags.length === 1 ? tags[0] : tags.length ? `${tags.length} tags` : "Tags"}
             </Pill>
           }
         />

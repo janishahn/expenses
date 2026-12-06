@@ -105,13 +105,13 @@ test.describe("Reconcile", () => {
       ]),
     )
     await expect(dialog.getByText("Rows", { exact: true })).toBeVisible()
-    await expect(dialog).toContainText("2 · 6 – 7 May 2026")
+    await expect(dialog).toContainText("6 – 7 May 2026")
     await expect(dialog).toContainText("Bakery Alpha")
     await dialog.getByRole("button", { name: "Import 2 rows" }).click()
     await expect(toast(page)).toContainText("Imported 2 rows")
     await expect(rowItem(openList(page), "Bakery Alpha")).toBeVisible()
     await expect(page.getByRole("radio", { name: /^To review 2/ })).toBeChecked()
-    await expect(page.getByText(/^Last import .* · StartKonto$/)).toBeVisible()
+    await expect(page.getByText(/^StartKonto last imported /)).toBeVisible()
 
     await page.getByRole("button", { name: "Import statement" }).first().click()
     const second = page.getByRole("dialog", { name: "Import statement" })
@@ -123,9 +123,9 @@ test.describe("Reconcile", () => {
         csvRow({ date: "2026-05-08", payee: "Pharmacy Gamma", cents: -899 }),
       ]),
     )
-    await expect(second).toContainText("1 · 2 already imported")
+    await expect(second).toContainText(/Already imported\s*2/)
     await second.getByRole("button", { name: "Import 1 row" }).click()
-    await expect(toast(page)).toContainText("Imported 1 row · 2 already imported")
+    await expect(toast(page)).toContainText("Imported 1 row and skipped 2 already imported")
     await expect(openList(page).getByRole("listitem")).toHaveCount(3)
   })
 
@@ -224,7 +224,7 @@ test.describe("Reconcile", () => {
   })
 
   for (const choice of [
-    { button: "Move transaction to Trash", trashed: true, message: "Moved back to review · transaction moved to Trash" },
+    { button: "Move transaction to Trash", trashed: true, message: "Moved back to review. The transaction is in Trash." },
     { button: "Keep transaction", trashed: false, message: "Moved back to review" },
   ]) {
     test(`reopens a created row, chooses "${choice.button}" and undoes it`, async ({ page }) => {

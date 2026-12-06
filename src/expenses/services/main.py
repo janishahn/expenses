@@ -8020,6 +8020,21 @@ class ReportService:
                     upcoming_rules.append(rule)
             data["recurring_upcoming"] = upcoming_rules
 
+        # The PDF names its filters under the period.
+        def names(model: type[Category] | type[Tag], ids: list[int]) -> list[str]:
+            if not ids:
+                return []
+            return list(
+                self.session.scalars(
+                    select(model.name)
+                    .where(model.user_id == self.user_id, model.id.in_(ids))
+                    .order_by(model.name)
+                )
+            )
+
+        data["category_names"] = names(Category, options.category_ids or [])
+        data["tag_names"] = names(Tag, options.tag_ids)
+        data["excluded_tag_names"] = names(Tag, options.excluded_tag_ids)
         return data
 
 

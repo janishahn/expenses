@@ -13,8 +13,10 @@ import {
   fetchAssistantCapabilities,
   fetchAssistantChat,
   fetchAssistantChats,
+  followAssistantTurn,
   getApiErrorMessage,
   isApiErrorStatus,
+  stopAssistantTurn,
   streamAssistantDecision,
   streamAssistantMessage,
   streamAssistantRetry,
@@ -87,8 +89,9 @@ function nextTurnKey(): string {
   return `live-${turnCounter}`
 }
 
+// The chat's saved turns, then the one still running, which a stream then follows.
 function savedTurns(chat: AssistantChat): Turn[] {
-  return chat.turns.map((turn) => ({
+  const turns: Turn[] = chat.turns.map((turn) => ({
     key: `turn-${turn.id}`,
     userText: turn.user_text,
     images: turn.images.map((id) => ({ src: assistantImageUrl(id) })),
@@ -98,6 +101,20 @@ function savedTurns(chat: AssistantChat): Turn[] {
     live: false,
     received: true,
   }))
+  if (!chat.running) return turns
+  return [
+    ...turns,
+    {
+      key: nextTurnKey(),
+      userText: chat.running.user_text,
+      images: chat.running.images.map((id) => ({ src: assistantImageUrl(id) })),
+      items: chat.running.items,
+      status: "streaming",
+      error: null,
+      live: true,
+      received: true,
+    },
+  ]
 }
 
 // The first activity line takes over from the placeholder shown before any step arrives.
@@ -231,6 +248,13 @@ function Conversation({
   const [answerReserve, setAnswerReserve] = useState<{ key: string; px: number } | null>(null)
   const chatIdRef = useRef(initialChat)
   const abortRef = useRef<AbortController | null>(null)
+  // Stop was pressed for the answer being read; a turn the server starts after it stops too.
+  const stopRef = useRef(false)
+  // The connection dropped mid-answer and the chat couldn't be reloaded, so it reloads
+  // when the page is visible again.
+  const lostRef = useRef(false)
+  // Follows the chat's running answer; set once runStream exists.
+  const followRef = useRef<(id: string) => void>(() => {})
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const threadRef = useRef<HTMLDivElement | null>(null)
   const pendingScrollRef = useRef<string | null>(null)
@@ -247,7 +271,7 @@ function Conversation({
   // A chat that is loading or failed to load takes no new message.
   const blocked = loading || loadError !== null
 
-  // Leaving the chat stops its answer; the server keeps what was written so far.
+  // Leaving the chat stops reading its answer; the server runs it on and saves it.
   useEffect(() => {
     // The list grows in place as images are attached.
     const objectUrls = objectUrlsRef.current
@@ -267,6 +291,7 @@ function Conversation({
         if (cancelled) return
         scrollToEndRef.current = true
         setTurns(savedTurns(chat))
+        if (chat.running) followRef.current(chat.id)
       })
       .catch((error: unknown) => {
         if (!cancelled) {
@@ -299,7 +324,7 @@ function Conversation({
     setAnswerReserve({ key, px: Math.max(0, thread.clientHeight - userEl.offsetHeight - 60) })
     window.requestAnimationFrame(() => {
       const top = userEl.getBoundingClientRect().top - thread.getBoundingClientRect().top + thread.scrollTop - 20
-      thread.scrollTo({ top: Math.max(0, top), behavior: scrollBehavior() })
+      thread.scrollTo({ top: Math.max(0, top) })
     })
   }, [turns])
 
@@ -343,28 +368,77 @@ function Conversation({
   }, [])
 
   const runStream = useCallback(
-    async (stream: (signal: AbortSignal) => AsyncGenerator<AssistantStreamEvent>) => {
+    async (stream: (signal: AbortSignal) => AsyncGenerator<AssistantStreamEvent>, following = false) => {
       const controller = new AbortController()
       abortRef.current = controller
+      stopRef.current = false
+      lostRef.current = false
       setBusy(true)
       setAnnouncement("Thinking")
+      const fresh: Turn = { key: "", userText: "", images: [], items: [], status: "streaming", error: null, live: true, received: true }
       // A copy of the turn's events, for the announcement once it ends.
-      let local: Turn = { key: "", userText: "", images: [], items: [], status: "streaming", error: null, live: true, received: true }
+      let local = fresh
       let failure: string | null = null
-      try {
-        for await (const event of stream(controller.signal)) {
-          if (event.type === "start") {
-            chatIdRef.current = event.chat_id
-            onChatStarted(event.chat_id)
-            setTurns((prev) => prev.map((turn, index) => (index === prev.length - 1 ? { ...turn, received: true } : turn)))
-            continue
-          }
-          local = applyEvents(local, [event])
-          queueRef.current.push(event)
-          if (frameRef.current === null) frameRef.current = window.requestAnimationFrame(flush)
+      // Once the server has the turn, it answers whether or not this page reads along.
+      let received = following
+      const started = (chatId: string) => {
+        received = true
+        // Following replays the start line; only a new chat changes the URL and Recents.
+        if (chatIdRef.current !== chatId) {
+          chatIdRef.current = chatId
+          onChatStarted(chatId)
+          void queryClient.invalidateQueries({ queryKey: CHATS_KEY })
         }
-      } catch (error) {
-        if (!controller.signal.aborted) failure = error instanceof Error ? error.message : LOST_CONNECTION
+        setTurns((prev) => prev.map((turn, index) => (index === prev.length - 1 ? { ...turn, received: true } : turn)))
+        if (stopRef.current) void stopAssistantTurn(chatId).catch(() => {})
+      }
+      // Leaving skips the refresh at the end, but an approved change already touched the ledger.
+      const detach = () => {
+        if (changedData(local.items)) invalidateTransactionData(queryClient)
+        return local
+      }
+      let open: typeof stream | null = stream
+      while (open) {
+        const current = open
+        open = null
+        let events = 0
+        try {
+          for await (const event of current(controller.signal)) {
+            events += 1
+            if (event.type === "start") {
+              started(event.chat_id)
+              continue
+            }
+            local = applyEvents(local, [event])
+            queueRef.current.push(event)
+            if (frameRef.current === null) frameRef.current = window.requestAnimationFrame(flush)
+          }
+        } catch (error) {
+          if (!controller.signal.aborted) failure = error instanceof Error ? error.message : LOST_CONNECTION
+        }
+        if (controller.signal.aborted) return detach()
+        flush()
+        const id = chatIdRef.current
+        if (local.status !== "streaming" || !received || !id) break
+        // The stream broke off mid-answer, so the chat shows what the server saved, or
+        // follows the answer if it is still running.
+        try {
+          const chat = await fetchAssistantChat(id)
+          if (controller.signal.aborted) return detach()
+          setTurns(savedTurns(chat))
+          if (chat.running && events > 0) {
+            local = fresh
+            failure = null
+            open = (signal) => followAssistantTurn(id, signal)
+          } else if (!chat.running) {
+            const last = chat.turns[chat.turns.length - 1]
+            if (last) local = { ...fresh, items: last.items, status: last.status, error: last.error }
+          }
+        } catch {
+          // Retry then reloads instead of answering again.
+          failure = LOST_CONNECTION
+          lostRef.current = true
+        }
       }
       flush()
       abortRef.current = null
@@ -377,8 +451,6 @@ function Conversation({
       if (local.status !== "streaming") {
         status = local.status
         error = local.error ?? SAVED_FAILURE
-      } else if (controller.signal.aborted) {
-        status = "stopped"
       }
       setTurns((prev) =>
         prev.map((turn, index) =>
@@ -394,6 +466,56 @@ function Conversation({
     },
     [flush, onChatStarted, queryClient]
   )
+
+  // Shows the chat as the server has it, and follows its answer if one is still running.
+  const reload = useCallback(
+    (id: string) => {
+      if (abortRef.current) return
+      // Send, Retry, and approvals wait for the transcript, whose answer may still run.
+      const controller = new AbortController()
+      abortRef.current = controller
+      setBusy(true)
+      const settle = () => {
+        if (abortRef.current !== controller) return false
+        abortRef.current = null
+        setBusy(false)
+        return chatIdRef.current === id
+      }
+      void fetchAssistantChat(id).then(
+        (chat) => {
+          if (!settle()) return
+          setTurns(savedTurns(chat))
+          if (chat.running) void runStream((signal) => followAssistantTurn(id, signal), true)
+        },
+        () => {
+          if (settle()) lostRef.current = true
+        }
+      )
+    },
+    [runStream]
+  )
+
+  useEffect(() => {
+    followRef.current = (id) => void runStream((signal) => followAssistantTurn(id, signal), true)
+  }, [runStream])
+
+  // A phone can drop the connection while the page is in the background.
+  useEffect(() => {
+    const onVisible = () => {
+      const id = chatIdRef.current
+      if (document.visibilityState !== "visible" || !lostRef.current || !id || abortRef.current) return
+      lostRef.current = false
+      reload(id)
+    }
+    document.addEventListener("visibilitychange", onVisible)
+    return () => document.removeEventListener("visibilitychange", onVisible)
+  }, [reload])
+
+  const stop = useCallback(() => {
+    stopRef.current = true
+    const id = chatIdRef.current
+    if (id) void stopAssistantTurn(id).catch(() => {})
+  }, [])
 
   const sendMessage = useCallback(
     (raw: string, images: Attachment[]) => {
@@ -434,12 +556,18 @@ function Conversation({
       sendMessage(last.userText, last.images)
       return
     }
+    // The server had the question when the connection dropped, so its answer may have
+    // finished or still be running.
+    if (last.status === "failed" && last.error === LOST_CONNECTION) {
+      reload(id)
+      return
+    }
     pendingScrollRef.current = last.key
     setTurns((prev) =>
       prev.map((turn, index) => (index === prev.length - 1 ? { ...turn, items: [], status: "streaming", error: null, live: true } : turn))
     )
     void runStream((signal) => streamAssistantRetry(id, signal))
-  }, [runStream, sendMessage, turns])
+  }, [reload, runStream, sendMessage, turns])
 
   // Approving applies the change on the server before the same turn continues.
   const decide = useCallback(
@@ -452,15 +580,10 @@ function Conversation({
         // The stream ended before the card's new state arrived, but the server may have
         // applied it already, so show the saved chat. If that fails too, the card stays.
         if (approve) invalidateTransactionData(queryClient)
-        void fetchAssistantChat(id).then(
-          (chat) => {
-            if (chatIdRef.current === id && !abortRef.current) setTurns(savedTurns(chat))
-          },
-          () => {}
-        )
+        reload(id)
       })
     },
-    [queryClient, runStream]
+    [queryClient, reload, runStream]
   )
 
   const handleCopy = useCallback((key: string, content: string) => {
@@ -519,8 +642,7 @@ function Conversation({
               <ChatMarkdown key={part.key} content={part.item.text} animate={turn.live} partial={part.item.state === "streaming"} />
             )
           )}
-          {/* The server saves a turn stopped with Stop and one cut off by leaving or reloading the page alike. */}
-          {turn.status === "stopped" ? <Status icon={MinusCircleIcon}>{turn.live ? "Stopped" : "Interrupted"}</Status> : null}
+          {turn.status === "stopped" ? <Status icon={MinusCircleIcon}>Stopped</Status> : null}
           {turn.status === "failed" ? (
             <Status icon={WarningCircleIcon} tone="bad" wrap>
               {turn.error ?? SAVED_FAILURE}
@@ -555,7 +677,7 @@ function Conversation({
         value={input}
         onChange={setInput}
         onSend={() => sendMessage(input, attachments)}
-        onStop={() => abortRef.current?.abort()}
+        onStop={stop}
         busy={busy}
         disabled={blocked}
         label="Message the Assistant"

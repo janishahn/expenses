@@ -82,6 +82,24 @@ const RECURRING_COLUMNS: Columns = {
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`
 
+// "Imported 2 transactions and 1 recurring rule.", then what was left out, only when something was.
+function importSummary(result: Record<string, number>): string {
+  const count = (key: string) => result[key] ?? 0
+  const rules = count("imported_recurring_rules")
+  const imported = `Imported ${plural(count("inserted_transactions"), "transaction")}${rules ? ` and ${plural(rules, "recurring rule")}` : ""}.`
+  // Transactions left out because their category was discarded or a recurring rule already covers them.
+  const skippedTransactions = count("discarded_transactions") + count("skipped_recurring_duplicates")
+  const skippedRules = count("discarded_recurring_rules")
+  if (!skippedTransactions && !skippedRules) return imported
+  const list = [
+    skippedTransactions ? plural(skippedTransactions, "transaction") : null,
+    skippedRules ? plural(skippedRules, "recurring rule") : null,
+  ]
+    .filter((part) => part !== null)
+    .join(" and ")
+  return `${imported} Skipped ${list}.`
+}
+
 function AdminImportPage() {
   const groups = useSettingsGroups()
   const queryClient = useQueryClient()
@@ -133,10 +151,7 @@ function AdminImportPage() {
         }),
       }),
     onSuccess: (data) => {
-      const entries = Object.entries(data.result)
-      showToast({
-        message: entries.length ? `Imported. ${entries.map(([key, value]) => `${key.replace(/_/g, " ")}: ${value}`).join(" · ")}` : "Import completed.",
-      })
+      showToast({ message: importSummary(data.result) })
       setFile(null)
       preview.reset()
       void queryClient.invalidateQueries()

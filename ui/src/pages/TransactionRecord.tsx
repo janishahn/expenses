@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowBendUpLeftIcon } from "@phosphor-icons/react/ArrowBendUpLeft"
+import { ArrowDownIcon } from "@phosphor-icons/react/ArrowDown"
+import { ArrowUpIcon } from "@phosphor-icons/react/ArrowUp"
 import { BankIcon } from "@phosphor-icons/react/Bank"
 import { CircleNotchIcon } from "@phosphor-icons/react/CircleNotch"
 import { LinkSimpleIcon } from "@phosphor-icons/react/LinkSimple"
@@ -51,8 +53,10 @@ import { Status } from "../components/ui/EmptyState"
 import { Switch } from "../components/ui/Switch"
 import { TagChip } from "../components/ui/TagChip"
 import { Field, FieldError, FieldGrid, Select, TextField } from "../components/ui/TextField"
+import { Tooltip } from "../components/ui/Tooltip"
 import { useTransactionRecord, type DurableInput, type TransactionRecordState, type TransactionSeed } from "./transaction-record"
 import type { components } from "../app/api-schema"
+import { usePrivacy } from "../app/privacy"
 
 type LinkTo = (transactionId: number) => string
 
@@ -278,36 +282,40 @@ function DurableProperty({ record }: { record: TransactionRecordState }) {
   const durable = view.durable_purchase
   if (!durable && !record.durableOpen && !record.errors.durable) return null
   return (
-    <Property label="Durable" editable error={record.errors.durable}>
-      <Popover
-        form
-        label="Durable purchase"
-        open={record.durableOpen}
-        onOpenChange={record.setDurableOpen}
-        trigger={
-          <PropertyButton empty={!durable}>
-            {durable ? (
-              <>
-                {lifespanLabel(durable.expected_lifespan_days)} from {shortDateLabel(durable.acquired_on)}
-                {durable.ended_on
-                  ? `, ${hasEnded(durable.ended_on) ? "ended" : "ends"} ${shortDateLabel(durable.ended_on)}`
-                  : null}{" "}
-                ·{" "}
-                <Amount
-                  cents={costPerDay(view.net_amount_cents, durable.expected_lifespan_days, durable.acquired_on, durable.ended_on)}
-                  kind="expense"
-                />{" "}
-                per day
-              </>
-            ) : (
-              "Not tracked"
-            )}
-          </PropertyButton>
-        }
-      >
-        <DurableForm record={record} onDone={() => record.setDurableOpen(false)} />
-      </Popover>
-    </Property>
+    <>
+      <Property label="Durable" editable error={record.errors.durable}>
+        <Popover
+          form
+          label="Durable purchase"
+          open={record.durableOpen}
+          onOpenChange={record.setDurableOpen}
+          trigger={
+            <PropertyButton empty={!durable}>
+              {durable ? (
+                <>
+                  {lifespanLabel(durable.expected_lifespan_days)} from {shortDateLabel(durable.acquired_on)}
+                  {durable.ended_on
+                    ? `, ${hasEnded(durable.ended_on) ? "ended" : "ends"} ${shortDateLabel(durable.ended_on)}`
+                    : null}
+                </>
+              ) : (
+                "Not tracked"
+              )}
+            </PropertyButton>
+          }
+        >
+          <DurableForm record={record} onDone={() => record.setDurableOpen(false)} />
+        </Popover>
+      </Property>
+      {durable ? (
+        <Property label="Per day">
+          <Amount
+            cents={costPerDay(view.net_amount_cents, durable.expected_lifespan_days, durable.acquired_on, durable.ended_on)}
+            kind="expense"
+          />
+        </Property>
+      ) : null}
+    </>
   )
 }
 
@@ -365,6 +373,7 @@ function ReimbursedProperty({
 }
 
 function OpenReimbursementForm({ record, onDone }: { record: TransactionRecordState; onDone: () => void }) {
+  usePrivacy() // Row names hold amounts; redraw when Hide amounts changes.
   const open = useQuery({
     queryKey: ["transaction", String(record.id), "open-reimbursements"],
     queryFn: () => apiFetch<OpenReimbursementsResponse>(`/api/transactions/${record.id}/open-reimbursements`),
@@ -386,16 +395,22 @@ function OpenReimbursementForm({ record, onDone }: { record: TransactionRecordSt
       maxCents={selected.allocated_to_this_cents + selected.suggested_amount_cents}
       onDone={onDone}
     >
-      <Field label="From">
-        <Select value={selected.reimbursement.id} onChange={(event) => setSelectedId(Number(event.target.value))}>
-          {results.map((entry) => (
-            <option key={entry.reimbursement.id} value={entry.reimbursement.id}>
-              {entry.reimbursement.title || "Reimbursement"} · {shortDateLabel(entry.reimbursement.date)} ·{" "}
-              {formatAmountPrivate(entry.remaining_to_allocate_cents)} left
-            </option>
-          ))}
-        </Select>
-      </Field>
+      <List flat label="Reimbursements">
+        {results.map((entry) => (
+          <Row
+            key={entry.reimbursement.id}
+            columns="minmax(0, 1fr) auto"
+            label={`${entry.reimbursement.title || "Reimbursement"}, ${shortDateLabel(entry.reimbursement.date)}, ${formatAmountPrivate(entry.remaining_to_allocate_cents)} left`}
+            selected={entry.reimbursement.id === selected.reimbursement.id}
+            onOpen={() => setSelectedId(entry.reimbursement.id)}
+          >
+            <Cell detail={shortDateLabel(entry.reimbursement.date)}>{entry.reimbursement.title || "Reimbursement"}</Cell>
+            <Cell tone="muted" align="right">
+              <Amount cents={entry.remaining_to_allocate_cents} kind="income" /> left
+            </Cell>
+          </Row>
+        ))}
+      </List>
     </AllocateForm>
   )
 }
@@ -525,9 +540,12 @@ export function TransactionProperties({
       {view.bank_row ? (
         <Property label="Bank">
           <PropertyLink to="/reconciliation" icon={BankIcon}>
-            {view.bank_row.account_label} · booked {shortDateLabel(view.bank_row.booking_date)}
+            {view.bank_row.account_label}
           </PropertyLink>
         </Property>
+      ) : null}
+      {view.bank_row && view.bank_row.booking_date !== view.date ? (
+        <Property label="Booked">{shortDateLabel(view.bank_row.booking_date)}</Property>
       ) : null}
     </PropertyList>
   )
@@ -613,7 +631,8 @@ function ReceiptItems({
         <List flat label="Receipt items">
           {items.map((item) => (
             <Row key={item.id} columns="minmax(0, 1fr) auto">
-              <Cell>
+              {/* The receipt's own label shows only when it says more than the product name. */}
+              <Cell detail={item.label.toLowerCase() !== item.product.toLowerCase() ? item.label : undefined}>
                 <InlineText
                   label={`product of ${item.label}`}
                   value={item.product}
@@ -628,28 +647,24 @@ function ReceiptItems({
                     setErrors((current) => ({ ...current, [item.id]: error }))
                     return error === null
                   }}
-                  detail={
-                    <Status>
-                      · {item.label}
-                      {item.quantity !== null && item.unit_price_cents !== null ? (
-                        <>
-                          {" "}
-                          · {QUANTITY.format(item.quantity)}
-                          {item.unit && item.unit !== "pcs" ? ` ${item.unit}` : ""} ×{" "}
-                          <Amount cents={item.unit_price_cents} />
-                        </>
-                      ) : null}
-                      {item.previous_price_cents !== null ? (
-                        <>
-                          {" "}
-                          · was <Amount cents={item.previous_price_cents} />
-                        </>
-                      ) : null}
-                    </Status>
-                  }
                 />
               </Cell>
-              <Amount cents={item.amount_cents} />
+              <Cell
+                align="right"
+                detail={
+                  item.quantity !== null && item.unit_price_cents !== null ? (
+                    <>
+                      {QUANTITY.format(item.quantity)}
+                      {item.unit && item.unit !== "pcs" ? ` ${item.unit}` : ""} × <PriceChange item={item} />{" "}
+                      <Amount cents={item.unit_price_cents} />
+                    </>
+                  ) : undefined
+                }
+              >
+                {/* The arrow sits beside the price it compares: the unit price when shown, else the total. */}
+                {item.quantity === null || item.unit_price_cents === null ? <PriceChange item={item} /> : null}{" "}
+                <Amount cents={item.amount_cents} />
+              </Cell>
             </Row>
           ))}
         </List>
@@ -678,6 +693,21 @@ function ReceiptItems({
         )
       })}
     </PeekSection>
+  )
+}
+
+// A price that changed since the last receipt: an arrow, with the old unit price as its tooltip.
+function PriceChange({ item }: { item: { previous_price_cents: number | null; unit_price_cents: number | null; amount_cents: number } }) {
+  usePrivacy() // The label holds an amount; redraw when Hide amounts changes.
+  if (item.previous_price_cents === null) return null
+  const price = item.unit_price_cents ?? item.amount_cents
+  if (price === item.previous_price_cents) return null
+  const label = `Was ${formatAmountPrivate(item.previous_price_cents)}`
+  const ArrowIcon = price > item.previous_price_cents ? ArrowUpIcon : ArrowDownIcon
+  return (
+    <Tooltip label={label}>
+      <ArrowIcon role="img" aria-label={label} />
+    </Tooltip>
   )
 }
 
@@ -728,8 +758,8 @@ function AllocateForm({
   }
   return (
     <form onSubmit={(event) => void submit(event)}>
+      {children}
       <FieldGrid narrow>
-        {children}
         <Field label="Amount" error={error}>
           <TextField
             autoFocus
@@ -816,10 +846,12 @@ function AllocationSearch({ record }: { record: TransactionRecordState }) {
       {results.length ? (
         <List flat label="Expenses">
           {results.map((result) => (
-            <Row key={result.expense.id} columns="minmax(0, 1fr) auto auto" mobileColumns="minmax(0, 1fr) auto">
-              <Cell>
-                {result.expense.title || result.expense.category?.name || "Expense"}{" "}
-                <Status>· {shortDateLabel(result.expense.date)}</Status>
+            <Row key={result.expense.id} columns="minmax(0, 1fr) auto auto auto" mobileColumns="minmax(0, 1fr) auto">
+              <Cell detail={shortDateLabel(result.expense.date)} detailOn="mobile">
+                {result.expense.title || result.expense.category?.name || "Expense"}
+              </Cell>
+              <Cell tone="muted" hide="mobile">
+                {shortDateLabel(result.expense.date)}
               </Cell>
               <Cell tone="muted" align="right" hide="mobile">
                 <Amount cents={result.remaining_unreimbursed_cents} kind="expense" /> left
@@ -860,13 +892,17 @@ export function TransactionReimbursements({ record, linkTo }: { record: Transact
             return (
               <Row
                 key={allocation.allocation_id}
-                columns="14px minmax(0, 1fr) auto 28px"
+                columns="14px minmax(0, 1fr) auto auto 28px"
+                mobileColumns="14px minmax(0, 1fr) auto 28px"
                 onOpen={() => navigate(linkTo(source.id))}
                 label={source.title || "Reimbursement"}
               >
                 <ArrowBendUpLeftIcon aria-hidden="true" />
-                <Cell>
-                  {source.title || "Reimbursement"} <Status>· {shortDateLabel(source.date)}</Status>
+                <Cell detail={shortDateLabel(source.date)} detailOn="mobile">
+                  {source.title || "Reimbursement"}
+                </Cell>
+                <Cell tone="muted" hide="mobile">
+                  {shortDateLabel(source.date)}
                 </Cell>
                 <Amount cents={allocation.amount_cents} kind="income" />
                 <RowActions reveal>
@@ -917,12 +953,16 @@ function ReimbursementAllocations({
               return (
                 <Row
                   key={allocation.allocation_id}
-                  columns="minmax(0, 1fr) auto 28px"
+                  columns="minmax(0, 1fr) auto auto 28px"
+                  mobileColumns="minmax(0, 1fr) auto 28px"
                   onOpen={() => navigate(linkTo(target.id))}
                   label={target.title || "Expense"}
                 >
-                  <Cell>
-                    {target.title || target.category?.name || "Expense"} <Status>· {shortDateLabel(target.date)}</Status>
+                  <Cell detail={shortDateLabel(target.date)} detailOn="mobile">
+                    {target.title || target.category?.name || "Expense"}
+                  </Cell>
+                  <Cell tone="muted" hide="mobile">
+                    {shortDateLabel(target.date)}
                   </Cell>
                   <Amount cents={allocation.amount_cents} kind="expense" />
                   <RowActions reveal>

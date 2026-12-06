@@ -158,6 +158,8 @@ def _parse_amount(value: str) -> int:
 
 def _describe(booking_text: str | None, payee: str | None, purpose: str | None) -> str:
     parts = [part for part in (booking_text, payee, purpose) if part]
+    # Stored, and part of the duplicate hash: changing it re-imports every statement.
+    # ast-grep-ignore: no-dot-separator
     return " · ".join(dict.fromkeys(parts)) or "Bank transaction"
 
 
@@ -756,9 +758,7 @@ class BankReconciliationService:
         transaction_date = data.date if data is not None else row.booking_date
         category_id = data.category_id if data is not None else None
         description = (
-            (data.notes or data.description)
-            if data is not None
-            else f"Commerzbank CSV: {row.raw_description}"
+            (data.notes or data.description) if data is not None else row.purpose
         )
         tag_ids = set(data.tag_ids) if data is not None else set()
         tag_names = list(

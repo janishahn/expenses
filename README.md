@@ -231,7 +231,7 @@ uv run dev
 
 Create the sample database with `uv run mock-db`. It adds a local demo user with the username and password `test`.
 
-Run `uv run ui-shots` to save light and dark, desktop and mobile screenshots of every web route to `test-results/ui-shots` (needs `npm --prefix ui run build` or `--build`).
+Run `uv run ui-shots` to save light and dark, desktop and mobile screenshots of every web route to `test-results/ui-shots` (needs `npm --prefix ui run build` or `--build`). Pass `--worst-case` to either command to replace the demo names and amounts with the longest and oddest values real data produces.
 
 For a private preview on your current Tailscale network, run `uv run dev --tailnet`. Add `--detach` to keep it running after the terminal closes, then stop it with `uv run dev --tailnet --stop`.
 
@@ -270,10 +270,18 @@ You can record a card payment without opening Expenses:
 
 ## Native iOS app
 
-The SwiftUI client lives in [`ios/ExpensesApp`](ios/ExpensesApp) and targets iOS 26+. Open `ios/ExpensesApp/ExpensesApp.xcodeproj` in Xcode, or build, install, and launch it on the only paired iPhone with:
+The SwiftUI client lives in [`ios/ExpensesApp`](ios/ExpensesApp) and targets iOS 26+. To run it on an iPhone, create `ios/ExpensesApp/Local.xcconfig` with your signing team (Xcode → Settings → Accounts) and a bundle identifier of your own:
+
+```
+DEVELOPMENT_TEAM = ABCDE12345
+PRODUCT_BUNDLE_IDENTIFIER = com.yourname.expenses
+```
+
+Then open `ios/ExpensesApp/ExpensesApp.xcodeproj` in Xcode, or build, install, and launch it on the paired iPhone with:
 
 ```bash
-uv run run-ios-device
+uv run run-ios-device          # this checkout
+uv run run-ios-device --main   # the latest origin/main
 ```
 
 Set its backend URL to your Expenses HTTPS address. Mobile sessions stay in Keychain, and the app unlocks with Face ID, Touch ID, the device passcode, or the account password.

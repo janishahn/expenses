@@ -116,7 +116,7 @@ function ItemContent({ icon: IconComponent, children, end, checked }: MenuItemPr
   return (
     <>
       {IconComponent ? <IconComponent aria-hidden="true" /> : null}
-      {children}
+      <span className={s.cell}>{children}</span>
       {end != null ? <span className={s.miEnd}>{end}</span> : null}
       {checked ? <CheckIcon aria-hidden="true" className={s.miCheck} /> : null}
     </>

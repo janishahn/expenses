@@ -21,7 +21,8 @@ export function useSheetDrag(enabled: boolean, onDismiss: () => void) {
   const reset = () => {
     const el = ref.current
     if (el) {
-      el.style.transition = "transform 200ms var(--ease-drawer)"
+      // Reduced motion drops the spring back; the scrim still fades.
+      el.style.transition = matchMedia("(prefers-reduced-motion: reduce)").matches ? "none" : "transform 200ms var(--ease-drawer)"
       el.style.transform = ""
     }
     const overlay = overlayRef.current
@@ -31,23 +32,43 @@ export function useSheetDrag(enabled: boolean, onDismiss: () => void) {
     }
   }
 
+  // Stops the sheet and scrim where they are, mid-open included, and returns the sheet's offset.
+  const hold = (el: HTMLElement) => {
+    const base = visualOffset(el)
+    el.getAnimations().forEach((animation) => animation.cancel())
+    el.style.transition = "none"
+    el.style.transform = base ? `translateY(${base}px)` : ""
+    const overlay = overlayRef.current
+    if (overlay) {
+      const opacity = getComputedStyle(overlay).opacity
+      overlay.getAnimations().forEach((animation) => animation.cancel())
+      overlay.style.transition = "none"
+      overlay.style.opacity = opacity
+    }
+    return base
+  }
+
+  // A sheet that stays open after a close, such as an edited entry asking before it discards, springs back.
+  const springBackIfOpen = () =>
+    requestAnimationFrame(() => {
+      if (ref.current?.dataset.state === "open") reset()
+    })
+
+  // Call before closing: a sheet closed while it is still moving leaves from where it is instead of jumping open first.
+  const beforeClose = () => {
+    const el = ref.current
+    if (!enabled || !el || el.dataset.state !== "open" || !el.getAnimations().length) return
+    hold(el)
+    springBackIfOpen()
+  }
+
   const handleProps = enabled
     ? {
         onPointerDown: (event: PointerEvent<HTMLElement>) => {
           const el = ref.current
           // A closing sheet is left to finish its exit.
           if (!el || el.dataset.state === "closed" || drag.current || (event.target as HTMLElement).closest("button, input, a")) return
-          const base = visualOffset(el)
-          el.getAnimations().forEach((animation) => animation.cancel())
-          el.style.transition = "none"
-          el.style.transform = base ? `translateY(${base}px)` : ""
-          const overlay = overlayRef.current
-          if (overlay) {
-            const opacity = getComputedStyle(overlay).opacity
-            overlay.getAnimations().forEach((animation) => animation.cancel())
-            overlay.style.transition = "none"
-            overlay.style.opacity = opacity
-          }
+          const base = hold(el)
           drag.current = { id: event.pointerId, startY: event.clientY, base, samples: [{ y: event.clientY, t: event.timeStamp }] }
           event.currentTarget.setPointerCapture(event.pointerId)
         },
@@ -76,16 +97,18 @@ export function useSheetDrag(enabled: boolean, onDismiss: () => void) {
           const distance = Math.min(120, (ref.current?.offsetHeight ?? 0) * 0.35)
           if (dy > distance || (dy > 12 && velocity > 0.11)) {
             onDismiss()
+            springBackIfOpen()
           } else {
             reset()
           }
         },
-        onPointerCancel: () => {
+        onPointerCancel: (event: PointerEvent<HTMLElement>) => {
+          if (event.pointerId !== drag.current?.id) return
           drag.current = null
           reset()
         },
       }
     : {}
 
-  return { ref, overlayRef, handleProps }
+  return { ref, overlayRef, handleProps, beforeClose }
 }

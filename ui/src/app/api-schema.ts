@@ -502,6 +502,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assistant/chats/{chat_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop
+         * @description Stops the chat's running turn, which keeps what it wrote. Idle chats stay as they are.
+         */
+        post: operations["stop_api_assistant_chats__chat_id__stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/chats/{chat_id}/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Follow
+         * @description Streams the chat's running turn from what it has so far.
+         */
+        get: operations["follow_api_assistant_chats__chat_id__stream_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assistant/images/{image_id}": {
         parameters: {
             query?: never;
@@ -3660,8 +3700,12 @@ export interface components {
              * @default false
              */
             income: boolean;
+            /** Lines */
+            lines: string[];
             /** Of Cents */
             of_cents: number | null;
+            /** Tags */
+            tags: string[];
             /** Title */
             title: string;
         };
@@ -3674,6 +3718,7 @@ export interface components {
         AssistantChatOut: {
             /** Id */
             id: string;
+            running: components["schemas"]["AssistantRunningTurnOut"] | null;
             /** Title */
             title: string;
             /** Turns */
@@ -3717,6 +3762,18 @@ export interface components {
             images?: string[];
             /** Message */
             message: string;
+        };
+        /**
+         * AssistantRunningTurnOut
+         * @description The turn still running in a chat, as far as it got.
+         */
+        AssistantRunningTurnOut: {
+            /** Images */
+            images: number[];
+            /** Items */
+            items: (components["schemas"]["ThinkingItem"] | components["schemas"]["NoteItem"] | components["schemas"]["ToolItem"] | components["schemas"]["TextItem"] | components["schemas"]["ApprovalItem"])[];
+            /** User Text */
+            user_text: string;
         };
         /** AssistantSettingsIn */
         AssistantSettingsIn: {
@@ -9228,6 +9285,71 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_api_assistant_chats__chat_id__stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    follow_api_assistant_chats__chat_id__stream_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No turn is running in the chat. */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };

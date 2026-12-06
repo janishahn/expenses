@@ -69,9 +69,10 @@ test.describe("Tags Page", () => {
     const row = page.getByRole("list", { name: "Tags" }).getByRole("listitem", { name: tagName })
     await expect(row).toBeVisible()
     await expect(row.getByRole("img", { name: "Excluded from budgets" })).toBeVisible()
-    await expect(row).toContainText("Auto")
     await row.click()
     const peek = page.getByRole("complementary", { name: tagName })
+    // The period has ended, so the row carries no auto-add flag; the peek keeps the period.
+    await expect(peek.getByRole("button", { name: /^Auto-add/ })).toContainText("10 – 17 Aug 2026")
     await expect(peek.getByRole("switch", { name: "Show in filter menus" })).not.toBeChecked()
     await expect(peek.getByRole("switch", { name: "Count in budgets" })).not.toBeChecked()
 

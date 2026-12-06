@@ -106,7 +106,11 @@ const SUGGESTION_COLUMNS: Columns = {
   columns: "18px minmax(0, 1fr) minmax(0, 180px) 44px 64px",
   mobileColumns: "18px minmax(0, 1fr) minmax(0, 110px) 64px",
 }
-const MATCH_COLUMNS = "minmax(0, 1fr) auto auto"
+const MATCH_COLUMNS: Columns = {
+  columns: "minmax(0, 1fr) fit-content(50%) auto",
+  // The category change moves under the title on phones.
+  mobileColumns: "minmax(0, 1fr) auto",
+}
 // Category picker value for "leave the category unchanged".
 const KEEP = 0
 
@@ -160,14 +164,33 @@ function amountCondition(min: number | null, max: number | null): ReactNode {
   return null
 }
 
-// `Title contains "amazon" · at most 30,00 € · expenses`
+// "Expenses up to 30,00 € with “amazon” in the title"; a rule on the title alone reads `Title contains "amazon"`.
 function whenText(rule: RulePayload): ReactNode {
-  const amount = amountCondition(rule.min_amount_cents ?? null, rule.max_amount_cents ?? null)
+  const min = rule.min_amount_cents ?? null
+  const max = rule.max_amount_cents ?? null
+  if (!rule.transaction_type && min === null && max === null) return `Title ${titleCondition(rule.match_type, rule.match_value)}`
+  const subject = rule.transaction_type === "income" ? "Income" : rule.transaction_type === "expense" ? "Expenses" : "Transactions"
+  const title =
+    rule.match_type === "contains"
+      ? `with “${rule.match_value}” in the title`
+      : `whose title ${titleCondition(rule.match_type, rule.match_value)}`
   return (
     <>
-      Title {titleCondition(rule.match_type, rule.match_value)}
-      {amount ? <> · {amount}</> : null}
-      {rule.transaction_type ? ` · ${rule.transaction_type === "income" ? "income" : "expenses"} only` : null}
+      {subject}{" "}
+      {min !== null && max !== null ? (
+        <>
+          between <Amount cents={min} /> and <Amount cents={max} />{" "}
+        </>
+      ) : min !== null ? (
+        <>
+          at least <Amount cents={min} />{" "}
+        </>
+      ) : max !== null ? (
+        <>
+          up to <Amount cents={max} />{" "}
+        </>
+      ) : null}
+      {title}
     </>
   )
 }
@@ -350,7 +373,14 @@ function TitlePopover({
         </Select>
       </Field>
       <Field label="Title text">
-        <TextField autoFocus value={draft.value} onChange={(event) => setDraft({ ...draft, value: event.target.value })} />
+        <TextField
+          autoFocus
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          value={draft.value}
+          onChange={(event) => setDraft({ ...draft, value: event.target.value })}
+        />
       </Field>
     </FormPopover>
   )
@@ -471,6 +501,9 @@ function AddRuleDialog({ data, onClose }: { data: RulesResponse; onClose: () => 
       <EntryName
         aria-label="Title text"
         placeholder={`Title ${phrase(matchType)}…`}
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
         value={matchValue}
         onChange={(event) => setMatchValue(event.target.value)}
       />
@@ -762,26 +795,32 @@ function RulePeek({ rule: stored, data, onClose }: { rule: RuleRow; data: RulesR
           <FieldError>{getApiErrorMessage(preview.error, "Unable to preview this rule.")}</FieldError>
         ) : matches?.sample.length ? (
           <List flat label="Matches">
-            {matches.sample.map((match) => (
-              <Row
-                key={match.id}
-                columns={MATCH_COLUMNS}
-                label={match.title ?? "Untitled"}
-                onOpen={() => navigate(`/transactions/${match.id}`)}
-              >
-                <Cell>{match.title ?? "Untitled"}</Cell>
-                <Cell tone="muted">
-                  {match.before_category === match.after_category ? null : (
-                    <>
-                      {match.before_category} <ArrowRightIcon size={ICON_SIZE.chrome} role="img" aria-label="to" /> {match.after_category}
-                    </>
-                  )}
-                </Cell>
-                <AmountCell>
-                  <Amount cents={match.amount_cents} kind={match.type === "income" ? "income" : "expense"} />
-                </AmountCell>
-              </Row>
-            ))}
+            {matches.sample.map((match) => {
+              const change =
+                match.before_category === match.after_category ? null : (
+                  <>
+                    {match.before_category} <ArrowRightIcon size={ICON_SIZE.chrome} role="img" aria-label="to" /> {match.after_category}
+                  </>
+                )
+              return (
+                <Row
+                  key={match.id}
+                  {...MATCH_COLUMNS}
+                  label={match.title ?? "Untitled"}
+                  onOpen={() => navigate(`/transactions/${match.id}`)}
+                >
+                  <Cell detail={change ?? undefined} detailOn="mobile">
+                    {match.title ?? "Untitled"}
+                  </Cell>
+                  <Cell tone="muted" hide="mobile">
+                    {change}
+                  </Cell>
+                  <AmountCell>
+                    <Amount cents={match.amount_cents} kind={match.type === "income" ? "income" : "expense"} />
+                  </AmountCell>
+                </Row>
+              )
+            })}
           </List>
         ) : (
           <EmptyState inline>{preview.isLoading ? "Loading…" : "No recent matches"}</EmptyState>

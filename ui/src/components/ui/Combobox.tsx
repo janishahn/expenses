@@ -113,6 +113,10 @@ export function Combobox<T extends string | number>({
                 aria-activedescendant={count ? `${listId}-${Math.min(active, count - 1)}` : undefined}
                 aria-label={label}
                 placeholder={placeholder}
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
+                enterKeyHint="done"
                 value={query}
                 onChange={(event) => {
                   setQuery(event.target.value)

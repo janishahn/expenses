@@ -1250,6 +1250,13 @@
             "title": "Income",
             "type": "boolean"
           },
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
           "of_cents": {
             "anyOf": [
               {
@@ -1261,6 +1268,13 @@
             ],
             "title": "Of Cents"
           },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -1269,6 +1283,8 @@
         "required": [
           "title",
           "detail",
+          "tags",
+          "lines",
           "category",
           "date",
           "amount_cents",
@@ -1297,6 +1313,16 @@
             "title": "Id",
             "type": "string"
           },
+          "running": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssistantRunningTurnOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -1318,7 +1344,8 @@
           "id",
           "title",
           "updated_at",
-          "turns"
+          "turns",
+          "running"
         ],
         "title": "AssistantChatOut",
         "type": "object"
@@ -1405,6 +1432,62 @@
           "message"
         ],
         "title": "AssistantMessageIn",
+        "type": "object"
+      },
+      "AssistantRunningTurnOut": {
+        "description": "The turn still running in a chat, as far as it got.",
+        "properties": {
+          "images": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Images",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "approval": "#/components/schemas/ApprovalItem",
+                  "note": "#/components/schemas/NoteItem",
+                  "text": "#/components/schemas/TextItem",
+                  "thinking": "#/components/schemas/ThinkingItem",
+                  "tool": "#/components/schemas/ToolItem"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/ThinkingItem"
+                },
+                {
+                  "$ref": "#/components/schemas/NoteItem"
+                },
+                {
+                  "$ref": "#/components/schemas/ToolItem"
+                },
+                {
+                  "$ref": "#/components/schemas/TextItem"
+                },
+                {
+                  "$ref": "#/components/schemas/ApprovalItem"
+                }
+              ]
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "user_text": {
+            "title": "User Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_text",
+          "images",
+          "items"
+        ],
+        "title": "AssistantRunningTurnOut",
         "type": "object"
       },
       "AssistantSettingsIn": {
@@ -16454,6 +16537,75 @@
           }
         },
         "summary": "Retry"
+      }
+    },
+    "/api/assistant/chats/{chat_id}/stop": {
+      "post": {
+        "description": "Stops the chat's running turn, which keeps what it wrote. Idle chats stay as they are.",
+        "operationId": "stop_api_assistant_chats__chat_id__stop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "title": "Chat Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stop"
+      }
+    },
+    "/api/assistant/chats/{chat_id}/stream": {
+      "get": {
+        "description": "Streams the chat's running turn from what it has so far.",
+        "operationId": "follow_api_assistant_chats__chat_id__stream_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "title": "Chat Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "204": {
+            "description": "No turn is running in the chat."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Follow"
       }
     },
     "/api/assistant/images/{image_id}": {

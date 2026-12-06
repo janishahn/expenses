@@ -1,8 +1,9 @@
 import { useId, type CSSProperties, type PointerEvent, type ReactNode } from "react"
 import clsx from "clsx"
 import { usePrivacy } from "../../app/privacy"
-import type { ChartFocus } from "./ChartCard"
+import { Swatch, type ChartFocus } from "./ChartCard"
 import { TipOpen, useChartTip, useInlineSize, type PointerAt } from "./chart-pointer"
+import { EmptyState } from "./EmptyState"
 import s from "./kit.module.css"
 
 // Chart bodies drawn inside a ChartCard. Marks under the pointer or a hovered legend
@@ -32,6 +33,19 @@ function niceTicks(lo: number, hi: number, count: number): number[] {
       .map(ticksFor)
       .find((ticks) => ticks.length >= 2) ?? ticksFor(steps[0])
   )
+}
+
+// Ticks whose labels read the same, such as "0 €" on a chart of tiny values, keep only the one nearest zero.
+// Compares the real labels, so privacy mode keeps the same ticks.
+function labelTicks(all: number[], hidden: boolean, formatY?: (value: number) => string) {
+  const kept: Array<{ tick: number; text: string }> = []
+  for (const tick of all) {
+    const text = formatY ? formatY(tick) : String(tick)
+    const last = kept.at(-1)
+    if (last?.text !== text) kept.push({ tick, text })
+    else if (Math.abs(tick) < Math.abs(last.tick)) last.tick = tick
+  }
+  return { ticks: kept.map((entry) => entry.tick), yLabels: kept.map((entry) => (hidden ? "••••" : entry.text)) }
 }
 
 // Widens the y-axis for long tick labels, such as a negative amount in the thousands.
@@ -165,8 +179,7 @@ export function LineChart({
   hi += pad
   const x = (index: number) => (n > 1 ? 8 + (index / (n - 1)) * (W - 16) : W / 2)
   const y = (value: number) => 6 + (1 - (value - lo) / (hi - lo)) * (H - 12)
-  const ticks = niceTicks(lo, hi, 3)
-  const yLabels = ticks.map((tick) => (hidden ? "••••" : formatY ? formatY(tick) : String(tick)))
+  const { ticks, yLabels } = labelTicks(niceTicks(lo, hi, 3), hidden, formatY)
   const cut = partial ?? n
 
   // A finger scrubs the line too; its tooltip stays until a tap outside the chart.
@@ -648,8 +661,7 @@ export function ColumnChart({
   const span = top - bottom
   // A value's height above the chart's bottom, as a share of the chart.
   const at = (value: number) => (value - bottom) / span
-  const ticks = niceTicks(bottom, top, 4)
-  const yLabels = ticks.map((tick) => (hidden ? "••••" : formatY ? formatY(tick) : String(tick)))
+  const { ticks, yLabels } = labelTicks(niceTicks(bottom, top, 4), hidden, formatY)
   const columns = { "--n": labels.length } as CSSProperties
   // Short labels once full ones would run into each other.
   const width = useInlineSize(root)
@@ -781,6 +793,54 @@ export function WeekdayBars({
         ))}
       </div>
       {hover ? <PointerTip at={hover.at}>{tooltip(hover.item)}</PointerTip> : null}
+    </div>
+  )
+}
+
+// "Loading…" in a frame the size of the chart it stands for, so nothing below moves when the chart
+// arrives. `height` stands for a LineChart or ColumnChart (`axis`), `bands` for StackedBands with that
+// many rows, and children for any other chart, drawn without data.
+export function ChartLoading(
+  props: { height: number; axis?: "line" | "columns" } | { bands: number } | { children: ReactNode }
+) {
+  return (
+    <div className={s.chartLoading}>
+      <div className={s.chartLoadingFrame} aria-hidden="true">
+        {"height" in props ? (
+          <>
+            <div style={{ height: props.height }} />
+            {props.axis === "columns" ? (
+              <div className={s.colLabels}>
+                <span>&nbsp;</span>
+              </div>
+            ) : (
+              <div className={s.xlab} />
+            )}
+          </>
+        ) : "bands" in props ? (
+          <>
+            <div className={s.bands}>
+              {Array.from({ length: props.bands }, (_, index) => (
+                <div key={index} className={s.bandRow}>
+                  <span className={s.bandLabel}>&nbsp;</span>
+                  <div className={s.track} />
+                  <span />
+                </div>
+              ))}
+            </div>
+            {/* Spending always names at least one category, so its legend's first line is reserved too. */}
+            <div className={s.legend}>
+              <span className={s.legendItem}>
+                <Swatch color="transparent" />
+                &nbsp;
+              </span>
+            </div>
+          </>
+        ) : (
+          props.children
+        )}
+      </div>
+      <EmptyState inline>Loading…</EmptyState>
     </div>
   )
 }

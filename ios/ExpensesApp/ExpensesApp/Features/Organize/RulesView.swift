@@ -265,8 +265,8 @@ struct RulesView: View {
                             } else {
                                 Text(suggestion.setCategoryName ?? "Keep category")
                             }
-                            Text("·")
-                            Text(AppFormatters.percent(suggestion.confidence))
+                            // "Groceries (87 %)"
+                            Text("(\(AppFormatters.percent(suggestion.confidence)))")
                                 .monospacedDigit()
                         }
                         .font(.subheadline)

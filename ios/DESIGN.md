@@ -63,6 +63,12 @@ API contracts, and tests for those facts.
 - Rows have one anatomy, `TrailingRow`: glyph, title, trailing value, and an
   optional line or bar below. The glyph and value sit on the title's first line;
   the title truncates at the value, and the value never truncates.
+- The line below says one thing and means the same on every row of a list.
+  Don't join facts with "·", or with a comma or slash standing in for it; give
+  the second fact the trailing value, a glyph mark, a day section, or a row on
+  the detail screen, or connect the parts with real words ("from", "on", "in").
+  Restructuring must not add words that weren't there. iOS has no hover, so a
+  fact that doesn't fit goes on the detail screen.
 - Use Title Case for buttons, menu items, toggles in menus, alert buttons, and
   navigation titles. Use sentence case for section headers, form rows, body text,
   placeholders, empty-state titles, and descriptions.
@@ -114,6 +120,7 @@ API contracts, and tests for those facts.
 - Custom controls when a clear native control already fits.
 - Persisting transient progress or tool activity as settled content.
 - Hiding an action behind a swipe gesture with no visible alternative.
+- Joining facts with "·" in one Text (`ast-grep` rule `ios-no-dot-separator`).
 
 ## Review Checklist
 
@@ -123,6 +130,7 @@ Check simulator screenshots before calling iOS UI work done:
 - No amount truncates; titles truncate at the value instead.
 - Row glyphs and trailing values sit on the title's first line.
 - Words follow the glossary, and numbers follow the number forms.
+- No "·" between facts; each row's line says one thing.
 - Buttons, menu items, and titles use Title Case; headers and body use sentence case.
 - Light and dark mode both read well, including card edges in dark mode.
 - The screen still works at the largest accessibility text size.

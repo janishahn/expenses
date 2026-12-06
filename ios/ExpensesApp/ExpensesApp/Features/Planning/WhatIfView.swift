@@ -429,13 +429,8 @@ private struct AdjustmentRow: View {
                 VStack(alignment: .leading, spacing: Spacing.xxs) {
                     Text(title(kind))
                         .lineLimit(2)
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: Spacing.xs) {
-                            detail(kind, separator: " ·")
-                        }
-                        VStack(alignment: .leading, spacing: Spacing.xxs) {
-                            detail(kind, separator: "")
-                        }
+                    HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
+                        detail(kind)
                     }
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -473,23 +468,23 @@ private struct AdjustmentRow: View {
         }
     }
 
-    /// `separator` ends the text before an amount on the same line.
+    /// The amount, then when it applies: "50 € every month", "45,00 € from Jan 2027", "500 € in Jan 2027".
     @ViewBuilder
-    private func detail(_ kind: AdjustmentKind, separator: String) -> some View {
+    private func detail(_ kind: AdjustmentKind) -> some View {
         let income = adjustment.txType == "income"
         switch kind {
         case .removeRule:
             Text("Recurring rule")
         case .addRule:
-            Text("\(Repeat(rawValue: adjustment.interval ?? "")?.title ?? "")\(separator)")
             AmountText(adjustment.amountCents ?? 0, decimals: false, signed: income)
+            Text((Repeat(rawValue: adjustment.interval ?? "")?.title ?? "").lowercased())
         case .modifyRule:
-            Text("From \(CalendarMonth(adjustment.effectiveMonth ?? "").abbreviatedTitle)\(separator)")
             // A rule's new amount is in the rule's currency.
             AmountText(adjustment.newAmountCents ?? 0, currencyCode: rules.first { $0.id == adjustment.ruleID }?.currencyCode ?? "EUR")
+            Text("from \(CalendarMonth(adjustment.effectiveMonth ?? "").abbreviatedTitle)")
         case .oneTime:
-            Text("\(CalendarMonth(adjustment.month ?? "").abbreviatedTitle)\(separator)")
             AmountText(adjustment.amountCents ?? 0, decimals: false, signed: income)
+            Text("in \(CalendarMonth(adjustment.month ?? "").abbreviatedTitle)")
         case .adjustCategory:
             AmountText(adjustment.newMonthlyCents ?? 0, decimals: false)
             Text("per month")
@@ -620,10 +615,16 @@ private struct AdjustmentSheet: View {
     private var ruleChip: some View {
         let rule = rules.first { $0.id == ruleID }
         return Menu {
-            Picker("Rule", selection: $ruleID) {
-                ForEach(rules) { rule in
-                    Text("\(rule.name ?? "Recurring rule") · \(model.amountsHidden ? "Hidden amount" : AppFormatters.amount(rule.amountCents, currencyCode: rule.currencyCode))")
-                        .tag(Optional(rule.id))
+            // A button with two texts shows the amount as the item's subtitle.
+            ForEach(rules) { rule in
+                Button {
+                    ruleID = rule.id
+                } label: {
+                    if rule.id == ruleID {
+                        Image(systemName: "checkmark")
+                    }
+                    Text(rule.name ?? "Recurring rule")
+                    Text(model.amountsHidden ? "Hidden amount" : AppFormatters.amount(rule.amountCents, currencyCode: rule.currencyCode))
                 }
             }
         } label: {

@@ -162,7 +162,12 @@ These tokens, the money colors, and number formatting are shared with iOS.
   borders, or bold text for selection.
 - Focus is separate from selection: a 2px `focus` ring on `:focus-visible` only.
 - Hover is the `hover` tone, gated by `(hover: hover) and (pointer: fine)`.
+  `:active` shows the same tone on every input, so a tap gets feedback the
+  moment the finger lands.
 - Icon-only buttons have an accessible name and a tooltip with the same text.
+- A filter pill counts its set values in a small badge ("Filter" 2) and names
+  them in its accessible name ("Filter, 2 tags"). Where chips beside it show
+  each filter, the pill has no count.
 
 ## Lists
 
@@ -202,8 +207,9 @@ These tokens, the money colors, and number formatting are shared with iOS.
 - Content order: title, amount, properties grid, Notes, Location map, Receipts.
 - Properties use a 92px label column: Type, Date, Category, Tags, Location,
   Reimbursed (linked records), Net. Rare properties appear only once set and are
-  added from ⋯. Bank ("Girokonto · booked 22 Oct", linking to Reconcile)
-  appears only on a transaction matched to, or created from, a statement row.
+  added from ⋯. Bank ("Girokonto", linking to Reconcile) appears only on a
+  transaction matched to, or created from, a statement row, with Booked ("22
+  Oct") beside it when the bank booked it on another day.
 - Values edit in place. Pickers open as popovers anchored to the value. Changes
   save immediately. A failed save keeps the entered value and shows the error at
   that field.
@@ -280,8 +286,8 @@ Every chart is a `ChartCard`:
 - A floating tooltip shows the exact values. It follows the pointer without
   animating its position.
 - Clicking a mark opens the ledger filtered to that slice, with a breadcrumb such
-  as "Dashboard › Travel · Aug 2026". On touch, the first tap shows the tooltip
-  with a Transactions link.
+  as "Dashboard › Travel" and the period in the period pill. On touch, the first
+  tap shows the tooltip with a Transactions link.
 
 Chart styles:
 
@@ -387,7 +393,7 @@ pages below fix the structure; the current pages show the content.
   and Recent side by side, Spending by category full width, Category share and
   Budgets side by side, Durable purchases. No create action. The header holds
   the privacy toggle. On mobile a summary card replaces the strip: Spent with its
-  comparison, the overall budget (bar, left and per day, likely total) when one
+  comparison, the overall budget (bar, left, likely total) when one
   is set, then Balance, Income, and Net in one row. Then Budgets, Recent,
   Balance, Spending by category, Category share as a small ring with its five
   largest shares, and Durable purchases. With the portfolio on too, Net worth
@@ -406,8 +412,9 @@ pages below fix the structure; the current pages show the content.
   hidden.
 - **Budgets.** View row: month control. Strip: Overall budget, Spent, Left,
   Projected. Overall pace chart. One list with Monthly and Annual bands; each
-  row shows the bar with the pace tick and "left" or "over". The peek shows the
-  amount with its usual amount when adjusted, Applies to, Projected (in `over`
+  row shows the bar with the pace tick and "left" or "over"; a row adjusted for
+  the month carries a sliders flag ("Adjusted from 450 €"). The peek shows the
+  amount, Usually when adjusted, Applies to, Projected (in `over`
   when it exceeds the limit), daily allowance, the pace chart, and top spending
   days.
 - **Forecast.** View row: horizon and model segmented controls. Strip: balance
@@ -627,10 +634,10 @@ pages below fix the structure; the current pages show the content.
 - **Recurring.** Views: Commitments (strip, Expenses and Income bands) and Audit
   (annual totals, Annual mix donut, true-cost list). The peek holds the
   schedule, Cost, Upcoming, and Posted sections.
-- **Tags.** Rows: tag, auto-add window or archive date, budget exclusion
-  marker, uses, and the tag's expenses in the selected period (the figure its
-  detail view shows), with income as a smaller `+` figure before it when
-  present. Bands show counts only: tags overlap, so their amounts never add up
+- **Tags.** Rows: tag, archive date, flags for auto-add now or later
+  ("Auto-add until 12 Dec") and budget exclusion, uses, and the tag's expenses
+  in the selected period (the figure its detail view shows), with income as a
+  smaller `+` figure before it when present. Bands show counts only: tags overlap, so their amounts never add up
   to a total. Sort: Spent, Usage, Name, Date created (oldest first by
   default, for a chronological list). The peek shows the created date. Mobile
   rows show tag, marker, and expenses.
@@ -661,13 +668,14 @@ pages below fix the structure; the current pages show the content.
   Cash withdrawal, Transfer between my accounts, Not something I track, Other
   reason… (free text). ⋯ in the header holds "Ignore remaining rows…", which
   confirms and then ignores every row to review in the account filter, on
-  every page. The peek shows Booked, Account, Purpose, the candidates
-  as radio rows, and a search over all transactions; picking one with another
-  amount adds a switch, on by default, to set it to the bank amount. The peek
-  footer is always Match, Create…, then Ignore; only the ink fill moves (Match
-  when candidates exist, Create… otherwise). Resolved lists matched, created,
-  and ignored rows newest first with an outcome filter; its peek shows the
-  outcome, the linked transaction or the reason, and Reopen. Reopening a
+  every page. The peek shows Booked, Account, Purpose (only a real one), the
+  candidates as radio rows, and a search over all transactions; picking one
+  with another amount adds a switch, on by default, to set it to the bank
+  amount. The peek footer is always Match, Create…, then Ignore; only the ink
+  fill moves (Match when candidates exist, Create… otherwise). Resolved lists
+  matched, created, and ignored rows newest first with an outcome filter, each
+  with its outcome icon (tooltip "Matched", "Created", or "Ignored"); its peek
+  shows the outcome, the linked transaction or the reason, and Reopen. Reopening a
   created row asks whether to keep the transaction or move it to Trash. Every
   action shows an Undo toast; undoing a create moves the transaction to Trash.
   Import: choose an existing account (or add one) and drop a Commerzbank CSV;
@@ -735,7 +743,7 @@ pages below fix the structure; the current pages show the content.
 
 Allowed text beyond labels and data:
 
-- Icon-button tooltips.
+- Icon tooltips.
 - One-line consequence warnings before destructive or irreversible actions.
 - One-line empty states that end in an action.
 - Definitions of Glossary terms, one or two sentences from `ui/src/app/terms.ts`, in a
@@ -750,6 +758,16 @@ Everything else is banned: subtitles, eyebrows, field helper text, button
 sublines, menu-item descriptions, page intros, and "Learn more" prose. Titles are
 plain nouns ("Budgets", not "Your budgets at a glance"). Placeholders are a field
 name or a real example, never an instruction.
+
+One label says one thing. Don't join two facts with "·", or with a comma or
+slash standing in for it. Give the second fact its own place (a property, a
+column, a row flag icon, or a muted line), connect the parts with real words
+("from", "in", "on"), or drop it when the screen already shows it.
+Restructuring a label must not add words that weren't there.
+
+Tooltips go only on icons. Their text equals the icon's accessible name, and
+what they say is also on the peek or detail screen, or is a nice-to-have.
+Facts you scan a list for stay as text.
 
 ## Glossary
 
@@ -861,6 +879,7 @@ widths, light and dark:
 9. Charts name at most seven categories, mark the month in progress, and keep
    exact values in the table.
 10. Copy adds no explanation the layout or labels already give.
+11. No label joins two facts with "·", and only icons carry tooltips.
 
 `uv run ui-shots` saves every route in each layout and scheme for this pass.
 
@@ -897,6 +916,11 @@ change to this document.
   except Tailwind's `sr-only`. Tailwind supplies only the CSS reset.
 - Local rule `design/icon-size`: a Phosphor icon's `size` is an `ICON_SIZE`
   constant.
+- Local rule `design/no-dot-separator`: no "·" in strings, templates, or JSX
+  text outside the tests. A browser title, which is not a label in the app,
+  opts out with a disable comment that gives that reason. The `ast-grep` rule
+  `no-dot-separator` holds server strings the apps show, such as Assistant
+  card details and PDF text, to the same rule.
 - Local rule `design/no-hand-formatted-numbers`, in `src/pages/` and
   `src/app/` outside `format.ts`: no `toFixed`, no percent or sign built in a
   template, concatenation, or JSX text.
@@ -929,6 +953,7 @@ diff.
   decorative blur.
 - Monospace numbers, uppercase kickers, eyebrows, subtitles, helper text, and
   page intros.
+- Labels that join two facts with "·", and tooltips on text.
 - Red expenses and minus signs on expenses.
 - Per-row action buttons outside triage queues, and a global create button.
 - `transition: all`, `ease-in`, `scale(0)`, staggered entrances, load

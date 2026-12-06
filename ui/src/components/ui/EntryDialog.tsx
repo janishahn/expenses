@@ -1,8 +1,8 @@
-import { forwardRef, useEffect, useId, useRef, type FormEvent, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react"
+import { forwardRef, useEffect, useId, useImperativeHandle, useRef, type FormEvent, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react"
 import clsx from "clsx"
 import { confirmDialog } from "../confirm"
 import { Button } from "./Button"
-import { Dialog } from "./Dialog"
+import { Dialog, ErrorText } from "./Dialog"
 import s from "./kit.module.css"
 
 // Every create action: the Expense/Income control in the header, amount first in the large
@@ -82,13 +82,7 @@ export function EntryDialog({
       <form id={formId} noValidate onSubmit={submit} onInput={() => (edited.current = true)}>
         {templates ? <div className={s.tplRow}>{templates}</div> : null}
         {children}
-        {error ? (
-          <div className={s.dgPreview}>
-            <span role="alert" className={s.errText}>
-              {error}
-            </span>
-          </div>
-        ) : null}
+        {error ? <ErrorText>{error}</ErrorText> : null}
       </form>
     </Dialog>
   )
@@ -114,36 +108,34 @@ export const EntryAmount = forwardRef<HTMLInputElement, EntryInputProps>(functio
         className={clsx(s.dgAmt, income && s.dgAmtIn)}
         {...props}
       />
-      {error ? (
-        <div className={s.dgPreview}>
-          <span id={errorId} role="alert" className={s.errText}>
-            {error}
-          </span>
-        </div>
-      ) : null}
+      {error ? <ErrorText id={errorId}>{error}</ErrorText> : null}
     </>
   )
 })
 
 export const EntryName = forwardRef<HTMLInputElement, EntryInputProps>(function EntryName({ error, ...props }, ref) {
   const errorId = useId()
+  const input = useRef<HTMLInputElement>(null)
+  useImperativeHandle(ref, () => input.current as HTMLInputElement)
+  // A prefilled name opens showing its start, with the caret there, rather than scrolled to its end.
+  const { autoFocus } = props
+  useEffect(() => {
+    const field = input.current
+    if (!autoFocus || !field || document.activeElement !== field) return
+    field.setSelectionRange(0, 0)
+    field.scrollLeft = 0
+  }, [autoFocus])
   return (
     <>
       <input
-        ref={ref}
+        ref={input}
         autoComplete="off"
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
         className={s.dgName}
         {...props}
       />
-      {error ? (
-        <div className={s.dgPreview}>
-          <span id={errorId} role="alert" className={s.errText}>
-            {error}
-          </span>
-        </div>
-      ) : null}
+      {error ? <ErrorText id={errorId}>{error}</ErrorText> : null}
     </>
   )
 })

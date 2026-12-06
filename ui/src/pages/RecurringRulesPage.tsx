@@ -31,7 +31,7 @@ import { EntryAmount, EntryChips, EntryDialog, EntryName, EntryPreview } from ".
 import { useIsDesktop } from "../components/ui/layout-state"
 import { AmountCell, Cell, List, ListHead, Row, type Columns } from "../components/ui/LedgerRow"
 import { Menu, MenuItem } from "../components/ui/Menu"
-import { Panel, PanelError, PanelLoading, ViewRow } from "../components/ui/Panel"
+import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
 import { Peek, PeekLayout, PeekSection } from "../components/ui/Peek"
 import { Pill } from "../components/ui/Pill"
 import { Popover, PopoverActions } from "../components/ui/Popover"
@@ -47,6 +47,7 @@ import {
   MONTH_DAY_POLICIES,
   fullDate,
   needsMonthDayPolicy,
+  nextDatesText,
   repeatsText,
   ruleLabel,
   rulePayload,
@@ -68,7 +69,7 @@ type Schedule = { unit: IntervalUnit; count: number; policy: MonthDayPolicy }
 const COMMITMENT_COLUMNS: Columns = {
   columns: "18px minmax(0, 1fr) 120px 120px 120px 20px 110px",
   narrowColumns: "18px minmax(0, 1fr) 120px 20px 110px",
-  mobileColumns: "18px minmax(0, 1fr) auto auto",
+  mobileColumns: "18px minmax(0, 1fr) auto",
 }
 const AUDIT_COLUMNS: Columns = {
   columns: "18px minmax(0, 1fr) 110px 80px 100px 100px 100px",
@@ -219,7 +220,7 @@ function RepeatsPopover({
       <form onSubmit={submit}>
         <FieldGrid narrow>
           <Field label="Every">
-            <TextField type="number" min={1} step={1} autoFocus value={count} onChange={(event) => setCount(event.target.value)} />
+            <TextField type="number" inputMode="numeric" min={1} step={1} autoFocus value={count} onChange={(event) => setCount(event.target.value)} />
           </Field>
           <Field label="Unit">
             <Select value={unit} onChange={(event) => setUnit(event.target.value as IntervalUnit)}>
@@ -434,7 +435,7 @@ function AddRuleDialog({ data, onClose }: { data: RecurringResponse; onClose: ()
           : upcoming.isError
             ? "Preview unavailable"
             : dates.length
-              ? `Next ${dates.map((date) => shortDate(date, now)).join(" · ")}`
+              ? nextDatesText(dates, now)
               : null}
       </EntryPreview>
     </EntryDialog>
@@ -671,7 +672,7 @@ function RulePeek({ rule: stored, data, onClose }: { rule: RecurringRule; data: 
       ) : null}
       <PeekSection title="Upcoming">
         {dates.length ? (
-          <TagChips names={dates.map((date) => shortDate(date, now))} max={dates.length} />
+          <TagChips names={dates.map((date) => shortDate(date, now))} max={dates.length} wrap />
         ) : (
           <EmptyState inline>{upcoming.isLoading ? "Loading…" : "None"}</EmptyState>
         )}
@@ -723,10 +724,41 @@ function RecurringRulesPage() {
     queryFn: () => apiFetch<RecurringResponse>("/api/recurring"),
   })
 
-  if (isLoading) return <PanelLoading title="Recurring" label="Loading recurring rules…" />
-  if (error || !data) return <PanelError title="Recurring" message="Unable to load recurring rules." />
-
   const update = (values: Record<string, string | null>) => setSearchParams(buildSearchParams(searchParams, values))
+  // The header and view row stay in every state, so the page does not move when the rules arrive.
+  const addButton = (
+    <Button variant="primary" icon={PlusIcon} aria-label="Add rule" disabled={!data} onClick={() => setAdding(true)}>
+      {isDesktop ? "Add rule" : "Add"}
+    </Button>
+  )
+  const viewRow = (
+    <ViewRow>
+      <SegmentedControl
+        label="Recurring view"
+        value={view}
+        options={[
+          { value: "commitments", label: "Commitments" },
+          { value: "audit", label: "Audit" },
+        ]}
+        onChange={(next) => update({ view: next === "audit" ? "audit" : null })}
+      />
+    </ViewRow>
+  )
+  if (isLoading) {
+    return (
+      <Panel title="Recurring" actions={addButton} viewRow={viewRow}>
+        <LoadingBody label="Loading recurring rules…" />
+      </Panel>
+    )
+  }
+  if (error || !data) {
+    return (
+      <Panel title="Recurring" actions={addButton} viewRow={viewRow}>
+        <ErrorBody message="Unable to load recurring rules." />
+      </Panel>
+    )
+  }
+
   const closePeek = () => setSearchParams(buildSearchParams(searchParams, { peek: null }), { replace: true })
   const stats = data.stats
   const expenses = data.rules.filter((rule) => rule.type === "expense")
@@ -742,14 +774,18 @@ function RecurringRulesPage() {
       onOpen={() => update({ peek: String(rule.id) })}
     >
       <CategoryGlyph color={rule.category?.color} icon={rule.category?.icon} name={rule.category?.name} />
-      <Cell strong>{ruleLabel(rule)}</Cell>
+      <Cell strong detail={`Next ${shortDate(rule.next_occurrence, now)}`} detailOn="mobile">
+        {ruleLabel(rule)}
+      </Cell>
       <Cell tone="muted" hide="narrow">
         {rule.category?.name ?? "Uncategorized"}
       </Cell>
       <Cell tone="muted" hide="narrow">
         {repeatsText(rule.interval_unit, rule.interval_count)}
       </Cell>
-      <Cell tone="muted">Next {shortDate(rule.next_occurrence, now)}</Cell>
+      <Cell tone="muted" hide="mobile">
+        Next {shortDate(rule.next_occurrence, now)}
+      </Cell>
       <Cell tone="faint" hide="mobile">
         {rule.auto_post ? <LightningIcon size={ICON_SIZE.chrome} role="img" aria-label="Posts automatically" /> : null}
       </Cell>
@@ -957,24 +993,8 @@ function RecurringRulesPage() {
       title="Recurring"
       layout="fill"
       peekOpen={peek !== null}
-      actions={
-        <Button variant="primary" icon={PlusIcon} aria-label="Add rule" onClick={() => setAdding(true)}>
-          {isDesktop ? "Add rule" : "Add"}
-        </Button>
-      }
-      viewRow={
-        <ViewRow>
-          <SegmentedControl
-            label="Recurring view"
-            value={view}
-            options={[
-              { value: "commitments", label: "Commitments" },
-              { value: "audit", label: "Audit" },
-            ]}
-            onChange={(next) => update({ view: next === "audit" ? "audit" : null })}
-          />
-        </ViewRow>
-      }
+      actions={addButton}
+      viewRow={viewRow}
     >
       <PeekLayout scroll peek={peek} main={(view === "audit" ? audit : commitments) ?? empty} />
       {adding ? <AddRuleDialog data={data} onClose={() => setAdding(false)} /> : null}

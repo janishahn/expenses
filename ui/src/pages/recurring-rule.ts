@@ -139,6 +139,18 @@ export function shortDate(iso: string, now: Date): string {
   return date.getUTCFullYear() === now.getFullYear() ? dayMonth(date) : `${dayMonth(date)} ${date.getUTCFullYear()}`
 }
 
+// "Next on 4 Dec, then 4 Jan, 4 Feb and 4 Mar 2027": a year closes each run of dates outside this year.
+export function nextDatesText(dates: string[], now: Date): string {
+  const years = dates.map((iso) => isoDate(iso).getUTCFullYear())
+  const labels = dates.map((iso, index) =>
+    years[index] !== now.getFullYear() && years[index + 1] !== years[index] ? fullDate(iso) : dayMonth(isoDate(iso))
+  )
+  const [first, ...rest] = labels
+  if (!rest.length) return `Next on ${first}`
+  const then = rest.length > 1 ? `${rest.slice(0, -1).join(", ")} and ${rest[rest.length - 1]}` : rest[0]
+  return `Next on ${first}, then ${then}`
+}
+
 export function fullDate(iso: string): string {
   const date = isoDate(iso)
   return `${dayMonth(date)} ${date.getUTCFullYear()}`

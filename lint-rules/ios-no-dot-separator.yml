@@ -1,0 +1,15 @@
+id: ios-no-dot-separator
+language: swift
+files:
+  - ios/**/*.swift
+severity: error
+message: A middle dot joins two facts in one label.
+note: >-
+  A row's line says one thing. Give the second fact its own place (the trailing
+  value, a glyph mark, a day section, a row on the detail screen) or connect
+  the parts with real words ("from", "on", "in"). See ios/DESIGN.md.
+rule:
+  any:
+    - kind: line_string_literal
+    - kind: multi_line_string_literal
+  regex: "·"

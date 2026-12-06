@@ -51,6 +51,10 @@ struct AssistantApprovalCard: Decodable, Equatable {
 
         let title: String
         let detail: String?
+        /// Shown as tag pills after the detail.
+        let tags: [String]
+        /// Muted lines under the title, one fact each, such as notes or each change an edit makes.
+        let lines: [String]
         let category: Category?
         /// Transaction rows only.
         let date: Date?
@@ -60,9 +64,23 @@ struct AssistantApprovalCard: Decodable, Equatable {
         let income: Bool
 
         enum CodingKeys: String, CodingKey {
-            case title, detail, category, date, income
+            case title, detail, tags, lines, category, date, income
             case amountCents = "amount_cents"
             case ofCents = "of_cents"
+        }
+
+        // A server from before tags and lines sends neither.
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            title = try container.decode(String.self, forKey: .title)
+            detail = try container.decodeIfPresent(String.self, forKey: .detail)
+            tags = try container.decodeIfPresent([String].self, forKey: .tags) ?? []
+            lines = try container.decodeIfPresent([String].self, forKey: .lines) ?? []
+            category = try container.decodeIfPresent(Category.self, forKey: .category)
+            date = try container.decodeIfPresent(Date.self, forKey: .date)
+            amountCents = try container.decodeIfPresent(Int.self, forKey: .amountCents)
+            ofCents = try container.decodeIfPresent(Int.self, forKey: .ofCents)
+            income = try container.decode(Bool.self, forKey: .income)
         }
     }
 
@@ -113,7 +131,7 @@ struct AssistantItem: Decodable, Identifiable, Equatable {
     let seconds: Int?
     /// Tool only, such as "Spending by category, May 2026".
     let label: String
-    /// Tool only, what the read found, such as "3 categories · 1 234,56 €".
+    /// Tool only, what the read found, such as "1 of 7 budgets over".
     let detail: String?
     /// Approval only.
     let card: AssistantApprovalCard?
@@ -213,8 +231,23 @@ struct AssistantChat: Decodable {
         }
     }
 
+    /// The turn still running in the chat, as far as it got.
+    struct Running: Decodable {
+        let userText: String
+        /// The ids of the images sent with the question; a new question's images are saved when its turn ends.
+        let images: [Int]
+        let items: [AssistantItem]
+
+        enum CodingKeys: String, CodingKey {
+            case images, items
+            case userText = "user_text"
+        }
+    }
+
     let id: String
+    /// Without the turn that is running, which a retry or a decided card rewrites.
     let turns: [Turn]
+    let running: Running?
 }
 
 /// A question and its answer as the Assistant screen shows them.

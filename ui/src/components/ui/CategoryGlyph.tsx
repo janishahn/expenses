@@ -11,6 +11,7 @@ import { instrumentSlot } from "../../app/portfolio"
 import { CategoryIconSvg } from "../CategoryIcon"
 import s from "./kit.module.css"
 import { categoryColor } from "./tokens"
+import { Tooltip } from "./Tooltip"
 
 export function CategoryGlyph({
   color,
@@ -33,11 +34,20 @@ export function CategoryGlyph({
 }
 
 // A faint glyph for rows that stand for an action or kind rather than a category.
-export function IconGlyph({ icon: IconComponent }: { icon: Icon }) {
+// With a label, the glyph names a state, such as a bank row's outcome, and shows it as a tooltip.
+export function IconGlyph({ icon: IconComponent, label }: { icon: Icon; label?: string }) {
+  if (!label)
+    return (
+      <span aria-hidden="true" className={clsx(s.glyph, s.faint)}>
+        <IconComponent />
+      </span>
+    )
   return (
-    <span aria-hidden="true" className={clsx(s.glyph, s.faint)}>
-      <IconComponent />
-    </span>
+    <Tooltip label={label}>
+      <span role="img" aria-label={label} className={clsx(s.glyph, s.faint)}>
+        <IconComponent aria-hidden="true" />
+      </span>
+    </Tooltip>
   )
 }
 

@@ -49,20 +49,21 @@ export async function stopJourney(page: Page) {
       return response.ok() ? ((await response.json()) as { turns: { status: string }[] }).turns[0]?.status : null
     })
     .toBe("stopped")
-  // The saved turn can't tell Stop from a closed page, so a reopened chat says Interrupted.
   await page.reload()
   await expect(assistantTurns(page).last()).toContainText("Word30")
-  await expect(assistantTurns(page).last()).toContainText("Interrupted")
+  await expect(assistantTurns(page).last()).toContainText("Stopped")
 
-  // Reloading mid-answer ends the run the same way, and the reloaded chat shows what was written.
+  // The answer runs on the server, so a reloaded page follows it as it streams.
   await page.getByRole("button", { name: "New chat" }).click()
   await sendQuestion(page, unique("Give me a slow answer"))
   await expect(assistantTurns(page).last().locator("p")).toContainText("Word30")
   await expect(page).toHaveURL(/[?&]chat=[0-9a-f]+/)
   await page.reload()
   await expect(assistantTurns(page).last()).toContainText("Word30")
+  await expect(assistantTurns(page).last().locator("p")).toContainText("Word90")
+  await page.getByRole("button", { name: "Stop" }).click()
+  await expect(assistantTurns(page).last()).toContainText("Stopped")
   await expect(assistantTurns(page).last()).not.toContainText("Word399")
-  await expect(assistantTurns(page).last()).toContainText("Interrupted")
 }
 
 export async function editAndUndoJourney(page: Page) {
@@ -87,9 +88,8 @@ export async function editAndUndoJourney(page: Page) {
   await page.goto("/assistant")
   await sendQuestion(page, `Tag the coffees as work ${token}`)
   const card = assistantTurns(page).last().getByRole("region", { name: "Update 2 transactions" })
-  await expect(card).toContainText("Add work")
+  await expect(card).toContainText("Add tag work")
   await expect(card.getByText(`Coffee ${token}`, { exact: true })).toHaveCount(2)
-  await expect(card).toContainText("+work")
   await card.getByRole("button", { name: "Update" }).click()
   await expect(card).toContainText("Updated")
   await expect(assistantTurns(page).last()).toContainText("Done: Updated 2 transactions.")
@@ -99,7 +99,7 @@ export async function editAndUndoJourney(page: Page) {
   await sendQuestion(page, "Undo that")
   const undo = assistantTurns(page).last().getByRole("region", { name: "Undo: Updated 2 transactions" })
   await expect(undo.getByText(`Coffee ${token}`, { exact: true })).toHaveCount(2)
-  await expect(undo).toContainText("−work")
+  await expect(undo).toContainText("Remove tag work")
   await undo.getByRole("button", { name: "Undo" }).click()
   await expect(undo).toContainText("Undone")
   await expect.poll(tags).toEqual([[], []])

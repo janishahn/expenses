@@ -747,7 +747,7 @@ struct TooltipRow<Value: View>: View {
     }
 }
 
-/// Whole-euro labels on three grid lines, for full-page analysis charts. While amounts
+/// Whole-euro labels on three grid lines, for amount charts. While amounts
 /// are hidden only the grid lines show.
 private struct AmountYAxis: ViewModifier {
     @Environment(AppModel.self) private var model

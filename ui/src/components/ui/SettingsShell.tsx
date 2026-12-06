@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type FormEvent, type ReactNode } from "react"
+import { useLayoutEffect, useRef, type FormEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import type { Icon } from "@phosphor-icons/react"
 import { CaretLeftIcon } from "@phosphor-icons/react/CaretLeft"
@@ -67,7 +67,8 @@ export function SettingsShell({
   }, [current, isDesktop])
   const sidebar = useFrameSidebar()
   const { setOverridden } = sidebar
-  useEffect(() => {
+  // Before paint, so the app nav and the section list never show together.
+  useLayoutEffect(() => {
     if (!isDesktop) return
     setOverridden(true)
     return () => setOverridden(false)
@@ -130,7 +131,7 @@ export function SettingRow({
   children,
 }: {
   label: ReactNode
-  // Secondary facts after the label, such as when a token was last used.
+  // One secondary fact on a faint line under the label, such as when a token was last used.
   detail?: ReactNode
   stack?: boolean
   children?: ReactNode
@@ -139,7 +140,7 @@ export function SettingRow({
     <div className={clsx(s.srow, stack && s.srowStack)}>
       <div className={s.srowLabel}>
         {label}
-        {detail != null ? <span className={s.faint}> · {detail}</span> : null}
+        {detail != null ? <div className={s.srowDetail}>{detail}</div> : null}
       </div>
       {children != null ? <div className={s.srowValue}>{children}</div> : null}
     </div>

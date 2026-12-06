@@ -210,7 +210,7 @@ struct AddRecurringRuleSheet: View {
         )
     }
 
-    // "Next 13 Nov · 13 Dec · 13 Jan", up to the end.
+    // "Next on 4 Dec, then 4 Jan, 4 Feb and 4 Mar 2027", up to the end.
     private var upcomingText: String? {
         switch upcoming {
         case nil:
@@ -223,8 +223,24 @@ struct AddRecurringRuleSheet: View {
             }
             let last = end.map { ruleDay(AppFormatters.isoDay($0)) }
             let days = preview.occurrences.filter { day in last.map { day <= $0 } ?? true }
+            // A year shows once, on the last date in it, and not for the current year.
             // No-break spaces keep each date on one line.
-            return days.isEmpty ? nil : "Next " + days.map { AppFormatters.shortDay(AppFormatters.localDay($0)).replacingOccurrences(of: " ", with: "\u{00A0}") }.joined(separator: " · ")
+            let style = Date.FormatStyle(timeZone: .gmt).day().month(.abbreviated)
+            let year = { (day: Date) in Calendar.gregorianDays.component(.year, from: day) }
+            let shown = days.enumerated().map { index, day in
+                let closesYear = index == days.count - 1 || year(days[index + 1]) != year(day)
+                let text = day.formatted(closesYear && year(day) != year(.now) ? style.year() : style)
+                return text.replacingOccurrences(of: " ", with: "\u{00A0}")
+            }
+            guard let first = shown.first else {
+                return nil
+            }
+            let rest = shown.dropFirst()
+            guard let last = rest.last else {
+                return "Next on \(first)"
+            }
+            let then = rest.count == 1 ? last : "\(rest.dropLast().joined(separator: ", ")) and \(last)"
+            return "Next on \(first), then \(then)"
         }
     }
 

@@ -62,7 +62,7 @@ test.describe("Admin Import Page", () => {
     await expect(rules).toContainText("9,99 €")
 
     await page.getByRole("button", { name: "Import", exact: true }).click()
-    await expect(page.getByRole("status").filter({ hasText: /^Imported\./ })).toBeVisible()
+    await expect(page.getByRole("status").filter({ hasText: /^Imported \d+ transactions?/ })).toBeVisible()
     await expect(page.getByText("Drop a .db file or choose one")).toBeVisible()
 
     const imported = await page.request.get(`/api/transactions?period=all&q=${encodeURIComponent(`Legacy lunch ${category}`)}`)

@@ -22,7 +22,7 @@ import { TrashIcon } from "@phosphor-icons/react/Trash"
 import { XIcon } from "@phosphor-icons/react/X"
 import { useLocation, useNavigate, useOutletContext, useSearchParams } from "react-router-dom"
 import { apiFetch, getApiErrorMessage } from "../app/api"
-import type { TagsResponse, TransactionsResponse, TransactionsSummary } from "../app/api-types"
+import type { TagsResponse, TemplatesResponse, TransactionsResponse, TransactionsSummary } from "../app/api-types"
 import type { AppShellOutletContext } from "../app/AppShell"
 import { setPrivacy, usePrivacy } from "../app/privacy"
 import { dayNet, groupByDay, invalidateTransactionData, reimbursementOf, relativeDayLabel, rowTitle, useSettledSearch } from "../app/transactions"
@@ -44,13 +44,7 @@ import { Menu, MenuItem, MenuLink, MenuSeparator } from "../components/ui/Menu"
 import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
 import { PeekLayout, PeekLoader } from "../components/ui/Peek"
 import { PeriodControl } from "../components/ui/PeriodControl"
-import {
-  DEFAULT_PERIOD_PRESETS,
-  periodFromSearch,
-  periodLabel,
-  writePeriodToSearch,
-  type PeriodSelection,
-} from "../components/ui/period"
+import { periodFromSearch, writePeriodToSearch, type PeriodSelection } from "../components/ui/period"
 import { Pill } from "../components/ui/Pill"
 import { Popover } from "../components/ui/Popover"
 import { PrintLedger } from "../components/ui/PrintLedger"
@@ -174,6 +168,11 @@ function TransactionsPage() {
     queryKey: ["tags", "options"],
     queryFn: () => apiFetch<TagsResponse>("/api/tags/options"),
   })
+  // Loaded ahead for the add dialog, whose templates row would otherwise appear after it opens and move the form.
+  useQuery({
+    queryKey: ["templates"],
+    queryFn: () => apiFetch<TemplatesResponse>("/api/templates"),
+  })
   // Query-wide bulk edits trust only a count fetched for the current filters.
   const settled = isFetching || isPlaceholderData ? undefined : data
 
@@ -294,16 +293,24 @@ function TransactionsPage() {
       />
     </ViewRow>
   )
+  // Search and ⋯ hold their places until the list arrives, so Add does not move.
+  const loadingActions = (
+    <>
+      <IconButton icon={MagnifyingGlassIcon} label="Search" disabled />
+      {addButton}
+      <IconButton icon={DotsThreeIcon} label="More actions" disabled />
+    </>
+  )
   if (isLoading) {
     return (
-      <Panel title="Transactions" actions={<>{null}{addButton}{null}</>} viewRow={loadingViewRow}>
+      <Panel title="Transactions" actions={loadingActions} viewRow={loadingViewRow}>
         <LoadingBody label="Loading transactions…" />
       </Panel>
     )
   }
   if (error || !data) {
     return (
-      <Panel title="Transactions" actions={<>{null}{addButton}{null}</>} viewRow={loadingViewRow}>
+      <Panel title="Transactions" actions={loadingActions} viewRow={loadingViewRow}>
         <ErrorBody message="Unable to load transactions." />
       </Panel>
     )
@@ -326,10 +333,8 @@ function TransactionsPage() {
     fromParam === "dashboard" || fromParam === "insights" || fromParam === "categories" || fromParam === "digest"
       ? ORIGINS[fromParam]
       : null
-  // A drill-down names its slice, such as "Travel · Aug 2026".
-  const title = origin
-    ? [categoryFilter?.name, periodLabel(period, DEFAULT_PERIOD_PRESETS)].filter(Boolean).join(" · ")
-    : "Transactions"
+  // A drill-down names its category, such as "Travel"; the period pill below shows the period.
+  const title = (origin && categoryFilter?.name) || "Transactions"
   const searchVisible = searchOpen || Boolean(searchQuery)
 
   const updateList = (updates: Record<string, string | null>, replace = false) =>
@@ -619,7 +624,7 @@ function TransactionsPage() {
       align="end"
       trigger={
         <Pill icon={FunnelIcon} set={filterCount > 0}>
-          {filterCount ? `Filter · ${filterCount}` : "Filter"}
+          Filter
         </Pill>
       }
     >

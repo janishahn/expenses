@@ -94,13 +94,13 @@ test.describe("Insights Page", () => {
     await expect(metric(page, "Spent")).toContainText("120,00 €")
     await expect(metric(page, "Spent")).not.toContainText("620,00 €")
     await page.keyboard.press("Escape")
-    await expect(page.getByRole("button", { name: "Filter · 1" })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Filter, 1 tag" })).toBeVisible()
 
     await page.reload()
-    await expect(page.getByRole("button", { name: "Filter · 1" })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Filter, 1 tag" })).toBeVisible()
     await expect(metric(page, "Spent")).toContainText("120,00 €")
 
-    await page.getByRole("button", { name: "Filter · 1" }).click()
+    await page.getByRole("button", { name: "Filter, 1 tag" }).click()
     await page.getByRole("dialog", { name: "Filter" }).getByRole("checkbox", { name: "Trip" }).click()
     await expect(page).not.toHaveURL(/exclude_tags=/)
     await expect(metric(page, "Spent")).toContainText("620,00 €")

@@ -22,38 +22,40 @@ struct UncategorizedView: View {
                 if response.items.isEmpty {
                     emptyState
                 } else {
-                    Section {
-                        ForEach(response.items) { row in
-                            NavigationLink {
-                                TransactionDetailView(transactionID: row.id)
-                            } label: {
-                                rowLabel(row, definition: response.definition)
-                            }
-                            .navigationLinkIndicatorVisibility(.hidden)
-                            .swipeActions(edge: .leading) {
-                                if let suggested = suggestedCategory(row, definition: response.definition) {
-                                    Button("Accept", systemImage: "checkmark") {
-                                        Task { await categorize([row.id], categoryID: suggested.id) }
-                                    }
-                                    .tint(ExpensesTheme.focus(for: scheme))
+                    ForEach(dayRuns(response.items, day: \.transaction.date), id: \.rows[0].id) { run in
+                        Section(AppFormatters.bookingDay(run.date)) {
+                            ForEach(run.rows) { row in
+                                NavigationLink {
+                                    TransactionDetailView(transactionID: row.id)
+                                } label: {
+                                    rowLabel(row, definition: response.definition)
                                 }
-                            }
-                            .contextMenu {
-                                if let suggested = suggestedCategory(row, definition: response.definition) {
-                                    Button("Accept \(suggested.name)", systemImage: "checkmark") {
-                                        Task { await categorize([row.id], categoryID: suggested.id) }
-                                    }
-                                    Button("Reject Suggestion", systemImage: "xmark") {
-                                        Task { await dismiss(row) }
+                                .navigationLinkIndicatorVisibility(.hidden)
+                                .swipeActions(edge: .leading) {
+                                    if let suggested = suggestedCategory(row, definition: response.definition) {
+                                        Button("Accept", systemImage: "checkmark") {
+                                            Task { await categorize([row.id], categoryID: suggested.id) }
+                                        }
+                                        .tint(ExpensesTheme.focus(for: scheme))
                                     }
                                 }
-                                Button("Choose Category", systemImage: "square.on.circle") {
-                                    choosingFor = .row(row)
+                                .contextMenu {
+                                    if let suggested = suggestedCategory(row, definition: response.definition) {
+                                        Button("Accept \(suggested.name)", systemImage: "checkmark") {
+                                            Task { await categorize([row.id], categoryID: suggested.id) }
+                                        }
+                                        Button("Reject Suggestion", systemImage: "xmark") {
+                                            Task { await dismiss(row) }
+                                        }
+                                    }
+                                    Button("Choose Category", systemImage: "square.on.circle") {
+                                        choosingFor = .row(row)
+                                    }
                                 }
                             }
                         }
+                        .expensesRowBackground()
                     }
-                    .expensesRowBackground()
                     if response.hasMore {
                         NextPageSection(page: response.page) {
                             await model.loadUncategorizedTransactions(nextPage: true)
@@ -169,12 +171,12 @@ struct UncategorizedView: View {
 
     private func rowLabel(_ row: UncategorizedTransaction, definition: UncategorizedDefinition) -> some View {
         let suggested = suggestedCategory(row, definition: definition)
-        let day = AppFormatters.shortDay(AppFormatters.localDay(row.transaction.date))
         return LedgerRow(
             title: row.transaction.title ?? "Untitled",
+            // "Groceries (87 %)"
             detail: suggested.map { category in
-                "\(day) · \(category.name) · \(AppFormatters.percent(row.suggestion?.confidence ?? 0))"
-            } ?? day,
+                "\(category.name) (\(AppFormatters.percent(row.suggestion?.confidence ?? 0)))"
+            },
             categoryID: suggested?.id,
             iconKey: suggested?.icon,
             categoryName: suggested?.name,

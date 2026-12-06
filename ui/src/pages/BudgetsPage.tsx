@@ -9,26 +9,28 @@ import { DotsThreeIcon } from "@phosphor-icons/react/DotsThree"
 import { PencilSimpleIcon } from "@phosphor-icons/react/PencilSimple"
 import { PlusIcon } from "@phosphor-icons/react/Plus"
 import { ShapesIcon } from "@phosphor-icons/react/Shapes"
+import { SlidersHorizontalIcon } from "@phosphor-icons/react/SlidersHorizontal"
 import { TargetIcon } from "@phosphor-icons/react/Target"
 import { TrashIcon } from "@phosphor-icons/react/Trash"
 import { useSearchParams } from "react-router-dom"
 import { apiFetch, getApiErrorMessage } from "../app/api"
 import type { components } from "../app/api-schema"
 import type { TagsResponse } from "../app/api-types"
-import { formatPercent } from "../app/format"
+import { formatAmountPrivate, formatPercent } from "../app/format"
 import { amountInput, dayLabel, parseAmountCents, shortDateLabel } from "../app/transactions"
+import { usePrivacy } from "../app/privacy"
 import { confirmDialog } from "../components/confirm"
 import { Amount } from "../components/ui/Amount"
 import { Button, IconButton } from "../components/ui/Button"
 import { CategoryGlyph } from "../components/ui/CategoryGlyph"
 import { ChartCard, ChartTable, ChartTooltip, type ChartFocus, type LegendEntry } from "../components/ui/ChartCard"
-import { BudgetBar, LineChart } from "../components/ui/Charts"
+import { BudgetBar, ChartLoading, LineChart } from "../components/ui/Charts"
 import { Combobox } from "../components/ui/Combobox"
 import { DayBand } from "../components/ui/DayBand"
 import { EmptyState } from "../components/ui/EmptyState"
 import { EntryAmount, EntryChips, EntryDialog, EntryPreview } from "../components/ui/EntryDialog"
 import { useIsDesktop } from "../components/ui/layout-state"
-import { Cell, List, Row, RowActions, type Columns } from "../components/ui/LedgerRow"
+import { Cell, List, Row, RowActions, RowFlags, type Columns } from "../components/ui/LedgerRow"
 import { Menu, MenuItem, MenuSeparator } from "../components/ui/Menu"
 import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
 import { Peek, PeekHeadline, PeekLayout, PeekSection } from "../components/ui/Peek"
@@ -40,6 +42,7 @@ import { RadioField, RadioGroup } from "../components/ui/Radio"
 import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { MetricStrip, Sheet, type Metric } from "../components/ui/Sheet"
 import { Field, FieldGrid, TextField } from "../components/ui/TextField"
+import { Tooltip } from "../components/ui/Tooltip"
 import { buildSearchParams } from "../lib/searchParams"
 import { OVER_PACE, paceState } from "./budget-pace"
 
@@ -101,12 +104,12 @@ const MONTH_LONG = new Intl.DateTimeFormat("en-GB", { month: "long", year: "nume
 const MONTH_SHORT = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: "UTC" })
 
 const BUDGET_COLUMNS: Columns = {
-  columns: "18px minmax(0, 1fr) minmax(80px, 220px) 150px 120px",
+  columns: "18px minmax(0, 1fr) 16px minmax(80px, 220px) 150px 120px",
   narrowColumns: "18px minmax(0, 1fr) 72px 104px",
+  mobileColumns: "18px minmax(0, 2fr) minmax(40px, 1fr) 104px",
 }
 const INACTIVE_COLUMNS: Columns = {
-  columns: "18px minmax(0, 1fr) 260px 28px",
-  narrowColumns: "18px minmax(0, 1fr) 28px",
+  columns: "18px minmax(0, 1fr) 28px",
 }
 const TOP_DAY_COLUMNS = "96px minmax(0, 1fr) auto"
 const EMPTY_BAND_COLUMNS = "18px minmax(0, 1fr)"
@@ -277,7 +280,7 @@ function OverallPace({
         </>
       }
       legend={legend}
-      empty={burndown.isError ? "The pace chart is unavailable" : burndown.data ? undefined : "Loading…"}
+      empty={burndown.isError ? "The pace chart is unavailable" : undefined}
       table={
         lines ? (
           <ChartTable
@@ -301,7 +304,9 @@ function OverallPace({
       {(focus) =>
         burndown.data ? (
           <PaceChart data={burndown.data} month={month} elapsed={elapsed} height={150} xEvery={isDesktop ? 5 : 10} focus={focus} />
-        ) : null
+        ) : (
+          <ChartLoading height={150} />
+        )
       }
     </ChartCard>
   )
@@ -312,13 +317,11 @@ function OverallPace({
 function AmountEditor({
   kind,
   row,
-  usual,
   periodLabel,
   request,
 }: {
   kind: Kind
   row: BudgetRow
-  usual: number | null
   periodLabel: string
   request: (cents: number, range: "period" | "later") => BudgetRequest
 }) {
@@ -352,11 +355,6 @@ function AmountEditor({
       trigger={
         <PropertyButton>
           <Amount cents={row.amount_cents} />
-          {usual !== null && row.source === "override" ? (
-            <span>
-              · usually <Amount cents={usual} />
-            </span>
-          ) : null}
         </PropertyButton>
       }
     >
@@ -432,6 +430,7 @@ function TimingChip({
             <TextField
               autoFocus
               type={yearly ? "number" : "month"}
+              inputMode={yearly ? "numeric" : undefined}
               min={yearly ? 1970 : undefined}
               max={yearly ? 3000 : undefined}
               value={draft}
@@ -598,6 +597,7 @@ function LeftOrOver({ remaining }: { remaining: number }) {
 
 // oxlint-disable-next-line complexity
 function BudgetsPage() {
+  usePrivacy() // The Adjusted flag's label holds an amount; redraw when Hide amounts changes.
   const [searchParams, setSearchParams] = useSearchParams()
   const queryClient = useQueryClient()
   const isDesktop = useIsDesktop()
@@ -742,6 +742,9 @@ function BudgetsPage() {
     const rowRemaining = row.amount_cents - rowSpent
     const category = row.scope_category_id === null ? undefined : categoriesById.get(row.scope_category_id)
     const key = `${kind}:${scopeKey(row.scope_category_id)}`
+    const usual = (kind === "month" ? monthlyTemplates : yearlyTemplates).get(scopeKey(row.scope_category_id))?.amount_cents
+    const adjusted =
+      row.source === "override" ? (usual === undefined ? "Adjusted" : `Adjusted from ${formatAmountPrivate(usual, "balance", false)}`) : null
     return (
       <Row
         key={key}
@@ -751,10 +754,14 @@ function BudgetsPage() {
         onOpen={() => openPeek(kind, row)}
       >
         <CategoryGlyph color={category?.color} icon={category?.icon} name={row.scope_label} />
-        <Cell>
-          {row.scope_label}
-          {row.source === "override" ? " · adjusted" : null}
-        </Cell>
+        <Cell>{row.scope_label}</Cell>
+        <RowFlags hide="narrow">
+          {adjusted ? (
+            <Tooltip label={adjusted}>
+              <SlidersHorizontalIcon role="img" aria-label={adjusted} />
+            </Tooltip>
+          ) : null}
+        </RowFlags>
         <BudgetBar
           ratio={row.amount_cents ? rowSpent / row.amount_cents : 0}
           over={rowRemaining < 0}
@@ -870,11 +877,15 @@ function BudgetsPage() {
               key={`${peekKey}-${row.amount_cents}`}
               kind={kind}
               row={row}
-              usual={template?.amount_cents ?? null}
               periodLabel={periodLabel}
               request={request}
             />
           </Property>
+          {template && row.source === "override" ? (
+            <Property label="Usually">
+              <Amount cents={template.amount_cents} />
+            </Property>
+          ) : null}
           <Property label="Repeats">
             {kind === "year" ? "Every year" : row.source === "override" && !template ? `Only ${monthLabel}` : "Every month"}
           </Property>
@@ -913,7 +924,9 @@ function BudgetsPage() {
                 <PaceChart data={burndown} month={data.month_value} elapsed={elapsed} height={110} xEvery={10} />
               ) : peekBurndown.isError ? (
                 <EmptyState inline>The pace chart is unavailable</EmptyState>
-              ) : null}
+              ) : (
+                <ChartLoading height={110} />
+              )}
             </PeekSection>
             <PeekSection title="Top spending days">
               {burndown?.top_spending_days.length ? (
@@ -1022,12 +1035,16 @@ function BudgetsPage() {
                       return (
                         <Row key={template.id} {...INACTIVE_COLUMNS} dim label={label}>
                           <CategoryGlyph color={template.category?.color} icon={template.category?.icon} name={label} />
-                          <Cell>
-                            {label} · <Amount cents={template.amount_cents} decimals={false} /> per {yearlyTemplate ? "year" : "month"}
-                          </Cell>
-                          <Cell align="right" tone="muted" hide="narrow">
-                            {period(template.starts_on)}
-                            {template.ends_on ? ` – ${period(template.ends_on)}` : " onward"}
+                          <Cell
+                            detail={
+                              <>
+                                <Amount cents={template.amount_cents} decimals={false} /> per {yearlyTemplate ? "year" : "month"} from{" "}
+                                {period(template.starts_on)}
+                                {template.ends_on ? ` to ${period(template.ends_on)}` : null}
+                              </>
+                            }
+                          >
+                            {label}
                           </Cell>
                           <RowActions>
                             <IconButton

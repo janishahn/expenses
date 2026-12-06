@@ -42,7 +42,9 @@ export function BulkBar({
           align="start"
           trigger={
             <button type="button" className={clsx(s.btn, s.btnGhost, s.bulkN)}>
-              {count} selected
+              <span>
+                <span className={s.bulkCount}>{count}</span> selected
+              </span>
               <CaretDownIcon aria-hidden="true" />
             </button>
           }
@@ -50,7 +52,9 @@ export function BulkBar({
           {selectionMenu}
         </Menu>
       ) : (
-        <span className={s.bulkN}>{count} selected</span>
+        <span className={s.bulkN}>
+          <span className={s.bulkCount}>{count}</span> selected
+        </span>
       )}
       {children}
       <IconButton icon={XIcon} label="Clear selection" onClick={onClear} />

@@ -233,7 +233,7 @@ export function AppFrame({
                 {...preload(item.to)}
               >
                 <item.icon aria-hidden="true" />
-                {item.label}
+                <span className={s.tabLabel}>{item.label}</span>
               </Link>
             ))}
             <Menu
@@ -241,7 +241,7 @@ export function AppFrame({
               trigger={
                 <button type="button" className={s.tabItem}>
                   <ListIcon aria-hidden="true" />
-                  More
+                  <span className={s.tabLabel}>More</span>
                 </button>
               }
             >

@@ -10,7 +10,7 @@ import { useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch, getApiErrorMessage } from "../app/api"
 import type { CategoriesResponse, CategoryListItem, TransactionsResponse } from "../app/api-types"
 import type { components } from "../app/api-schema"
-import { formatShortDate } from "../app/format"
+import { formatCount, formatShortDate } from "../app/format"
 import { useQueuedSave } from "../app/queued-save"
 import { categoryIconName, DEFAULT_CATEGORY_ICON_KEY } from "../components/categoryIconsCatalog"
 import { ValuePopover } from "../components/FormPopover"
@@ -246,6 +246,7 @@ function CategoryPeek({
   // The app files transactions without a category under this one, found by its name.
   const fixed = category.name.toLowerCase() === "uncategorized"
   const sum = category.type === "income" ? category.income_cents : category.expense_cents
+  const mergeTargets = categories.filter((entry) => entry.id !== category.id && entry.type === category.type && !entry.archived_at)
   const recentItems = recent.data?.items ?? []
   const fromParams = new URLSearchParams(ledgerParams)
   fromParams.set("from", "categories")
@@ -262,9 +263,11 @@ function CategoryPeek({
           </MenuItem>
         ) : fixed ? undefined : (
           <>
-            <MenuItem icon={GitMergeIcon} onSelect={() => setMerging(true)}>
-              Merge into…
-            </MenuItem>
+            {mergeTargets.length ? (
+              <MenuItem icon={GitMergeIcon} onSelect={() => setMerging(true)}>
+                Merge into…
+              </MenuItem>
+            ) : null}
             <MenuItem icon={ArchiveIcon} onSelect={() => archive.mutate()}>
               Archive
             </MenuItem>
@@ -323,17 +326,11 @@ function CategoryPeek({
             trigger={<PropertyButton>{category.order ?? 0}</PropertyButton>}
           />
         </Property>
+        {/* Uses count reimbursements too, so the amount and the count are separate facts. */}
         <Property label={periodLabel(period, DEFAULT_PERIOD_PRESETS)}>
-          <span>
-            {usesText(category.usage_count ?? 0)}
-            {sum ? (
-              <>
-                {" · "}
-                <Amount cents={sum} kind={category.type === "income" ? "income" : "expense"} />
-              </>
-            ) : null}
-          </span>
+          <Amount cents={sum} kind={category.type === "income" ? "income" : "expense"} />
         </Property>
+        <Property label="Uses">{formatCount(category.usage_count ?? 0)}</Property>
         {category.archived_at ? <Property label="Archived">{formatShortDate(category.archived_at)}</Property> : null}
       </PropertyList>
       <PeekSection
@@ -369,7 +366,7 @@ function CategoryPeek({
       {merging ? (
         <MergeDialog
           source={category}
-          targets={categories.filter((entry) => entry.id !== category.id && entry.type === category.type && !entry.archived_at)}
+          targets={mergeTargets}
           noun="category"
           errorMessage="Unable to merge categories."
           endpoint="/api/categories/merge"

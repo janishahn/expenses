@@ -42,7 +42,7 @@ import { EmptyState } from "../components/ui/EmptyState"
 import { useIsDesktop } from "../components/ui/layout-state"
 import { AmountCell, Cell, List, ListFooter, Row, RowActions, type Columns } from "../components/ui/LedgerRow"
 import { Menu, MenuItem, MenuSeparator } from "../components/ui/Menu"
-import { Panel, PanelError, PanelLoading, ViewRow } from "../components/ui/Panel"
+import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
 import { Peek, PeekHeadline, PeekLayout, PeekSection } from "../components/ui/Peek"
 import { Pill } from "../components/ui/Pill"
 import { Property, PropertyLink, PropertyList } from "../components/ui/PropertyList"
@@ -203,7 +203,8 @@ function OpenRowPeek({
       <PropertyList>
         <Property label="Booked">{formatShortDate(row.booking_date)}</Property>
         <Property label="Account">{row.account_label}</Property>
-        <Property label="Purpose">{row.purpose ?? row.raw_description}</Property>
+        {row.payee && row.booking_text ? <Property label="Booking text">{row.booking_text}</Property> : null}
+        {row.purpose ? <Property label="Purpose">{row.purpose}</Property> : null}
       </PropertyList>
       <PeekSection title="Match">
         {hasCandidates ? null : (
@@ -253,8 +254,7 @@ function OpenRowPeek({
           <PropertyList>
             <Property label="Amount">
               <Switch label="Set the amount to the bank amount" checked={setAmount} onCheckedChange={setSetAmount} />
-              Set to <BankAmount row={row} /> · was{" "}
-              <Amount cents={selected.amount_cents} kind={selected.type} tone="muted" />
+              Change <Amount cents={selected.amount_cents} kind={selected.type} /> to <BankAmount row={row} />
             </Property>
           </PropertyList>
         ) : null}
@@ -307,7 +307,8 @@ function ResolvedRowPeek({
           </Property>
         ) : null}
         {row.resolved_at ? <Property label="Resolved">{formatShortDate(row.resolved_at)}</Property> : null}
-        <Property label="Purpose">{row.purpose ?? row.raw_description}</Property>
+        {row.payee && row.booking_text ? <Property label="Booking text">{row.booking_text}</Property> : null}
+        {row.purpose ? <Property label="Purpose">{row.purpose}</Property> : null}
       </PropertyList>
     </Peek>
   )
@@ -335,6 +336,9 @@ function ReconciliationPage() {
   // Rows with an action on its way; only their buttons wait.
   const [pendingIds, setPendingIds] = useState<ReadonlySet<number>>(new Set())
   const actionQueue = useRef(Promise.resolve())
+  // Single-row actions whose row left the list at the click and whose request has not finished.
+  const leaving = useRef(0)
+  const transactionsChanged = useRef(false)
 
   const listParams = (forView: View, forPage: number, limit: number) => {
     const params = new URLSearchParams({ view: forView, page: String(forPage), limit: String(limit) })
@@ -361,31 +365,6 @@ function ReconciliationPage() {
     queryFn: () => apiFetch<{ accounts: BankAccount[] }>("/api/reconciliation/accounts"),
   })
 
-  if (rows.isLoading || accountsQuery.isLoading) {
-    return <PanelLoading title="Reconcile" label="Loading bank rows…" />
-  }
-  if (rows.error || accountsQuery.error || !rows.data || !accountsQuery.data) {
-    return <PanelError title="Reconcile" message="Unable to load bank rows." />
-  }
-
-  const { items, total } = rows.data
-  // Resolving the last rows of a later page moves to the last page that has rows.
-  if (!items.length && page > 1 && total > 0 && !rows.isPlaceholderData) {
-    const next = new URLSearchParams(searchParams)
-    next.set("page", String(Math.ceil(total / PAGE_SIZE)))
-    return (
-      <>
-        <Navigate replace to={{ search: next.toString() }} />
-        <PanelLoading title="Reconcile" label="Loading bank rows…" />
-      </>
-    )
-  }
-  const accounts = accountsQuery.data.accounts
-  const openTotal = view === "open" ? total : openCount.data?.total
-  const latestImport = [...accounts]
-    .filter((entry) => entry.last_import_at && (!account || entry.label === account))
-    .sort((a, b) => (b.last_import_at ?? "").localeCompare(a.last_import_at ?? ""))[0]
-
   const update = (changes: Record<string, string | null>, replace = false) => {
     const next = new URLSearchParams(searchParams)
     for (const [key, value] of Object.entries(changes)) {
@@ -394,12 +373,125 @@ function ReconciliationPage() {
     }
     setSearchParams(next, { replace })
   }
+  const accounts = accountsQuery.data?.accounts ?? []
+  const openTotal = view === "open" ? rows.data?.total : openCount.data?.total
+  const latestImport = [...accounts]
+    .filter((entry) => entry.last_import_at && (!account || entry.label === account))
+    .sort((a, b) => (b.last_import_at ?? "").localeCompare(a.last_import_at ?? ""))[0]
+  // The view row stays in every state, so the page does not move when the rows arrive.
+  const viewRow = (
+    <ViewRow end={isDesktop && latestImport?.last_import_at ? `${latestImport.label} last imported ${shortDateLabel(latestImport.last_import_at.slice(0, 10))}` : null}>
+      <SegmentedControl
+        label="Reconcile view"
+        value={view}
+        options={[
+          { value: "open", label: "To review", count: openTotal || undefined },
+          { value: "resolved", label: "Resolved" },
+        ]}
+        onChange={(next) => update({ view: next === "open" ? null : next, outcome: null, page: null, peek: null })}
+      />
+      {accounts.length ? (
+        <Menu
+          label="Account"
+          align="start"
+          trigger={
+            <Pill icon={BankIcon} set={account !== null}>
+              {account ?? "All accounts"}
+            </Pill>
+          }
+        >
+          <MenuItem checked={account === null} onSelect={() => update({ account: null, page: null, peek: null })}>
+            All accounts
+          </MenuItem>
+          {accounts.map((entry) => (
+            <MenuItem
+              key={entry.label}
+              checked={account === entry.label}
+              onSelect={() => update({ account: entry.label, page: null, peek: null })}
+            >
+              {entry.label}
+            </MenuItem>
+          ))}
+        </Menu>
+      ) : null}
+      {view === "resolved" ? (
+        <Menu
+          label="Outcome"
+          align="start"
+          trigger={
+            <Pill icon={FunnelIcon} set={outcome !== null} aria-label={`Outcome: ${outcome ? OUTCOMES[outcome].label : "All outcomes"}`}>
+              {isDesktop || outcome ? (outcome ? OUTCOMES[outcome].label : "All outcomes") : null}
+            </Pill>
+          }
+        >
+          <MenuItem checked={outcome === null} onSelect={() => update({ outcome: null, page: null, peek: null })}>
+            All outcomes
+          </MenuItem>
+          {(Object.keys(OUTCOMES) as BankRowResolution[]).map((key) => (
+            <MenuItem
+              key={key}
+              icon={OUTCOMES[key].icon}
+              checked={outcome === key}
+              onSelect={() => update({ outcome: key, page: null, peek: null })}
+            >
+              {OUTCOMES[key].label}
+            </MenuItem>
+          ))}
+        </Menu>
+      ) : null}
+    </ViewRow>
+  )
+  const importLabel = isDesktop ? "Import statement" : "Import"
+  const loadingPanel = (
+    <Panel
+      title="Reconcile"
+      actions={
+        <>
+          <Button variant="primary" icon={UploadSimpleIcon} aria-label="Import statement" disabled>
+            {importLabel}
+          </Button>
+          <IconButton icon={DotsThreeIcon} label="More actions" disabled />
+        </>
+      }
+      viewRow={viewRow}
+    >
+      <LoadingBody label="Loading bank rows…" />
+    </Panel>
+  )
+
+  if (rows.isLoading || accountsQuery.isLoading) return loadingPanel
+  if (rows.error || accountsQuery.error || !rows.data || !accountsQuery.data) {
+    return (
+      <Panel title="Reconcile" viewRow={viewRow}>
+        <ErrorBody message="Unable to load bank rows." />
+      </Panel>
+    )
+  }
+
+  const { items, total } = rows.data
+  // Resolving the last rows of a later page moves to the last page that has rows, once no action is
+  // pending: a failed action brings its row back, and an open dialog keeps what was typed.
+  if (!items.length && page > 1 && total > 0 && !rows.isPlaceholderData && pendingIds.size === 0) {
+    const next = new URLSearchParams(searchParams)
+    next.set("page", String(Math.ceil(total / PAGE_SIZE)))
+    return (
+      <>
+        <Navigate replace to={{ search: next.toString() }} />
+        {loadingPanel}
+      </>
+    )
+  }
   const openPeek = (id: number) => update({ peek: String(id) }, peekId !== null)
   const closePeek = () => update({ peek: null }, true)
 
   const refresh = (transactions: boolean) => {
+    // A list fetched while a row is still leaving would bring that row back, so the last action to finish
+    // refreshes. Transaction data includes the reconciliation lists, so it waits too.
+    transactionsChanged.current ||= transactions
+    if (leaving.current > 0) return
     void queryClient.invalidateQueries({ queryKey: ["reconciliation"] })
-    if (transactions) invalidateTransactionData(queryClient)
+    if (transactionsChanged.current) invalidateTransactionData(queryClient)
+    transactionsChanged.current = false
   }
   const post = (path: string, body?: unknown) =>
     apiFetch<{ status: string; transaction_id?: number | null; previous_amount_cents?: number | null }>(
@@ -496,14 +588,47 @@ function ReconciliationPage() {
   }): Promise<string | null> => {
     const ids = acting.map((row) => row.id)
     setPendingIds((current) => new Set([...current, ...ids]))
+    // A row the action resolves leaves at the click, so the next row does not move under the pointer
+    // when the request finishes. It comes back in place if the request fails.
+    const rowsKey = ["reconciliation", "rows", view, rowsParams]
+    const optimistic = !resolved
+    const before = queryClient.getQueryData<BankRowsPage>(rowsKey)
+    const pathBefore = window.location.pathname
+    const peekBefore = new URLSearchParams(window.location.search).get("peek")
+    let peekAfter = peekBefore
+    if (optimistic) {
+      leaving.current += 1
+      await queryClient.cancelQueries({ queryKey: rowsKey, exact: true })
+      settleRows(ids)
+      peekAfter = new URLSearchParams(window.location.search).get("peek")
+    }
     let finalMessage = message
     try {
       finalMessage = (await enqueue(run)) || message
     } catch (failure) {
+      if (optimistic) {
+        const order = new Map((before?.items ?? []).map((row, index) => [row.id, index]))
+        queryClient.setQueryData<BankRowsPage>(rowsKey, (data) => {
+          if (!data) return data
+          const missing = acting.filter((row) => !data.items.some((entry) => entry.id === row.id))
+          const restored = [...data.items, ...missing].sort((a, b) => (order.get(a.id) ?? order.size) - (order.get(b.id) ?? order.size))
+          return { ...data, items: restored, total: data.total + missing.length }
+        })
+        // The peek returns to the row too, unless it has moved or the user has left Reconcile since.
+        const current = new URLSearchParams(window.location.search)
+        if (window.location.pathname === pathBefore && peekBefore !== peekAfter && current.get("peek") === peekAfter) {
+          if (peekBefore) current.set("peek", peekBefore)
+          else current.delete("peek")
+          setSearchParams(current, { replace: true })
+        }
+        leaving.current -= 1
+        refresh(false)
+      }
       return getApiErrorMessage(failure, "Unable to update this bank row.")
     } finally {
       setPendingIds((current) => new Set([...current].filter((id) => !ids.includes(id))))
     }
+    if (optimistic) leaving.current -= 1
     settleRows(resolved ? resolved() : ids)
     refresh(transactions)
     showToast({
@@ -612,6 +737,8 @@ function ReconciliationPage() {
         message: `Matched with ${candidateTitle(transaction)}.`,
         undo: () =>
           reopen(row.id, { resolution: "matched", transactionId: transaction.id, restoreAmountCents: replacedAmount }, false),
+        // Matched from the peek, the row stays until the server confirms, so a failure keeps the search and choices made there.
+        resolved: () => [row.id],
         transactions: setAmount,
       })
     )
@@ -620,7 +747,7 @@ function ReconciliationPage() {
     act({
       rows: [row],
       run: () => post(`${row.id}/ignore`, { reason }).then(() => {}),
-      message: reason ? `Ignored · ${reason}.` : "Ignored.",
+      message: "Ignored.",
       undo: () => reopen(row.id, { resolution: "ignored" }, false),
     })
   // Undoing a create moves the new transaction to Trash.
@@ -658,7 +785,7 @@ function ReconciliationPage() {
         reopen(row.id, resolution ? { resolution, transactionId: transaction?.id } : undefined, trashCreatedTransaction).then(
           () => {}
         ),
-      message: trashCreatedTransaction ? "Moved back to review · transaction moved to Trash." : "Moved back to review.",
+      message: trashCreatedTransaction ? "Moved back to review. The transaction is in Trash." : "Moved back to review.",
       undo:
         resolution === "ignored"
           ? () => post(`${row.id}/ignore`, { reason })
@@ -728,14 +855,17 @@ function ReconciliationPage() {
         {shortDateLabel(row.booking_date)}
       </Cell>
       {status === "suggested" && row.suggested_transaction ? (
-        <Cell hide="narrow">
+        <Cell
+          hide="narrow"
+          detail={row.suggested_transaction.date_delta_days ? dayDistance(row.suggested_transaction.date_delta_days) : undefined}
+        >
           <CategoryGlyph
             inline
             color={categoryColors(row.suggested_transaction.category_id)}
             icon={row.suggested_transaction.category_icon}
             name={row.suggested_transaction.category}
           />
-          {candidateTitle(row.suggested_transaction)} · {dayDistance(row.suggested_transaction.date_delta_days)}
+          {candidateTitle(row.suggested_transaction)}
         </Cell>
       ) : status === "ambiguous" ? (
         <Cell tone="muted" hide="narrow">
@@ -779,14 +909,14 @@ function ReconciliationPage() {
     const transaction = row.suggested_transaction
     return (
       <Row key={row.id} {...RESOLVED_COLUMNS} label={bankRowTitle(row)} selected={row.id === peekId} onOpen={() => openPeek(row.id)}>
-        <IconGlyph icon={OUTCOMES[resolution].icon} />
+        <IconGlyph icon={OUTCOMES[resolution].icon} label={OUTCOMES[resolution].label} />
         <Cell strong>{bankRowTitle(row)}</Cell>
         <Cell tone="muted" hide="mobile">
           {shortDateLabel(row.booking_date)}
         </Cell>
         {resolution === "ignored" || !transaction ? (
           <Cell tone="muted" hide="narrow">
-            {row.ignore_reason ? `Ignored · ${row.ignore_reason}` : OUTCOMES[resolution].label}
+            {row.ignore_reason || OUTCOMES[resolution].label}
           </Cell>
         ) : (
           <Cell hide="narrow">
@@ -809,7 +939,7 @@ function ReconciliationPage() {
       actions={
         <>
           <Button variant="primary" icon={UploadSimpleIcon} aria-label="Import statement" onClick={() => setImporting(true)}>
-            {isDesktop ? "Import statement" : "Import"}
+            {importLabel}
           </Button>
           <Menu label="More actions" trigger={<IconButton icon={DotsThreeIcon} label="More actions" />}>
             <MenuItem
@@ -823,68 +953,7 @@ function ReconciliationPage() {
           </Menu>
         </>
       }
-      viewRow={
-        <ViewRow end={isDesktop && latestImport?.last_import_at ? `Last import ${shortDateLabel(latestImport.last_import_at.slice(0, 10))} · ${latestImport.label}` : null}>
-          <SegmentedControl
-            label="Reconcile view"
-            value={view}
-            options={[
-              { value: "open", label: "To review", count: openTotal || undefined },
-              { value: "resolved", label: "Resolved" },
-            ]}
-            onChange={(next) => update({ view: next === "open" ? null : next, outcome: null, page: null, peek: null })}
-          />
-          {accounts.length ? (
-            <Menu
-              label="Account"
-              align="start"
-              trigger={
-                <Pill icon={BankIcon} set={account !== null}>
-                  {account ?? "All accounts"}
-                </Pill>
-              }
-            >
-              <MenuItem checked={account === null} onSelect={() => update({ account: null, page: null, peek: null })}>
-                All accounts
-              </MenuItem>
-              {accounts.map((entry) => (
-                <MenuItem
-                  key={entry.label}
-                  checked={account === entry.label}
-                  onSelect={() => update({ account: entry.label, page: null, peek: null })}
-                >
-                  {entry.label}
-                </MenuItem>
-              ))}
-            </Menu>
-          ) : null}
-          {view === "resolved" ? (
-            <Menu
-              label="Outcome"
-              align="start"
-              trigger={
-                <Pill icon={FunnelIcon} set={outcome !== null} aria-label={`Outcome: ${outcome ? OUTCOMES[outcome].label : "All outcomes"}`}>
-                  {isDesktop || outcome ? (outcome ? OUTCOMES[outcome].label : "All outcomes") : null}
-                </Pill>
-              }
-            >
-              <MenuItem checked={outcome === null} onSelect={() => update({ outcome: null, page: null, peek: null })}>
-                All outcomes
-              </MenuItem>
-              {(Object.keys(OUTCOMES) as BankRowResolution[]).map((key) => (
-                <MenuItem
-                  key={key}
-                  icon={OUTCOMES[key].icon}
-                  checked={outcome === key}
-                  onSelect={() => update({ outcome: key, page: null, peek: null })}
-                >
-                  {OUTCOMES[key].label}
-                </MenuItem>
-              ))}
-            </Menu>
-          ) : null}
-        </ViewRow>
-      }
+      viewRow={viewRow}
     >
       <PeekLayout
         main={
@@ -952,7 +1021,7 @@ function ReconciliationPage() {
             update({ view: null, outcome: null, page: null, peek: null })
             showToast({
               message: duplicates
-                ? `Imported ${plural(imported, "row")} · ${duplicates} already imported.`
+                ? `Imported ${plural(imported, "row")} and skipped ${duplicates} already imported.`
                 : `Imported ${plural(imported, "row")}.`,
             })
           }}

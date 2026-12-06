@@ -30,18 +30,36 @@ export function Status({
   icon: IconComponent,
   tone = "neutral",
   wrap = false,
+  lines = [],
   children,
 }: {
   icon?: Icon
   // neutral is muted; ink reads as body text, for a line that asks for attention later.
   tone?: "neutral" | "ink" | "ok" | "bad"
   wrap?: boolean
+  // Facts about the state, one muted line each under it.
+  lines?: ReactNode[]
   children: ReactNode
 }) {
   return (
-    <span className={clsx(s.status, tone === "ink" && s.statusInk, tone === "ok" && s.statusOk, tone === "bad" && s.statusBad, wrap && s.statusWrap)}>
+    <span
+      className={clsx(
+        s.status,
+        tone === "ink" && s.statusInk,
+        tone === "ok" && s.statusOk,
+        tone === "bad" && s.statusBad,
+        (wrap || lines.length > 0) && s.statusWrap
+      )}
+    >
       {IconComponent ? <IconComponent aria-hidden="true" /> : null}
-      <span>{children}</span>
+      <span>
+        {children}
+        {lines.map((line, index) => (
+          <span key={index} className={s.statusLine}>
+            {line}
+          </span>
+        ))}
+      </span>
     </span>
   )
 }

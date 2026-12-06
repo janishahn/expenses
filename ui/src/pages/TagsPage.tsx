@@ -2,6 +2,7 @@ import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { CalendarIcon } from "@phosphor-icons/react/Calendar"
 import { FunnelIcon } from "@phosphor-icons/react/Funnel"
+import { LightningIcon } from "@phosphor-icons/react/Lightning"
 import { PlusIcon } from "@phosphor-icons/react/Plus"
 import { ProhibitIcon } from "@phosphor-icons/react/Prohibit"
 import { TagIcon } from "@phosphor-icons/react/Tag"
@@ -10,6 +11,7 @@ import { useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch, getApiErrorMessage } from "../app/api"
 import type { components } from "../app/api-schema"
 import { formatDateRange, formatShortDate } from "../app/format"
+import { shortDateLabel } from "../app/transactions"
 import type { TransactionsResponse } from "../app/api-types"
 import { Amount } from "../components/ui/Amount"
 import { Button } from "../components/ui/Button"
@@ -44,10 +46,28 @@ type TagsResponse = components["schemas"]["TagsResponseOut"]
 type SortField = "spent" | "usage" | "name" | "created"
 
 const DEFAULT_PERIOD: PeriodSelection = { slug: "all" }
+
+// Tags that add themselves now or later carry a flag; an ended period shows only in the peek.
+function autoAddFlag(tag: TagRecord, now: Date) {
+  const period = tag.auto_attach_period
+  if (!period || tag.archived_at) return null
+  const status = autoAddStatus(period, now)
+  if (status === "ended") return null
+  const label =
+    status === "active"
+      ? `Auto-add until ${shortDateLabel(period.end, now)}`
+      : `Auto-add from ${shortDateLabel(period.start, now)} to ${shortDateLabel(period.end, now)}`
+  return (
+    <Tooltip label={label}>
+      <LightningIcon role="img" aria-label={label} />
+    </Tooltip>
+  )
+}
+
 const TAG_COLUMNS: Columns = {
-  columns: "minmax(0, 160px) minmax(0, 1fr) 24px 72px 190px",
-  narrowColumns: "minmax(0, 1fr) 24px auto",
-  mobileColumns: "minmax(0, 1fr) 24px auto",
+  columns: "minmax(0, 340px) minmax(0, 1fr) minmax(24px, auto) 72px 190px",
+  narrowColumns: "minmax(0, 1fr) minmax(24px, auto) auto",
+  mobileColumns: "minmax(0, 1fr) minmax(24px, auto) auto",
 }
 const RECENT_COLUMNS = "18px minmax(0, 1fr) auto"
 const SORT_KEYS: ReadonlyArray<SortKey<SortField>> = [
@@ -179,6 +199,7 @@ function TagPeek({
     queryFn: () => apiFetch<TransactionsResponse>(`/api/transactions?${recentParams.toString()}`),
   })
   const recentItems = recent.data?.items ?? []
+  const mergeTargets = tags.filter((entry) => entry.id !== tag.id && !entry.archived_at)
 
   return (
     <Peek
@@ -189,7 +210,7 @@ function TagPeek({
       menu={
         <TagMenuItems
           archived={Boolean(tag.archived_at)}
-          onMerge={() => setMerging(true)}
+          onMerge={mergeTargets.length ? () => setMerging(true) : undefined}
           onArchive={archive}
           onRestore={restore}
           onDelete={() => void confirmDelete()}
@@ -256,7 +277,7 @@ function TagPeek({
       {merging ? (
         <TagMergeDialog
           source={tag}
-          targets={tags.filter((entry) => entry.id !== tag.id && !entry.archived_at)}
+          targets={mergeTargets}
           onClose={() => setMerging(false)}
           onMerged={(target) => {
             setMerging(false)
@@ -340,13 +361,10 @@ function TagsPage() {
               <TagChip>{tag.name}</TagChip>
             </Cell>
             <Cell tone="muted" hide="narrow">
-              {tag.archived_at
-                ? `Archived ${formatShortDate(tag.archived_at)}`
-                : tag.auto_attach_period
-                  ? `Auto ${formatDateRange(tag.auto_attach_period.start, tag.auto_attach_period.end)} · ${autoAddStatus(tag.auto_attach_period, now)}`
-                  : null}
+              {tag.archived_at ? `Archived ${formatShortDate(tag.archived_at)}` : null}
             </Cell>
             <RowFlags>
+              {autoAddFlag(tag, now)}
               {tag.is_hidden_from_budget ? (
                 <Tooltip label="Excluded from budgets">
                   <ProhibitIcon role="img" aria-label="Excluded from budgets" />

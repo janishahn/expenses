@@ -602,10 +602,15 @@ def test_assistant_route_streams_and_saves_a_turn(
     assert items[3]["text"] == answer
     assert heard == [{"ok": True, "columns": ["count(*)"], "rows": [[0]]}]
 
-    chat = api_client.get(f"/api/assistant/chats/{events[0]['chat_id']}").json()
+    chat_url = f"/api/assistant/chats/{events[0]['chat_id']}"
+    chat = api_client.get(chat_url).json()
     [turn] = chat["turns"]
     assert turn["status"] == "completed"
     assert turn["items"] == items
+    assert chat["running"] is None
+    # With no turn running there is nothing to follow or stop.
+    assert api_client.get(f"{chat_url}/stream").status_code == 204
+    assert api_client.post(f"{chat_url}/stop", headers=csrf_headers).status_code == 204
 
     with factory() as session:
         job = session.scalars(select(LLMJob)).one()
@@ -1099,18 +1104,13 @@ async def test_assistant_drops_a_retry_whose_turn_was_saved_again() -> None:
 
 
 @pytest.mark.anyio
-async def test_assistant_stop_saves_the_partial_turn() -> None:
+async def test_assistant_turn_finishes_for_a_client_that_stopped_reading() -> None:
     factory = _session_factory()
-    chunks = 4 * assistant.STREAM_BUFFER_LINES
-    produced = 0
+    chunks = 2 * assistant.STREAM_BUFFER_LINES
 
     async def stream(messages, info):
-        nonlocal produced
         for _ in range(chunks):
-            produced += 1
             yield "word "
-        await asyncio.sleep(30)
-        yield "never sent"
 
     with factory() as session:
         turn = AssistantService(session, user_id=1).new_turn(
@@ -1120,28 +1120,82 @@ async def test_assistant_stop_saves_the_partial_turn() -> None:
         turn, model=_test_model(stream), session_factory=factory, client="web"
     )
     assert json.loads(await anext(lines))["type"] == "start"
-
-    async def buffer_filled() -> None:
-        while produced < assistant.STREAM_BUFFER_LINES // 2:
-            await asyncio.sleep(0.01)
-
-    await asyncio.wait_for(buffer_filled(), timeout=5)
-    await asyncio.sleep(0.2)
-    # The client reads nothing more, so the run waits once the buffer is full.
-    assert produced < chunks
-    # Closing the response stops the run, as a client disconnect does.
-    await lines.aclose()
-    await asyncio.wait_for(asyncio.gather(*assistant._RUNNING), timeout=5)
+    task = assistant._LIVE[turn.chat_id].task
+    assert task is not None
+    # The client reads nothing more, as a suspended app holds its connection open.
+    await asyncio.wait_for(task, timeout=5)
 
     with factory() as session:
         saved = session.scalars(select(AssistantTurn)).one()
+        assert session.scalars(select(LLMJob)).one().status == "completed"
+    assert saved.status == "completed"
+    [item] = ITEMS.validate_json(saved.items_json)
+    assert item.text == " ".join(["word"] * chunks)
+    # The run didn't wait for that client; its response ended instead.
+    assert [line async for line in lines] == []
+    assert turn.chat_id not in assistant._LIVE
+
+
+@pytest.mark.anyio
+async def test_assistant_follows_and_stops_a_running_turn() -> None:
+    factory = _session_factory()
+    wrote = asyncio.Event()
+
+    async def stream(messages, info):
+        yield "Partial "
+        yield "answer"
+        wrote.set()
+        await asyncio.sleep(30)
+        yield " never sent"
+
+    with factory() as session:
+        turn = AssistantService(session, user_id=1).new_turn(
+            chat_id=None, text="Summarize June"
+        )
+        # The chat is saved before its first answer, so Recents lists it.
+        assert [chat.id for chat in AssistantService(session, user_id=1).chats()] == [
+            turn.chat_id
+        ]
+    lines = stream_turn(
+        turn, model=_test_model(stream), session_factory=factory, client="web"
+    )
+    assert json.loads(await anext(lines))["type"] == "start"
+    await asyncio.wait_for(wrote.wait(), timeout=5)
+    # Leaving the chat closes its response; the turn runs on.
+    await lines.aclose()
+    assert turn.chat_id in assistant._LIVE
+
+    with factory() as session:
+        service = AssistantService(session, user_id=1)
+        chat = service.chat_out(turn.chat_id)
+        with pytest.raises(AssistantConflictError):
+            service.new_turn(chat_id=turn.chat_id, text="And July?")
+    assert chat.turns == []
+    assert chat.running is not None
+    assert chat.running.user_text == "Summarize June"
+    assert [item.text for item in chat.running.items] == ["Partial answer"]
+
+    follower = assistant.follow_turn(turn.chat_id)
+    assert follower is not None
+    start = json.loads(await anext(follower))
+    assert (start["type"], start["chat_id"]) == ("start", turn.chat_id)
+    so_far = json.loads(await anext(follower))
+    assert (so_far["type"], so_far["item"]["text"]) == ("item", "Partial answer")
+    assistant.stop_turn(turn.chat_id)
+    rest = [json.loads(line) async for line in follower]
+
+    assert (rest[-1]["type"], rest[-1]["status"]) == ("end", "stopped")
+    assert assistant.follow_turn(turn.chat_id) is None
+    with factory() as session:
+        saved = session.scalars(select(AssistantTurn)).one()
         job = session.scalars(select(LLMJob)).one()
+        chat = AssistantService(session, user_id=1).chat_out(turn.chat_id)
     assert saved.status == "stopped"
     [item] = ITEMS.validate_json(saved.items_json)
-    assert (item.kind, item.state) == ("text", "done")
-    assert item.text.startswith("word word")
-    assert "never sent" not in item.text
+    assert (item.kind, item.state, item.text) == ("text", "done", "Partial answer")
     assert job.status == "stopped"
+    assert chat.running is None
+    assert [saved_turn.status for saved_turn in chat.turns] == ["stopped"]
 
 
 @pytest.mark.anyio
@@ -1179,55 +1233,6 @@ async def test_assistant_keeps_a_chat_deleted_during_a_turn_deleted() -> None:
         assert session.scalars(select(AssistantTurn)).all() == []
         # Usage still counts both answers.
         assert len(session.scalars(select(LLMJob)).all()) == 2
-
-
-@pytest.mark.anyio
-async def test_assistant_numbers_turns_that_finish_together(tmp_path: Path) -> None:
-    factory = _session_factory(tmp_path / "expenses.db")
-
-    async def stream(messages, info):
-        yield "Answer."
-
-    first = await _collect(factory, stream, "First question")
-    chat_id = first[0]["chat_id"]
-    other: list[list[dict]] = []
-    other_turn = threading.Thread(
-        target=lambda: other.append(
-            asyncio.run(_collect(factory, stream, "Other question", chat_id=chat_id))
-        )
-    )
-    other_saving = threading.Event()
-
-    def numbering(conn, cursor, statement, *args) -> None:
-        # A turn in another worker finishes while this one numbers itself.
-        if "max(assistant_turns.seq)" in statement and other_turn.ident is None:
-            other_turn.start()
-            other_saving.wait(timeout=5)
-
-    def saving(conn, cursor, statement, *args) -> None:
-        if threading.current_thread() is other_turn and statement.startswith(
-            "UPDATE assistant_chats"
-        ):
-            other_saving.set()
-
-    engine = factory.kw["bind"]
-    event.listen(engine, "after_cursor_execute", numbering)
-    event.listen(engine, "before_cursor_execute", saving)
-    events = await _collect(factory, stream, "Second question", chat_id=chat_id)
-    other_turn.join()
-
-    assert events[-1] == {"type": "end", "status": "completed"}
-    assert other[0][-1] == {"type": "end", "status": "completed"}
-    with factory() as session:
-        assert session.execute(
-            select(AssistantTurn.seq, AssistantTurn.user_text).order_by(
-                AssistantTurn.seq
-            )
-        ).all() == [
-            (1, "First question"),
-            (2, "Second question"),
-            (3, "Other question"),
-        ]
 
 
 @pytest.mark.anyio
@@ -1572,7 +1577,8 @@ async def test_assistant_dismissed_or_ignored_proposals_change_nothing() -> None
     chat_id = events[0]["chat_id"]
     [approval] = [item for item in _final_items(events) if item["kind"] == "approval"]
     assert approval["card"]["title"] == "Add 1 transaction"
-    assert approval["card"]["rows"][0]["detail"] == "Travel · Work"
+    assert approval["card"]["rows"][0]["detail"] == "Travel"
+    assert approval["card"]["rows"][0]["tags"] == ["Work"]
     decided = await _decide(factory, stream, chat_id, approval["id"], approve=False)
     assert _final_items(decided)[0]["state"] == "dismissed"
     assert heard[-1]["status"] == "dismissed"
@@ -1602,8 +1608,28 @@ async def test_assistant_dismissed_or_ignored_proposals_change_nothing() -> None
         ).all()
 
 
+def _lunch(ids: dict[str, int]) -> dict[int, DeltaToolCall]:
+    return _call(
+        "propose_change",
+        {
+            "kind": "create_transactions",
+            "transactions": [
+                {
+                    "date": "2026-06-21",
+                    "kind": "expense",
+                    "amount_cents": 1_250,
+                    "title": "Lunch",
+                    "category_id": ids["travel_id"],
+                    "tags": [],
+                }
+            ],
+        },
+        "call-1",
+    )
+
+
 @pytest.mark.anyio
-async def test_assistant_retry_keeps_a_change_approved_while_it_ran() -> None:
+async def test_assistant_shows_a_running_retry_in_its_turns_place() -> None:
     factory = _session_factory()
     with factory() as session:
         ids = _seed_trip(session)
@@ -1613,33 +1639,13 @@ async def test_assistant_retry_keeps_a_change_approved_while_it_ran() -> None:
 
     async def stream(messages, info):
         nonlocal asked
-        if _tool_returns(messages):
-            yield "Added."
-            return
         asked += 1
         if asked == 2:
-            # The retry waits so another window can approve the card meanwhile.
             retrying.set()
             await release.wait()
             yield "Answer again."
             return
-        yield _call(
-            "propose_change",
-            {
-                "kind": "create_transactions",
-                "transactions": [
-                    {
-                        "date": "2026-06-21",
-                        "kind": "expense",
-                        "amount_cents": 1_250,
-                        "title": "Lunch",
-                        "category_id": ids["travel_id"],
-                        "tags": [],
-                    }
-                ],
-            },
-            "call-1",
-        )
+        yield _lunch(ids)
 
     events = await _collect(factory, stream, "Add lunch for 12,50")
     chat_id = events[0]["chat_id"]
@@ -1649,26 +1655,66 @@ async def test_assistant_retry_keeps_a_change_approved_while_it_ran() -> None:
     lines = stream_turn(
         retry, model=_test_model(stream), session_factory=factory, client="web"
     )
-    assert json.loads(await anext(lines))["type"] == "start"
     await retrying.wait()
-    await _decide(factory, stream, chat_id, approval["id"], approve=True)
+
+    with factory() as session:
+        chat = AssistantService(session, user_id=1).chat_out(chat_id)
+    assert chat.turns == []
+    assert chat.running is not None
+    assert (chat.running.user_text, chat.running.items) == ("Add lunch for 12,50", [])
+    # The card the retry replaces can't be decided meanwhile.
+    with pytest.raises(AssistantConflictError):
+        await _decide(factory, stream, chat_id, approval["id"], approve=True)
     release.set()
     async for _ in lines:
         pass
 
     with factory() as session:
         [turn] = AssistantService(session, user_id=1).chat_out(chat_id).turns
-        assert [(item.kind, item.state) for item in turn.items] == [
-            ("tool", "done"),
-            ("approval", "applied"),
-            ("text", "done"),
+        assert [(item.kind, item.text) for item in turn.items] == [
+            ("text", "Answer again.")
         ]
-        assert session.scalars(select(AssistantAction)).one().status == "applied"
-        assert session.scalars(
+        assert session.scalars(select(AssistantAction)).one().status == "dismissed"
+        assert not session.scalars(
             select(Transaction).where(Transaction.title == "Lunch")
-        ).one()
-        # Usage still counts the retry.
-        assert len(session.scalars(select(LLMJob)).all()) == 3
+        ).all()
+
+
+@pytest.mark.anyio
+async def test_assistant_shows_a_running_continuation_in_its_turns_place() -> None:
+    factory = _session_factory()
+    with factory() as session:
+        ids = _seed_trip(session)
+    continuing = asyncio.Event()
+    release = asyncio.Event()
+
+    async def stream(messages, info):
+        if _tool_returns(messages):
+            continuing.set()
+            await release.wait()
+            yield "Added."
+            return
+        yield _lunch(ids)
+
+    events = await _collect(factory, stream, "Add lunch for 12,50")
+    chat_id = events[0]["chat_id"]
+    [approval] = [item for item in _final_items(events) if item["kind"] == "approval"]
+    deciding = asyncio.create_task(
+        _decide(factory, stream, chat_id, approval["id"], approve=True)
+    )
+    await continuing.wait()
+
+    with factory() as session:
+        chat = AssistantService(session, user_id=1).chat_out(chat_id)
+    assert chat.turns == []
+    assert chat.running is not None
+    assert chat.running.user_text == "Add lunch for 12,50"
+    assert [(item.kind, item.state) for item in chat.running.items] == [
+        ("tool", "done"),
+        ("approval", "applied"),
+    ]
+    release.set()
+    assert (await deciding)[-1] == {"type": "end", "status": "completed"}
 
 
 @pytest.mark.anyio
@@ -1703,7 +1749,7 @@ async def test_assistant_does_not_apply_a_change_the_data_outgrew() -> None:
     events = await _collect(factory, stream, "Move the supermarket run to free time")
     chat_id = events[0]["chat_id"]
     [approval] = [item for item in _final_items(events) if item["kind"] == "approval"]
-    assert approval["card"]["rows"][0]["detail"] == "Groceries → Free time"
+    assert approval["card"]["rows"][0]["lines"] == ["Category: Groceries → Free time"]
     with factory() as session:
         session.get(Transaction, supermarket.id).title = "Supermarket"
         session.commit()
@@ -1854,7 +1900,9 @@ def test_assistant_undo_restores_the_exact_earlier_state() -> None:
                 )
             ],
         )
-        assert create.card.rows[0].detail == "Uncategorized · Trip · Notes: Late flight"
+        assert [(row.detail, row.tags, row.lines) for row in create.card.rows] == [
+            ("Uncategorized", ["Trip"], ["Late flight"])
+        ]
         created = _apply_proposal(session, create)
         assert classification("Taxi")[2] == "Late flight"
         supermarket = session.scalars(
@@ -1883,11 +1931,15 @@ def test_assistant_undo_restores_the_exact_earlier_state() -> None:
             ],
         )
         assert edit.card.meta is None
-        assert {row.title: row.detail for row in edit.card.rows} == {
-            "Weekly supermarket": (
-                "Groceries → Free time · +Festival · +Trip · −Food · Notes: Split with Anna"
-            ),
-            "Big grocery run": "+Festival · Renamed to Costco · Notes: Stock-up",
+        assert {row.title: row.lines for row in edit.card.rows} == {
+            "Weekly supermarket": [
+                "Category: Groceries → Free time",
+                "Add tag Festival",
+                "Add tag Trip",
+                "Remove tag Food",
+                "Notes: Split with Anna",
+            ],
+            "Big grocery run": ["Add tag Festival", "Title: Costco", "Notes: Stock-up"],
         }
         edited = _apply_proposal(session, edit)
         assert classification("Weekly supermarket") == (
@@ -1940,10 +1992,10 @@ def test_assistant_undo_restores_the_exact_earlier_state() -> None:
         assert [
             (row.title, row.detail, row.amount_cents) for row in undo_budgets.card.rows
         ] == [
-            ("Groceries", "From Jan 2026 on · was Jan 2026 – Jun 2026", 35_000),
-            ("Groceries", "From Jul 2026 on · removed", 40_000),
-            ("Groceries", "Jul 2026 only · restored", 38_000),
-            ("Overall budget", "Jul 2026 only · removed", 100_000),
+            ("Groceries", "From Jan 2026 on instead of Jan 2026 – Jun 2026", 35_000),
+            ("Groceries", "Removes the budget from Jul 2026 on", 40_000),
+            ("Groceries", "Restores Jul 2026 only", 38_000),
+            ("Overall budget", "Removes the Jul 2026 change", 100_000),
         ]
         _apply_proposal(session, undo_budgets)
         for action in (edited, created):
@@ -2072,9 +2124,9 @@ def test_assistant_destructive_changes_undo_exactly() -> None:
         assert refused(lambda: propose_remove_budgets(reader, july_on)) == "no_budget"
         undo_removal = propose_undo(reader, removed.id)
         assert [(row.detail, row.amount_cents) for row in undo_removal.card.rows] == [
-            ("Jan 2026 – Aug 2026 · was Jan 2026 – Jun 2026", 12_000),
-            ("From Sep 2026 on · restored", 15_000),
-            ("Aug 2026 only · restored", 20_000),
+            ("Jan 2026 – Aug 2026 instead of Jan 2026 – Jun 2026", 12_000),
+            ("Restores the budget from Sep 2026 on", 15_000),
+            ("Restores Aug 2026 only", 20_000),
         ]
         _apply_proposal(session, undo_removal)
         assert leisure_budgets() == [12_000, 12_000, 20_000, 15_000]
@@ -2187,8 +2239,8 @@ def test_assistant_adds_and_renames_categories_and_undoes_both() -> None:
         assert trips.type == TransactionType.expense
 
         renaming = rename(ids["groceries_id"], "Food")
-        assert [(row.title, row.detail) for row in renaming.card.rows] == [
-            ("Groceries", "Expense category · Renamed to Food")
+        assert [(row.title, row.detail, row.lines) for row in renaming.card.rows] == [
+            ("Groceries", "Expense category", ["Renamed to Food"])
         ]
         renamed = _apply_proposal(session, renaming)
         groceries = session.get_one(Category, ids["groceries_id"])

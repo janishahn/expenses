@@ -325,7 +325,8 @@ async function* readAssistantStream(response: Response): AsyncGenerator<Assistan
   }
 }
 
-// Sends a message, starting a chat when chatId is null. Aborting the signal stops the answer.
+// Sends a message, starting a chat when chatId is null. The answer runs on the server
+// whether or not the stream is read; aborting the signal only stops reading it.
 export async function* streamAssistantMessage(
   chatId: string | null,
   message: string,
@@ -344,6 +345,23 @@ export async function* streamAssistantMessage(
 export async function* streamAssistantRetry(chatId: string, signal: AbortSignal): AsyncGenerator<AssistantStreamEvent> {
   const response = await openAssistantStream(`/api/assistant/chats/${chatId}/retry/stream`, undefined, signal)
   yield* readAssistantStream(response)
+}
+
+// Follows the chat's running answer from what it has so far. Yields nothing when no
+// answer is running.
+export async function* followAssistantTurn(chatId: string, signal: AbortSignal): AsyncGenerator<AssistantStreamEvent> {
+  const response = await fetch(`/api/assistant/chats/${chatId}/stream`, { headers: { Accept: "application/x-ndjson" }, signal })
+  if (!response.ok) throw new Error(streamErrorMessage(await response.text().catch(() => ""), response.status))
+  if (response.status === 204) return
+  yield* readAssistantStream(response)
+}
+
+// Stops the chat's running answer; its stream then ends as stopped.
+export function stopAssistantTurn(chatId: string): Promise<void> {
+  return apiRequest(`/api/assistant/chats/${chatId}/stop`, { method: "POST" }, async () => {}, {
+    includeCsrfHeader: true,
+    setJsonContentType: false,
+  })
 }
 
 // Approves or dismisses a proposed change; the turn then continues.

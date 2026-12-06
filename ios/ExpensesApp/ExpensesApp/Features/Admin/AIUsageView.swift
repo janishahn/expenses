@@ -49,7 +49,7 @@ struct AIUsageView: View {
             }
         }
         .navigationTitle(scope?.model ?? "AI Usage")
-        .navigationSubtitle(scope.map { "\(AIUsage.featureName($0.feature)) · \(period.title)" } ?? period.title)
+        .navigationSubtitle(scope.map { AIUsage.featureName($0.feature) } ?? period.title)
         .expensesScreenStyle()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -105,12 +105,8 @@ struct AIUsageView: View {
                     Metric("Runs") {
                         Text(totals.runs.formatted())
                     } detail: {
-                        let detail = [
-                            totals.failedRuns > 0 ? "\(totals.failedRuns.formatted()) failed" : nil,
-                            totals.p95DurationMS.map { "\(seconds($0)) p95" },
-                        ].compactMap(\.self)
-                        if !detail.isEmpty {
-                            Text(detail.joined(separator: " · "))
+                        if totals.failedRuns > 0 {
+                            Text("\(totals.failedRuns.formatted()) failed")
                         }
                     }
                     if showsChats {
@@ -119,6 +115,13 @@ struct AIUsageView: View {
                         } detail: {
                             Text("^[\(totals.turns) turn](inflect: true)")
                         }
+                    } else {
+                        responseTime(totals)
+                    }
+                }
+                if showsChats {
+                    GridRow {
+                        responseTime(totals)
                     }
                 }
             }
@@ -126,6 +129,17 @@ struct AIUsageView: View {
             .padding(.vertical, Spacing.s)
         }
         .expensesRowBackground()
+    }
+
+    @ViewBuilder
+    private func responseTime(_ totals: AIUsage.Totals) -> some View {
+        if let p95 = totals.p95DurationMS {
+            Metric("Response time") {
+                Text(seconds(p95))
+            } detail: {
+                Text("p95")
+            }
+        }
     }
 
     private func sliceSections(_ slices: [AIUsage.Slice]) -> some View {
@@ -172,7 +186,7 @@ struct AIUsageView: View {
                         VStack(alignment: .leading, spacing: Spacing.xxs) {
                             Text(chat.name)
                                 .foregroundStyle(chat.access == .own ? .primary : .secondary)
-                            Text("\(AppFormatters.occurred(chat.lastRunAt)) · ^[\(chat.turns) turn](inflect: true)")
+                            Text(AppFormatters.occurred(chat.lastRunAt))
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                         }
@@ -227,7 +241,7 @@ private struct SliceRow: View {
         } content: {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(slice.model)
-                Text("\(slice.backend.map { "\($0) · " } ?? "")^[\(slice.runs) run](inflect: true)")
+                Text("^[\(slice.runs) run](inflect: true)\(slice.backend.map { " on \($0)" } ?? "")")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -351,11 +365,13 @@ private struct AIUsageChartSection: View {
         measure == .cost ? usd(Double(slice.bucketCostUSD[index]) ?? 0) : slice.bucketTokens[index].formatted()
     }
 
-    // "qwen3 on local"; the feature joins it when the same model serves several features.
+    // "qwen3 on local"; "for receipt items" joins it when the same model serves several features.
     private func name(_ slice: AIUsage.Slice) -> String {
         let name = slice.backend.map { "\(slice.model) on \($0)" } ?? slice.model
         let shared = usage.slices.contains { $0 != slice && $0.model == slice.model && $0.backend == slice.backend }
-        return shared ? "\(name) · \(AIUsage.featureName(slice.feature))" : name
+        // The Assistant is a name; the other features are plain nouns.
+        let feature = AIUsage.featureName(slice.feature)
+        return shared ? "\(name) for \(slice.feature == "spending_chat" ? feature : feature.lowercased())" : name
     }
 
     // Buckets decode as UTC midnight, so they format in UTC.
@@ -416,12 +432,13 @@ struct AIUsageChatView: View {
                 Section(detail.runs.count < detail.chat.turns ? "Latest \(detail.runs.count) Turns" : "Turns") {
                     ForEach(Array(detail.runs.enumerated()), id: \.offset) { _, run in
                         TrailingRow {
-                            if run.status == .completed {
+                            VStack(alignment: .leading, spacing: Spacing.xxs) {
                                 Text(AppFormatters.occurred(run.createdAt))
-                            } else {
-                                let state = Text(status(run.status))
-                                    .foregroundStyle(run.status == .failed ? ExpensesTheme.expense(for: scheme) : .secondary)
-                                Text("\(AppFormatters.occurred(run.createdAt)) · \(state)")
+                                if run.status != .completed {
+                                    Text(status(run.status))
+                                        .font(.subheadline)
+                                        .foregroundStyle(run.status == .failed ? ExpensesTheme.expense(for: scheme) : .secondary)
+                                }
                             }
                         } trailing: {
                             Text(run.costUSD.map { usd($0) } ?? "\(run.totalTokens.formatted()) tokens")

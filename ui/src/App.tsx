@@ -11,10 +11,12 @@ import {
 } from "react-router-dom"
 import AppShell, { type AppShellOutletContext } from "./app/AppShell"
 import { BareLoading } from "./components/ui/Bare"
-import { PanelLoading } from "./components/ui/Panel"
+import { LoadingBody } from "./components/ui/Panel"
+import { SettingsShell } from "./components/ui/SettingsShell"
 import { AuthProvider, getSafeRedirectTarget, useAuth, useModules } from "./app/auth"
 import { pages, preloadRoute } from "./app/route-preload"
 import { PortfolioImportLayout } from "./pages/PortfolioImportLayout"
+import { adminSectionOf, useSettingsGroups } from "./pages/settings-nav"
 
 const AdminElevationPage = lazy(pages.AdminElevationPage)
 const AdminImportPage = lazy(pages.AdminImportPage)
@@ -143,6 +145,36 @@ function ProtectedRoute() {
   return <Outlet />
 }
 
+// The admin shell of the section being opened while access is checked or the page's code
+// loads, so the sidebar shows the section list throughout.
+function AdminLoading({ label }: { label: string }) {
+  const groups = useSettingsGroups()
+  const { pathname } = useLocation()
+  const [searchParams] = useSearchParams()
+  const elevating = pathname === "/admin/elevate"
+  const current = adminSectionOf(elevating ? (searchParams.get("redirect") ?? "/admin") : pathname)
+  return (
+    <SettingsShell
+      title="Admin"
+      groups={groups}
+      current={current}
+      page={pathname === "/admin/import" ? "Legacy SQLite import" : undefined}
+      peek={!elevating && (current === "logs" || current === "usage") ? null : undefined}
+    >
+      <LoadingBody label={label} />
+    </SettingsShell>
+  )
+}
+
+function AdminPages() {
+  const outletContext = useOutletContext<AppShellOutletContext>()
+  return (
+    <Suspense fallback={<AdminLoading label="Loading page…" />}>
+      <Outlet context={outletContext} />
+    </Suspense>
+  )
+}
+
 function AdminRoute() {
   const { user, ensureAdminElevation } = useAuth()
   const location = useLocation()
@@ -185,15 +217,19 @@ function AdminRoute() {
   }
 
   if (checking) {
-    return <PanelLoading title="Admin" label="Checking admin access…" />
+    return <AdminLoading label="Checking admin access…" />
   }
 
+  // The shell stays while the password page loads; navigations wait for it in a transition.
   if (requiresElevation) {
     return (
-      <Navigate
-        to={toRedirectRoute("/admin/elevate", currentDestination(location))}
-        replace
-      />
+      <>
+        <Navigate
+          to={toRedirectRoute("/admin/elevate", currentDestination(location))}
+          replace
+        />
+        <AdminLoading label="Checking admin access…" />
+      </>
     )
   }
 
@@ -263,10 +299,12 @@ function AppRoutes() {
             <Route path="/reconciliation" element={<ReconciliationPage />} />
           </Route>
           <Route path="/settings/:section?" element={<SettingsPage />} />
-          <Route path="/admin/elevate" element={<AdminElevationPage />} />
-          <Route element={<AdminRoute />}>
-            <Route path="/admin/import" element={<AdminImportPage />} />
-            <Route path="/admin/:section?" element={<AdminPage />} />
+          <Route element={<AdminPages />}>
+            <Route path="/admin/elevate" element={<AdminElevationPage />} />
+            <Route element={<AdminRoute />}>
+              <Route path="/admin/import" element={<AdminImportPage />} />
+              <Route path="/admin/:section?" element={<AdminPage />} />
+            </Route>
           </Route>
         </Route>
         <Route path="*" element={<NotFoundPage />} />

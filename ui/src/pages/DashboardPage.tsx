@@ -19,7 +19,7 @@ import { IconButton } from "../components/ui/Button"
 import { CategoryGlyph } from "../components/ui/CategoryGlyph"
 import { paceState } from "./budget-pace"
 import { ChartCard, ChartTable, ChartTooltip, TableLink, type LegendEntry } from "../components/ui/ChartCard"
-import { BudgetBar, CardRow, Donut, LineChart, StackedBands, type StackedRow } from "../components/ui/Charts"
+import { BudgetBar, CardRow, ChartLoading, Donut, LineChart, StackedBands, type StackedRow } from "../components/ui/Charts"
 import { NetWorthCard } from "./NetWorthCard"
 import { EmptyState } from "../components/ui/EmptyState"
 import { useIsDesktop } from "../components/ui/layout-state"
@@ -415,12 +415,6 @@ function DashboardPage() {
           ) : (
             <>
               <Amount cents={overall.remaining_cents} decimals={false} /> left
-              {overall.days_remaining > 0 ? (
-                <>
-                  {" · "}
-                  <Amount cents={overall.daily_remaining_cents} decimals={false} /> per day
-                </>
-              ) : null}
             </>
           ),
         // A finished month has no projection left to make.
@@ -449,7 +443,7 @@ function DashboardPage() {
     <ChartCard
       title="Balance"
       meta={
-        finalForecast ? (
+        finalForecast && actual.length ? (
           <>
             likely <Amount cents={finalForecast.end_balance_cents} decimals={false} /> in{" "}
             {SHORT_MONTH.format(monthDate(finalForecast.month))}
@@ -472,7 +466,7 @@ function DashboardPage() {
         </>
       }
       legend={balanceLegend}
-      empty={history.isError ? "Balance history is unavailable" : actual.length ? undefined : history.isLoading ? "Loading…" : "No balance history yet"}
+      empty={history.isError ? "Balance history is unavailable" : actual.length || history.isLoading ? undefined : "No balance history yet"}
       table={
         <ChartTable
           label="Balance by month"
@@ -495,22 +489,26 @@ function DashboardPage() {
         />
       }
     >
-      {(focus) => (
-        <LineChart
-          labels={balanceLabels}
-          height={isDesktop ? 180 : 120}
-          xEvery={isDesktop ? 1 : 3}
-          mark={projected.length ? todayIndex : undefined}
-          idle={todayIndex}
-          focus={focus}
-          series={[
-            { key: "actual", values: actualValues },
-            ...(projected.length ? [{ key: "likely", values: likelyValues, color: "var(--ink-3)", dash: true }] : []),
-          ]}
-          bands={rangeAvailable && showRange ? [{ key: "range", lo: rangeLo, hi: rangeHi }] : []}
-          tooltip={balanceTip}
-        />
-      )}
+      {(focus) =>
+        history.isLoading ? (
+          <ChartLoading height={isDesktop ? 180 : 120} />
+        ) : (
+          <LineChart
+            labels={balanceLabels}
+            height={isDesktop ? 180 : 120}
+            xEvery={isDesktop ? 1 : 3}
+            mark={projected.length ? todayIndex : undefined}
+            idle={todayIndex}
+            focus={focus}
+            series={[
+              { key: "actual", values: actualValues },
+              ...(projected.length ? [{ key: "likely", values: likelyValues, color: "var(--ink-3)", dash: true }] : []),
+            ]}
+            bands={rangeAvailable && showRange ? [{ key: "range", lo: rangeLo, hi: rangeHi }] : []}
+            tooltip={balanceTip}
+          />
+        )
+      }
     </ChartCard>
   )
   const recentCard = (
@@ -556,7 +554,7 @@ function DashboardPage() {
       }
       menu={chartMenu("spending", true)}
       legend={bandLegend}
-      empty={bands.isError ? "Spending is unavailable" : bandData.some((month) => month.total_cents > 0) ? undefined : bands.isLoading ? "Loading…" : "No spending in these months"}
+      empty={bands.isError ? "Spending is unavailable" : bandData.some((month) => month.total_cents > 0) || bands.isLoading ? undefined : "No spending in these months"}
       table={
         <ChartTable
           label="Spending by category and month"
@@ -582,25 +580,29 @@ function DashboardPage() {
         />
       }
     >
-      {(focus) => (
-        <StackedBands
-          rows={bandRows}
-          max={bandMax}
-          focus={focus}
-          tooltip={(row, segment) => {
-            const label = segment.key === "other" ? "Other" : bandCategories.get(segment.key)?.label
-            return (
-              <ChartTooltip
-                title={MONTH_YEAR.format(monthDate(row.key))}
-                rows={[{ key: segment.key, label, value: <Amount cents={segment.value} />, color: segment.color }]}
-              />
-            )
-          }}
-          onSelect={(row, segment) =>
-            openLedger(["null", "other"].includes(segment.key) ? null : Number(segment.key), monthBounds(row.key))
-          }
-        />
-      )}
+      {(focus) =>
+        bands.isLoading ? (
+          <ChartLoading bands={Number(bandMonths)} />
+        ) : (
+          <StackedBands
+            rows={bandRows}
+            max={bandMax}
+            focus={focus}
+            tooltip={(row, segment) => {
+              const label = segment.key === "other" ? "Other" : bandCategories.get(segment.key)?.label
+              return (
+                <ChartTooltip
+                  title={MONTH_YEAR.format(monthDate(row.key))}
+                  rows={[{ key: segment.key, label, value: <Amount cents={segment.value} />, color: segment.color }]}
+                />
+              )
+            }}
+            onSelect={(row, segment) =>
+              openLedger(["null", "other"].includes(segment.key) ? null : Number(segment.key), monthBounds(row.key))
+            }
+          />
+        )
+      }
     </ChartCard>
   )
   const shareCard = hiddenCards.includes("share") ? null : (
@@ -643,7 +645,7 @@ function DashboardPage() {
       {(focus) => (
         <Donut
           focus={focus}
-          center={<Amount cents={shareTotal} />}
+          center={<Amount cents={shareTotal} decimals={false} />}
           centerLabel={isDesktop ? periodName : undefined}
           compact={!isDesktop}
           items={[
@@ -690,8 +692,8 @@ function DashboardPage() {
               return (
                 <Row
                   key={budget.scope_category_id}
-                  columns="18px 110px minmax(0, 1fr) 110px"
-                  mobileColumns="18px minmax(0, 1fr) 72px 84px"
+                  columns="18px minmax(110px, 1fr) minmax(80px, 1fr) 110px"
+                  mobileColumns="18px minmax(0, 2fr) minmax(40px, 1fr) 104px"
                   label={budget.scope_label}
                   onOpen={() => navigate("/budgets")}
                 >
@@ -740,8 +742,13 @@ function DashboardPage() {
               label="Filter"
               align="end"
               trigger={
-                <Pill icon={FunnelIcon} set={tagIds.length > 0}>
-                  {tagIds.length ? `Filter · ${tagIds.length}` : "Filter"}
+                <Pill
+                  icon={FunnelIcon}
+                  set={tagIds.length > 0}
+                  count={tagIds.length}
+                  aria-label={tagIds.length ? `Filter, ${tagIds.length} tag${tagIds.length === 1 ? "" : "s"}` : "Filter"}
+                >
+                  Filter
                 </Pill>
               }
             >
