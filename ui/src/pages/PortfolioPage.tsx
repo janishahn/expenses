@@ -4,7 +4,6 @@ import { BankIcon } from "@phosphor-icons/react/Bank"
 import { ChartPieSliceIcon } from "@phosphor-icons/react/ChartPieSlice"
 import { EyeIcon } from "@phosphor-icons/react/Eye"
 import { EyeSlashIcon } from "@phosphor-icons/react/EyeSlash"
-import { WarningIcon } from "@phosphor-icons/react/Warning"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch } from "../app/api"
 import type {
@@ -820,22 +819,47 @@ function DepotScope({ depots, depotId, onChange }: { depots: PortfolioAccount[];
   )
 }
 
-// The count of entries a missing booking would explain, with the way to them on Activity. Said
-// once above the figures, as every figure of the scope is off by what they miss.
+const DISMISSED_GAPS_KEY = "ew.portfolio.dismissedGaps"
+
+// Dismissed missing bookings are a per-browser preference, like hidden dashboard cards.
+function readDismissedGaps(): number[] {
+  try {
+    const stored: unknown = JSON.parse(window.localStorage.getItem(DISMISSED_GAPS_KEY) ?? "[]")
+    return Array.isArray(stored) ? stored.filter((id): id is number => typeof id === "number") : []
+  } catch {
+    return []
+  }
+}
+
+function storeDismissedGaps(ids: number[]) {
+  try {
+    window.localStorage.setItem(DISMISSED_GAPS_KEY, JSON.stringify(ids))
+  } catch {
+    // Storage can be unavailable (private windows); the choice still applies until reload.
+  }
+}
+
+// The count of entries a missing booking would explain, with the way to them on Activity. The
+// figures already follow the bank, so it stays quiet, and Dismiss hides it until a new gap appears;
+// Activity keeps listing them all.
 function MissingNote({ depots, depotId }: { depots: PortfolioAccount[]; depotId: number | null }) {
   const navigate = useNavigate()
+  const [dismissed, setDismissed] = useState(readDismissedGaps)
   const ids = depotId !== null ? [depotId] : depots.filter((depot) => depot.kind === "real").map((depot) => depot.id)
-  const count = missingBookings(useCorrections(ids).entries).length
+  const missing = missingBookings(useCorrections(ids).entries)
+  const count = missing.filter((entry) => !dismissed.includes(entry.id)).length
   if (!count) return null
+  const dismiss = () => {
+    const next = [...new Set([...dismissed, ...missing.map((entry) => entry.id)])]
+    storeDismissedGaps(next)
+    setDismissed(next)
+  }
   return (
     <Sheet body="flush">
-      <SettingRow
-        label={
-          <Status icon={WarningIcon} wrap>
-            {count === 1 ? "1 missing booking" : `${formatCount(count)} missing bookings`}
-          </Status>
-        }
-      >
+      <SettingRow label={<Status wrap>{count === 1 ? "1 missing booking" : `${formatCount(count)} missing bookings`}</Status>}>
+        <Button variant="quiet" onClick={dismiss}>
+          Dismiss
+        </Button>
         <Button variant="quiet" onClick={() => navigate(`/portfolio/activity${depotId === null ? "" : `?depot=${depotId}`}`)}>
           Review
         </Button>

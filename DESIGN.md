@@ -457,8 +457,11 @@ pages below fix the structure; the current pages show the content.
   the return "–" while nothing was invested in the range; where the scope's
   figures start later than the range, at a holdings file or a first booking,
   Gain names that day ("since 7 Aug 2026"). While entries a missing booking
-  would explain exist in the scope, one warning row above the strip counts
-  them ("4 missing bookings") with Review, which opens Activity in that scope.
+  would explain exist in the scope, one muted row above the strip counts them
+  ("4 missing bookings") with Dismiss and Review, which opens Activity in that
+  scope. The figures already follow the bank, so the row stays quiet; Dismiss
+  hides it in this browser until a new gap appears, and Activity keeps listing
+  every gap.
   Without bookings or holdings the page is one empty state: the import's drop
   target (tap to choose on mobile) beside Add booking.
 - **Holding.** Breadcrumb Portfolio › name; ⋯ holds Add booking, Set price…,
