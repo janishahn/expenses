@@ -54,6 +54,8 @@ struct BookingSheet: View {
                     }
                 }
                 .scrollDismissesKeyboard(.interactively)
+                // What is typed while saving would be lost when the sheet closes.
+                .disabled(pending)
                 .onChange(of: errors) {
                     if let first = BookingField.allCases.first(where: { errors[$0] != nil }) {
                         withAnimation {
@@ -78,10 +80,15 @@ struct BookingSheet: View {
                         .disabled(pending)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(confirmTitle, role: .confirm) {
-                        Task { await submit() }
+                    if pending {
+                        ProgressView()
+                            .accessibilityLabel("Saving")
+                    } else {
+                        Button(confirmTitle, role: .confirm) {
+                            Task { await submit() }
+                        }
+                        .disabled(bookingList == nil)
                     }
-                    .disabled(pending || bookingList == nil)
                 }
             }
             .sheet(isPresented: $addingDepot) {
@@ -102,10 +109,10 @@ struct BookingSheet: View {
         }
         .interactiveDismissDisabled(hasChanges || pending)
         .task {
-            if model.depotList.isEmpty {
-                await model.loadDepots()
-            }
+            // Depots added elsewhere since the list last loaded show too.
+            async let depots: Void = model.loadDepots()
             await loadBookings()
+            await depots
         }
         .task(id: PriceKey(kind: fields.kind, day: fields.day, isin: priceISIN, depotID: accountID, typed: priceTyped)) {
             await prefillPrice()
@@ -229,7 +236,7 @@ struct BookingSheet: View {
                     }
                 }
             }
-            if fields.kind == .tax, let tax = AppFormatters.parseSignedAmountCents(fields.tax), tax != 0 {
+            if fields.kind == .tax, let tax = bookingSignedCents(fields.tax), tax != 0 {
                 // Which way the booking moves money: a tax takes it, a refund returns it.
                 if tax > 0 {
                     LabeledContent("Tax paid") {
@@ -448,10 +455,10 @@ struct BookingSheet: View {
            let price = AppFormatters.parseScaled(shownPrice, places: 6), price > 0 {
             return AppFormatters.amountInput(AppFormatters.marketValueCents(quantityE8: shares, priceMicros: price))
         }
-        guard fields.kind == .dividend, let net = AppFormatters.parseAmountCents(fields.net ?? ""), net > 0 else {
+        guard fields.kind == .dividend, let net = bookingCents(fields.net ?? ""), net > 0 else {
             return ""
         }
-        return AppFormatters.amountInput(net + (AppFormatters.parseSignedAmountCents(fields.tax) ?? 0) + (AppFormatters.parseAmountCents(fields.fee) ?? 0))
+        return AppFormatters.amountInput(net + (bookingSignedCents(fields.tax) ?? 0) + (bookingCents(fields.fee) ?? 0))
     }
 
     // Net follows gross, fee and tax until it is typed in: a buy or fee pays all three, a sale
@@ -461,9 +468,9 @@ struct BookingSheet: View {
         if let net = typed ?? fields.net {
             return net
         }
-        let grossCents = BookingFields.tradeAmounts.contains(fields.kind) ? AppFormatters.parseAmountCents(gross) : 0
-        let fee = fields.fee.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : AppFormatters.parseAmountCents(fields.fee)
-        let tax = fields.tax.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : AppFormatters.parseSignedAmountCents(fields.tax)
+        let grossCents = BookingFields.tradeAmounts.contains(fields.kind) ? bookingCents(gross) : 0
+        let fee = fields.fee.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : bookingCents(fields.fee)
+        let tax = fields.tax.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : bookingSignedCents(fields.tax)
         guard let grossCents, let fee, let tax else {
             return ""
         }
@@ -754,7 +761,7 @@ private struct BookingFields: Equatable {
         if raw.trimmingCharacters(in: .whitespaces).isEmpty {
             return (0, missing)
         }
-        guard let cents = AppFormatters.parseAmountCents(raw) else {
+        guard let cents = bookingCents(raw) else {
             return (0, amountError)
         }
         return (cents, nil)
@@ -765,7 +772,7 @@ private struct BookingFields: Equatable {
         if raw.trimmingCharacters(in: .whitespaces).isEmpty {
             return (0, required ? "Enter the tax." : nil)
         }
-        guard let cents = AppFormatters.parseSignedAmountCents(raw) else {
+        guard let cents = bookingSignedCents(raw) else {
             return (0, amountError)
         }
         return required && cents == 0 ? (0, "Enter the tax.") : (cents, nil)
@@ -818,4 +825,18 @@ private struct BookingFields: Equatable {
         errors[.net] = netCents.1
         return (grossCents.0, feeCents.0, taxCents.0, outgoing ? -netCents.0 : netCents.0, errors)
     }
+}
+
+/// An amount typed or pasted in euros, also grouped ("1.234,56 €"); nil for anything else.
+private func bookingCents(_ raw: String) -> Int? {
+    AppFormatters.parseScaled(raw, places: 2)
+}
+
+/// Like `bookingCents`, also reading a leading minus, as a tax refund is typed.
+private func bookingSignedCents(_ raw: String) -> Int? {
+    let trimmed = raw.trimmingCharacters(in: .whitespaces)
+    if let first = trimmed.first, first == "-" || first == "\u{2212}" {
+        return bookingCents(String(trimmed.dropFirst())).map { -$0 }
+    }
+    return bookingCents(trimmed)
 }

@@ -14,6 +14,8 @@ struct PortfolioActivityView: View {
     /// shares. Until they load, the purchase is offered.
     @State private var splits: [Int: PortfolioSplit] = [:]
     @State private var shownPages = 1
+    // Counts loads, so one that finishes after a later one is dropped.
+    @State private var loads = 0
     @State private var presentingFilters = false
     @State private var openSnapshot: PortfolioSnapshot?
     @State private var deleting: PortfolioTransaction?
@@ -69,7 +71,7 @@ struct PortfolioActivityView: View {
         .task(id: model.portfolio.revision) {
             await load()
         }
-        .task(id: SplitsKey(revision: model.portfolio.revision, depotID: filter.depotID, needed: needsSplits)) {
+        .task(id: SplitsKey(load: loads, depotID: filter.depotID, needed: needsSplits)) {
             await loadSplits()
         }
         .onChange(of: filter) {
@@ -260,7 +262,7 @@ struct PortfolioActivityView: View {
     }
 
     private struct SplitsKey: Hashable {
-        let revision: Int
+        let load: Int
         let depotID: Int?
         let needed: Bool
     }
@@ -268,6 +270,8 @@ struct PortfolioActivityView: View {
     /// Bookings, depots, and each depot's holdings files and derived entries. A reload that
     /// fails keeps the list already shown.
     private func load() async {
+        loads += 1
+        let load = loads
         let result = await model.chart { client, token in
             async let bookings = client.portfolioTransactions(token: token)
             let depots = try await client.portfolioAccounts(token: token)
@@ -292,7 +296,7 @@ struct PortfolioActivityView: View {
                 entries: corrections.flatMap(\.2)
             )
         }
-        guard !Task.isCancelled else {
+        guard load == loads else {
             return
         }
         if case .failure = result, case .success = ledger {
