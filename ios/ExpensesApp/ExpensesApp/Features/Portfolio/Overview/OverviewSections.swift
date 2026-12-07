@@ -66,13 +66,23 @@ struct OverviewSummarySection: View {
                 Divider()
                     .padding(.vertical, Spacing.m)
 
-                MetricGrid {
-                    GridRow {
+                // Amounts too wide for two columns go one under another.
+                ViewThatFits(in: .horizontal) {
+                    MetricGrid {
+                        GridRow {
+                            today
+                            unrealized
+                        }
+                        if range.range != .oneDay {
+                            GridRow {
+                                gain
+                            }
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: Spacing.l) {
                         today
                         unrealized
-                    }
-                    if range.range != .oneDay {
-                        GridRow {
+                        if range.range != .oneDay {
                             gain
                         }
                     }

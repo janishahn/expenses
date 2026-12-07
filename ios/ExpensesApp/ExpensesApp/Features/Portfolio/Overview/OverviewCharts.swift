@@ -591,10 +591,15 @@ struct OverviewAllocationSection: View {
                 .chartLegend(.hidden)
                 .frame(width: diameter, height: diameter)
                 .overlay {
-                    AmountText(total, decimals: false)
-                        .font(.footnote.weight(.semibold))
-                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                        .accessibilityLabel("Value \(model.amountString(total))")
+                    // A total wider than the hole is left to the Value above.
+                    ViewThatFits(in: .horizontal) {
+                        AmountText(total, decimals: false)
+                            .accessibilityLabel("Value \(model.amountString(total))")
+                        Color.clear
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .frame(width: diameter * 0.6)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, Spacing.s)
