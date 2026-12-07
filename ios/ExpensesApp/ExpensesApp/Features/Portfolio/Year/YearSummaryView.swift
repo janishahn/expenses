@@ -105,7 +105,8 @@ struct YearSummaryView: View {
     private func loadSummary() async {
         let year = year
         let result = await model.chart { try await $0.portfolioYearSummary(year: year, token: $1) }
-        guard !Task.isCancelled else {
+        // A refresh that ends after the year changed is dropped.
+        guard !Task.isCancelled, year == self.year else {
             return
         }
         summary = (year, result)
@@ -117,7 +118,7 @@ struct YearSummaryView: View {
     private func loadEstimate() async {
         let year = year
         let result = await model.chart { try await $0.portfolioVorabpauschale(year: year, token: $1) }
-        if !Task.isCancelled {
+        if !Task.isCancelled, year == self.year {
             estimate = (year, result)
         }
     }

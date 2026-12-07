@@ -114,6 +114,10 @@ struct PortfolioImportSheet: View {
         }
         // Reading stores nothing, so it can be cancelled; storing can't.
         .interactiveDismissDisabled(storing)
+        // A preview still running when the sheet goes must not import at once.
+        .onDisappear {
+            readTask?.cancel()
+        }
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.pdf, .zip, .commaSeparatedText], allowsMultipleSelection: true) { picked in
             switch picked {
             case .success(let urls) where !urls.isEmpty:
@@ -151,17 +155,17 @@ struct PortfolioImportSheet: View {
         case .choose:
             chooseSection
         case .reading, .importing:
-            if let batch {
-                Section {
+            Section {
+                if let batch {
                     LabeledContent("Files", value: importFilesLabel(batch.files))
-                    HStack(spacing: Spacing.s) {
-                        ProgressView()
-                        Text(stage == .importing ? "Importing…" : "Reading the files and looking up their securities…")
-                            .foregroundStyle(.secondary)
-                    }
                 }
-                .expensesRowBackground()
+                HStack(spacing: Spacing.s) {
+                    ProgressView()
+                    Text(stage == .importing ? "Importing…" : "Reading the files and looking up their securities…")
+                        .foregroundStyle(.secondary)
+                }
             }
+            .expensesRowBackground()
         case .review:
             if let batch, let preview {
                 depotSection(preview)
@@ -254,7 +258,8 @@ struct PortfolioImportSheet: View {
     private func primaryButton(_ preview: PortfolioImportPreview) -> some View {
         if !importable(preview) {
             AuthPrimaryButton("Choose Other Files", action: chooseOther)
-        } else if stale {
+        } else if stale || previewError != nil {
+            // A failed preview of another depot leaves the one shown stale.
             AuthPrimaryButton("Preview Again", action: previewAgain)
                 .disabled(pending)
         } else {
@@ -272,7 +277,7 @@ struct PortfolioImportSheet: View {
 
     private var stage: Stage {
         guard batch != nil else {
-            return .choose
+            return reading ? .reading : .choose
         }
         if preview != nil && result != nil {
             return .done
@@ -378,6 +383,36 @@ struct PortfolioImportSheet: View {
     /// Reads the chosen files and previews them; the first preview imports them at once when
     /// it leaves nothing to decide.
     private func choose(_ urls: [URL]) {
+        readTask?.cancel()
+        readError = nil
+        reading = true
+        readTask = Task {
+            let read = await Task.detached { Self.readFiles(urls) }.value
+            guard !Task.isCancelled else {
+                return
+            }
+            switch read {
+            case .failure(let error):
+                reading = false
+                readError = error.message
+            case .success(let files):
+                newName = nil
+                typed = [:]
+                let suggested = model.depotList.likelyDepot(bookings: bookings, preferred: request.depotID)
+                let next = Batch(files: files, target: .automatic(suggested: suggested))
+                run(next) { previewed in
+                    let decided = atOnce(for: previewed)
+                    atOnce = decided
+                    if decided == .importing {
+                        await store(next, previewed, typed: [:], name: previewed.depot.name)
+                    }
+                }
+            }
+        }
+    }
+
+    // Off the main actor, so a large selection doesn't hold up the sheet.
+    private nonisolated static func readFiles(_ urls: [URL]) -> Result<[PortfolioImportFile], APIErrorInfo> {
         var files: [PortfolioImportFile] = []
         for url in urls {
             let access = url.startAccessingSecurityScopedResource()
@@ -387,22 +422,11 @@ struct PortfolioImportSheet: View {
                 }
             }
             guard let data = try? Data(contentsOf: url) else {
-                readError = "Couldn't read \(url.lastPathComponent)."
-                return
+                return .failure(APIErrorInfo(message: "Couldn't read \(url.lastPathComponent)."))
             }
             files.append(PortfolioImportFile(name: url.lastPathComponent, data: data))
         }
-        newName = nil
-        typed = [:]
-        let suggested = model.depotList.likelyDepot(bookings: bookings, preferred: request.depotID)
-        let next = Batch(files: files, target: .automatic(suggested: suggested))
-        run(next) { previewed in
-            let decided = atOnce(for: previewed)
-            atOnce = decided
-            if decided == .importing {
-                await store(next, previewed, typed: [:], name: previewed.depot.name)
-            }
-        }
+        return .success(files)
     }
 
     private func run(_ next: Batch, onPreviewed: ((PortfolioImportPreview) async -> Void)? = nil) {

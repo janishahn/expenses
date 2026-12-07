@@ -156,6 +156,7 @@ extension PortfolioImportDerived {
 
 /// A booking the files hold: its security, what happened and when, and its amount.
 struct ImportBookingRow: View {
+    @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
 
     let row: PortfolioImportRow
@@ -177,11 +178,12 @@ struct ImportBookingRow: View {
         .accessibilityElement(children: .combine)
     }
 
-    // "Buy 2 × 115,40 € on 3 Nov".
+    // "Buy 2 × 115,40 € on 3 Nov", or "Buy 2 shares on 3 Nov" while amounts are hidden.
     private var event: String {
         var text = row.kind.label
         if let quantity = row.quantityE8, let price = row.priceMicros {
-            text += " \(AppFormatters.shares(quantity)) × \(AppFormatters.price(price))"
+            let shares = AppFormatters.shares(quantity)
+            text += model.amountsHidden ? " \(shares) shares" : " \(shares) × \(AppFormatters.price(price))"
         }
         return "\(text) on \(AppFormatters.portfolioShortDate(row.occurredOn))"
     }

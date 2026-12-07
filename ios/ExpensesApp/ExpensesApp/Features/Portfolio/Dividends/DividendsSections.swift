@@ -324,6 +324,20 @@ struct DividendChartSection: View {
         }
         .amountYAxis()
         .frame(height: 170)
+        // One element per period with its total and every security's exact amount, those
+        // folded into Other too.
+        .accessibilityChildren {
+            ForEach(data.keys.indices.filter { data.totals[$0] != 0 }, id: \.self) { index in
+                Rectangle()
+                    .accessibilityLabel(periodTitle(data, index))
+                    .accessibilityValue(accessibleValue(data, index))
+            }
+        }
+    }
+
+    private func accessibleValue(_ data: DividendBreakdown, _ index: Int) -> String {
+        let parts = data.rows.filter { $0.values[index] != 0 }.map { "\($0.instrument.displayName) \(model.amountString($0.values[index]))" }
+        return (["Total \(model.amountString(data.totals[index]))"] + parts).joined(separator: ", ")
     }
 }
 

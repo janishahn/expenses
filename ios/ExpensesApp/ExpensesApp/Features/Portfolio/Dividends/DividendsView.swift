@@ -22,13 +22,12 @@ struct DividendsView: View {
                     await load()
                 }
             case .success(let page):
-                let shown = min(max(year, page.years.lowerBound), page.years.upperBound)
-                DividendsSummaryCard(page: page, year: shown, income: income)
-                DividendChartSection(grouping: $grouping, year: shown, page: page)
+                DividendsSummaryCard(page: page, year: year, income: income)
+                DividendChartSection(grouping: $grouping, year: year, page: page)
                 if case .success(let data) = income {
                     DividendIncomeSection(data: data)
                 }
-                DividendPaymentsSection(year: shown, payments: page.payments(in: shown), depots: page.depots)
+                DividendPaymentsSection(year: year, payments: page.payments(in: year), depots: page.depots)
             }
         }
         .refreshable {
@@ -54,6 +53,10 @@ struct DividendsView: View {
         }
         .task(id: model.portfolio.revision) {
             await load()
+        }
+        // Deleting a year's last booking can take the year out of reach.
+        .onChange(of: pageYears) { _, years in
+            year = min(max(year, years.lowerBound), years.upperBound)
         }
     }
 
