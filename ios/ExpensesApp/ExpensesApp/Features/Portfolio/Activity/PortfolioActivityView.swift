@@ -233,12 +233,15 @@ struct PortfolioActivityView: View {
                 ContentUnavailableView {
                     Label("No bookings yet", systemImage: "arrow.left.arrow.right")
                 } actions: {
-                    Button("Import Statements", systemImage: "square.and.arrow.down") {
-                        navigator.importStatements(depotID: filter.depotID)
+                    VStack(spacing: Spacing.s) {
+                        Button("Import Statements") {
+                            navigator.importStatements(depotID: filter.depotID)
+                        }
+                        Button("Add Booking") {
+                            navigator.addBooking(preferredDepotID: filter.depotID)
+                        }
                     }
-                    Button("Add Booking", systemImage: "plus") {
-                        navigator.addBooking(preferredDepotID: filter.depotID)
-                    }
+                    .buttonStyle(.borderless)
                 }
             } else {
                 ContentUnavailableView {
