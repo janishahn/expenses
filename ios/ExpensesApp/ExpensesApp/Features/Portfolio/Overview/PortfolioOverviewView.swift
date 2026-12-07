@@ -403,7 +403,10 @@ struct PortfolioOverviewView: View {
         }
         tagTargets = results.0
         tagSettings = results.1
-        tagAllocation = Loaded(key: invest, result: results.2)
+        // A slow load must not replace the allocation for a newer amount.
+        if invest == investCents {
+            tagAllocation = Loaded(key: invest, result: results.2)
+        }
     }
 }
 

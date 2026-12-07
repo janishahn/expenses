@@ -64,7 +64,8 @@ struct OverviewValueSection: View {
     var body: some View {
         Section("Value") {
             VStack(alignment: .leading, spacing: Spacing.m) {
-                Picker("Chart", selection: $chartView) {
+                // Shows what is drawn; the Return choice itself stays for longer ranges.
+                Picker("Chart", selection: Binding(get: { asReturn ? OverviewChartView.return : .value }, set: { chartView = $0 })) {
                     Text("Value").tag(OverviewChartView.value)
                     Text("Return").tag(OverviewChartView.return)
                 }
@@ -372,6 +373,19 @@ struct OverviewValueSection: View {
                     }
                 }
             }
+            // A single point draws no line, so it shows as a dot.
+            if points.count == 1, let point = points.first {
+                if let portfolio = point.portfolio {
+                    PointMark(x: .value("Date", point.date), y: .value("Return", portfolio))
+                        .foregroundStyle(Color.primary)
+                        .accessibilityHidden(true)
+                }
+                if name != nil, let benchmark = point.benchmark {
+                    PointMark(x: .value("Date", point.date), y: .value("Return", benchmark))
+                        .foregroundStyle(benchmarkColor)
+                        .accessibilityHidden(true)
+                }
+            }
             if let shown {
                 RuleMark(x: .value("Date", shown.date))
                     .foregroundStyle(Color.secondary.opacity(0.5))
@@ -387,8 +401,9 @@ struct OverviewValueSection: View {
                         Text(percentText(shown.portfolio))
                             .monospacedDigit()
                     }
-                    if let name {
-                        TooltipRow(label: name, color: benchmarkColor) {
+                    // The legend names the comparison in full.
+                    if name != nil {
+                        TooltipRow(label: "Comparison", color: benchmarkColor) {
                             Text(percentText(shown.benchmark))
                                 .monospacedDigit()
                         }

@@ -47,7 +47,9 @@ struct OverviewSummarySection: View {
                     if holdings.holdings.isEmpty && !holdings.unpriced.isEmpty {
                         Text("–")
                     } else {
-                        AmountText(holdings.valueCents)
+                        FittingAmount {
+                            AmountText(holdings.valueCents)
+                        }
                     }
                 }
                 .font(.title.weight(.semibold))
@@ -104,7 +106,9 @@ struct OverviewSummarySection: View {
             if holdings.dayChangeOn == nil {
                 Text("–")
             } else {
-                GainText(holdings.dayChangeCents)
+                FittingAmount {
+                    GainText(holdings.dayChangeCents)
+                }
             }
         } detail: {
             if let day = holdings.dayChangeOn {
@@ -120,7 +124,9 @@ struct OverviewSummarySection: View {
             if holdings.holdings.isEmpty {
                 Text("–")
             } else {
-                GainText(holdings.unrealizedGainCents)
+                FittingAmount {
+                    GainText(holdings.unrealizedGainCents)
+                }
             }
         } detail: {
             if holdings.costCents > 0 {
@@ -132,7 +138,9 @@ struct OverviewSummarySection: View {
                     }
                     VStack(alignment: .leading, spacing: 0) {
                         percent
-                        AmountText(holdings.costCents)
+                        FittingAmount {
+                            AmountText(holdings.costCents)
+                        }
                     }
                 }
             }
@@ -142,7 +150,9 @@ struct OverviewSummarySection: View {
     private var gain: some View {
         Metric("Gain") {
             if case .success(let data) = performance {
-                GainText(data.gainCents)
+                FittingAmount {
+                    GainText(data.gainCents)
+                }
             } else {
                 Text("–")
             }
@@ -157,6 +167,21 @@ struct OverviewSummarySection: View {
                 let window = overviewWindowText(range, data)
                 Text(data.ttwror.map { "\(AppFormatters.percentChange($0)) \(window)" } ?? window)
             }
+        }
+    }
+}
+
+/// An amount at the reader's text size, or at a capped one when it is too wide for the card,
+/// as a value in the billions is at the accessibility sizes.
+private struct FittingAmount<Amount: View>: View {
+    @ViewBuilder let amount: Amount
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            amount
+            amount.dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            amount.dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            amount.dynamicTypeSize(...DynamicTypeSize.large)
         }
     }
 }
@@ -460,15 +485,21 @@ struct OverviewTagsSection: View {
         Section {
             HStack(spacing: Spacing.s) {
                 Text("Invest")
-                TextField("500", text: $investInput)
-                    .keyboardType(.decimalPad)
-                    .multilineTextAlignment(.trailing)
-                    .monospacedDigit()
-                    .foregroundStyle(invalid ? ExpensesTheme.expense(for: scheme) : Color.primary)
-                    .accessibilityLabel("Amount to invest")
-                Text("€")
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
+                if model.amountsHidden {
+                    // The draft stays, masked like any amount, until amounts show again.
+                    Spacer(minLength: 0)
+                    AmountText(AppFormatters.parseScaled(investInput, places: 2) ?? 0)
+                } else {
+                    TextField("500", text: $investInput)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                        .monospacedDigit()
+                        .foregroundStyle(invalid ? ExpensesTheme.expense(for: scheme) : Color.primary)
+                        .accessibilityLabel("Amount to invest")
+                    Text("€")
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
             }
 
             switch allocation {
