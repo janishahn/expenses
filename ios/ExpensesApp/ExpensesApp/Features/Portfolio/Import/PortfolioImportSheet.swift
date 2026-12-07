@@ -255,6 +255,8 @@ struct PortfolioImportSheet: View {
                     }
                 }
             }
+            // In ink, as the booking and filter sheets show their menus' values.
+            .tint(.primary)
             .disabled(pending)
             if preview.depot.accountID == nil {
                 LabeledContent {
