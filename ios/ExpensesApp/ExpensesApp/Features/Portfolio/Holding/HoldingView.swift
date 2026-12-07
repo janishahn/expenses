@@ -222,6 +222,11 @@ struct HoldingView: View {
                 TextField("Add notes", text: $notesDraft, axis: .vertical)
                     .lineLimit(3...)
                     .focused($notesFocused)
+                    .onChange(of: notesDraft) {
+                        if notesDraft.count > 2000 {
+                            notesDraft = String(notesDraft.prefix(2000))
+                        }
+                    }
                     .fieldError(settingErrors[.note])
             }
             .expensesRowBackground()
@@ -252,9 +257,9 @@ struct HoldingView: View {
         return nil
     }
 
-    // Securities are shared, so another account on this phone never sees the draft.
+    // Securities are shared, so another account or server on this phone never sees the draft.
     private var unsavedNotesKey: String? {
-        model.currentUser.map { "\($0.id)/\(instrumentID)" }
+        model.currentUser.map { "\(model.baseURLString)/\($0.id)/\(instrumentID)" }
     }
 
     // Compares with the notes last sent, so an edit made while an earlier one saves is sent too.

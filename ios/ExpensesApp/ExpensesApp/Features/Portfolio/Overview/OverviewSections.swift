@@ -101,8 +101,10 @@ struct OverviewSummarySection: View {
                             unrealized
                         }
                         if range.range != .oneDay {
+                            // Across both columns, so a custom range's dates keep the two above side by side.
                             GridRow {
                                 gain
+                                    .gridCellColumns(2)
                             }
                         }
                     }

@@ -787,7 +787,8 @@ extension View {
 /// Puts the tooltip at the plot's top beside `x`, on the side with more room and a
 /// fingertip's width away, so the finger on the point hides neither it nor the line next to
 /// the point. It stays within the plot, clear of the axis labels; where it can't fit beside
-/// the point, it keeps to that side's edge.
+/// the point, it keeps to that side's edge. One taller than the plot ends at the plot's foot
+/// and rises above it, so the date axis stays readable.
 private struct TooltipPlacement: Layout {
     let x: CGFloat
     let plot: CGRect
@@ -802,10 +803,11 @@ private struct TooltipPlacement: Layout {
         }
         let area = plot.offsetBy(dx: bounds.minX, dy: bounds.minY)
         let width = min(tip.sizeThatFits(.unspecified).width, area.width)
+        let height = tip.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
         let gap = Spacing.xxl
         let point = area.minX + x
         let left = point > area.midX ? max(area.minX, point - gap - width) : min(area.maxX - width, point + gap)
-        tip.place(at: CGPoint(x: left, y: area.minY), proposal: ProposedViewSize(width: width, height: nil))
+        tip.place(at: CGPoint(x: left, y: min(area.minY, area.maxY - height)), proposal: ProposedViewSize(width: width, height: nil))
     }
 }
 

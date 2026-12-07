@@ -68,14 +68,33 @@ struct PortfolioImportSheet: View {
     @State private var imported = 0
 
     private static let isinPattern = /^[A-Z]{2}[A-Z0-9]{9}\d$/
+    private static let failureID = "failure"
+    private static let depotID = "depot"
     // The server's cap on one upload (PORTFOLIO_UPLOAD_MAX_BYTES in core/body_limit.py).
     private nonisolated static let uploadLimit = 100 * 1024 * 1024
     private nonisolated static let tooLarge = "These files are too large to upload at once. Import fewer files."
 
     var body: some View {
         NavigationStack {
-            List {
-                content
+            ScrollViewReader { proxy in
+                List {
+                    content
+                }
+                // Errors from the bottom bar's button show at the top, so the list goes to them.
+                .onChange(of: failure) {
+                    if failure != nil, stage != .choose {
+                        withAnimation {
+                            proxy.scrollTo(Self.failureID, anchor: .top)
+                        }
+                    }
+                }
+                .onChange(of: nameTaken) {
+                    if nameTaken {
+                        withAnimation {
+                            proxy.scrollTo(Self.depotID, anchor: .top)
+                        }
+                    }
+                }
             }
             .navigationTitle("Import Bookings")
             .navigationBarTitleDisplayMode(.inline)
@@ -145,6 +164,7 @@ struct PortfolioImportSheet: View {
             Section {
                 FieldError(failure)
             }
+            .id(Self.failureID)
             .expensesRowBackground()
         }
         switch stage {
@@ -218,7 +238,6 @@ struct PortfolioImportSheet: View {
     private func depotSection(_ preview: PortfolioImportPreview) -> some View {
         // Archived depots stay out, unless the files go to one.
         let shown = model.depotList.filter { !$0.isArchived || $0.id == preview.depot.accountID }
-        let nameTaken = preview.depot.accountID == nil && commitError?.statusCode == 409
         return Section {
             Picker(selection: Binding(
                 get: { preview.depot.accountID.map(DepotChoice.depot) ?? .new },
@@ -254,6 +273,7 @@ struct PortfolioImportSheet: View {
                 .fieldError(nameTaken ? commitError?.message : nil)
             }
         }
+        .id(Self.depotID)
         .expensesRowBackground()
     }
 
@@ -302,6 +322,11 @@ struct PortfolioImportSheet: View {
         committing || undoing
     }
 
+    /// A new depot's name is taken; the error shows at the name field.
+    private var nameTaken: Bool {
+        commitError?.statusCode == 409 && preview?.depot.accountID == nil
+    }
+
     /// The same upload was imported meanwhile: its counts are stale, so it is previewed again.
     private var stale: Bool {
         commitError?.statusCode == 409 && preview?.depot.accountID != nil
@@ -315,7 +340,7 @@ struct PortfolioImportSheet: View {
             return undoError.message
         }
         // A taken name shows at the name field.
-        if commitError?.statusCode == 409 && preview?.depot.accountID == nil {
+        if nameTaken {
             return nil
         }
         guard let failed = previewError ?? commitError else {

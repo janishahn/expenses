@@ -294,10 +294,11 @@ struct HoldingPriceSection: View {
         Double(micros) / 1_000_000
     }
 
-    // Cents on a narrow scale, such as a bond's or a cheap stock's; whole euros otherwise.
+    // At the precision prices use on a narrow scale, such as a bond's or a cheap stock's;
+    // whole euros otherwise.
     private func axisPrice(_ euros: Double, plot: PricePlot) -> String {
         let span = Double((plot.values.max() ?? 0) - (plot.values.min() ?? 0)) / 1_000_000
-        return AppFormatters.euros(Int((euros * 100).rounded()), decimals: span < 10)
+        return span < 10 ? AppFormatters.price(Int((euros * 1_000_000).rounded())) : AppFormatters.euros(Int((euros * 100).rounded()), decimals: false)
     }
 }
 
@@ -371,11 +372,14 @@ struct PricePlot {
         labels = days.map(AppFormatters.portfolioDate)
         self.intraday = false
         bookingsAt = Self.bookingIndexes(days, bookings: bookings, at: Self.lastOnOrBefore)
-        let span = (days.last ?? .now).timeIntervalSince(days.first ?? .now)
-        // Days within about four months, months and years beyond.
-        let monthStyle = Date.FormatStyle(timeZone: .gmt).month(.abbreviated).year(.twoDigits)
-        axisLabels = days.map { span < 120 * 86_400 ? AppFormatters.portfolioShortDate($0) : $0.formatted(monthStyle) }
-        ticks = Self.ticks(count: points.count)
+        // Labelled as the other portfolio charts' date axes.
+        let dateTicks = portfolioDateTicks(days, daily: true)
+        var axisLabels = days.map { _ in "" }
+        for tick in dateTicks {
+            axisLabels[tick.index] = tick.label
+        }
+        self.axisLabels = axisLabels
+        ticks = dateTicks.map(\.index)
     }
 
     // Buys and sells on the line; a trade dated after today has no price yet and no place.

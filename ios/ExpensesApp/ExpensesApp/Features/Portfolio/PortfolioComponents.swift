@@ -138,6 +138,8 @@ private struct RangeWindowSheet: View {
                 DatePicker("From", selection: $start, in: ...today, displayedComponents: .date)
                 DatePicker("To", selection: $end, in: min(start, today)...today, displayedComponents: .date)
             }
+            // "20 Nov 2026", as the app writes days, whatever the device's region.
+            .environment(\.locale, Locale(identifier: "en_GB"))
             .navigationTitle("Custom Range")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -304,6 +306,20 @@ private enum DateAxisUnit {
 /// and it names its year when the dates cross one. Daily dates are API days (UTC midnight);
 /// intraday ones are moments, labeled on the device's clock.
 func portfolioDateAxis(_ dates: [Date], daily: Bool) -> some AxisContent {
+    let ticks = portfolioDateTicks(dates, daily: daily)
+    let labels = Dictionary(ticks.map { (dates[$0.index], $0.label) }) { first, _ in first }
+    return AxisMarks(values: ticks.map { dates[$0.index] }) { value in
+        AxisGridLine()
+        AxisValueLabel(collisionResolution: .greedy) {
+            if let date = value.as(Date.self), let label = labels[date] {
+                Text(label)
+            }
+        }
+    }
+}
+
+/// The labelled dates of `portfolioDateAxis`, by index, for charts plotted by index.
+func portfolioDateTicks(_ dates: [Date], daily: Bool) -> [(index: Int, label: String)] {
     let span = dates.first.flatMap { first in dates.last.map { $0.timeIntervalSince(first) } } ?? 0
     let calendar = daily ? CalendarMonth.calendar : Calendar.current
     let unit: DateAxisUnit = if daily {
@@ -346,14 +362,7 @@ func portfolioDateAxis(_ dates: [Date], daily: Bool) -> some AxisContent {
         let step = max(1, Int((Double(ticks.count) / 4).rounded(.up)))
         ticks = ticks.enumerated().filter { $0.offset % step == 0 }.map(\.element)
     }
-    return AxisMarks(values: ticks.map { dates[$0] }) { value in
-        AxisGridLine()
-        AxisValueLabel(collisionResolution: .greedy) {
-            if let date = value.as(Date.self) {
-                Text(label(date))
-            }
-        }
-    }
+    return ticks.map { ($0, labels[$0]) }
 }
 
 extension DateFormatter {
