@@ -50,6 +50,11 @@ struct PortfolioOverviewView: View {
         model.depotScope
     }
 
+    /// Bumps with every saved change, and with a new session, whose portfolio state starts over.
+    private var revision: String {
+        "\(ObjectIdentifier(model.portfolio).hashValue)-\(model.portfolio.revision)"
+    }
+
     private var windowKey: WindowKey {
         let window = range.window()
         return WindowKey(start: window.start, end: window.end, scope: scope)
@@ -93,19 +98,19 @@ struct PortfolioOverviewView: View {
         .navigationDestination(for: OverviewReturnsRoute.self) { route in
             OverviewReturnsList(route: route)
         }
-        .task(id: "\(String(describing: scope))-\(model.portfolio.revision)") {
+        .task(id: "\(String(describing: scope))-\(revision)") {
             await loadBase()
         }
-        .task(id: "\(String(describing: windowKey))-\(model.portfolio.revision)") {
+        .task(id: "\(String(describing: windowKey))-\(revision)") {
             await loadPerformance()
         }
-        .task(id: "\(String(describing: intradayKey))-\(model.portfolio.revision)") {
+        .task(id: "\(String(describing: intradayKey))-\(revision)") {
             await loadIntraday()
         }
-        .task(id: "\(String(describing: scope))-\(holdingsView)-\(model.portfolio.revision)") {
+        .task(id: "\(String(describing: scope))-\(holdingsView)-\(revision)") {
             await loadRealized()
         }
-        .task(id: "\(String(describing: scope))-\(investCents)-\(model.portfolio.revision)") {
+        .task(id: "\(String(describing: scope))-\(investCents)-\(revision)") {
             // Typing an amount waits for a pause before asking where it goes.
             if tagAllocation != nil, tagAllocation?.key != investCents {
                 try? await Task.sleep(for: .milliseconds(300))

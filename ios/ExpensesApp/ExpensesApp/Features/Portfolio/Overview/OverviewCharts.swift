@@ -224,24 +224,6 @@ struct OverviewValueSection: View {
                 RuleMark(x: .value("Date", shown.date))
                     .foregroundStyle(Color.secondary.opacity(0.5))
                     .lineStyle(StrokeStyle(lineWidth: 1))
-                    .annotation(position: .top, spacing: Spacing.xs, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
-                        // Annotations render outside this view's environment.
-                        ChartTooltip(title: pointTitle(shown.date, daily: daily)) {
-                            TooltipRow(label: "Value", color: .primary) {
-                                if unknown(shown) {
-                                    Text("–")
-                                } else {
-                                    AmountText(shown.valueCents)
-                                }
-                            }
-                            if let invested = shown.investedCents {
-                                TooltipRow(label: "Invested", color: .secondary) {
-                                    AmountText(invested)
-                                }
-                            }
-                        }
-                        .environment(model)
-                    }
                     .accessibilityHidden(true)
                 PointMark(x: .value("Date", shown.date), y: .value("Amount", shown.valueCents))
                     .foregroundStyle(Color.primary)
@@ -250,6 +232,24 @@ struct OverviewValueSection: View {
             }
         }
         .chartXSelection(value: $selected)
+        .overviewTooltip(at: shown?.date) {
+            if let shown {
+                ChartTooltip(title: pointTitle(shown.date, daily: daily)) {
+                    TooltipRow(label: "Value", color: .primary) {
+                        if unknown(shown) {
+                            Text("–")
+                        } else {
+                            AmountText(shown.valueCents)
+                        }
+                    }
+                    if let invested = shown.investedCents {
+                        TooltipRow(label: "Invested", color: .secondary) {
+                            AmountText(invested)
+                        }
+                    }
+                }
+            }
+        }
         .chartYScale(domain: .automatic(includesZero: false))
         .chartXScale(range: .plotDimension(padding: edge))
         .chartXAxis {
@@ -374,25 +374,26 @@ struct OverviewValueSection: View {
                 RuleMark(x: .value("Date", shown.date))
                     .foregroundStyle(Color.secondary.opacity(0.5))
                     .lineStyle(StrokeStyle(lineWidth: 1))
-                    .annotation(position: .top, spacing: Spacing.xs, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
-                        ChartTooltip(title: AppFormatters.portfolioDate(shown.date)) {
-                            TooltipRow(label: "Time-weighted return", color: .primary) {
-                                Text(percentText(shown.portfolio))
-                                    .monospacedDigit()
-                            }
-                            if let name {
-                                TooltipRow(label: name, color: benchmarkColor) {
-                                    Text(percentText(shown.benchmark))
-                                        .monospacedDigit()
-                                }
-                            }
-                        }
-                        .environment(model)
-                    }
                     .accessibilityHidden(true)
             }
         }
         .chartXSelection(value: $selected)
+        .overviewTooltip(at: shown?.date) {
+            if let shown {
+                ChartTooltip(title: AppFormatters.portfolioDate(shown.date)) {
+                    TooltipRow(label: "Time-weighted return", color: .primary) {
+                        Text(percentText(shown.portfolio))
+                            .monospacedDigit()
+                    }
+                    if let name {
+                        TooltipRow(label: name, color: benchmarkColor) {
+                            Text(percentText(shown.benchmark))
+                                .monospacedDigit()
+                        }
+                    }
+                }
+            }
+        }
         .chartXScale(range: .plotDimension(padding: edge))
         .chartXAxis {
             dateAxis(points.map(\.date), daily: true)
@@ -570,6 +571,7 @@ struct OverviewAllocationSection: View {
                 }
             }
             .pickerStyle(.segmented)
+            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
 
             if total <= 0 {
                 ChartMessage(text: "No priced holdings", minHeight: diameter)
@@ -590,6 +592,7 @@ struct OverviewAllocationSection: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, Spacing.s)
+                .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
 
                 ForEach(shown) { slice in
                     if let id = slice.instrumentID {
@@ -732,6 +735,7 @@ struct OverviewReturnsSection: View {
                 Text("Year").tag(OverviewReturnsBy.year)
             }
             .pickerStyle(.segmented)
+            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
 
             switch returns {
             case nil:
@@ -804,29 +808,24 @@ struct OverviewReturnsSection: View {
                 .foregroundStyle(Color.secondary.opacity(0.5))
                 .lineStyle(StrokeStyle(lineWidth: 1))
                 .accessibilityHidden(true)
-            if let selected, let period = shown.first(where: { key($0) == selected }) {
-                RuleMark(x: .value("Period", selected))
-                    .foregroundStyle(.clear)
-                    .annotation(position: .top, spacing: Spacing.xs, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
-                        ChartTooltip(title: title(period, inProgress: selected == last)) {
-                            TooltipRow(label: "Gain", color: nil) {
-                                GainText(period.gainCents)
-                            }
-                            TooltipRow(label: "Return", color: nil) {
-                                if let ttwror = period.ttwror {
-                                    PercentChangeText(ttwror)
-                                } else {
-                                    Text("–")
-                                }
-                            }
-                        }
-                        .environment(model)
-                        .environment(\.colorScheme, scheme)
-                    }
-                    .accessibilityHidden(true)
-            }
         }
         .chartXSelection(value: $selected)
+        .overviewTooltip(at: selected) {
+            if let selected, let period = shown.first(where: { key($0) == selected }) {
+                ChartTooltip(title: title(period, inProgress: selected == last)) {
+                    TooltipRow(label: "Gain", color: nil) {
+                        GainText(period.gainCents)
+                    }
+                    TooltipRow(label: "Return", color: nil) {
+                        if let ttwror = period.ttwror {
+                            PercentChangeText(ttwror)
+                        } else {
+                            Text("–")
+                        }
+                    }
+                }
+            }
+        }
         .chartYScale(domain: low...high)
         .chartXAxis {
             AxisMarks(values: shown.map(key)) { value in
@@ -854,5 +853,42 @@ struct OverviewReturnsSection: View {
     // The period in progress counts so far.
     private func title(_ period: PortfolioPeriodReturn, inProgress: Bool) -> String {
         inProgress ? "\(overviewPeriodTitle(period)) so far" : overviewPeriodTitle(period)
+    }
+}
+
+// MARK: - Tooltip
+
+extension View {
+    /// The values at a chart's chosen point, floating at the top of the plot over that point
+    /// and kept inside the chart's width.
+    func overviewTooltip<X: Plottable, Tip: View>(at x: X?, @ViewBuilder tip: @escaping () -> Tip) -> some View {
+        chartOverlay(alignment: .topLeading) { proxy in
+            GeometryReader { geometry in
+                if let x, let plot = proxy.plotFrame, let position = proxy.position(forX: x) {
+                    TooltipPlacement(x: geometry[plot].minX + position) {
+                        tip()
+                    }
+                }
+            }
+            .allowsHitTesting(false)
+        }
+    }
+}
+
+/// Centers the tooltip on `x`, moved in from either edge so it never leaves the chart.
+private struct TooltipPlacement: Layout {
+    let x: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let tip = subviews.first else {
+            return
+        }
+        let size = tip.sizeThatFits(.unspecified)
+        let left = max(bounds.minX, min(bounds.minX + x - size.width / 2, bounds.maxX - size.width))
+        tip.place(at: CGPoint(x: left, y: bounds.minY), proposal: ProposedViewSize(size))
     }
 }

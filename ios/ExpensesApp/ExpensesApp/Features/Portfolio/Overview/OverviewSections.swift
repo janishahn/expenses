@@ -201,6 +201,7 @@ struct OverviewHoldingsSection: View {
                     sortMenu
                 }
             }
+            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
 
             switch view {
             case .open:
