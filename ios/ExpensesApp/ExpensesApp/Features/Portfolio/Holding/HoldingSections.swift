@@ -392,9 +392,9 @@ private struct HoldingColumnHeader: View {
     let figure: String?
 
     var body: some View {
-        HStack {
+        AdaptiveRow {
             Text(title)
-            Spacer()
+        } trailing: {
             if let figure {
                 Text(figure)
             }

@@ -20,7 +20,9 @@ struct PortfolioActivityView: View {
     @State private var loads = 0
     @State private var presentingFilters = false
     @State private var openSnapshot: PortfolioSnapshot?
+    // Kept after the alert closes, so its title never empties while it animates away.
     @State private var deleting: PortfolioTransaction?
+    @State private var confirmingDelete = false
     @State private var removing: PortfolioSnapshot?
     @State private var committed = 0
     @State private var failure: String?
@@ -92,7 +94,7 @@ struct PortfolioActivityView: View {
         }
         .alert(
             deleting.map(bookingDeleteTitle) ?? "",
-            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+            isPresented: $confirmingDelete,
             presenting: deleting
         ) { booking in
             Button("Cancel", role: .cancel) {}
@@ -157,8 +159,8 @@ struct PortfolioActivityView: View {
 
     @ViewBuilder
     private func row(_ item: ActivityItem, depots: [PortfolioAccount]) -> some View {
-        // Rows name their depot unless the list shows one.
-        let showsDepot = filter.depotID == nil
+        // Rows name their depot while the list can show several.
+        let showsDepot = filter.depotID == nil && depots.count > 1
         switch item {
         case .booking(let booking):
             Button {
@@ -170,6 +172,7 @@ struct PortfolioActivityView: View {
             .swipeActions {
                 Button("Delete", systemImage: "trash") {
                     deleting = booking
+                    confirmingDelete = true
                 }
                 .tint(ExpensesTheme.expense(for: scheme))
             }
@@ -180,6 +183,7 @@ struct PortfolioActivityView: View {
                 Divider()
                 Button("Delete", systemImage: "trash", role: .destructive) {
                     deleting = booking
+                    confirmingDelete = true
                 }
             }
         case .derived(let entry, let transfer):

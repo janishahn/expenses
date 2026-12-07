@@ -28,7 +28,7 @@ struct ManualPriceSheet: View {
                         .environment(\.locale, Locale(identifier: "en_GB"))
                     LabeledContent("Price") {
                         HStack(spacing: Spacing.xs) {
-                            TextField("Price", text: $price, prompt: Text(lastPriceMicros.map { AppFormatters.price($0).replacing("\u{00A0}€", with: "") } ?? ""))
+                            TextField("Price", text: $price, prompt: Text(example))
                                 .keyboardType(.decimalPad)
                                 .multilineTextAlignment(.trailing)
                                 .monospacedDigit()
@@ -72,6 +72,14 @@ struct ManualPriceSheet: View {
         .onAppear {
             priceFocused = true
         }
+    }
+
+    // The latest price as the field's example, unless prices are hidden.
+    private var example: String {
+        guard let lastPriceMicros, !model.amountsHidden else {
+            return ""
+        }
+        return AppFormatters.price(lastPriceMicros).replacing("\u{00A0}€", with: "")
     }
 
     private func save() async {
