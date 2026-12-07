@@ -656,10 +656,19 @@ struct VorabpauschaleFundList: View {
                     LabeledContent("Depot", value: model.depotList.depotName(row.accountID))
                     LabeledContent("Shares", value: AppFormatters.shares(row.quantityE8))
                     LabeledContent {
-                        HStack(spacing: Spacing.xs) {
-                            PriceText(row.firstPrice.priceMicros)
-                            Text("to")
-                            PriceText(row.lastPrice.priceMicros)
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: Spacing.xs) {
+                                PriceText(row.firstPrice.priceMicros)
+                                Text("to")
+                                PriceText(row.lastPrice.priceMicros)
+                            }
+                            VStack(alignment: .trailing, spacing: 0) {
+                                PriceText(row.firstPrice.priceMicros)
+                                HStack(spacing: Spacing.xs) {
+                                    Text("to")
+                                    PriceText(row.lastPrice.priceMicros)
+                                }
+                            }
                         }
                     } label: {
                         Text("Prices")

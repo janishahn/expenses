@@ -520,7 +520,6 @@ struct PortfolioImportSheet: View {
         undoing = true
         undoError = nil
         let undone = await model.perform { try await $0.undoPortfolioImport(result.undo, token: $1) }
-        undoing = false
         switch undone {
         case .success:
             model.portfolio.changed()
@@ -530,6 +529,7 @@ struct PortfolioImportSheet: View {
             imported += 1
             dismiss()
         case .failure(let error):
+            undoing = false
             undoError = error
         }
     }

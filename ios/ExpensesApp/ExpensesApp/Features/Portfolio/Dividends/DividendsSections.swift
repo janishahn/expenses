@@ -320,6 +320,8 @@ struct DividendChartSection: View {
             }
         }
         .amountYAxis()
+        // The axis labels hide or show with the amounts only when the chart is drawn anew.
+        .id(model.amountsHidden)
         // Axis labels stop growing where they would crowd out the columns, as on the Dashboard.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .frame(height: 170)

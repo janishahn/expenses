@@ -56,7 +56,10 @@ struct DividendsView: View {
         }
         // Deleting a year's last booking can take the year out of reach.
         .onChange(of: pageYears) { _, years in
-            year = min(max(year, years.lowerBound), years.upperBound)
+            // A failed refresh keeps the chosen year.
+            if case .success = loaded {
+                year = min(max(year, years.lowerBound), years.upperBound)
+            }
         }
     }
 
