@@ -186,11 +186,11 @@ struct PortfolioActivityView: View {
                     confirmingDelete = true
                 }
             }
-        case .derived(let entry, let transfer):
+        case .derived(let entry, let transfer, let alone):
             Button {
                 navigator.open(.holding(instrumentID: entry.instrument.id, depotID: entry.accountID))
             } label: {
-                ActivityDerivedRow(entry: entry, transfer: transfer, depot: showsDepot ? depots.depotName(entry.accountID) : nil)
+                ActivityDerivedRow(entry: entry, transfer: transfer, alone: alone, depot: showsDepot ? depots.depotName(entry.accountID) : nil)
             }
             .tint(.primary)
         case .snapshot(let snapshot):

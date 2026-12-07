@@ -143,7 +143,15 @@ struct HoldingPriceSection: View {
         let costLevel = cost?.compactMap(\.self).first
         let pinnedCost = costLevel.map { min(max(euros($0), domain.lowerBound), domain.upperBound) }
         let costPinned = costLevel.map { !domain.contains(euros($0)) } ?? false
-        let lastCost = cost?.lastIndex { $0 != nil }
+        // Its label goes at the end of the level where the prices keep further from that edge,
+        // so it doesn't cover the line. A label is about a quarter of the plot wide.
+        let costIndexes = cost?.indices.filter { cost?[$0] != nil } ?? []
+        let labelSpan = max(plot.values.count / 4, 1)
+        func clearance(_ indexes: ArraySlice<Int>) -> Double {
+            indexes.map { abs(euros(plot.values[$0]) - (pinnedCost ?? 0)) }.min() ?? 0
+        }
+        let costLabelLeading = clearance(costIndexes.prefix(labelSpan)) > clearance(costIndexes.suffix(labelSpan))
+        let costLabelAt = costLabelLeading ? costIndexes.first : costIndexes.last
         return Chart {
             ForEach(plot.values.indices, id: \.self) { index in
                 LineMark(x: .value("Point", index), y: .value("Price", euros(plot.values[index])), series: .value("Series", "Price"))
@@ -165,11 +173,11 @@ struct HoldingPriceSection: View {
                         .lineStyle(StrokeStyle(lineWidth: 1.25, dash: [4, 3]))
                         .accessibilityHidden(true)
                 }
-                if costPinned, let lastCost {
-                    PointMark(x: .value("Point", lastCost), y: .value("Price", pinnedCost))
+                if costPinned, let costLabelAt {
+                    PointMark(x: .value("Point", costLabelAt), y: .value("Price", pinnedCost))
                         .symbolSize(0)
                         .accessibilityHidden(true)
-                        .annotation(position: pinnedCost >= domain.upperBound ? .bottom : .top, alignment: .trailing,
+                        .annotation(position: pinnedCost >= domain.upperBound ? .bottom : .top, alignment: costLabelLeading ? .leading : .trailing,
                                     overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
                             Text(privatePrice(costLevel, hidden: hidden))
                                 .font(.caption2)

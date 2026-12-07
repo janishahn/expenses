@@ -136,7 +136,7 @@ struct DividendsSummaryCard: View {
         // Nothing in either window has no change to show.
         if current != 0 || previous != 0 {
             HStack(spacing: Spacing.xs) {
-                AmountText(current - previous, decimals: false, signed: true)
+                AmountText(current - previous, signed: true)
                 // A whole year names just the year, as a whole month names just the month.
                 Text("vs \(running ? AppFormatters.comparisonWindow(start: start, end: end) : String(year - 1))")
             }
@@ -206,7 +206,7 @@ private struct DividendBreakdown {
     }
 }
 
-/// Stacked columns by security, the seven largest named in their own colors and Other on top,
+/// Stacked columns by security, the seven largest named in colors by size and Other on top,
 /// by month of the year or by year. Choosing a column shows its exact amounts.
 struct DividendChartSection: View {
     @Environment(AppModel.self) private var model
@@ -241,8 +241,8 @@ struct DividendChartSection: View {
                     let named = Array(data.rows.prefix(chartCategoryLimit))
                     chart(data, named: named)
                     ChartLegend {
-                        ForEach(named) { row in
-                            ChartLegendItem(title: row.instrument.displayName, color: ExpensesTheme.category(row.instrument.slot, for: scheme), mark: .area)
+                        ForEach(Array(named.enumerated()), id: \.element.id) { rank, row in
+                            ChartLegendItem(title: row.instrument.displayName, color: ExpensesTheme.category(rank + 1, for: scheme), mark: .area)
                         }
                         if data.rows.count > named.count {
                             ChartLegendItem(title: "Other", color: ExpensesTheme.category(nil, for: scheme), mark: .area)
@@ -262,13 +262,14 @@ struct DividendChartSection: View {
         let rest = data.rows.dropFirst(named.count)
         var bars: [Bar] = []
         for index in data.keys.indices {
-            // The largest at the base, Other on top.
-            for row in named where row.values[index] != 0 {
+            // The largest at the base, Other on top. Named securities take slots by size, as on
+            // the web, so they never share a color.
+            for (rank, row) in named.enumerated() where row.values[index] != 0 {
                 bars.append(Bar(
                     id: "\(index)-\(row.id)",
                     index: index,
                     name: row.instrument.displayName,
-                    color: ExpensesTheme.category(row.instrument.slot, for: scheme),
+                    color: ExpensesTheme.category(rank + 1, for: scheme),
                     cents: row.values[index]
                 ))
             }

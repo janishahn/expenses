@@ -14,6 +14,7 @@ import UniformTypeIdentifiers
 struct PortfolioImportSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let request: ImportRequest
 
@@ -83,14 +84,14 @@ struct PortfolioImportSheet: View {
                 // Errors from the bottom bar's button show at the top, so the list goes to them.
                 .onChange(of: failure) {
                     if failure != nil, stage != .choose {
-                        withAnimation {
+                        withAnimation(reduceMotion ? nil : .default) {
                             proxy.scrollTo(Self.failureID, anchor: .top)
                         }
                     }
                 }
                 .onChange(of: nameTaken) {
                     if nameTaken {
-                        withAnimation {
+                        withAnimation(reduceMotion ? nil : .default) {
                             proxy.scrollTo(Self.depotID, anchor: .top)
                         }
                     }

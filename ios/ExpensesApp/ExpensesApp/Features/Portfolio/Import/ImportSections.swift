@@ -120,8 +120,8 @@ struct ImportSkippedLines: View {
     }
 }
 
-/// The entries the ledger will derive once imported: differences and missing shares as
-/// warnings, since they will ask for attention on Activity, starting balances muted.
+/// The entries the ledger will derive once imported: differences and missing shares as body
+/// text, since they will ask for attention on Activity, starting balances muted.
 struct ImportDerivedLines: View {
     let derived: PortfolioImportDerived
 
@@ -129,13 +129,13 @@ struct ImportDerivedLines: View {
         if derived.differences > 0 {
             ImportLine(
                 text: derived.differences == 1 ? "1 holding differs from your bookings" : "\(derived.differences.formatted()) holdings differ from your bookings",
-                tone: .bad
+                tone: .ink
             )
         }
         if derived.missingShares > 0 {
             ImportLine(
                 text: derived.missingShares == 1 ? "1 booking has missing shares" : "\(derived.missingShares.formatted()) bookings have missing shares",
-                tone: .bad
+                tone: .ink
             )
         }
         if derived.startingBalances > 0 {
@@ -294,6 +294,8 @@ struct ImportPreviewSections: View {
         let blocked = !preview.errors.isEmpty
         let fresh = preview.rows.filter { !$0.duplicate && $0.matchesTransactionID == nil }
         let booked = preview.rows.filter { $0.matchesTransactionID != nil }
+        // Said once, by the line below the files.
+        let allImported = !blocked && fresh.isEmpty && preview.duplicateCount > 0 && booked.isEmpty
 
         Section {
             if let ending = preview.depot.numberEnding {
@@ -304,7 +306,7 @@ struct ImportPreviewSections: View {
                 LabeledContent("Dates", value: dates)
             }
             if !blocked {
-                if preview.duplicateCount > 0 {
+                if preview.duplicateCount > 0 && !allImported {
                     LabeledContent("Already imported", value: preview.duplicateCount.formatted())
                 }
                 if preview.matchedCount > 0 {
@@ -368,7 +370,7 @@ struct ImportPreviewSections: View {
                     ImportBandHeader(title: "New", count: fresh.count)
                 }
                 .expensesRowBackground()
-            } else if preview.duplicateCount > 0 && booked.isEmpty {
+            } else if allImported {
                 Section {
                     ImportLine(text: "Every booking in these files was imported before.")
                 }

@@ -223,8 +223,13 @@ struct HoldingView: View {
                     .lineLimit(3...)
                     .focused($notesFocused)
                     .onChange(of: notesDraft) {
-                        if notesDraft.count > 2000 {
-                            notesDraft = String(notesDraft.prefix(2000))
+                        // The server counts code points, so a flag emoji counts as two.
+                        if notesDraft.unicodeScalars.count > 2000 {
+                            var scalars = 0
+                            notesDraft = String(notesDraft.prefix { character in
+                                scalars += character.unicodeScalars.count
+                                return scalars <= 2000
+                            })
                         }
                     }
                     .fieldError(settingErrors[.note])

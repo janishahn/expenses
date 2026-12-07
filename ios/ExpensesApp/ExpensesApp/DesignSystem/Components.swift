@@ -748,6 +748,8 @@ struct ChartTooltip<Rows: View>: View {
 }
 
 struct TooltipRow<Value: View>: View {
+    @Environment(\.self) private var environment
+
     let label: String
     let color: Color?
     @ViewBuilder let value: Value
@@ -755,8 +757,9 @@ struct TooltipRow<Value: View>: View {
     var body: some View {
         HStack(spacing: Spacing.s) {
             if let color {
+                // Resolved, so the material doesn't turn an ink line's dot grey.
                 Circle()
-                    .fill(color)
+                    .fill(Color(color.resolve(in: environment)))
                     .frame(width: 7, height: 7)
             }
             Text(label)

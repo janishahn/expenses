@@ -121,7 +121,7 @@ struct ActivityLedger {
     ) -> [ActivityItem] {
         let transfersOut = transfersOut
         func derived(_ entry: PortfolioDerivedEntry) -> ActivityItem {
-            .derived(entry, transfer: entry.saleID.map(transfersOut.contains) ?? false)
+            .derived(entry, transfer: entry.saleID.map(transfersOut.contains) ?? false, alone: false)
         }
         let shownSales = Set(bookings.map(\.id))
         let shownSnapshots = Set(snapshots.map(\.id))
@@ -134,7 +134,7 @@ struct ActivityLedger {
             if let sale = entry.saleID, shownSales.contains(sale) {
                 afterSale[sale, default: []].append(entry)
             } else if entry.snapshotID.map({ !shownSnapshots.contains($0) }) ?? true {
-                dayTops.append([derived(entry)])
+                dayTops.append([.derived(entry, transfer: entry.saleID.map(transfersOut.contains) ?? false, alone: true)])
             }
         }
         // Newest first; on one day, the file the ledger applies last first; else as listed.
@@ -168,15 +168,16 @@ struct ActivityLedger {
 /// One row of the ledger: a booking, an entry the ledger derives, or a holdings file.
 enum ActivityItem: Identifiable {
     case booking(PortfolioTransaction)
-    /// `transfer`: missing shares before a transfer out rather than a sale.
-    case derived(PortfolioDerivedEntry, transfer: Bool)
+    /// `transfer`: missing shares before a transfer out rather than a sale. `alone`: the
+    /// filters hide the holdings file or sale it follows, which name its depot and day.
+    case derived(PortfolioDerivedEntry, transfer: Bool, alone: Bool)
     case snapshot(PortfolioSnapshot)
 
     // Derived ids are unique within one depot's response.
     var id: String {
         switch self {
         case .booking(let booking): "b\(booking.id)"
-        case .derived(let entry, _): "d\(entry.accountID).\(entry.id)"
+        case .derived(let entry, _, _): "d\(entry.accountID).\(entry.id)"
         case .snapshot(let snapshot): "s\(snapshot.id)"
         }
     }
@@ -184,7 +185,7 @@ enum ActivityItem: Identifiable {
     var day: Date {
         switch self {
         case .booking(let booking): booking.occurredOn
-        case .derived(let entry, _): entry.occurredOn
+        case .derived(let entry, _, _): entry.occurredOn
         case .snapshot(let snapshot): snapshot.takenOn
         }
     }
@@ -350,10 +351,12 @@ struct ActivityBookingRow: View {
 }
 
 /// An entry the ledger derives: not editable, so it opens its security in that depot. Its
-/// title is muted, so it never reads as a booking.
+/// title is muted, so it never reads as a booking. Below the holdings file or sale it
+/// follows, which names its depot and day, its line names only the kind.
 struct ActivityDerivedRow: View {
     let entry: PortfolioDerivedEntry
     let transfer: Bool
+    let alone: Bool
     /// The entry's depot, where the list shows several.
     let depot: String?
 
@@ -364,7 +367,8 @@ struct ActivityDerivedRow: View {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(entry.instrument.displayName)
                     .foregroundStyle(.secondary)
-                Text(activityLine(transfer ? "Shares missing before this transfer" : entry.reason.label, depot: depot, on: entry.occurredOn))
+                let kind = transfer ? "Shares missing before this transfer" : entry.reason.label
+                Text(alone ? activityLine(kind, depot: depot, on: entry.occurredOn) : kind)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(nil)

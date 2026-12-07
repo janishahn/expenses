@@ -366,6 +366,11 @@ func portfolioDateTicks(_ dates: [Date], daily: Bool) -> [(index: Int, label: St
         let step = max(1, Int((Double(ticks.count) / 4).rounded(.up)))
         ticks = ticks.enumerated().filter { $0.offset % step == 0 }.map(\.element)
     }
+    // Too few points for a new month or year to start (two closes a year apart, say): label the
+    // first and last point themselves.
+    if ticks.isEmpty, !dates.isEmpty {
+        return Set([0, dates.count - 1]).sorted().map { ($0, daily ? AppFormatters.portfolioShortDate(dates[$0]) : labels[$0]) }
+    }
     return ticks.map { ($0, labels[$0]) }
 }
 

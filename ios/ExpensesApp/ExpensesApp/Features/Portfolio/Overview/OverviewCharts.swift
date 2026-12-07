@@ -401,9 +401,8 @@ struct OverviewValueSection: View {
                         Text(percentText(shown.portfolio))
                             .monospacedDigit()
                     }
-                    // The legend names the comparison in full.
-                    if name != nil {
-                        TooltipRow(label: "Comparison", color: benchmarkColor) {
+                    if let name {
+                        TooltipRow(label: name, color: benchmarkColor) {
                             Text(percentText(shown.benchmark))
                                 .monospacedDigit()
                         }
@@ -594,13 +593,12 @@ struct OverviewAllocationSection: View {
         }
     }
 
-    // A holding takes its security's slot, the color its glyph has everywhere; depots take
-    // slots by size, so they never share a color.
+    // Holdings and depots take slots by size, as on the web, so named slices never share a color.
     private var slices: [Slice] {
         switch by {
         case .holding:
-            holdings.holdings.sorted { $0.valueCents > $1.valueCents }.map { holding in
-                Slice(id: "h\(holding.instrument.id)", label: holding.instrument.displayName, cents: holding.valueCents, slot: holding.instrument.slot, instrumentID: holding.instrument.id)
+            holdings.holdings.sorted { $0.valueCents > $1.valueCents }.enumerated().map { index, holding in
+                Slice(id: "h\(holding.instrument.id)", label: holding.instrument.displayName, cents: holding.valueCents, slot: index + 1, instrumentID: holding.instrument.id)
             }
         case .kind:
             holdings.kinds.map { entry in
