@@ -164,13 +164,17 @@ struct HoldingPriceSection: View {
                         .foregroundStyle(Color.secondary)
                         .lineStyle(StrokeStyle(lineWidth: 1.25, dash: [4, 3]))
                         .accessibilityHidden(true)
-                        .annotation(position: pinnedCost >= domain.upperBound ? .bottom : .top, alignment: .trailing) {
-                            if costPinned && index == lastCost {
-                                Text(privatePrice(costLevel, hidden: hidden))
-                                    .font(.caption2)
-                                    .monospacedDigit()
-                                    .foregroundStyle(.secondary)
-                            }
+                }
+                if costPinned, let lastCost {
+                    PointMark(x: .value("Point", lastCost), y: .value("Price", pinnedCost))
+                        .symbolSize(0)
+                        .accessibilityHidden(true)
+                        .annotation(position: pinnedCost >= domain.upperBound ? .bottom : .top, alignment: .trailing,
+                                    overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                            Text(privatePrice(costLevel, hidden: hidden))
+                                .font(.caption2)
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
                         }
                 }
             }
