@@ -229,7 +229,9 @@ struct ImportHoldingRow: View {
         if holding.isin == nil {
             TextField("ISIN", text: Binding(
                 get: { typed },
-                set: { typed = String($0.trimmingCharacters(in: .whitespaces).uppercased().prefix(12)) }
+                // Not cut to 12 characters: a field whose value stays the same keeps showing
+                // what was typed. Import waits for a valid ISIN instead.
+                set: { typed = $0.trimmingCharacters(in: .whitespaces).uppercased() }
             ))
             .textInputAutocapitalization(.characters)
             .autocorrectionDisabled()

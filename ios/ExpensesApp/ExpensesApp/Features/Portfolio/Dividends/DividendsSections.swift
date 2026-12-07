@@ -91,10 +91,7 @@ struct DividendsSummaryCard: View {
                         Metric("Gross dividends") {
                             AmountText(yearMonths.reduce(0) { $0 + $1.grossCents })
                         } detail: {
-                            HStack(spacing: Spacing.xs) {
-                                Text("Tax")
-                                AmountText(yearMonths.reduce(0) { $0 + $1.taxCents })
-                            }
+                            PortfolioFigureLine(label: "Tax", cents: yearMonths.reduce(0) { $0 + $1.taxCents })
                         }
                         Metric("Next 12 months, estimate") {
                             if case .success(let data) = income {
@@ -323,6 +320,8 @@ struct DividendChartSection: View {
             }
         }
         .amountYAxis()
+        // Axis labels stop growing where they would crowd out the columns, as on the Dashboard.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .frame(height: 170)
         // One element per period with its total and every security's exact amount, those
         // folded into Other too.
@@ -414,6 +413,7 @@ struct DividendIncomeList: View {
             .expensesRowBackground()
         }
         .navigationTitle("Dividend Income")
+        .navigationBarTitleDisplayMode(.inline)
         .navigationSubtitle(window(data))
         .expensesScreenStyle()
     }
@@ -446,9 +446,9 @@ struct DividendPaymentsSection: View {
                 }
             } else {
                 ForEach(groups, id: \.month) { group in
-                    HStack {
+                    AdaptiveRow {
                         Text(monthNames[group.month - 1])
-                        Spacer()
+                    } trailing: {
                         AmountText(group.rows.reduce(0) { $0 + $1.netCents }, signed: true)
                     }
                     .font(.subheadline.weight(.semibold))

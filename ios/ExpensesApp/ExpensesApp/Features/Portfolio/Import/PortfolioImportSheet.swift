@@ -240,13 +240,18 @@ struct PortfolioImportSheet: View {
             }
             .disabled(pending)
             if preview.depot.accountID == nil {
-                TextField("Name", text: Binding(
-                    get: { name(preview) },
-                    set: { value in
-                        newName = String(value.prefix(120))
-                        commitError = nil
-                    }
-                ))
+                LabeledContent {
+                    TextField("Name", text: Binding(
+                        get: { name(preview) },
+                        set: { value in
+                            newName = value
+                            commitError = nil
+                        }
+                    ))
+                    .multilineTextAlignment(.trailing)
+                } label: {
+                    Text("Name")
+                }
                 .disabled(pending)
                 .fieldError(nameTaken ? commitError?.message : nil)
             }

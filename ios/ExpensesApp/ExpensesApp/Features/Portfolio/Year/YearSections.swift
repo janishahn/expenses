@@ -72,12 +72,20 @@ struct PortfolioLinkHeader<Route: Hashable>: View {
     var body: some View {
         NavigationLink(value: route) {
             HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
-                Text(title)
-                Spacer(minLength: Spacing.s)
-                if let meta {
-                    Text(meta)
-                        .textCase(nil)
-                        .foregroundStyle(.secondary)
+                // The meta goes under the title when the line can't hold both.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
+                        Text(title)
+                            .fixedSize()
+                        Spacer(minLength: Spacing.s)
+                        metaText
+                            .fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: Spacing.xxs) {
+                        Text(title)
+                        metaText
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 Image(systemName: "chevron.forward")
                     .font(.subheadline.weight(.semibold))
@@ -86,6 +94,15 @@ struct PortfolioLinkHeader<Route: Hashable>: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint("Shows every figure")
+    }
+
+    @ViewBuilder
+    private var metaText: some View {
+        if let meta {
+            Text(meta)
+                .textCase(nil)
+                .foregroundStyle(.secondary)
+        }
     }
 }
 
@@ -97,13 +114,34 @@ struct PortfolioAmountLine: View {
     var strong = false
 
     var body: some View {
-        AdaptiveRow {
-            Text(label)
-        } trailing: {
+        LabeledContent {
             AmountText(cents, signed: signed)
+                .foregroundStyle(strong ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+        } label: {
+            Text(label)
         }
         .fontWeight(strong ? .semibold : nil)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// A word and its amount, such as "Tax 39,15 €", on one line, or the amount under the word
+/// when the line can't hold both.
+struct PortfolioFigureLine: View {
+    let label: String
+    let cents: Int
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Spacing.xs) {
+                Text(label)
+                AmountText(cents)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                Text(label)
+                AmountText(cents)
+            }
+        }
     }
 }
 
@@ -201,7 +239,9 @@ struct YearSummaryCard: View {
                 GainText(summary.realizedGainCents)
             }
         } detail: {
+            // Wraps in full at large text sizes; the metric's two lines would cut it.
             Text(summary.unknownCostSales > 0 ? unknownCostText(summary.unknownCostSales) : plural(sales, "sale"))
+                .lineLimit(nil)
         }
     }
 
@@ -210,10 +250,7 @@ struct YearSummaryCard: View {
             AmountText(summary.dividendsNetCents)
         } detail: {
             if summary.dividendsTaxCents != 0 {
-                HStack(spacing: Spacing.xs) {
-                    Text("Tax")
-                    AmountText(summary.dividendsTaxCents)
-                }
+                PortfolioFigureLine(label: "Tax", cents: summary.dividendsTaxCents)
             }
         }
     }
@@ -246,10 +283,7 @@ struct YearByKindSection: View {
                     } trailing: {
                         YearRealizedGain(totals: totals)
                     } below: {
-                        HStack(spacing: Spacing.xs) {
-                            Text("Dividends")
-                            AmountText(totals.dividendsNetCents)
-                        }
+                        PortfolioFigureLine(label: "Dividends", cents: totals.dividendsNetCents)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     }
@@ -289,10 +323,10 @@ struct YearByKindList: View {
             ForEach(summary.kinds, id: \.kind) { totals in
                 Section(kindLabel(totals.kind)) {
                     LabeledContent("Sales", value: totals.sales.formatted())
-                    AdaptiveRow {
-                        Text("Realized gain")
-                    } trailing: {
+                    LabeledContent {
                         YearRealizedGain(totals: totals)
+                    } label: {
+                        Text("Realized gain")
                     }
                     .accessibilityElement(children: .combine)
                     PortfolioAmountLine(label: "Dividends, gross", cents: totals.dividendsGrossCents)
@@ -302,6 +336,7 @@ struct YearByKindList: View {
             }
         }
         .navigationTitle("By Kind")
+        .navigationBarTitleDisplayMode(.inline)
         .navigationSubtitle(String(summary.year))
         .expensesScreenStyle()
     }
@@ -371,18 +406,18 @@ struct YearClosedList: View {
                             .fontWeight(.semibold)
                     }
                     LabeledContent("Held", value: AppFormatters.dateRange(position.openedOn, position.closedOn))
-                    AdaptiveRow {
-                        Text("Realized gain")
-                    } trailing: {
+                    LabeledContent {
                         YearResult(cents: position.realizedGainCents)
+                    } label: {
+                        Text("Realized gain")
                     }
                     .accessibilityElement(children: .combine)
                     PortfolioAmountLine(label: "Dividends", cents: position.dividendsNetCents)
                     PortfolioAmountLine(label: "Tax on sales", cents: position.taxesCents, signed: position.taxesCents < 0)
-                    AdaptiveRow {
-                        Text("Result")
-                    } trailing: {
+                    LabeledContent {
                         YearResult(cents: position.resultCents)
+                    } label: {
+                        Text("Result")
                     }
                     .fontWeight(.semibold)
                     .accessibilityElement(children: .combine)
@@ -391,6 +426,7 @@ struct YearClosedList: View {
             }
         }
         .navigationTitle("Closed Positions")
+        .navigationBarTitleDisplayMode(.inline)
         .navigationSubtitle("Whole time held")
         .expensesScreenStyle()
     }
@@ -495,13 +531,14 @@ struct VorabpauschaleSections: View {
             LabeledContent("Basiszins", value: AppFormatters.rate(data.basiszins ?? 0))
             PortfolioAmountLine(label: "Vorabpauschale", cents: data.vorabpauschaleCents)
             PortfolioAmountLine(label: "Taxable", cents: data.taxableCents)
-            AdaptiveRow {
-                Text("Tax before allowance")
-            } trailing: {
+            LabeledContent {
                 HStack(spacing: Spacing.xs) {
                     AmountText(data.taxCents)
                     Text("at \(AppFormatters.rate(data.taxRate))")
                 }
+                .foregroundStyle(.primary)
+            } label: {
+                Text("Tax before allowance")
             }
             .fontWeight(.semibold)
             .accessibilityElement(children: .combine)
@@ -618,14 +655,14 @@ struct VorabpauschaleFundList: View {
                     }
                     LabeledContent("Depot", value: model.depotList.depotName(row.accountID))
                     LabeledContent("Shares", value: AppFormatters.shares(row.quantityE8))
-                    AdaptiveRow {
-                        Text("Prices")
-                    } trailing: {
+                    LabeledContent {
                         HStack(spacing: Spacing.xs) {
                             PriceText(row.firstPrice.priceMicros)
                             Text("to")
                             PriceText(row.lastPrice.priceMicros)
                         }
+                    } label: {
+                        Text("Prices")
                     }
                     .accessibilityElement(children: .combine)
                     LabeledContent("Fund type", value: row.fundTypeAssumed ? "\(row.fundType.label), assumed" : row.fundType.label)
@@ -644,6 +681,7 @@ struct VorabpauschaleFundList: View {
             }
         }
         .navigationTitle("Vorabpauschale by Fund")
+        .navigationBarTitleDisplayMode(.inline)
         .navigationSubtitle(String(data.year))
         .expensesScreenStyle()
         .task {
