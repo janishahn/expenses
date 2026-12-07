@@ -27,7 +27,7 @@ struct DividendsView: View {
                 if case .success(let data) = income {
                     DividendIncomeSection(data: data)
                 }
-                DividendPaymentsSection(year: year, payments: page.payments(in: year), depots: page.depots)
+                DividendPaymentsSection(year: year, payments: page.payments(in: year), depots: page.depots, chartSaysNone: grouping == .month)
             }
         }
         .refreshable {

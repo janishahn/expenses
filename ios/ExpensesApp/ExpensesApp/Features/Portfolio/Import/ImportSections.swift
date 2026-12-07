@@ -120,8 +120,8 @@ struct ImportSkippedLines: View {
     }
 }
 
-/// The entries the ledger will derive once imported: differences and missing shares as body
-/// text, since they will ask for attention on Activity, starting balances muted.
+/// The entries the ledger will derive once imported: differences and missing shares as
+/// warnings, since they will ask for attention on Activity, starting balances muted.
 struct ImportDerivedLines: View {
     let derived: PortfolioImportDerived
 
@@ -129,13 +129,13 @@ struct ImportDerivedLines: View {
         if derived.differences > 0 {
             ImportLine(
                 text: derived.differences == 1 ? "1 holding differs from your bookings" : "\(derived.differences.formatted()) holdings differ from your bookings",
-                tone: .ink
+                tone: .bad
             )
         }
         if derived.missingShares > 0 {
             ImportLine(
                 text: derived.missingShares == 1 ? "1 booking has missing shares" : "\(derived.missingShares.formatted()) bookings have missing shares",
-                tone: .ink
+                tone: .bad
             )
         }
         if derived.startingBalances > 0 {
@@ -205,8 +205,8 @@ struct ImportBookingRow: View {
 }
 
 /// A position of the bank's holdings file: the name found for its ISIN, else the file's
-/// (wrapped, never cut), its cost, and its shares below. Without an ISIN, a field below
-/// takes it.
+/// (wrapped, never cut), its cost, and its shares below. Without an ISIN, its WKN and an
+/// ISIN field follow.
 struct ImportHoldingRow: View {
     let holding: PortfolioImportHolding
     @Binding var typed: String
@@ -221,22 +221,28 @@ struct ImportHoldingRow: View {
         } trailing: {
             AmountText(holding.costCents)
         } below: {
-            Text("\(AppFormatters.shares(holding.quantityE8)) shares")
+            Text("\(AppFormatters.shares(holding.quantityE8)) shares at cost")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
         if holding.isin == nil {
-            TextField("ISIN", text: Binding(
-                get: { typed },
-                // Not cut to 12 characters: a field whose value stays the same keeps showing
-                // what was typed. Import waits for a valid ISIN instead.
-                set: { typed = $0.trimmingCharacters(in: .whitespaces).uppercased() }
-            ))
-            .textInputAutocapitalization(.characters)
-            .autocorrectionDisabled()
-            .disabled(disabled)
-            .accessibilityLabel("ISIN of \(holding.fileName)")
+            LabeledContent("WKN", value: holding.wkn)
+            LabeledContent {
+                TextField("DE0001234567", text: Binding(
+                    get: { typed },
+                    // Not cut to 12 characters: a field whose value stays the same keeps
+                    // showing what was typed. Import waits for a valid ISIN instead.
+                    set: { typed = $0.trimmingCharacters(in: .whitespaces).uppercased() }
+                ))
+                .multilineTextAlignment(.trailing)
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
+                .disabled(disabled)
+                .accessibilityLabel("ISIN of \(holding.fileName)")
+            } label: {
+                Text("ISIN")
+            }
         }
     }
 }
@@ -254,6 +260,8 @@ struct ImportISINLookupLines: View {
         if unreachable > 0 {
             ImportLine(text: "Consorsbank didn't answer for \(importPlural(unreachable, "security", "securities"))", tone: .bad)
             Button("Try Again", action: retry)
+                .buttonStyle(.bordered)
+                .controlSize(.small)
                 .disabled(disabled)
         }
         if unknown > 0 {
@@ -395,14 +403,27 @@ struct ImportBandHeader: View {
     }
 }
 
+/// "Remove the imported holdings and 5 bookings and the new depot Consorsbank?"
+func undoQuestion(_ result: PortfolioImportResult, depotName: String) -> String {
+    let bookings = importPlural(result.importedCount, "booking")
+    let stored = result.holdingsImported
+        ? "the imported holdings\(result.importedCount > 0 ? " and \(bookings)" : "")"
+        : "the \(importPlural(result.importedCount, "imported booking"))"
+    return "Remove \(stored)\(result.depotCreated ? " and the new depot \(depotName)" : "")?"
+}
+
 /// What an import stored: what it imported and skipped, the depot (marked new when the import
-/// created it), the files and their dates, the files left out and why, and the gaps the ledger
-/// now fills, which Activity lists.
+/// created it), the files and their dates, the files left out and why, the gaps the ledger
+/// now fills, which Activity lists, and Undo Import, which asks first.
 struct ImportDoneSections: View {
+    @State private var confirming = false
+
     let preview: PortfolioImportPreview
     let files: [PortfolioImportFile]
     let result: PortfolioImportResult
     let depotName: String
+    let undoing: Bool
+    let undo: () -> Void
 
     var body: some View {
         Section {
@@ -426,6 +447,17 @@ struct ImportDoneSections: View {
                 }
             }
             .expensesRowBackground()
+        }
+        Section {
+            Button(undoing ? "Undoing…" : "Undo Import", role: .destructive) {
+                confirming = true
+            }
+            .disabled(undoing)
+        }
+        .expensesRowBackground()
+        .alert(undoQuestion(result, depotName: depotName), isPresented: $confirming) {
+            Button("Cancel", role: .cancel) {}
+            Button("Remove", role: .destructive, action: undo)
         }
     }
 }

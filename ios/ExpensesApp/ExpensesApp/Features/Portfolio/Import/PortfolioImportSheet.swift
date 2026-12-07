@@ -10,7 +10,7 @@ import UniformTypeIdentifiers
 /// one, the request's depot while it is active, else the likely one. When the first preview
 /// leaves nothing to decide, the files are imported at once; otherwise the preview's Depot
 /// changes the depot, New Depot names one the import creates, and Import stores them. Either
-/// way the sheet ends on what was imported, with Undo.
+/// way the sheet ends on what was imported, with Undo Import.
 struct PortfolioImportSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -68,6 +68,9 @@ struct PortfolioImportSheet: View {
     @State private var imported = 0
 
     private static let isinPattern = /^[A-Z]{2}[A-Z0-9]{9}\d$/
+    // The server's cap on one upload (PORTFOLIO_UPLOAD_MAX_BYTES in core/body_limit.py).
+    private nonisolated static let uploadLimit = 100 * 1024 * 1024
+    private nonisolated static let tooLarge = "These files are too large to upload at once. Import fewer files."
 
     var body: some View {
         NavigationStack {
@@ -79,15 +82,7 @@ struct PortfolioImportSheet: View {
             .expensesScreenStyle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    if stage == .done {
-                        if undoing {
-                            ProgressView()
-                        } else if let result {
-                            Button("Undo") {
-                                Task { await undo(result) }
-                            }
-                        }
-                    } else if stage != .nothingNew {
+                    if stage != .done && stage != .nothingNew {
                         Button("Cancel", role: .cancel) {
                             readTask?.cancel()
                             dismiss()
@@ -145,7 +140,8 @@ struct PortfolioImportSheet: View {
 
     @ViewBuilder
     private var content: some View {
-        if let failure {
+        // Before any files, the error shows under the actions, so they keep their place.
+        if let failure, stage != .choose {
             Section {
                 FieldError(failure)
             }
@@ -181,7 +177,9 @@ struct PortfolioImportSheet: View {
             }
         case .done:
             if let batch, let preview, let result {
-                ImportDoneSections(preview: preview, files: batch.files, result: result, depotName: name(preview))
+                ImportDoneSections(preview: preview, files: batch.files, result: result, depotName: name(preview), undoing: undoing) {
+                    Task { await undo(result) }
+                }
             }
         case .nothingNew:
             if let batch, let preview {
@@ -197,7 +195,7 @@ struct PortfolioImportSheet: View {
                     .font(.largeTitle)
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
-                Text("Choose Consorsbank or ING statements (PDF or ZIP) or a CSV file")
+                Text("Choose Consorsbank's holdings file, Consorsbank or ING statements (PDF or ZIP), or a CSV file of bookings on its own")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
                 AuthPrimaryButton("Choose Files") {
@@ -207,8 +205,8 @@ struct PortfolioImportSheet: View {
                 Button("CSV Template", systemImage: "tablecells") {
                     Task { await downloadTemplate() }
                 }
-                if let templateError {
-                    FieldError(templateError)
+                if let error = failure ?? templateError {
+                    FieldError(error)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -262,13 +260,13 @@ struct PortfolioImportSheet: View {
     @ViewBuilder
     private func primaryButton(_ preview: PortfolioImportPreview) -> some View {
         if !importable(preview) {
-            AuthPrimaryButton("Choose Other Files", action: chooseOther)
+            ImportBarButton(title: "Choose Other Files", action: chooseOther)
         } else if stale || previewError != nil {
             // A failed preview of another depot leaves the one shown stale.
-            AuthPrimaryButton("Preview Again", action: previewAgain)
+            ImportBarButton(title: "Preview Again", action: previewAgain)
                 .disabled(pending)
         } else {
-            AuthPrimaryButton(committing ? "Importing…" : importLabel(preview)) {
+            ImportBarButton(title: committing ? "Importing…" : importLabel(preview)) {
                 guard let batch else {
                     return
                 }
@@ -325,7 +323,7 @@ struct PortfolioImportSheet: View {
         }
         // A proxy may answer 413 with a page of its own, so the message names the cause.
         if failed.statusCode == 413 {
-            return "These files are too large to upload at once. Import fewer files."
+            return Self.tooLarge
         }
         return failed.message
     }
@@ -416,15 +414,21 @@ struct PortfolioImportSheet: View {
         }
     }
 
-    // Off the main actor, so a large selection doesn't hold up the sheet.
+    // Off the main actor, so a large selection doesn't hold up the sheet. A selection the
+    // server would refuse stops before it is read, so it can't fill the memory.
     private nonisolated static func readFiles(_ urls: [URL]) -> Result<[PortfolioImportFile], APIErrorInfo> {
         var files: [PortfolioImportFile] = []
+        var total = 0
         for url in urls {
             let access = url.startAccessingSecurityScopedResource()
             defer {
                 if access {
                     url.stopAccessingSecurityScopedResource()
                 }
+            }
+            total += (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            guard total <= uploadLimit else {
+                return .failure(APIErrorInfo(message: tooLarge))
             }
             guard let data = try? Data(contentsOf: url) else {
                 return .failure(APIErrorInfo(message: "Couldn't read \(url.lastPathComponent)."))
@@ -542,5 +546,27 @@ struct PortfolioImportSheet: View {
         case .failure(let error):
             templateError = error.message
         }
+    }
+}
+
+/// The sheet's bar button: the main button's look on an opaque backing, so the list never
+/// shows through it, and the system's disabled colors while it waits for input.
+private struct ImportBarButton: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.isEnabled) private var isEnabled
+
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .fontWeight(.semibold)
+                .foregroundStyle(isEnabled ? AnyShapeStyle(ExpensesTheme.background(for: scheme)) : AnyShapeStyle(.secondary))
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .background(ExpensesTheme.background(for: scheme), in: .capsule)
     }
 }
