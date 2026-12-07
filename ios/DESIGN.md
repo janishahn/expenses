@@ -45,9 +45,9 @@ API contracts, and tests for those facts.
 - Use Swift Charts for native charts. Keep units, exact values, accessible labels,
   and a useful nonvisual reading of the data.
 - Mark the month in progress: tooltips say "so far", and the Dashboard spending
-  bands keep its fill inside one dashed outline with "In progress" in the
-  legend, as the web does. Other Swift Charts need no outline. Keep the month
-  out of averages and full-month comparisons.
+  bands and the Portfolio's monthly returns keep it inside one dashed outline
+  with "In progress" in the legend, as the web does. Other Swift Charts need no
+  outline. Keep the month out of averages and full-month comparisons.
 - Use monospaced digits for amounts and other data that benefits from alignment.
 - Write numbers as the web does: a true minus or a plus attached to the figure
   (−4,20 €, +3 050,00 €), and a percent with a no-break space (43 %). Expenses
