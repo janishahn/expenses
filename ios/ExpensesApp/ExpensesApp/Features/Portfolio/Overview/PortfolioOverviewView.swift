@@ -139,11 +139,10 @@ struct PortfolioOverviewView: View {
                 ContentUnavailableView {
                     Label("No bookings yet", systemImage: "chart.pie")
                 } actions: {
-                    Button("Import Statements", systemImage: "square.and.arrow.down") {
+                    Button("Import Statements") {
                         navigator.importStatements()
                     }
-                    .buttonStyle(.borderedProminent)
-                    Button("Add Booking", systemImage: "plus") {
+                    Button("Add Booking") {
                         navigator.addBooking()
                     }
                 }
