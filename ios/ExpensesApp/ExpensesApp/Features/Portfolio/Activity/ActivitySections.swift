@@ -57,13 +57,15 @@ struct ActivityLedger {
         return (shownBookings, activityItems(shownBookings, entries: shownEntries, snapshots: shownSnapshots))
     }
 
-    /// The entries a missing booking would explain, for the depot and security shown, oldest
-    /// first. All depots means the real ones, as on the overview.
+    /// The entries a missing booking would explain, for the depot and security shown and a
+    /// security the search names, oldest first. All depots means the real ones, as on the
+    /// overview.
     func missing(_ filter: PortfolioActivityFilter) -> [PortfolioDerivedEntry] {
         let paper = Set(depots.filter(\.isPaper).map(\.id))
         return missingBookings(entries)
             .filter { entry in filter.depotID.map { entry.accountID == $0 } ?? !paper.contains(entry.accountID) }
             .filter { filter.instrumentID == nil || $0.instrument.id == filter.instrumentID }
+            .filter { Self.contains(filter.query, in: [$0.instrument.displayName, $0.instrument.isin]) }
             .sorted { $0.occurredOn < $1.occurredOn }
     }
 
@@ -245,6 +247,16 @@ func activityDay(_ day: Date) -> String {
     return "\(parts.day!) \(activityShortMonthNames[parts.month! - 1])"
 }
 
+/// "Delete the buy on 28 Oct?": the confirmation names the booking.
+func bookingDeleteTitle(_ booking: PortfolioTransaction) -> String {
+    "Delete the \(booking.kind.label.lowercased()) on \(AppFormatters.portfolioShortDate(booking.occurredOn))?"
+}
+
+/// "Buy on 2 Dec", or "Buy in Long-term on 2 Dec" where the list shows several depots.
+private func activityLine(_ what: String, depot: String?, on day: Date) -> String {
+    depot.map { "\(what) in \($0) on \(activityDay(day))" } ?? "\(what) on \(activityDay(day))"
+}
+
 /// "4 shares", "1 share".
 func activityShares(_ quantityE8: Int) -> String {
     "\(AppFormatters.shares(quantityE8)) \(quantityE8 == 100_000_000 ? "share" : "shares")"
@@ -281,13 +293,17 @@ struct BookingAmountText: View {
     }
 }
 
-/// A booking: its security (or its depot for a fee or tax without one), its type and day,
-/// and the amount it moves, with a mark when it was imported.
+/// A booking: its security (or its depot for a fee or tax without one), its type, depot and
+/// day, and the amount it moves, with a mark when it was imported.
 struct ActivityBookingRow: View {
     let booking: PortfolioTransaction
     let depots: [PortfolioAccount]
+    /// Whether the list shows several depots, so the row names its own.
+    let showsDepot: Bool
 
     var body: some View {
+        // A booking without a security already has its depot as its title.
+        let depot = showsDepot && booking.instrument != nil ? depots.depotName(booking.accountID) : nil
         TrailingRow {
             if let instrument = booking.instrument {
                 SecurityGlyph(instrument: instrument)
@@ -297,7 +313,7 @@ struct ActivityBookingRow: View {
         } content: {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(booking.title(depots: depots))
-                Text("\(booking.kind.label) on \(activityDay(booking.occurredOn))")
+                Text(activityLine(booking.kind.label, depot: depot, on: booking.occurredOn))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     // Wraps, so the day is never cut off.
@@ -326,16 +342,20 @@ struct ActivityBookingRow: View {
     private var mark: (systemImage: String, label: String)? {
         switch booking.source {
         case .manual: nil
-        case .csv: ("tablecells", "Imported from a CSV file")
-        case .consorsbankPDF, .ingPDF: ("doc.text", "Imported from a PDF")
+        // Unlike the holdings file's table glyph, so an imported booking never reads as one.
+        case .csv: ("arrow.down.doc", "Imported from a CSV file")
+        case .consorsbankPDF, .ingPDF: ("arrow.down.doc", "Imported from a PDF")
         }
     }
 }
 
-/// An entry the ledger derives: not editable, so it opens its security in that depot.
+/// An entry the ledger derives: not editable, so it opens its security in that depot. Its
+/// title is muted, so it never reads as a booking.
 struct ActivityDerivedRow: View {
     let entry: PortfolioDerivedEntry
     let transfer: Bool
+    /// The entry's depot, where the list shows several.
+    let depot: String?
 
     var body: some View {
         TrailingRow {
@@ -343,7 +363,8 @@ struct ActivityDerivedRow: View {
         } content: {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(entry.instrument.displayName)
-                Text("\(transfer ? "Shares missing before this transfer" : entry.reason.label) on \(activityDay(entry.occurredOn))")
+                    .foregroundStyle(.secondary)
+                Text(activityLine(transfer ? "Shares missing before this transfer" : entry.reason.label, depot: depot, on: entry.occurredOn))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(nil)
@@ -358,14 +379,17 @@ struct ActivityDerivedRow: View {
 /// A bank's holdings file at the top of its day. It opens its positions.
 struct ActivitySnapshotRow: View {
     let snapshot: PortfolioSnapshot
+    /// The file's depot, where the list shows several.
+    let depot: String?
 
     var body: some View {
+        let count = snapshot.positions.count
         TrailingRow {
             ActivitySymbolGlyph(systemImage: "tablecells")
         } content: {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(activitySnapshotTitle)
-                Text("\(snapshot.positions.count.formatted()) \(snapshot.positions.count == 1 ? "security" : "securities") on \(activityDay(snapshot.takenOn))")
+                Text(activityLine("\(count.formatted()) \(count == 1 ? "security" : "securities")", depot: depot, on: snapshot.takenOn))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(nil)
@@ -433,19 +457,31 @@ struct ActivityMissingSection: View {
                                 .multilineTextAlignment(.leading)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        .buttonStyle(.borderless)
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                     }
                 }
             }
         } header: {
+            // The count reads the same with one entry as with several; while some are
+            // folded away, it opens them.
             HStack {
                 Text("Missing bookings")
                 Spacer()
                 if shown.count < entries.count {
-                    Button("All \(entries.count.formatted())") {
+                    Button {
                         expanded = true
+                    } label: {
+                        HStack(spacing: Spacing.xs) {
+                            Text(entries.count.formatted())
+                                .monospacedDigit()
+                            Image(systemName: "chevron.down")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .expandedTouchArea()
                     }
-                    .font(.subheadline)
+                    .buttonStyle(.plain)
                     .accessibilityLabel("Show all \(entries.count.formatted()) missing bookings")
                 } else {
                     Text(entries.count.formatted())

@@ -91,7 +91,7 @@ struct PortfolioActivityView: View {
             ActivitySnapshotSheet(snapshot: snapshot, depots: depots)
         }
         .alert(
-            "Delete this booking?",
+            deleting.map(bookingDeleteTitle) ?? "",
             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
             presenting: deleting
         ) { booking in
@@ -157,12 +157,14 @@ struct PortfolioActivityView: View {
 
     @ViewBuilder
     private func row(_ item: ActivityItem, depots: [PortfolioAccount]) -> some View {
+        // Rows name their depot unless the list shows one.
+        let showsDepot = filter.depotID == nil
         switch item {
         case .booking(let booking):
             Button {
                 navigator.editBooking(booking)
             } label: {
-                ActivityBookingRow(booking: booking, depots: depots)
+                ActivityBookingRow(booking: booking, depots: depots, showsDepot: showsDepot)
             }
             .tint(.primary)
             .swipeActions {
@@ -184,14 +186,14 @@ struct PortfolioActivityView: View {
             Button {
                 navigator.open(.holding(instrumentID: entry.instrument.id, depotID: entry.accountID))
             } label: {
-                ActivityDerivedRow(entry: entry, transfer: transfer)
+                ActivityDerivedRow(entry: entry, transfer: transfer, depot: showsDepot ? depots.depotName(entry.accountID) : nil)
             }
             .tint(.primary)
         case .snapshot(let snapshot):
             Button {
                 openSnapshot = snapshot
             } label: {
-                ActivitySnapshotRow(snapshot: snapshot)
+                ActivitySnapshotRow(snapshot: snapshot, depot: showsDepot ? depots.depotName(snapshot.accountID) : nil)
             }
             .tint(.primary)
             .swipeActions {

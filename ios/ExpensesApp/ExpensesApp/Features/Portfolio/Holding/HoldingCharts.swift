@@ -41,6 +41,10 @@ struct HoldingPriceSection: View {
                 if let plot {
                     chart(plot, cost: cost)
                     legend(plot, cost: cost)
+                } else if neverPriced {
+                    // One line: the warning above already offers Set Symbol and Set Price.
+                    Text(emptyText(neverPriced: true))
+                        .foregroundStyle(.secondary)
                 } else {
                     ChartMessage(text: emptyText(neverPriced: neverPriced), minHeight: Self.chartHeight)
                 }
@@ -134,6 +138,12 @@ struct HoldingPriceSection: View {
         let last = plot.values.count - 1
         let shown = selected.map { min(max($0, 0), last) }
         let hidden = model.amountsHidden
+        let domain = priceDomain(plot)
+        // An average cost outside the prices' scale sits on its edge, labelled with its value.
+        let costLevel = cost?.compactMap(\.self).first
+        let pinnedCost = costLevel.map { min(max(euros($0), domain.lowerBound), domain.upperBound) }
+        let costPinned = costLevel.map { !domain.contains(euros($0)) } ?? false
+        let lastCost = cost?.lastIndex { $0 != nil }
         return Chart {
             ForEach(plot.values.indices, id: \.self) { index in
                 LineMark(x: .value("Point", index), y: .value("Price", euros(plot.values[index])), series: .value("Series", "Price"))
@@ -148,12 +158,20 @@ struct HoldingPriceSection: View {
                     .symbolSize(30)
                     .accessibilityHidden(true)
             }
-            if let cost {
+            if let cost, let pinnedCost, let costLevel {
                 ForEach(cost.indices.filter { cost[$0] != nil }, id: \.self) { index in
-                    LineMark(x: .value("Point", index), y: .value("Price", euros(cost[index]!)), series: .value("Series", "Average cost"))
+                    LineMark(x: .value("Point", index), y: .value("Price", pinnedCost), series: .value("Series", "Average cost"))
                         .foregroundStyle(Color.secondary)
                         .lineStyle(StrokeStyle(lineWidth: 1.25, dash: [4, 3]))
                         .accessibilityHidden(true)
+                        .annotation(position: pinnedCost >= domain.upperBound ? .bottom : .top, alignment: .trailing) {
+                            if costPinned && index == lastCost {
+                                Text(privatePrice(costLevel, hidden: hidden))
+                                    .font(.caption2)
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                 }
             }
             ForEach(plot.markers, id: \.self) { marker in
@@ -177,7 +195,7 @@ struct HoldingPriceSection: View {
             }
         }
         .chartXScale(domain: 0...max(last, 1), range: .plotDimension(padding: Spacing.l))
-        .chartYScale(domain: .automatic(includesZero: false))
+        .chartYScale(domain: domain)
         .chartXAxis {
             AxisMarks(values: plot.ticks) { value in
                 AxisGridLine()
@@ -257,6 +275,15 @@ struct HoldingPriceSection: View {
             parts.append([bookingLabel(booking, plot: plot, index), bookingDetail(booking, hidden: model.amountsHidden)].compactMap(\.self).joined(separator: " "))
         }
         return parts.joined(separator: ", ")
+    }
+
+    // The prices' own scale in euros, with a little room above and below, so the line fills
+    // the plot.
+    private func priceDomain(_ plot: PricePlot) -> ClosedRange<Double> {
+        let low = euros(plot.values.min() ?? 0)
+        let high = euros(plot.values.max() ?? 0)
+        let room = high > low ? (high - low) * 0.1 : max(high * 0.01, 0.01)
+        return max(low - room, 0)...(high + room)
     }
 
     private func euros(_ micros: Int) -> Double {

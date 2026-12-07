@@ -47,7 +47,7 @@ struct HoldingFacts {
     }
 
     /// Value, Unrealized gain and Average cost; Dividends and Realized gain only once the scope
-    /// has one. A position sold off leads with those two.
+    /// has one. A position sold off leads with Realized gain, then Dividends.
     var metrics: [HoldingMetric] {
         var held: [HoldingMetric] = [.value, .unrealized]
         if heldQuantity > 0 {
@@ -60,7 +60,7 @@ struct HoldingFacts {
         if !sales.isEmpty {
             past.append(.realized)
         }
-        return holding != nil || unpriced != nil || past.isEmpty ? held + past : past
+        return holding != nil || unpriced != nil || past.isEmpty ? held + past : past.reversed()
     }
 
     /// The open lots, oldest first.
@@ -124,9 +124,16 @@ struct HoldingHeadSection: View {
                             .font(.title2.weight(.semibold))
                     }
                     if let depotName {
-                        Label(depotName, systemImage: "building.columns")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                        // The depot's glyph sits in the security glyph's column, at the line's size.
+                        HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
+                            Image(systemName: "building.columns")
+                                .font(.footnote)
+                                .glyphColumn()
+                                .accessibilityHidden(true)
+                            Text(depotName)
+                        }
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                     }
                 }
                 if let lead = facts.metrics.first {
@@ -251,8 +258,9 @@ struct HoldingMetricView: View {
                         Text(changeDay([holding.price.on]))
                     }
                 }
-            } else {
-                Text(facts.unpriced == nil ? "No shares held" : "No price yet")
+            } else if facts.unpriced == nil {
+                // Without a price, the warning below says so.
+                Text("No shares held")
             }
         case .unrealized:
             if let holding = facts.holding {
@@ -342,7 +350,7 @@ struct HoldingWarningsSection: View {
 
 // MARK: - Lots, sales and bookings
 
-/// The three oldest open lots, with a link to all of them.
+/// The three oldest open lots, with a row that opens all of them, as the web's All N lots.
 struct HoldingLotsSection: View {
     let facts: HoldingFacts
     let depots: [PortfolioAccount]
@@ -358,14 +366,39 @@ struct HoldingLotsSection: View {
             ForEach(lots.prefix(3)) { lot in
                 HoldingLotRow(lot: lot, depots: depots)
             }
-        } header: {
             if lots.count > 3 {
-                SectionLink(title: "Lots", destination: "all \(lots.count) lots", action: showAll)
-            } else {
-                Text("Lots")
+                Button(action: showAll) {
+                    HStack {
+                        Text("All \(lots.count.formatted()) Lots")
+                        Spacer()
+                        Image(systemName: "chevron.forward")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .contentShape(.rect)
+                }
+                .tint(.primary)
             }
+        } header: {
+            HoldingColumnHeader(title: "Lots", figure: lots.isEmpty ? nil : "Value")
         }
         .expensesRowBackground()
+    }
+}
+
+/// A section's title with the name of the figure its rows end with.
+private struct HoldingColumnHeader: View {
+    let title: String
+    let figure: String?
+
+    var body: some View {
+        HStack {
+            Text(title)
+            Spacer()
+            if let figure {
+                Text(figure)
+            }
+        }
     }
 }
 
@@ -381,6 +414,8 @@ struct HoldingLotsList: View {
                 ForEach(lots) { lot in
                     HoldingLotRow(lot: lot, depots: depots)
                 }
+            } header: {
+                HoldingColumnHeader(title: "Acquired", figure: "Value")
             }
             .expensesRowBackground()
         }
@@ -433,7 +468,7 @@ struct HoldingSalesSection: View {
 
     var body: some View {
         if !facts.sales.isEmpty {
-            Section("Realized") {
+            Section {
                 ForEach(facts.sales) { sale in
                     let booking = facts.bookings.first { $0.id == sale.transactionID }
                     Button {
@@ -466,6 +501,8 @@ struct HoldingSalesSection: View {
                     ].joined(separator: ", "))
                     .accessibilityHint("Opens the booking")
                 }
+            } header: {
+                HoldingColumnHeader(title: "Realized", figure: "Proceeds")
             }
             .expensesRowBackground()
         }
@@ -503,32 +540,31 @@ struct HoldingBookingsSection: View {
     }
 }
 
-/// A booking: its type, its cash effect, and its shares × price on its day below.
+/// A booking: its type, what it moves as Activity shows it, and its shares × price on its
+/// day below. A transfer's shares and a split's ratio are its trailing figure, so its line
+/// below is the day.
 private struct HoldingBookingRow: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.colorScheme) private var scheme
 
     let booking: PortfolioTransaction
 
     var body: some View {
         let day = AppFormatters.portfolioDate(booking.occurredOn)
+        let detail = booking.priceMicros == nil ? nil : bookingDetail(booking, hidden: model.amountsHidden)
         TrailingRow {
             EmptyView()
         } content: {
             Text(booking.kind.label)
         } trailing: {
-            // Money paid shows in ink, money received in the income tone.
-            if booking.netCents == 0 {
-                AmountText(0)
-                    .foregroundStyle(.secondary)
-            } else if booking.netCents < 0 {
-                AmountText(-booking.netCents)
-            } else {
-                AmountText(booking.netCents, signed: true)
-                    .foregroundStyle(ExpensesTheme.income(for: scheme))
-            }
+            BookingAmountText(
+                kind: booking.kind,
+                netCents: booking.netCents,
+                quantityE8: booking.quantityE8,
+                splitNumerator: booking.splitNumerator,
+                splitDenominator: booking.splitDenominator
+            )
         } below: {
-            Text(bookingDetail(booking, hidden: model.amountsHidden).map { "\($0) on \(day)" } ?? day)
+            Text(detail.map { "\($0) on \(day)" } ?? day)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
@@ -564,8 +600,10 @@ struct HoldingSecuritySection: View {
             }
             Button(action: changeSymbol) {
                 LabeledContent("Yahoo symbol") {
-                    Text(symbol(instrument))
-                        .foregroundStyle(instrument.yahooSymbol == nil ? .secondary : .primary)
+                    EditableValue(opens: .sheet) {
+                        Text(symbol(instrument))
+                            .foregroundStyle(instrument.yahooSymbol == nil ? .secondary : .primary)
+                    }
                 }
             }
             .tint(.primary)
@@ -617,20 +655,24 @@ struct HoldingSecuritySection: View {
                 }
             } label: {
                 LabeledContent("Own price") {
-                    HStack(spacing: Spacing.xs) {
-                        PriceText(price.priceMicros)
-                        Text("on \(AppFormatters.portfolioShortDate(price.priceDate))")
+                    EditableValue(opens: .menu) {
+                        HStack(spacing: Spacing.xs) {
+                            PriceText(price.priceMicros)
+                            Text("on \(AppFormatters.portfolioShortDate(price.priceDate))")
+                        }
+                        .foregroundStyle(.primary)
+                        .accessibilityElement(children: .combine)
                     }
-                    .foregroundStyle(.primary)
-                    .accessibilityElement(children: .combine)
                 }
             }
             .tint(.primary)
         }
         Button(action: chooseTag) {
             LabeledContent("Tag") {
-                Text(settings.tag ?? "None")
-                    .foregroundStyle(settings.tag == nil ? .secondary : .primary)
+                EditableValue(opens: .sheet) {
+                    Text(settings.tag ?? "None")
+                        .foregroundStyle(settings.tag == nil ? .secondary : .primary)
+                }
             }
         }
         .tint(.primary)
@@ -667,11 +709,34 @@ struct HoldingSecuritySection: View {
             }
         } label: {
             LabeledContent("Fund type") {
-                Text(type?.label ?? (etf ? "Equity fund" : "None"))
-                    .foregroundStyle(type == nil && !etf ? .secondary : .primary)
+                EditableValue(opens: .menu) {
+                    Text(type?.label ?? (etf ? "Equity fund" : "None"))
+                        .foregroundStyle(type == nil && !etf ? .secondary : .primary)
+                }
             }
         }
         .tint(.primary)
+    }
+}
+
+/// A property's value with the mark of what a tap opens, as a form's rows show it: a sheet
+/// (›) or a menu (up and down chevrons).
+private struct EditableValue<Content: View>: View {
+    enum Opens {
+        case sheet, menu
+    }
+
+    let opens: Opens
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(spacing: Spacing.xs) {
+            content
+            Image(systemName: opens == .sheet ? "chevron.forward" : "chevron.up.chevron.down")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+        }
     }
 }
 
