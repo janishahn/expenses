@@ -859,8 +859,7 @@ struct OverviewReturnsSection: View {
 // MARK: - Tooltip
 
 extension View {
-    /// The values at a chart's chosen point, floating at the top of the plot over that point
-    /// and kept inside the chart's width.
+    /// The values at a chart's chosen point, floating at the top of the plot beside it.
     func overviewTooltip<X: Plottable, Tip: View>(at x: X?, @ViewBuilder tip: @escaping () -> Tip) -> some View {
         chartOverlay(alignment: .topLeading) { proxy in
             GeometryReader { geometry in
@@ -875,7 +874,8 @@ extension View {
     }
 }
 
-/// Centers the tooltip on `x`, moved in from either edge so it never leaves the chart.
+/// Puts the tooltip beside `x`, on the side with more room, so the chosen point stays in
+/// view; it never leaves the chart.
 private struct TooltipPlacement: Layout {
     let x: CGFloat
 
@@ -888,7 +888,10 @@ private struct TooltipPlacement: Layout {
             return
         }
         let size = tip.sizeThatFits(.unspecified)
-        let left = max(bounds.minX, min(bounds.minX + x - size.width / 2, bounds.maxX - size.width))
+        let gap = Spacing.s
+        let point = bounds.minX + x
+        let beside = point > bounds.midX ? point - gap - size.width : point + gap
+        let left = max(bounds.minX, min(beside, bounds.maxX - size.width))
         tip.place(at: CGPoint(x: left, y: bounds.minY), proposal: ProposedViewSize(size))
     }
 }
