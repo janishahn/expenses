@@ -349,11 +349,13 @@ func portfolioDateTicks(_ dates: [Date], daily: Bool) -> [(index: Int, label: St
         switch unit {
         case .day:
             true
-        // As the web does, the first point is labelled too when it starts an hour, so a
-        // morning keeps a label at its start.
+        // As the web does, the first point is labelled too when it starts an hour or the range
+        // spans days, so a morning or a week keeps a label at its start.
         case .hour:
             index == 0 ? calendar.component(.minute, from: dates[0]) == 0
                 : calendar.component(.hour, from: dates[index]) != calendar.component(.hour, from: dates[index - 1])
+        case .weekday:
+            index == 0 || labels[index] != labels[index - 1]
         default:
             index > 0 && labels[index] != labels[index - 1]
         }
@@ -363,7 +365,8 @@ func portfolioDateTicks(_ dates: [Date], daily: Bool) -> [(index: Int, label: St
         let every = [1, 2, 3, 6, 12].first { every in months.count(where: { ($0 - 1) % every == 0 }) <= 4 } ?? 12
         ticks = zip(ticks, months).filter { ($0.1 - 1) % every == 0 }.map(\.0)
     } else {
-        let step = max(1, Int((Double(ticks.count) / 4).rounded(.up)))
+        // A week's short weekday names all fit; other units keep about four labels.
+        let step = max(1, Int((Double(ticks.count) / (unit == .weekday ? 6 : 4)).rounded(.up)))
         ticks = ticks.enumerated().filter { $0.offset % step == 0 }.map(\.element)
     }
     // Too few points for a new month or year to start (two closes a year apart, say): label the
