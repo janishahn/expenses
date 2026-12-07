@@ -775,7 +775,10 @@ extension View {
             GeometryReader { geometry in
                 if let x, let plot = proxy.plotFrame, let position = proxy.position(forX: x) {
                     TooltipPlacement(x: position, plot: geometry[plot]) {
+                        // It stops growing where the capped charts' text does, so its
+                        // amounts stay whole at the largest sizes.
                         tip()
+                            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                     }
                 }
             }
