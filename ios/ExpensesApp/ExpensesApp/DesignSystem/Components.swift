@@ -740,7 +740,9 @@ struct ChartTooltip<Rows: View>: View {
         .font(.footnote)
         .padding(.horizontal, Spacing.m)
         .padding(.vertical, Spacing.s)
-        .fixedSize()
+        // Its ideal width, narrowed by `chartTooltip` to the chart's, where a long name
+        // truncates and the amounts stay whole.
+        .fixedSize(horizontal: false, vertical: true)
         .background(.regularMaterial, in: .rect(cornerRadius: 10))
     }
 }
@@ -759,6 +761,7 @@ struct TooltipRow<Value: View>: View {
             }
             Text(label)
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
             Spacer(minLength: 16)
             value
         }
@@ -794,12 +797,12 @@ private struct TooltipPlacement: Layout {
         guard let tip = subviews.first else {
             return
         }
-        let size = tip.sizeThatFits(.unspecified)
+        let width = min(tip.sizeThatFits(.unspecified).width, bounds.width)
         let gap = Spacing.s
         let point = bounds.minX + x
-        let beside = point > bounds.midX ? point - gap - size.width : point + gap
-        let left = max(bounds.minX, min(beside, bounds.maxX - size.width))
-        tip.place(at: CGPoint(x: left, y: bounds.minY), proposal: ProposedViewSize(size))
+        let beside = point > bounds.midX ? point - gap - width : point + gap
+        let left = max(bounds.minX, min(beside, bounds.maxX - width))
+        tip.place(at: CGPoint(x: left, y: bounds.minY), proposal: ProposedViewSize(width: width, height: nil))
     }
 }
 

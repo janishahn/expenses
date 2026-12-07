@@ -684,8 +684,11 @@ struct FigureLine<Content: View>: View {
             HStack(spacing: Spacing.xs) {
                 content
             }
-            VStack(alignment: .leading, spacing: Spacing.xxs) {
-                content
+            // A figure too wide even on its own line scales down, as the head's do.
+            FittingAmount {
+                VStack(alignment: .leading, spacing: Spacing.xxs) {
+                    content
+                }
             }
         }
     }

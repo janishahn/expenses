@@ -138,12 +138,16 @@ struct PortfolioOverviewView: View {
                 ContentUnavailableView {
                     Label("No bookings yet", systemImage: "chart.pie")
                 } actions: {
-                    Button("Import Statements") {
-                        navigator.importStatements()
+                    // Borderless, so a tap in the list row runs only the button tapped.
+                    VStack(spacing: Spacing.s) {
+                        Button("Import Statements") {
+                            navigator.importStatements()
+                        }
+                        Button("Add Booking") {
+                            navigator.addBooking()
+                        }
                     }
-                    Button("Add Booking") {
-                        navigator.addBooking()
-                    }
+                    .buttonStyle(.borderless)
                 }
             }
             .listRowBackground(Color.clear)
