@@ -662,7 +662,7 @@ struct VorabpauschaleFundList: View {
                                 Text("to")
                                 PriceText(row.lastPrice.priceMicros)
                             }
-                            VStack(alignment: .trailing, spacing: 0) {
+                            VStack(alignment: .leading, spacing: 0) {
                                 PriceText(row.firstPrice.priceMicros)
                                 HStack(spacing: Spacing.xs) {
                                     Text("to")
