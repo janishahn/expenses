@@ -383,6 +383,7 @@ private struct ForecastBalanceSection: View {
                                 }
                             }
                         }
+                        .fixedSize()
                         .environment(model)
                     }
                     .accessibilityHidden(true)

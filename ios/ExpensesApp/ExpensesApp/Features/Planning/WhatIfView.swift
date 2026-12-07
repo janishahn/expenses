@@ -398,6 +398,7 @@ private struct WhatIfBalanceSection: View {
                                 }
                             }
                         }
+                        .fixedSize()
                         .environment(model)
                     }
                     .accessibilityHidden(true)

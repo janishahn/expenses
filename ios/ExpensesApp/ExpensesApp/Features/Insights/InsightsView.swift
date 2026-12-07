@@ -427,6 +427,7 @@ private struct IncomeExpensesSection: View {
                 AmountText(abs(saved))
             }
         }
+        .fixedSize()
     }
 }
 
@@ -492,6 +493,7 @@ private struct RecurringSection: View {
                                 AmountText(row.otherCents)
                             }
                         }
+                        .fixedSize()
                         .environment(model)
                     }
                     .accessibilityHidden(true)

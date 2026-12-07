@@ -329,6 +329,7 @@ private struct AIUsageChartSection: View {
                                 }
                             }
                         }
+                        .fixedSize()
                     }
                     .accessibilityHidden(true)
             }
