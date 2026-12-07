@@ -1,3 +1,632 @@
 // Owner: B
 import SwiftUI
 
+/// What the holding's sections read from its loaded data, for one scope: the chosen depot, or
+/// every real depot.
+struct HoldingFacts {
+    let data: HoldingData
+    let instrument: PortfolioInstrument
+    let holding: PortfolioHolding?
+    let unpriced: PortfolioUnpriced?
+    /// The bookings the figures cover, newest first.
+    let bookings: [PortfolioTransaction]
+    let sales: [PortfolioRealizedGain]
+    let dividendsCents: Int
+    let dividendCount: Int
+
+    init(data: HoldingData, depots: [PortfolioAccount], scope: Int?) {
+        self.data = data
+        instrument = data.history.instrument
+        holding = data.holdings.holdings.first { $0.instrument.id == data.history.instrument.id }
+        unpriced = data.holdings.unpriced.first { $0.instrument.id == data.history.instrument.id }
+        let paper = Set(depots.filter(\.isPaper).map(\.id))
+        bookings = data.bookings.filter { booking in
+            scope.map { booking.accountID == $0 } ?? !paper.contains(booking.accountID)
+        }
+        sales = data.realized.sales.filter { $0.instrument.id == data.history.instrument.id }
+        dividendsCents = data.dividends.instruments.first { $0.instrument.id == data.history.instrument.id }?.netCents ?? 0
+        dividendCount = bookings.count { $0.kind == .dividend }
+    }
+
+    /// What the shares held cost per share, in price micros: from 1 € rounded to the cent,
+    /// below it at a quote's precision, so a sub-cent position is not shown above its cost.
+    var averageCostMicros: Int? {
+        let position = holding.map { ($0.costCents, $0.quantityE8) } ?? unpriced.map { ($0.costCents, $0.quantityE8) }
+        guard let (cost, quantity) = position, quantity > 0 else {
+            return nil
+        }
+        // Cents × 1e12 passes Int64 for large positions.
+        let micros = Int((Int128(cost) * 1_000_000_000_000 + Int128(quantity / 2)) / Int128(quantity))
+        return micros >= 1_000_000 ? (micros + 5_000) / 10_000 * 10_000 : micros
+    }
+
+    /// Value, Unrealized gain and Average cost; Dividends and Realized gain only once the scope
+    /// has one. A position sold off leads with those two.
+    var metrics: [HoldingMetric] {
+        var held: [HoldingMetric] = [.value, .unrealized]
+        if let averageCostMicros {
+            held.append(.averageCost(averageCostMicros))
+        }
+        var past: [HoldingMetric] = []
+        if dividendCount > 0 {
+            past.append(.dividends)
+        }
+        if !sales.isEmpty {
+            past.append(.realized)
+        }
+        return holding != nil || unpriced != nil || past.isEmpty ? held + past : past
+    }
+
+    /// The open lots, oldest first.
+    var lots: [HoldingLot] {
+        (holding?.accounts ?? [])
+            .flatMap { account in
+                account.lots.enumerated().map { HoldingLot(id: "\(account.accountID)-\($0.offset)", accountID: account.accountID, lot: $0.element) }
+            }
+            .sorted { $0.lot.acquiredOn < $1.lot.acquiredOn }
+    }
+}
+
+enum HoldingMetric: Hashable {
+    case value
+    case unrealized
+    case averageCost(Int)
+    case dividends
+    case realized
+}
+
+struct HoldingLot: Identifiable {
+    let id: String
+    let accountID: Int
+    let lot: PortfolioLot
+}
+
+/// A booking's shares × price ("10 × 104,82 €") or a split's ratio; nil when it has neither.
+/// The price hides with the amounts, as on the web.
+func bookingDetail(_ booking: PortfolioTransaction, hidden: Bool) -> String? {
+    if booking.kind == .split, let numerator = booking.splitNumerator, let denominator = booking.splitDenominator {
+        return AppFormatters.splitRatio(numerator: numerator, denominator: denominator)
+    }
+    guard let quantity = booking.quantityE8 else {
+        return nil
+    }
+    guard let price = booking.priceMicros else {
+        return AppFormatters.shares(quantity)
+    }
+    return "\(AppFormatters.shares(quantity)) × \(hidden ? "••••\u{00A0}€" : AppFormatters.price(price))"
+}
+
+// MARK: - Head and summary
+
+/// The security's name, the depot while one is chosen, and the lead figure, on the cards' edge.
+struct HoldingHeadSection: View {
+    let facts: HoldingFacts
+    let depotName: String?
+
+    var body: some View {
+        Section {
+            VStack(alignment: .leading, spacing: Spacing.s) {
+                VStack(alignment: .leading, spacing: Spacing.xxs) {
+                    HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
+                        SecurityGlyph(instrument: facts.instrument)
+                        Text(facts.instrument.displayName)
+                            .font(.title2.weight(.semibold))
+                    }
+                    if let depotName {
+                        Label(depotName, systemImage: "building.columns")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if let lead = facts.metrics.first {
+                    HoldingMetricView(metric: lead, facts: facts, lead: true)
+                }
+            }
+        }
+        .detailHeadSection()
+    }
+}
+
+/// The figures after the lead, two to a row.
+struct HoldingSummarySection: View {
+    let facts: HoldingFacts
+
+    var body: some View {
+        let rest = Array(facts.metrics.dropFirst())
+        if !rest.isEmpty {
+            Section {
+                MetricGrid {
+                    ForEach(Array(stride(from: 0, to: rest.count, by: 2)), id: \.self) { start in
+                        GridRow {
+                            ForEach(rest[start..<min(start + 2, rest.count)], id: \.self) { metric in
+                                HoldingMetricView(metric: metric, facts: facts, lead: false)
+                            }
+                        }
+                    }
+                }
+                .padding(.vertical, Spacing.s)
+            }
+            .expensesRowBackground()
+        }
+    }
+}
+
+/// One summary figure with its label and detail; the lead one larger, in the head.
+struct HoldingMetricView: View {
+    let metric: HoldingMetric
+    let facts: HoldingFacts
+    let lead: Bool
+
+    var body: some View {
+        if lead {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
+                Text(label)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                value
+                    .font(.largeTitle.weight(.semibold))
+                detail
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+        } else {
+            Metric(label) {
+                value
+            } detail: {
+                detail
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private var label: String {
+        switch metric {
+        case .value: "Value"
+        case .unrealized: "Unrealized gain"
+        case .averageCost: "Average cost"
+        case .dividends: "Dividends"
+        case .realized: "Realized gain"
+        }
+    }
+
+    @ViewBuilder
+    private var value: some View {
+        switch metric {
+        case .value:
+            if let holding = facts.holding {
+                AmountText(holding.valueCents)
+            } else {
+                Text("–")
+            }
+        case .unrealized:
+            if let holding = facts.holding {
+                GainText(holding.unrealizedGainCents)
+            } else {
+                Text("–")
+            }
+        case .averageCost(let micros):
+            PriceText(micros)
+        case .dividends:
+            AmountText(facts.dividendsCents)
+        case .realized:
+            let known = facts.sales.compactMap(\.gainCents)
+            if known.isEmpty {
+                Text("–")
+            } else {
+                GainText(known.reduce(0, +))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        switch metric {
+        case .value:
+            if let holding = facts.holding {
+                if holding.price.stale {
+                    Text("Price on \(AppFormatters.portfolioShortDate(holding.price.on))")
+                } else if let change = holding.dayChangeCents {
+                    HStack(spacing: Spacing.xs) {
+                        GainText(change)
+                        Text(changeDay([holding.price.on]))
+                    }
+                }
+            } else {
+                Text(facts.unpriced == nil ? "No shares held" : "No price yet")
+            }
+        case .unrealized:
+            if let holding = facts.holding {
+                HStack(spacing: Spacing.xs) {
+                    Text(holding.unrealizedReturn.map { "\(AppFormatters.percentChange($0)) on" } ?? "on")
+                    AmountText(holding.costCents)
+                }
+            }
+        case .averageCost:
+            // While a split is pending the price counts other shares than the cost.
+            if let holding = facts.holding, holding.pendingSplit == nil {
+                HStack(spacing: Spacing.xs) {
+                    Text("Price")
+                    PriceText(holding.price.priceMicros)
+                }
+            }
+        case .dividends:
+            Text(facts.dividendCount == 1 ? "1 payment" : "\(facts.dividendCount.formatted()) payments")
+        case .realized:
+            let unknown = facts.sales.count { $0.gainCents == nil }
+            Text(unknown > 0 ? unknownCostText(unknown) : facts.sales.count == 1 ? "1 sale" : "\(facts.sales.count.formatted()) sales")
+        }
+    }
+}
+
+// MARK: - Warnings
+
+/// A pending split with Book Split, and an unpriced security with Set Symbol and Set Price.
+struct HoldingWarningsSection: View {
+    @Environment(\.colorScheme) private var scheme
+
+    let facts: HoldingFacts
+    let bookSplit: (PortfolioSplit) -> Void
+    let setSymbol: () -> Void
+    let setPrice: () -> Void
+
+    var body: some View {
+        if let split = facts.holding?.pendingSplit {
+            Section {
+                VStack(alignment: .leading, spacing: Spacing.s) {
+                    warning("A \(split.ratio) split on \(AppFormatters.portfolioShortDate(split.on)) is not booked, so shares and gains do not match the price")
+                    Button("Book Split") {
+                        bookSplit(split)
+                    }
+                    .buttonStyle(.borderless)
+                }
+            }
+            .expensesRowBackground()
+        }
+        if facts.unpriced != nil {
+            Section {
+                VStack(alignment: .leading, spacing: Spacing.s) {
+                    warning("No price for this security yet")
+                    // Each button acts on its own; the row itself does nothing.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: Spacing.l) {
+                            actions
+                        }
+                        VStack(alignment: .leading, spacing: Spacing.s) {
+                            actions
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                }
+            }
+            .expensesRowBackground()
+        }
+    }
+
+    @ViewBuilder
+    private var actions: some View {
+        Button(facts.instrument.yahooSymbol == nil ? "Set Symbol" : "Change Symbol", action: setSymbol)
+        Button("Set Price", action: setPrice)
+    }
+
+    private func warning(_ text: String) -> some View {
+        Label {
+            Text(text)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(ExpensesTheme.expense(for: scheme))
+        }
+    }
+}
+
+// MARK: - Lots, sales and bookings
+
+/// The three oldest open lots, with a link to all of them.
+struct HoldingLotsSection: View {
+    let facts: HoldingFacts
+    let depots: [PortfolioAccount]
+    let showAll: () -> Void
+
+    var body: some View {
+        let lots = facts.lots
+        Section {
+            if lots.isEmpty {
+                Text(facts.unpriced == nil ? "No open lots" : "Lots show once the security has a price")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(lots.prefix(3)) { lot in
+                HoldingLotRow(lot: lot, depots: depots)
+            }
+        } header: {
+            if lots.count > 3 {
+                SectionLink(title: "Lots", destination: "all \(lots.count) lots", action: showAll)
+            } else {
+                Text("Lots")
+            }
+        }
+        .expensesRowBackground()
+    }
+}
+
+/// Every open lot of the holding, oldest first.
+struct HoldingLotsList: View {
+    let facts: HoldingFacts
+    let depots: [PortfolioAccount]
+
+    var body: some View {
+        let lots = facts.lots
+        List {
+            Section {
+                ForEach(lots) { lot in
+                    HoldingLotRow(lot: lot, depots: depots)
+                }
+            }
+            .expensesRowBackground()
+        }
+        .navigationTitle("Lots")
+        .navigationSubtitle(facts.instrument.displayName)
+        .expensesScreenStyle()
+    }
+}
+
+/// A lot: when it was acquired (or the holdings file's reason), its value, and its
+/// unrealized gain under the value. Its shares, cost and depot are in its accessible label.
+private struct HoldingLotRow: View {
+    @Environment(AppModel.self) private var model
+
+    let lot: HoldingLot
+    let depots: [PortfolioAccount]
+
+    var body: some View {
+        let title = lot.lot.reason?.label ?? AppFormatters.portfolioDate(lot.lot.acquiredOn)
+        let gain = lot.lot.valueCents - lot.lot.costCents
+        TrailingRow {
+            Text(title)
+        } trailing: {
+            VStack(alignment: .trailing, spacing: Spacing.xxs) {
+                AmountText(lot.lot.valueCents)
+                GainText(gain)
+                    .font(.footnote)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue([
+            "Value \(model.amountString(lot.lot.valueCents))",
+            "unrealized gain \(model.signedAmountString(gain))",
+            "\(AppFormatters.shares(lot.lot.quantityE8)) shares",
+            "cost \(model.amountString(lot.lot.costCents))",
+            "in \(depots.depotName(lot.accountID))",
+        ].joined(separator: ", "))
+    }
+}
+
+/// The scope's sales of the security: proceeds over the gain; a sale opens its booking.
+struct HoldingSalesSection: View {
+    @Environment(AppModel.self) private var model
+
+    let facts: HoldingFacts
+    let open: (PortfolioTransaction) -> Void
+
+    var body: some View {
+        if !facts.sales.isEmpty {
+            Section("Realized") {
+                ForEach(facts.sales) { sale in
+                    let booking = facts.bookings.first { $0.id == sale.transactionID }
+                    Button {
+                        if let booking {
+                            open(booking)
+                        }
+                    } label: {
+                        TrailingRow {
+                            Text(AppFormatters.portfolioDate(sale.occurredOn))
+                        } trailing: {
+                            VStack(alignment: .trailing, spacing: Spacing.xxs) {
+                                AmountText(sale.proceedsCents)
+                                Group {
+                                    if let gain = sale.gainCents {
+                                        GainText(gain)
+                                    } else {
+                                        Text("–")
+                                    }
+                                }
+                                .font(.footnote)
+                            }
+                        }
+                    }
+                    .tint(.primary)
+                    .disabled(booking == nil)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Sale on \(AppFormatters.portfolioDate(sale.occurredOn))")
+                    .accessibilityValue([
+                        "Proceeds \(model.amountString(sale.proceedsCents))",
+                        "gain \(sale.gainCents.map { model.signedAmountString($0) } ?? "unknown")",
+                    ].joined(separator: ", "))
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint("Opens the booking")
+                }
+            }
+            .expensesRowBackground()
+        }
+    }
+}
+
+/// The latest three bookings, with a link to the security's Activity.
+struct HoldingBookingsSection: View {
+    let facts: HoldingFacts
+    let open: (PortfolioTransaction) -> Void
+    let showAll: () -> Void
+
+    var body: some View {
+        Section {
+            if facts.bookings.isEmpty {
+                Text("No bookings")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(facts.bookings.prefix(3)) { booking in
+                Button {
+                    open(booking)
+                } label: {
+                    HoldingBookingRow(booking: booking)
+                }
+                .tint(.primary)
+            }
+        } header: {
+            if facts.bookings.count > 3 {
+                SectionLink(title: "Bookings", destination: "all \(facts.bookings.count) bookings in Activity", action: showAll)
+            } else {
+                Text("Bookings")
+            }
+        }
+        .expensesRowBackground()
+    }
+}
+
+/// A booking: its type, its cash effect, and its shares × price on its day below.
+private struct HoldingBookingRow: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var scheme
+
+    let booking: PortfolioTransaction
+
+    var body: some View {
+        let day = AppFormatters.portfolioDate(booking.occurredOn)
+        TrailingRow {
+            EmptyView()
+        } content: {
+            Text(booking.kind.label)
+        } trailing: {
+            // Money paid shows in ink, money received in the income tone.
+            if booking.netCents == 0 {
+                AmountText(0)
+                    .foregroundStyle(.secondary)
+            } else if booking.netCents < 0 {
+                AmountText(-booking.netCents)
+            } else {
+                AmountText(booking.netCents, signed: true)
+                    .foregroundStyle(ExpensesTheme.income(for: scheme))
+            }
+        } below: {
+            Text(bookingDetail(booking, hidden: model.amountsHidden).map { "\($0) on \(day)" } ?? day)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Opens the booking")
+    }
+}
+
+// MARK: - Security
+
+/// The security's properties: ISIN, symbol, kind, depots, shares, own price, tag and fund type.
+struct HoldingSecuritySection: View {
+    @Environment(AppModel.self) private var model
+
+    let facts: HoldingFacts
+    let depots: [PortfolioAccount]
+    let errors: [HoldingSetting: String]
+    let changeSymbol: () -> Void
+    let setPrice: () -> Void
+    let removePrice: (PortfolioManualPrice) -> Void
+    let chooseTag: () -> Void
+    let setFundType: (FundType?) -> Void
+
+    var body: some View {
+        let instrument = facts.instrument
+        let settings = facts.data.settings
+        Section("Security") {
+            LabeledContent("ISIN") {
+                Text(instrument.isin)
+                    .textSelection(.enabled)
+            }
+            Button(action: changeSymbol) {
+                LabeledContent("Yahoo symbol") {
+                    Text(symbol(instrument))
+                        .foregroundStyle(instrument.yahooSymbol == nil ? .secondary : .primary)
+                }
+            }
+            .tint(.primary)
+            .accessibilityHint(instrument.yahooSymbol == nil ? "Sets the symbol" : "Changes the symbol")
+            LabeledContent("Kind") {
+                Text(instrument.kind?.label ?? "Unknown")
+                    .foregroundStyle(instrument.kind == nil ? .secondary : .primary)
+            }
+            if let holding = facts.holding {
+                LabeledContent(holding.accounts.count > 1 ? "Depots" : "Depot") {
+                    Text(holding.accounts.map { depots.depotName($0.accountID) }.formatted(.list(type: .and)))
+                        .foregroundStyle(.primary)
+                }
+                LabeledContent("Shares") {
+                    Text(AppFormatters.shares(holding.quantityE8))
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                }
+            }
+            if let price = facts.data.manualPrices.first {
+                Menu {
+                    Button("Set Price…", systemImage: "eurosign", action: setPrice)
+                    Button("Remove Price", systemImage: "trash", role: .destructive) {
+                        removePrice(price)
+                    }
+                } label: {
+                    LabeledContent("Own price") {
+                        HStack(spacing: Spacing.xs) {
+                            PriceText(price.priceMicros)
+                            Text("on \(AppFormatters.portfolioShortDate(price.priceDate))")
+                        }
+                        .foregroundStyle(.primary)
+                    }
+                }
+                .tint(.primary)
+            }
+            Button(action: chooseTag) {
+                LabeledContent("Tag") {
+                    Text(settings.tag ?? "None")
+                        .foregroundStyle(settings.tag == nil ? .secondary : .primary)
+                }
+            }
+            .tint(.primary)
+            .fieldError(errors[.tag])
+            if instrument.holdsFundType || settings.fundType != nil {
+                fundType(instrument, settings.fundType)
+                    .fieldError(errors[.fundType])
+            }
+        }
+        .expensesRowBackground()
+    }
+
+    private func symbol(_ instrument: PortfolioInstrument) -> String {
+        if let symbol = instrument.yahooSymbol {
+            return symbol
+        }
+        return switch instrument.symbolStatus {
+        case .pending: "Looking up"
+        case .resolved, .unresolved: "Not found"
+        }
+    }
+
+    // An ETF without a fund type counts as an equity fund.
+    private func fundType(_ instrument: PortfolioInstrument, _ type: FundType?) -> some View {
+        let etf = instrument.kind == .etf
+        return Menu {
+            Picker("Fund type", selection: Binding(get: { type }, set: setFundType)) {
+                Text(etf ? "Equity fund, as an ETF" : "Not a fund")
+                    .tag(FundType?.none)
+                ForEach(FundType.allCases) { option in
+                    // The exemption shows as the item's subtitle.
+                    VStack {
+                        Text(option.label)
+                        Text(AppFormatters.percent(Double(option.exemptPercent) / 100))
+                    }
+                    .tag(Optional(option))
+                }
+            }
+        } label: {
+            LabeledContent("Fund type") {
+                Text(type?.label ?? (etf ? "Equity fund" : "None"))
+                    .foregroundStyle(type == nil && !etf ? .secondary : .primary)
+            }
+        }
+        .tint(.primary)
+    }
+}
