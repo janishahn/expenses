@@ -24,6 +24,7 @@ struct PortfolioOverviewView: View {
     @State private var chartView = OverviewChartView.value
     @State private var holdingsView = OverviewHoldingsView.open
     @State private var investInput = ""
+    @FocusState private var editingInvest: Bool
     @State private var comparing = false
     @State private var editingTargets = false
     // The missing bookings dismissed on this device, until a new gap appears.
@@ -225,6 +226,7 @@ struct PortfolioOverviewView: View {
                 allocation: allocation.result,
                 investing: investCents > 0 && allocation.key == investCents,
                 investInput: $investInput,
+                investFocus: $editingInvest,
                 canEditTargets: tagTargets.map { (try? $0.get()) != nil } ?? false,
                 editTargets: { editingTargets = true }
             )
@@ -241,6 +243,20 @@ struct PortfolioOverviewView: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
+        // While the amount to invest is edited, Done takes the place of the actions.
+        if editingInvest {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Done", role: .confirm) {
+                    editingInvest = false
+                }
+            }
+        } else {
+            actions
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var actions: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
             if showsScope {
                 DepotScopeMenu(depots: model.depotList, scope: Binding(get: { model.depotScope }, set: { model.depotScope = $0 }))

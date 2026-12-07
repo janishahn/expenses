@@ -496,6 +496,7 @@ struct OverviewTagsSection: View {
     let allocation: Result<PortfolioTagAllocation, APIErrorInfo>
     let investing: Bool
     @Binding var investInput: String
+    var investFocus: FocusState<Bool>.Binding
     let canEditTargets: Bool
     let editTargets: () -> Void
 
@@ -510,6 +511,7 @@ struct OverviewTagsSection: View {
                 } else {
                     TextField("0", text: $investInput)
                         .keyboardType(.decimalPad)
+                        .focused(investFocus)
                         .multilineTextAlignment(.trailing)
                         .monospacedDigit()
                         .foregroundStyle(invalid ? ExpensesTheme.expense(for: scheme) : Color.primary)
