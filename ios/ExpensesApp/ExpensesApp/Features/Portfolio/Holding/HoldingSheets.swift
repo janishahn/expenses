@@ -200,6 +200,7 @@ struct HoldingTagSheet: View {
                             }
                         }
                         .expensesRowBackground()
+                        .disabled(saving)
                     }
                     Section {
                         ForEach(matches, id: \.self) { name in
@@ -255,9 +256,11 @@ struct HoldingTagSheet: View {
                     Button("Cancel", role: .cancel) {
                         dismiss()
                     }
+                    .disabled(saving)
                 }
             }
         }
+        .interactiveDismissDisabled(saving)
         .sensoryFeedback(.success, trigger: committed)
         .onChange(of: search) {
             error = nil
@@ -268,6 +271,9 @@ struct HoldingTagSheet: View {
     }
 
     private func pick(_ tag: String?) {
+        guard !saving else {
+            return
+        }
         guard tag != current else {
             dismiss()
             return

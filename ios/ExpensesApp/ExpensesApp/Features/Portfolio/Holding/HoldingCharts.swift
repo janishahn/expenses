@@ -119,7 +119,12 @@ struct HoldingPriceSection: View {
         }
         let firstLot = holding.accounts.flatMap { $0.lots.map(\.acquiredOn) }.min() ?? .distantPast
         let today = PortfolioDay.today
-        let lastSplit = facts.data.bookings.filter { $0.kind == .split && $0.occurredOn <= today }.map(\.occurredOn).max() ?? .distantPast
+        // Splits in the real depots, and in the paper depot shown; another paper depot's never count.
+        let paper = Set(facts.data.depots.filter(\.isPaper).map(\.id))
+        let lastSplit = facts.data.bookings
+            .filter { $0.kind == .split && $0.occurredOn <= today && (!paper.contains($0.accountID) || $0.accountID == facts.data.scope) }
+            .map(\.occurredOn)
+            .max() ?? .distantPast
         let from = max(firstLot, lastSplit)
         let level = plot.days.map { $0 >= from ? micros : nil }
         return level.count { $0 != nil } > 1 ? level : nil

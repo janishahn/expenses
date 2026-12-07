@@ -154,6 +154,8 @@ struct HoldingView: View {
                     Button("Add Booking", systemImage: "plus") {
                         addBooking(HoldingFacts(data: data))
                     }
+                    // A new booking starts in the shown depot, so it waits for that depot's holding.
+                    .disabled(data.scope != shownScope)
                     Button("Set Price…", systemImage: "eurosign") {
                         sheet = .price
                     }
@@ -179,6 +181,8 @@ struct HoldingView: View {
         } setPrice: {
             sheet = .price
         }
+        // Until the chosen depot's holding loads, actions for the depot shown wait.
+        .disabled(facts.data.scope != shownScope)
         HoldingSummarySection(facts: facts)
         HoldingPriceSection(facts: facts, refreshes: refreshes)
         HoldingLotsSection(facts: facts, depots: facts.data.depots) {
@@ -192,6 +196,7 @@ struct HoldingView: View {
         } showAll: {
             navigator.open(.activity(PortfolioActivityFilter(depotID: facts.data.scope, instrumentID: instrumentID)))
         }
+        .disabled(facts.data.scope != shownScope)
         HoldingSecuritySection(
             facts: facts,
             extras: extras,
@@ -307,8 +312,8 @@ struct HoldingView: View {
         guard !Task.isCancelled, scope == shownScope else {
             return
         }
-        // A failed reload keeps the same scope's holding already shown.
-        if case .failure = result, case .success(let shown) = data, shown.scope == scope {
+        // A failed reload keeps the same scope's holding already shown, unless the security is gone.
+        if case .failure(let error) = result, error.statusCode != 404, case .success(let shown) = data, shown.scope == scope {
             return
         }
         data = result
