@@ -300,6 +300,8 @@ struct ActivityBookingRow: View {
                 Text("\(booking.kind.label) on \(activityDay(booking.occurredOn))")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                    // Wraps, so the day is never cut off.
+                    .lineLimit(nil)
             }
         } trailing: {
             HStack(spacing: Spacing.s) {
@@ -344,6 +346,7 @@ struct ActivityDerivedRow: View {
                 Text("\(transfer ? "Shares missing before this transfer" : entry.reason.label) on \(activityDay(entry.occurredOn))")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                    .lineLimit(nil)
             }
         } trailing: {
             BookingAmountText(kind: entry.kind, netCents: 0, quantityE8: entry.quantityE8)
@@ -365,6 +368,7 @@ struct ActivitySnapshotRow: View {
                 Text("\(snapshot.positions.count.formatted()) \(snapshot.positions.count == 1 ? "security" : "securities") on \(activityDay(snapshot.takenOn))")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                    .lineLimit(nil)
             }
         } trailing: {
             EmptyView()
@@ -422,8 +426,12 @@ struct ActivityMissingSection: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                        Button(missing.action) {
+                        Button {
                             navigator.addBooking(missing.draft, preferredDepotID: depotID)
+                        } label: {
+                            Text(missing.action)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         .buttonStyle(.borderless)
                     }

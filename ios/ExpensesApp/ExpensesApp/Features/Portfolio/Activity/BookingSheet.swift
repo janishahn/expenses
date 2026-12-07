@@ -336,7 +336,8 @@ struct BookingSheet: View {
     ) -> some View {
         LabeledContent(label) {
             HStack(spacing: Spacing.xs) {
-                TextField(label, text: text, prompt: prompt.map(Text.init))
+                // The row names the field, so the placeholder is an example, or empty.
+                TextField(label, text: text, prompt: Text(prompt ?? (euro ? "0,00" : "")))
                     .multilineTextAlignment(.trailing)
                     .keyboardType(keyboard)
                     .monospacedDigit()
