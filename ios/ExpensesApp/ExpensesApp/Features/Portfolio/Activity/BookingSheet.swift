@@ -147,9 +147,12 @@ struct BookingSheet: View {
                         Text(kind.label).tag(kind)
                     }
                 }
+                // Values in ink, as the filter sheet's menus show them.
+                .tint(.primary)
             }
 
             depotPicker
+                .tint(.primary)
                 .id(BookingField.depot)
             if let error = errors[.depot] {
                 FieldError(error)
