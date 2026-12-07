@@ -1,3 +1,4 @@
+import Charts
 import SwiftUI
 
 /// Which depots a page's figures cover, as a toolbar menu: All Depots (every real depot), one
@@ -286,6 +287,82 @@ struct PriceText: View {
                 .fixedSize()
         }
     }
+}
+
+// MARK: - Date axis
+
+private enum DateAxisUnit {
+    case hour
+    case weekday
+    case day
+    case month
+    case year
+}
+
+/// About four labels where a new day, month or year starts, or evenly spaced days across a
+/// few weeks. Month labels fall on the starts of quarters or half-years, so January is one,
+/// and it names its year when the dates cross one. Daily dates are API days (UTC midnight);
+/// intraday ones are moments, labeled on the device's clock.
+func portfolioDateAxis(_ dates: [Date], daily: Bool) -> some AxisContent {
+    let span = dates.first.flatMap { first in dates.last.map { $0.timeIntervalSince(first) } } ?? 0
+    let calendar = daily ? CalendarMonth.calendar : Calendar.current
+    let unit: DateAxisUnit = if daily {
+        span > 3 * 366 * 86_400 ? .year : span > 62 * 86_400 ? .month : .day
+    } else {
+        Set(dates.map { calendar.startOfDay(for: $0) }).count > 1 ? .weekday : .hour
+    }
+    let crossesYear = Set(dates.map { calendar.component(.year, from: $0) }).count > 1
+    func label(_ date: Date) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day, .weekday], from: date)
+        switch unit {
+        case .hour:
+            return AppFormatters.clockTime(date)
+        case .weekday:
+            return DateFormatter.englishSymbols.shortWeekdaySymbols[parts.weekday! - 1]
+        case .day:
+            return "\(parts.day!) \(DateFormatter.englishSymbols.shortMonthSymbols[parts.month! - 1])"
+        case .month:
+            return crossesYear && parts.month == 1 ? String(parts.year!) : DateFormatter.englishSymbols.shortMonthSymbols[parts.month! - 1]
+        case .year:
+            return String(parts.year!)
+        }
+    }
+    let labels = dates.map(label)
+    var ticks = dates.indices.filter { index in
+        switch unit {
+        case .day:
+            true
+        case .hour:
+            index > 0 && calendar.component(.hour, from: dates[index]) != calendar.component(.hour, from: dates[index - 1])
+        default:
+            index > 0 && labels[index] != labels[index - 1]
+        }
+    }
+    if unit == .month {
+        let months = ticks.map { calendar.component(.month, from: dates[$0]) }
+        let every = [1, 2, 3, 6, 12].first { every in months.count(where: { ($0 - 1) % every == 0 }) <= 4 } ?? 12
+        ticks = zip(ticks, months).filter { ($0.1 - 1) % every == 0 }.map(\.0)
+    } else {
+        let step = max(1, Int((Double(ticks.count) / 4).rounded(.up)))
+        ticks = ticks.enumerated().filter { $0.offset % step == 0 }.map(\.element)
+    }
+    return AxisMarks(values: ticks.map { dates[$0] }) { value in
+        AxisGridLine()
+        AxisValueLabel(collisionResolution: .greedy) {
+            if let date = value.as(Date.self) {
+                Text(label(date))
+            }
+        }
+    }
+}
+
+extension DateFormatter {
+    /// English month and weekday names, as the app writes dates.
+    static let englishSymbols: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        return formatter
+    }()
 }
 
 extension AppModel {

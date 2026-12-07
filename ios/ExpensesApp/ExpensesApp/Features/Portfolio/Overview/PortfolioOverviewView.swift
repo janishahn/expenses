@@ -266,9 +266,10 @@ struct PortfolioOverviewView: View {
         return false
     }
 
-    // A sole paper depot is reachable only through the scope; a chosen depot can always be left.
+    // A sole paper depot is reachable only through the scope, also while the real depots are
+    // empty, as with a paper depot from a holdings file alone; a chosen depot can always be left.
     private var showsScope: Bool {
-        !isEmpty && (DepotScopeMenu.offers(model.depotList) || scope != nil)
+        (!isEmpty || model.depotList.contains(where: \.isPaper)) && (DepotScopeMenu.offers(model.depotList) || scope != nil)
     }
 
     private var subtitle: String {

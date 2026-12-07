@@ -740,7 +740,7 @@ struct ChartTooltip<Rows: View>: View {
         .font(.footnote)
         .padding(.horizontal, Spacing.m)
         .padding(.vertical, Spacing.s)
-        // Its ideal width, narrowed by `chartTooltip` to the chart's, where a long name
+        // Its ideal width, narrowed by `chartTooltip` to the plot's, where a long name
         // truncates and the amounts stay whole. Chart annotations fix its size instead.
         .fixedSize(horizontal: false, vertical: true)
         .background(.regularMaterial, in: .rect(cornerRadius: 10))
@@ -774,7 +774,7 @@ extension View {
         chartOverlay(alignment: .topLeading) { proxy in
             GeometryReader { geometry in
                 if let x, let plot = proxy.plotFrame, let position = proxy.position(forX: x) {
-                    TooltipPlacement(x: geometry[plot].minX + position) {
+                    TooltipPlacement(x: position, plot: geometry[plot]) {
                         tip()
                     }
                 }
@@ -784,10 +784,13 @@ extension View {
     }
 }
 
-/// Puts the tooltip beside `x`, on the side with more room, so the chosen point stays in
-/// view; it never leaves the chart.
+/// Puts the tooltip at the plot's top beside `x`, on the side with more room and a
+/// fingertip's width away, so the finger on the point hides neither it nor the line next to
+/// the point. It stays within the plot, clear of the axis labels; where it can't fit beside
+/// the point, it keeps to that side's edge.
 private struct TooltipPlacement: Layout {
     let x: CGFloat
+    let plot: CGRect
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         proposal.replacingUnspecifiedDimensions()
@@ -797,12 +800,12 @@ private struct TooltipPlacement: Layout {
         guard let tip = subviews.first else {
             return
         }
-        let width = min(tip.sizeThatFits(.unspecified).width, bounds.width)
-        let gap = Spacing.s
-        let point = bounds.minX + x
-        let beside = point > bounds.midX ? point - gap - width : point + gap
-        let left = max(bounds.minX, min(beside, bounds.maxX - width))
-        tip.place(at: CGPoint(x: left, y: bounds.minY), proposal: ProposedViewSize(width: width, height: nil))
+        let area = plot.offsetBy(dx: bounds.minX, dy: bounds.minY)
+        let width = min(tip.sizeThatFits(.unspecified).width, area.width)
+        let gap = Spacing.xxl
+        let point = area.minX + x
+        let left = point > area.midX ? max(area.minX, point - gap - width) : min(area.maxX - width, point + gap)
+        tip.place(at: CGPoint(x: left, y: area.minY), proposal: ProposedViewSize(width: width, height: nil))
     }
 }
 
@@ -838,6 +841,8 @@ struct ChartLegendItem: View {
         case line
         case dash
         case area
+        /// The dashed outline around a period in progress.
+        case outline
     }
 
     let title: String
@@ -861,6 +866,10 @@ struct ChartLegendItem: View {
             case .area:
                 RoundedRectangle(cornerRadius: 2)
                     .fill(color)
+                    .frame(width: 10, height: 10)
+            case .outline:
+                RoundedRectangle(cornerRadius: 2)
+                    .stroke(color, style: StrokeStyle(lineWidth: 1, dash: [2, 1.5]))
                     .frame(width: 10, height: 10)
             }
             Text(title)

@@ -256,7 +256,7 @@ struct OverviewValueSection: View {
         .chartYScale(domain: .automatic(includesZero: false))
         .chartXScale(range: .plotDimension(padding: edge))
         .chartXAxis {
-            dateAxis(points.map(\.date), daily: daily)
+            portfolioDateAxis(points.map(\.date), daily: daily)
         }
         .amountYAxis()
         // The axis labels share the card's width with the plot, so they stop growing
@@ -413,7 +413,7 @@ struct OverviewValueSection: View {
         }
         .chartXScale(range: .plotDimension(padding: edge))
         .chartXAxis {
-            dateAxis(points.map(\.date), daily: true)
+            portfolioDateAxis(points.map(\.date), daily: true)
         }
         .chartYAxis {
             AxisMarks(values: .automatic(desiredCount: 3)) { value in
@@ -445,90 +445,6 @@ struct OverviewValueSection: View {
                 .controlSize(.small)
         }
     }
-
-    // MARK: Axis
-
-    private enum AxisUnit {
-        case hour
-        case weekday
-        case day
-        case month
-        case year
-    }
-
-    /// About four labels where a new day, month or year starts, or evenly spaced days across
-    /// a few weeks. Daily dates are API days (UTC midnight); intraday ones are moments, labeled
-    /// on the device's clock.
-    private func dateAxis(_ dates: [Date], daily: Bool) -> some AxisContent {
-        let unit = axisUnit(dates, daily: daily)
-        let calendar = daily ? CalendarMonth.calendar : Calendar.current
-        let labels = dates.map { axisLabel($0, unit: unit, calendar: calendar, spansYears: span(dates) > 366 * 86_400) }
-        var ticks = dates.indices.filter { index in
-            switch unit {
-            case .day:
-                true
-            case .hour:
-                index > 0 && calendar.component(.hour, from: dates[index]) != calendar.component(.hour, from: dates[index - 1])
-            default:
-                index > 0 && labels[index] != labels[index - 1]
-            }
-        }
-        let step = max(1, Int((Double(ticks.count) / 4).rounded(.up)))
-        ticks = ticks.enumerated().filter { $0.offset % step == 0 }.map(\.element)
-        return AxisMarks(values: ticks.map { dates[$0] }) { value in
-            AxisGridLine()
-            AxisValueLabel(collisionResolution: .greedy) {
-                if let date = value.as(Date.self) {
-                    Text(axisLabel(date, unit: unit, calendar: calendar, spansYears: span(dates) > 366 * 86_400))
-                }
-            }
-        }
-    }
-
-    private func span(_ dates: [Date]) -> TimeInterval {
-        guard let first = dates.first, let last = dates.last else {
-            return 0
-        }
-        return last.timeIntervalSince(first)
-    }
-
-    private func axisUnit(_ dates: [Date], daily: Bool) -> AxisUnit {
-        let days = span(dates) / 86_400
-        guard daily else {
-            let calendar = Calendar.current
-            return Set(dates.map { calendar.startOfDay(for: $0) }).count > 1 ? .weekday : .hour
-        }
-        return days > 3 * 366 ? .year : days > 62 ? .month : .day
-    }
-
-    private func axisLabel(_ date: Date, unit: AxisUnit, calendar: Calendar, spansYears: Bool) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day, .weekday], from: date)
-        switch unit {
-        case .hour:
-            return AppFormatters.clockTime(date)
-        case .weekday:
-            return Self.weekdays[parts.weekday! - 1]
-        case .day:
-            return "\(parts.day!) \(Self.months[parts.month! - 1])"
-        case .month:
-            // Past a year, January names its year so repeated months stay apart.
-            return spansYears && parts.month == 1 ? String(parts.year!) : Self.months[parts.month! - 1]
-        case .year:
-            return String(parts.year!)
-        }
-    }
-
-    // English names, as the app writes dates.
-    private static let months = DateFormatter.englishSymbols.shortMonthSymbols!
-    private static let weekdays = DateFormatter.englishSymbols.shortWeekdaySymbols!
-}
-
-private extension DateFormatter {
-    static let englishSymbols: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        return formatter
-    }()
 }
 
 // MARK: - Allocation
@@ -553,6 +469,7 @@ struct OverviewAllocationSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
     @Environment(\.portfolioNavigator) private var navigator
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var chosen = AllocationBy.holding
     // The total in the middle grows with the text, so the ring does too, both up to what
     // fits the card.
@@ -644,7 +561,9 @@ struct OverviewAllocationSection: View {
                 .frame(width: 10, height: 10)
                 .glyphColumn()
         } content: {
+            // A long name takes a second line before it truncates.
             Text(slice.label)
+                .lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
         } trailing: {
             HStack(spacing: Spacing.m) {
                 Text(share(slice.cents, of: total))
@@ -675,12 +594,13 @@ struct OverviewAllocationSection: View {
         }
     }
 
-    // Holdings and depots take palette slots by size, so the named slices never share a color.
+    // A holding takes its security's slot, the color its glyph has everywhere; depots take
+    // slots by size, so they never share a color.
     private var slices: [Slice] {
         switch by {
         case .holding:
-            holdings.holdings.sorted { $0.valueCents > $1.valueCents }.enumerated().map { index, holding in
-                Slice(id: "h\(holding.instrument.id)", label: holding.instrument.displayName, cents: holding.valueCents, slot: index + 1, instrumentID: holding.instrument.id)
+            holdings.holdings.sorted { $0.valueCents > $1.valueCents }.map { holding in
+                Slice(id: "h\(holding.instrument.id)", label: holding.instrument.displayName, cents: holding.valueCents, slot: holding.instrument.slot, instrumentID: holding.instrument.id)
             }
         case .kind:
             holdings.kinds.map { entry in
@@ -775,6 +695,7 @@ struct OverviewReturnsSection: View {
                     chart(by == .month ? Array(periods.suffix(12)) : periods)
                     ChartLegend {
                         ChartLegendItem(title: "Time-weighted return", color: ExpensesTheme.income(for: scheme), mark: .area)
+                        ChartLegendItem(title: "In progress", color: .secondary, mark: .outline)
                     }
                 }
                 .padding(.vertical, Spacing.s)
@@ -836,6 +757,21 @@ struct OverviewReturnsSection: View {
                 .lineStyle(StrokeStyle(lineWidth: 1))
                 .accessibilityHidden(true)
         }
+        // The period in progress keeps its column inside one dashed outline, as on the web.
+        .chartOverlay { proxy in
+            GeometryReader { geometry in
+                if let period = shown.last, let plot = proxy.plotFrame, let band = proxy.positionRange(forX: key(period)),
+                   let top = proxy.position(forY: max((period.ttwror ?? 0) * 100, 0)), let bottom = proxy.position(forY: min((period.ttwror ?? 0) * 100, 0)) {
+                    let frame = geometry[plot]
+                    RoundedRectangle(cornerRadius: 5)
+                        .stroke(.secondary, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                        .frame(width: (band.upperBound - band.lowerBound) * 0.62 + 2 * Spacing.xs, height: bottom - top + 2 * Spacing.xs)
+                        .position(x: frame.minX + (band.lowerBound + band.upperBound) / 2, y: frame.minY + (top + bottom) / 2)
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
         .chartXSelection(value: $selected)
         .chartTooltip(at: selected) {
             if let selected, let period = shown.first(where: { key($0) == selected }) {
@@ -855,10 +791,11 @@ struct OverviewReturnsSection: View {
         }
         .chartYScale(domain: low...high)
         .chartXAxis {
+            // A category axis marks every column, so the ones between labels stay blank.
             AxisMarks(values: shown.map(key)) { value in
                 AxisValueLabel {
-                    if let key = value.as(String.self), let period = shown.first(where: { self.key($0) == key }) {
-                        Text(period.month.map { String(DateFormatter.englishSymbols.shortMonthSymbols[$0 - 1].prefix(1)) } ?? String(period.year))
+                    if let key = value.as(String.self), let period = labeled(shown).first(where: { self.key($0) == key }) {
+                        Text(axisLabel(period, crossesYear: shown.first?.year != shown.last?.year))
                     }
                 }
             }
@@ -875,6 +812,22 @@ struct OverviewReturnsSection: View {
         }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .frame(height: chartHeight)
+    }
+
+    // More than six months label the quarters' starts, so January is always one.
+    private func labeled(_ shown: [PortfolioPeriodReturn]) -> [PortfolioPeriodReturn] {
+        guard shown.count > 6 else {
+            return shown
+        }
+        return shown.filter { ($0.month.map { $0 - 1 } ?? 0) % 3 == 0 }
+    }
+
+    // January names its year when the months cross one.
+    private func axisLabel(_ period: PortfolioPeriodReturn, crossesYear: Bool) -> String {
+        guard let month = period.month else {
+            return String(period.year)
+        }
+        return crossesYear && month == 1 ? String(period.year) : DateFormatter.englishSymbols.shortMonthSymbols[month - 1]
     }
 
     // The period in progress counts so far.

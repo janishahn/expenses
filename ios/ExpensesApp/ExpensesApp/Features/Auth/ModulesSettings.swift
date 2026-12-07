@@ -4,8 +4,11 @@ import SwiftUI
 /// at once; the tabs, More and Settings follow it.
 struct ModulesSection: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openAppPage) private var openAppPage
     @State private var pending: AppModules?
     @State private var error: String?
+    // Portfolio was just switched on here, so its way in shows, as the web's toast does.
+    @State private var portfolioTurnedOn = false
 
     var body: some View {
         let shown = pending ?? model.modules
@@ -14,6 +17,11 @@ struct ModulesSection: View {
                 .disabled(pending != nil || !shown.portfolio)
             Toggle("Portfolio", isOn: Binding(get: { shown.portfolio }, set: { on in save(PortfolioPreferencesUpdate(portfolioEnabled: on), shown: AppModules(expenses: shown.expenses, portfolio: on)) }))
                 .disabled(pending != nil || !shown.expenses)
+            if portfolioTurnedOn && model.modules.portfolio {
+                Button("Open Portfolio") {
+                    _ = openAppPage("portfolio")
+                }
+            }
             if let error {
                 FieldError(error)
             }
@@ -27,7 +35,12 @@ struct ModulesSection: View {
         pending = shown
         error = nil
         Task {
-            if case .failure(let failure) = await model.savePreferences(update) {
+            switch await model.savePreferences(update) {
+            case .success:
+                if let on = update.portfolioEnabled {
+                    portfolioTurnedOn = on
+                }
+            case .failure(let failure):
                 error = failure.message
             }
             pending = nil
