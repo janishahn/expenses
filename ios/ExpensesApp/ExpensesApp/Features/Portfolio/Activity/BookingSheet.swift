@@ -872,7 +872,9 @@ private func bookingCents(_ raw: String) -> Int? {
     guard fraction.count <= 2, isDigits(fraction), isDigits(digits), !(digits.isEmpty && fraction.isEmpty), digits.count <= 13 else {
         return nil
     }
-    return (Int(digits) ?? 0) * 100 + Int(fraction.padding(toLength: 2, withPad: "0", startingAt: 0))!
+    // ",5" is 50 cents.
+    let cents = (Int(fraction) ?? 0) * (fraction.count == 1 ? 10 : 1)
+    return (Int(digits) ?? 0) * 100 + cents
 }
 
 /// Like `bookingCents`, also reading a leading minus, as a tax refund is typed.
