@@ -80,6 +80,7 @@ struct PortfolioOverviewView: View {
             .refreshable {
                 await reload()
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Portfolio")
             .navigationSubtitle(subtitle)
             .expensesScreenStyle()

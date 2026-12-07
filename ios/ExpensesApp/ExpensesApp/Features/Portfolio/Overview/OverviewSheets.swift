@@ -192,6 +192,7 @@ struct OverviewTargetsSheet: View {
                 }
             }
             .expensesScreenStyle()
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Targets")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -203,7 +204,7 @@ struct OverviewTargetsSheet: View {
                     Button("Save", role: .confirm) {
                         Task { await save(parsed) }
                     }
-                    .disabled(working || invalid || total > 10_000)
+                    .disabled(working || drafts.isEmpty || invalid || total > 10_000)
                 }
             }
         }
