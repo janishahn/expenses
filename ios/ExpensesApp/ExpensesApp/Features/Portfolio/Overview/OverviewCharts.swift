@@ -74,10 +74,11 @@ struct OverviewValueSection: View {
 
                 if asReturn, let daily, hasReturn(daily) {
                     returnLead(daily)
-                }
-
-                if asReturn, let daily, hasReturn(daily) {
                     returnChart(daily)
+                    returnLegend(daily)
+                } else if asReturn {
+                    ChartMessage(text: emptyText, minHeight: chartHeight)
+                    // A comparison is chosen here even before there is a return to draw.
                     returnLegend(daily)
                 } else if let points {
                     valueChart(points, daily: points.first?.investedCents != nil)
@@ -149,26 +150,29 @@ struct OverviewValueSection: View {
         return day == holdings.asOf && holdings.holdings.isEmpty && !holdings.unpriced.isEmpty
     }
 
-    /// The daily points, plus a point where value and invested cross, so the shading above
-    /// and below meets there.
+    /// The daily points along Invested's steps: it holds until the next point, where it steps
+    /// with the value already there. A point where the value crosses it lets the shading above
+    /// and below meet.
     private func bandPoints(_ points: [Point]) -> [(date: Date, value: Double, invested: Double)] {
         var bands: [(date: Date, value: Double, invested: Double)] = []
         for point in points {
-            guard let invested = point.investedCents else {
+            guard let invested = point.investedCents.map(Double.init) else {
                 continue
             }
             let value = Double(point.valueCents)
             if let previous = bands.last {
                 let before = previous.value - previous.invested
-                let after = value - Double(invested)
+                let after = value - previous.invested
                 if before * after < 0 {
                     let share = before / (before - after)
                     let date = previous.date.addingTimeInterval(share * point.date.timeIntervalSince(previous.date))
-                    let crossing = previous.value + share * (value - previous.value)
-                    bands.append((date, crossing, crossing))
+                    bands.append((date, previous.invested, previous.invested))
+                }
+                if invested != previous.invested {
+                    bands.append((point.date, value, previous.invested))
                 }
             }
-            bands.append((point.date, value, Double(invested)))
+            bands.append((point.date, value, invested))
         }
         return bands
     }
@@ -176,7 +180,7 @@ struct OverviewValueSection: View {
     private func valueChart(_ points: [Point], daily: Bool) -> some View {
         let shown = selected.flatMap { date in points.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) } }
         return Chart {
-            ForEach(bandPoints(points), id: \.date) { point in
+            ForEach(Array(bandPoints(points).enumerated()), id: \.offset) { _, point in
                 AreaMark(
                     x: .value("Date", point.date),
                     yStart: .value("Invested", point.invested),
@@ -407,12 +411,12 @@ struct OverviewValueSection: View {
         .frame(height: chartHeight)
     }
 
-    private func returnLegend(_ data: PortfolioPerformance) -> some View {
+    private func returnLegend(_ data: PortfolioPerformance?) -> some View {
         // The comparison is set where it shows.
         AdaptiveRow(alignment: .firstTextBaseline) {
             ChartLegend {
                 ChartLegendItem(title: "Time-weighted return", color: .primary, mark: .line)
-                if let name = benchmarkName(data) {
+                if let data, let name = benchmarkName(data) {
                     ChartLegendItem(title: name, color: benchmarkColor, mark: .line)
                 }
             }

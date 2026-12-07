@@ -181,9 +181,16 @@ struct PortfolioOverviewView: View {
             }
         }
         OverviewSummarySection(holdings: data, range: range, performance: performance) {
+            let wasClosed = holdingsView == .closed
             holdingsView = .open
-            withAnimation {
-                proxy.scrollTo(OverviewUnpricedSection.anchor, anchor: .top)
+            Task {
+                // From Closed, the unpriced rows appear first.
+                if wasClosed {
+                    try? await Task.sleep(for: .milliseconds(150))
+                }
+                withAnimation {
+                    proxy.scrollTo(OverviewUnpricedSection.anchor, anchor: .top)
+                }
             }
         }
         OverviewValueSection(
@@ -308,27 +315,48 @@ struct PortfolioOverviewView: View {
         _ = await (base, performance, intraday, realized, tags)
     }
 
+    // Each result lands as it arrives, and only while its scope is still the one shown, so a
+    // refresh of another depot never overwrites this one's.
     private func loadBase() async {
+        async let holdings: Void = loadHoldings()
+        async let derived: Void = loadDerived()
+        async let returns: Void = loadReturns()
+        _ = await (holdings, derived, returns)
+    }
+
+    private func loadHoldings() async {
         let scope = scope
         async let depots: Void = model.loadDepots()
         async let holdings = model.chart { try await $0.portfolioHoldings(depotID: scope, token: $1) }
         async let bookings = model.chart { try await $0.portfolioTransactions(limit: 1, token: $1) }
-        async let derived = model.chart { try await $0.portfolioDerivedEntries(depotID: scope, token: $1) }
-        async let returns = model.chart { try await $0.portfolioReturns(depotID: scope, token: $1) }
-        let results = await (depots, holdings, bookings, derived, returns)
-        guard !Task.isCancelled else {
+        let results = await (depots, holdings, bookings)
+        guard !Task.isCancelled, scope == self.scope else {
             return
         }
         self.holdings = Loaded(key: scope, result: results.1)
         hasBookings = results.2.map { !$0.isEmpty }
-        self.derived = Loaded(key: scope, result: results.3)
-        self.returns = Loaded(key: scope, result: results.4)
+    }
+
+    private func loadDerived() async {
+        let scope = scope
+        let result = await model.chart { try await $0.portfolioDerivedEntries(depotID: scope, token: $1) }
+        if !Task.isCancelled, scope == self.scope {
+            derived = Loaded(key: scope, result: result)
+        }
+    }
+
+    private func loadReturns() async {
+        let scope = scope
+        let result = await model.chart { try await $0.portfolioReturns(depotID: scope, token: $1) }
+        if !Task.isCancelled, scope == self.scope {
+            returns = Loaded(key: scope, result: result)
+        }
     }
 
     private func loadPerformance() async {
         let key = windowKey
         let result = await model.chart { try await $0.portfolioPerformance(start: key.start, end: key.end, depotID: key.scope, token: $1) }
-        if !Task.isCancelled {
+        if !Task.isCancelled, key == windowKey {
             performance = Loaded(key: key, result: result)
         }
     }
@@ -338,7 +366,7 @@ struct PortfolioOverviewView: View {
             return
         }
         let result = await model.chart { try await $0.portfolioIntraday(range: key.range, depotID: key.scope, token: $1) }
-        if !Task.isCancelled {
+        if !Task.isCancelled, key == intradayKey {
             intraday = Loaded(key: key, result: result)
         }
     }
@@ -350,7 +378,7 @@ struct PortfolioOverviewView: View {
         }
         let scope = scope
         let result = await model.chart { try await $0.portfolioRealizedGains(depotID: scope, token: $1) }
-        if !Task.isCancelled {
+        if !Task.isCancelled, scope == self.scope {
             realized = Loaded(key: scope, result: result)
         }
     }
@@ -365,7 +393,7 @@ struct PortfolioOverviewView: View {
         async let settings = model.chart { try await $0.portfolioAllInstrumentSettings(token: $1) }
         async let allocation = model.chart { try await $0.portfolioTagAllocation(investCents: invest, token: $1) }
         let results = await (targets, settings, allocation)
-        guard !Task.isCancelled else {
+        guard !Task.isCancelled, scope == nil else {
             return
         }
         tagTargets = results.0
