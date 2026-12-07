@@ -14,14 +14,14 @@ struct HoldingFacts {
     let dividendsCents: Int
     let dividendCount: Int
 
-    init(data: HoldingData, depots: [PortfolioAccount], scope: Int?) {
+    init(data: HoldingData) {
         self.data = data
         instrument = data.history.instrument
         holding = data.holdings.holdings.first { $0.instrument.id == data.history.instrument.id }
         unpriced = data.holdings.unpriced.first { $0.instrument.id == data.history.instrument.id }
-        let paper = Set(depots.filter(\.isPaper).map(\.id))
+        let paper = Set(data.depots.filter(\.isPaper).map(\.id))
         bookings = data.bookings.filter { booking in
-            scope.map { booking.accountID == $0 } ?? !paper.contains(booking.accountID)
+            data.scope.map { booking.accountID == $0 } ?? !paper.contains(booking.accountID)
         }
         sales = data.realized.sales.filter { $0.instrument.id == data.history.instrument.id }
         dividendsCents = data.dividends.instruments.first { $0.instrument.id == data.history.instrument.id }?.netCents ?? 0
@@ -30,22 +30,28 @@ struct HoldingFacts {
 
     /// What the shares held cost per share, in price micros: from 1 € rounded to the cent,
     /// below it at a quote's precision, so a sub-cent position is not shown above its cost.
+    /// Nil without shares held, or for a cost per share past what a price can hold.
     var averageCostMicros: Int? {
-        let position = holding.map { ($0.costCents, $0.quantityE8) } ?? unpriced.map { ($0.costCents, $0.quantityE8) }
-        guard let (cost, quantity) = position, quantity > 0 else {
+        let cost = holding?.costCents ?? unpriced?.costCents ?? 0
+        guard heldQuantity > 0 else {
             return nil
         }
-        // Cents × 1e12 passes Int64 for large positions.
-        let micros = Int((Int128(cost) * 1_000_000_000_000 + Int128(quantity / 2)) / Int128(quantity))
-        return micros >= 1_000_000 ? (micros + 5_000) / 10_000 * 10_000 : micros
+        // Cents × 1e12 passes Int64, and a few shares at a large carried cost pass it per share.
+        let exact = (Int128(cost) * 1_000_000_000_000 + Int128(heldQuantity / 2)) / Int128(heldQuantity)
+        let micros = exact >= 1_000_000 ? (exact + 5_000) / 10_000 * 10_000 : exact
+        return Int(exactly: micros)
+    }
+
+    private var heldQuantity: Int {
+        holding?.quantityE8 ?? unpriced?.quantityE8 ?? 0
     }
 
     /// Value, Unrealized gain and Average cost; Dividends and Realized gain only once the scope
     /// has one. A position sold off leads with those two.
     var metrics: [HoldingMetric] {
         var held: [HoldingMetric] = [.value, .unrealized]
-        if let averageCostMicros {
-            held.append(.averageCost(averageCostMicros))
+        if heldQuantity > 0 {
+            held.append(.averageCost)
         }
         var past: [HoldingMetric] = []
         if dividendCount > 0 {
@@ -70,7 +76,7 @@ struct HoldingFacts {
 enum HoldingMetric: Hashable {
     case value
     case unrealized
-    case averageCost(Int)
+    case averageCost
     case dividends
     case realized
 }
@@ -205,8 +211,12 @@ struct HoldingMetricView: View {
             } else {
                 Text("–")
             }
-        case .averageCost(let micros):
-            PriceText(micros)
+        case .averageCost:
+            if let micros = facts.averageCostMicros {
+                PriceText(micros)
+            } else {
+                Text("–")
+            }
         case .dividends:
             AmountText(facts.dividendsCents)
         case .realized:
@@ -523,8 +533,9 @@ struct HoldingSecuritySection: View {
     @Environment(AppModel.self) private var model
 
     let facts: HoldingFacts
-    let depots: [PortfolioAccount]
+    let extras: Result<HoldingExtras, APIErrorInfo>?
     let errors: [HoldingSetting: String]
+    let retryExtras: () async -> Void
     let changeSymbol: () -> Void
     let setPrice: () -> Void
     let removePrice: (PortfolioManualPrice) -> Void
@@ -533,7 +544,7 @@ struct HoldingSecuritySection: View {
 
     var body: some View {
         let instrument = facts.instrument
-        let settings = facts.data.settings
+        let depots = facts.data.depots
         Section("Security") {
             LabeledContent("ISIN") {
                 Text(instrument.isin)
@@ -562,37 +573,58 @@ struct HoldingSecuritySection: View {
                         .foregroundStyle(.primary)
                 }
             }
-            if let price = facts.data.manualPrices.first {
-                Menu {
-                    Button("Set Price…", systemImage: "eurosign", action: setPrice)
-                    Button("Remove Price", systemImage: "trash", role: .destructive) {
-                        removePrice(price)
+            switch extras {
+            case nil:
+                EmptyView()
+            case .failure:
+                // The security's own price, tag, fund type and notes come from a second request.
+                HStack(spacing: Spacing.m) {
+                    Text("Couldn't load the own price, tag and notes")
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    Button("Try Again") {
+                        Task { await retryExtras() }
                     }
-                } label: {
-                    LabeledContent("Own price") {
-                        HStack(spacing: Spacing.xs) {
-                            PriceText(price.priceMicros)
-                            Text("on \(AppFormatters.portfolioShortDate(price.priceDate))")
-                        }
-                        .foregroundStyle(.primary)
-                    }
+                    .buttonStyle(.borderless)
                 }
-                .tint(.primary)
-            }
-            Button(action: chooseTag) {
-                LabeledContent("Tag") {
-                    Text(settings.tag ?? "None")
-                        .foregroundStyle(settings.tag == nil ? .secondary : .primary)
-                }
-            }
-            .tint(.primary)
-            .fieldError(errors[.tag])
-            if instrument.holdsFundType || settings.fundType != nil {
-                fundType(instrument, settings.fundType)
-                    .fieldError(errors[.fundType])
+            case .success(let extras):
+                properties(instrument, extras)
             }
         }
         .expensesRowBackground()
+    }
+
+    @ViewBuilder
+    private func properties(_ instrument: PortfolioInstrument, _ extras: HoldingExtras) -> some View {
+        let settings = extras.settings
+        if let price = extras.manualPrices.first {
+            Menu {
+                Button("Set Price…", systemImage: "eurosign", action: setPrice)
+                Button("Remove Price", systemImage: "trash", role: .destructive) {
+                    removePrice(price)
+                }
+            } label: {
+                LabeledContent("Own price") {
+                    HStack(spacing: Spacing.xs) {
+                        PriceText(price.priceMicros)
+                        Text("on \(AppFormatters.portfolioShortDate(price.priceDate))")
+                    }
+                    .foregroundStyle(.primary)
+                }
+            }
+            .tint(.primary)
+        }
+        Button(action: chooseTag) {
+            LabeledContent("Tag") {
+                Text(settings.tag ?? "None")
+                    .foregroundStyle(settings.tag == nil ? .secondary : .primary)
+            }
+        }
+        .tint(.primary)
+        if instrument.holdsFundType || settings.fundType != nil {
+            fundType(instrument, settings.fundType)
+                .fieldError(errors[.fundType])
+        }
     }
 
     private func symbol(_ instrument: PortfolioInstrument) -> String {

@@ -157,7 +157,7 @@ struct SymbolSheet: View {
         saving = true
         defer { saving = false }
         let body = PortfolioInstrumentRequest(isin: instrument.isin, yahooSymbol: symbol)
-        switch await model.portfolioWrite(lookingUp: true, { try await $0.addPortfolioInstrument(body, token: $1) }) {
+        switch await model.portfolioWrite({ try await $0.addPortfolioInstrument(body, token: $1) }) {
         case .success:
             committed += 1
             dismiss()
@@ -168,16 +168,20 @@ struct SymbolSheet: View {
 }
 
 /// The security's one tag: a tag already in use, a new one typed in the search field, or none.
-/// Choosing one closes the sheet.
+/// Choosing one saves it and closes the sheet; a failed save keeps the sheet and the typed name.
 struct HoldingTagSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
     let current: String?
-    let onPick: (String?) -> Void
+    /// Saves the choice; returns why it failed, or nil.
+    let save: (String?) async -> String?
 
     @State private var search = ""
     @State private var tags: Result<[String], APIErrorInfo>?
+    @State private var error: String?
+    @State private var saving = false
+    @State private var committed = 0
 
     var body: some View {
         let trimmed = search.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -207,13 +211,19 @@ struct HoldingTagSheet: View {
                         }
                         if canCreate {
                             Button {
-                                pick(String(trimmed.prefix(60)))
+                                pick(trimmed)
                             } label: {
                                 Label("Create “\(trimmed)”", systemImage: "plus")
                             }
+                            .fieldError(error)
                         }
                     }
                     .expensesRowBackground()
+                    .disabled(saving)
+                    if let error, !canCreate {
+                        FieldError(error)
+                            .listRowBackground(Color.clear)
+                    }
                 }
             }
             .overlay {
@@ -248,16 +258,34 @@ struct HoldingTagSheet: View {
                 }
             }
         }
+        .sensoryFeedback(.success, trigger: committed)
+        .onChange(of: search) {
+            error = nil
+        }
         .task {
             await load()
         }
     }
 
     private func pick(_ tag: String?) {
-        if tag != current {
-            onPick(tag)
+        guard tag != current else {
+            dismiss()
+            return
         }
-        dismiss()
+        if let tag, tag.count > 60 {
+            error = "Use at most 60 characters."
+            return
+        }
+        error = nil
+        saving = true
+        Task {
+            error = await save(tag)
+            saving = false
+            if error == nil {
+                committed += 1
+                dismiss()
+            }
+        }
     }
 
     // The tags of every security and of the targets, by name.

@@ -10,9 +10,12 @@ struct HoldingPriceSection: View {
     @Environment(\.colorScheme) private var scheme
 
     let facts: HoldingFacts
+    // Bumped by pull to refresh, which reloads the intraday prices too.
+    let refreshes: Int
 
     @State private var selection = PortfolioRangeSelection(.oneYear)
-    @State private var intraday: Result<PortfolioInstrumentIntraday, APIErrorInfo>?
+    // The intraday prices with the range they were asked for.
+    @State private var intraday: (range: IntradayRange, result: Result<PortfolioInstrumentIntraday, APIErrorInfo>)?
     @State private var selected: Int?
 
     private static let chartHeight: CGFloat = 170
@@ -20,10 +23,11 @@ struct HoldingPriceSection: View {
     private struct IntradayKey: Hashable {
         let range: IntradayRange?
         let revision: Int
+        let refreshes: Int
     }
 
     var body: some View {
-        let intradayPoints = selection.range.intraday == nil ? nil : intraday.flatMap { try? $0.get().points }
+        let intradayPoints = try? shownIntraday?.get().points
         let plot = PricePlot(range: selection.range, history: facts.data.history, intraday: intradayPoints, bookings: facts.bookings)
         let cost = plot.flatMap { averageCost($0) }
         // A security that never had a price has no range to choose.
@@ -47,18 +51,14 @@ struct HoldingPriceSection: View {
         .onChange(of: selection.range) {
             selected = nil
         }
-        .task(id: IntradayKey(range: selection.range.intraday, revision: model.portfolio.revision)) {
+        .task(id: IntradayKey(range: selection.range.intraday, revision: model.portfolio.revision, refreshes: refreshes)) {
             guard let range = selection.range.intraday else {
                 return
-            }
-            // Another range's prices never stand in while these load.
-            if case .success(let loaded) = intraday, loaded.range != range {
-                intraday = nil
             }
             let instrumentID = facts.instrument.id
             let result = await model.chart { try await $0.portfolioInstrumentIntraday(instrumentID: instrumentID, range: range, token: $1) }
             if !Task.isCancelled {
-                intraday = result
+                intraday = (range, result)
             }
         }
     }
@@ -87,9 +87,20 @@ struct HoldingPriceSection: View {
         }
     }
 
+    // The intraday prices of the range shown, once loaded; another range's never stand in.
+    private var shownIntraday: Result<PortfolioInstrumentIntraday, APIErrorInfo>? {
+        guard let range = selection.range.intraday, let intraday, intraday.range == range else {
+            return nil
+        }
+        return intraday.result
+    }
+
     private func emptyText(neverPriced: Bool) -> String {
-        if selection.range.intraday != nil, intraday == nil {
+        if selection.range.intraday != nil, shownIntraday == nil {
             return "Loading…"
+        }
+        if selection.range == .oneDay, case .failure = shownIntraday {
+            return "Prices are unavailable"
         }
         if neverPriced {
             return "No prices yet"
@@ -103,7 +114,7 @@ struct HoldingPriceSection: View {
     // moved in keep their purchase date), before which the quotes count the old shares. A
     // single point draws no line, so it leaves the chart.
     private func averageCost(_ plot: PricePlot) -> [Int?]? {
-        guard !plot.intraday, let holding = facts.holding, holding.pendingSplit == nil, let micros = facts.averageCostMicros else {
+        guard selection.range.intraday == nil, let holding = facts.holding, holding.pendingSplit == nil, let micros = facts.averageCostMicros else {
             return nil
         }
         let firstLot = holding.accounts.flatMap { $0.lots.map(\.acquiredOn) }.min() ?? .distantPast

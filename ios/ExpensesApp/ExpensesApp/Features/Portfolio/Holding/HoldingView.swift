@@ -12,15 +12,22 @@ struct HoldingView: View {
     // The depot the holding was opened in. It belongs to this screen: widening it here leaves
     // the page it came from as it was, as the web keeps it in the holding's own URL.
     @State private var scope: Int?
+    // The holding as loaded for one scope; its figures and depot name always go together.
     @State private var data: Result<HoldingData, APIErrorInfo>?
+    // Tag, fund type, notes and own prices, which load and retry on their own.
+    @State private var extras: Result<HoldingExtras, APIErrorInfo>?
     @State private var sheet: HoldingSheet?
     @State private var removingPrice: PortfolioManualPrice?
     @State private var failure: String?
     @State private var settingErrors: [HoldingSetting: String] = [:]
     @State private var notesDraft = ""
+    // The notes last sent, until a reload shows them saved; nil when none is on its way.
+    @State private var sentNote: String??
     @FocusState private var notesFocused: Bool
     @State private var removed = 0
     @State private var showsAllLots = false
+    // Pull to refresh also reloads the intraday prices.
+    @State private var refreshes = 0
 
     init(instrumentID: Int, depotID: Int?) {
         self.instrumentID = instrumentID
@@ -54,11 +61,14 @@ struct HoldingView: View {
                     await load()
                 }
             case .success(let data):
-                content(HoldingFacts(data: data, depots: model.depotList, scope: shownScope))
+                content(HoldingFacts(data: data))
             }
         }
         .refreshable {
+            refreshes += 1
+            async let extras: Void = loadExtras()
             await load()
+            await extras
         }
         .detailTitle(title)
         .navigationBarTitleDisplayMode(.inline)
@@ -74,8 +84,8 @@ struct HoldingView: View {
                 case .symbol:
                     SymbolSheet(instrument: data.history.instrument)
                 case .tag:
-                    HoldingTagSheet(current: data.settings.tag) { tag in
-                        save(.tag, PortfolioInstrumentSettingsUpdate(tag: .some(tag)))
+                    HoldingTagSheet(current: (try? extras?.get())?.settings.tag) { tag in
+                        await saveSetting(PortfolioInstrumentSettingsUpdate(tag: .some(tag)))
                     }
                 }
             }
@@ -94,7 +104,7 @@ struct HoldingView: View {
         }
         .navigationDestination(isPresented: $showsAllLots) {
             if case .success(let data) = data {
-                HoldingLotsList(facts: HoldingFacts(data: data, depots: model.depotList, scope: shownScope), depots: model.depotList)
+                HoldingLotsList(facts: HoldingFacts(data: data), depots: data.depots)
             }
         }
         .failureAlert("Couldn't remove the price", message: $failure)
@@ -111,10 +121,8 @@ struct HoldingView: View {
         .task(id: LoadKey(revision: model.portfolio.revision, scope: shownScope)) {
             await load()
         }
-        .task {
-            if model.portfolio.depots == nil {
-                await model.loadDepots()
-            }
+        .task(id: model.portfolio.revision) {
+            await loadExtras()
         }
     }
 
@@ -144,7 +152,7 @@ struct HoldingView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("Add Booking", systemImage: "plus") {
-                        addBooking(HoldingFacts(data: data, depots: model.depotList, scope: shownScope))
+                        addBooking(HoldingFacts(data: data))
                     }
                     Button("Set Price…", systemImage: "eurosign") {
                         sheet = .price
@@ -163,17 +171,17 @@ struct HoldingView: View {
 
     @ViewBuilder
     private func content(_ facts: HoldingFacts) -> some View {
-        HoldingHeadSection(facts: facts, depotName: shownScope.map { model.depotList.depotName($0) })
+        HoldingHeadSection(facts: facts, depotName: facts.data.scope.map { facts.data.depots.depotName($0) })
         HoldingWarningsSection(facts: facts) {
-            navigator.addBooking(.split($0, isin: facts.instrument.isin), preferredDepotID: shownScope)
+            navigator.addBooking(.split($0, isin: facts.instrument.isin), preferredDepotID: facts.data.scope)
         } setSymbol: {
             sheet = .symbol
         } setPrice: {
             sheet = .price
         }
         HoldingSummarySection(facts: facts)
-        HoldingPriceSection(facts: facts)
-        HoldingLotsSection(facts: facts, depots: model.depotList) {
+        HoldingPriceSection(facts: facts, refreshes: refreshes)
+        HoldingLotsSection(facts: facts, depots: facts.data.depots) {
             showsAllLots = true
         }
         HoldingSalesSection(facts: facts) { booking in
@@ -182,25 +190,34 @@ struct HoldingView: View {
         HoldingBookingsSection(facts: facts) { booking in
             navigator.editBooking(booking)
         } showAll: {
-            navigator.open(.activity(PortfolioActivityFilter(depotID: shownScope, instrumentID: instrumentID)))
+            navigator.open(.activity(PortfolioActivityFilter(depotID: facts.data.scope, instrumentID: instrumentID)))
         }
         HoldingSecuritySection(
             facts: facts,
-            depots: model.depotList,
+            extras: extras,
             errors: settingErrors,
+            retryExtras: { await loadExtras() },
             changeSymbol: { sheet = .symbol },
             setPrice: { sheet = .price },
             removePrice: { removingPrice = $0 },
             chooseTag: { sheet = .tag },
-            setFundType: { save(.fundType, PortfolioInstrumentSettingsUpdate(fundType: .some($0))) }
+            setFundType: { type in
+                settingErrors[.fundType] = nil
+                Task {
+                    settingErrors[.fundType] = await saveSetting(PortfolioInstrumentSettingsUpdate(fundType: .some(type)))
+                }
+            }
         )
-        Section("Notes") {
-            TextField("Add notes", text: $notesDraft, axis: .vertical)
-                .lineLimit(3...)
-                .focused($notesFocused)
-                .fieldError(settingErrors[.note])
+        // The notes wait for the security's settings; a failed load says so in Security.
+        if case .success = extras {
+            Section("Notes") {
+                TextField("Add notes", text: $notesDraft, axis: .vertical)
+                    .lineLimit(3...)
+                    .focused($notesFocused)
+                    .fieldError(settingErrors[.note])
+            }
+            .expensesRowBackground()
         }
-        .expensesRowBackground()
     }
 
     // MARK: Actions
@@ -208,35 +225,40 @@ struct HoldingView: View {
     // A new booking starts in an active depot that holds the security, else the likely one.
     private func addBooking(_ facts: HoldingFacts) {
         let active = facts.holding?.accounts.map(\.accountID).first { id in
-            model.depotList.contains { $0.id == id && !$0.isArchived }
+            facts.data.depots.contains { $0.id == id && !$0.isArchived }
         }
         navigator.addBooking(
             BookingDraft(depot: active.map(BookingDraft.Depot.id) ?? .likely, isin: facts.instrument.isin),
-            preferredDepotID: shownScope
+            preferredDepotID: facts.data.scope
         )
     }
 
-    private func save(_ setting: HoldingSetting, _ update: PortfolioInstrumentSettingsUpdate) {
-        settingErrors[setting] = nil
-        Task {
-            let result = await model.portfolioWrite {
-                try await $0.updatePortfolioInstrumentSettings(instrumentID: instrumentID, update, token: $1)
-            }
-            if case .failure(let error) = result {
-                settingErrors[setting] = error.message
-            }
+    /// Saves one setting; returns why it failed, or nil.
+    private func saveSetting(_ update: PortfolioInstrumentSettingsUpdate) async -> String? {
+        let result = await model.portfolioWrite {
+            try await $0.updatePortfolioInstrumentSettings(instrumentID: instrumentID, update, token: $1)
         }
+        if case .failure(let error) = result {
+            return error.message
+        }
+        return nil
     }
 
+    // Compares with the notes last sent, so an edit made while an earlier one saves is sent too.
     private func commitNotes() {
-        guard case .success(let data) = data else {
+        guard case .success(let extras) = extras else {
             return
         }
         let notes = notesDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         notesDraft = notes
         let note = notes.isEmpty ? nil : notes
-        if note != data.settings.note || settingErrors[.note] != nil {
-            save(.note, PortfolioInstrumentSettingsUpdate(note: .some(note)))
+        guard note != (sentNote ?? extras.settings.note) || settingErrors[.note] != nil else {
+            return
+        }
+        sentNote = .some(note)
+        settingErrors[.note] = nil
+        Task {
+            settingErrors[.note] = await saveSetting(PortfolioInstrumentSettingsUpdate(note: .some(note)))
         }
     }
 
@@ -255,52 +277,86 @@ struct HoldingView: View {
     private func load() async {
         let scope = shownScope
         let instrumentID = instrumentID
+        // Without the depots the paper ones can't be told apart, so the holding waits for them.
+        if case .success = model.portfolio.depots {} else {
+            await model.loadDepots()
+        }
         async let history = model.chart { try await $0.portfolioPriceHistory(instrumentID: instrumentID, token: $1) }
         async let holdings = model.chart { try await $0.portfolioHoldings(depotID: scope, token: $1) }
         async let bookings = model.chart { try await $0.portfolioTransactions(instrumentID: instrumentID, token: $1) }
         async let realized = model.chart { try await $0.portfolioRealizedGains(depotID: scope, token: $1) }
         async let dividends = model.chart { try await $0.portfolioDividends(depotID: scope, token: $1) }
-        async let manualPrices = model.chart { try await $0.portfolioManualPrices(instrumentID: instrumentID, token: $1) }
-        async let settings = model.chart { try await $0.portfolioInstrumentSettings(instrumentID: instrumentID, token: $1) }
         let result: Result<HoldingData, APIErrorInfo>
         do throws(APIErrorInfo) {
+            guard let depots = model.portfolio.depots else {
+                throw APIErrorInfo(message: "Unable to load the depots.")
+            }
             result = .success(HoldingData(
+                scope: scope,
+                depots: try depots.get(),
                 history: try await history.get(),
                 holdings: try await holdings.get(),
                 bookings: try await bookings.get(),
                 realized: try await realized.get(),
-                dividends: try await dividends.get(),
-                manualPrices: try await manualPrices.get(),
-                settings: try await settings.get()
+                dividends: try await dividends.get()
             ))
+        } catch {
+            result = .failure(error)
+        }
+        // A load for a scope since left is dropped.
+        guard !Task.isCancelled, scope == shownScope else {
+            return
+        }
+        // A failed reload keeps the same scope's holding already shown.
+        if case .failure = result, case .success(let shown) = data, shown.scope == scope {
+            return
+        }
+        data = result
+    }
+
+    private func loadExtras() async {
+        let instrumentID = instrumentID
+        async let settings = model.chart { try await $0.portfolioInstrumentSettings(instrumentID: instrumentID, token: $1) }
+        async let manualPrices = model.chart { try await $0.portfolioManualPrices(instrumentID: instrumentID, token: $1) }
+        let result: Result<HoldingExtras, APIErrorInfo>
+        do throws(APIErrorInfo) {
+            result = .success(HoldingExtras(settings: try await settings.get(), manualPrices: try await manualPrices.get()))
         } catch {
             result = .failure(error)
         }
         guard !Task.isCancelled else {
             return
         }
-        // A failed reload keeps the holding already shown.
-        if case .failure = result, case .success = data {
+        if case .failure = result, case .success = extras {
             return
         }
-        data = result
-        if case .success(let loaded) = result, !notesFocused, settingErrors[.note] == nil {
+        extras = result
+        // A reload shows the saved notes, unless newer ones are being edited or are on their way.
+        if case .success(let loaded) = result, !notesFocused, settingErrors[.note] == nil, sentNote == nil || sentNote == .some(loaded.settings.note) {
             notesDraft = loaded.settings.note ?? ""
+            sentNote = nil
         }
     }
 }
 
-/// Everything the holding shows, as loaded for one scope.
+/// The holding's figures, as loaded for one scope: a depot, or every real depot (nil).
 struct HoldingData {
+    let scope: Int?
+    /// Every depot, as the figures were loaded.
+    let depots: [PortfolioAccount]
     let history: PortfolioPriceHistory
     let holdings: PortfolioHoldings
     /// The security's bookings in every depot, paper ones too.
     let bookings: [PortfolioTransaction]
     let realized: PortfolioRealizedGains
     let dividends: PortfolioDividends
+}
+
+/// The security's own settings and prices, loaded apart from its figures.
+struct HoldingExtras {
+    let settings: PortfolioInstrumentSettings
     /// Newest first.
     let manualPrices: [PortfolioManualPrice]
-    let settings: PortfolioInstrumentSettings
 }
 
 private enum HoldingSheet: Identifiable {
@@ -312,7 +368,6 @@ private enum HoldingSheet: Identifiable {
 }
 
 enum HoldingSetting: Hashable {
-    case tag
     case fundType
     case note
 }
