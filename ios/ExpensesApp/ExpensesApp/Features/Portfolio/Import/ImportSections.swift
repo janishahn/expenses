@@ -229,7 +229,7 @@ struct ImportHoldingRow: View {
         if holding.isin == nil {
             LabeledContent("WKN", value: holding.wkn)
             LabeledContent {
-                TextField("DE0001234567", text: Binding(
+                TextField("Required", text: Binding(
                     get: { typed },
                     // Not cut to 12 characters: a field whose value stays the same keeps
                     // showing what was typed. Import waits for a valid ISIN instead.
