@@ -317,21 +317,17 @@ private struct AIUsageChartSection: View {
                     }
                 }
             }
+        }
+        .chartTooltip(at: selected) {
             if let selected, let index = Int(selected), usage.buckets.indices.contains(index) {
-                RuleMark(x: .value("Period", selected))
-                    .foregroundStyle(.clear)
-                    .annotation(position: .top, spacing: Spacing.xs, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
-                        ChartTooltip(title: title(index)) {
-                            ForEach(Array(usage.slices.enumerated()), id: \.element) { sliceIndex, slice in
-                                TooltipRow(label: name(slice), color: ExpensesTheme.series(sliceIndex, for: scheme)) {
-                                    Text(figure(slice, index, measure))
-                                        .monospacedDigit()
-                                }
-                            }
+                ChartTooltip(title: title(index)) {
+                    ForEach(Array(usage.slices.enumerated()), id: \.element) { sliceIndex, slice in
+                        TooltipRow(label: name(slice), color: ExpensesTheme.series(sliceIndex, for: scheme)) {
+                            Text(figure(slice, index, measure))
+                                .monospacedDigit()
                         }
-                        .fixedSize()
                     }
-                    .accessibilityHidden(true)
+                }
             }
         }
         .chartXScale(domain: keys, range: .plotDimension(padding: edge))

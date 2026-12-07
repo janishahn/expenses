@@ -362,31 +362,31 @@ private struct ForecastBalanceSection: View {
                 RuleMark(x: .value("Month", selected))
                     .foregroundStyle(Color.secondary.opacity(0.5))
                     .lineStyle(StrokeStyle(lineWidth: 1))
-                    .annotation(position: .top, spacing: Spacing.xs, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
-                        // Annotations render outside this view's environment.
-                        ChartTooltip(title: title(selected)) {
-                            TooltipRow(label: mode == .full ? "Likely" : "Balance", color: .primary) {
-                                AmountText(expected[selected])
-                            }
-                            if let ranges, selected > 0 {
-                                TooltipRow(label: rangeTitle, color: rangeColor) {
-                                    HStack(spacing: Spacing.xs) {
-                                        AmountText(ranges[selected].low, decimals: false)
-                                        Text("–")
-                                        AmountText(ranges[selected].high, decimals: false)
-                                    }
-                                }
-                            }
-                            if let recurring {
-                                TooltipRow(label: ForecastMode.recurring.title, color: .secondary) {
-                                    AmountText(recurring[selected])
-                                }
-                            }
-                        }
-                        .fixedSize()
-                        .environment(model)
-                    }
                     .accessibilityHidden(true)
+            }
+        }
+        .chartTooltip(at: selected) {
+            if let selected {
+                ChartTooltip(title: title(selected)) {
+                    TooltipRow(label: mode == .full ? "Likely" : "Balance", color: .primary) {
+                        AmountText(expected[selected])
+                    }
+                    if let ranges, selected > 0 {
+                        TooltipRow(label: rangeTitle, color: rangeColor) {
+                            HStack(spacing: Spacing.xs) {
+                                AmountText(ranges[selected].low, decimals: false)
+                                Text("–")
+                                AmountText(ranges[selected].high, decimals: false)
+                            }
+                            .fixedSize()
+                        }
+                    }
+                    if let recurring {
+                        TooltipRow(label: ForecastMode.recurring.title, color: .secondary) {
+                            AmountText(recurring[selected])
+                        }
+                    }
+                }
             }
         }
         .chartXSelection(value: Binding(get: { selected }, set: { selected = $0.map { min(max($0, 0), last) } }))

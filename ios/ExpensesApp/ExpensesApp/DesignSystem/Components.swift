@@ -741,7 +741,7 @@ struct ChartTooltip<Rows: View>: View {
         .padding(.horizontal, Spacing.m)
         .padding(.vertical, Spacing.s)
         // Its ideal width, narrowed by `chartTooltip` to the plot's, where a long name
-        // truncates and the amounts stay whole. Chart annotations fix its size instead.
+        // truncates and the amounts stay whole.
         .fixedSize(horizontal: false, vertical: true)
         .background(.regularMaterial, in: .rect(cornerRadius: 10))
     }
