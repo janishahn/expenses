@@ -158,12 +158,9 @@ struct BookingSheet: View {
                 FieldError(error)
             }
 
-            DatePicker(
-                "Date",
-                selection: Binding(get: { PortfolioDay.toLocal(fields.day) }, set: { fields.day = PortfolioDay.fromLocal($0) }),
-                displayedComponents: .date
-            )
-            .environment(\.locale, bookingDateLocale)
+            LabeledContent("Date") {
+                BookingDayButton(title: "Date", day: $fields.day)
+            }
             .id(BookingField.date)
 
             if !instruments.isEmpty {
@@ -321,13 +318,7 @@ struct BookingSheet: View {
     private var acquiredField: some View {
         LabeledContent("Originally bought") {
             if let acquired = fields.acquired {
-                DatePicker(
-                    "Originally bought",
-                    selection: Binding(get: { PortfolioDay.toLocal(acquired) }, set: { fields.acquired = PortfolioDay.fromLocal($0) }),
-                    displayedComponents: .date
-                )
-                .labelsHidden()
-                .environment(\.locale, bookingDateLocale)
+                BookingDayButton(title: "Originally bought", day: Binding(get: { acquired }, set: { fields.acquired = $0 }))
             } else {
                 Button("Set Date") {
                     fields.acquired = fields.day
@@ -645,8 +636,45 @@ private enum BookingNumberForm {
     }
 }
 
-// Dates read as the app writes them, "20 Nov 2026", whatever the device's region.
-private let bookingDateLocale = Locale(identifier: "en_GB")
+/// An API day as the app writes it, "20 Nov 2026", in a pill that opens the calendar. The
+/// system's compact picker writes some days as "20/11/2026" in this sheet, depending on when
+/// it is laid out, so only its calendar is used.
+private struct BookingDayButton: View {
+    let title: String
+    @Binding var day: Date
+    @State private var choosing = false
+
+    var body: some View {
+        Button {
+            choosing = true
+        } label: {
+            Text(AppFormatters.portfolioDate(day))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+                .padding(.horizontal, Spacing.m)
+                // Optical: the height of the system's date pill.
+                // ast-grep-ignore: ios-spacing-scale
+                .padding(.vertical, 6)
+                .background(Color(.tertiarySystemFill), in: .capsule)
+        }
+        .buttonStyle(.plain)
+        .popover(isPresented: $choosing) {
+            DatePicker(
+                title,
+                selection: Binding(get: { PortfolioDay.toLocal(day) }, set: { day = PortfolioDay.fromLocal($0) }),
+                displayedComponents: .date
+            )
+            .datePickerStyle(.graphical)
+            .labelsHidden()
+            // Weeks start on Monday, and month names are English, as the app writes them.
+            .environment(\.locale, Locale(identifier: "en_GB"))
+            // A popover offers no width of its own; the system's calendar is this wide.
+            .frame(width: 320)
+            .padding(Spacing.s)
+            .presentationCompactAdaptation(.popover)
+        }
+    }
+}
 
 private extension PortfolioTransactionSource {
     /// Where an imported booking came from; nil for one entered by hand.
