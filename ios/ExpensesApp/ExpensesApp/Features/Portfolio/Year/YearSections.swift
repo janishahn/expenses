@@ -173,8 +173,10 @@ struct YearSummaryCard: View {
                 Text("Gain")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                gain
-                    .font(.title.weight(.semibold))
+                FittingAmount {
+                    gain
+                }
+                .font(.title.weight(.semibold))
                 gainDetail
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -236,7 +238,9 @@ struct YearSummaryCard: View {
             if sales > 0 && summary.unknownCostSales == sales {
                 Text("–")
             } else {
-                GainText(summary.realizedGainCents)
+                FittingAmount {
+                    GainText(summary.realizedGainCents)
+                }
             }
         } detail: {
             // Wraps in full at large text sizes; the metric's two lines would cut it.
@@ -247,7 +251,9 @@ struct YearSummaryCard: View {
 
     private var dividends: some View {
         Metric("Dividends") {
-            AmountText(summary.dividendsNetCents)
+            FittingAmount {
+                AmountText(summary.dividendsNetCents)
+            }
         } detail: {
             if summary.dividendsTaxCents != 0 {
                 PortfolioFigureLine(label: "Tax", cents: summary.dividendsTaxCents)
@@ -257,7 +263,9 @@ struct YearSummaryCard: View {
 
     private var taxes: some View {
         Metric("Taxes") {
-            AmountText(summary.taxes.totalCents, signed: summary.taxes.totalCents < 0)
+            FittingAmount {
+                AmountText(summary.taxes.totalCents, signed: summary.taxes.totalCents < 0)
+            }
         } detail: {}
     }
 }

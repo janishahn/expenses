@@ -2618,7 +2618,7 @@ final class AppModel {
         transactionReimbursements = nil
         openReimbursements = nil
         reimbursementExpenseSearch = nil
-        portfolio = PortfolioState()
+        portfolio = PortfolioState(after: portfolio)
     }
 
     private func mimeType(for fileURL: URL) -> String {

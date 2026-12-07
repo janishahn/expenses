@@ -824,25 +824,25 @@ private struct NetWorthSection: View {
                 RuleMark(x: .value("Date", shown.date))
                     .foregroundStyle(Color.secondary.opacity(0.5))
                     .lineStyle(StrokeStyle(lineWidth: 1))
-                    .annotation(position: .top, spacing: Spacing.xs, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
-                        // Annotations render outside this view's environment.
-                        ChartTooltip(title: AppFormatters.portfolioDate(shown.date)) {
-                            ForEach(Line.allCases, id: \.self) { line in
-                                TooltipRow(label: line.title, color: color(line)) {
-                                    if unknown(line, shown, in: points, unpriced: unpriced) {
-                                        Text("–")
-                                    } else {
-                                        AmountText(line.cents(shown))
-                                    }
-                                }
-                            }
-                        }
-                        .environment(model)
-                    }
                     .accessibilityHidden(true)
             }
         }
         .chartXSelection(value: $selected)
+        .chartTooltip(at: shown?.date) {
+            if let shown {
+                ChartTooltip(title: AppFormatters.portfolioDate(shown.date)) {
+                    ForEach(Line.allCases, id: \.self) { line in
+                        TooltipRow(label: line.title, color: color(line)) {
+                            if unknown(line, shown, in: points, unpriced: unpriced) {
+                                Text("–")
+                            } else {
+                                AmountText(line.cents(shown))
+                            }
+                        }
+                    }
+                }
+            }
+        }
         .chartYScale(domain: .automatic(includesZero: false))
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 4)) { _ in

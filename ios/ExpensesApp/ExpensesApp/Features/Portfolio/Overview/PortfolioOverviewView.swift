@@ -50,9 +50,8 @@ struct PortfolioOverviewView: View {
         model.depotScope
     }
 
-    /// Bumps with every saved change, and with a new session, whose portfolio state starts over.
-    private var revision: String {
-        "\(ObjectIdentifier(model.portfolio).hashValue)-\(model.portfolio.revision)"
+    private var revision: Int {
+        model.portfolio.revision
     }
 
     private var windowKey: WindowKey {

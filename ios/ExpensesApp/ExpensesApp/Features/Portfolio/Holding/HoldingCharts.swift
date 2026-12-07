@@ -167,15 +167,15 @@ struct HoldingPriceSection: View {
                 RuleMark(x: .value("Point", shown))
                     .foregroundStyle(Color.secondary.opacity(0.5))
                     .lineStyle(StrokeStyle(lineWidth: 1))
-                    .annotation(position: .top, spacing: Spacing.xs, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
-                        // Annotations render outside this view's environment.
-                        tooltip(plot, cost: cost, shown)
-                            .environment(model)
-                    }
                     .accessibilityHidden(true)
             }
         }
         .chartXSelection(value: $selected)
+        .chartTooltip(at: shown) {
+            if let shown {
+                tooltip(plot, cost: cost, shown)
+            }
+        }
         .chartXScale(domain: 0...max(last, 1), range: .plotDimension(padding: Spacing.l))
         .chartYScale(domain: .automatic(includesZero: false))
         .chartXAxis {

@@ -292,6 +292,8 @@ struct SectionLink: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
+            // The space between the title and the chevron opens it too.
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityHint("Opens \(destination)")
@@ -693,6 +695,22 @@ struct Metric<Value: View, Detail: View>: View {
     }
 }
 
+/// A head or summary amount at the reader's text size, or at a capped one when it is too wide
+/// for its place, as a value in the billions is at the accessibility sizes. The amount stays
+/// whole; rows keep `AmountText`'s own rule.
+struct FittingAmount<Amount: View>: View {
+    @ViewBuilder let amount: Amount
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            amount
+            amount.dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            amount.dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            amount.dynamicTypeSize(...DynamicTypeSize.large)
+        }
+    }
+}
+
 /// Metrics in grid rows, or one under another at accessibility text sizes.
 struct MetricGrid<Rows: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -747,16 +765,56 @@ struct TooltipRow<Value: View>: View {
     }
 }
 
+extension View {
+    /// The values at a chart's chosen point, floating at the top of the plot beside it.
+    func chartTooltip<X: Plottable, Tip: View>(at x: X?, @ViewBuilder tip: @escaping () -> Tip) -> some View {
+        chartOverlay(alignment: .topLeading) { proxy in
+            GeometryReader { geometry in
+                if let x, let plot = proxy.plotFrame, let position = proxy.position(forX: x) {
+                    TooltipPlacement(x: geometry[plot].minX + position) {
+                        tip()
+                    }
+                }
+            }
+            .allowsHitTesting(false)
+        }
+    }
+}
+
+/// Puts the tooltip beside `x`, on the side with more room, so the chosen point stays in
+/// view; it never leaves the chart.
+private struct TooltipPlacement: Layout {
+    let x: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let tip = subviews.first else {
+            return
+        }
+        let size = tip.sizeThatFits(.unspecified)
+        let gap = Spacing.s
+        let point = bounds.minX + x
+        let beside = point > bounds.midX ? point - gap - size.width : point + gap
+        let left = max(bounds.minX, min(beside, bounds.maxX - size.width))
+        tip.place(at: CGPoint(x: left, y: bounds.minY), proposal: ProposedViewSize(size))
+    }
+}
+
 /// Whole-euro labels on three grid lines, for amount charts. While amounts
 /// are hidden only the grid lines show.
 private struct AmountYAxis: ViewModifier {
     @Environment(AppModel.self) private var model
 
     func body(content: Content) -> some View {
+        // Read here, so the chart redraws its axis when Hide Amounts changes.
+        let hidden = model.amountsHidden
         content.chartYAxis {
             AxisMarks(values: .automatic(desiredCount: 3)) { value in
                 AxisGridLine()
-                if !model.amountsHidden, let cents = value.as(Int.self) {
+                if !hidden, let cents = value.as(Int.self) {
                     AxisValueLabel {
                         Text(AppFormatters.euros(cents, decimals: false))
                     }

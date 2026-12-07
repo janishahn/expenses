@@ -9,7 +9,7 @@ import UIKit
 final class PortfolioState {
     /// Bumped by every saved portfolio change, as the web refreshes every portfolio query
     /// after one. Pages key their loads on it: `.task(id: model.portfolio.revision)`.
-    private(set) var revision = 0
+    private(set) var revision: Int
     /// Every depot, archived and paper ones too. Nil until the first load.
     private(set) var depots: Result<[PortfolioAccount], APIErrorInfo>?
     /// The depot the overview and a holding cover, nil for All depots (every real depot).
@@ -19,6 +19,12 @@ final class PortfolioState {
     private var lookupRefresh: Task<Void, Never>?
     // Counts depot loads, so one that finishes after a later one is dropped.
     fileprivate var depotLoads = 0
+
+    /// A new session's state starts past the last session's revision, so pages still on
+    /// screen load again for it.
+    init(after previous: PortfolioState? = nil) {
+        revision = (previous?.revision ?? 0) + 1
+    }
 
     /// Marks a saved change. `lookingUp` refreshes again a few times while the server looks
     /// up a new security or fetches the prices a backdated booking needs, as the web does.

@@ -77,8 +77,10 @@ struct DividendsSummaryCard: View {
                 Text("Dividends")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                AmountText(yearMonths.reduce(0) { $0 + $1.netCents })
-                    .font(.title.weight(.semibold))
+                FittingAmount {
+                    AmountText(yearMonths.reduce(0) { $0 + $1.netCents })
+                }
+                .font(.title.weight(.semibold))
                 comparison
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -89,13 +91,17 @@ struct DividendsSummaryCard: View {
                 MetricGrid {
                     GridRow {
                         Metric("Gross dividends") {
-                            AmountText(yearMonths.reduce(0) { $0 + $1.grossCents })
+                            FittingAmount {
+                                AmountText(yearMonths.reduce(0) { $0 + $1.grossCents })
+                            }
                         } detail: {
                             PortfolioFigureLine(label: "Tax", cents: yearMonths.reduce(0) { $0 + $1.taxCents })
                         }
                         Metric("Next 12 months, estimate") {
                             if case .success(let data) = income {
-                                AmountText(data.projectedGrossCents)
+                                FittingAmount {
+                                    AmountText(data.projectedGrossCents)
+                                }
                             } else {
                                 Text("–")
                             }
@@ -286,28 +292,23 @@ struct DividendChartSection: View {
                     .accessibilityLabel("\(periodTitle(data, bar.index)), \(bar.name)")
                     .accessibilityValue(model.amountString(bar.cents))
             }
-            if let shownIndex, data.totals[shownIndex] != 0 || bars.contains(where: { $0.index == shownIndex }) {
-                RuleMark(x: .value("Period", data.labels[shownIndex]))
-                    .foregroundStyle(.clear)
-                    .annotation(position: .top, spacing: Spacing.xs, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
-                        // Annotations render outside this view's environment.
-                        ChartTooltip(title: periodTitle(data, shownIndex)) {
-                            ForEach(bars.filter { $0.index == shownIndex }) { bar in
-                                TooltipRow(label: bar.name, color: bar.color) {
-                                    AmountText(bar.cents)
-                                }
-                            }
-                            TooltipRow(label: "Total", color: nil) {
-                                AmountText(data.totals[shownIndex])
-                            }
-                            .fontWeight(.semibold)
-                        }
-                        .environment(model)
-                    }
-                    .accessibilityHidden(true)
-            }
         }
         .chartXSelection(value: $selected)
+        .chartTooltip(at: shownIndex.map { data.labels[$0] }) {
+            if let shownIndex, data.totals[shownIndex] != 0 || bars.contains(where: { $0.index == shownIndex }) {
+                ChartTooltip(title: periodTitle(data, shownIndex)) {
+                    ForEach(bars.filter { $0.index == shownIndex }) { bar in
+                        TooltipRow(label: bar.name, color: bar.color) {
+                            AmountText(bar.cents)
+                        }
+                    }
+                    TooltipRow(label: "Total", color: nil) {
+                        AmountText(data.totals[shownIndex])
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
+        }
         .chartXScale(domain: data.labels)
         .chartXAxis {
             AxisMarks(values: data.labels) { value in
@@ -320,8 +321,6 @@ struct DividendChartSection: View {
             }
         }
         .amountYAxis()
-        // The axis labels hide or show with the amounts only when the chart is drawn anew.
-        .id(model.amountsHidden)
         // Axis labels stop growing where they would crowd out the columns, as on the Dashboard.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .frame(height: 170)

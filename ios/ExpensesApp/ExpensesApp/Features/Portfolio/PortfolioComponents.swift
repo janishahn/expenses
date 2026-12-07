@@ -51,12 +51,7 @@ struct PortfolioRangePicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
-            Picker("Range", selection: Binding(get: { selection.range }, set: pick)) {
-                ForEach(ranges) { range in
-                    Text(range.label).tag(range)
-                }
-            }
-            .pickerStyle(.segmented)
+            RangeSegments(ranges: ranges, selection: selection.range, pick: pick)
 
             if selection.range == .custom {
                 let window = selection.window()
@@ -78,6 +73,44 @@ struct PortfolioRangePicker: View {
         selection.range = range
         if range == .custom && selection.customStart == nil {
             editingWindow = true
+        }
+    }
+}
+
+/// The ranges as a native segmented control whose segments are as wide as their labels, so
+/// "Custom" reads in full beside "1D"; SwiftUI's segmented picker makes every segment as wide
+/// as the others.
+private struct RangeSegments: UIViewRepresentable {
+    let ranges: [PortfolioRange]
+    let selection: PortfolioRange
+    let pick: (PortfolioRange) -> Void
+
+    func makeUIView(context: Context) -> UISegmentedControl {
+        let control = UISegmentedControl(items: ranges.map(\.label))
+        control.apportionsSegmentWidthsByContent = true
+        control.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        control.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .valueChanged)
+        return control
+    }
+
+    func updateUIView(_ control: UISegmentedControl, context: Context) {
+        context.coordinator.parent = self
+        control.selectedSegmentIndex = ranges.firstIndex(of: selection) ?? UISegmentedControl.noSegment
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+
+    final class Coordinator: NSObject {
+        var parent: RangeSegments
+
+        init(parent: RangeSegments) {
+            self.parent = parent
+        }
+
+        @objc func changed(_ control: UISegmentedControl) {
+            parent.pick(parent.ranges[control.selectedSegmentIndex])
         }
     }
 }

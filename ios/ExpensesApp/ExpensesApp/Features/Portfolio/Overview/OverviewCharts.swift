@@ -235,7 +235,7 @@ struct OverviewValueSection: View {
             }
         }
         .chartXSelection(value: $selected)
-        .overviewTooltip(at: shown?.date) {
+        .chartTooltip(at: shown?.date) {
             if let shown {
                 ChartTooltip(title: pointTitle(shown.date, daily: daily)) {
                     TooltipRow(label: "Value", color: .primary) {
@@ -394,7 +394,7 @@ struct OverviewValueSection: View {
             }
         }
         .chartXSelection(value: $selected)
-        .overviewTooltip(at: shown?.date) {
+        .chartTooltip(at: shown?.date) {
             if let shown {
                 ChartTooltip(title: AppFormatters.portfolioDate(shown.date)) {
                     TooltipRow(label: "Time-weighted return", color: .primary) {
@@ -837,7 +837,7 @@ struct OverviewReturnsSection: View {
                 .accessibilityHidden(true)
         }
         .chartXSelection(value: $selected)
-        .overviewTooltip(at: selected) {
+        .chartTooltip(at: selected) {
             if let selected, let period = shown.first(where: { key($0) == selected }) {
                 ChartTooltip(title: title(period, inProgress: selected == last)) {
                     TooltipRow(label: "Gain", color: nil) {
@@ -880,45 +880,5 @@ struct OverviewReturnsSection: View {
     // The period in progress counts so far.
     private func title(_ period: PortfolioPeriodReturn, inProgress: Bool) -> String {
         inProgress ? "\(overviewPeriodTitle(period)) so far" : overviewPeriodTitle(period)
-    }
-}
-
-// MARK: - Tooltip
-
-extension View {
-    /// The values at a chart's chosen point, floating at the top of the plot beside it.
-    func overviewTooltip<X: Plottable, Tip: View>(at x: X?, @ViewBuilder tip: @escaping () -> Tip) -> some View {
-        chartOverlay(alignment: .topLeading) { proxy in
-            GeometryReader { geometry in
-                if let x, let plot = proxy.plotFrame, let position = proxy.position(forX: x) {
-                    TooltipPlacement(x: geometry[plot].minX + position) {
-                        tip()
-                    }
-                }
-            }
-            .allowsHitTesting(false)
-        }
-    }
-}
-
-/// Puts the tooltip beside `x`, on the side with more room, so the chosen point stays in
-/// view; it never leaves the chart.
-private struct TooltipPlacement: Layout {
-    let x: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        proposal.replacingUnspecifiedDimensions()
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard let tip = subviews.first else {
-            return
-        }
-        let size = tip.sizeThatFits(.unspecified)
-        let gap = Spacing.s
-        let point = bounds.minX + x
-        let beside = point > bounds.midX ? point - gap - size.width : point + gap
-        let left = max(bounds.minX, min(beside, bounds.maxX - size.width))
-        tip.place(at: CGPoint(x: left, y: bounds.minY), proposal: ProposedViewSize(size))
     }
 }

@@ -174,8 +174,10 @@ struct HoldingMetricView: View {
                 Text(label)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                value
-                    .font(.largeTitle.weight(.semibold))
+                FittingAmount {
+                    value
+                }
+                .font(.largeTitle.weight(.semibold))
                 detail
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -183,7 +185,9 @@ struct HoldingMetricView: View {
             .accessibilityElement(children: .combine)
         } else {
             Metric(label) {
-                value
+                FittingAmount {
+                    value
+                }
             } detail: {
                 detail
             }

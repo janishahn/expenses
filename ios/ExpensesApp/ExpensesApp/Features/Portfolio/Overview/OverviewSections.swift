@@ -171,21 +171,6 @@ struct OverviewSummarySection: View {
     }
 }
 
-/// An amount at the reader's text size, or at a capped one when it is too wide for the card,
-/// as a value in the billions is at the accessibility sizes.
-private struct FittingAmount<Amount: View>: View {
-    @ViewBuilder let amount: Amount
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            amount
-            amount.dynamicTypeSize(...DynamicTypeSize.accessibility1)
-            amount.dynamicTypeSize(...DynamicTypeSize.xxLarge)
-            amount.dynamicTypeSize(...DynamicTypeSize.large)
-        }
-    }
-}
-
 /// The range's window as Gain and Period name it: "since 8 Dec 2025", or a custom window's
 /// days, "from 1 Mar 2026 to 3 Apr 2026".
 func overviewWindowText(_ range: PortfolioRangeSelection, _ performance: PortfolioPerformance) -> String {
