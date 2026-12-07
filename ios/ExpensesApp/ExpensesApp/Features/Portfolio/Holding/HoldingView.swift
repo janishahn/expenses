@@ -100,7 +100,7 @@ struct HoldingView: View {
                 Task { await removePrice(price) }
             }
         } message: { price in
-            Text("Your price of \(model.priceString(price.priceMicros)) on \(AppFormatters.portfolioDate(price.priceDate)).")
+            Text("Your price of \(privatePrice(price.priceMicros, hidden: model.amountsHidden)) on \(AppFormatters.portfolioDate(price.priceDate)).")
         }
         .navigationDestination(isPresented: $showsAllLots) {
             if case .success(let data) = data {

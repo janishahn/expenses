@@ -99,7 +99,12 @@ func bookingDetail(_ booking: PortfolioTransaction, hidden: Bool) -> String? {
     guard let price = booking.priceMicros else {
         return AppFormatters.shares(quantity)
     }
-    return "\(AppFormatters.shares(quantity)) × \(hidden ? "••••\u{00A0}€" : AppFormatters.price(price))"
+    return "\(AppFormatters.shares(quantity)) × \(privatePrice(price, hidden: hidden))"
+}
+
+/// A price in running text, masked like the web's while amounts are hidden: "•••• €".
+func privatePrice(_ micros: Int, hidden: Bool) -> String {
+    hidden ? "••••\u{00A0}€" : AppFormatters.price(micros)
 }
 
 // MARK: - Head and summary
