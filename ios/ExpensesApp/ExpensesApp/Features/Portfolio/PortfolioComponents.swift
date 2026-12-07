@@ -310,7 +310,8 @@ func portfolioDateAxis(_ dates: [Date], daily: Bool) -> some AxisContent {
     let labels = Dictionary(ticks.map { (dates[$0.index], $0.label) }) { first, _ in first }
     return AxisMarks(values: ticks.map { dates[$0.index] }) { value in
         AxisGridLine()
-        AxisValueLabel(collisionResolution: .greedy) {
+        // A label on the last point ends there, clear of the amount axis beside it.
+        AxisValueLabel(anchor: value.as(Date.self) == dates.last ? .topTrailing : nil, collisionResolution: .greedy) {
             if let date = value.as(Date.self), let label = labels[date] {
                 Text(label)
             }
@@ -348,8 +349,13 @@ func portfolioDateTicks(_ dates: [Date], daily: Bool) -> [(index: Int, label: St
         switch unit {
         case .day:
             true
+        // As the web does, the first point is labelled too when it starts an hour or the range
+        // spans days, so a morning or a week keeps a label at its start.
         case .hour:
-            index > 0 && calendar.component(.hour, from: dates[index]) != calendar.component(.hour, from: dates[index - 1])
+            index == 0 ? calendar.component(.minute, from: dates[0]) == 0
+                : calendar.component(.hour, from: dates[index]) != calendar.component(.hour, from: dates[index - 1])
+        case .weekday:
+            index == 0 || labels[index] != labels[index - 1]
         default:
             index > 0 && labels[index] != labels[index - 1]
         }
