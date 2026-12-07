@@ -9,21 +9,46 @@ struct OverviewMissingSection: View {
     let review: () -> Void
 
     var body: some View {
-        let text = count == 1 ? "1 missing booking" : "\(count.formatted()) missing bookings"
         Section {
-            AdaptiveRow {
-                Label(text, systemImage: "exclamationmark.triangle")
-            } trailing: {
-                HStack(spacing: Spacing.l) {
-                    Button("Dismiss", action: dismiss)
-                    Button("Review", action: review)
-                        .fontWeight(.semibold)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Spacing.s) {
+                    label
+                        .fixedSize()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    actions
                 }
-                .buttonStyle(.borderless)
+                // At large text sizes the actions take their own row, and the count still
+                // takes one line.
+                VStack(alignment: .leading, spacing: Spacing.s) {
+                    label
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                    actions
+                }
             }
             .font(.subheadline)
         }
         .expensesRowBackground()
+    }
+
+    private var label: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.m) {
+            Image(systemName: "exclamationmark.triangle")
+                .glyphColumn()
+                .accessibilityHidden(true)
+            Text(count == 1 ? "1 missing booking" : "\(count.formatted()) missing bookings")
+        }
+    }
+
+    private var actions: some View {
+        HStack(spacing: Spacing.s) {
+            Button("Dismiss", action: dismiss)
+            Button("Review", action: review)
+                .fontWeight(.semibold)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 }
 
@@ -249,13 +274,15 @@ struct OverviewHoldingsSection: View {
         .expensesRowBackground()
     }
 
+    // The rows under this header; unpriced ones count under their own.
     private var count: Int? {
-        switch view {
+        let count = switch view {
         case .open:
-            holdings.holdings.count + holdings.unpriced.count
+            holdings.holdings.count
         case .closed:
-            try? closed?.get().count
+            (try? closed?.get().count) ?? 0
         }
+        return count > 0 ? count : nil
     }
 
     private var sortMenu: some View {
@@ -320,6 +347,10 @@ struct OverviewHoldingsSection: View {
                         } else {
                             Text("–")
                         }
+                    } below: {
+                        Text("Sold on \(AppFormatters.portfolioShortDate(position.lastSold))")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                     }
                     .contentShape(.rect)
                 }
@@ -475,7 +506,7 @@ struct OverviewTagsSection: View {
                     Spacer(minLength: 0)
                     AmountText(AppFormatters.parseScaled(investInput, places: 2) ?? 0)
                 } else {
-                    TextField("500", text: $investInput)
+                    TextField("0", text: $investInput)
                         .keyboardType(.decimalPad)
                         .multilineTextAlignment(.trailing)
                         .monospacedDigit()
@@ -502,7 +533,7 @@ struct OverviewTagsSection: View {
             HStack {
                 Text("Tags")
                 Spacer()
-                Button("Targets", action: editTargets)
+                Button("Targets…", action: editTargets)
                     .font(.subheadline)
                     .disabled(!canEditTargets)
             }

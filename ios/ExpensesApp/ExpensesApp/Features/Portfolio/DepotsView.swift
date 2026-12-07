@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Settings › Depots: every depot with its institution, archived ones last. A row opens its
-/// edit sheet.
+/// Settings › Depots: every depot with its institution, real ones first, archived ones last.
+/// A row opens its edit sheet.
 struct DepotsView: View {
     @Environment(AppModel.self) private var model
     @State private var editing: Editing?
@@ -31,7 +31,8 @@ struct DepotsView: View {
                 UnavailableStateSection(title: "No depots yet", systemImage: "building.columns")
             case .success(let depots):
                 Section {
-                    ForEach(depots.archivedLast) { depot in
+                    // As the scope menu lists them: real depots, then paper ones, archived last.
+                    ForEach((depots.filter { !$0.isPaper } + depots.filter(\.isPaper)).archivedLast) { depot in
                         Button {
                             editing = .depot(depot)
                         } label: {

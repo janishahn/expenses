@@ -845,10 +845,7 @@ private struct NetWorthSection: View {
         }
         .chartYScale(domain: .automatic(includesZero: false))
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                AxisGridLine()
-                AxisValueLabel(format: Date.FormatStyle(timeZone: .gmt).month(.abbreviated).year(.twoDigits))
-            }
+            portfolioDateAxis(points.map(\.date), daily: true)
         }
         .amountYAxis()
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
