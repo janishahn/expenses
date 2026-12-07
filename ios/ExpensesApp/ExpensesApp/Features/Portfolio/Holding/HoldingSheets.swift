@@ -7,6 +7,8 @@ struct ManualPriceSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let instrument: PortfolioInstrument
+    /// The security's latest price, the field's example; nil when it never had one.
+    let lastPriceMicros: Int?
 
     // Days are local noon, so the bound is too: before noon `Date.now` is earlier than today's day.
     @State private var day = PortfolioDay.toLocal(PortfolioDay.today)
@@ -22,14 +24,22 @@ struct ManualPriceSheet: View {
             Form {
                 Section {
                     DatePicker("Date", selection: $day, in: ...PortfolioDay.toLocal(PortfolioDay.today), displayedComponents: .date)
+                        // "20 Nov 2026", as the app writes days, whatever the device's region.
+                        .environment(\.locale, Locale(identifier: "en_GB"))
                     LabeledContent("Price") {
-                        TextField("Price", text: $price, prompt: Text("238,15"))
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                            .focused($priceFocused)
-                            .onChange(of: price) {
-                                priceError = nil
-                            }
+                        HStack(spacing: Spacing.xs) {
+                            TextField("Price", text: $price, prompt: Text(example))
+                                .keyboardType(.decimalPad)
+                                .multilineTextAlignment(.trailing)
+                                .monospacedDigit()
+                                .focused($priceFocused)
+                                .onChange(of: price) {
+                                    priceError = nil
+                                }
+                            Text("€")
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                        }
                     }
                     .fieldError(priceError)
                 }
@@ -62,6 +72,14 @@ struct ManualPriceSheet: View {
         .onAppear {
             priceFocused = true
         }
+    }
+
+    // The latest price as the field's example, unless prices are hidden.
+    private var example: String {
+        guard let lastPriceMicros, !model.amountsHidden else {
+            return ""
+        }
+        return AppFormatters.price(lastPriceMicros).replacing("\u{00A0}€", with: "")
     }
 
     private func save() async {
@@ -247,7 +265,7 @@ struct HoldingTagSheet: View {
                     EmptyView()
                 }
             }
-            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Tag")
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search or create")
             .navigationTitle("Tag")
             .navigationBarTitleDisplayMode(.inline)
             .expensesScreenStyle()

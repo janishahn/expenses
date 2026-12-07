@@ -117,8 +117,10 @@ struct ActivitySnapshotSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .expensesScreenStyle()
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done", role: .confirm) {
+                // The close button leaves room for the long title to stay centred, where Done
+                // pushed it to the leading edge.
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(role: .close) {
                         dismiss()
                     }
                 }

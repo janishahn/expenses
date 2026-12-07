@@ -80,7 +80,10 @@ struct HoldingView: View {
             if case .success(let data) = data {
                 switch sheet {
                 case .price:
-                    ManualPriceSheet(instrument: data.history.instrument)
+                    ManualPriceSheet(
+                        instrument: data.history.instrument,
+                        lastPriceMicros: HoldingFacts(data: data).holding?.price.priceMicros ?? data.history.prices.last?.priceMicros
+                    )
                 case .symbol:
                     SymbolSheet(instrument: data.history.instrument)
                 case .tag:
@@ -151,7 +154,7 @@ struct HoldingView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button("Add Booking", systemImage: "plus") {
+                    Button("Add Booking…", systemImage: "plus") {
                         addBooking(HoldingFacts(data: data))
                     }
                     // A new booking starts in the shown depot, so it waits for that depot's holding.
@@ -249,6 +252,11 @@ struct HoldingView: View {
         return nil
     }
 
+    // Securities are shared, so another account on this phone never sees the draft.
+    private var unsavedNotesKey: String? {
+        model.currentUser.map { "\($0.id)/\(instrumentID)" }
+    }
+
     // Compares with the notes last sent, so an edit made while an earlier one saves is sent too.
     private func commitNotes() {
         guard case .success(let extras) = extras else {
@@ -262,8 +270,14 @@ struct HoldingView: View {
         }
         sentNote = .some(note)
         settingErrors[.note] = nil
+        let key = unsavedNotesKey
         Task {
-            settingErrors[.note] = await saveSetting(PortfolioInstrumentSettingsUpdate(note: .some(note)))
+            let error = await saveSetting(PortfolioInstrumentSettingsUpdate(note: .some(note)))
+            settingErrors[.note] = error
+            // Kept for the holding's next visit, as Back may have closed the screen.
+            if let key {
+                unsavedHoldingNotes[key] = error.map { (note, $0) }
+            }
         }
     }
 
@@ -336,6 +350,13 @@ struct HoldingView: View {
             return
         }
         extras = result
+        // Notes that failed to save when the holding was last left come back with their error,
+        // and are sent again once the field is left.
+        if case .success = result, !notesFocused, sentNote == nil, let key = unsavedNotesKey, let unsaved = unsavedHoldingNotes[key] {
+            notesDraft = unsaved.note ?? ""
+            sentNote = .some(unsaved.note)
+            settingErrors[.note] = unsaved.error
+        }
         // A reload shows the saved notes, unless newer ones are being edited or are on their way.
         if case .success(let loaded) = result, !notesFocused, settingErrors[.note] == nil, sentNote == nil || sentNote == .some(loaded.settings.note) {
             notesDraft = loaded.settings.note ?? ""
@@ -343,6 +364,9 @@ struct HoldingView: View {
         }
     }
 }
+
+/// Notes whose save failed, with why, by user and security, until the app quits.
+@MainActor private var unsavedHoldingNotes: [String: (note: String?, error: String)] = [:]
 
 /// The holding's figures, as loaded for one scope: a depot, or every real depot (nil).
 struct HoldingData {

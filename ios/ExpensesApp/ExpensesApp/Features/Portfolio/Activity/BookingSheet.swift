@@ -97,7 +97,7 @@ struct BookingSheet: View {
                     errors[.depot] = nil
                 }
             }
-            .alert("Delete this booking?", isPresented: $confirmingDelete) {
+            .alert(deleteTitle, isPresented: $confirmingDelete) {
                 Button("Cancel", role: .cancel) {}
                 Button("Delete", role: .destructive) {
                     Task { await delete() }
@@ -135,16 +135,24 @@ struct BookingSheet: View {
         }
 
         Section {
-            Picker("Type", selection: Binding(get: { fields.kind }, set: { kind in
-                fields.kind = kind
-                errors = [:]
-            })) {
-                ForEach(PortfolioTransactionKind.allCases) { kind in
-                    Text(kind.label).tag(kind)
+            // A split the holding or a missing booking asks for stays a split.
+            if case .new(let draft) = request.mode, draft.kind == .split {
+                LabeledContent("Type", value: PortfolioTransactionKind.split.label)
+            } else {
+                Picker("Type", selection: Binding(get: { fields.kind }, set: { kind in
+                    fields.kind = kind
+                    errors = [:]
+                })) {
+                    ForEach(PortfolioTransactionKind.allCases) { kind in
+                        Text(kind.label).tag(kind)
+                    }
                 }
+                // Values in ink, as the filter sheet's menus show them.
+                .tint(.primary)
             }
 
             depotPicker
+                .tint(.primary)
                 .id(BookingField.depot)
             if let error = errors[.depot] {
                 FieldError(error)
@@ -155,6 +163,7 @@ struct BookingSheet: View {
                 selection: Binding(get: { PortfolioDay.toLocal(fields.day) }, set: { fields.day = PortfolioDay.fromLocal($0) }),
                 displayedComponents: .date
             )
+            .environment(\.locale, bookingDateLocale)
             .id(BookingField.date)
 
             if !instruments.isEmpty {
@@ -201,10 +210,10 @@ struct BookingSheet: View {
 
         Section {
             if shape.quantity != .forbidden {
-                numberField("Shares", text: binding(\.shares, field: .shares), field: .shares)
+                numberField("Shares", text: binding(\.shares, field: .shares), field: .shares, form: .shares)
             }
             if shape.price != .forbidden {
-                numberField(fields.kind == .dividend ? "Per share" : "Price", text: priceBinding, field: .price, euro: true)
+                numberField(fields.kind == .dividend ? "Per share" : "Price", text: priceBinding, field: .price, form: .price)
             }
             if BookingFields.tradeAmounts.contains(fields.kind) {
                 numberField("Gross", text: Binding(get: { gross }, set: { value in
@@ -212,14 +221,14 @@ struct BookingSheet: View {
                         fields.gross = value
                     }
                     errors[.gross] = nil
-                }), field: .gross, euro: true)
+                }), field: .gross, form: .amount)
             }
             if BookingFields.cash.contains(fields.kind) && fields.kind != .tax {
-                numberField("Fee", text: binding(\.fee, field: .fee), field: .fee, euro: true)
+                numberField("Fee", text: binding(\.fee, field: .fee), field: .fee, form: .amount)
             }
             if BookingFields.cash.contains(fields.kind) {
                 // A refund is a negative tax, and the decimal pad has no minus key.
-                numberField("Tax", text: binding(\.tax, field: .tax), field: .tax, euro: true, keyboard: .numbersAndPunctuation)
+                numberField("Tax", text: binding(\.tax, field: .tax), field: .tax, form: .signedAmount, keyboard: .numbersAndPunctuation)
             }
             // A tax booking's net is its tax.
             if BookingFields.cash.contains(fields.kind) && fields.kind != .tax {
@@ -228,7 +237,7 @@ struct BookingSheet: View {
                         fields.net = value
                     }
                     errors[.net] = nil
-                }), field: .net, euro: true)
+                }), field: .net, form: .amount)
                 .onChange(of: focus) { previous, _ in
                     // Emptied, it follows gross, fee and tax again once the field is left.
                     if previous == .net && net.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -253,7 +262,7 @@ struct BookingSheet: View {
                 numberField("Ratio", text: binding(\.ratio, field: .ratio), field: .ratio, keyboard: .numbersAndPunctuation, prompt: "4:1")
             }
             if shape.carried {
-                numberField("Original cost", text: binding(\.carriedCost, field: .carriedCost), field: .carriedCost, euro: true)
+                numberField("Original cost", text: binding(\.carriedCost, field: .carriedCost), field: .carriedCost, form: .amount)
                 acquiredField
             }
         }
@@ -267,6 +276,9 @@ struct BookingSheet: View {
                         fields.note = String(fields.note.prefix(2000))
                     }
                 }
+            if case .edit(let booking) = request.mode, let source = booking.source.importedFrom {
+                LabeledContent("Imported from", value: source)
+            }
         }
         .expensesRowBackground()
 
@@ -315,6 +327,7 @@ struct BookingSheet: View {
                     displayedComponents: .date
                 )
                 .labelsHidden()
+                .environment(\.locale, bookingDateLocale)
             } else {
                 Button("Set Date") {
                     fields.acquired = fields.day
@@ -330,14 +343,24 @@ struct BookingSheet: View {
         _ label: String,
         text: Binding<String>,
         field: BookingField,
-        euro: Bool = false,
+        form: BookingNumberForm? = nil,
         keyboard: UIKeyboardType = .decimalPad,
         prompt: String? = nil
     ) -> some View {
-        LabeledContent(label) {
+        let euro = form?.euro ?? false
+        // Outside editing a value reads in the app's number form; editing shows it as typed.
+        // Only typing writes, so a formatted value is never taken for a typed one.
+        let shown = Binding(get: {
+            focus == field ? text.wrappedValue : form?.display(text.wrappedValue) ?? text.wrappedValue
+        }, set: { value in
+            if focus == field {
+                text.wrappedValue = value
+            }
+        })
+        return LabeledContent(label) {
             HStack(spacing: Spacing.xs) {
                 // The row names the field, so the placeholder is an example, or empty.
-                TextField(label, text: text, prompt: Text(prompt ?? (euro ? "0,00" : "")))
+                TextField(label, text: shown, prompt: Text(prompt ?? (euro ? "0,00" : "")))
                     .multilineTextAlignment(.trailing)
                     .keyboardType(keyboard)
                     .monospacedDigit()
@@ -381,6 +404,13 @@ struct BookingSheet: View {
             return "Save"
         }
         return fields.kind == .split ? "Book" : "Add"
+    }
+
+    private var deleteTitle: String {
+        if case .edit(let booking) = request.mode {
+            return bookingDeleteTitle(booking)
+        }
+        return ""
     }
 
     private var hasChanges: Bool {
@@ -454,9 +484,10 @@ struct BookingSheet: View {
         }
         if let shares = AppFormatters.parseScaled(fields.shares, places: 8), shares > 0,
            let price = AppFormatters.parseScaled(shownPrice, places: 6), price > 0 {
-            // `marketValueCents` traps past Int; an amount that large is no booking to follow.
-            let product = Int128(shares) * Int128(price)
-            return product <= Int128(Int.max) ? AppFormatters.amountInput(AppFormatters.marketValueCents(quantityE8: shares, priceMicros: price)) : ""
+            // Shares × price in cents, rounded half up, taken in 128 bits; cents past Int are no
+            // booking to follow.
+            let cents = (Int128(shares) * Int128(price) + 500_000_000_000) / 1_000_000_000_000
+            return Int(exactly: cents).map(AppFormatters.amountInput) ?? ""
         }
         guard fields.kind == .dividend, let net = bookingCents(fields.net ?? ""), net > 0 else {
             return ""
@@ -584,6 +615,49 @@ struct BookingSheet: View {
 /// A field that can show an error, in the form's order. `form` is the save's own error.
 private enum BookingField: Hashable, CaseIterable {
     case form, depot, date, security, isin, shares, price, gross, fee, tax, net, ratio, carriedCost, acquired
+}
+
+/// How a number field reads outside editing.
+private enum BookingNumberForm {
+    case shares, price, amount, signedAmount
+
+    var euro: Bool {
+        self != .shares
+    }
+
+    /// The typed value in the app's number form; nil when it doesn't read as a number.
+    func display(_ raw: String) -> String? {
+        switch self {
+        case .shares:
+            AppFormatters.parseScaled(raw, places: 8).map(AppFormatters.shares)
+        case .price:
+            AppFormatters.parseScaled(raw, places: 6).map { Self.withoutEuro(AppFormatters.price($0)) }
+        case .amount:
+            bookingCents(raw).map { Self.withoutEuro(AppFormatters.euros($0)) }
+        case .signedAmount:
+            bookingSignedCents(raw).map { Self.withoutEuro(AppFormatters.euros($0)) }
+        }
+    }
+
+    // The row shows the euro sign beside the field.
+    private static func withoutEuro(_ text: String) -> String {
+        text.replacing("\u{00A0}€", with: "")
+    }
+}
+
+// Dates read as the app writes them, "20 Nov 2026", whatever the device's region.
+private let bookingDateLocale = Locale(identifier: "en_GB")
+
+private extension PortfolioTransactionSource {
+    /// Where an imported booking came from; nil for one entered by hand.
+    var importedFrom: String? {
+        switch self {
+        case .manual: nil
+        case .csv: "CSV file"
+        case .consorsbankPDF: "Consorsbank statement"
+        case .ingPDF: "ING statement"
+        }
+    }
 }
 
 /// A booking's choice of security.
