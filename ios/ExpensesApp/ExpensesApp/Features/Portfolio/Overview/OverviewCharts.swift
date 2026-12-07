@@ -424,7 +424,8 @@ struct OverviewValueSection: View {
         } trailing: {
             Button("Compare With…", action: compare)
                 .font(.footnote)
-                .buttonStyle(.borderless)
+                .buttonStyle(.bordered)
+                .controlSize(.small)
         }
     }
 
