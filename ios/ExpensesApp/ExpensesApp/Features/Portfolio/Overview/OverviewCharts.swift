@@ -10,8 +10,10 @@ struct OverviewValueSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
     @State private var selected: Date?
-    // Room for the first and last label at every text size.
-    @ScaledMetric(relativeTo: .caption2) private var edge = 14.0
+    // Room for the first and last label at every text size the chart takes; its labels
+    // stop growing at xxLarge.
+    @ScaledMetric(relativeTo: .caption2) private var scaledEdge = 14.0
+    private var edge: CGFloat { min(scaledEdge, 19) }
 
     let holdings: PortfolioHoldings
     @Binding var range: PortfolioRangeSelection
@@ -537,8 +539,10 @@ struct OverviewAllocationSection: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.portfolioNavigator) private var navigator
     @State private var chosen = AllocationBy.holding
-    // The total in the middle grows with the text, so the ring does too.
-    @ScaledMetric(relativeTo: .footnote) private var diameter = 150.0
+    // The total in the middle grows with the text, so the ring does too, both up to what
+    // fits the card.
+    @ScaledMetric(relativeTo: .footnote) private var scaledDiameter = 150.0
+    private var diameter: CGFloat { min(scaledDiameter, 240) }
 
     let holdings: PortfolioHoldings
     let depots: [PortfolioAccount]
@@ -589,6 +593,7 @@ struct OverviewAllocationSection: View {
                 .overlay {
                     AmountText(total, decimals: false)
                         .font(.footnote.weight(.semibold))
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                         .accessibilityLabel("Value \(model.amountString(total))")
                 }
                 .frame(maxWidth: .infinity)

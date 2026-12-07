@@ -55,6 +55,7 @@ struct OverviewSummarySection: View {
                     Button(action: showUnpriced) {
                         Text(unpricedText(holdings.unpriced.count))
                             .underline()
+                            .multilineTextAlignment(.leading)
                     }
                     .buttonStyle(.borderless)
                     .font(.footnote)
@@ -113,9 +114,16 @@ struct OverviewSummarySection: View {
             }
         } detail: {
             if holdings.costCents > 0 {
-                HStack(spacing: Spacing.xs) {
-                    Text("\(AppFormatters.percentChange(Double(holdings.unrealizedGainCents) / Double(holdings.costCents))) on")
-                    AmountText(holdings.costCents)
+                let percent = Text("\(AppFormatters.percentChange(Double(holdings.unrealizedGainCents) / Double(holdings.costCents))) on")
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Spacing.xs) {
+                        percent
+                        AmountText(holdings.costCents)
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        percent
+                        AmountText(holdings.costCents)
+                    }
                 }
             }
         }
@@ -188,14 +196,14 @@ struct OverviewHoldingsSection: View {
 
     var body: some View {
         Section {
-            HStack(spacing: Spacing.m) {
+            AdaptiveRow {
                 Picker("Positions", selection: $view) {
                     Text("Open").tag(OverviewHoldingsView.open)
                     Text("Closed").tag(OverviewHoldingsView.closed)
                 }
                 .pickerStyle(.segmented)
                 .fixedSize()
-                Spacer(minLength: 0)
+            } trailing: {
                 // After the control, so leaving Open never moves it.
                 if view == .open {
                     sortMenu
@@ -246,6 +254,7 @@ struct OverviewHoldingsSection: View {
             }
         } label: {
             Label(sort.label, systemImage: "arrow.up.arrow.down")
+                .labelStyle(.titleAndIcon)
                 .font(.subheadline)
         }
         .accessibilityLabel("Sort")
@@ -339,11 +348,17 @@ private struct HoldingRow: View {
         SecurityRow(instrument: holding.instrument) {
             AmountText(holding.valueCents)
         } below: {
-            HStack(spacing: Spacing.xs) {
+            Group {
                 if let change {
-                    PercentChangeText(change)
-                    Text(showsDay ? changeDay([holding.price.on]) : "unrealized")
-                        .foregroundStyle(.secondary)
+                    // The word goes under the change when they don't fit side by side.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: Spacing.xs) {
+                            changeLine(change)
+                        }
+                        VStack(alignment: .leading, spacing: 0) {
+                            changeLine(change)
+                        }
+                    }
                 } else {
                     Text("–")
                         .foregroundStyle(.secondary)
@@ -355,6 +370,13 @@ private struct HoldingRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(holding.instrument.displayName)
         .accessibilityValue(accessibilityValue(change))
+    }
+
+    @ViewBuilder
+    private func changeLine(_ change: Double) -> some View {
+        PercentChangeText(change)
+        Text(showsDay ? changeDay([holding.price.on]) : "unrealized")
+            .foregroundStyle(.secondary)
     }
 
     private func accessibilityValue(_ change: Double?) -> String {
