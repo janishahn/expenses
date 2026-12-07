@@ -95,7 +95,10 @@ struct DividendsSummaryCard: View {
                                 AmountText(yearMonths.reduce(0) { $0 + $1.grossCents })
                             }
                         } detail: {
-                            PortfolioFigureLine(label: "Tax", cents: yearMonths.reduce(0) { $0 + $1.taxCents })
+                            let tax = yearMonths.reduce(0) { $0 + $1.taxCents }
+                            if tax != 0 {
+                                PortfolioFigureLine(label: "Tax", cents: tax)
+                            }
                         }
                         Metric("Next 12 months, estimate") {
                             if case .success(let data) = income {
@@ -203,8 +206,8 @@ private struct DividendBreakdown {
     }
 }
 
-/// Stacked columns by security, the seven largest named by size in palette order and Other on
-/// top, by month of the year or by year. Choosing a column shows its exact amounts.
+/// Stacked columns by security, the seven largest named in their own colors and Other on top,
+/// by month of the year or by year. Choosing a column shows its exact amounts.
 struct DividendChartSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -224,7 +227,7 @@ struct DividendChartSection: View {
 
     var body: some View {
         let data = DividendBreakdown(grouping: grouping, year: year, page: page)
-        Section(grouping == .month ? "By month" : "By year") {
+        Section {
             VStack(alignment: .leading, spacing: Spacing.m) {
                 Picker("Group by", selection: $grouping) {
                     Text("Month").tag(DividendGrouping.month)
@@ -238,8 +241,8 @@ struct DividendChartSection: View {
                     let named = Array(data.rows.prefix(chartCategoryLimit))
                     chart(data, named: named)
                     ChartLegend {
-                        ForEach(Array(named.enumerated()), id: \.element.id) { index, row in
-                            ChartLegendItem(title: row.instrument.displayName, color: ExpensesTheme.category(index + 1, for: scheme), mark: .area)
+                        ForEach(named) { row in
+                            ChartLegendItem(title: row.instrument.displayName, color: ExpensesTheme.category(row.instrument.slot, for: scheme), mark: .area)
                         }
                         if data.rows.count > named.count {
                             ChartLegendItem(title: "Other", color: ExpensesTheme.category(nil, for: scheme), mark: .area)
@@ -260,12 +263,12 @@ struct DividendChartSection: View {
         var bars: [Bar] = []
         for index in data.keys.indices {
             // The largest at the base, Other on top.
-            for (slot, row) in named.enumerated() where row.values[index] != 0 {
+            for row in named where row.values[index] != 0 {
                 bars.append(Bar(
                     id: "\(index)-\(row.id)",
                     index: index,
                     name: row.instrument.displayName,
-                    color: ExpensesTheme.category(slot + 1, for: scheme),
+                    color: ExpensesTheme.category(row.instrument.slot, for: scheme),
                     cents: row.values[index]
                 ))
             }
@@ -285,6 +288,12 @@ struct DividendChartSection: View {
     private func chart(_ data: DividendBreakdown, named: [DividendBreakdown.Row]) -> some View {
         let bars = bars(data, named: named)
         let shownIndex = selected.flatMap { data.labels.firstIndex(of: $0) }
+        // The axis ends a little above the tallest column (and below the deepest), not at the
+        // next round step.
+        let tops = data.keys.indices.map { index in bars.filter { $0.index == index && $0.cents > 0 }.reduce(0) { $0 + $1.cents } }
+        let bottoms = data.keys.indices.map { index in bars.filter { $0.index == index && $0.cents < 0 }.reduce(0) { $0 + $1.cents } }
+        let axisTop = max(Int((Double(tops.max() ?? 0) * 1.08).rounded(.up)), 1)
+        let axisBottom = Int((Double(bottoms.min() ?? 0) * 1.08).rounded(.down))
         return Chart {
             ForEach(bars) { bar in
                 BarMark(x: .value("Period", data.labels[bar.index]), y: .value("Amount", bar.cents), width: .ratio(0.62))
@@ -310,6 +319,7 @@ struct DividendChartSection: View {
             }
         }
         .chartXScale(domain: data.labels)
+        .chartYScale(domain: axisBottom...axisTop)
         .chartXAxis {
             AxisMarks(values: data.labels) { value in
                 AxisValueLabel {
@@ -345,7 +355,7 @@ struct DividendChartSection: View {
 
 /// The 12 months through today: each security still held that paid in them, with the next 12
 /// months' estimate at the same rate per share for the shares held now, and its yield on cost.
-/// Every figure is behind the header.
+/// Every figure, and the window, is behind the header.
 struct DividendIncomeSection: View {
     let data: PortfolioDividendIncome
 
@@ -365,9 +375,9 @@ struct DividendIncomeSection: View {
                         }
                     }
                 }
-                PortfolioAmountLine(label: "Total before tax", cents: data.projectedGrossCents, strong: true)
+                PortfolioAmountLine(label: "Next 12 months, estimate", cents: data.projectedGrossCents, strong: true)
             } header: {
-                PortfolioLinkHeader(title: "Dividend income", meta: window(data), route: DividendIncomeRoute())
+                PortfolioLinkHeader(title: "Dividend income", route: DividendIncomeRoute())
             }
             .expensesRowBackground()
         }
@@ -434,12 +444,16 @@ struct DividendPaymentsSection: View {
     let year: Int
     let payments: [PortfolioTransaction]
     let depots: [PortfolioAccount]
+    /// The chart above already says the year has none.
+    let chartSaysNone: Bool
 
     var body: some View {
         Section {
             if payments.isEmpty {
-                Text("No dividends in \(String(year))")
-                    .foregroundStyle(.secondary)
+                if !chartSaysNone {
+                    Text("No dividends in \(String(year))")
+                        .foregroundStyle(.secondary)
+                }
                 Button("Add Dividend", systemImage: "plus") {
                     let today = PortfolioDay.today
                     let occurredOn = year == PortfolioDay.year(today) ? today : day(year, 12, 31)

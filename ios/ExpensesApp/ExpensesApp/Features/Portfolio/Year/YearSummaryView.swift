@@ -56,10 +56,10 @@ struct YearSummaryView: View {
                 let thisYear = PortfolioDay.year(PortfolioDay.today)
                 PortfolioYearMenu(year: $year, years: (years + [thisYear]).min()!...(years + [thisYear]).max()!)
                 Menu {
-                    Button("Export Bookings CSV", systemImage: "square.and.arrow.up") {
+                    Button("Export Bookings CSV…", systemImage: "square.and.arrow.up") {
                         Task { await exportCSV(.bookings) }
                     }
-                    Button("Export Closed Positions CSV", systemImage: "square.and.arrow.up") {
+                    Button("Export Closed Positions CSV…", systemImage: "square.and.arrow.up") {
                         Task { await exportCSV(.closed) }
                     }
                     Divider()

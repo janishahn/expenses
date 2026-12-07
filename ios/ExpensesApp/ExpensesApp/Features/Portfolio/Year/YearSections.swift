@@ -63,7 +63,7 @@ extension View {
 }
 
 /// A section header that opens the screen with every figure of its list, with an optional
-/// meta on the right, such as "Whole time held".
+/// meta on the right, such as "3 funds".
 struct PortfolioLinkHeader<Route: Hashable>: View {
     let title: String
     var meta: String?
@@ -101,6 +101,7 @@ struct PortfolioLinkHeader<Route: Hashable>: View {
         if let meta {
             Text(meta)
                 .textCase(nil)
+                .fontWeight(.regular)
                 .foregroundStyle(.secondary)
         }
     }
@@ -164,6 +165,8 @@ private func kindLabel(_ kind: InstrumentKind?) -> String {
 
 /// Gain (the year's row of Returns), Realized gain, Dividends, and Taxes.
 struct YearSummaryCard: View {
+    @Environment(\.colorScheme) private var scheme
+
     let summary: PortfolioYearSummary
     let returns: Result<PortfolioReturns, APIErrorInfo>?
 
@@ -215,14 +218,15 @@ struct YearSummaryCard: View {
         }
     }
 
-    // A year without a row has no gain to show; a failed request says so.
+    // A year without a row has no gain to show; a failed request says so. One text, so it
+    // wraps as a sentence at large sizes; the change is colored as PercentChangeText does.
     @ViewBuilder
     private var gainDetail: some View {
         if let ttwror = period?.ttwror {
-            HStack(spacing: Spacing.xs) {
-                PercentChangeText(ttwror)
-                Text(summary.year == PortfolioDay.year(PortfolioDay.today) ? "return so far" : "return")
-            }
+            let change = Text(AppFormatters.percentChange(ttwror))
+                .monospacedDigit()
+                .foregroundStyle((ttwror * 1000).rounded() > 0 ? ExpensesTheme.income(for: scheme) : .primary)
+            Text("\(change) \(summary.year == PortfolioDay.year(PortfolioDay.today) ? "return so far" : "return")")
         } else if case .failure = returns {
             Text("Unavailable")
         }
@@ -272,7 +276,7 @@ struct YearSummaryCard: View {
 
 // MARK: - By kind
 
-/// Realized gain per instrument kind, with its dividends below. Every figure is behind the
+/// Realized gain per instrument kind, with its sale count below. Every figure is behind the
 /// header.
 struct YearByKindSection: View {
     let summary: PortfolioYearSummary
@@ -291,9 +295,9 @@ struct YearByKindSection: View {
                     } trailing: {
                         YearRealizedGain(totals: totals)
                     } below: {
-                        PortfolioFigureLine(label: "Dividends", cents: totals.dividendsNetCents)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        Text(saleCount(totals))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -306,6 +310,13 @@ struct YearByKindSection: View {
             }
         }
         .expensesRowBackground()
+    }
+
+    private func saleCount(_ totals: PortfolioKindTotals) -> String {
+        if totals.sales == 0 {
+            return "No sales"
+        }
+        return totals.unknownCostSales > 0 ? unknownCostText(totals.unknownCostSales) : plural(totals.sales, "sale")
     }
 }
 
@@ -352,8 +363,8 @@ struct YearByKindList: View {
 
 // MARK: - Closed positions
 
-/// The securities the real depots sold out of in the year, with their result over the whole
-/// time held. A row opens the holding.
+/// The securities the real depots sold out of in the year, with their result over the time
+/// held. A row opens the holding.
 struct YearClosedSection: View {
     let summary: PortfolioYearSummary
 
@@ -368,7 +379,7 @@ struct YearClosedSection: View {
                         SecurityRow(instrument: position.instrument) {
                             YearResult(cents: position.resultCents)
                         } below: {
-                            Text(AppFormatters.dateRange(position.openedOn, position.closedOn))
+                            Text("Result over \(AppFormatters.dateRange(position.openedOn, position.closedOn))")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
@@ -379,8 +390,8 @@ struct YearClosedSection: View {
             if summary.closed.isEmpty {
                 Text("Closed positions")
             } else {
-                // Earlier years' sales count too, so the meta says so.
-                PortfolioLinkHeader(title: "Closed positions", meta: "Whole time held", route: YearSummaryRoute.closed)
+                // Each row's line names the time held, which earlier years' sales count in.
+                PortfolioLinkHeader(title: "Closed positions", route: YearSummaryRoute.closed)
             }
         }
         .expensesRowBackground()
@@ -540,13 +551,12 @@ struct VorabpauschaleSections: View {
             PortfolioAmountLine(label: "Vorabpauschale", cents: data.vorabpauschaleCents)
             PortfolioAmountLine(label: "Taxable", cents: data.taxableCents)
             LabeledContent {
-                HStack(spacing: Spacing.xs) {
-                    AmountText(data.taxCents)
-                    Text("at \(AppFormatters.rate(data.taxRate))")
-                }
-                .foregroundStyle(.primary)
+                AmountText(data.taxCents)
+                    .foregroundStyle(.primary)
             } label: {
                 Text("Tax before allowance")
+                Text("At \(AppFormatters.rate(data.taxRate))")
+                    .fontWeight(.regular)
             }
             .fontWeight(.semibold)
             .accessibilityElement(children: .combine)
@@ -569,6 +579,8 @@ struct VorabpauschaleSections: View {
                 if data.running, let pricedOn {
                     Text("Prices of \(AppFormatters.portfolioShortDate(pricedOn))")
                         .textCase(nil)
+                        .fontWeight(.regular)
+                        .foregroundStyle(.secondary)
                 }
             }
         }
@@ -576,20 +588,21 @@ struct VorabpauschaleSections: View {
     }
 }
 
-/// The funds behind "Show 3 Funds", then the bands that stay open since they ask for an
-/// action: Not estimated and Set a fund type. Their rows open the holding.
+/// The funds behind the "Vorabpauschale by fund" header, then the bands that stay open since
+/// they ask for an action: Not estimated and Set a fund type. Their rows open the holding.
 private struct VorabpauschaleFundSections: View {
     let data: PortfolioVorabpauschale
 
     var body: some View {
         if !data.rows.isEmpty {
-            Section("Vorabpauschale by fund") {
-                let funds = Set(data.rows.map(\.instrument.id)).count
-                NavigationLink(value: YearSummaryRoute.funds) {
-                    Text("Show \(plural(funds, "Fund"))")
-                }
+            Section {
+            } header: {
+                PortfolioLinkHeader(
+                    title: "Vorabpauschale by fund",
+                    meta: plural(Set(data.rows.map(\.instrument.id)).count, "fund"),
+                    route: YearSummaryRoute.funds
+                )
             }
-            .expensesRowBackground()
         }
         if !data.missing.isEmpty {
             Section {
