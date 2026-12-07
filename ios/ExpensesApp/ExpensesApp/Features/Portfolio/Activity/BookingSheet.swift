@@ -453,7 +453,9 @@ struct BookingSheet: View {
         }
         if let shares = AppFormatters.parseScaled(fields.shares, places: 8), shares > 0,
            let price = AppFormatters.parseScaled(shownPrice, places: 6), price > 0 {
-            return AppFormatters.amountInput(AppFormatters.marketValueCents(quantityE8: shares, priceMicros: price))
+            // `marketValueCents` traps past Int; an amount that large is no booking to follow.
+            let product = Int128(shares) * Int128(price)
+            return product <= Int128(Int.max) ? AppFormatters.amountInput(AppFormatters.marketValueCents(quantityE8: shares, priceMicros: price)) : ""
         }
         guard fields.kind == .dividend, let net = bookingCents(fields.net ?? ""), net > 0 else {
             return ""
@@ -827,9 +829,50 @@ private struct BookingFields: Equatable {
     }
 }
 
-/// An amount typed or pasted in euros, also grouped ("1.234,56 €"); nil for anything else.
+/// An amount typed or pasted in euros, as the web reads one: "12,34", "12.34", ",5",
+/// "1.234,56 €", "1,234.56" or "1.234.567". A lone separator before three digits, as in
+/// "1.234", could be either, so it is refused; so are malformed groups such as "12.34,56".
 private func bookingCents(_ raw: String) -> Int? {
-    AppFormatters.parseScaled(raw, places: 2)
+    var token = raw.filter { !$0.isWhitespace }
+    if token.hasSuffix("€") {
+        token.removeLast()
+    } else if token.hasPrefix("€") {
+        token.removeFirst()
+    }
+    func pieces(_ text: String, _ separator: Character) -> [String] {
+        text.split(separator: separator, omittingEmptySubsequences: false).map(String.init)
+    }
+    var decimal: Character?
+    var grouping: Character?
+    let lastDot = token.lastIndex(of: ".")
+    let lastComma = token.lastIndex(of: ",")
+    if let lastDot, let lastComma {
+        decimal = lastDot > lastComma ? "." : ","
+        grouping = lastDot > lastComma ? "," : "."
+    } else if let separator: Character = lastDot != nil ? "." : lastComma != nil ? "," : nil {
+        // One separator marks decimals; several can only group thousands.
+        if pieces(token, separator).count == 2 {
+            decimal = separator
+        } else {
+            grouping = separator
+        }
+    }
+    let parts = decimal.map { pieces(token, $0) } ?? [token]
+    guard parts.count <= 2 else {
+        return nil
+    }
+    let fraction = parts.count == 2 ? parts[1] : ""
+    let groups = grouping.map { pieces(parts[0], $0) } ?? [parts[0]]
+    if groups.count > 1 && !((1...3).contains(groups[0].count) && groups.dropFirst().allSatisfy { $0.count == 3 }) {
+        return nil
+    }
+    let digits = groups.joined()
+    let isDigits = { (text: String) in text.allSatisfy { $0.isASCII && $0.isNumber } }
+    // Thirteen digits, up to 100 billion euros, keep sums of amounts far from overflow.
+    guard fraction.count <= 2, isDigits(fraction), isDigits(digits), !(digits.isEmpty && fraction.isEmpty), digits.count <= 13 else {
+        return nil
+    }
+    return (Int(digits) ?? 0) * 100 + Int(fraction.padding(toLength: 2, withPad: "0", startingAt: 0))!
 }
 
 /// Like `bookingCents`, also reading a leading minus, as a tax refund is typed.

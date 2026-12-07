@@ -10,6 +10,8 @@ struct PortfolioActivityView: View {
 
     @State private var filter: PortfolioActivityFilter
     @State private var ledger: Result<ActivityLedger, APIErrorInfo>?
+    /// Why the last reload failed while the list from before stays shown.
+    @State private var refreshFailure: APIErrorInfo?
     /// Pending splits by security, in the depots the list shows, which explain a file's extra
     /// shares. Until they load, the purchase is offered.
     @State private var splits: [Int: PortfolioSplit] = [:]
@@ -37,6 +39,9 @@ struct PortfolioActivityView: View {
                     await load()
                 }
             case .success(let ledger):
+                if let refreshFailure {
+                    refreshFailureSection(refreshFailure)
+                }
                 content(ledger)
             }
         }
@@ -203,6 +208,24 @@ struct PortfolioActivityView: View {
         }
     }
 
+    private func refreshFailureSection(_ failure: APIErrorInfo) -> some View {
+        Section {
+            VStack(alignment: .leading, spacing: Spacing.s) {
+                // A status line, so it reads as a sentence.
+                // ast-grep-ignore: ios-title-case
+                Label("Couldn't refresh the bookings", systemImage: "exclamationmark.triangle")
+                Text(failure.message)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Button("Try Again") {
+                    Task { await load() }
+                }
+                .buttonStyle(.borderless)
+            }
+        }
+        .expensesRowBackground()
+    }
+
     @ViewBuilder
     private func emptyState(_ ledger: ActivityLedger) -> some View {
         Section {
@@ -299,10 +322,13 @@ struct PortfolioActivityView: View {
         guard load == loads else {
             return
         }
-        if case .failure = result, case .success = ledger {
-            return
+        switch result {
+        case .failure(let error) where loaded != nil:
+            refreshFailure = error
+        default:
+            refreshFailure = nil
+            ledger = result
         }
-        ledger = result
     }
 
     private func loadSplits() async {
@@ -319,6 +345,11 @@ struct PortfolioActivityView: View {
     private func delete(_ booking: PortfolioTransaction) async {
         switch await model.portfolioWrite({ try await $0.deletePortfolioTransaction(id: booking.id, token: $1) }) {
         case .success:
+            // Gone at once, whether or not the reload that follows succeeds.
+            if var list = loaded {
+                list.bookings.removeAll { $0.id == booking.id }
+                ledger = .success(list)
+            }
             committed += 1
         case .failure(let error):
             failure = error.message
@@ -328,6 +359,10 @@ struct PortfolioActivityView: View {
     private func remove(_ snapshot: PortfolioSnapshot) async {
         switch await model.portfolioWrite({ try await $0.deletePortfolioSnapshot(id: snapshot.id, token: $1) }) {
         case .success:
+            if var list = loaded {
+                list.snapshots.removeAll { $0.id == snapshot.id }
+                ledger = .success(list)
+            }
             committed += 1
         case .failure(let error):
             failure = error.message
