@@ -242,7 +242,7 @@ struct HoldingMetricView: View {
                 if holding.price.stale {
                     Text("Price on \(AppFormatters.portfolioShortDate(holding.price.on))")
                 } else if let change = holding.dayChangeCents {
-                    HStack(spacing: Spacing.xs) {
+                    FigureLine {
                         GainText(change)
                         Text(changeDay([holding.price.on]))
                     }
@@ -252,7 +252,7 @@ struct HoldingMetricView: View {
             }
         case .unrealized:
             if let holding = facts.holding {
-                HStack(spacing: Spacing.xs) {
+                FigureLine {
                     Text(holding.unrealizedReturn.map { "\(AppFormatters.percentChange($0)) on" } ?? "on")
                     AmountText(holding.costCents)
                 }
@@ -260,7 +260,7 @@ struct HoldingMetricView: View {
         case .averageCost:
             // While a split is pending the price counts other shares than the cost.
             if let holding = facts.holding, holding.pendingSplit == nil {
-                HStack(spacing: Spacing.xs) {
+                FigureLine {
                     Text("Price")
                     PriceText(holding.price.priceMicros)
                 }
@@ -293,7 +293,8 @@ struct HoldingWarningsSection: View {
                     Button("Book Split") {
                         bookSplit(split)
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                 }
             }
             .expensesRowBackground()
@@ -311,7 +312,8 @@ struct HoldingWarningsSection: View {
                             actions
                         }
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                 }
             }
             .expensesRowBackground()
@@ -388,6 +390,7 @@ struct HoldingLotsList: View {
 /// unrealized gain under the value. Its shares, cost and depot are in its accessible label.
 private struct HoldingLotRow: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     let lot: HoldingLot
     let depots: [PortfolioAccount]
@@ -398,7 +401,7 @@ private struct HoldingLotRow: View {
         TrailingRow {
             Text(title)
         } trailing: {
-            VStack(alignment: .trailing, spacing: Spacing.xxs) {
+            VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: Spacing.xxs) {
                 AmountText(lot.lot.valueCents)
                 GainText(gain)
                     .font(.footnote)
@@ -419,6 +422,7 @@ private struct HoldingLotRow: View {
 /// The scope's sales of the security: proceeds over the gain; a sale opens its booking.
 struct HoldingSalesSection: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     let facts: HoldingFacts
     let open: (PortfolioTransaction) -> Void
@@ -436,7 +440,7 @@ struct HoldingSalesSection: View {
                         TrailingRow {
                             Text(AppFormatters.portfolioDate(sale.occurredOn))
                         } trailing: {
-                            VStack(alignment: .trailing, spacing: Spacing.xxs) {
+                            VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: Spacing.xxs) {
                                 AmountText(sale.proceedsCents)
                                 Group {
                                     if let gain = sale.gainCents {
@@ -451,13 +455,11 @@ struct HoldingSalesSection: View {
                     }
                     .tint(.primary)
                     .disabled(booking == nil)
-                    .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Sale on \(AppFormatters.portfolioDate(sale.occurredOn))")
                     .accessibilityValue([
                         "Proceeds \(model.amountString(sale.proceedsCents))",
                         "gain \(sale.gainCents.map { model.signedAmountString($0) } ?? "unknown")",
                     ].joined(separator: ", "))
-                    .accessibilityAddTraits(.isButton)
                     .accessibilityHint("Opens the booking")
                 }
             }
@@ -553,6 +555,7 @@ struct HoldingSecuritySection: View {
         Section("Security") {
             LabeledContent("ISIN") {
                 Text(instrument.isin)
+                    .foregroundStyle(.primary)
                     .textSelection(.enabled)
             }
             Button(action: changeSymbol) {
@@ -615,6 +618,7 @@ struct HoldingSecuritySection: View {
                         Text("on \(AppFormatters.portfolioShortDate(price.priceDate))")
                     }
                     .foregroundStyle(.primary)
+                    .accessibilityElement(children: .combine)
                 }
             }
             .tint(.primary)
@@ -646,16 +650,15 @@ struct HoldingSecuritySection: View {
     private func fundType(_ instrument: PortfolioInstrument, _ type: FundType?) -> some View {
         let etf = instrument.kind == .etf
         return Menu {
-            Picker("Fund type", selection: Binding(get: { type }, set: setFundType)) {
-                Text(etf ? "Equity fund, as an ETF" : "Not a fund")
-                    .tag(FundType?.none)
-                ForEach(FundType.allCases) { option in
-                    // The exemption shows as the item's subtitle.
-                    VStack {
+            // Toggles, since a menu picker drops its items' subtitles; the exemption is one.
+            ForEach([FundType?.none] + FundType.allCases.map(Optional.some), id: \.self) { option in
+                Toggle(isOn: Binding(get: { type == option }, set: { if $0 { setFundType(option) } })) {
+                    if let option {
                         Text(option.label)
                         Text(AppFormatters.percent(Double(option.exemptPercent) / 100))
+                    } else {
+                        Text(etf ? "Equity fund, as an ETF" : "Not a fund")
                     }
-                    .tag(Optional(option))
                 }
             }
         } label: {
@@ -665,5 +668,21 @@ struct HoldingSecuritySection: View {
             }
         }
         .tint(.primary)
+    }
+}
+
+/// A figure and the words beside it, or under it when they don't fit on one line.
+struct FigureLine<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Spacing.xs) {
+                content
+            }
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
+                content
+            }
+        }
     }
 }

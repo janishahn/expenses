@@ -69,7 +69,7 @@ struct HoldingPriceSection: View {
     @ViewBuilder
     private var latest: some View {
         if let price = facts.holding?.price, let at = price.at {
-            HStack(spacing: Spacing.xs) {
+            FigureLine {
                 PriceText(price.priceMicros)
                     .fontWeight(.semibold)
                 Text("at \(AppFormatters.clockTime(at))")
@@ -77,7 +77,7 @@ struct HoldingPriceSection: View {
             }
             .font(.subheadline)
         } else if let quoted = facts.data.history.prices.last {
-            HStack(spacing: Spacing.xs) {
+            FigureLine {
                 PriceText(quoted.priceMicros)
                     .fontWeight(.semibold)
                 Text("on \(AppFormatters.portfolioShortDate(quoted.on))")
@@ -133,12 +133,20 @@ struct HoldingPriceSection: View {
     private func chart(_ plot: PricePlot, cost: [Int?]?) -> some View {
         let last = plot.values.count - 1
         let shown = selected.map { min(max($0, 0), last) }
+        let hidden = model.amountsHidden
         return Chart {
             ForEach(plot.values.indices, id: \.self) { index in
                 LineMark(x: .value("Point", index), y: .value("Price", euros(plot.values[index])), series: .value("Series", "Price"))
                     .foregroundStyle(Color.primary)
                     .accessibilityLabel(plot.labels[index])
                     .accessibilityValue(accessibleValue(plot, cost: cost, index))
+            }
+            // A single price draws no line, so it shows as a point.
+            if plot.values.count == 1 {
+                PointMark(x: .value("Point", 0), y: .value("Price", euros(plot.values[0])))
+                    .foregroundStyle(Color.primary)
+                    .symbolSize(30)
+                    .accessibilityHidden(true)
             }
             if let cost {
                 ForEach(cost.indices.filter { cost[$0] != nil }, id: \.self) { index in
@@ -174,7 +182,8 @@ struct HoldingPriceSection: View {
             AxisMarks(values: plot.ticks) { value in
                 AxisGridLine()
                 if let index = value.as(Int.self) {
-                    AxisValueLabel {
+                    // The first and last labels keep inside the plot.
+                    AxisValueLabel(anchor: index == 0 ? .topLeading : index == last ? .topTrailing : .top) {
                         Text(plot.axisLabel(index))
                     }
                 }
@@ -184,7 +193,7 @@ struct HoldingPriceSection: View {
             AxisMarks(values: .automatic(desiredCount: 3)) { value in
                 AxisGridLine()
                 // Prices hide with the amounts.
-                if !model.amountsHidden, let euros = value.as(Double.self) {
+                if !hidden, let euros = value.as(Double.self) {
                     AxisValueLabel {
                         Text(axisPrice(euros, plot: plot))
                     }
@@ -333,10 +342,8 @@ struct PricePlot {
         bookingsAt = Self.bookingIndexes(days, bookings: bookings, at: Self.lastOnOrBefore)
         let span = (days.last ?? .now).timeIntervalSince(days.first ?? .now)
         // Days within about four months, months and years beyond.
-        let style = span < 120 * 86_400
-            ? Date.FormatStyle(timeZone: .gmt).day().month(.abbreviated)
-            : Date.FormatStyle(timeZone: .gmt).month(.abbreviated).year(.twoDigits)
-        axisLabels = days.map { $0.formatted(style) }
+        let monthStyle = Date.FormatStyle(timeZone: .gmt).month(.abbreviated).year(.twoDigits)
+        axisLabels = days.map { span < 120 * 86_400 ? AppFormatters.portfolioShortDate($0) : $0.formatted(monthStyle) }
         ticks = Self.ticks(count: points.count)
     }
 
