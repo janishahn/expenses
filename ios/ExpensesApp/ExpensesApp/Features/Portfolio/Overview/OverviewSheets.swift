@@ -246,16 +246,20 @@ struct OverviewReturnsList: View {
                     // The latest period is in progress.
                     let title = index == route.periods.count - 1 ? "\(overviewPeriodTitle(period)) so far" : overviewPeriodTitle(period)
                     TrailingRow {
+                        EmptyView()
+                    } content: {
                         Text(title)
                     } trailing: {
-                        HStack(spacing: Spacing.l) {
+                        GainText(period.gainCents)
+                    } below: {
+                        Group {
                             if let ttwror = period.ttwror {
                                 PercentChangeText(ttwror)
                             } else {
                                 Text("–")
                             }
-                            GainText(period.gainCents)
                         }
+                        .font(.subheadline)
                     }
                     .accessibilityElement(children: .combine)
                 }

@@ -766,6 +766,7 @@ struct OverviewReturnsSection: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.secondary)
                     }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint(by == .month ? "Opens every month's return" : "Opens every year's return")
