@@ -292,6 +292,8 @@ struct SectionLink: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
+            // The space between the title and the chevron opens it too.
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityHint("Opens \(destination)")
@@ -693,6 +695,22 @@ struct Metric<Value: View, Detail: View>: View {
     }
 }
 
+/// A head or summary amount at the reader's text size, or at a capped one when it is too wide
+/// for its place, as a value in the billions is at the accessibility sizes. The amount stays
+/// whole; rows keep `AmountText`'s own rule.
+struct FittingAmount<Amount: View>: View {
+    @ViewBuilder let amount: Amount
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            amount
+            amount.dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            amount.dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            amount.dynamicTypeSize(...DynamicTypeSize.large)
+        }
+    }
+}
+
 /// Metrics in grid rows, or one under another at accessibility text sizes.
 struct MetricGrid<Rows: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -722,12 +740,16 @@ struct ChartTooltip<Rows: View>: View {
         .font(.footnote)
         .padding(.horizontal, Spacing.m)
         .padding(.vertical, Spacing.s)
-        .fixedSize()
+        // Its ideal width, narrowed by `chartTooltip` to the plot's, where a long name
+        // truncates and the amounts stay whole.
+        .fixedSize(horizontal: false, vertical: true)
         .background(.regularMaterial, in: .rect(cornerRadius: 10))
     }
 }
 
 struct TooltipRow<Value: View>: View {
+    @Environment(\.self) private var environment
+
     let label: String
     let color: Color?
     @ViewBuilder let value: Value
@@ -735,15 +757,63 @@ struct TooltipRow<Value: View>: View {
     var body: some View {
         HStack(spacing: Spacing.s) {
             if let color {
+                // Resolved, so the material doesn't turn an ink line's dot grey.
                 Circle()
-                    .fill(color)
+                    .fill(Color(color.resolve(in: environment)))
                     .frame(width: 7, height: 7)
             }
             Text(label)
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
             Spacer(minLength: 16)
             value
         }
+    }
+}
+
+extension View {
+    /// The values at a chart's chosen point, floating at the top of the plot beside it.
+    func chartTooltip<X: Plottable, Tip: View>(at x: X?, @ViewBuilder tip: @escaping () -> Tip) -> some View {
+        chartOverlay(alignment: .topLeading) { proxy in
+            GeometryReader { geometry in
+                if let x, let plot = proxy.plotFrame, let position = proxy.position(forX: x) {
+                    TooltipPlacement(x: position, plot: geometry[plot]) {
+                        // It stops growing where the capped charts' text does, so its
+                        // amounts stay whole at the largest sizes.
+                        tip()
+                            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                    }
+                }
+            }
+            .allowsHitTesting(false)
+        }
+    }
+}
+
+/// Puts the tooltip at the plot's top beside `x`, on the side with more room and a
+/// fingertip's width away, so the finger on the point hides neither it nor the line next to
+/// the point. It stays within the plot, clear of the axis labels; where it can't fit beside
+/// the point, it keeps to that side's edge. One taller than the plot ends at the plot's foot
+/// and rises above it, so the date axis stays readable.
+private struct TooltipPlacement: Layout {
+    let x: CGFloat
+    let plot: CGRect
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let tip = subviews.first else {
+            return
+        }
+        let area = plot.offsetBy(dx: bounds.minX, dy: bounds.minY)
+        let width = min(tip.sizeThatFits(.unspecified).width, area.width)
+        let height = tip.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+        let gap = Spacing.xxl
+        let point = area.minX + x
+        let left = point > area.midX ? max(area.minX, point - gap - width) : min(area.maxX - width, point + gap)
+        tip.place(at: CGPoint(x: left, y: min(area.minY, area.maxY - height)), proposal: ProposedViewSize(width: width, height: nil))
     }
 }
 
@@ -753,10 +823,12 @@ private struct AmountYAxis: ViewModifier {
     @Environment(AppModel.self) private var model
 
     func body(content: Content) -> some View {
+        // Read here, so the chart redraws its axis when Hide Amounts changes.
+        let hidden = model.amountsHidden
         content.chartYAxis {
             AxisMarks(values: .automatic(desiredCount: 3)) { value in
                 AxisGridLine()
-                if !model.amountsHidden, let cents = value.as(Int.self) {
+                if !hidden, let cents = value.as(Int.self) {
                     AxisValueLabel {
                         Text(AppFormatters.euros(cents, decimals: false))
                     }
@@ -777,6 +849,8 @@ struct ChartLegendItem: View {
         case line
         case dash
         case area
+        /// The dashed outline around a period in progress.
+        case outline
     }
 
     let title: String
@@ -800,6 +874,10 @@ struct ChartLegendItem: View {
             case .area:
                 RoundedRectangle(cornerRadius: 2)
                     .fill(color)
+                    .frame(width: 10, height: 10)
+            case .outline:
+                RoundedRectangle(cornerRadius: 2)
+                    .stroke(color, style: StrokeStyle(lineWidth: 1, dash: [2, 1.5]))
                     .frame(width: 10, height: 10)
             }
             Text(title)

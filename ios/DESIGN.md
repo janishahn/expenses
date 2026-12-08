@@ -44,10 +44,12 @@ API contracts, and tests for those facts.
   formatting, chips, form rows, and error details.
 - Use Swift Charts for native charts. Keep units, exact values, accessible labels,
   and a useful nonvisual reading of the data.
+- A chart's scrub tooltip is the shared overlay, `chartTooltip(at:tip:)`, not a
+  chart annotation.
 - Mark the month in progress: tooltips say "so far", and the Dashboard spending
-  bands keep its fill inside one dashed outline with "In progress" in the
-  legend, as the web does. Other Swift Charts need no outline. Keep the month
-  out of averages and full-month comparisons.
+  bands and the Portfolio's monthly returns keep it inside one dashed outline
+  with "In progress" in the legend, as the web does. Other Swift Charts need no
+  outline. Keep the month out of averages and full-month comparisons.
 - Use monospaced digits for amounts and other data that benefits from alignment.
 - Write numbers as the web does: a true minus or a plus attached to the figure
   (−4,20 €, +3 050,00 €), and a percent with a no-break space (43 %). Expenses
@@ -63,6 +65,9 @@ API contracts, and tests for those facts.
 - Rows have one anatomy, `TrailingRow`: glyph, title, trailing value, and an
   optional line or bar below. The glyph and value sit on the title's first line;
   the title truncates at the value, and the value never truncates.
+- Head and summary figures scale down to fit their place (`FittingAmount`) rather
+  than truncate; rows keep `AmountText`'s rule.
+- Actions inside a warning or notice row are small bordered capsule buttons.
 - The line below says one thing and means the same on every row of a list.
   Don't join facts with "·", or with a comma or slash standing in for it; give
   the second fact the trailing value, a glyph mark, a day section, or a row on

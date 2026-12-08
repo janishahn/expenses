@@ -4,13 +4,19 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
 
-    @State private var selectedPrimaryDestination: AppDestination = .dashboard
-    @State private var morePath: [AppDestination] = []
-    @State private var dashboardPath: [Int] = []
-    @State private var transactionsPath: [TransactionsRoute] = []
+    @State private var selectedTab: AppDestination?
+    // Each tab's stack, and More's under `.more`.
+    @State private var paths: [AppDestination: NavigationPath] = [:]
     @State private var transactionsSelecting = false
     @State private var budgetsMonth = CalendarMonth.current
-    @State private var budgetsPath: [BudgetKey] = []
+
+    private var tabs: [AppDestination] {
+        AppDestination.tabs(stored: model.currentUser?.phoneTabs, modules: model.modules, aiFeatures: model.aiFeatures)
+    }
+
+    private var available: [AppDestination] {
+        AppDestination.available(model.modules, aiFeatures: model.aiFeatures)
+    }
 
     var body: some View {
         Group {
@@ -22,15 +28,12 @@ struct RootView: View {
         }
         .preferredColorScheme(colorScheme(for: model.appearancePreference))
         .onChange(of: model.hasSession) { _, hasSession in
-            // The next session starts on the Dashboard, not where the last one ended.
+            // The next session starts on its first tab, not where the last one ended.
             if !hasSession {
-                selectedPrimaryDestination = .dashboard
-                morePath = []
-                dashboardPath = []
-                transactionsPath = []
+                selectedTab = nil
+                paths = [:]
                 transactionsSelecting = false
                 budgetsMonth = .current
-                budgetsPath = []
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -43,105 +46,123 @@ struct RootView: View {
     }
 
     private var primaryTabs: some View {
-        TabView(selection: $selectedPrimaryDestination) {
-            Tab("Dashboard", systemImage: "square.grid.2x2", value: .dashboard) {
-                destinationView(.dashboard)
-            }
-
-            Tab("Transactions", systemImage: "list.bullet", value: .transactions) {
-                destinationView(.transactions)
-            }
-
-            Tab("Budgets", systemImage: "target", value: .budgets) {
-                NavigationStack(path: $budgetsPath) {
-                    destinationView(.budgets)
+        TabView(selection: Binding(get: { shownTab }, set: { selectedTab = $0 })) {
+            ForEach(tabs) { destination in
+                Tab(destination.title, systemImage: destination.systemImage, value: destination) {
+                    stack(destination) { destinationView(destination, path: path(destination)) }
                 }
             }
 
-            Tab("Insights", systemImage: "chart.xyaxis.line", value: .insights) {
-                destinationView(.insights)
-            }
-
-            Tab("More", systemImage: "ellipsis", value: .more) {
+            Tab(AppDestination.more.title, systemImage: AppDestination.more.systemImage, value: AppDestination.more) {
                 moreTab
             }
         }
         .environment(\.openAppPage, OpenAppPage(open: openPage))
     }
 
-    // Opens a page the Assistant links to. A page outside the tabs opens over the chat.
-    private func openPage(_ name: String) -> Bool {
-        let destination: AppDestination
-        switch name {
-        case "dashboard":
-            dashboardPath = []
-            selectedPrimaryDestination = .dashboard
-            return true
-        case "transactions":
-            openTransactions(TransactionQuery())
-            return true
-        case "trash":
-            transactionsPath = [.trash]
-            transactionsSelecting = false
-            selectedPrimaryDestination = .transactions
-            return true
-        case "budgets":
-            openBudgets(.current)
-            return true
-        case "insights":
-            selectedPrimaryDestination = .insights
-            return true
-        case "forecast": destination = .forecast
-        case "uncategorized": destination = .uncategorized
-        case "recurring": destination = .recurring
-        case "templates": destination = .templates
-        case "rules": destination = .rules
-        case "categories": destination = .categories
-        case "tags": destination = .tags
-        case "what-if": destination = .whatIf
-        case "reconcile": destination = .reconcile
-        case "reports": destination = .reports
-        case "digest": destination = .digest
-        case "settings": destination = .settings
-        default: return false
+    // The chosen tab while it is still one, else the first: a module switched off or a new
+    // tab choice may take the chosen one away.
+    private var shownTab: AppDestination {
+        if let selectedTab, selectedTab == .more || tabs.contains(selectedTab) {
+            return selectedTab
         }
-        morePath.append(destination)
-        selectedPrimaryDestination = .more
+        return tabs.first ?? .more
+    }
+
+    private func path(_ destination: AppDestination) -> Binding<NavigationPath> {
+        Binding(get: { paths[destination] ?? NavigationPath() }, set: { paths[destination] = $0 })
+    }
+
+    // A tab's stack, which also pushes and presents the portfolio's screens.
+    private func stack<Root: View>(_ destination: AppDestination, @ViewBuilder root: () -> Root) -> some View {
+        NavigationStack(path: path(destination)) {
+            root()
+                .portfolioDestinations()
+        }
+        .portfolioNavigator(path: path(destination))
+    }
+
+    // Opens a page the Assistant links to. A page outside the tabs opens in More.
+    private func openPage(_ name: String) -> Bool {
+        if name == "trash" {
+            guard model.modules.expenses else {
+                return false
+            }
+            open(.transactions, then: [TransactionsRoute.trash])
+            return true
+        }
+        // Pages of a module that is off don't open.
+        guard let destination = AppDestination(pageName: name),
+              available.contains(destination) || destination == .settings || destination == .uncategorized && model.modules.expenses else {
+            return false
+        }
+        switch destination {
+        case .transactions:
+            openTransactions(TransactionQuery())
+        case .budgets:
+            openBudgets(.current)
+        default:
+            open(destination)
+        }
         return true
     }
 
-    // Opens the Transactions tab at its root on this query.
-    private func openTransactions(_ query: TransactionQuery) {
-        model.transactionQuery = query
-        transactionsPath = []
+    // Opens a page at its root: its tab, else in More. Opened from a page in More, such as
+    // the Assistant, it goes on top, so Back returns there.
+    private func open(_ destination: AppDestination, then routes: [any Hashable] = []) {
         transactionsSelecting = false
-        selectedPrimaryDestination = .transactions
+        if tabs.contains(destination) {
+            var path = NavigationPath()
+            routes.forEach { path.append($0) }
+            paths[destination] = path
+            selectedTab = destination
+        } else {
+            var path = shownTab == .more ? paths[.more] ?? NavigationPath() : NavigationPath()
+            path.append(destination)
+            routes.forEach { path.append($0) }
+            paths[.more] = path
+            selectedTab = .more
+        }
     }
 
-    // Opens the Budgets tab at its root on this month.
+    // Opens Transactions at its root on this query.
+    private func openTransactions(_ query: TransactionQuery) {
+        model.transactionQuery = query
+        open(.transactions)
+    }
+
+    // Opens Budgets at its root on this month.
     private func openBudgets(_ month: CalendarMonth) {
         budgetsMonth = month
-        budgetsPath = []
-        selectedPrimaryDestination = .budgets
+        open(.budgets)
     }
 
     @ViewBuilder
-    private func destinationView(_ destination: AppDestination) -> some View {
+    private func destinationView(_ destination: AppDestination, path: Binding<NavigationPath>) -> some View {
         switch destination {
         case .dashboard:
             DashboardView(
-                path: $dashboardPath,
+                path: path,
                 openBudgets: { openBudgets(.current) },
-                openTransactions: { openTransactions(TransactionQuery()) }
+                openTransactions: { openTransactions(TransactionQuery()) },
+                openPortfolio: { open(.portfolio) }
             )
         case .transactions:
-            TransactionsView(path: $transactionsPath, selecting: $transactionsSelecting)
+            TransactionsView(path: path, selecting: $transactionsSelecting)
         case .budgets:
             BudgetsView(month: $budgetsMonth)
         case .insights:
             InsightsView(openTransactions: openTransactions, openBudgets: openBudgets)
         case .forecast:
             ForecastView()
+        case .portfolio:
+            PortfolioOverviewView()
+        case .portfolioActivity:
+            PortfolioActivityView()
+        case .portfolioDividends:
+            DividendsView()
+        case .portfolioYear:
+            YearSummaryView()
         case .uncategorized:
             UncategorizedView()
         case .whatIf:
@@ -167,53 +188,60 @@ struct RootView: View {
         case .settings:
             SettingsView()
         case .assistant:
+            // Pushed in More, the chat takes the whole screen; as a tab it keeps the tab bar.
             AssistantView()
-                .toolbar(.hidden, for: .tabBar)
+                .toolbar(tabs.contains(.assistant) ? .automatic : .hidden, for: .tabBar)
         case .more:
             EmptyView()
         }
     }
 
     private var moreTab: some View {
-        NavigationStack(path: $morePath) {
+        let others = available.filter { !tabs.contains($0) }
+        return NavigationStack(path: path(.more)) {
             List {
                 // Transactions to file come first while there are any.
-                if model.uncategorizedCount > 0 {
+                if model.modules.expenses && model.uncategorizedCount > 0 {
                     moreDestinationSection(nil, destinations: [.uncategorized])
                 }
-                moreDestinationSection("Manage", destinations: [.recurring, .templates, .rules, .categories, .tags])
-                moreDestinationSection("Tools", destinations: toolsDestinations)
+                moreDestinationSection(nil, destinations: [.dashboard, .transactions, .budgets, .insights].filter(others.contains))
+                moreDestinationSection("Portfolio", destinations: AppDestination.portfolioPages.filter(others.contains))
+                moreDestinationSection("Manage", destinations: AppDestination.manage.filter(others.contains))
+                moreDestinationSection("Tools", destinations: ([.forecast] + AppDestination.tools).filter(others.contains))
                 moreDestinationSection(nil, destinations: model.identity?.user?.isAdmin == true ? [.settings, .admin] : [.settings])
             }
             .navigationTitle("More")
             .expensesScreenStyle()
             .task {
-                await model.loadUncategorizedCount()
-            }
-            .navigationDestination(for: AppDestination.self) { destination in
-                destinationView(destination)
-            }
-        }
-    }
-
-    private var toolsDestinations: [AppDestination] {
-        [.forecast, .whatIf, .reconcile, .reports, .digest] + (model.aiFeatures.contains("spending_chat") ? [.assistant] : [])
-    }
-
-    private func moreDestinationSection(_ title: String?, destinations: [AppDestination]) -> some View {
-        Section {
-            ForEach(destinations) { destination in
-                NavigationLink(value: destination) {
-                    Label(destination.title, systemImage: destination.systemImage)
-                        .badge(destination == .uncategorized ? model.uncategorizedCount : 0)
+                if model.modules.expenses {
+                    await model.loadUncategorizedCount()
                 }
             }
-        } header: {
-            if let title {
-                Text(title)
+            .navigationDestination(for: AppDestination.self) { destination in
+                destinationView(destination, path: path(.more))
             }
+            .portfolioDestinations()
         }
-        .expensesRowBackground()
+        .portfolioNavigator(path: path(.more))
+    }
+
+    @ViewBuilder
+    private func moreDestinationSection(_ title: String?, destinations: [AppDestination]) -> some View {
+        if !destinations.isEmpty {
+            Section {
+                ForEach(destinations) { destination in
+                    NavigationLink(value: destination) {
+                        Label(destination.title, systemImage: destination.systemImage)
+                            .badge(destination == .uncategorized ? model.uncategorizedCount : 0)
+                    }
+                }
+            } header: {
+                if let title {
+                    Text(title)
+                }
+            }
+            .expensesRowBackground()
+        }
     }
 
     private func colorScheme(for preference: String) -> ColorScheme? {
@@ -224,116 +252,6 @@ struct RootView: View {
             .dark
         default:
             nil
-        }
-    }
-}
-
-private enum AppDestination: String, CaseIterable, Identifiable {
-    case dashboard
-    case transactions
-    case budgets
-    case insights
-    case more
-    case forecast
-    case uncategorized
-    case whatIf
-    case digest
-    case reports
-    case reconcile
-    case admin
-    case recurring
-    case templates
-    case rules
-    case categories
-    case tags
-    case settings
-    case assistant
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .dashboard:
-            "Dashboard"
-        case .transactions:
-            "Transactions"
-        case .budgets:
-            "Budgets"
-        case .insights:
-            "Insights"
-        case .more:
-            "More"
-        case .forecast:
-            "Forecast"
-        case .uncategorized:
-            "Uncategorized"
-        case .whatIf:
-            "What If"
-        case .digest:
-            "Digest"
-        case .reports:
-            "Reports"
-        case .reconcile:
-            "Reconcile"
-        case .admin:
-            "Admin"
-        case .recurring:
-            "Recurring"
-        case .templates:
-            "Templates"
-        case .rules:
-            "Rules"
-        case .categories:
-            "Categories"
-        case .tags:
-            "Tags"
-        case .settings:
-            "Settings"
-        case .assistant:
-            "Assistant"
-        }
-    }
-
-    var systemImage: String {
-        switch self {
-        case .dashboard:
-            "square.grid.2x2"
-        case .transactions:
-            "list.bullet"
-        case .budgets:
-            "target"
-        case .insights:
-            "chart.xyaxis.line"
-        case .more:
-            "ellipsis"
-        case .forecast:
-            "chart.line.uptrend.xyaxis"
-        case .uncategorized:
-            "tray"
-        case .whatIf:
-            "flask"
-        case .digest:
-            "newspaper"
-        case .reports:
-            "doc.text"
-        case .reconcile:
-            "checklist"
-        case .admin:
-            "person.badge.key"
-        case .recurring:
-            "repeat"
-        case .templates:
-            "bolt"
-        case .rules:
-            "arrow.triangle.branch"
-        case .categories:
-            "square.on.circle"
-        case .tags:
-            "tag"
-        case .settings:
-            "gearshape"
-        case .assistant:
-            "bubble.left.and.bubble.right"
         }
     }
 }

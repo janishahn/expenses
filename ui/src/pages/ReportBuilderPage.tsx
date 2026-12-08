@@ -6,7 +6,6 @@ import { useSearchParams } from "react-router-dom"
 import { apiFetch, apiFetchBlob, getApiErrorMessage } from "../app/api"
 import type { CategoriesResponse } from "../app/api-types"
 import { formatDateRange } from "../app/format"
-import { FormPopover } from "../components/FormPopover"
 import { Button } from "../components/ui/Button"
 import { CheckboxField, CheckGroup } from "../components/ui/Checkbox"
 import { Combobox } from "../components/ui/Combobox"
@@ -15,11 +14,12 @@ import { Menu, MenuItem } from "../components/ui/Menu"
 import { Panel } from "../components/ui/Panel"
 import { PeekSection } from "../components/ui/Peek"
 import { Pill } from "../components/ui/Pill"
+import { Popover } from "../components/ui/Popover"
 import { Property, PropertyButton, PropertyList } from "../components/ui/PropertyList"
 import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { FileRow, FormCard } from "../components/ui/Sheet"
 import { Switch } from "../components/ui/Switch"
-import { Field, FieldError, TextArea, TextField } from "../components/ui/TextField"
+import { Field, FieldError, FieldGrid, TextArea, TextField } from "../components/ui/TextField"
 
 type ReportTag = { id: number; name: string; is_hidden_from_filters: boolean; archived_at: string | null }
 type SectionKey = "summary" | "category_breakdown" | "top_categories" | "trend" | "recent_transactions" | "recurring_upcoming"
@@ -57,38 +57,44 @@ function initialRange(params: URLSearchParams): DateRange {
   }
 }
 
-function RangePopover({ value, onSave }: { value: DateRange; onSave: (next: DateRange) => void }) {
+type Missing = { sections: string | null; categories: string | null; tags: string | null }
+const NOTHING_MISSING: Missing = { sections: null, categories: null, tags: null }
+
+// The choices a report needs before it can be generated, as the message for each group.
+function missingChoices(sections: number, categoryMode: "all" | "selected", categories: number, tagMode: "all" | "include" | "exclude", tags: number): Missing {
+  return {
+    sections: sections ? null : "Select at least one report section.",
+    categories: categoryMode === "selected" && !categories ? "Select at least one category." : null,
+    tags: tagMode !== "all" && !tags ? "Select at least one tag." : null,
+  }
+}
+
+// Like the rest of the form, the range applies as soon as both dates make one.
+function RangePopover({ value, onChange }: { value: DateRange; onChange: (next: DateRange) => void }) {
   const [draft, setDraft] = useState(value)
-  const [error, setError] = useState<string | null>(null)
+  const edit = (next: DateRange) => {
+    setDraft(next)
+    if (next.start && next.end && next.start <= next.end) onChange(next)
+  }
+  const reversed = Boolean(draft.start && draft.end && draft.end < draft.start)
   return (
-    <FormPopover
+    <Popover
+      form
       label="Date range"
-      error={error}
-      onOpen={() => {
-        setDraft(value)
-        setError(null)
-      }}
-      onSubmit={() => {
-        if (!draft.start || !draft.end) {
-          setError("Choose a start and an end date.")
-          return false
-        }
-        if (draft.end < draft.start) {
-          setError("The end must not be before the start.")
-          return false
-        }
-        onSave(draft)
-        return true
+      onOpenChange={(open) => {
+        if (open) setDraft(value)
       }}
       trigger={<PropertyButton>{formatDateRange(value.start, value.end)}</PropertyButton>}
     >
-      <Field label="From">
-        <TextField type="date" autoFocus value={draft.start} onChange={(event) => setDraft({ ...draft, start: event.target.value })} />
-      </Field>
-      <Field label="Until">
-        <TextField type="date" value={draft.end} onChange={(event) => setDraft({ ...draft, end: event.target.value })} />
-      </Field>
-    </FormPopover>
+      <FieldGrid narrow>
+        <Field label="From">
+          <TextField type="date" autoFocus value={draft.start} onChange={(event) => edit({ ...draft, start: event.target.value })} />
+        </Field>
+        <Field label="Until" error={reversed ? "The end must not be before the start." : null}>
+          <TextField type="date" value={draft.end} onChange={(event) => edit({ ...draft, end: event.target.value })} />
+        </Field>
+      </FieldGrid>
+    </Popover>
   )
 }
 
@@ -108,6 +114,8 @@ function ReportBuilderPage() {
   const [tagMode, setTagMode] = useState<"all" | "include" | "exclude">("all")
   const [tagIds, setTagIds] = useState<number[]>([])
   const [generating, setGenerating] = useState(false)
+  // Missing choices show at their groups once Generate has been tried.
+  const [checked, setChecked] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [file, setFile] = useState<GeneratedFile | null>(null)
 
@@ -132,15 +140,24 @@ function ReportBuilderPage() {
     .sort((a, b) => Number(Boolean(a.archived_at)) - Number(Boolean(b.archived_at)) || a.name.localeCompare(b.name))
   const toggle = <T,>(values: ReadonlyArray<T>, value: T): T[] =>
     values.includes(value) ? values.filter((entry) => entry !== value) : [...values, value]
+  const missing = missingChoices(
+    sections.length,
+    categoryMode,
+    categoryIds.filter((id) => activeCategories.some((category) => category.id === id)).length,
+    tagMode,
+    tagIds.filter((id) => filterTags.some((tag) => tag.id === id)).length
+  )
+  const shownMissing = checked ? missing : NOTHING_MISSING
 
   const generate = async () => {
     setError(null)
-    if (!sections.length) return setError("Select at least one report section.")
+    if (missing.sections || missing.categories || missing.tags) {
+      setChecked(true)
+      return
+    }
     const activeIds = activeCategories.map((category) => category.id)
     const chosenCategories = categoryIds.filter((id) => activeIds.includes(id))
     const chosenTags = tagIds.filter((id) => filterTags.some((tag) => tag.id === id))
-    if (categoryMode === "selected" && !chosenCategories.length) return setError("Select at least one category.")
-    if (tagMode !== "all" && !chosenTags.length) return setError("Select at least one tag.")
     // Opened before the request so the browser treats it as a response to the click.
     const popup = window.open("about:blank", "_blank")
     if (popup) popup.opener = null
@@ -232,9 +249,9 @@ function ReportBuilderPage() {
           ) : undefined
         }
         main={
-          <PropertyList wide>
+          <PropertyList wide keepRows>
             <Property label="Date range" editable>
-              <RangePopover value={range} onSave={setRange} />
+              <RangePopover value={range} onChange={setRange} />
             </Property>
             <Property label="Type">
               <SegmentedControl
@@ -287,10 +304,11 @@ function ReportBuilderPage() {
                   </CheckboxField>
                 ))}
               </CheckGroup>
+              {shownMissing.sections ? <FieldError>{shownMissing.sections}</FieldError> : null}
             </PeekSection>
             <PeekSection title="Scope">
-              <PropertyList wide>
-                <Property label="Categories">
+              <PropertyList wide keepRows>
+                <Property label="Categories" error={shownMissing.categories}>
                   <SegmentedControl
                     label="Categories"
                     value={categoryMode}
@@ -319,7 +337,7 @@ function ReportBuilderPage() {
                     />
                   ) : null}
                 </Property>
-                <Property label="Tags">
+                <Property label="Tags" error={shownMissing.tags}>
                   <SegmentedControl
                     label="Tags"
                     value={tagMode}

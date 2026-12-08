@@ -23,10 +23,14 @@ export const pages = {
   DashboardPage: page(() => import("../pages/DashboardPage")),
   DeletedTransactionsPage: page(() => import("../pages/DeletedTransactionsPage")),
   DigestPage: page(() => import("../pages/DigestPage")),
+  DividendsPage: page(() => import("../pages/DividendsPage")),
   ForecastPage: page(() => import("../pages/ForecastPage")),
+  HoldingPage: page(() => import("../pages/HoldingPage")),
   InsightsPage: page(() => import("../pages/InsightsPage")),
   LoginPage: page(() => import("../pages/LoginPage")),
   NotFoundPage: page(() => import("../pages/NotFoundPage")),
+  PortfolioActivityPage: page(() => import("../pages/PortfolioActivityPage")),
+  PortfolioPage: page(() => import("../pages/PortfolioPage")),
   ReconciliationPage: page(() => import("../pages/ReconciliationPage")),
   RecurringOccurrencesPage: page(() => import("../pages/RecurringOccurrencesPage")),
   RecurringRulesPage: page(() => import("../pages/RecurringRulesPage")),
@@ -41,12 +45,18 @@ export const pages = {
   TemplatesPage: page(() => import("../pages/TemplatesPage")),
   TransactionDetailPage: page(() => import("../pages/TransactionDetailPage")),
   TransactionsPage: page(() => import("../pages/TransactionsPage")),
+  YearSummaryPage: page(() => import("../pages/YearSummaryPage")),
   UncategorizedInboxPage: page(() => import("../pages/UncategorizedInboxPage")),
 }
 
 // Path prefixes, most specific first. A prefix ending in "/" matches any deeper path;
 // others match the path itself or paths below it.
 const ROUTE_PAGES: Array<[string, keyof typeof pages]> = [
+  ["/portfolio/holdings/", "HoldingPage"],
+  ["/portfolio/activity", "PortfolioActivityPage"],
+  ["/portfolio/dividends", "DividendsPage"],
+  ["/portfolio/year", "YearSummaryPage"],
+  ["/portfolio", "PortfolioPage"],
   ["/transactions/inbox", "UncategorizedInboxPage"],
   ["/transactions/deleted", "DeletedTransactionsPage"],
   ["/transactions/", "TransactionDetailPage"],

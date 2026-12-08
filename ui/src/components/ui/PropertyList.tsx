@@ -2,6 +2,7 @@ import { createContext, forwardRef, useContext, useEffect, useId, useRef, useSta
 import type { Icon } from "@phosphor-icons/react"
 import { Link } from "react-router-dom"
 import clsx from "clsx"
+import { Term } from "./Term"
 import s from "./kit.module.css"
 
 // The property's label id, so a value button reads as "Type Expense".
@@ -10,22 +11,29 @@ const PropertyLabelContext = createContext<string | undefined>(undefined)
 // A save that takes longer than a moment dims the field it came from.
 const SAVING_STYLE = { opacity: 0.6, transition: "opacity 150ms var(--ease-out) 150ms" } as const
 
-export function PropertyList({ wide = false, children }: { wide?: boolean; children: ReactNode }) {
-  return <div className={clsx(s.props, wide && s.propsWide)}>{children}</div>
+// `wide` takes a 140px label column, and below 420px puts each value under its label. With
+// `keepRows`, a wide list keeps each value on its label's row there instead, at the right edge:
+// for figures that add up to a total, and for switches.
+export function PropertyList({ wide = false, keepRows = false, children }: { wide?: boolean; keepRows?: boolean; children: ReactNode }) {
+  return <div className={clsx(s.props, wide && s.propsWide, wide && keepRows && s.propsRows)}>{children}</div>
 }
 
 // One label and value. Editable values pass a PropertyButton (usually a picker trigger) or an
 // InlineText as children and set `editable`; static values are plain children.
 export function Property({
   label,
+  definition,
   editable = false,
   empty = false,
   strong = false,
   icon: IconComponent,
   error,
+  detail,
   children,
 }: {
   label: string
+  // A Glossary term's definition, opened from the label.
+  definition?: string
   editable?: boolean
   // A static value that reads "None" or similar, in ink-3.
   empty?: boolean
@@ -35,13 +43,15 @@ export function Property({
   icon?: Icon
   // A failed save keeps the entered value and shows the error at the field.
   error?: string | null
+  // A muted line under a static value, such as a comparison's figure.
+  detail?: ReactNode
   children: ReactNode
 }) {
   const labelId = useId()
   return (
     <>
       <span className={s.pl} id={labelId}>
-        {label}
+        {definition ? <Term label={label} definition={definition} /> : label}
       </span>
       <div className={s.pvCell}>
         {editable ? (
@@ -52,6 +62,7 @@ export function Property({
             {children}
           </div>
         )}
+        {detail != null ? <span className={s.pvDetail}>{detail}</span> : null}
         {error ? (
           <span role="alert" className={s.errText}>
             {error}

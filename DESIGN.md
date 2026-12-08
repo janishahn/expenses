@@ -22,9 +22,16 @@ The app uses bundled Phosphor icons and never loads remote assets.
   out.
 - Primary navigation: Dashboard, Transactions, Budgets, Insights, Forecast.
   Transactions has one sub-item, Uncategorized, with its count; it hides at
-  zero. Trash lives in the Transactions ⋯ menu. Collapsible groups: Manage
+  zero. Trash lives in the Transactions ⋯ menu. Portfolio follows Forecast,
+  with three sub-items, Activity, Dividends, and Year summary; where they stand
+  without it, in More and the tab picker, they read Portfolio activity,
+  Portfolio dividends, and Portfolio year. Collapsible groups: Manage
   (Recurring, Templates, Rules, Categories, Tags) and Tools (What If, Reconcile,
-  Reports, Digest, Assistant).
+  Reports, Digest, Assistant). A collapsed group still lists the current page.
+- Each user switches two modules, Expenses and Portfolio, in Settings ›
+  Modules; at least one stays on. Navigation, routes, and settings sections
+  follow the switches. With the portfolio alone, the sidebar lists Portfolio,
+  Activity, Dividends, and Year summary at the top level, and `/` opens the portfolio.
 - Every page starts with a 44px header bar: title or breadcrumb on the left,
   contextual actions on the right. An optional 40px view row below holds, left
   to right: page views as a segmented control (such as Commitments/Audit on
@@ -133,6 +140,9 @@ These tokens, the money colors, and number formatting are shared with iOS.
   truncate; a row drops a column before it cuts an amount.
 - Numbers come from `ui/src/app/format.ts` (`formatAmount`, `formatSigned`,
   `formatPercent`, `formatRatio`). Pages never build them by hand.
+- Share counts and security prices are exact and never round
+  (`formatQuantity`, `formatPrice`): a price keeps at least two decimals and
+  every further one it has ("0,3125 €").
 - Phosphor regular icons in three sizes, from the `--icon-*` tokens and
   `ICON_SIZE`: 16px in chrome, including the `+` in buttons; 20px in the
   mobile tab bar; 12px only for the ✕ in pills and chips. The checkbox's check
@@ -170,15 +180,17 @@ These tokens, the money colors, and number formatting are shared with iOS.
   amount struck through and muted before it. Reimbursement income is `ink-3` and
   carries the reimbursed marker, since its expense already counts it. Day bands
   use the same rules, so a day's rows add up to its band.
-- Columns drop by container width: tags and markers first. Mobile rows show glyph,
-  title, and amount only; the charged amount drops, and the reimbursed marker
-  moves before the amount.
+- Columns drop by container width: tags and markers first. Beside the peek on a
+  laptop screen (a list under 560px) the category drops too and the amount takes
+  the width it needs. A row drops a column before it cuts a name to a few
+  characters. Mobile rows show glyph, title, and amount only; the charged amount
+  drops, and the reimbursed marker moves before the amount.
 - No per-row buttons. Row actions live in the context menu; multi-row actions
   live in the floating bulk bar that appears with a selection.
 - Triage queues are the one exception: Uncategorized, Reconcile, and rule
   suggestions show their accept and reject actions on each desktop row, so a
-  queue can be cleared without opening anything. On mobile these actions live
-  in the peek.
+  queue can be cleared without opening anything. On mobile, and in a list
+  narrowed under 560px by the peek, these actions live in the peek.
 - Clicking a row opens the peek. Back restores scroll position and selection.
 - Non-ledger lists (budgets, recurring, rules, categories, tags, templates) use
   the same sheet, row height, and bands. Bands name the group and carry its
@@ -250,7 +262,9 @@ has a direction. Amount comes first in the large entry style, then the name,
 then chips for the remaining properties; a set chip shows its value with the
 `selected` fill. Previews of derived values (next dates, matched count) sit in
 one muted line below the chips. The footer holds Cancel and the ink create
-button named for the record ("Add transaction", "Add budget").
+button named for the record ("Add transaction", "Add budget"). A failed
+create outlines each invalid field, and the footer shows the first error
+beside the buttons.
 
 Add transaction also shows template chips above the amount and Notes below the
 chips.
@@ -260,15 +274,28 @@ chips.
 Every chart is a `ChartCard`:
 
 - 44px header: plain-noun title on the left. Controls on the right in fixed
-  order: range segmented control, then ⋯ (Show as table, Open in Insights, Hide
-  from dashboard, plus chart-specific toggles).
+  order: a view segmented control that changes how the chart draws (Value |
+  Return), the range segmented control, then ⋯ (Show as table, Open in
+  Insights, Hide from dashboard, plus chart-specific toggles).
+  On mobile, and in a card too narrow for every control beside the title, a
+  range control with more than four options takes its own full-width row below
+  the title; the view control stays beside the title.
+- A quiet button may end the legend when it sets up what the legend shows
+  (Compare with… on the portfolio return).
+- An optional lead line under the header holds the card's figure with its
+  change and window, when a range changes them. On desktop the figure stays in
+  the header and the lead carries only the change.
 - Body below, then an interactive legend. Hovering a legend item or a mark
   focuses that category and dims the others to 22% opacity.
 - A floating tooltip shows the exact values. It follows the pointer without
-  animating its position.
+  animating its position, and stays inside the screen; a long label wraps,
+  amounts never do.
+- X-axis labels keep their measured width apart. The first and last sit on the
+  plot's edges, and a label that would touch one is left out.
 - Clicking a mark opens the ledger filtered to that slice, with a breadcrumb such
   as "Dashboard › Travel" and the period in the period pill. On touch, the first
-  tap shows the tooltip with a Transactions link.
+  tap shows the tooltip with a Transactions link. Other, which no ledger filter
+  can show, only shows its tooltip.
 
 Chart styles:
 
@@ -280,13 +307,22 @@ Chart styles:
   80 % range. The tooltip shows the likely value and the range for projected
   months. The card title carries the likely end value ("likely 31.690 € in
   Apr"). ⋯ holds "Show forecast range" (on by default) and "Open in Forecast".
-- Forecast and What If use the same balance anatomy. What If shades the
-  difference between scenario and baseline with `band`.
-- Pace (budget burndown): actual cumulative spend in `ink`, even pace dashed in
-  `ink-3`, today mark.
+- Forecast and What If use the same balance anatomy, without actual balances.
+  Forecast draws Likely in `ink` and Recurring only as a thin solid `ink-3`
+  line, so it never reads as a dashed projection. What If draws the scenario
+  in `ink`, the baseline dashed in `ink-3`, and shades the difference between
+  them with `band`.
+- Pace (budget burndown): actual cumulative spend in `ink`, the budget as a
+  flat line dashed in `ink-3`, today mark. While the month runs, a dashed `ink`
+  line leads from today's spend to the projected month total on the last day;
+  the tooltip and table show the projection on that day only.
 - Category share: a donut with the total in the center and a legend table that
-  lists the amount and percentage.
-- Budgets: neutral fill, `over` when over budget, an `ink` tick at today's pace.
+  lists the amount and percentage. A card under 460px wide takes the 120px
+  ring and lists names and percentages, so names never vanish; the tooltip and
+  table keep the amounts.
+- Budgets: neutral fill, `over` when over budget. While the month runs, an `ink`
+  tick at the projected month total with a 1px `sheet` outline, so it shows on
+  a fill that reaches it; nothing projected draws no tick.
 - Income and expenses: an `income` line and an `ink` line with the gap between
   them filled in `saved` where income is higher and `overspent` where expenses
   are. The month in progress is dashed and unfilled. The title carries the
@@ -301,13 +337,58 @@ Chart styles:
   uses `track`. Shading compares months within a row only, and the legend says
   so. Budget history uses the same grid with 16px squares: `rec`-toned when
   within the budget, `over` when over, and an empty outline for months before
-  the budget existed.
+  the budget existed. Its legend reads Within, Over, In progress, and No
+  budget, and names Over and No budget only when a cell shows them.
 - Day calendar: 53 week columns by 7 weekday rows of square cells. Five fixed
   amount steps from `track` to `ink` at 82%, with the euro range of each step
   in the legend. On mobile the most recent weeks show and older weeks are
   clipped on the left.
+- Portfolio value: an `ink` line for the value and Invested as an `ink-3` step
+  line, the gap between them filled in `saved` where the value is above
+  Invested and `overspent` where below, so a sale that lowers both reads as
+  money taken out; the legend adds "Above invested" and "Below invested" for
+  the sides the range reaches. Range control 1D, 1W, 1M, YTD, 1Y, Max, Custom; 1D and 1W draw delayed
+  intraday values, the others daily ones. Long ranges draw at most about 600
+  real points, never interpolated ones. An axis of months across more than a
+  year names the year at January. Custom takes From and To dates in the view
+  row, starting as the range shown before it. The view control Value | Return
+  (kept in the URL) draws Return as the time-weighted return in `ink` and the
+  comparison's price return in a category color ("MSCI World (EUNL), price" in
+  the legend). Without a y-axis, its lead gives the range's time-weighted
+  return and the comparison's ("+5,0 %", "against +7,2 % for MSCI World
+  (EUNL), price"); its legend ends in Compare with…, a menu of five ETF presets,
+  None, and Other ISIN…, which alone opens a dialog for the ISIN ("Use an
+  accumulating ETF: dividends aren't counted"). Value's meta names the money
+  invested at the range's end ("Invested 32 134,77 €"; in the lead on mobile). Return is disabled on 1D, which has no closes to draw
+  a return from; the choice stays in the URL for the next range.
+- Price: an `ink` line of one security's price with the same ranges, buys as
+  `ink` dots and sells as `ink` rings on their day's price, and the average
+  cost per share held as a dashed `ink-3` level (not on 1D and 1W, and not
+  while a split is pending, when the quotes count other shares). The legend
+  reads Price, Average cost, Buy, Sell, with Buy or Sell only when the range
+  draws one; the table lists each day's bookings. A security that never had a
+  price shows "No prices yet" without the range control.
+- Dividends: monthly or yearly stacked columns by security, the seven largest
+  named by size in palette order, Other on top; the table adds a Total
+  row.
+- Allocation: a donut by Holding, Kind, or Depot (a segmented control in the
+  header; no Depot while one depot is chosen), with the seven largest slices and Other; the table lists every
+  slice. Holdings and depots take palette colors by size, so named slices
+  never share one. Selecting a holding opens it.
+- Returns: one signed column per month (the latest twelve) or year, the
+  time-weighted return in `income` above a zero line and in `ink-2` below it,
+  the period in progress inside the dashed outline. On desktop, months are a
+  grid instead: a row per year, newest first, Jan–Dec and the year's return as
+  signed figures (the corner gives "%"), gains in `income`, losses in `ink-2`,
+  the month in progress outlined. The tooltip gives the gain
+  and the return; the table lists every period with both, newest first.
+- Net worth: Net worth in `ink`, Portfolio and Balance in two category colors,
+  from the first booking, on the Dashboard while both modules are on. Holdings
+  without a price count as nothing, so the lead names them ("Excludes 1
+  unpriced holding").
 - Y-axis labels appear on full-page analysis charts (Insights, Forecast, What
-  If). Dashboard and peek charts omit them; the tooltip and title carry values.
+  If), on column charts, and on a holding's price chart on desktop. Dashboard, portfolio, and
+  peek charts omit them; the tooltip and title carry values.
 
 Data integrity:
 
@@ -329,24 +410,31 @@ Data integrity:
 - Provide a nonvisual equivalent and a one-line empty state.
 - Color never carries meaning alone; pair it with labels, legend text, or names.
 - Never imply flows, causation, or certainty the data does not contain.
-- Privacy mode keeps the layout and hides values in tooltips and accessible names.
+- Privacy mode keeps the layout and hides values in tooltips and accessible
+  names. Security prices hide with amounts; share counts stay visible.
 
 ## Pages
 
 Each page is a metric strip (optional), cards or one list, and a peek. The
-pages below fix the structure; the current pages show the content.
+pages below fix the structure; the current pages show the content. A metric
+strip under 600px wide, on a phone or beside a peek, takes two columns; its
+figures never shrink below 16px.
 
 - **Dashboard.** Strip: Balance, Income, Spent, Net, Budget pace (the state,
-  with the ratio as its detail). Each change names its window. Then Balance
-  and Recent side by side, Spending by category full width, Category share and
+  with the projected total as its detail, while the month runs). Each change
+  names its window. Then Balance and Recent side by side, Spending by category full width, Category share and
   Budgets side by side, Durable purchases. No create action. The header holds
   the privacy toggle. On mobile a summary card replaces the strip: Spent with its
-  comparison, the overall budget (bar, left, likely total) when one
+  comparison, the overall budget (bar, left, projected total) when one
   is set, then Balance, Income, and Net in one row. Then Budgets, Recent,
   Balance, Spending by category, Category share as a small ring with its five
-  largest shares, and Durable purchases. A tag filter reaches every card but
-  the balance: durable purchases follow it, and Budgets and the budget pace
-  hide, since a budget covers all of a category's spending.
+  largest shares, and Durable purchases. With the portfolio on too, Net worth
+  follows Balance and Recent (Balance on mobile), with Open in Portfolio and
+  Hide from dashboard in ⋯, once a real depot has held a priced value or holds
+  an unpriced security. A tag filter reaches
+  every card but the balance and net worth: durable purchases follow it, and
+  Budgets and the budget pace hide, since a budget covers all of a category's
+  spending.
 - **Printing Transactions.** ⋯ › Print… and Cmd+P load every row for the
   current period and filters, then open the print dialog with a paper ledger:
   the app name and print time, the title, period, and filters, then a
@@ -355,28 +443,273 @@ pages below fix the structure; the current pages show the content.
   and Net under a double rule. Paper is always light, and hidden amounts stay
   hidden.
 - **Budgets.** View row: month control. Strip: Overall budget, Spent, Left,
-  Projected. Overall pace chart. One list with Monthly and Annual bands; each
-  row shows the bar with the pace tick and "left" or "over"; a row adjusted for
+  Projected (while the month runs). Overall pace chart. One list with Monthly
+  and Annual bands; each row shows the bar with the projected tick and "left"
+  or "over", with "Over pace" under it while the month runs; a row adjusted for
   the month carries a sliders flag ("Adjusted from 450 €"). The peek shows the
-  amount, Usually when adjusted, Applies to, Projected (in `over`
-  when it exceeds the limit), daily allowance, the pace chart, and top spending
-  days.
+  amount, Usually when adjusted, Applies to, Projected (while the month runs,
+  in `over` when over pace), daily allowance, the pace chart, and top spending
+  days. The Dashboard's Budgets rows show the same tick and "Over pace", and
+  open their budget's peek in the Dashboard's month.
 - **Forecast.** View row: horizon and model segmented controls. Strip: balance
   at the horizon with its 80 % range, average monthly net, and Below zero (the
-  first month at risk, or "Not expected"). Balance chart with a dashed
-  recurring-only line and an ⓘ naming the model, then a monthly outlook list;
-  a month's peek splits Recurring, Estimated, and One-time.
-- **What If.** Strip: baseline, scenario, difference. Scenario chart, impact
-  table, and an Adjustments card with an Add menu.
+  first month at risk, "Today" when the balance is already below zero, or "Not
+  expected"). Balance chart with the recurring-only line, an ⓘ ("Forecast
+  model") whose click or tap describes the model, and a lead note with what is still expected this month ("Includes
+  −732,23 € still expected this month"), then a monthly outlook list whose
+  range column shows only with a range; a month's peek splits Recurring,
+  Estimated, and One-time.
+- **What If.** Strip: baseline, scenario, difference, in whole euros like
+  Forecast. Scenario chart, impact table (its first month column also holds
+  the rest of this month: "Dec–Jan"), and an Adjustments card with an Add
+  menu, a 340px column beside the others that moves below them when the page
+  is under 1100px wide. The adjustments last for the browser tab.
 - **Insights.** One view. View row: the period control, a Spread durables toggle that counts each durable's cost per day of its life, and Filter. Then a strip (Income, Spent with its average per full month, Saved with its share of income,
   Recurring with its share of spending), then Income and expenses beside the
-  Recurring split, the month grid ("By month", with Expenses, Income, and Tags
+  Recurring split. The strip and Income and expenses follow the period and
+  Filter; Income and expenses charts every month of the period from the first
+  transaction on, naming each January by its year past 13 months; a single
+  month leaves it to the strip. The other cards cover a rolling
+  window and name it in their meta ("last 12 months"); Daily spending's lead
+  notes "Without recurring". Then the month grid ("By month", with Expenses, Income, and Tags
   segments), Daily spending (the day calendar without recurring, beside
   average spending by weekday and the weekend share), and Budget history with
   a "Within" count of full months. No horizontal bar lists.
+- **Portfolio.** The header holds the privacy toggle. With more than one depot
+  or a paper one, the view row holds a Depot pill (kept in the URL): All
+  depots (every real depot), one depot, then the paper depots after a
+  separator ("Ideas (paper)"), and Manage depots… at the end. It scopes every
+  card. Strip: Value (its detail the unpriced note), Today (the holdings' day
+  change with its percent, "today" or the price day's date), Unrealized gain
+  (its return on the cost), and Gain of the range with its time-weighted
+  return and window ("+5,0 % since 4 Dec 2025", "from 1 Mar 2026 to 3 Apr
+  2026"); 1D leaves Gain out, since today's change is its whole range. On
+  mobile the summary card leads with Value. Then Value beside Allocation,
+  Holdings full width, Tags, then Period beside Returns (Returns alone on 1D).
+  Period names its window as Gain does ("since 4 Dec 2025"; a custom window
+  "1 Mar – 3 Apr 2026") and lists only what the strip lacks: opening value, net invested,
+  the range's gain split into Price gain, Dividends (gross), Taxes, and Fees
+  (paid, so negative; they add up to Gain, zeros included),
+  money-weighted return ("a year" when annualized), and max drawdown with its
+  dates ("−3,7 % from 6 Apr 2026 to 29 Sep 2026") and, with a comparison, the
+  comparison's on a muted line ("MSCI World (EUNL) −8,2 %"); a past window names its
+  unpriced holdings as text. Holdings counts the priced holdings. Holdings rows: security glyph (the company logo
+  when there is one), name, depot ("2 depots" for several), shares, price
+  (with its date before it when older than five weekdays), the day's change in
+  percent, the holding's gain over the range under the range's name ("1Y";
+  none on 1D, where it is the day's change), unrealized gain with its percent
+  before it, and value with its share of the priced value before it (as in the
+  Allocation legend); mobile rows
+  keep name, one change, and value, where the change is the day's when sorted
+  by Day, the range's gain when sorted by the range, and the unrealized gain in percent otherwise, and the column head
+  says which. Securities without any price follow in an Unpriced band with
+  dashes, the price column saying "Looking up" or "No symbol". While one depot
+  is chosen, Holdings and the closed list leave out the depot column. Sort: Value,
+  Day, the range ("1Y"), Unrealized (by its percent), Name; a row without the figure stays last
+  either way. A row opens the holding. An Open/Closed control at the end of
+  the Holdings header, after the sort, so it never moves (kept in the URL), switches to the securities sold off in
+  every depot: name, depot, the last sale's date, and the realized gain ("–"
+  once a sale took missing shares),
+  newest sale first, without a sort; mobile rows keep name and gain. While a
+  holding is unpriced, the Value figure's detail says so once ("Excludes 1
+  unpriced holding"), as a link to the Unpriced band, and a value of only
+  unpriced holdings reads "–". Today shows "–" without an earlier price, and
+  the return "–" while nothing was invested in the range; where the scope's
+  figures start later than the range, at a holdings file or a first booking,
+  Gain names that day ("since 7 Aug 2026"). While entries a missing booking
+  would explain exist in the scope, the end of the view row (a row of its own
+  on mobile) counts them ("4 missing bookings") with ghost Dismiss and Review
+  buttons; Review opens Activity in that scope. The figures already follow the bank, so the row stays quiet; Dismiss
+  hides it in this browser until a new gap appears, and Activity keeps listing
+  every gap.
+  Without bookings or holdings the page is one empty state: the import's drop
+  target (tap to choose on mobile) beside Add booking, and the header has no
+  privacy toggle, as there is nothing to hide.
+- **Holding.** Breadcrumb Portfolio › name; ⋯ holds Add booking, Set price…,
+  and Change symbol…. Opened for one depot, the view row holds that depot's
+  pill, whose ✕ widens the page to all depots. Strip: Value (with the day's
+  change and its percent, or "Price on 6 Nov" when the price is old), Unrealized gain (its return on the cost), Average cost (per
+  share held, with the price), then Dividends (net, with the payment count)
+  and Realized gain (with the sale count, or "Leaves out 1 sale with unknown
+  cost" when a sale took missing shares) only once the depots shown have one;
+  a position sold off leaves out Value and Unrealized gain while it has either.
+  The phone's summary card leads with the first. Then the
+  price chart, Lots at full width (its six columns don't fit half a laptop
+  screen), then Bookings beside Security. Lots lists the three oldest open
+  lots (acquired, depot, shares, cost, value, unrealized), then all of them on
+  request; a lot from a holdings file reads Starting balance or Not in your
+  history in place of its date. Then a Realized band of sales (sold, shares,
+  proceeds, cost, gain, tax; cost and gain "–" when unknown); a sale opens its
+  booking. Mobile lots keep acquired, value, and unrealized;
+  mobile sales keep sold, proceeds, and gain (the cost is their difference).
+  An unpriced holding's Lots header has no count. Bookings shows the latest
+  three (date, type, shares × price, amount; a narrow card and phones put
+  shares × price under the type) and links to the security's Activity. Security lists ISIN, Yahoo symbol with its lookup state
+  and Change, kind, depots, shares held, its share of the priced value shown
+  (as in the Allocation legend), and the latest own price with Remove
+  (asked first; the price before it then shows). Warning rows above the
+  strip: an unpriced holding's "No price for this security yet" with Set
+  symbol and Set price, and a split Yahoo reports or another depot booked,
+  held into by a depot that has not booked it, with Book split ("A 4:1 split
+  on 24 Aug is not booked, so shares and gains do not match the price").
+  Changing the symbol warns that it changes for everyone holding the
+  security.
+- **Portfolio activity.** The header holds search, Import (an icon on
+  mobile), and Add booking ("Add" on mobile). View row: Period, Type, Depot,
+  and Security pills, kept in the URL. One ledger list of bookings with month
+  bands carrying the month's net; a row shows the security (or the depot for a
+  fee or tax without one), the day, the booking's type, shares × price, depot,
+  and the net amount, with a mark for imported rows. Paying out is ink without
+  a sign, receiving is `income` with `+`, a split shows its ratio ("4:1"), and
+  a transfer its shares. A row opens the booking dialog; the context menu holds
+  Edit and Delete. Pages hold about 100 rows and break only between months. A
+  paper depot's bookings are listed but leave the month's net unless the list
+  is filtered to that depot. The ledger's own entries sit among the bookings
+  where the ledger puts them and cannot be edited: a holdings file as
+  "Holdings from the bank file" (its security count and depot) at the top of
+  its day, followed by what it explains, and missing shares right below their
+  sale. They read Starting balance, Not in your history, No longer at the bank,
+  and Shares missing before this sale, with their shares as the amount, and
+  open the security in that depot. A holdings file opens its positions
+  (security, shares, cost) with Remove at the footer's start, also in its
+  context menu, asked first since later sales may then miss shares. Above the
+  list, on the first page, Missing bookings lists each entry but starting
+  balances, oldest first, three before All N in its header (one on the
+  phone), as warning rows that say what
+  happened ("Sold 6 more shares than booked on 21 Oct 2026") with Add the
+  purchase (Shares transferred in) or Add the sale (Sell), opening Add booking
+  with the depot, date, security, and shares filled in; extra shares in a depot
+  that has not booked a split say so and offer Book the split instead. It
+  follows the Depot and Security pills. Without bookings or holdings files, the empty state
+  offers Import statements and Add booking.
+- **Booking dialog.** The type first, then only the fields that type holds.
+  The net amount follows gross, fee and tax until the broker's figure is typed,
+  as Gross follows shares × price; it carries no sign, and the type signs it. A
+  buy or sell starts its price at the security's stored close or own price on
+  that day until a price is typed. With nothing booked yet, the security is an
+  ISIN field; afterwards a Security select lists the booked securities, No
+  security (for a fee or tax only; for other types the empty choice is blank),
+  and Other ISIN…. A Split is titled Book split. A refund is a negative
+  tax; a tax booking has no net field, since it moves exactly its tax, and
+  states the direction below the fields ("Tax paid 25,00 €", "Tax refund
+  +25,00 €"). Activity filtered to one active depot starts new bookings and
+  imports in it. Delete sits at the footer's start.
+- **Portfolio import.** Import in the header of the overview and Activity
+  opens it; files dragged over any portfolio page show "Drop to import" over
+  the page and open it with their preview, in the depot the page is filtered
+  to. Drop or choose Consorsbank's holdings file
+  (Depotübersicht CSV), Consorsbank or ING statements (PDF), any number of ZIP
+  archives of them, or one CSV file of bookings on its own; CSV template at the footer's
+  start downloads the bookings CSV's columns with one example per type. The
+  dialog is wide and starts with the drop target alone; while the files are
+  read, it names them with "Reading the files and looking up their
+  securities…" in place of the drop target, and Cancel still closes it, since
+  reading stores nothing. The
+  preview starts with the Depot: the depot whose number the files name, else
+  the only real depot without a number that holds no other bank's imports and
+  names no other bank (it then keeps the number), else New depot with a Name
+  field holding the bank's name; without a number, the depot Activity is
+  filtered to, or the likely one. Changing the Depot previews again; a new
+  depot is created by the import, never by the preview. Then it lists the
+  depot number by its last digits ("…6789"), the files, their dates, and the
+  already imported and already booked counts as separate properties;
+  documents of another depot as one line per depot; skipped files with their
+  reasons (the first five, then Show more); documents without bookings
+  (account statements, reports) as one muted count; what the ledger will
+  derive, new entries only, as one line per kind ("2 holdings differ from your
+  bookings", "1 booking has missing shares" in body text, "9 securities start
+  from the holdings file" muted), shown only once every holdings row has an
+  ISIN; then "Holdings on 24 Nov 2026" with column labels (Security, ISIN,
+  Shares, Cost; no ISIN on the phone) over each position's name in the file
+  (wrapped, never cut), its ISIN (and the name found for it when that
+  differs), shares and cost. A
+  WKN without a known ISIN gets an ISIN field, never a guess; above the list,
+  "Consorsbank didn't answer for 2 securities" with Try again, or "Consorsbank
+  doesn't know 1 WKN" asking for its ISIN. A holdings file the depot already
+  has reads "These holdings were imported before". A New band with the count
+  of new bookings follows, then the first three with "N more bookings", before
+  "Import holdings and 12 bookings"; when nothing is new, the primary button is
+  Choose other files, as after errors. Rows
+  that repeat a booking the depot holds from another source (such as one
+  entered by hand) follow in full under an Already booked band; the import
+  skips them. An empty Portfolio page carries the same drop target, which
+  opens the dialog on the dropped files. When the first preview leaves nothing
+  to decide (no errors, no other depot's documents, every holding's ISIN
+  found, the depot certain: the one holding the files' number, or a new one
+  where no depot could take it), the files are imported at once ("Importing…")
+  without showing the preview, or, when nothing in them is new, the dialog
+  says "Everything in these files was imported before." with Done. Every
+  import ends on what it did: "Imported
+  holdings and 24 bookings, skipped 3 files" with a check, the Depot ("Name
+  (new)" when the import created it), Files, Dates, the skipped files with
+  their reasons, and what the ledger will derive; Undo removes what the import
+  stored (and a depot it created), Done closes.
+- **Dividends.** View row: a year stepper spanning this year and every year
+  with a dividend, fee, or tax. Strip, about dividends only: Dividends (net,
+  against the same days a year earlier, or "vs 2025" for a whole year), Gross
+  dividends of the year with the tax taken from them, and "Next 12 months,
+  estimate" (before tax, from today whatever year is shown); the year's other
+  taxes and fees are on Year summary. Then columns by security (the
+  seven largest named, Other on top) with a Month/Year control, Dividend
+  income, and Payments in month bands. On mobile payment rows keep the
+  security and amount. Dividend income covers
+  the 12 months through today (its meta names the window) and lists each
+  security still held that paid in it: "Last 12 months, gross", "Next 12
+  months, estimate" (the window's gross per share × the shares held now),
+  Yield on the current value ("–" without a current price), and
+  Yield on cost, both following the estimate. A row for securities no longer held keeps the total exact; the
+  total row is before tax. Mobile rows keep the security and the estimate.
+- **Year summary.** A calendar year of the real depots, never a paper one;
+  it is not a tax report, so it names no tax pots. Header: privacy toggle and
+  ⋯ with Export bookings CSV and Export closed positions CSV. View row: a year
+  stepper. Strip: Gain (the year's row of Returns, with its time-weighted
+  return, "so far" while the year runs), Realized gain (sale count, or "Leaves
+  out 2 sales with unknown cost"; "–" when no sale has a known cost),
+  Dividends (net, with their tax), Taxes. Then Value: Opening value, Net
+  invested, and Closing value, its meta naming the days ("1 Jan – 8 Dec
+  2026"); with Gain, taken from the same series, they add up. Then By kind (sales, realized gain,
+  gross and net dividends per instrument kind), Closed positions: securities
+  the real depots sold out of that year, with held dates and, over the whole
+  time held (the meta says so, since earlier years' sales count too),
+  realized gain, net dividends, Tax on sales, and Result (gain plus dividends
+  minus taxes), a row opening the holding; then Taxes beside Fees as property
+  lists whose lines add up to their Total (tax lines are signed, a refund
+  negative; the Vorabpauschale booked in January is named for the year before,
+  "Vorabpauschale for 2025"; fees on trades are already inside the realized
+  gain), and the Vorabpauschale estimate. Mobile rows keep the name and the
+  last figure.
+- **Vorabpauschale estimate.** On the Year summary, for the stepped year.
+  "Vorabpauschale estimate" lists Basiszins, Vorabpauschale, Taxable,
+  "Tax before allowance" at 26,375 % (no church tax or allowance), Booked tax
+  once the year is over, and Debited (January of the next year); while the
+  year runs its meta names the date of the prices. "Vorabpauschale by fund"
+  keeps its funds folded behind "Show 3 funds" in its header: each fund per
+  depot, with shares, the year's first and last price, fund type ("Equity
+  fund, assumed" for an ETF without one), exemption, Vorabpauschale, tax
+  before allowance, and booked tax once the year is over. Its bands stay
+  open, since they ask for an action: Not estimated (no price at the turn of
+  the year, or a split this depot has not booked) and Set a fund type. Rows open the holding, whose Security card sets the fund type. A year without a Basiszins shows one
+  empty line, never zero.
+- **Holding tag, fund type, and notes.** The Security card ends its
+  properties with Tag (one per security, picked or created in place) and, for
+  funds and ETFs, Fund type with each type's exemption; Notes follow the
+  properties.
+- **Tags on Portfolio.** After Holdings, when any tag exists: each tag's
+  value, share, target, and deviation (the share less the target, in
+  percentage points, "−5,0 pp"), untagged holdings as No tag; mobile rows keep tag,
+  share, and deviation. A chevron at a row's start opens its holdings (name and
+  value), each opening the holding. The header holds the Invest label, an amount field,
+  and Targets (a dialog of one percent field per tag, at most 100 %
+  together). With an amount, a Next column shows where it goes: the largest
+  shortfalls first, never past a target, and Without a target for the rest.
 - **Recurring.** Views: Commitments (strip, Expenses and Income bands) and Audit
   (annual totals, Annual mix donut, true-cost list). The peek holds the
-  schedule, Cost, Upcoming, and Posted sections.
+  schedule, Cost, Upcoming (the next dates as one line), and Posted (the
+  latest three, then All N). Its full view puts the name, amount, Cost,
+  Upcoming, and every posted transaction in the main column and the
+  properties under Settings on the right; mobile keeps the peek's order.
+  Posted rows show the date and amount, and the transaction's title only
+  when it differs from the rule's.
 - **Tags.** Rows: tag, archive date, flags for auto-add now or later
   ("Auto-add until 12 Dec") and budget exclusion, uses, and the tag's expenses
   in the selected period (the figure its detail view shows), with income as a
@@ -387,8 +720,11 @@ pages below fix the structure; the current pages show the content.
 - **Reports.** Generate PDF in the header. One form card at page width; on
   desktop its groups sit in two columns (options left; Sections and Scope
   right; Notes across), so the header action sits above content. Below 720px
-  the groups stack in that source order. A generated file appears as a row at
-  the top of the card.
+  the groups stack in that source order. Every choice applies at once,
+  including the date range once both dates make one. A missing choice shows
+  under its group after Generate; the top of the card holds a generated file
+  as a row, and server errors. On mobile each option keeps its label left and its
+  control right, and Sections list one per row.
 - **Uncategorized.** Category suggestions come only from local automatic
   categorization and appear only while it is on; there are no LLM suggestions.
   Columns: Title, Date, Suggestion (a category pill that opens the picker),
@@ -426,15 +762,25 @@ pages below fix the structure; the current pages show the content.
   first rows before "Import 124 rows". An invalid row is named and nothing is
   imported. On mobile, row actions live in the peek; Match all stays in the
   band.
-- **Settings and Admin** share one shell: a section list (Account, Appearance;
-  Data: Categorization, Assistant, Balance snapshots, Import and export;
-  Server: Health, Maintenance, AI, AI usage, Logs, System) and one section at a
-  time. On desktop the section list replaces the sidebar, headed by "Back to
+- **Settings and Admin** share one shell: a section list (Account, Appearance,
+  Modules; Data: Categorization, Assistant, Balance snapshots, Depots, Import
+  and export; Server: Health, Maintenance, AI, AI usage, Logs, System) and one
+  section at a time. Sections of a module that is off hide. On desktop the section list replaces the sidebar, headed by "Back to
   app"; on mobile it is a horizontal chip row. Settings save on change; there
   is no Save button. Server sections need the admin password, shown as a
   single locked card. Health shows current readings, without history. Balance
   snapshots record a known balance at a moment;
-  they are not reconciliation and never use that word.
+  they are not reconciliation and never use that word. Add snapshot sits in
+  the header. A section's cards never repeat the section's name as a title.
+- **Modules, Depots, Phone tab bar.** Modules is two switches; the last one
+  on is disabled. Switching Portfolio on shows a toast with Open. Depots lists each depot with its institution, "Paper" for a
+  paper one, archived ones last, and Add depot in the header; a row
+  opens its dialog (name, institution, a Paper depot switch whose consequence
+  shows as the dialog's warning while it is on), whose footer holds
+  Archive or Restore and Delete. Phone tab bar sits in Appearance: four
+  pickers, Tab 1 to Tab 4, where the first is required, a later one opens once
+  the one before is set, and picking a page that another tab holds swaps them.
+  Reset returns to the default once the tabs are chosen by hand.
 - **Categorization settings.** A switch row, then the training status on its
   own row (Active with the training time, Training, Not enough history with
   its requirement, or Training failed in `over` with the fallback model's
@@ -455,7 +801,8 @@ pages below fix the structure; the current pages show the content.
   continues below the card. A transaction the answer names is an underlined
   link that opens it in a peek beside the conversation; the URL names it.
 - **Sign in, setup, 404.** Bare pages: a centered sheet with the app name, the
-  fields, and one ink button. No marketing copy.
+  fields, and one ink button. No marketing copy. An empty field shows its own
+  error under it ("Enter your password."), never the browser's bubble.
 - **404.** The app name, then a monochrome spending calendar in the Insights
   day-calendar style (17 weeks, month and weekday labels, a Less/More legend,
   an outlined today) whose darkest days spell 404, with only faint days around
@@ -480,6 +827,13 @@ Allowed text beyond labels and data:
 - Icon tooltips.
 - One-line consequence warnings before destructive or irreversible actions.
 - One-line empty states that end in an action.
+- Definitions of Glossary terms, one or two sentences from `ui/src/app/terms.ts`, in a
+  popover opened from the term's label (`Term`: a dotted underline; hover, tap, or Enter
+  opens it). Only on metric, property, legend, and field labels, never on card or sheet
+  titles and never on every occurrence; only for terms a non-expert cannot read correctly
+  from the word (Unrealized gain, Gain, Net invested, Time-weighted return, Max drawdown,
+  Paper depot, Vorabpauschale), never for plain words (Value, Today, Taxes, Fees,
+  Dividends, Kind, Shares, Price).
 
 Everything else is banned: subtitles, eyebrows, field helper text, button
 sublines, menu-item descriptions, page intros, and "Learn more" prose. Titles are
@@ -506,10 +860,27 @@ One name per figure, on every page and on iOS.
 | Likely: the forecast's central projection | Expected |
 | Recurring only: the forecast line from recurring rules alone | |
 | Today: the current day in charts and controls | Now |
-| On pace, Over pace: a budget's only states. Over pace once spending runs more than 10 % ahead of even pace | Under pace, At risk, Behind |
+| Projected: a budget's month total if the month's spending goes on at its daily rate so far, with the month's recurring charges in full | Likely, Expected |
+| On pace, Over pace: a budget's only states, while its month runs. Over pace once the projected total is more than 10 % above the budget | Under pace, At risk, Behind |
 | vs and the window compared, from `comparison_period`: "vs 1–2 Nov", "vs Nov", "vs 3–9 Nov 2025" | vs previous, vs last period |
 | In progress: the month not yet over, in legends; tooltips add "so far" | Partial |
 | Other: the categories a chart folds together | |
+| Invested: money paid in minus money paid out since the first booking | Deposits, Contributions |
+| Unrealized gain: value minus the first-in-first-out cost of the shares held | Paper gain, Open P/L |
+| Realized gain: a sale's proceeds minus the cost of the shares sold. A sale that took missing shares has an unknown cost and shows "–"; totals leave it out and say how many they leave out | Profit |
+| Starting balance: shares a bank's holdings file shows for a security the depot never booked before, at the file's cost and held from January of the file's year; returns before the file are unknown | Opening position |
+| Gain: the change in value over a range, net of money paid in or out, with its time-weighted return after taxes and fees. That return counts a buy from the start of its day and sales, dividends, fees and taxes at its end; a range that never held priced shares has none. A position sold before it had any price adds only its cash result to gain | Performance, P/L |
+| Unpriced: a held security without any price, left out of every total | Missing |
+| Depot: an account that holds securities | Broker account, Portfolio |
+| Paper depot: a depot to mirror another depot or try ideas. It counts only when chosen on its own, never in All depots, net worth or the year's figures | Virtual depot, Musterdepot, Demo depot |
+| Tax before allowance: the Vorabpauschale's tax at 26,375 %, before any allowance or church tax | Estimated tax |
+| Shares transferred in, Shares transferred out: shares moved between depots or brokers at their carried cost | Transfer in, Transfer out |
+| Max drawdown: the deepest fall of the time-weighted return from an earlier high within the range | Max loss |
+| Today: the holdings' change since the previous close, named "today" or by the price day | Day change |
+| Net invested: money paid in minus money paid out within a range | Money added |
+| Time-weighted return: the return of the holdings, whenever money was paid in; after taxes and fees | TTWROR |
+| Money-weighted return: the rate the user's own money earned, counting when it was paid in and out | IRR |
+| Comparison: a security's price change over the same range, beside the time-weighted return; an accumulating ETF's price includes its dividends, and the portfolio's return is after taxes and fees | Benchmark index |
 
 A period in progress compares with as many days at the start of the previous
 period. The Digest names its window the same way.
@@ -539,8 +910,12 @@ movement; the working highlight becomes a slow fade.
 
 ## Mobile
 
-- Bottom tabs: Dashboard, Transactions, Budgets, Insights, More. More opens a
-  navigation sheet.
+- Bottom tabs: up to four pages, then More. By default Dashboard,
+  Transactions, Budgets, and Insights, or Portfolio, Activity, and Dividends
+  with the portfolio alone. Each user picks the tabs in Settings › Appearance;
+  the choice is stored on the server. When switching Expenses off leaves a
+  choice without Portfolio, Portfolio leads what is left. More opens a navigation sheet with every
+  other page, in the sidebar's groups with a separator between them.
 - Menus, filters, and dialogs become bottom sheets.
 - One bottom-anchored layer at a time. The tab bar hides while the bulk bar or a
   sheet is showing, and while an input has focus or the keyboard is open.
@@ -597,13 +972,13 @@ widths, light and dark:
 `ChartCard` with the charts `LineChart`, `ColumnChart`, `StackedBands`, `Donut`,
 `BudgetBar`, and `WeekdayBars` and the grids `MonthGrid`, `BudgetGrid`, and
 `DayCalendar`, `LedgerRow`, `DayBand`, `MetricStrip` with its mobile `SummaryCard`, `ViewRow`, `PeriodControl`,
-`MonthPicker`, `Menu` with its right-click `ContextMenu`, `Popover`, `Tooltip`, `Dialog`, `EntryDialog`,
+`MonthPicker`, `Menu` with its right-click `ContextMenu`, `Popover` with its `Term`, `Tooltip`, `Dialog`, `EntryDialog`,
 `BottomSheet`, `BulkBar`, `Peek` with its `PeekLayout` and `AsideLayout`,
 `PropertyList`, `SettingsShell`, `Notes`, `ReceiptSection`, `ReceiptViewer`,
-`LocationMap`, `PrintLedger`, `Amount` with its `AmountRange`,
-`CategoryGlyph`, `SuggestionBox`, the Assistant's `ChatThread`, `ChatTurn`,
+`LocationMap`, `PrintLedger`, `Amount` with its `AmountRange`, `Gain`, and `PercentChange`,
+`CategoryGlyph` with its `InstrumentGlyph`, `SuggestionBox`, the Assistant's `ChatThread`, `ChatTurn`,
 `ChatBubble`, `ChatMarkdown`, `ChatActivity`, `ChatActions`, `ChatRecent`,
-`ChatRecentMenu`, `ChatApproval`, and `ChatComposer`, and the controls `Button`, `IconButton`, `SegmentedControl`,
+`ChatRecentMenu`, `ChatApproval`, and `ChatComposer`, and the controls `Button` with its in-page `JumpLink`, `IconButton`, `SegmentedControl`,
 `Switch`, `Checkbox`, `Radio` with its category `PaletteRadio`, `Pill`, `TagChip`, `SortMenu`, `TextField`,
 `Field`, `Combobox`, `EmptyState`, `Status`, and `Toast`. Confirmations are a
 `Dialog` variant; loading and failed pages are `Panel` variants, and a failed page

@@ -129,22 +129,34 @@ export function List({
   )
 }
 
-// Column labels, only where values would be ambiguous without them.
-export function ListHead({ children, ...columns }: Columns & { children: ReactNode }) {
+// Column labels, only where values would be ambiguous without them. `flat` aligns them with the
+// rows of a flat list (`List flat`), whether the head sits just above that list or inside it.
+export function ListHead({ children, flat = false, ...columns }: Columns & { children: ReactNode; flat?: boolean }) {
   return (
-    <div className={s.lhead} style={columnStyle(columns)} {...columnAttrs(columns)} aria-hidden="true">
+    <div className={clsx(s.lhead, flat && s.lheadFlat)} style={columnStyle(columns)} {...columnAttrs(columns)} aria-hidden="true">
       {children}
     </div>
   )
 }
 
 // `controls` rows hold form controls in their cells, such as per-feature selects; on mobile they may wrap to two lines.
-export function Row({ children, dim = false, controls = false, ...props }: RowProps & { controls?: boolean }) {
-  return (
+export function Row({
+  children,
+  dim = false,
+  controls = false,
+  contextMenu,
+  ...props
+}: RowProps & {
+  controls?: boolean
+  // Desktop right-click menu items.
+  contextMenu?: ReactNode
+}) {
+  const row = (
     <div className={clsx(s.row, dim && s.rowDim, controls && s.rowControls)} style={columnStyle(props)} {...rowProps(props)}>
       {children}
     </div>
   )
+  return contextMenu ? <ContextMenu items={contextMenu}>{row}</ContextMenu> : row
 }
 
 // The last control of a `controls` row; on mobile it moves up beside the row's first cell,
@@ -170,15 +182,17 @@ export function Cell({
 }: {
   children?: ReactNode
   align?: "left" | "right"
-  // Drop the cell when the list is narrow (peek open) or on mobile; drop it from the columns too.
-  hide?: "narrow" | "mobile"
+  // Drop the cell when the list is narrow (peek open), tight (peek open on a laptop screen), or on
+  // mobile; narrow and tight also drop it on mobile. Drop it from those columns too.
+  hide?: "narrow" | "tight" | "mobile"
   strong?: boolean
   tone?: "muted" | "faint"
   wrap?: boolean
   // One more fact on a muted line under the cell's text. `detailOn="mobile"` shows it only on
-  // mobile, for a fact that has its own column on desktop, such as a row's date.
+  // mobile, for a fact that has its own column on desktop, such as a row's date; `"tight"` also
+  // shows it in the tight list, where that column is hidden too.
   detail?: ReactNode
-  detailOn?: "mobile"
+  detailOn?: "mobile" | "tight"
 }) {
   return (
     <span
@@ -186,18 +200,23 @@ export function Cell({
         s.cell,
         align === "right" && s.cellR,
         hide === "narrow" && s.hideNarrow,
-        (hide === "mobile" || hide === "narrow") && s.hideMobile,
+        hide === "tight" && s.hideTight,
+        hide !== undefined && s.hideMobile,
         strong && s.strong,
         tone === "muted" && s.muted,
         tone === "faint" && s.faint,
         wrap && s.cellWrap,
-        detail != null && (detailOn === "mobile" ? s.cellTwoLineMobile : s.cellTwoLine)
+        detail != null && (detailOn === "mobile" ? s.cellTwoLineMobile : detailOn === "tight" ? s.cellTwoLineTight : s.cellTwoLine)
       )}
     >
       {detail != null ? (
         <>
           <span className={s.cellLine}>{children}</span>
-          <span className={clsx(s.cellLine, s.cellDetail, detailOn === "mobile" && s.cellDetailMobile)}>{detail}</span>
+          <span
+            className={clsx(s.cellLine, s.cellDetail, detailOn === "mobile" && s.cellDetailMobile, detailOn === "tight" && s.cellDetailTight)}
+          >
+            {detail}
+          </span>
         </>
       ) : (
         children
@@ -247,6 +266,8 @@ export function ListFooter({ children }: { children: ReactNode }) {
 const LEDGER_COLUMNS: Columns = {
   columns: "14px 18px minmax(160px, 1fr) 128px minmax(0, 200px) 44px 150px",
   narrowColumns: "14px 18px minmax(0, 1fr) 110px 150px",
+  // The category drops, and the amount takes the width it needs.
+  tightColumns: "14px 18px minmax(0, 1fr) auto",
   mobileColumns: "18px minmax(0, 1fr) auto",
 }
 
@@ -309,7 +330,7 @@ export function LedgerRow({
     >
       <RowLead glyph={glyph} title={title} checked={checked} selecting={selecting} onCheckedChange={onCheckedChange} />
       <span className={s.title}>{title}</span>
-      <Cell tone="muted" hide="mobile">
+      <Cell tone="muted" hide="tight">
         {category}
       </Cell>
       <span className={clsx(s.hideNarrow, s.hideMobile)}>

@@ -18,7 +18,7 @@ import { apiFetch, getApiErrorMessage } from "../app/api"
 import type { components } from "../app/api-schema"
 import type { CategorySummary } from "../app/api-types"
 import { useAuth } from "../app/auth"
-import { formatPercent } from "../app/format"
+import { formatPercent, formatShortDate } from "../app/format"
 import { useQueuedSave } from "../app/queued-save"
 import { amountInput, parseAmountCents } from "../app/transactions"
 import { confirmDialog } from "../components/confirm"
@@ -34,7 +34,7 @@ import { EntryChips, EntryDialog, EntryName, EntryPreview } from "../components/
 import { useIsDesktop } from "../components/ui/layout-state"
 import { AmountCell, Cell, List, ListHead, Row, RowActions, type Columns } from "../components/ui/LedgerRow"
 import { Menu, MenuItem } from "../components/ui/Menu"
-import { Panel, PanelError, PanelLoading } from "../components/ui/Panel"
+import { ErrorBody, LoadingBody, Panel } from "../components/ui/Panel"
 import { Peek, PeekLayout, PeekSection } from "../components/ui/Peek"
 import { Pill } from "../components/ui/Pill"
 import { InlineText, Property, PropertyButton, PropertyList } from "../components/ui/PropertyList"
@@ -98,19 +98,17 @@ const MATCH_TYPES: Array<{ value: MatchType; label: string; phrase: string }> = 
 ]
 const RULE_COLUMNS: Columns = {
   columns: "32px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 240px) 32px",
-  narrowColumns: "32px minmax(0, 1fr) minmax(0, 220px) 32px",
-  // The priority gives its room to the name and the action on phones.
-  mobileColumns: "minmax(0, 1fr) minmax(0, 1fr) 28px",
+  // Then shares the room with the name rather than taking it first.
+  narrowColumns: "32px minmax(0, 1.4fr) minmax(0, 1fr) 32px",
+  // Phones show the name with Then under it, and the Off marker.
+  mobileColumns: "minmax(0, 1fr) 28px",
 }
 const SUGGESTION_COLUMNS: Columns = {
   columns: "18px minmax(0, 1fr) minmax(0, 180px) 44px 64px",
   mobileColumns: "18px minmax(0, 1fr) minmax(0, 110px) 64px",
 }
-const MATCH_COLUMNS: Columns = {
-  columns: "minmax(0, 1fr) fit-content(50%) auto",
-  // The category change moves under the title on phones.
-  mobileColumns: "minmax(0, 1fr) auto",
-}
+// The category change sits under the title, leaving room for the date.
+const MATCH_COLUMNS: Columns = { columns: "minmax(0, 1fr) auto auto" }
 // Category picker value for "leave the category unchanged".
 const KEEP = 0
 
@@ -606,6 +604,30 @@ function AddRuleDialog({ data, onClose }: { data: RulesResponse; onClose: () => 
   )
 }
 
+// The rule's actions, in the peek's ⋯ menu and the row's context menu.
+function RuleMenuItems({ rule, onDeleted }: { rule: RuleRow; onDeleted: () => void }) {
+  const queryClient = useQueryClient()
+  return (
+    <MenuItem
+      icon={TrashIcon}
+      danger
+      onSelect={async () => {
+        if (!(await confirmDialog({ title: `Delete rule "${rule.name}"?`, confirmLabel: "Delete", tone: "danger" }))) return
+        try {
+          await apiFetch(`/api/rules/${rule.id}`, { method: "DELETE" })
+        } catch (failure) {
+          showToast({ message: getApiErrorMessage(failure, "Unable to delete the rule.") })
+          return
+        }
+        onDeleted()
+        void queryClient.invalidateQueries({ queryKey: ["rules"] })
+      }}
+    >
+      Delete rule
+    </MenuItem>
+  )
+}
+
 function RulePeek({ rule: stored, data, onClose }: { rule: RuleRow; data: RulesResponse; onClose: () => void }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -623,13 +645,6 @@ function RulePeek({ rule: stored, data, onClose }: { rule: RuleRow; data: RulesR
   })
   const payload = rulePayload(rule)
   const preview = useRulePreview(payload, [rule.id, JSON.stringify(payload)])
-  const remove = useMutation({
-    mutationFn: () => apiFetch(`/api/rules/${rule.id}`, { method: "DELETE" }),
-    onSuccess: () => {
-      onClose()
-      void queryClient.invalidateQueries({ queryKey: ["rules"] })
-    },
-  })
   const category =
     rule.set_category_id === null ? null : (data.categories.find((entry) => entry.id === rule.set_category_id) ?? rule.set_category)
   const budgetTag =
@@ -643,19 +658,7 @@ function RulePeek({ rule: stored, data, onClose }: { rule: RuleRow; data: RulesR
       parent="Rules"
       title={rule.name}
       onClose={onClose}
-      menu={
-        <MenuItem
-          icon={TrashIcon}
-          danger
-          onSelect={async () => {
-            if (await confirmDialog({ title: `Delete rule "${rule.name}"?`, confirmLabel: "Delete", tone: "danger" })) {
-              remove.mutate()
-            }
-          }}
-        >
-          Delete rule
-        </MenuItem>
-      }
+      menu={<RuleMenuItems rule={rule} onDeleted={onClose} />}
     >
       <InlineText
         variant="title"
@@ -671,10 +674,10 @@ function RulePeek({ rule: stored, data, onClose }: { rule: RuleRow; data: RulesR
           return save("name", { name: next.trim() })
         }}
       />
-      {remove.isError ? <FieldError>{getApiErrorMessage(remove.error, "Unable to delete the rule.")}</FieldError> : null}
       <PropertyList>
         <Property label="Enabled" error={errors.enabled}>
           <Switch label="Enabled" checked={rule.enabled} onCheckedChange={(checked) => void save("enabled", { enabled: checked })} />
+          {rule.enabled ? "On" : "Off"}
         </Property>
         <Property label="Priority" editable error={errors.priority}>
           <PriorityPopover
@@ -809,12 +812,8 @@ function RulePeek({ rule: stored, data, onClose }: { rule: RuleRow; data: RulesR
                   label={match.title ?? "Untitled"}
                   onOpen={() => navigate(`/transactions/${match.id}`)}
                 >
-                  <Cell detail={change ?? undefined} detailOn="mobile">
-                    {match.title ?? "Untitled"}
-                  </Cell>
-                  <Cell tone="muted" hide="mobile">
-                    {change}
-                  </Cell>
+                  <Cell detail={change ?? undefined}>{match.title ?? "Untitled"}</Cell>
+                  <Cell tone="muted">{formatShortDate(match.date)}</Cell>
                   <AmountCell>
                     <Amount cents={match.amount_cents} kind={match.type === "income" ? "income" : "expense"} />
                   </AmountCell>
@@ -913,8 +912,35 @@ function RulesPage() {
     onError: (failure) => showToast({ message: getApiErrorMessage(failure, "Unable to find rule suggestions.") }),
   })
 
-  if (isLoading) return <PanelLoading title="Rules" label="Loading rules…" />
-  if (error || !data) return <PanelError title="Rules" message="Unable to load rules." />
+  // The header stays in every state, so the page does not move when the rules arrive.
+  const actions = (
+    <>
+      <Button variant="primary" icon={PlusIcon} aria-label="Add rule" disabled={!data} onClick={() => setAdding(true)}>
+        {isDesktop ? "Add rule" : "Add"}
+      </Button>
+      {ruleSuggestionsOn ? (
+        <Menu label="More actions" trigger={<IconButton icon={DotsThreeIcon} label="More actions" />}>
+          <MenuItem icon={LightbulbIcon} disabled={mine.isPending} onSelect={() => mine.mutate()}>
+            {mine.isPending ? "Finding rule suggestions…" : "Find rule suggestions"}
+          </MenuItem>
+        </Menu>
+      ) : null}
+    </>
+  )
+  if (isLoading) {
+    return (
+      <Panel title="Rules" actions={actions}>
+        <LoadingBody label="Loading rules…" />
+      </Panel>
+    )
+  }
+  if (error || !data) {
+    return (
+      <Panel title="Rules" actions={actions}>
+        <ErrorBody message="Unable to load rules." />
+      </Panel>
+    )
+  }
 
   const suggestions = ruleSuggestionsOn ? (suggestionsQuery.data ?? []) : []
   const peekRule = data.rules.find((rule) => rule.id === peekId)
@@ -932,11 +958,24 @@ function RulesPage() {
           </Cell>
           <span>Name</span>
           <Cell hide="narrow">When</Cell>
-          <span>Then</span>
+          <Cell hide="mobile">Then</Cell>
           <span />
         </ListHead>
         {data.rules.map((rule) => {
           const tags = addedTags(rule)
+          const then = (
+            <>
+              {rule.set_category ? (
+                <>
+                  <CategoryGlyph color={rule.set_category.color} icon={rule.set_category.icon} name={rule.set_category.name} inline />
+                  {rule.set_category.name}
+                </>
+              ) : (
+                <Cell tone="faint">Keep category</Cell>
+              )}
+              {tags.length ? <Cell tone="faint"> + {tags.join(", ")}</Cell> : null}
+            </>
+          )
           return (
             <Row
               key={rule.id}
@@ -945,30 +984,25 @@ function RulesPage() {
               dim={!rule.enabled}
               selected={rule.id === peekId}
               onOpen={() => setSearchParams(buildSearchParams(searchParams, { peek: String(rule.id) }))}
+              contextMenu={
+                <RuleMenuItems
+                  rule={rule}
+                  onDeleted={() => {
+                    if (rule.id === peekId) closePeek()
+                  }}
+                />
+              }
             >
               <Cell align="right" tone="faint" hide="mobile">
                 {rule.priority}
               </Cell>
-              <Cell strong>{rule.name}</Cell>
+              <Cell strong detail={then} detailOn="mobile">
+                {rule.name}
+              </Cell>
               <Cell tone="muted" hide="narrow">
                 {whenText(rule)}
               </Cell>
-              <Cell>
-                {rule.set_category ? (
-                  <>
-                    <CategoryGlyph
-                      color={rule.set_category.color}
-                      icon={rule.set_category.icon}
-                      name={rule.set_category.name}
-                      inline
-                    />
-                    {rule.set_category.name}
-                  </>
-                ) : (
-                  <Cell tone="faint">Keep category</Cell>
-                )}
-                {tags.length ? <Cell tone="faint"> + {tags.join(", ")}</Cell> : null}
-              </Cell>
+              <Cell hide="mobile">{then}</Cell>
               <Cell align="right" tone="faint">
                 {rule.enabled ? null : "Off"}
               </Cell>
@@ -996,20 +1030,7 @@ function RulesPage() {
       title="Rules"
       layout="fill"
       peekOpen={peek !== null}
-      actions={
-        <>
-          <Button variant="primary" icon={PlusIcon} aria-label="Add rule" onClick={() => setAdding(true)}>
-            {isDesktop ? "Add rule" : "Add"}
-          </Button>
-          {ruleSuggestionsOn ? (
-            <Menu label="More actions" trigger={<IconButton icon={DotsThreeIcon} label="More actions" />}>
-              <MenuItem icon={LightbulbIcon} disabled={mine.isPending} onSelect={() => mine.mutate()}>
-                {mine.isPending ? "Finding rule suggestions…" : "Find rule suggestions"}
-              </MenuItem>
-            </Menu>
-          ) : null}
-        </>
-      }
+      actions={actions}
     >
       <PeekLayout peek={peek} main={main} />
       {adding ? <AddRuleDialog data={data} onClose={() => setAdding(false)} /> : null}

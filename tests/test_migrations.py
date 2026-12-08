@@ -613,3 +613,139 @@ def test_category_color_migration_spreads_slots_evenly_and_rolls_back(
 
     command.upgrade(cfg, "head")
     get_settings.cache_clear()
+
+
+def test_portfolio_migration_defaults_modules_and_cascades_user_data(
+    monkeypatch, tmp_path: Path
+) -> None:
+    db_path = tmp_path / "migration.db"
+    monkeypatch.setenv("EXPENSES_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("EXPENSES_DATABASE_URL", f"sqlite:///{db_path}")
+    get_settings.cache_clear()
+    cfg = Config("alembic.ini")
+    command.upgrade(cfg, "202612021200")
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("""
+            INSERT INTO users (id, username, password_hash, is_admin, created_at, updated_at)
+            VALUES (1, 'test', 'unused', 0, '2026-12-01', '2026-12-01')
+        """)
+
+    command.upgrade(cfg, "head")
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("PRAGMA foreign_keys = ON")
+        assert conn.execute(
+            "SELECT COUNT(*) FROM portfolio_preferences"
+        ).fetchone() == (0,)
+        conn.execute("INSERT INTO portfolio_preferences (user_id) VALUES (1)")
+        assert conn.execute(
+            "SELECT portfolio_enabled, expenses_enabled FROM portfolio_preferences"
+        ).fetchone() == (0, 1)
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "UPDATE portfolio_preferences SET expenses_enabled = 0 WHERE user_id = 1"
+            )
+        conn.execute("INSERT INTO instruments (id, isin) VALUES (1, 'IE00B4L5Y983')")
+        assert conn.execute("SELECT symbol_status FROM instruments").fetchone() == (
+            "pending",
+        )
+        conn.execute("INSERT INTO price_daily VALUES (1, '2026-12-01', 101250000)")
+        conn.execute(
+            "INSERT INTO portfolio_accounts (id, user_id, name) VALUES (1, 1, 'Depot')"
+        )
+        for row_id, import_hash in ((1, None), (2, None), (3, "h")):
+            conn.execute(
+                """
+                INSERT INTO portfolio_transactions (id, user_id, account_id, kind,
+                    occurred_on, instrument_id, quantity_e8, net_cents, import_hash,
+                    created_at)
+                VALUES (?, 1, 1, 'buy', '2026-12-01', 1, 100000000, -10125, ?,
+                    '2026-12-01')
+                """,
+                (row_id, import_hash),
+            )
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                """
+                INSERT INTO portfolio_transactions (user_id, account_id, kind,
+                    occurred_on, net_cents, import_hash, created_at)
+                VALUES (1, 1, 'fee', '2026-12-01', -100, 'h', '2026-12-01')
+                """
+            )
+        conn.execute(
+            "INSERT INTO portfolio_manual_prices (user_id, instrument_id, price_date, "
+            "price_micros) VALUES (1, 1, '2026-12-01', 100000000)"
+        )
+        assert conn.execute("SELECT kind FROM portfolio_accounts").fetchone() == (
+            "real",
+        )
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE portfolio_accounts SET kind = 'virtual'")
+        conn.execute("UPDATE portfolio_accounts SET depot_number = '0123456789'")
+        conn.execute(
+            """
+            INSERT INTO portfolio_holding_snapshots (id, user_id, account_id,
+                taken_on, source, content_hash, quantity_decimals, created_at)
+            VALUES (1, 1, 1, '2026-12-01', 'consorsbank_csv', 'h', 2, '2026-12-01')
+            """
+        )
+        conn.execute(
+            "INSERT INTO portfolio_holding_snapshot_positions VALUES (1, 1, 100000000, 0)"
+        )
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE portfolio_holding_snapshots SET quantity_decimals = 9")
+        # A paper depot has no bank number.
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE portfolio_accounts SET kind = 'paper'")
+        conn.execute(
+            "UPDATE portfolio_accounts SET kind = 'paper', depot_number = NULL"
+        )
+        conn.execute(
+            "INSERT INTO portfolio_instrument_settings (user_id, instrument_id, tag, "
+            "fund_type) VALUES (1, 1, 'World', 'equity')"
+        )
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE portfolio_instrument_settings SET fund_type = 'bond'")
+        conn.execute(
+            "INSERT INTO portfolio_tag_targets (user_id, tag, target_bp) "
+            "VALUES (1, 'World', 7000)"
+        )
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE portfolio_tag_targets SET target_bp = 10001")
+        # The benchmark goes when its instrument goes; the preferences stay.
+        conn.execute("INSERT INTO instruments (id, isin) VALUES (2, 'IE00B5BMR087')")
+        conn.execute("UPDATE portfolio_preferences SET benchmark_instrument_id = 2")
+        conn.execute("DELETE FROM instruments WHERE id = 2")
+        assert conn.execute(
+            "SELECT benchmark_instrument_id FROM portfolio_preferences"
+        ).fetchone() == (None,)
+        conn.execute("DELETE FROM users WHERE id = 1")
+        for table in (
+            "portfolio_preferences",
+            "portfolio_accounts",
+            "portfolio_transactions",
+            "portfolio_holding_snapshots",
+            "portfolio_holding_snapshot_positions",
+            "portfolio_manual_prices",
+            "portfolio_instrument_settings",
+            "portfolio_tag_targets",
+        ):
+            assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone() == (0,)
+        assert conn.execute("SELECT COUNT(*) FROM price_daily").fetchone() == (1,)
+
+    command.downgrade(cfg, "202612021200")
+    with sqlite3.connect(db_path) as conn:
+        tables = {
+            row[0]
+            for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        assert (
+            not {
+                "instruments",
+                "price_daily",
+                "portfolio_transactions",
+                "portfolio_instrument_settings",
+                "portfolio_tag_targets",
+            }
+            & tables
+        )
+    get_settings.cache_clear()

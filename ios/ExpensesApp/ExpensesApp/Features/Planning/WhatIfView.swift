@@ -379,28 +379,28 @@ private struct WhatIfBalanceSection: View {
                 RuleMark(x: .value("Month", selected))
                     .foregroundStyle(Color.secondary.opacity(0.5))
                     .lineStyle(StrokeStyle(lineWidth: 1))
-                    .annotation(position: .top, spacing: Spacing.xs, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
-                        // Annotations render outside this view's environment.
-                        ChartTooltip(title: title(selected)) {
-                            if let scenario {
-                                TooltipRow(label: "Scenario", color: .primary) {
-                                    AmountText(scenario[selected])
-                                }
-                                TooltipRow(label: "Baseline", color: .secondary) {
-                                    AmountText(baseline[selected])
-                                }
-                                TooltipRow(label: "Difference", color: nil) {
-                                    AmountText(scenario[selected] - baseline[selected], signed: true)
-                                }
-                            } else {
-                                TooltipRow(label: "Baseline", color: .primary) {
-                                    AmountText(baseline[selected])
-                                }
-                            }
-                        }
-                        .environment(model)
-                    }
                     .accessibilityHidden(true)
+            }
+        }
+        .chartTooltip(at: selected) {
+            if let selected {
+                ChartTooltip(title: title(selected)) {
+                    if let scenario {
+                        TooltipRow(label: "Scenario", color: .primary) {
+                            AmountText(scenario[selected])
+                        }
+                        TooltipRow(label: "Baseline", color: .secondary) {
+                            AmountText(baseline[selected])
+                        }
+                        TooltipRow(label: "Difference", color: nil) {
+                            AmountText(scenario[selected] - baseline[selected], signed: true)
+                        }
+                    } else {
+                        TooltipRow(label: "Baseline", color: .primary) {
+                            AmountText(baseline[selected])
+                        }
+                    }
+                }
             }
         }
         .chartXSelection(value: Binding(get: { selected }, set: { selected = $0.map { min(max($0, 0), last) } }))

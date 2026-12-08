@@ -35,7 +35,8 @@ struct InsightsView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        // The stack is the tab's or More's, so Insights works in either.
+        Group {
             List {
                 switch insights?.result {
                 case nil:
@@ -368,12 +369,12 @@ private struct IncomeExpensesSection: View {
                 RuleMark(x: .value("Month", selected))
                     .foregroundStyle(Color.secondary.opacity(0.5))
                     .lineStyle(StrokeStyle(lineWidth: 1))
-                    .annotation(position: .top, spacing: Spacing.xs, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
-                        // Annotations render outside this view's environment.
-                        tooltip(series[selected], month: months[selected], partial: selected == partial)
-                            .environment(model)
-                    }
                     .accessibilityHidden(true)
+            }
+        }
+        .chartTooltip(at: selected) {
+            if let selected {
+                tooltip(series[selected], month: months[selected], partial: selected == partial)
             }
         }
         .chartXSelection(value: Binding(get: { selected }, set: { selected = $0.map { min(max($0, 0), last) } }))
@@ -478,22 +479,18 @@ private struct RecurringSection: View {
                     .accessibilityLabel("\(month.title), other")
                     .accessibilityValue(model.amountString(row.otherCents))
             }
-            if let selected, let row = rows.first(where: { $0.month == selected }) {
-                RuleMark(x: .value("Month", selected))
-                    .foregroundStyle(.clear)
-                    .annotation(position: .top, spacing: Spacing.xs, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
-                        let month = CalendarMonth(row.month)
-                        ChartTooltip(title: row.month == current ? "\(month.title) so far" : month.title) {
-                            TooltipRow(label: "Recurring", color: ExpensesTheme.recurring(for: scheme)) {
-                                AmountText(row.recurringCents)
-                            }
-                            TooltipRow(label: "Other", color: otherColor) {
-                                AmountText(row.otherCents)
-                            }
-                        }
-                        .environment(model)
+        }
+        .chartTooltip(at: selected) {
+            if let row = rows.first(where: { $0.month == selected }) {
+                let month = CalendarMonth(row.month)
+                ChartTooltip(title: row.month == current ? "\(month.title) so far" : month.title) {
+                    TooltipRow(label: "Recurring", color: ExpensesTheme.recurring(for: scheme)) {
+                        AmountText(row.recurringCents)
                     }
-                    .accessibilityHidden(true)
+                    TooltipRow(label: "Other", color: otherColor) {
+                        AmountText(row.otherCents)
+                    }
+                }
             }
         }
         .chartXSelection(value: $selected)

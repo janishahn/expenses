@@ -12,22 +12,30 @@ export type LegendEntry = {
   key: string
   label: ReactNode
   color: string
-  // How the series is drawn: a filled mark, a solid or dashed line, a shaded area, or the
-  // unfilled dashed outline of the month in progress.
-  mark?: "box" | "line" | "dash" | "area" | "partial"
+  // How the series is drawn: a filled mark, a solid or dashed line, a shaded area, the
+  // unfilled dashed outline of the month in progress, or a point marker (filled dot or ring).
+  mark?: "box" | "line" | "dash" | "area" | "partial" | "dot" | "ring"
 }
 
 // The series or category under the pointer. Charts dim every other mark to 22 %.
 export type ChartFocus = { key: string | null; set: (key: string | null) => void }
 
-const markClass = { box: undefined, line: s.swatchLine, dash: s.swatchDash, area: s.swatchArea, partial: s.partialMark }
+const markClass = {
+  box: undefined,
+  line: s.swatchLine,
+  dash: s.swatchDash,
+  area: s.swatchArea,
+  partial: s.partialMark,
+  dot: s.swatchDot,
+  ring: s.swatchRing,
+}
 
 export function Swatch({ color, mark = "box" }: { color: string; mark?: LegendEntry["mark"] }) {
   return (
     <span
       aria-hidden="true"
       className={clsx(s.swatch, markClass[mark])}
-      style={mark === "dash" ? { color } : mark === "partial" ? undefined : { background: color }}
+      style={mark === "dash" || mark === "ring" ? { color } : mark === "partial" ? undefined : { background: color }}
     />
   )
 }
@@ -37,22 +45,36 @@ export function Swatch({ color, mark = "box" }: { color: string; mark?: LegendEn
 export function ChartCard({
   title,
   meta,
+  view,
   controls,
+  controlsBelow = false,
+  lead,
   menu,
   table,
   legend,
+  legendAction,
   empty,
   children,
 }: {
   title: ReactNode
   // The headline figure after the title, such as "likely 31.690 € in Apr".
   meta?: ReactNode
+  // A segmented control between ways to draw the chart (Value | Return), before the range control.
+  // It stays beside the title on phones when the range control moves below.
+  view?: ReactNode
   // The range segmented control.
   controls?: ReactNode
+  // On phones the controls take their own row under the title, for long range controls.
+  controlsBelow?: boolean
+  // Above the chart, also while it shows as a table: a large figure and a muted detail line,
+  // such as the value now and its change over the range, then a note on what the figures leave out.
+  lead?: { value?: ReactNode; detail?: ReactNode; note?: ReactNode }
   // Items after "Show as table": Open in Insights, Hide from dashboard, chart toggles.
   menu?: ReactNode
   table: ReactNode
   legend?: LegendEntry[]
+  // A quiet button that ends the legend and sets up what it shows, such as Compare with….
+  legendAction?: ReactNode
   // One line shown instead of the chart when there is nothing to plot.
   empty?: ReactNode
   children: (focus: ChartFocus) => ReactNode
@@ -63,12 +85,13 @@ export function ChartCard({
   const focus = { key: focusKey, set: setFocusKey }
   return (
     <section className={s.card} aria-labelledby={titleId}>
-      <div className={s.ch}>
+      <div className={clsx(s.ch, controlsBelow && s.chControlsBelow)}>
         <h2 id={titleId}>{title}</h2>
         {meta != null ? <span className={s.meta}>{meta}</span> : null}
         <span className={s.sp} />
         <div className={s.chEnd}>
-          {controls}
+          {view != null ? <span className={s.chView}>{view}</span> : null}
+          {controls != null ? <span className={s.chControls}>{controls}</span> : null}
           <Menu label="Chart options" trigger={<IconButton icon={DotsThreeIcon} label="Chart options" />}>
             <MenuItem checked={asTable} onSelect={() => setAsTable(!asTable)}>
               Show as table
@@ -77,17 +100,30 @@ export function ChartCard({
           </Menu>
         </div>
       </div>
+      {lead ? (
+        <div className={s.chartLead}>
+          {lead.value != null ? <div className={s.summaryNum}>{lead.value}</div> : null}
+          {lead.detail != null ? <div className={s.delta}>{lead.detail}</div> : null}
+          {lead.note != null ? <div className={s.delta}>{lead.note}</div> : null}
+        </div>
+      ) : null}
       <div className={s.cbody}>
         {empty != null ? (
-          <EmptyState inline>{empty}</EmptyState>
+          <>
+            <EmptyState inline>{empty}</EmptyState>
+            {legendAction != null ? <div className={s.legend}>{legendAction}</div> : null}
+          </>
         ) : asTable ? (
-          <div className={s.tableScroll}>{table}</div>
+          <>
+            <div className={s.tableScroll}>{table}</div>
+            {legendAction != null ? <div className={s.legend}>{legendAction}</div> : null}
+          </>
         ) : (
           <>
             <div className={s.chartBody}>{children(focus)}</div>
-            {legend?.length ? (
+            {legend?.length || legendAction != null ? (
               <div className={s.legend}>
-                {legend.map((entry) => (
+                {(legend ?? []).map((entry) => (
                   <span
                     key={entry.key}
                     className={s.legendItem}
@@ -99,6 +135,7 @@ export function ChartCard({
                     {entry.label}
                   </span>
                 ))}
+                {legendAction}
               </div>
             ) : null}
           </>

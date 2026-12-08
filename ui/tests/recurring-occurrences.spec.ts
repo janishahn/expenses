@@ -58,8 +58,8 @@ async function seedWeeklyRule(
   return { id: ((await response.json()) as { id: number }).id, name }
 }
 
-test.describe("Recurring occurrences page", () => {
-  test("shows the rule summary and every posted transaction with exact amounts", async ({
+test.describe("Recurring full view", () => {
+  test("shows the peek's content at page width, edits the rule, and lists every posted transaction", async ({
     page,
     request,
     baseURL,
@@ -67,16 +67,35 @@ test.describe("Recurring occurrences page", () => {
     const { id, name } = await seedWeeklyRule(request, true)
     await runCatchUp(baseURL!)
 
-    await page.goto(`/recurring/${id}/occurrences`)
+    await page.goto(`/recurring?peek=${id}`)
+    const peek = page.getByRole("complementary", { name })
+    await expect(peek.getByRole("list", { name: "Posted" }).getByRole("listitem")).toHaveCount(3)
+    await peek.getByRole("button", { name: "Open full view" }).click()
+    await expect(page).toHaveURL(new RegExp(`/recurring/${id}/occurrences$`))
+
     await expect(page.getByRole("heading", { level: 1, name })).toBeVisible()
     const main = page.getByRole("main")
-    await expect(main).toContainText(/Amount\s*123,45\s*€\s*every week/)
-    await expect(main).toContainText(/Posting\s*Automatic\s*no end date/)
-    await expect(main).toContainText(/Posted\s*6\s*740,70\s*€ in total/)
+    await expect(main.getByRole("button", { name: "Edit Amount" })).toContainText(/123,45\s*€/)
+    await expect(main.getByRole("button", { name: "Edit Amount" })).toContainText("every week")
+    await expect(main.getByRole("button", { name: /^Repeats / })).toContainText("Every week")
+    await expect(main.getByRole("switch", { name: "Post automatically" })).toBeChecked()
+    await expect(main.locator("section").filter({ hasText: "Cost" })).toContainText("Per year")
+    await expect(main.locator("section").filter({ hasText: "Upcoming" })).toContainText(/Next on \d{1,2} \w{3}/)
 
-    const posted = page.getByRole("list", { name: "Posted transactions" })
+    const posted = page.getByRole("list", { name: "Posted" })
     await expect(posted.getByRole("listitem")).toHaveCount(6)
     await expect(posted.getByRole("listitem").first()).toContainText(/123,45\s*€/)
+
+    await main.getByRole("button", { name: "Edit Amount" }).click()
+    await main.getByRole("textbox", { name: "Amount" }).fill("130,00")
+    await main.getByRole("textbox", { name: "Amount" }).press("Enter")
+    await expect(main.getByRole("button", { name: "Edit Amount" })).toContainText(/130,00\s*€/)
+    await expect
+      .poll(async () => {
+        const rules = ((await (await request.get("/api/recurring")).json()) as { rules: Array<{ id: number; amount_cents: number }> }).rules
+        return rules.find((rule) => rule.id === id)?.amount_cents
+      })
+      .toBe(13000)
 
     await posted.getByRole("listitem").first().click()
     await expect(page).toHaveURL(/\/transactions\/\d+/)

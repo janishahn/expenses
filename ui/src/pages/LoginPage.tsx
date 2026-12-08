@@ -12,6 +12,7 @@ function LoginPage() {
   const [username, setUsername] = useState(() => searchParams.get("username") || "")
   const [password, setPassword] = useState("")
   const [errorMessage, setErrorMessage] = useState("")
+  const [fieldErrors, setFieldErrors] = useState<{ username?: string; password?: string }>({})
   const [submitting, setSubmitting] = useState(false)
 
   const redirectTarget = searchParams.get("redirect")
@@ -20,6 +21,12 @@ function LoginPage() {
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setErrorMessage("")
+    const empty = {
+      username: username.trim() ? undefined : "Enter your username.",
+      password: password ? undefined : "Enter your password.",
+    }
+    setFieldErrors(empty)
+    if (empty.username || empty.password) return
     setSubmitting(true)
     try {
       await login({ username, password })
@@ -48,7 +55,7 @@ function LoginPage() {
       }
     >
       <FieldGrid stacked>
-        <Field label="Username">
+        <Field label="Username" error={fieldErrors.username}>
           <TextField
             value={username}
             onChange={(event) => setUsername(event.target.value)}
@@ -60,7 +67,7 @@ function LoginPage() {
             autoFocus
           />
         </Field>
-        <Field label="Password">
+        <Field label="Password" error={fieldErrors.password}>
           <TextField
             type="password"
             value={password}

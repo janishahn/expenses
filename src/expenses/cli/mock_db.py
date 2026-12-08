@@ -9,15 +9,18 @@ overwriting.  Pass --yes (or -y) to skip the prompt.
 
 import argparse
 import hashlib
+import math
 import shutil
 import sqlite3
 import sys
-from datetime import date, datetime, time, timedelta
-from decimal import Decimal
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, time, timedelta
+from decimal import ROUND_DOWN, Decimal
 from io import BytesIO
 from pathlib import Path
+from typing import Literal
 
-from sqlalchemy import select
+from sqlalchemy import insert, select
 from sqlalchemy.orm import Session
 
 # ── helpers ──────────────────────────────────────────────────────────────────
@@ -53,6 +56,192 @@ def _run_migrations(root_dir: Path) -> None:
     cfg = Config(str(root_dir / "alembic.ini"))
     cfg.set_main_option("sqlalchemy.url", get_settings().database_url)
     alembic_command.upgrade(cfg, "head")
+
+
+# ── demo market ───────────────────────────────────────────────────────────────
+# Invented securities for the demo portfolio. The unassigned XX prefix and
+# five-letter tickers keep them from matching a real listing.
+# tests/e2e_market_provider.py serves the same closes offline, so the app's
+# sync leaves the seeded prices as they are.
+
+
+@dataclass(frozen=True)
+class DemoSecurity:
+    isin: str
+    ticker: str  # OpenFIGI's Xetra ticker; Yahoo lists it as <ticker>.DE
+    name: str
+    figi_type: str  # OpenFIGI's securityType
+    yahoo_type: str  # Yahoo's instrumentType
+    kind: str  # what the app derives from the two types
+    level: float  # price in EUR at the start of 2024
+    drift: float  # yearly
+    split: bool = False  # 4:1 on demo_split_on
+    stale: bool = False  # last traded 30 days ago
+    logo: bool = False
+
+    @property
+    def symbol(self) -> str:
+        return f"{self.ticker}.DE"
+
+
+DEMO_SECURITIES = (
+    DemoSecurity(
+        "XXDEMO000015",
+        "MERWE",
+        "Meridian World Equity UCITS ETF",
+        "ETP",
+        "ETF",
+        "etf",
+        92.0,
+        0.08,
+        logo=True,
+    ),
+    DemoSecurity(
+        "XXDEMO000023",
+        "MEREM",
+        "Meridian Emerging Markets UCITS ETF",
+        "ETP",
+        "ETF",
+        "etf",
+        31.0,
+        0.04,
+    ),
+    DemoSecurity(
+        "XXDEMO000031",
+        "KESGB",
+        "Kestrel Euro Government Bond UCITS ETF",
+        "ETP",
+        "ETF",
+        "etf",
+        48.0,
+        0.01,
+    ),
+    DemoSecurity(
+        "XXDEMO000049",
+        "SOLGD",
+        "Solvar Physical Gold ETC",
+        "ETP",
+        "EQUITY",
+        "etc",
+        71.0,
+        0.12,
+    ),
+    DemoSecurity(
+        "XXDEMO000056",
+        "HALRB",
+        "Halvard Robotik AG",
+        "Common Stock",
+        "EQUITY",
+        "stock",
+        45.0,
+        0.18,
+        split=True,
+    ),
+    DemoSecurity(
+        "XXDEMO000064",
+        "NORLE",
+        "Nordlicht Energie SE",
+        "Common Stock",
+        "EQUITY",
+        "stock",
+        24.0,
+        0.02,
+    ),
+    DemoSecurity(
+        "XXDEMO000072",
+        "VERPH",
+        "Verden Pharma AG",
+        "Common Stock",
+        "EQUITY",
+        "stock",
+        86.0,
+        -0.03,
+    ),
+    DemoSecurity(
+        "XXDEMO000080",
+        "QUISW",
+        "Quillon Software SE",
+        "Common Stock",
+        "EQUITY",
+        "stock",
+        132.0,
+        0.15,
+    ),
+    DemoSecurity(
+        "XXDEMO000098",
+        "TALVK",
+        "Talvik Versicherung AG",
+        "Common Stock",
+        "EQUITY",
+        "stock",
+        210.0,
+        0.06,
+    ),
+    DemoSecurity(
+        "XXDEMO000106",
+        "BRENW",
+        "Brennwald Logistik AG",
+        "Common Stock",
+        "EQUITY",
+        "stock",
+        18.0,
+        -0.05,
+        stale=True,
+    ),
+)
+# Booked, but no market knows it: it stays unresolved and unpriced.
+DEMO_UNPRICED_ISIN = "XXDEMO000114"
+_DEMO_EPOCH = date(2024, 1, 1)
+
+
+def demo_close(security: DemoSecurity, day: date) -> Decimal:
+    """Yahoo's close for `day` in EUR, adjusted for later splits."""
+    t = (day - _DEMO_EPOCH).days
+    phase = int(security.isin[-4:-1])
+    digest = hashlib.sha256(f"{security.isin}{day}".encode()).digest()
+    noise = int.from_bytes(digest[:4]) / 2**32 - 0.5
+    factor = (1 + security.drift) ** (t / 365) * (
+        1
+        + 0.07 * math.sin(t / 61 + phase)
+        + 0.03 * math.sin(t / 17 + 2 * phase)
+        + 0.012 * noise
+    )
+    return Decimal(f"{security.level * factor:.2f}")
+
+
+def demo_close_micros(security: DemoSecurity, day: date, today: date) -> int:
+    """The close as the app stores it: in micros, before any later split."""
+    ratio = 4 if security.split and day < demo_split_on(today) else 1
+    return int(demo_close(security, day) * ratio * 10**6)
+
+
+def demo_split_on(today: date) -> date:
+    """The Monday about 100 days ago."""
+    day = today - timedelta(days=100)
+    return day - timedelta(days=day.weekday())
+
+
+def demo_last_close(security: DemoSecurity, today: date) -> date:
+    return _weekday_on_or_before(today - timedelta(days=30 if security.stale else 1))
+
+
+def demo_trading_days(start: date, end: date) -> list[date]:
+    days = (start + timedelta(days=n) for n in range((end - start).days + 1))
+    return [day for day in days if day.weekday() < 5]
+
+
+def demo_logo_png() -> bytes:
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGB", (100, 100), (29, 78, 216))
+    ImageDraw.Draw(image).ellipse((25, 25, 74, 74), fill="white")
+    out = BytesIO()
+    image.save(out, format="PNG")
+    return out.getvalue()
+
+
+def _weekday_on_or_before(day: date) -> date:
+    return day - timedelta(days=max(0, day.weekday() - 4))
 
 
 # ── seeding ───────────────────────────────────────────────────────────────────
@@ -1039,6 +1228,350 @@ def _seed(session: Session) -> None:  # noqa: C901
         )
     )
 
+    _seed_portfolio(session, today)
+    _seed_portfolio_reports(session)
+
+
+def _seed_portfolio(session: Session, today: date) -> None:
+    """Three depots and a paper depot of DEMO_SECURITIES with their stored closes, so
+    the portfolio shows without network access. The third depot starts from the bank's
+    holdings file, so its gaps show as derived entries."""
+    from expenses.db.models import (
+        Instrument,
+        InstrumentSplit,
+        PortfolioAccount,
+        PortfolioPreference,
+        PriceDaily,
+    )
+    from expenses.schemas import PortfolioTransactionIn
+    from expenses.services import market_data
+    from expenses.services.portfolio.ledger import (
+        SnapshotPosition,
+        create_snapshot,
+        create_transactions,
+    )
+
+    session.add(
+        PortfolioPreference(user_id=1, portfolio_enabled=True, expenses_enabled=True)
+    )
+    long_term = PortfolioAccount(user_id=1, name="Long-term", institution="Harbor Bank")
+    trading = PortfolioAccount(user_id=1, name="Trading", institution="Northbroker")
+    ideas = PortfolioAccount(user_id=1, name="Ideas", kind="paper")
+    family = PortfolioAccount(user_id=1, name="Family", institution="Riverside Bank")
+    session.add_all([long_term, trading, ideas, family])
+    session.flush()
+
+    isin = {security.ticker: security.isin for security in DEMO_SECURITIES}
+    by_isin = {security.isin: security for security in DEMO_SECURITIES}
+    bookings: list[PortfolioTransactionIn] = []
+
+    def ago(days: int) -> date:
+        return _weekday_on_or_before(today - timedelta(days=days))
+
+    def close(ticker: str, on: date) -> Decimal:
+        return Decimal(demo_close_micros(by_isin[isin[ticker]], on, today)).scaleb(-6)
+
+    def cents(euros: Decimal) -> int:
+        return int(euros.quantize(Decimal("0.01")).scaleb(2))
+
+    def capital_gains_tax(gain_cents: int) -> int:
+        return max(0, int((gain_cents * Decimal("0.26375")).quantize(Decimal(1))))
+
+    def trade(
+        kind: Literal["buy", "sell"],
+        account: PortfolioAccount,
+        security_isin: str,
+        on: date,
+        quantity: Decimal,
+        price: Decimal,
+        *,
+        fee_cents: int = 495,
+        tax_cents: int = 0,
+    ) -> int:
+        gross = cents(quantity * price)
+        net = -(gross + fee_cents) if kind == "buy" else gross - fee_cents - tax_cents
+        bookings.append(
+            PortfolioTransactionIn(
+                account_id=account.id,
+                kind=kind,
+                occurred_on=on,
+                isin=security_isin,
+                quantity_e8=int(quantity.scaleb(8)),
+                price_micros=int(price.scaleb(6)),
+                gross_cents=gross,
+                fee_cents=fee_cents,
+                tax_cents=tax_cents,
+                net_cents=net,
+            )
+        )
+        return gross + fee_cents if kind == "buy" else gross - fee_cents
+
+    def buy(account: PortfolioAccount, ticker: str, on: date, shares: int) -> int:
+        return trade(
+            "buy", account, isin[ticker], on, Decimal(shares), close(ticker, on)
+        )
+
+    def sell(
+        account: PortfolioAccount, ticker: str, on: date, shares: int, cost_cents: int
+    ) -> None:
+        price = close(ticker, on)
+        proceeds = cents(shares * price) - 495
+        trade(
+            "sell",
+            account,
+            isin[ticker],
+            on,
+            Decimal(shares),
+            price,
+            tax_cents=capital_gains_tax(proceeds - cost_cents),
+        )
+
+    def savings_plan(
+        account: PortfolioAccount, ticker: str, euros: int, months: int
+    ) -> None:
+        for back in range(months, -1, -1):
+            year, month = divmod(today.year * 12 + today.month - 1 - back, 12)
+            on = date(year, month + 1, 2)
+            on += timedelta(days=(7 - on.weekday()) % 7 if on.weekday() > 4 else 0)
+            if on >= today:
+                continue
+            price = close(ticker, on)
+            shares = (euros / price).quantize(Decimal("0.001"), rounding=ROUND_DOWN)
+            trade("buy", account, isin[ticker], on, shares, price, fee_cents=0)
+
+    def dividends(
+        account: PortfolioAccount,
+        ticker: str,
+        dates: list[tuple[int, int]],
+        held_from: date,
+        held_until: date,
+        shares: int,
+        per_share: str,
+    ) -> None:
+        for year in range(today.year - 3, today.year + 1):
+            for month, day in dates:
+                on = _weekday_on_or_before(date(year, month, day))
+                if not held_from < on < min(held_until, today):
+                    continue
+                gross = cents(shares * Decimal(per_share))
+                tax = capital_gains_tax(gross)
+                bookings.append(
+                    PortfolioTransactionIn(
+                        account_id=account.id,
+                        kind="dividend",
+                        occurred_on=on,
+                        isin=isin[ticker],
+                        quantity_e8=shares * 10**8,
+                        price_micros=int(Decimal(per_share).scaleb(6)),
+                        gross_cents=gross,
+                        tax_cents=tax,
+                        net_cents=gross - tax,
+                    )
+                )
+
+    # Long-term: an ETF core with savings plans, a bond ETF, gold and a fund
+    # no market lists.
+    buy(long_term, "MERWE", ago(720), 40)
+    savings_plan(long_term, "MERWE", 250, 23)
+    savings_plan(long_term, "MEREM", 75, 17)
+    bond_from = ago(600)
+    buy(long_term, "KESGB", bond_from, 45)
+    dividends(long_term, "KESGB", [(6, 15), (12, 15)], bond_from, today, 45, "0.62")
+    buy(long_term, "SOLGD", ago(420), 20)
+    trade("buy", long_term, DEMO_UNPRICED_ISIN, ago(270), Decimal(15), Decimal("64.2"))
+    for year, tax_cents in ((today.year - 1, 1_840), (today.year, 2_315)):
+        on = _weekday_on_or_before(date(year, 1, 2))
+        if on < ago(720) or on >= today:
+            continue
+        bookings.append(
+            PortfolioTransactionIn(
+                account_id=long_term.id,
+                kind="tax",
+                occurred_on=on,
+                isin=isin["MERWE"],
+                tax_cents=tax_cents,
+                net_cents=-tax_cents,
+                note=f"Vorabpauschale {year - 1}",
+            )
+        )
+
+    # Trading: single stocks, with a split, sales, dividends and a stale price.
+    buy(trading, "HALRB", ago(500), 12)
+    bookings.append(
+        PortfolioTransactionIn(
+            account_id=trading.id,
+            kind="split",
+            occurred_on=demo_split_on(today),
+            isin=isin["HALRB"],
+            split_numerator=4,
+            split_denominator=1,
+        )
+    )
+    buy(trading, "HALRB", ago(40), 20)
+    energy_from = ago(650)
+    buy(trading, "NORLE", energy_from, 80)
+    dividends(trading, "NORLE", [(5, 12)], energy_from, today, 80, "0.85")
+    pharma_from = ago(480)
+    buy(trading, "VERPH", pharma_from, 25)
+    dividends(trading, "VERPH", [(4, 24)], pharma_from, today, 25, "2.10")
+    software_cost = buy(trading, "QUISW", ago(560), 30)
+    sell(trading, "QUISW", ago(150), 12, software_cost * 12 // 30)
+    insurance_from, insurance_until = ago(700), ago(220)
+    insurance_cost = buy(trading, "TALVK", insurance_from, 15)
+    dividends(trading, "TALVK", [(5, 6)], insurance_from, insurance_until, 15, "9.40")
+    sell(trading, "TALVK", insurance_until, 15, insurance_cost)
+    buy(trading, "BRENW", ago(330), 60)
+    bookings.append(
+        PortfolioTransactionIn(
+            account_id=trading.id,
+            kind="fee",
+            occurred_on=ago(200),
+            fee_cents=1_200,
+            net_cents=-1_200,
+            note="Custody fee",
+        )
+    )
+
+    # Ideas: a paper depot, left out of the real totals.
+    buy(ideas, "VERPH", ago(60), 10)
+    buy(ideas, "NORLE", ago(30), 40)
+
+    # Family: starts from the bank's holdings file. Two sales of shares never
+    # booked, and a later file that holds more of one security and less of
+    # another than the bookings.
+    first_file, second_file = ago(120), ago(15)
+    buy(family, "SOLGD", ago(80), 5)
+    for ticker, on, shares in (("VERPH", ago(45), 6), ("NORLE", ago(30), 4)):
+        trade("sell", family, isin[ticker], on, Decimal(shares), close(ticker, on))
+
+    create_transactions(session, 1, [(booking, "manual", None) for booking in bookings])
+
+    files = {
+        first_file: (("MERWE", 30), ("SOLGD", 10)),
+        second_file: (("MERWE", 32), ("SOLGD", 13)),
+    }
+    for taken_on, held in files.items():
+        create_snapshot(
+            session,
+            1,
+            family.id,
+            taken_on=taken_on,
+            source="consorsbank_csv",
+            content_hash=hashlib.sha256(str(taken_on).encode()).hexdigest(),
+            quantity_decimals=3,
+            positions=[
+                SnapshotPosition(
+                    isin=isin[ticker],
+                    quantity_e8=shares * 10**8,
+                    cost_cents=cents(shares * close(ticker, first_file)),
+                )
+                for ticker, shares in held
+            ],
+        )
+
+    now = datetime.now(UTC).replace(tzinfo=None)
+    earliest: dict[str, date] = {}
+    for booking in bookings:
+        if booking.isin is not None:
+            earliest[booking.isin] = min(
+                earliest.get(booking.isin, booking.occurred_on), booking.occurred_on
+            )
+    instruments = {
+        instrument.isin: instrument
+        for instrument in session.scalars(select(Instrument))
+    }
+    for security in DEMO_SECURITIES:
+        instrument = instruments[security.isin]
+        last = demo_last_close(security, today)
+        instrument.name = security.name
+        instrument.kind = security.kind
+        instrument.yahoo_symbol = security.symbol
+        instrument.symbol_status = "resolved"
+        instrument.symbol_checked_at = now
+        instrument.prices_synced_through = last
+        instrument.logo_checked_at = now
+        if security.logo:
+            instrument.logo_png = demo_logo_png()
+        if security.split:
+            session.add(
+                InstrumentSplit(
+                    instrument_id=instrument.id,
+                    split_on=demo_split_on(today),
+                    numerator=4,
+                    denominator=1,
+                )
+            )
+        # From where the app's backfill starts.
+        session.execute(
+            insert(PriceDaily),
+            [
+                {
+                    "instrument_id": instrument.id,
+                    "trade_date": day,
+                    "close_micros": demo_close_micros(security, day, today),
+                }
+                for day in demo_trading_days(
+                    market_data.history_start(earliest[security.isin]), last
+                )
+            ],
+        )
+    # The performance chart compares with the world ETF.
+    preference = session.get(PortfolioPreference, 1)
+    assert preference is not None
+    preference.benchmark_instrument_id = instruments[isin["MERWE"]].id
+    unpriced = instruments[DEMO_UNPRICED_ISIN]
+    unpriced.symbol_status = "unresolved"
+    unpriced.symbol_checked_at = now
+    unpriced.logo_checked_at = now
+    session.commit()
+
+
+# ── portfolio reports (team T): tags, targets, fund types and a note ───────────
+
+
+def _seed_portfolio_reports(session: Session) -> None:
+    """Tags with targets, fund types and a note on the demo securities, for the
+    year summary's Vorabpauschale estimate and the allocation by tag."""
+    from expenses.db.models import (
+        Instrument,
+        PortfolioInstrumentSetting,
+        PortfolioTagTarget,
+    )
+
+    ids = dict(session.execute(select(Instrument.isin, Instrument.id)).tuples().all())
+    by_ticker = {security.ticker: ids[security.isin] for security in DEMO_SECURITIES}
+    settings = {
+        "MERWE": ("World", "equity", "Core holding, bought by savings plan."),
+        "MEREM": ("Emerging", None, None),
+        "KESGB": ("Bonds", "other", None),
+        "SOLGD": ("Gold", None, None),
+        "HALRB": ("Stocks", None, None),
+        "NORLE": ("Stocks", None, None),
+        "VERPH": ("Stocks", None, None),
+        "QUISW": ("Stocks", None, None),
+    }
+    session.add_all(
+        PortfolioInstrumentSetting(
+            user_id=1,
+            instrument_id=by_ticker[ticker],
+            tag=tag,
+            fund_type=fund_type,
+            note=note,
+        )
+        for ticker, (tag, fund_type, note) in settings.items()
+    )
+    session.add_all(
+        PortfolioTagTarget(user_id=1, tag=tag, target_bp=target_bp)
+        for tag, target_bp in (
+            ("World", 6_000),
+            ("Emerging", 1_000),
+            ("Bonds", 1_500),
+            ("Gold", 500),
+            ("Stocks", 1_000),
+        )
+    )
+    session.commit()
+
 
 def _worst_case(session: Session) -> None:
     """Swap the demo names for the longest and oddest values real data produces.
@@ -1263,7 +1796,10 @@ def seed(yes: bool = False, worst_case: bool = False) -> int:
         "  → 11 recurring rules that posted salary, rent, and bills\n"
         "  → budgets, a balance anchor, templates, and three durable purchases\n"
         "  → linked reimbursement example and soft-deleted transaction sample\n"
-        "  → generated PNG receipt attachments and bank reconciliation examples"
+        "  → generated PNG receipt attachments and bank reconciliation examples\n"
+        "  → a portfolio in three depots and a paper depot: savings plans, sales,"
+        " dividends, taxes, a split, a stale and an unpriced security, a"
+        " comparison ETF, offline closes, and a depot from holdings files with gaps"
     )
     return 0
 

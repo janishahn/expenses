@@ -4563,20 +4563,34 @@ class InsightsService:
         self,
         period: Period,
         *,
-        months_back: int = 12,
         tag_ids: Optional[list[int]] = None,
         excluded_tag_ids: Optional[list[int] | tuple[int, ...]] = None,
         spread_durables: bool = False,
     ) -> list[dict[str, object]]:
-        start_month = month_start(period.start.year, period.start.month)
-        end_month = month_start(period.end.year, period.end.month)
+        """One point per month of the period that the records reach.
+
+        The series starts at the first transaction's month and ends at today's
+        or the last transaction's month, whichever is later.
+        """
+        first_date, last_date = self.session.execute(
+            select(func.min(Transaction.date), func.max(Transaction.date)).where(
+                Transaction.user_id == self.user_id,
+                Transaction.deleted_at.is_(None),
+            )
+        ).one()
+        if first_date is None:
+            return []
+        start = max(period.start, first_date)
+        end = min(period.end, max(last_date, local_today()))
+        if start > end:
+            return []
+        start_month = month_start(start.year, start.month)
+        end_month = month_start(end.year, end.month)
         months: list[date] = []
         current = start_month
         while current <= end_month:
             months.append(current)
             current = add_months(current, 1)
-        if len(months) > months_back:
-            months = months[-months_back:]
 
         base_start = months[0]
         base_end = period.end

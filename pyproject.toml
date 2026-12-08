@@ -27,6 +27,7 @@ dependencies = [
     "pillow>=13.0.0",
     "pyjwt[crypto]>=2.10.1",
     "cryptography>=46.0.0",
+    "pypdfium2>=5.15.2",
 ]
 
 [project.scripts]

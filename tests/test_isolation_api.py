@@ -2,9 +2,20 @@ import contextlib
 from datetime import date, datetime
 
 from fastapi.testclient import TestClient
+from sqlalchemy import update
+from test_market_data import FakeMarket
 
 import expenses.app as app_main
-from expenses.db.models import BalanceAnchor, Category, Transaction, TransactionType
+from expenses.api import portfolio_routes
+from expenses.db.models import (
+    BalanceAnchor,
+    Category,
+    Instrument,
+    InstrumentSplit,
+    PriceDaily,
+    Transaction,
+    TransactionType,
+)
 
 
 def _credentials(username: str, password: str) -> dict[str, str]:
@@ -796,3 +807,184 @@ def test_report_and_attachment_downloads_are_user_scoped(
     assert bootstrap_report.content == b"pdf-for-1"
 
     assert captured_user_ids == [2, 1]
+
+
+def test_portfolio_data_is_user_scoped(
+    anonymous_api_client: TestClient, monkeypatch
+) -> None:
+    client = anonymous_api_client
+    # New ISINs are looked up after the response; this market knows none.
+    monkeypatch.setattr(portfolio_routes, "new_client", FakeMarket().client)
+    _setup_bootstrap(client)
+    headers = _csrf_headers(client)
+    depot = client.post(
+        "/api/portfolio/accounts", headers=headers, json={"name": "Depot"}
+    )
+    assert depot.status_code == 200
+    depot_id = depot.json()["id"]
+    buy = client.post(
+        "/api/portfolio/transactions",
+        headers=headers,
+        json={
+            "account_id": depot_id,
+            "kind": "buy",
+            "occurred_on": "2026-01-05",
+            "isin": "IE00B4L5Y983",
+            "quantity_e8": 1_000_000_000,
+            "price_micros": 100_000_000,
+            "gross_cents": 100_000,
+            "net_cents": -100_000,
+        },
+    )
+    assert buy.status_code == 200
+    buy_id = buy.json()["id"]
+    instrument_id = buy.json()["instrument"]["id"]
+    price = client.put(
+        f"/api/portfolio/instruments/{instrument_id}/manual-prices",
+        headers=headers,
+        json={"price_date": "2026-01-06", "price_micros": 101_000_000},
+    )
+    assert price.status_code == 200
+    preferences = client.put(
+        "/api/portfolio/preferences",
+        headers=headers,
+        json={"expenses_enabled": True, "portfolio_enabled": True},
+    )
+    assert preferences.status_code == 200
+    # Closes and a split, as the sync job stores them for the owner's buy.
+    db_gen = app_main.app.dependency_overrides[app_main.get_db]()
+    db = next(db_gen)
+    db.execute(
+        update(Instrument)
+        .where(Instrument.id == instrument_id)
+        .values(
+            symbol_status="resolved",
+            yahoo_symbol="EUNL.DE",
+        )
+    )
+    db.add(
+        InstrumentSplit(
+            instrument_id=instrument_id,
+            split_on=date(2026, 2, 2),
+            numerator=2,
+            denominator=1,
+        )
+    )
+    db.add_all(
+        PriceDaily(instrument_id=instrument_id, trade_date=day, close_micros=50_000_000)
+        for day in (date(2026, 1, 2), date(2026, 3, 2))
+    )
+    db.commit()
+    with contextlib.suppress(StopIteration):
+        next(db_gen)
+
+    client.cookies.clear()
+    _signup(client, "member", "member-pass")
+    _login(client, "member", "member-pass")
+    headers = _csrf_headers(client)
+
+    assert client.get("/api/portfolio/accounts").json() == {"accounts": []}
+    assert client.get("/api/portfolio/transactions").json() == {"transactions": []}
+    assert client.get("/api/portfolio/preferences").json() == {
+        "expenses_enabled": True,
+        "portfolio_enabled": False,
+        "phone_tabs": None,
+        "benchmark": None,
+    }
+    assert client.get("/api/portfolio/holdings").json()["holdings"] == []
+    assert client.get("/api/portfolio/realized-gains").json()["sales"] == []
+    override = client.post(
+        "/api/portfolio/instruments",
+        headers=headers,
+        json={"isin": "IE00B4L5Y983", "yahoo_symbol": "OTHER.DE"},
+    )
+    assert override.status_code == 403
+    member_depot = client.post(
+        "/api/portfolio/accounts", headers=headers, json={"name": "Depot"}
+    )
+    assert member_depot.status_code == 200
+    foreign_requests = [
+        client.put(
+            f"/api/portfolio/accounts/{depot_id}", headers=headers, json={"name": "X"}
+        ),
+        client.post(f"/api/portfolio/accounts/{depot_id}/archive", headers=headers),
+        client.delete(f"/api/portfolio/accounts/{depot_id}", headers=headers),
+        client.delete(f"/api/portfolio/transactions/{buy_id}", headers=headers),
+        client.put(
+            f"/api/portfolio/transactions/{buy_id}",
+            headers=headers,
+            json={
+                "account_id": member_depot.json()["id"],
+                "kind": "fee",
+                "occurred_on": "2026-01-05",
+                "fee_cents": 100,
+                "net_cents": -100,
+            },
+        ),
+        client.post(
+            "/api/portfolio/transactions",
+            headers=headers,
+            json={
+                "account_id": depot_id,
+                "kind": "fee",
+                "occurred_on": "2026-01-05",
+                "fee_cents": 100,
+                "net_cents": -100,
+            },
+        ),
+        client.get(f"/api/portfolio/instruments/{instrument_id}/manual-prices"),
+        client.get(f"/api/portfolio/instruments/{instrument_id}/prices"),
+        client.get(f"/api/portfolio/instruments/{instrument_id}/intraday"),
+        client.put(
+            f"/api/portfolio/instruments/{instrument_id}/manual-prices",
+            headers=headers,
+            json={"price_date": "2026-01-06", "price_micros": 1},
+        ),
+        client.delete(
+            f"/api/portfolio/instruments/{instrument_id}/manual-prices/2026-01-06",
+            headers=headers,
+        ),
+    ]
+    assert [response.status_code for response in foreign_requests] == [404] * len(
+        foreign_requests
+    )
+    # A later buy of the same security shows nothing of the owner's earlier one.
+    member_buy = client.post(
+        "/api/portfolio/transactions",
+        headers=headers,
+        json={
+            "account_id": member_depot.json()["id"],
+            "kind": "buy",
+            "occurred_on": "2026-03-02",
+            "isin": "IE00B4L5Y983",
+            "quantity_e8": 100_000_000,
+            "price_micros": 50_000_000,
+            "gross_cents": 5_000,
+            "net_cents": -5_000,
+        },
+    )
+    assert member_buy.status_code == 200
+    history = client.get(f"/api/portfolio/instruments/{instrument_id}/prices")
+    assert [price["on"] for price in history.json()["prices"]] == ["2026-03-02"]
+    [member_holding] = client.get(
+        "/api/portfolio/holdings", params={"as_of": "2026-03-02"}
+    ).json()["holdings"]
+    assert member_holding["pending_split"] is None
+
+    client.cookies.clear()
+    _login(client, "bootstrap", "bootstrap-pass")
+    [owner_buy] = client.get("/api/portfolio/transactions").json()["transactions"]
+    assert (owner_buy["id"], owner_buy["kind"]) == (buy_id, "buy")
+    owner_prices = client.get(
+        f"/api/portfolio/instruments/{instrument_id}/manual-prices"
+    ).json()["prices"]
+    assert owner_prices == [{"price_date": "2026-01-06", "price_micros": 101_000_000}]
+    assert client.get("/api/auth/me").json()["user"]["portfolio_enabled"] is True
+    [owner_holding] = client.get(
+        "/api/portfolio/holdings", params={"as_of": "2026-03-02"}
+    ).json()["holdings"]
+    assert owner_holding["pending_split"] == {
+        "on": "2026-02-02",
+        "ratio": "2:1",
+        "account_ids": [depot_id],
+    }

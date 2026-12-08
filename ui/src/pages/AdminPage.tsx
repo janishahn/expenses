@@ -4,8 +4,8 @@ import { ArrowRightIcon } from "@phosphor-icons/react/ArrowRight"
 import { CheckCircleIcon } from "@phosphor-icons/react/CheckCircle"
 import { DownloadSimpleIcon } from "@phosphor-icons/react/DownloadSimple"
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/MagnifyingGlass"
-import { ThermometerHotIcon } from "@phosphor-icons/react/ThermometerHot"
 import { WarningIcon } from "@phosphor-icons/react/Warning"
+import { WarningCircleIcon } from "@phosphor-icons/react/WarningCircle"
 import { Navigate, useParams } from "react-router-dom"
 import { apiFetch, getApiErrorMessage } from "../app/api"
 import type { components } from "../app/api-schema"
@@ -94,7 +94,7 @@ const LOG_FILTERS: Array<{ value: LogFilter; label: string }> = [
 ]
 const HEALTH_STATUS = {
   healthy: { label: "Healthy", tone: "ok", icon: CheckCircleIcon },
-  warm: { label: "Warm", tone: "neutral", icon: ThermometerHotIcon },
+  warm: { label: "Warning", tone: "neutral", icon: WarningCircleIcon },
   critical: { label: "Critical", tone: "bad", icon: WarningIcon },
 } as const
 
@@ -115,12 +115,17 @@ const levelLabel = (level: string) =>
 const logTime = (iso: string) => `${formatShortDate(iso).replace(/ \d{4}$/, "")} ${iso.slice(11, 16)}`
 const sameEntry = (a: LogEntry, b: LogEntry) => a.timestamp === b.timestamp && a.event === b.event && a.request_id === b.request_id
 
-function HealthSection() {
-  const { data, error } = useQuery({
+// Health polls its readings; System reads them once.
+function useSystemHealth(refetchInterval: number | false) {
+  return useQuery({
     queryKey: ["admin", "system-health"],
     queryFn: () => apiFetch<SystemHealth>("/api/admin/system-health"),
-    refetchInterval: 60_000,
+    refetchInterval,
   })
+}
+
+function HealthSection() {
+  const { data, error } = useSystemHealth(60_000)
   if (error) return <ErrorBody message="Unable to load server health." />
   if (!data) return <LoadingBody label="Loading server health…" />
   const status = HEALTH_STATUS[data.status]
@@ -131,7 +136,7 @@ function HealthSection() {
           { label: "CPU temperature", value: data.cpu_temp_celsius === null ? "Not available" : `${DECIMAL.format(data.cpu_temp_celsius)} °C` },
           { label: "Load", value: formatPercent(data.cpu_load_percent) },
           { label: "Memory", value: gigabytes(data.ram_used_bytes), detail: `of ${gigabytes(data.ram_total_bytes)}` },
-          { label: "Disk", value: gigabytes(data.disk_used_bytes), detail: `of ${gigabytes(data.disk_total_bytes)}` },
+          { label: "Disk used", value: gigabytes(data.disk_used_bytes), detail: `of ${gigabytes(data.disk_total_bytes)}` },
         ]}
       />
       <Sheet title="Status" body="flush">
@@ -142,7 +147,6 @@ function HealthSection() {
         </SettingRow>
         <SettingRow label="Database">{fileSize(data.db_size_bytes)}</SettingRow>
         <SettingRow label="Receipts">{fileSize(data.receipts_size_bytes)}</SettingRow>
-        <SettingRow label="Free disk space">{fileSize(data.disk_free_bytes)}</SettingRow>
       </Sheet>
     </>
   )
@@ -197,7 +201,7 @@ function MaintenanceSection() {
 
   return (
     <>
-      <Sheet title="Maintenance" body="flush">
+      <Sheet body="flush">
         <SettingRow label="Database backup">
           <LinkButton variant="quiet" icon={DownloadSimpleIcon} to="/api/admin/download-db" reloadDocument aria-label="Download database backup">
             Download
@@ -273,7 +277,7 @@ function MaintenanceSection() {
               if (confirmed) purge.mutate(Number(days))
             }}
           >
-            {validDays && count ? `Purge ${count} transaction${count === 1 ? "" : "s"}` : "Purge"}
+            {validDays && count ? `Purge ${count} transaction${count === 1 ? "" : "s"}` : validDays && count === 0 ? "Nothing to purge" : "Purge"}
           </Button>
         </SettingRow>
         {!validDays ? <SettingRow label={<FieldError>Enter a whole number of days, at least 1.</FieldError>} /> : null}
@@ -420,15 +424,17 @@ function SystemSection() {
     queryKey: ["admin", "info"],
     queryFn: () => apiFetch<AdminInfo>("/api/admin/info"),
   })
-  if (error) return <ErrorBody message="Unable to load admin info." />
-  if (!data) return <LoadingBody label="Loading admin info…" />
+  // The info rounds the database size to 0.01 MB; Health's exact bytes keep both sections equal.
+  const health = useSystemHealth(false)
+  if (error || health.error) return <ErrorBody message="Unable to load admin info." />
+  if (!data || !health.data) return <LoadingBody label="Loading admin info…" />
   return (
-    <Sheet title="System">
+    <Sheet>
       <PropertyList wide>
         <Property label="Version">{data.app_version}</Property>
         <Property label="Environment">{data.environment}</Property>
         <Property label="Database">{data.db_path}</Property>
-        <Property label="Database size">{`${DECIMAL.format(data.db_size_mb)} MB`}</Property>
+        <Property label="Database size">{fileSize(health.data.db_size_bytes)}</Property>
         <Property label="Modified" empty={!data.db_modified}>
           {data.db_modified ? formatShortDateTime(data.db_modified) : "Unknown"}
         </Property>
@@ -462,11 +468,6 @@ function AdminPage() {
       groups={groups}
       current={key}
       page={key === "usage" && usageScope ? usageScopeTitle(usageScope) : undefined}
-      actions={
-        key === "usage" ? (
-          <SegmentedControl label="AI usage period" value={usagePeriod} options={USAGE_PERIODS} onChange={setUsagePeriod} />
-        ) : undefined
-      }
       peek={
         key === "logs" ? (
           selectedLog ? (
@@ -482,6 +483,11 @@ function AdminPage() {
       {key === "health" ? <HealthSection /> : null}
       {key === "maintenance" ? <MaintenanceSection /> : null}
       {key === "ai" ? <AISettingsPanel /> : null}
+      {key === "usage" ? (
+        <ViewRow>
+          <SegmentedControl label="AI usage period" value={usagePeriod} options={USAGE_PERIODS} onChange={setUsagePeriod} />
+        </ViewRow>
+      ) : null}
       {key === "usage" ? (
         <UsageSection
           key={[usagePeriod, usageScope && usageScopeTitle(usageScope), usageScope?.backend].join("|")}

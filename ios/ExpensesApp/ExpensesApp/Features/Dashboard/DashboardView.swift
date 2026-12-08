@@ -3,9 +3,10 @@ import SwiftUI
 
 struct DashboardView: View {
     @Environment(AppModel.self) private var model
-    @Binding var path: [Int]
+    @Binding var path: NavigationPath
     let openBudgets: () -> Void
     let openTransactions: () -> Void
+    let openPortfolio: () -> Void
     @State private var selectedPeriod = PeriodSelection.thisMonth
     @State private var excludedTagIDs: Set<Int> = []
     @State private var presentingFilters = false
@@ -14,6 +15,7 @@ struct DashboardView: View {
     @State private var loadedKey: String?
     @State private var loadedBalanceRevision: Int?
     @State private var loadedAt = Date.distantPast
+    @State private var netWorth: Result<PortfolioNetWorth, APIErrorInfo>?
 
     // An edit to a transaction reloads the charts with the summary.
     private var reloadKey: String {
@@ -23,7 +25,8 @@ struct DashboardView: View {
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
+        // The stack is the tab's or More's, so the Dashboard works in either.
+        Group {
             List {
                 if !excludedTagIDs.isEmpty {
                     Section {
@@ -114,6 +117,9 @@ struct DashboardView: View {
                     .expensesRowBackground()
 
                     BalanceSection(history: model.dashboardBalanceHistory, forecast: model.dashboardForecast)
+                    if model.modules.portfolio {
+                        NetWorthSection(netWorth: netWorth, openPortfolio: openPortfolio)
+                    }
                     SpendingBandsSection(bands: model.dashboardSpendingBands)
                     CategoryShareSection(donut: dashboard.donut)
 
@@ -158,7 +164,15 @@ struct DashboardView: View {
             .refreshable {
                 async let period: Void = loadPeriodData()
                 async let balance: Void = model.loadDashboardBalance()
+                if model.modules.portfolio {
+                    await loadNetWorth()
+                }
                 _ = await (period, balance)
+            }
+            .task(id: model.modules.portfolio ? "\(model.ledgerRevision)-\(model.portfolio.revision)" : nil) {
+                if model.modules.portfolio {
+                    await loadNetWorth()
+                }
             }
             .quickAddButton()
             .navigationTitle("Dashboard")
@@ -236,6 +250,13 @@ struct DashboardView: View {
     private var excludedTagNames: [String] {
         excludedTagIDs.sorted().compactMap { id in
             currentTags.first(where: { $0.id == id })?.name
+        }
+    }
+
+    private func loadNetWorth() async {
+        let result = await model.chart { try await $0.portfolioNetWorth(token: $1) }
+        if !Task.isCancelled {
+            netWorth = result
         }
     }
 
@@ -667,5 +688,170 @@ private struct CategoryShareSection: View {
             }
         }
         .expensesRowBackground()
+    }
+}
+
+/// The bank balance plus the value of every real depot, from the first booking, while the
+/// portfolio is on. Hidden until a real depot has held a priced value or holds an unpriced
+/// security.
+private struct NetWorthSection: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var scheme
+    @State private var selected: Date?
+
+    let netWorth: Result<PortfolioNetWorth, APIErrorInfo>?
+    let openPortfolio: () -> Void
+
+    private enum Line: CaseIterable {
+        case total
+        case portfolio
+        case balance
+
+        var title: String {
+            switch self {
+            case .total: "Net worth"
+            case .portfolio: "Portfolio"
+            case .balance: "Balance"
+            }
+        }
+
+        func cents(_ point: PortfolioNetWorthPoint) -> Int {
+            switch self {
+            case .total: point.totalCents
+            case .portfolio: point.portfolioCents
+            case .balance: point.balanceCents
+            }
+        }
+    }
+
+    var body: some View {
+        Group {
+            switch netWorth {
+            case nil:
+                section {
+                    ChartMessage(text: "Loading…")
+                }
+            case .failure:
+                section {
+                    ChartMessage(text: "Net worth is unavailable.")
+                }
+            case .success(let data) where data.unpriced.isEmpty && !data.points.contains(where: { $0.portfolioCents != 0 }):
+                // Before the first booking in a real depot the series is the balance alone.
+                EmptyView()
+            case .success(let data):
+                let points = thinned(data.points)
+                section {
+                    VStack(alignment: .leading, spacing: Spacing.m) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            if let today = points.last {
+                                // At the largest sizes "today" goes under the amount rather than
+                                // breaking.
+                                ViewThatFits(in: .horizontal) {
+                                    HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
+                                        todayAmount(today)
+                                        todayWord
+                                    }
+                                    VStack(alignment: .leading, spacing: 0) {
+                                        todayAmount(today)
+                                        todayWord
+                                    }
+                                }
+                            }
+                            if !data.unpriced.isEmpty {
+                                Text(unpricedText(data.unpriced.count))
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        chart(points, unpriced: !data.unpriced.isEmpty)
+                        ChartLegend {
+                            ForEach(Line.allCases, id: \.self) { line in
+                                ChartLegendItem(title: line.title, color: color(line), mark: .line)
+                            }
+                        }
+                    }
+                    .padding(.vertical, Spacing.s)
+                }
+            }
+        }
+    }
+
+    // The card's lead figure.
+    private func todayAmount(_ today: PortfolioNetWorthPoint) -> some View {
+        FittingAmount {
+            AmountText(today.totalCents, decimals: false)
+        }
+        .font(.title3.weight(.semibold))
+    }
+
+    private var todayWord: some View {
+        Text("today")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+    }
+
+    private func section(@ViewBuilder content: () -> some View) -> some View {
+        Section {
+            content()
+        } header: {
+            SectionLink(title: "Net worth", destination: "Portfolio", action: openPortfolio)
+        }
+        .expensesRowBackground()
+    }
+
+    private func color(_ line: Line) -> Color {
+        switch line {
+        case .total: .primary
+        case .portfolio: ExpensesTheme.series(0, for: scheme)
+        case .balance: ExpensesTheme.series(4, for: scheme)
+        }
+    }
+
+    // Today, a portfolio held only unpriced is unknown, not zero.
+    private func unknown(_ line: Line, _ point: PortfolioNetWorthPoint, in points: [PortfolioNetWorthPoint], unpriced: Bool) -> Bool {
+        line == .portfolio && unpriced && point == points.last && point.portfolioCents == 0
+    }
+
+    private func chart(_ points: [PortfolioNetWorthPoint], unpriced: Bool) -> some View {
+        let shown = selected.flatMap { date in points.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) } }
+        return Chart {
+            ForEach(Line.allCases, id: \.self) { line in
+                ForEach(points, id: \.date) { point in
+                    LineMark(x: .value("Date", point.date), y: .value("Amount", line.cents(point)), series: .value("Series", line.title))
+                        .foregroundStyle(color(line))
+                        .accessibilityLabel("\(AppFormatters.portfolioDate(point.date)), \(line.title)")
+                        .accessibilityValue(unknown(line, point, in: points, unpriced: unpriced) ? "Unknown" : model.amountString(line.cents(point)))
+                }
+            }
+            if let shown {
+                RuleMark(x: .value("Date", shown.date))
+                    .foregroundStyle(Color.secondary.opacity(0.5))
+                    .lineStyle(StrokeStyle(lineWidth: 1))
+                    .accessibilityHidden(true)
+            }
+        }
+        .chartXSelection(value: $selected)
+        .chartTooltip(at: shown?.date) {
+            if let shown {
+                ChartTooltip(title: AppFormatters.portfolioDate(shown.date)) {
+                    ForEach(Line.allCases, id: \.self) { line in
+                        TooltipRow(label: line.title, color: color(line)) {
+                            if unknown(line, shown, in: points, unpriced: unpriced) {
+                                Text("–")
+                            } else {
+                                AmountText(line.cents(shown))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .chartYScale(domain: .automatic(includesZero: false))
+        .chartXAxis {
+            portfolioDateAxis(points.map(\.date), daily: true)
+        }
+        .amountYAxis()
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .frame(height: 150)
     }
 }

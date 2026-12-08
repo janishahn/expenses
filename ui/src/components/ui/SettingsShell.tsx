@@ -161,7 +161,8 @@ export function LockedCard({
   children: ReactNode
 }) {
   return (
-    <form className={clsx(s.card, s.locked)} onSubmit={onSubmit}>
+    // The page shows its own errors, never the browser's bubble.
+    <form noValidate className={clsx(s.card, s.locked)} onSubmit={onSubmit}>
       <h2 className={s.lockedTitle}>{title}</h2>
       {children}
       <div className={s.lockedActions}>{actions}</div>

@@ -28,18 +28,62 @@ export function formatSigned(value: number, magnitude: string): string {
   return `${value < 0 ? MINUS : value > 0 ? "+" : ""}${magnitude}`
 }
 
+const PERCENT_TENTHS = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+
 // "43 %", "−5 %", with a no-break space before the percent sign; `signed` marks increases with "+".
-// A share that is not zero but rounds to it reads "<1 %".
-export function formatPercent(percent: number, { signed = false, share = false } = {}): string {
-  const rounded = Math.round(percent)
+// A share that is not zero but rounds to it reads "<1 %". `tenths` keeps one decimal, for
+// returns and price changes: "+0,6 %".
+export function formatPercent(percent: number, { signed = false, share = false, tenths = false } = {}): string {
+  const rounded = tenths ? Math.round(percent * 10) / 10 : Math.round(percent)
   if (share && rounded === 0 && percent > 0) return `<1${NBSP}%`
-  const magnitude = `${formatCount(Math.abs(rounded))}${NBSP}%`
+  const figure = tenths ? PERCENT_TENTHS.format(Math.abs(rounded)).replace(/\./g, GROUP) : formatCount(Math.abs(rounded))
+  const magnitude = `${figure}${NBSP}%`
   return signed ? formatSigned(rounded, magnitude) : `${rounded < 0 ? MINUS : ""}${magnitude}`
+}
+
+// A difference of two percentages in percentage points, to one decimal: "+5,0 pp", "−23,2 pp".
+export function formatPoints(points: number): string {
+  return formatPercent(points, { signed: true, tenths: true }).replace(`${NBSP}%`, `${NBSP}pp`)
+}
+
+// Shares, from units of 1e-8, exact: "217,6971", "1 200", "0,00125".
+const QUANTITY_FORMAT = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 8 })
+export function formatQuantity(quantityE8: number): string {
+  const fraction = Math.abs(quantityE8 % 1e8)
+  const whole = Math.abs(quantityE8 - (quantityE8 % 1e8)) / 1e8
+  const decimals = fraction ? `,${String(fraction).padStart(8, "0").replace(/0+$/, "")}` : ""
+  const sign = quantityE8 < 0 ? MINUS : ""
+  return `${sign}${QUANTITY_FORMAT.format(whole).replace(/\./g, GROUP)}${decimals}`
+}
+
+// A price per share, from micros (1e-6 €), exact with at least two decimals: "104,82 €", "0,3125 €".
+export function formatPrice(priceMicros: number): string {
+  const cents = Math.trunc(priceMicros / 10_000)
+  const rest = priceMicros % 10_000
+  const extra = rest ? String(rest).padStart(4, "0").replace(/0+$/, "") : ""
+  const [euros, decimals] = formatCurrency(cents).split(",")
+  return `${euros},${decimals}${extra}${NBSP}€`
+}
+
+// For tooltips, table cells and accessible names: masked while privacy mode is on.
+export function formatPricePrivate(priceMicros: number): string {
+  return isPrivacyOn() ? `••••${NBSP}€` : formatPrice(priceMicros)
+}
+
+// A security's quoted time, "15:42", from an ISO date-time in the server's offset.
+export function formatClockTime(isoDateTime: string): string {
+  return new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit" }).format(new Date(isoDateTime))
 }
 
 const RATIO_FORMAT = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 // "0,59×": how fast something runs against an even pace.
+const RATE_FORMAT = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 3 })
+// A published rate as given, such as the Basiszins or a tax rate: "3,20 %", "26,375 %".
+export function formatRate(ratio: number): string {
+  return `${RATE_FORMAT.format(ratio * 100)}${NBSP}%`
+}
+
 export function formatRatio(ratio: number): string {
   return `${RATIO_FORMAT.format(ratio)}×`
 }
@@ -127,6 +171,16 @@ export function formatShortDate(iso: string): string {
   return `${day} ${month} ${year}`
 }
 
+// A date that never breaks across lines: "3 Mar 2026".
+export function formatUnbrokenDate(iso: string): string {
+  return formatShortDate(iso).replace(/ /g, NBSP)
+}
+
+// A window in words: "from 3 Mar 2026 to 9 Apr 2026", or "on 3 Mar 2026" for one day.
+export function formatFromTo(start: string, end: string): string {
+  return start === end ? `on ${formatUnbrokenDate(start)}` : `from ${formatUnbrokenDate(start)} to ${formatUnbrokenDate(end)}`
+}
+
 // "12 Oct 2026, 14:20" from an ISO date-time, with the time as stored.
 export function formatShortDateTime(iso: string): string {
   const time = iso.slice(11, 16)
@@ -154,6 +208,7 @@ export function formatDateRange(start: string, end: string): string {
   const a = dateParts(start)
   const b = dateParts(end)
   const tail = `${b.day} ${b.month} ${b.year}`
+  if (start === end) return tail
   if (a.year !== b.year) return `${a.day} ${a.month} ${a.year} – ${tail}`
   if (a.month !== b.month) return `${a.day} ${a.month} – ${tail}`
   return `${a.day} – ${tail}`

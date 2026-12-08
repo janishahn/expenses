@@ -17,7 +17,7 @@ import { CategoryPicker } from "../components/CategoryPicker"
 import { confirmDialog } from "../components/confirm"
 import { Amount } from "../components/ui/Amount"
 import { BulkBar } from "../components/ui/BulkBar"
-import { Button, IconButton } from "../components/ui/Button"
+import { Button, IconButton, LinkButton } from "../components/ui/Button"
 import { CategoryGlyph, UnknownGlyph } from "../components/ui/CategoryGlyph"
 import { EmptyState } from "../components/ui/EmptyState"
 import { useIsDesktop } from "../components/ui/layout-state"
@@ -92,6 +92,9 @@ function UncategorizedInboxPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const peekId = Number(searchParams.get("peek")) || null
   const searchQuery = searchParams.get("q") ?? ""
+  // Typed text shows at once; the URL follows a moment later and would reset a fast typist's field.
+  const [searchDraft, setSearchDraft] = useState<string | null>(null)
+  if (searchDraft !== null && searchDraft === searchQuery) setSearchDraft(null)
   const [bulkPending, setBulkPending] = useState(false)
   // Rows with an accept or reject on its way; only their buttons wait.
   const [pendingIds, setPendingIds] = useState<ReadonlySet<number>>(new Set())
@@ -144,20 +147,30 @@ function UncategorizedInboxPage() {
     params.set("page", "1")
     setSearchParams(params)
   }
+  const setSearch = (value: string) => {
+    setSearchDraft(value)
+    updateList({ q: value || null }, true)
+  }
+  // An empty queue has nothing to search. It is judged on a settled answer for all time with no
+  // search, so a search typed into a full queue never loses its field.
+  const queueEmpty =
+    settled !== undefined && settled.total === 0 && !settled.filters.query && settled.period.slug === "all" && !searchQuery
   // The breadcrumb and view row stay in every state, so the page does not move when the list arrives.
   const parents = [{ label: "Transactions", to: "/transactions" }]
   const viewRow = (
     <ViewRow>
       <PeriodControl value={period} onChange={setPeriod} loading={isPlaceholderData} />
-      <TextField
-        type="search"
-        icon={MagnifyingGlassIcon}
-        aria-label="Search uncategorized transactions"
-        placeholder="Search"
-        value={searchQuery}
-        onChange={(event) => updateList({ q: event.target.value || null }, true)}
-        onClear={() => updateList({ q: null }, true)}
-      />
+      {queueEmpty ? null : (
+        <TextField
+          type="search"
+          icon={MagnifyingGlassIcon}
+          aria-label="Search uncategorized transactions"
+          placeholder="Search"
+          value={searchDraft ?? searchQuery}
+          onChange={(event) => setSearch(event.target.value)}
+          onClear={() => setSearch("")}
+        />
+      )}
     </ViewRow>
   )
   const loadingPanel = (
@@ -461,7 +474,7 @@ function UncategorizedInboxPage() {
                 <EmptyState
                   action={
                     searchQuery ? (
-                      <Button variant="quiet" onClick={() => updateList({ q: null })}>
+                      <Button variant="quiet" onClick={() => setSearch("")}>
                         Clear search
                       </Button>
                     ) : (
@@ -474,7 +487,15 @@ function UncategorizedInboxPage() {
                   No matching transactions
                 </EmptyState>
               ) : (
-                <EmptyState>No uncategorized transactions</EmptyState>
+                <EmptyState
+                  action={
+                    <LinkButton variant="quiet" to="/transactions">
+                      Open transactions
+                    </LinkButton>
+                  }
+                >
+                  No uncategorized transactions
+                </EmptyState>
               )
             }
           >

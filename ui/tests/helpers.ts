@@ -1,6 +1,11 @@
 import { expect, request as playwrightRequest } from "@playwright/test"
 import type { APIRequestContext, Locator, Page } from "@playwright/test"
+import { spawnSync } from "node:child_process"
+import { dirname, join, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
 import { loginWith } from "./auth-helpers"
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..")
 
 // Radix starts handling outside presses and Escape a moment after a layer
 // mounts. Wait for the entrance and one timer tick before dismissing it.
@@ -222,4 +227,154 @@ export async function provisionInsightsData(request: APIRequestContext, csrfToke
   })
   expect(budgetResponse.ok()).toBeTruthy()
   return { lastMonth, thisMonth, rentId, diningId, tagId }
+}
+
+// Portfolio: module switches, depots, bookings and manual prices through the API.
+export async function setModules(
+  request: APIRequestContext,
+  csrfToken: string,
+  modules: { expenses_enabled?: boolean; portfolio_enabled?: boolean; phone_tabs?: string[] | null }
+): Promise<void> {
+  const response = await request.put("/api/portfolio/preferences", {
+    headers: { "X-CSRF-Token": csrfToken },
+    data: modules,
+  })
+  expect(response.ok()).toBeTruthy()
+}
+
+export async function createDepot(
+  request: APIRequestContext,
+  csrfToken: string,
+  name: string
+): Promise<number> {
+  const response = await request.post("/api/portfolio/accounts", {
+    headers: { "X-CSRF-Token": csrfToken },
+    data: { name },
+  })
+  expect(response.ok()).toBeTruthy()
+  return ((await response.json()) as { id: number }).id
+}
+
+// A booking as the API takes it: quantities in 1e-8 shares, prices in micros, amounts in cents.
+export async function createBooking(
+  request: APIRequestContext,
+  csrfToken: string,
+  booking: {
+    account_id: number
+    kind: string
+    occurred_on: string
+    isin?: string
+    quantity_e8?: number
+    price_micros?: number
+    gross_cents?: number
+    fee_cents?: number
+    tax_cents?: number
+    net_cents?: number
+    split_numerator?: number
+    split_denominator?: number
+    carried_cost_cents?: number
+    carried_acquired_on?: string
+  }
+): Promise<{ id: number; instrument: { id: number } | null }> {
+  const response = await request.post("/api/portfolio/transactions", {
+    headers: { "X-CSRF-Token": csrfToken },
+    data: booking,
+  })
+  expect(response.ok(), await response.text()).toBeTruthy()
+  return (await response.json()) as { id: number; instrument: { id: number } | null }
+}
+
+export async function setManualPrice(
+  request: APIRequestContext,
+  csrfToken: string,
+  instrumentId: number,
+  priceDate: string,
+  priceMicros: number
+): Promise<void> {
+  const response = await request.put(`/api/portfolio/instruments/${instrumentId}/manual-prices`, {
+    headers: { "X-CSRF-Token": csrfToken },
+    data: { price_date: priceDate, price_micros: priceMicros },
+  })
+  expect(response.ok()).toBeTruthy()
+}
+
+// A security's holding once the server has looked up its symbol and stored its prices, which it
+// does in the background after the first booking.
+export async function waitForPricedHolding(
+  request: APIRequestContext,
+  isin: string
+): Promise<{ instrument: { id: number; name: string }; value_cents: number }> {
+  type Holding = { instrument: { id: number; isin: string; name: string }; value_cents: number }
+  let found: Holding | undefined
+  await expect
+    .poll(
+      async () => {
+        const response = await request.get("/api/portfolio/holdings")
+        const payload = (await response.json()) as { holdings: Holding[] }
+        found = payload.holdings.find((holding) => holding.instrument.isin === isin)
+        return Boolean(found)
+      },
+      { timeout: 30_000 }
+    )
+    .toBe(true)
+  return found!
+}
+
+// YYYY-MM-DD for a day this many days before today, in the browser's time zone.
+export function isoDaysAgo(days: number): string {
+  const date = new Date()
+  date.setDate(date.getDate() - days)
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-")
+}
+
+// Stores a bank's holdings file for a depot, and sales of shares the depot never booked, through
+// the ledger in the worker's database: only an import stores a holdings file, and the API refuses
+// a sale beyond the shares held.
+export function seedHoldingsFile(
+  dataDir: string,
+  file: {
+    accountId: number
+    takenOn: string
+    positions: Array<{ isin: string; quantity_e8: number; cost_cents: number }>
+    sales?: Array<{ isin: string; occurred_on: string; quantity_e8: number; price_micros: number; net_cents: number }>
+  }
+): void {
+  const script = [
+    "import json, sys",
+    "from datetime import date",
+    "from sqlalchemy import create_engine",
+    "from sqlalchemy.orm import Session",
+    "from expenses.db.models import PortfolioAccount",
+    "from expenses.schemas import PortfolioTransactionIn",
+    "from expenses.services.portfolio.ledger import SnapshotPosition, create_snapshot, create_transactions",
+    "spec = json.loads(sys.argv[2])",
+    "with Session(create_engine('sqlite:///' + sys.argv[1])) as db:",
+    "    account = db.get(PortfolioAccount, spec['accountId'])",
+    "    sales = [PortfolioTransactionIn(account_id=account.id, kind='sell', gross_cents=sale['net_cents'], **sale) for sale in spec.get('sales', [])]",
+    "    create_transactions(db, account.user_id, [(sale, 'manual', None) for sale in sales])",
+    "    create_snapshot(db, account.user_id, account.id, taken_on=date.fromisoformat(spec['takenOn']), source='consorsbank_csv',",
+    "        content_hash=spec['takenOn'], quantity_decimals=3, positions=[SnapshotPosition(**position) for position in spec['positions']])",
+    "    db.commit()",
+  ].join("\n")
+  const stored = spawnSync("uv", ["run", "python", "-c", script, join(dataDir, "expenses.db"), JSON.stringify(file)], { cwd: repoRoot, encoding: "utf8" })
+  expect(stored.status, stored.stderr).toBe(0)
+}
+
+// A synthetic Consorsbank Depotübersicht with (name, WKN, Stück, Einstandswert) rows.
+export function holdingsFile(rows: [string, string, string, string][]): Buffer {
+  const header =
+    "Name;WKN;Gattung;Stück/Nominal;Einstandskurs inkl. NK;Einstandskurs inkl. NK Währung/Prozent;Einstandswert;Einstandswert Währung;Kurs;Kurs Währung/Prozent;Datum/Uhrzeit;Handelsplatz;Gesamtwert;Gesamtwert Währung;Entwicklung absolut (Heute);Entwicklung absolut (Heute) Währung;Entwicklung prozentual (Heute);Entwicklung absolut (Seit Kauf);Entwicklung absolut (Seit Kauf) Währung;Entwicklung prozentual (Seit Kauf)"
+  const lines = [
+    "Depot;Inhaber;Portfolio Ansicht;Exportdatum",
+    "123456789;Erika Muster;Alle Positionen;24.11.2026, 14:03:22",
+    "",
+    "Gesamtdepot",
+    "Gesamtwert;Währung",
+    "1.234,56;EUR",
+    "",
+    "Positionen",
+    header,
+    ...rows.map(([name, wkn, shares, cost]) => `${name};${wkn};Aktie;${shares};9,50;EUR;${cost};EUR;10,00;EUR;24.11.2026 17:30:00;Xetra;99,99;EUR;1,00;EUR;0,10;0,01;EUR;0,01`),
+  ]
+  return Buffer.from(`\ufeff${lines.join("\n")}\n`, "utf8")
 }

@@ -1,5 +1,6 @@
 import { useMemo, type CSSProperties, type ReactNode, type RefObject } from "react"
 import clsx from "clsx"
+import { formatPercent } from "../../app/format"
 import { useChartTip, useInlineSize } from "./chart-pointer"
 import { PointerTip } from "./Charts"
 import s from "./kit.module.css"
@@ -190,24 +191,67 @@ export function BudgetGrid({
           <i className={s.bc} />
           Within
         </span>
-        <span className={s.scaleItem}>
-          <i className={clsx(s.bc, s.bcOver)} />
-          Over
-        </span>
+        {rows.some((row) => row.cells.some((cell) => cell.state === "over")) ? (
+          <span className={s.scaleItem}>
+            <i className={clsx(s.bc, s.bcOver)} />
+            Over
+          </span>
+        ) : null}
         <span className={s.scaleItem}>
           <i className={clsx(s.bc, s.hmNow)} />
-          In progress, not counted
+          In progress
         </span>
-        <span className={s.scaleItem}>
-          <i className={clsx(s.bc, s.bcNone)} />
-          No budget
-        </span>
+        {rows.some((row) => row.cells.some((cell) => cell.state === "none")) ? (
+          <span className={s.scaleItem}>
+            <i className={clsx(s.bc, s.bcNone)} />
+            No budget
+          </span>
+        ) : null}
       </div>
       {tip ? (
         <PointerTip at={tip.at} open={open}>
           {tooltip(tip.item.row, tip.item.index)}
         </PointerTip>
       ) : null}
+    </div>
+  )
+}
+
+export type ReturnGridCell = { percent: number | null; current: boolean } | null
+export type ReturnGridRow = { key: string; label: ReactNode; cells: ReturnGridCell[]; total: number | null }
+
+// One row per year, one figure per month in percent, and the year's own at the end: gains in
+// `income`, losses in `ink-2`, the period in progress outlined. Empty months stay blank. The figures
+// leave out the percent sign, which the corner gives once, so twelve fit half a laptop screen.
+export function ReturnGrid({ months, rows, totalLabel }: { months: string[]; rows: ReturnGridRow[]; totalLabel: string }) {
+  const figure = (percent: number | null) => {
+    if (percent === null) return { text: "–", tone: s.faint }
+    const rounded = Math.round(percent * 10)
+    const text = formatPercent(percent, { signed: true, tenths: true }).replace(/\u00a0%$/, "")
+    return { text, tone: rounded > 0 ? s.in : rounded < 0 ? s.muted : undefined }
+  }
+  return (
+    <div className={clsx(s.hm, s.hmReturns)} style={{ "--n": months.length } as CSSProperties} aria-hidden="true">
+      <span className={s.hmHead}>%</span>
+      <MonthHeads months={months} />
+      <span className={clsx(s.hmHead, s.hmRight)}>{totalLabel}</span>
+      {rows.map((row) => {
+        const total = figure(row.total)
+        return (
+          <div key={row.key} className={s.hmRow}>
+            <span className={s.hmName}>{row.label}</span>
+            {row.cells.map((cell, index) => {
+              const shown = cell ? figure(cell.percent) : null
+              return (
+                <span key={index} className={clsx(s.hmFig, shown?.tone, cell?.current && s.hmNow)}>
+                  {shown?.text}
+                </span>
+              )
+            })}
+            <span className={clsx(s.hmTotal, s.hmFig, total.tone)}>{total.text}</span>
+          </div>
+        )
+      })}
     </div>
   )
 }

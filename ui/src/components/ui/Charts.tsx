@@ -1,4 +1,4 @@
-import { useId, type CSSProperties, type PointerEvent, type ReactNode } from "react"
+import { useId, useLayoutEffect, useRef, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 import clsx from "clsx"
 import { usePrivacy } from "../../app/privacy"
 import { Swatch, type ChartFocus } from "./ChartCard"
@@ -67,18 +67,73 @@ function runs(values: Array<number | null>): number[][] {
   return out
 }
 
-// The floating box beside the pointer. `open` is a pinned touch tooltip's drill-down.
+// The tooltip keeps this far from the screen's sides.
+const SCREEN_INSET = 8
+
+// The floating box beside the pointer. `open` is a pinned touch tooltip's drill-down. A box that
+// would cross a side of the screen moves back inside it.
 export function PointerTip({ at, open, children }: { at: PointerAt; open?: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const tip = ref.current
+    if (!tip) return
+    tip.style.marginLeft = ""
+    const box = tip.getBoundingClientRect()
+    const right = document.documentElement.clientWidth - SCREEN_INSET
+    const shift = box.left < SCREEN_INSET ? SCREEN_INSET - box.left : box.right > right ? right - box.right : 0
+    if (shift) tip.style.marginLeft = `${shift}px`
+  })
   const dx = at.flip ? "calc(-100% - 14px)" : "14px"
   const dy = at.above ? "calc(-100% - 14px)" : "14px"
   return (
     <div
+      ref={ref}
       className={s.pointerTip}
       style={{ left: at.x, top: at.y, transform: `translate(${dx}, ${dy})`, pointerEvents: open ? "auto" : undefined }}
     >
       <TipOpen.Provider value={open ?? null}>{children}</TipOpen.Provider>
     </div>
   )
+}
+
+// Canvas text measurement, created on first use.
+let measureContext: CanvasRenderingContext2D | null | undefined
+
+function textWidth(text: string, font: string): number {
+  if (measureContext === undefined) measureContext = document.createElement("canvas").getContext("2d")
+  if (!measureContext) return text.length * 7
+  measureContext.font = font
+  return measureContext.measureText(text).width
+}
+
+// The axis labels' font, from the theme tokens.
+function axisFont(): string {
+  const style = getComputedStyle(document.documentElement)
+  return `${style.getPropertyValue("--text-12")} ${style.getPropertyValue("--font-ui")}`
+}
+
+// The x-axis labels that fit side by side: the first and last pinned to the plot's edges, the
+// others centred on their points. A label that would touch the one before it, or the pinned last
+// label, is left out.
+function fittingLabels(candidates: number[], labels: string[], at: (index: number) => number, plotWidth: number, font: string) {
+  const n = labels.length
+  const box = (index: number): [number, number] => {
+    const width = textWidth(labels[index], font)
+    if (index === 0) return [0, width]
+    if (index === n - 1) return [plotWidth - width, plotWidth]
+    return [at(index) - width / 2, at(index) + width / 2]
+  }
+  const GAP = 8
+  const last = candidates.includes(n - 1) ? box(n - 1) : null
+  const shown = new Set<number>()
+  let end = -Infinity
+  for (const index of candidates) {
+    const [left, right] = box(index)
+    if (left < end + GAP || (index !== n - 1 && last && right + GAP > last[0])) continue
+    shown.add(index)
+    end = right
+  }
+  return shown
 }
 
 export type LineSeries = {
@@ -88,11 +143,25 @@ export type LineSeries = {
   color?: string
   dash?: boolean
   width?: number
+  // Holds each value until the next one, for running totals that change in steps such as invested capital.
+  step?: boolean
 }
 
+// A point event on a line, such as a buy (filled) or a sell (ring) at that day's price. `group` is
+// its legend entry, which dims the others while hovered.
+export type LineMarker = { key: string; index: number; value: number; group: string; ring?: boolean; color?: string }
+
 // A shaded area between two value lists, such as the forecast's 80 % range. `clip` keeps only the
-// part above or below the lo line, such as where income is above or below expenses.
-export type LineBand = { key: string; lo: Array<number | null>; hi: Array<number | null>; fill?: string; clip?: "above" | "below" }
+// part above or below the lo line, such as where income is above or below expenses. `stepLo`
+// follows a lo line drawn as a `step` series.
+export type LineBand = {
+  key: string
+  lo: Array<number | null>
+  hi: Array<number | null>
+  fill?: string
+  clip?: "above" | "below"
+  stepLo?: boolean
+}
 
 // oxlint-disable-next-line complexity
 export function LineChart({
@@ -107,8 +176,11 @@ export function LineChart({
   yAxis = false,
   formatY,
   xEvery = 1,
+  ticks: xTicks,
+  markers = [],
   focus,
   tooltip,
+  onSelect,
 }: {
   labels: string[]
   series: LineSeries[]
@@ -128,12 +200,18 @@ export function LineChart({
   formatY?: (value: number) => string
   // Labels every nth point, counted from the mark.
   xEvery?: number
+  // The indexes to label instead, such as the first day of each month; thinned to fit.
+  ticks?: number[]
+  markers?: LineMarker[]
   focus?: ChartFocus
   tooltip: (index: number) => ReactNode
+  // Opens the records behind a point, such as its month in the ledger: a click, or a finger's
+  // second tap on the same point or the pinned tooltip's link.
+  onSelect?: (index: number) => void
 }) {
   const hidden = usePrivacy()
   const seriesKey = series.map((entry) => `${entry.key}:${entry.values.join(",")}`).join("|")
-  const { root, tip: hover, down, move, leave, cancel } = useChartTip<number>(undefined, seriesKey)
+  const { root, tip: hover, down, move, leave, cancel, tap, open } = useChartTip<number>(undefined, seriesKey)
   const clipId = useId()
   const H = height
   const n = labels.length
@@ -142,9 +220,22 @@ export function LineChart({
   )
   const width = useInlineSize(root, n > 0 && values.length > 0)
   if (!n || !values.length) return null
-  // Thins labels further when the chart is too narrow to fit them about 40px apart.
-  const plotWidth = width - (yAxis ? 56 : 0)
+  // Thins labels further when the chart is too narrow to fit them about 40px apart. The measured
+  // width is the plot's: the y-axis sits in the root's padding.
+  const plotWidth = width
   const every = plotWidth > 0 && n > 1 ? Math.max(xEvery, Math.ceil((40 * (n - 1)) / plotWidth)) : xEvery
+  // Explicit ticks keep at least 40px apart, from the first.
+  const shownTicks = new Set<number>()
+  if (xTicks) {
+    const gap = plotWidth > 0 && n > 1 ? (40 * (n - 1)) / plotWidth : 0
+    let last = -Infinity
+    for (const tick of xTicks) {
+      if (tick - last >= gap) {
+        shownTicks.add(tick)
+        last = tick
+      }
+    }
+  }
   let lo = Math.min(...values)
   let hi = Math.max(...values)
   if (zero) {
@@ -159,26 +250,37 @@ export function LineChart({
   const { ticks, yLabels } = labelTicks(niceTicks(lo, hi, 3), hidden, formatY)
   const cut = partial ?? n
 
-  // A finger scrubs the line too; its tooltip stays until a tap outside the chart.
-  const track = (event: PointerEvent<HTMLDivElement>) => {
+  // The point nearest the pointer.
+  const indexAt = (event: MouseEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect()
     const ratio = (event.clientX - box.left) / box.width
-    const index = Math.max(0, Math.min(n - 1, n > 1 ? Math.round(((ratio * W - 8) / (W - 16)) * (n - 1)) : 0))
-    move(String(index), index, event, true)
+    return Math.max(0, Math.min(n - 1, n > 1 ? Math.round(((ratio * W - 8) / (W - 16)) * (n - 1)) : 0))
+  }
+  const selectAt = (index: number) => (onSelect ? () => onSelect(index) : undefined)
+  // A finger scrubs the line too; its tooltip stays until a tap outside the chart.
+  const track = (event: PointerEvent<HTMLDivElement>) => {
+    const index = indexAt(event)
+    move(String(index), index, event, true, selectAt(index))
   }
   const active = hover?.item ?? idle
   // Thinned labels step from today's mark; the last point keeps one unless another sits close before it.
   const labelled = (index: number) => {
+    if (xTicks) return shownTicks.has(index)
     const offset = (((index - (mark ?? 0)) % every) + every) % every
     return offset === 0 || (index === n - 1 && offset >= every / 2)
   }
+  const candidates = labels.map((_, index) => index).filter(labelled)
+  const shownLabels =
+    plotWidth > 0
+      ? fittingLabels(candidates, labels, (index) => (x(index) / W) * plotWidth, plotWidth, axisFont())
+      : new Set(candidates)
 
   return (
     <div
       ref={root}
       className={clsx(s.chartWrap, yAxis && s.chartWrapY)}
       style={yAxis ? yAxisStyle(yLabels) : undefined}
-      onPointerDown={down}
+      onPointerDownCapture={down}
     >
       {yAxis ? (
         <div className={s.yax} style={{ height: H }} aria-hidden="true">
@@ -189,7 +291,22 @@ export function LineChart({
           ))}
         </div>
       ) : null}
-      <div className={s.plot} onPointerMove={track} onPointerDown={track} onPointerLeave={leave} onPointerCancel={cancel}>
+      <div
+        className={s.plot}
+        data-clickable={onSelect ? "" : undefined}
+        onPointerMove={track}
+        onPointerDown={track}
+        onPointerLeave={leave}
+        onPointerCancel={cancel}
+        onClick={
+          onSelect
+            ? (event) => {
+                const index = indexAt(event)
+                tap(String(index), index, event, selectAt(index))
+              }
+            : undefined
+        }
+      >
         <svg className={s.chart} style={{ height: H }} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
           {ticks.map((tick) => (
             <line key={tick} x1={0} x2={W} y1={y(tick)} y2={y(tick)} stroke="var(--grid)" vectorEffect="non-scaling-stroke" />
@@ -199,7 +316,10 @@ export function LineChart({
           ) : null}
           {bands.map((band) =>
             runs(band.lo.map((value, index) => (value === null || band.hi[index] === null || index >= cut ? null : value))).map((run) => {
-              const lo = run.map((index) => `${x(index)},${y(band.lo[index] as number)}`)
+              const lo = run.flatMap((index, position) => {
+                const point = `${x(index)},${y(band.lo[index] as number)}`
+                return band.stepLo && position > 0 ? [`${x(index)},${y(band.lo[run[position - 1]] as number)}`, point] : [point]
+              })
               const clip = `${clipId}${band.key}${run[0]}`
               const edge = band.clip === "above" ? 0 : H
               return (
@@ -257,11 +377,31 @@ export function LineChart({
                   strokeLinejoin="round"
                   vectorEffect="non-scaling-stroke"
                   opacity={dimmed(focus, entry.key) ? 0.22 : 1}
-                  points={run.map((index) => `${x(index)},${y(entry.values[index] as number)}`).join(" ")}
+                  points={run
+                    .flatMap((index, position) => {
+                      const point = `${x(index)},${y(entry.values[index] as number)}`
+                      // A step runs level to the next day, then changes.
+                      return entry.step && position > 0
+                        ? [`${x(index)},${y(entry.values[run[position - 1]] as number)}`, point]
+                        : [point]
+                    })
+                    .join(" ")}
                 />
               ))
           )}
         </svg>
+        {markers.map((marker) => (
+          <span
+            key={marker.key}
+            className={clsx(s.marker, marker.ring && s.markerRing)}
+            style={{
+              left: `${(x(marker.index) / W) * 100}%`,
+              top: `${(y(marker.value) / H) * 100}%`,
+              color: marker.color ?? "var(--ink)",
+              opacity: dimmed(focus, marker.group) ? 0.22 : undefined,
+            }}
+          />
+        ))}
         {active !== undefined
           ? series.map((entry) => {
               const value = entry.values[active]
@@ -281,7 +421,7 @@ export function LineChart({
       </div>
       <div className={s.xlab} aria-hidden="true">
         {labels.map((label, index) =>
-          labelled(index) ? (
+          shownLabels.has(index) ? (
             <span
               key={index}
               style={
@@ -297,12 +437,17 @@ export function LineChart({
           ) : null
         )}
       </div>
-      {hover ? <PointerTip at={hover.at}>{tooltip(hover.item)}</PointerTip> : null}
+      {hover ? (
+        <PointerTip at={hover.at} open={open}>
+          {tooltip(hover.item)}
+        </PointerTip>
+      ) : null}
     </div>
   )
 }
 
-export type BandSegment = { key: string; value: number; color: string }
+// `selectable: false` keeps a mark to its tooltip where the ledger can't show that slice, such as Other.
+export type BandSegment = { key: string; value: number; color: string; selectable?: boolean }
 // `partial` marks the month in progress: its segments sit inside one dashed outline.
 export type StackedRow = { key: string; label: ReactNode; total: ReactNode; segments: BandSegment[]; partial?: boolean }
 
@@ -341,9 +486,12 @@ export function StackedBands({
                   <span
                     key={segment.key}
                     data-dim={dimmed(focus, segment.key) ? "" : undefined}
+                    data-static={segment.selectable === false ? "" : undefined}
                     style={{ width: `${width * 100}%`, background: segment.color }}
                     onPointerMove={(event) => move(key, { row, segment }, event)}
-                    onClick={(event) => tap(key, { row, segment }, event, onSelect && (() => onSelect(row, segment)))}
+                    onClick={(event) =>
+                      tap(key, { row, segment }, event, onSelect && segment.selectable !== false ? () => onSelect(row, segment) : undefined)
+                    }
                   />
                 )
               })
@@ -368,7 +516,21 @@ export function StackedBands({
   )
 }
 
-export type DonutItem = { key: string; label: ReactNode; value: number; color: string; amount: ReactNode; share: string }
+// `selectable: false` as on a BandSegment.
+export type DonutItem = {
+  key: string
+  label: ReactNode
+  value: number
+  color: string
+  amount: ReactNode
+  share: string
+  selectable?: boolean
+}
+
+// The drill-down for an item, unless it opts out.
+function selectItem(item: DonutItem, onSelect?: (item: DonutItem) => void) {
+  return onSelect && item.selectable !== false ? () => onSelect(item) : undefined
+}
 
 // A ring of shares with the total in the center, beside a list of amounts and percentages.
 export function Donut({
@@ -414,8 +576,9 @@ export function Donut({
               strokeDasharray={`${Math.max(lengths[index] - gap, 0)} ${L}`}
               strokeDashoffset={-offsets[index]}
               data-dim={dimmed(focus, item.key) ? "" : undefined}
+              data-static={item.selectable === false ? "" : undefined}
               onPointerMove={(event) => move(item.key, item, event)}
-              onClick={(event) => tap(item.key, item, event, onSelect && (() => onSelect(item)))}
+              onClick={(event) => tap(item.key, item, event, selectItem(item, onSelect))}
             />
           ))}
         </svg>
@@ -475,6 +638,7 @@ function ShareList({
     <div className={s.dl} role="list" onPointerLeave={onLeave}>
       {items.map((item) => {
         const dim = dimmed(focus, item.key) ? "" : undefined
+        const select = selectItem(item, onSelect)
         const name = (
           <>
             <span aria-hidden="true" className={s.swatch} style={{ background: item.color }} />
@@ -484,11 +648,11 @@ function ShareList({
         return (
           <div key={item.key} role="listitem" className={s.dlRow} onPointerEnter={() => focus.set(item.key)}>
             <span className={s.dlName} data-dim={dim}>
-              {onSelect ? (
+              {select ? (
                 <button
                   type="button"
                   style={shareButton}
-                  onClick={() => onSelect(item)}
+                  onClick={select}
                   onFocus={() => focus.set(item.key)}
                   onBlur={() => focus.set(null)}
                 >
@@ -533,9 +697,10 @@ export function ShareBar({
           <span
             key={item.key}
             data-dim={dimmed(focus, item.key) ? "" : undefined}
+            data-static={item.selectable === false ? "" : undefined}
             style={{ width: `${total ? (item.value / total) * 100 : 0}%`, background: item.color }}
             onPointerMove={(event) => move(item.key, item, event)}
-            onClick={(event) => tap(item.key, item, event, onSelect && (() => onSelect(item)))}
+            onClick={(event) => tap(item.key, item, event, selectItem(item, onSelect))}
           />
         ))}
       </div>
@@ -569,10 +734,12 @@ export function CardStack({ children }: { children: ReactNode }) {
   return <div className={s.cardStack}>{children}</div>
 }
 
-export type ColumnSeries = { key: string; values: number[]; color: string }
+// A missing value (null) draws no column.
+export type ColumnSeries = { key: string; values: Array<number | null>; color: string }
 
 // Stacked columns per period on a y-axis, such as recurring and other spending by month.
-// Series stack top to bottom in the given order.
+// Series stack top to bottom in the given order. With `negativeColor` the chart is signed: one
+// series around a zero line, values below it drawn down in that color, such as monthly returns.
 export function ColumnChart({
   labels,
   shortLabels,
@@ -581,7 +748,10 @@ export function ColumnChart({
   formatY,
   focus,
   partial,
+  negativeColor,
+  minSpan = 0,
   tooltip,
+  onSelect,
 }: {
   labels: string[]
   // One-letter labels for mobile widths.
@@ -593,14 +763,29 @@ export function ColumnChart({
   partial?: number
   formatY?: (value: number) => string
   focus?: ChartFocus
+  negativeColor?: string
+  // The least the axis spans, so tiny values keep tick labels apart at the labels' precision.
+  minSpan?: number
   tooltip: (index: number) => ReactNode
+  // Opens the records behind a column, as LineChart's does.
+  onSelect?: (index: number) => void
 }) {
   const hidden = usePrivacy()
   const seriesKey = series.map((entry) => `${entry.key}:${entry.values.join(",")}`).join("|")
-  const { root, tip: hover, down, move, leave, tap } = useChartTip<number>(undefined, seriesKey)
-  const totals = labels.map((_, index) => series.reduce((sum, entry) => sum + entry.values[index], 0))
-  const top = Math.max(...totals, 0) * 1.06 || 1
-  const { ticks, yLabels } = labelTicks(niceTicks(0, top, 4), hidden, formatY)
+  const { root, tip: hover, down, move, leave, tap, open } = useChartTip<number>(undefined, seriesKey)
+  const totals = labels.map((_, index) => series.reduce((sum, entry) => sum + (entry.values[index] ?? 0), 0))
+  const signed = negativeColor !== undefined
+  let bottom = signed ? Math.min(...totals, 0) * 1.06 : 0
+  let top = Math.max(...totals, 0) * 1.06 || (bottom < 0 ? 0 : 1)
+  if (top - bottom < minSpan) {
+    // Grow the side the values lean to.
+    if (top >= -bottom) top = bottom + minSpan
+    else bottom = top - minSpan
+  }
+  const span = top - bottom
+  // A value's height above the chart's bottom, as a share of the chart.
+  const at = (value: number) => (value - bottom) / span
+  const { ticks, yLabels } = labelTicks(niceTicks(bottom, top, 4), hidden, formatY)
   const columns = { "--n": labels.length } as CSSProperties
   // Short labels once full ones would run into each other.
   const width = useInlineSize(root)
@@ -615,32 +800,47 @@ export function ColumnChart({
     >
       <div className={s.yax} style={{ height }} aria-hidden="true">
         {ticks.map((tick, index) => (
-          <span key={tick} className={s.ylab} style={{ top: `${(1 - tick / top) * 100}%` }}>
+          <span key={tick} className={s.ylab} style={{ top: `${(1 - at(tick)) * 100}%` }}>
             {yLabels[index]}
           </span>
         ))}
       </div>
       <div className={s.plot} style={{ height }} aria-hidden="true">
         {ticks.map((tick) => (
-          <i key={tick} className={s.gridline} style={{ bottom: `${(tick / top) * 100}%` }} />
+          <i key={tick} className={clsx(s.gridline, signed && tick === 0 && s.gridlineZero)} style={{ bottom: `${at(tick) * 100}%` }} />
         ))}
         <div className={s.cols} style={columns}>
           {labels.map((_, index) => (
             <div
               key={index}
+              data-clickable={onSelect ? "" : undefined}
               onPointerMove={(event) => move(String(index), index, event)}
-              onClick={(event) => tap(String(index), index, event)}
+              onClick={(event) => tap(String(index), index, event, onSelect && (() => onSelect(index)))}
             >
               {(() => {
                 const inProgress = partial !== undefined && index >= partial
-                const total = series.reduce((sum, entry) => sum + entry.values[index], 0)
+                if (signed) {
+                  const value = series[0].values[index]
+                  return value === null ? null : (
+                    <span
+                      className={clsx(s.colSigned, inProgress && s.colSignedPartial)}
+                      data-dim={hover !== null && hover.item !== index ? "" : undefined}
+                      style={{
+                        bottom: `${at(Math.min(value, 0)) * 100}%`,
+                        height: `${(Math.abs(value) / span) * 100}%`,
+                        background: value < 0 ? negativeColor : series[0].color,
+                      }}
+                    />
+                  )
+                }
+                const total = series.reduce((sum, entry) => sum + (entry.values[index] ?? 0), 0)
                 const segments = series.map((entry) => (
                   <span
                     key={entry.key}
                     data-dim={dimmed(focus, entry.key) || (hover !== null && hover.item !== index) ? "" : undefined}
                     // Inside the month-in-progress outline, heights are shares of the column.
                     style={{
-                      height: `${(inProgress ? (total ? entry.values[index] / total : 0) : entry.values[index] / top) * 100}%`,
+                      height: `${(inProgress ? (total ? (entry.values[index] ?? 0) / total : 0) : (entry.values[index] ?? 0) / top) * 100}%`,
                       background: entry.color,
                     }}
                   />
@@ -664,7 +864,11 @@ export function ColumnChart({
           </span>
         ))}
       </div>
-      {hover ? <PointerTip at={hover.at}>{tooltip(hover.item)}</PointerTip> : null}
+      {hover ? (
+        <PointerTip at={hover.at} open={open}>
+          {tooltip(hover.item)}
+        </PointerTip>
+      ) : null}
     </div>
   )
 }

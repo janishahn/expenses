@@ -1,4 +1,4 @@
-import { useState, type ReactElement, type ReactNode } from "react"
+import { useState, type PointerEvent, type ReactElement, type ReactNode } from "react"
 import { Popover as PopoverPrimitive } from "radix-ui"
 import clsx from "clsx"
 import { BottomSheet } from "./BottomSheet"
@@ -14,6 +14,9 @@ export function Popover({
   onOpenChange,
   children,
   form = false,
+  note = false,
+  onPointerEnter,
+  onPointerLeave,
   className,
 }: {
   trigger: ReactElement
@@ -25,6 +28,12 @@ export function Popover({
   children: ReactNode | ((close: () => void) => ReactNode)
   // Small editors (a date, a durable period) get form padding instead of list padding.
   form?: boolean
+  // A short read-only text, such as a term's definition: anchored on phones too, and it leaves focus
+  // where it was, so hovering a label never moves it.
+  note?: boolean
+  // The pointer over the floating content, so a note opened by hover stays while it is read.
+  onPointerEnter?: (event: PointerEvent) => void
+  onPointerLeave?: (event: PointerEvent) => void
   className?: string
 }) {
   const isDesktop = useIsDesktop()
@@ -35,7 +44,7 @@ export function Popover({
     onOpenChange?.(next)
   }
   const content = typeof children === "function" ? children(() => setOpen(false)) : children
-  if (!isDesktop) {
+  if (!isDesktop && !note) {
     return (
       <BottomSheet open={open} onOpenChange={setOpen} title={label} trigger={trigger} form={form}>
         {content}
@@ -51,7 +60,11 @@ export function Popover({
           sideOffset={4}
           collisionPadding={8}
           aria-label={label}
-          className={clsx(s.floatLayer, s.popover, form && s.popoverForm, className)}
+          onOpenAutoFocus={note ? (event) => event.preventDefault() : undefined}
+          onPointerEnter={onPointerEnter}
+          onPointerLeave={onPointerLeave}
+          onCloseAutoFocus={note ? (event) => event.preventDefault() : undefined}
+          className={clsx(s.floatLayer, s.popover, form && s.popoverForm, note && s.popoverNote, className)}
         >
           {content}
         </PopoverPrimitive.Content>

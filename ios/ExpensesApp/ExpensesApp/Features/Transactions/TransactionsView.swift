@@ -9,7 +9,7 @@ enum TransactionsRoute: Hashable {
 struct TransactionsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
-    @Binding var path: [TransactionsRoute]
+    @Binding var path: NavigationPath
     @Binding var selecting: Bool
     @State private var search = ""
     @State private var presentingFilters = false
@@ -25,7 +25,8 @@ struct TransactionsView: View {
 
     var body: some View {
         @Bindable var model = model
-        NavigationStack(path: $path) {
+        // The stack is the tab's or More's, so Transactions works in either.
+        Group {
             List(selection: $selection) {
                 if let transactions = model.transactions {
                     if transactions.items.isEmpty {
@@ -77,7 +78,7 @@ struct TransactionsView: View {
                             }
                             .disabled(model.transactions?.items.isEmpty != false)
                             Button("Trash", systemImage: "trash") {
-                                path.append(.trash)
+                                path.append(TransactionsRoute.trash)
                             }
                             Button("Export CSV", systemImage: "square.and.arrow.up") {
                                 Task { await exportCSV() }

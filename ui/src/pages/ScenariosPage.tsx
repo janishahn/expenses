@@ -85,6 +85,25 @@ const SHORT_MONTH = new Intl.DateTimeFormat("en-US", { month: "short", timeZone:
 const MONTH_YEAR = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: "UTC" })
 
 const ADJUSTMENT_COLUMNS = "18px minmax(0, 1fr) 28px"
+// The adjustments last as long as the browser tab, so leaving What If and coming back keeps them.
+const ADJUSTMENTS_KEY = "ew.whatIf.adjustments"
+
+function readAdjustments(): ScenarioModification[] {
+  try {
+    const stored: unknown = JSON.parse(window.sessionStorage.getItem(ADJUSTMENTS_KEY) ?? "[]")
+    return Array.isArray(stored) ? (stored as ScenarioModification[]) : []
+  } catch {
+    return []
+  }
+}
+
+function storeAdjustments(modifications: ScenarioModification[]) {
+  try {
+    window.sessionStorage.setItem(ADJUSTMENTS_KEY, JSON.stringify(modifications))
+  } catch {
+    // Storage can be unavailable (private windows); the adjustments still apply until the page is left.
+  }
+}
 
 function monthDate(month: string): Date {
   return new Date(`${month}-01T00:00:00Z`)
@@ -307,8 +326,9 @@ function AdjustmentForm({
 function ScenariosPage() {
   const isDesktop = useIsDesktop()
   const [searchParams, setSearchParams] = useSearchParams()
-  const [modifications, setModifications] = useState<ScenarioModification[]>([])
+  const [modifications, setModifications] = useState<ScenarioModification[]>(readAdjustments)
   const [draft, setDraft] = useState<ModificationType | null>(null)
+  useEffect(() => storeAdjustments(modifications), [modifications])
 
   const horizonParam = searchParams.get("horizon")
   const horizon: Horizon = horizonParam === "3" || horizonParam === "12" ? horizonParam : "6"
@@ -448,20 +468,25 @@ function ScenariosPage() {
     ),
   ]
   const monthName = (index: number) => (index === 0 ? "Today" : MONTH_YEAR.format(monthDate(months[index - 1].month)))
+  // The first forecast month's change also holds the rest of this month ("Dec–Jan").
+  const impactMonth = (month: string, index: number) => {
+    const date = monthDate(month)
+    if (index) return SHORT_MONTH.format(date)
+    return `${SHORT_MONTH.format(new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - 1, 1)))}–${SHORT_MONTH.format(date)}`
+  }
   const lastName = lastMonth ? MONTH_YEAR.format(monthDate(lastMonth.month)) : null
 
   const metrics: Metric[] = [
     {
       label: lastName ? `Baseline in ${lastName}` : "Baseline",
-      value: <Amount cents={base.summary.projected_balance_cents} />,
-      detail: "current rules and spending",
+      value: <Amount cents={base.summary.projected_balance_cents} decimals={false} />,
     },
     {
       label: lastName ? `Scenario in ${lastName}` : "Scenario",
-      value: <Amount cents={result?.result.summary.projected_balance_cents ?? base.summary.projected_balance_cents} />,
+      value: <Amount cents={result?.result.summary.projected_balance_cents ?? base.summary.projected_balance_cents} decimals={false} />,
       detail: result
         ? `after ${result.adjustments.length} ${result.adjustments.length === 1 ? "adjustment" : "adjustments"}`
-        : "no adjustments",
+        : undefined,
     },
     {
       label: "Difference",
@@ -469,7 +494,7 @@ function ScenariosPage() {
         difference === null ? (
           "No changes"
         ) : (
-          <Amount cents={difference} kind="signed" tone={difference > 0 ? "income" : undefined} />
+          <Amount cents={difference} kind="signed" decimals={false} tone={difference > 0 ? "income" : undefined} />
         ),
       detail: `over ${horizon} months`,
     },
@@ -656,9 +681,9 @@ function ScenariosPage() {
               <List scroll={false} label="Impact by adjustment" minWidth={impactMinWidth}>
                 <ListHead {...impactColumns}>
                   <span>Adjustment</span>
-                  {months.map((row) => (
+                  {months.map((row, index) => (
                     <Cell key={row.month} align="right" hide="narrow">
-                      {SHORT_MONTH.format(monthDate(row.month))}
+                      {impactMonth(row.month, index)}
                     </Cell>
                   ))}
                   <Cell align="right">Total</Cell>

@@ -5,22 +5,27 @@ export type Columns = {
   columns: string
   // Below 780px of list width (for example with the peek open).
   narrowColumns?: string
+  // Below 560px of list width on desktop, such as beside the peek on a laptop screen; cells with
+  // `hide="tight"` drop out of these columns.
+  tightColumns?: string
   // Below the desktop breakpoint.
   mobileColumns?: string
 }
 
-export function columnStyle({ columns, narrowColumns, mobileColumns }: Columns): CSSProperties {
+export function columnStyle({ columns, narrowColumns, tightColumns, mobileColumns }: Columns): CSSProperties {
   return {
     "--cols": columns,
     "--cols-narrow": narrowColumns,
-    "--cols-mobile": mobileColumns ?? narrowColumns,
+    "--cols-tight": tightColumns,
+    "--cols-mobile": mobileColumns ?? tightColumns ?? narrowColumns,
   } as CSSProperties
 }
 
-export function columnAttrs({ narrowColumns, mobileColumns }: Columns) {
+export function columnAttrs({ narrowColumns, tightColumns, mobileColumns }: Columns) {
   return {
     "data-cols-narrow": narrowColumns ? "" : undefined,
-    "data-cols-mobile": mobileColumns || narrowColumns ? "" : undefined,
+    "data-cols-tight": tightColumns ? "" : undefined,
+    "data-cols-mobile": mobileColumns || tightColumns || narrowColumns ? "" : undefined,
   }
 }
 

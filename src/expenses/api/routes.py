@@ -484,10 +484,17 @@ def _is_bootstrap_required(db: Session) -> bool:
 
 
 def _serialize_auth_user(user: User) -> dict[str, object]:
+    # No preference row means the defaults: expenses on, portfolio off.
+    modules = user.portfolio_preference
     return {
         "id": user.id,
         "username": user.username,
         "is_admin": user.is_admin,
+        "expenses_enabled": modules.expenses_enabled if modules else True,
+        "portfolio_enabled": modules.portfolio_enabled if modules else False,
+        "phone_tabs": json.loads(modules.phone_tabs_json)
+        if modules and modules.phone_tabs_json is not None
+        else None,
     }
 
 
@@ -2945,6 +2952,7 @@ def api_preview_rule(data: RuleIn, request: Request, db: Session = Depends(get_d
         sample.append(
             {
                 "id": txn.id,
+                "date": txn.date,
                 "title": txn.title,
                 "amount_cents": txn.amount_cents,
                 "type": txn.type.value,
@@ -5486,7 +5494,6 @@ def api_insights(
     insights = InsightsService(db, user_id=user_id)
     series = insights.monthly_series(
         period,
-        months_back=12,
         tag_ids=tag_ids,
         excluded_tag_ids=excluded_tag_ids,
         spread_durables=spread_durables,

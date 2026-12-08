@@ -156,6 +156,11 @@
 .pillStep::before { content: ""; position: absolute; inset: -1px 0 -1px -2px; }
 .pillInner ~ .pillStep::before { inset: -1px -2px -1px 0; }
 .pillStep svg { width: var(--icon-16); height: var(--icon-16); }
+/* A stepper arrow past the data, such as the year after the current one. */
+.pillStep:disabled { opacity: 0.45; cursor: default; }
+@media (hover: hover) and (pointer: fine) {
+  .pillStep:disabled:hover { background: none; }
+}
 .seg { display: inline-flex; flex: none; gap: 2px; padding: 2px; border-radius: var(--r-ctl); background: var(--seg-bg); }
 .segItem {
   position: relative; height: 22px; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: calc(var(--r-ctl) - 2px);
@@ -167,13 +172,18 @@
 .segItem[aria-checked="true"], .segItem[aria-selected="true"] {
   background: var(--seg-on); color: var(--ink); box-shadow: var(--edge);
 }
+.segItem:disabled { color: var(--ink-3); cursor: default; opacity: 0.6; }
 .seg[data-full] { display: flex; }
-.seg[data-full] .segItem { flex: 1; justify-content: center; }
+/* Segments share the width evenly, except one whose label needs more, which takes its own width. */
+.seg[data-full] .segItem { flex: 1 1 0; min-width: max-content; justify-content: center; }
 
 .input {
   height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 8px; min-width: 0;
   border-radius: var(--r-ctl); background: var(--sheet); box-shadow: inset 0 0 0 1px var(--control-edge); color: var(--ink);
 }
+/* A disabled field dims like a disabled button. */
+.input:has(> input:disabled, > select:disabled), .textarea:has(> textarea:disabled) { opacity: 0.45; }
+.input > :is(input, select):disabled, .textarea > textarea:disabled { cursor: default; }
 .input:focus-within, .textarea:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
 /* A field in the view row matches the pills beside it. */
 .viewrow .input { height: 26px; }
@@ -246,6 +256,10 @@
 .chk { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
 .checks { display: flex; flex-wrap: wrap; gap: 10px 18px; padding: 4px 0; }
 .link { color: var(--focus); cursor: pointer; text-decoration: none; background: none; border: 0; padding: 0; font: inherit; }
+/* A link on a line of its own is a control: its hit area grows to 24px, and 44px on touch. */
+/* It sits above the chart below it, whose pointer layer would otherwise take the taps. */
+.jumpLink { position: relative; z-index: 1; display: inline-block; }
+.jumpLink::after { content: ""; position: absolute; inset: -4px 0; }
 @media (hover: hover) and (pointer: fine) {
   .link:hover { text-decoration: underline; }
 }
@@ -260,7 +274,7 @@
   .row:hover .cb { opacity: 1; }
   .pill:not(.pillStepper):not(.pillSet):hover, .btnQuiet:not(:disabled):hover { box-shadow: var(--edge), inset 0 0 0 100px var(--hover); }
   .pillSet:not(.pillStepper):hover { box-shadow: inset 0 0 0 100px var(--hover); }
-  .segItem:is([aria-checked="false"], [aria-selected="false"]):hover { background: var(--hover); color: var(--ink); }
+  .segItem:is([aria-checked="false"], [aria-selected="false"]):not(:disabled):hover { background: var(--hover); color: var(--ink); }
   .btnPrimary:not(:disabled):hover, .send:not(:disabled):hover { background: color-mix(in srgb, var(--primary-bg) 88%, var(--primary-fg)); }
   .legendItem:hover { color: var(--ink); }
   .row:hover .rowHover, .row:focus-within .rowHover { opacity: 1; }
@@ -328,6 +342,18 @@
 .menu, .popover, .dialog, .vwStage { overscroll-behavior-y: contain; }
 .popoverForm { width: 300px; padding: 12px; display: grid; gap: 10px; }
 .popoverActions { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+.popoverNote { max-width: min(280px, calc(100vw - 16px)); padding: 8px 10px; font-size: var(--text-12); line-height: 1.45; color: var(--ink-2); }
+/* A Glossary term: the label keeps its look and gains a dotted underline; its hit area grows to 24px,
+   and 44px on touch, without moving the text. */
+.term {
+  position: relative; display: inline; padding: 0; border: 0; background: none; color: inherit; font: inherit;
+  text-align: inherit; cursor: help; text-decoration: underline dotted var(--ink-3); text-underline-offset: 3px;
+}
+.term::before {
+  content: ""; position: absolute; top: calc(50% - 12px); height: 24px;
+  left: min(0px, calc(50% - 12px)); right: min(0px, calc(50% - 12px));
+}
+.lab:has(> .term), .ch h2:has(> .term) { overflow: visible; }
 .iconGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(30px, 1fr)); gap: 4px; }
 .iconChoice {
   display: grid; place-items: center; height: 30px; padding: 0; border: 0; border-radius: 6px;
@@ -384,7 +410,9 @@
 /* Field errors share the footer row with the buttons. Two lines fit beside a 28px button, so the
    footer keeps its height and the form never moves. */
 .dgErrors { flex: 1; min-width: 0; font-size: var(--text-12); line-height: 14px; }
+/* The first error shows; the outlines of the other fields mark theirs. */
 .dgErrors > .errText { display: inline; margin-right: 6px; }
+.dgErrors > .errText ~ .errText { display: none; }
 .warn { margin: 0; padding: 4px 4px 14px; color: var(--ink-2); }
 .sheetMenu { padding: 2px 0 6px; }
 .sheetForm { display: grid; gap: 12px; padding: 4px 4px 16px; }
@@ -420,12 +448,28 @@
 .chEnd { flex: none; display: flex; align-items: center; gap: inherit; margin-left: auto; }
 .meta { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cbody { position: relative; padding: 4px 16px 16px; }
+.chControls, .chView { display: contents; }
+/* A card too narrow for its view control, range control and ⋯ in one row, such as half a laptop
+   screen, moves the range control to its own row, as phones do. */
+.card:has(> .chControlsBelow) { container: chartcard / inline-size; }
+@container chartcard (max-width: 660px) {
+  .chControlsBelow { height: auto; flex-wrap: wrap; row-gap: 8px; padding-top: 8px; padding-bottom: 8px; }
+  .chControlsBelow > .chEnd { display: contents; }
+  .chControlsBelow > .chEnd > .chControls { display: flex; order: 1; flex: 1 0 100%; }
+}
+.chartLead { padding: 0 16px 8px; }
+.chartLead > .delta { color: var(--ink-2); }
 .cbodyFlush { padding: 0 0 8px; }
 .cardForm { display: grid; gap: 10px; padding: 4px 0 12px; }
 .empty { display: grid; justify-items: center; gap: 10px; padding: 48px 16px; color: var(--ink-2); text-align: center; }
 .empty > svg { width: var(--icon-16); height: var(--icon-16); color: var(--ink-3); }
 /* Inside cards an empty state sits on the text edge, like a row. */
 .emptyInline { padding: 16px 0; justify-items: start; text-align: left; }
+.emptyActions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.emptyInline .emptyActions { justify-content: start; }
+/* A drop target among the actions takes its content width, so the buttons sit beside it. */
+.emptyActions:has(> .drop) { align-items: center; }
+.emptyActions > .drop { width: auto; }
 /* A flush card or list has no inset of its own, so the line takes the row inset. */
 .cbodyFlush > .emptyInline, .list:not(.listFlat) > .emptyInline { padding-inline: 16px; }
 /* Can't reach the server: a receipt prints from a slot while the page retries. The feed
@@ -455,16 +499,32 @@
 .skeleton { display: grid; gap: 16px; padding-top: 16px; }
 .skel { display: block; height: 12px; border-radius: 4px; background: var(--chip); }
 
+/* The strip's wrapper measures it, so the strip takes two columns whenever it is narrow, such as beside a peek. */
+.stripWrap { min-width: 0; container-type: inline-size; }
 .strip { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); }
 .strip > div { min-width: 0; padding: 12px 16px 14px; border-left: 1px solid var(--line-soft); container-type: inline-size; }
 .strip > div:first-child { border-left: 0; }
 .lab { color: var(--ink-2); font-size: var(--text-12); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* A strip label names its comparison window, so it wraps rather than cutting it. */
 .strip .lab { white-space: normal; }
-/* Shrinks with its column so a long amount never runs into the next metric. */
-.num { margin: 2px 0; font-size: min(var(--text-22), 12cqi); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; white-space: nowrap; }
+/* Shrinks with its column so a long amount never runs into the next metric, but never below body
+   figures: a narrower strip takes two columns instead. */
+.num { margin: 2px 0; font-size: clamp(var(--text-16), 12cqi, var(--text-22)); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; white-space: nowrap; }
 /* Wraps rather than clips: a detail often carries an amount. */
 .delta { color: var(--ink-3); font-size: var(--text-12); font-variant-numeric: tabular-nums; }
+@container (max-width: 600px) {
+  .strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .strip > div:nth-child(odd) { border-left: 0; }
+  .strip > div:nth-child(n + 3) { box-shadow: 0 -1px 0 var(--line-soft); }
+  .strip > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+/* Five or more figures need the second row sooner. */
+@container (max-width: 640px) {
+  .strip:has(> :nth-child(5)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .strip:has(> :nth-child(5)) > div:nth-child(odd) { border-left: 0; }
+  .strip:has(> :nth-child(5)) > div:nth-child(n + 3) { box-shadow: 0 -1px 0 var(--line-soft); }
+  .strip:has(> :nth-child(5)) > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
 .summary { padding: 12px 16px 0; }
 /* Figures wrap rather than clip, so an extreme amount stays readable. */
 .summaryNum { margin: 2px 0; font-size: var(--text-26); font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -474,6 +534,12 @@
 /* A narrow right inset leaves room for a full amount in wide fonts; labels keep the card's left edge. */
 .summaryRow > div { min-width: 0; padding: 10px 8px 12px 16px; border-left: 1px solid var(--line-soft); container-type: inline-size; }
 .summaryRow > div:first-child { border-left: 0; }
+/* A summary card with two figures below its lead shares the row between them. */
+.summaryRow:has(> div:nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Four figures below the lead sit in two rows of two. */
+.summaryRow:has(> div:nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.summaryRow:has(> div:nth-child(4):last-child) > div:nth-child(3) { border-left: 0; }
+.summaryRow:has(> div:nth-child(4):last-child) > div:nth-child(n + 3) { border-top: 1px solid var(--line-soft); }
 /* Shrinks on narrow phones; an amount never breaks, and may use the tile's right inset. */
 .summaryValue { margin-top: 1px; font-size: min(var(--text-16), 15cqi); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .in { color: var(--income); }
@@ -503,6 +569,12 @@
   height: 28px; padding: 0 12px 0 16px; background: var(--day); color: var(--ink-2); font-size: var(--text-12); font-weight: 500;
 }
 .dayLedger { padding-left: 72px; }
+/* In a flat list the band's text takes its rows' insets, as a flat head does. */
+.listFlat .day { padding: 0 8px; }
+.cbodyFlush > .listFlat .day { padding: 0 12px 0 16px; }
+/* A dialog scrolls under its 12px top padding, so the bands and heads it scrolls stick at its top
+   edge and nothing shows above them. */
+.dialog :is(.day, .lhead):not(.list:not(.listStatic) *) { top: -12px; }
 .day:first-child { border-radius: var(--r-card) var(--r-card) 0 0; }
 .dayCount { color: var(--ink-3); font-variant-numeric: tabular-nums; }
 /* Inline, so a total such as "1 447 € of 2 150 €" keeps single word spaces. */
@@ -515,6 +587,10 @@
   grid-template-columns: var(--cols);
 }
 .lhead:first-child { border-radius: var(--r-card) var(--r-card) 0 0; }
+/* Over a flat list the labels take its rows' insets, whether the head sits just above the list or in it. */
+.lheadFlat { margin: 0 -8px; padding: 0 8px; }
+.listFlat .lheadFlat { margin: 0; }
+.cbodyFlush > .listFlat .lheadFlat { padding: 0 12px 0 16px; }
 .row {
   position: relative; display: grid; align-items: center; column-gap: 12px; min-height: 36px; padding: 0 12px 0 16px;
   grid-template-columns: var(--cols); color: inherit; text-decoration: none; outline-offset: -2px;
@@ -556,7 +632,16 @@
 .cellTwoLine { padding-block: 4px; }
 .cellLine { display: block; overflow: hidden; text-overflow: ellipsis; }
 .cellDetail { font-size: var(--text-12); color: var(--ink-3); }
-.cellDetailMobile { display: none; }
+.cellDetailMobile, .cellDetailTight { display: none; }
+/* The tight tier is desktop only; phone lists are as narrow and take their mobile columns. */
+@media (min-width: 861px) {
+  @container (max-width: 560px) {
+    .row[data-cols-tight], .lhead[data-cols-tight] { grid-template-columns: var(--cols-tight); }
+    .hideTight { display: none !important; }
+    .cellTwoLineTight { padding-block: 4px; }
+    .cellDetailTight { display: block; }
+  }
+}
 /* A marker icon before a cell's value, such as a price change's arrow. */
 .cell > svg[role="img"], .cellLine > svg[role="img"] { display: inline-block; width: var(--icon-12); height: var(--icon-12); color: var(--ink-3); vertical-align: -1px; }
 .strong { font-weight: 500; }
@@ -566,6 +651,8 @@
 .acts { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
 .glyph { display: inline-grid; place-items: center; flex: none; }
 .glyph svg { width: var(--icon-16); height: var(--icon-16); }
+/* A company logo, round like an avatar. */
+.logo { width: var(--icon-16); height: var(--icon-16); border-radius: 50%; object-fit: cover; }
 .glyphInline { vertical-align: -3px; margin-right: 6px; }
 .glyphInline svg { width: var(--icon-16); height: var(--icon-16); }
 .title { min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -603,10 +690,13 @@
 }
 .status { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--ink-2); }
 .status svg { width: var(--icon-16); height: var(--icon-16); flex: none; }
+.statusInk { color: var(--ink); }
 .statusOk svg { color: var(--income); }
 .statusBad, .statusBad svg { color: var(--over); }
-.statusWrap { white-space: normal; align-items: flex-start; }
+/* A status that wraps is a line of its own, so consecutive ones stack. */
+.statusWrap { display: flex; white-space: normal; align-items: flex-start; overflow-wrap: anywhere; min-width: 0; }
 .statusWrap svg { margin-top: 1px; }
+.status strong { font-weight: 500; color: var(--ink); }
 .statusLine { display: block; margin-top: 2px; font-size: var(--text-12); color: var(--ink-3); }
 .statusWrap svg { margin-top: 1px; }
 
@@ -632,6 +722,11 @@
 .splitFlush > .peek { margin: 0 8px 8px 0; }
 .splitAside { overflow: auto; align-items: flex-start; }
 .aside { width: 340px; flex: none; }
+/* A page too narrow for the side card beside the cards puts it below them, as phones do. */
+@container (max-width: 1100px) {
+  .splitAside { display: block; }
+  .aside { width: auto; margin-top: 8px; }
+}
 .peek {
   width: clamp(340px, 34vw, 440px); flex: none; display: flex; flex-direction: column; overflow: auto; scrollbar-gutter: stable;
   background: var(--sheet); border-radius: var(--r-card); box-shadow: var(--edge);
@@ -676,9 +771,13 @@
 .props { display: grid; grid-template-columns: 92px minmax(0, 1fr); row-gap: 2px; column-gap: 8px; align-items: start; }
 .propsWide { grid-template-columns: 140px minmax(0, 1fr); }
 /* Too narrow for the label column: each label sits above its value. */
+/* Values that keep their rows move to the right edge instead, such as figures that add up to a total. */
 @container (max-width: 420px) {
-  .propsWide, .formCard .propsWide { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; }
-  .propsWide .pl { min-height: 0; margin-top: 8px; }
+  .propsWide:not(.propsRows), .formCard .propsWide:not(.propsRows) { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; }
+  .propsWide:not(.propsRows) .pl { min-height: 0; margin-top: 8px; }
+  .propsRows { grid-template-columns: minmax(80px, max-content) minmax(0, 1fr); column-gap: 16px; }
+  .propsRows .pvCell { justify-items: end; text-align: right; }
+  .propsRows .pv { margin: 0 -6px 0 0; justify-content: flex-end; }
 }
 .pl { min-height: 30px; display: flex; align-items: center; color: var(--ink-2); font-size: var(--text-12); }
 .pv {
@@ -689,6 +788,7 @@
 .pvCell { min-width: 0; min-height: 30px; display: grid; align-content: center; justify-items: start; }
 .pv > svg { width: var(--icon-16); height: var(--icon-16); flex: none; }
 .pvStrong { font-weight: 600; }
+.pvDetail { margin-top: -4px; padding-bottom: 4px; color: var(--ink-3); font-size: var(--text-12); }
 /* The negative margin lets the hover fill reach past the text; the width cap counts it back in. */
 .recLink {
   min-width: 0; max-width: calc(100% + 12px); display: inline-flex; align-items: center; gap: 6px; margin: 0 -6px; padding: 3px 6px;
@@ -755,7 +855,7 @@
 }
 
 /* Charts */
-.chartBody { position: relative; }
+.chartBody { position: relative; container: chartbody / inline-size; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 14px; color: var(--ink-2); font-size: var(--text-12); }
 .legendItem {
   display: inline-flex; align-items: flex-start; max-width: 100%; padding: 2px 6px; border: 0; border-radius: var(--r-chip);
@@ -769,6 +869,9 @@
 .swatchLine { width: 14px; height: 2px; border-radius: 1px; }
 .swatchDash { width: 14px; height: 0; border-top: 2px dashed currentColor; border-radius: 0; }
 .swatchArea { width: 12px; height: 8px; box-shadow: inset 0 0 0 1px var(--grid); }
+/* Buy and sell markers on a price line: a filled dot and a ring in the line's color. */
+.swatchDot { border-radius: 50%; }
+.swatchRing { border-radius: 50%; background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
 .dataTable { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .dataTable th { padding: 4px 8px; color: var(--ink-2); font-weight: 500; font-size: var(--text-12); text-align: right; white-space: nowrap; }
 .dataTable td { padding: 4px 8px; text-align: right; white-space: nowrap; }
@@ -785,7 +888,11 @@
 .chartTipPeriod { margin-top: -2px; color: var(--ink-3); }
 .chartTipRow { display: flex; align-items: center; gap: 6px; }
 .chartTipRow b { margin-left: auto; padding-left: 12px; }
-.pointerTip { position: absolute; z-index: 60; pointer-events: none; }
+/* As wide as its content, and never wider than the screen: long labels wrap, amounts don't. */
+.pointerTip { position: absolute; z-index: 60; width: max-content; max-width: calc(100vw - 16px); pointer-events: none; }
+.pointerTip .tip { white-space: normal; }
+.chartTipRow > span { min-width: 0; overflow-wrap: anywhere; }
+.chartTipRow b { white-space: nowrap; }
 .chartWrap { position: relative; }
 .chartWrapY { padding-left: calc(max(50px, var(--yw, 0px)) + 6px); }
 .plot { position: relative; touch-action: pan-y; }
@@ -796,6 +903,8 @@
 .yax { position: absolute; left: 0; top: 0; width: max(50px, var(--yw, 0px)); }
 .ylab { position: absolute; right: 0; color: var(--ink-2); font-size: var(--text-12); font-variant-numeric: tabular-nums; white-space: nowrap; transform: translateY(-50%); }
 .dot { position: absolute; width: 7px; height: 7px; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+.marker { position: absolute; width: 8px; height: 8px; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; background: currentColor; box-shadow: 0 0 0 1.5px var(--sheet); }
+.markerRing { background: var(--sheet); box-shadow: inset 0 0 0 1.5px currentColor, 0 0 0 1.5px var(--sheet); }
 /* One grid for all bands, so a long total widens the total column for every row and the bars stay comparable. */
 .bands { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr) minmax(86px, max-content); gap: 10px 12px; align-items: center; }
 .bandRow { display: contents; }
@@ -813,6 +922,8 @@
 .donut { position: relative; width: 180px; height: 180px; }
 .donut svg { display: block; transform: rotate(-90deg); }
 .donut circle { cursor: pointer; transition: opacity 120ms ease; }
+/* A mark that only shows its tooltip, such as Other. */
+.track span[data-static], .donut circle[data-static] { cursor: default; }
 .donutCenter { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; }
 .donutValue { font-size: var(--text-16); font-weight: 600; font-variant-numeric: tabular-nums; }
 .donutLabel { color: var(--ink-2); font-size: var(--text-12); }
@@ -831,19 +942,38 @@
 .donutCompact .dl { grid-template-columns: minmax(0, 1fr) 44px; }
 .donutCompact .dlAmount { display: none; }
 .dlMore { margin-top: 2px; color: var(--ink-3); font-size: var(--text-12); }
+/* A desktop card too narrow for the large ring beside the names takes the compact ring; the
+   tooltip and the table keep the amounts. */
+@media (min-width: 861px) {
+  @container chartbody (max-width: 460px) {
+    .donutWrap { grid-template-columns: 120px minmax(0, 1fr); gap: 16px; }
+    .donut, .donut svg { width: 120px; height: 120px; }
+    .donutValue { font-size: var(--text-13); }
+    /* The small ring holds the total alone, as on phones. */
+    .donutLabel { display: none; }
+    .dl { grid-template-columns: minmax(0, 1fr) 44px; }
+    .dlAmount { display: none; }
+  }
+}
 .bt { position: relative; display: block; height: 6px; border-radius: 3px; background: var(--track); }
 .bf { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--budget-fill); }
 .bfOver { background: var(--over); }
-.pace { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ink); }
+/* The sheet outline keeps the tick apart from a fill that reaches it. */
+.pace { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ink); box-shadow: 0 0 0 1px var(--sheet); }
 .cardRow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 .cardRowWide { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
 .cardStack { display: grid; gap: 8px; align-content: start; min-width: 0; }
 .gridline { position: absolute; left: 0; right: 0; height: 1px; background: var(--grid); }
+.gridlineZero { background: var(--ink-3); opacity: 0.4; }
 .cols { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 6px; }
 .cols > div { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 1px; }
 .cols span { display: block; width: min(100%, 26px); transition: opacity 120ms ease; }
 .cols span:first-child { border-radius: 3px 3px 0 0; }
 .cols span[data-dim] { opacity: 0.22; }
+/* A signed column stands on the zero line, or hangs from it. */
+.cols > div:has(> .colSigned) { position: relative; }
+.cols > div > .colSigned { position: absolute; left: 50%; transform: translateX(-50%); border-radius: 2px; }
+.cols > div > .colSignedPartial { outline: 1px dashed var(--ink-2); outline-offset: 2px; }
 .colLabels {
   display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 6px; margin-top: 4px;
   color: var(--ink-2); font-size: var(--text-12); text-align: center; white-space: nowrap;
@@ -852,6 +982,7 @@
 .hm { display: grid; grid-template-columns: 128px repeat(var(--n), minmax(0, 1fr)) minmax(84px, max-content); gap: 3px; align-items: center; font-size: var(--text-13); }
 .hmChanges { grid-template-columns: 128px repeat(var(--n), minmax(0, 1fr)) minmax(84px, max-content) 76px; }
 .hmBudget { grid-template-columns: 128px repeat(var(--n), minmax(0, 1fr)) minmax(76px, max-content); }
+.hmReturns { grid-template-columns: max-content repeat(var(--n), minmax(0, 1fr)) minmax(52px, max-content); row-gap: 6px; }
 .hmRow { display: contents; }
 .hmHead { height: 22px; line-height: 22px; text-align: center; color: var(--ink-2); font-size: var(--text-12); white-space: nowrap; }
 .hmRight { text-align: right; }
@@ -865,8 +996,9 @@
 .track > .partialRun { height: 100%; }
 .cols > div > .partialRun { display: flex; flex-direction: column; justify-content: flex-end; }
 .cols .partialRun > span { width: 100%; }
+.hmFig { height: 22px; line-height: 22px; text-align: center; white-space: nowrap; font-size: var(--text-12); font-variant-numeric: tabular-nums; border-radius: 4px; }
 .hmTotal { padding-left: 6px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.hmCell[data-clickable], .bc[data-clickable], .calCell[data-clickable] { cursor: pointer; }
+.hmCell[data-clickable], .bc[data-clickable], .calCell[data-clickable], .cols > div[data-clickable], .plot[data-clickable] { cursor: pointer; }
 .bc { justify-self: center; width: 16px; height: 16px; border-radius: 4px; background: var(--rec); }
 .bcOver { background: color-mix(in srgb, var(--over) 80%, var(--sheet)); }
 .bcNone { background: transparent; box-shadow: inset 0 0 0 1px var(--line-soft); }
@@ -958,6 +1090,19 @@
 .drop svg { width: var(--icon-16); height: var(--icon-16); color: var(--ink-3); }
 .dropSmall { justify-content: flex-start; padding: 10px; }
 .dropActive { background: var(--hover); }
+/* Files dragged over a portfolio page: the whole page takes them. */
+.pageDrop {
+  position: fixed; inset: 8px; z-index: 45; display: flex; align-items: center; justify-content: center;
+  border-radius: var(--r-card); outline: 2px dashed var(--focus); outline-offset: -2px; background: var(--scrim);
+  pointer-events: none;
+}
+/* The label sits on a floating chip, so it stays readable over the page. */
+.pageDropChip {
+  display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: var(--r-float);
+  background: var(--float); box-shadow: 0 0 0 1px var(--float-edge), var(--float-shadow);
+  color: var(--ink); font: 600 var(--text-14)/1.4 var(--font-ui);
+}
+.pageDropChip svg { width: var(--icon-20); height: var(--icon-20); }
 .viewer {
   position: fixed; z-index: 50; left: 50%; top: 4dvh; transform: translateX(-50%); width: min(1080px, 94vw); height: 84dvh;
   display: flex; flex-direction: column; overflow: hidden; outline: 0;
@@ -1225,15 +1370,11 @@ button.actHead { cursor: pointer; }
   .sidebar { display: none; }
   .panel { border-radius: 0; }
   .tabbar {
-    flex: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); height: calc(56px + env(safe-area-inset-bottom));
+    flex: none; display: grid; grid-template-columns: repeat(var(--tabs, 5), minmax(0, 1fr)); height: calc(56px + env(safe-area-inset-bottom));
     padding-bottom: env(safe-area-inset-bottom); background: var(--panel);
   }
   .frame[data-bottom-layer] .tabbar { display: none; }
   .bar { padding-left: 16px; }
-  .strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .strip > div:nth-child(odd) { border-left: 0; }
-  .strip > div:nth-child(n + 3) { box-shadow: 0 -1px 0 var(--line-soft); }
-  .strip > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .cardRow, .cardRowWide { grid-template-columns: minmax(0, 1fr); }
   .hm, .hmChanges { grid-template-columns: 104px repeat(var(--n), minmax(0, 1fr)) minmax(62px, max-content); gap: 2px; }
   .hmChange { display: none; }
@@ -1259,7 +1400,8 @@ button.actHead { cursor: pointer; }
   .hideMobile { display: none !important; }
   .amtMarkMobile { display: inline-block; }
   .cellTwoLineMobile { padding-block: 4px; }
-  .cellDetailMobile { display: block; }
+  .cellDetailMobile, .cellDetailTight { display: block; }
+  .cellTwoLineTight { padding-block: 4px; }
   .day { padding: 0 16px; }
   /* A band action keeps its 44px target inside the list's clip. */
   .day:has(.btn) { height: 44px; }
@@ -1293,6 +1435,9 @@ button.actHead { cursor: pointer; }
   .peekOpen .snav { display: none; }
   .form { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
   .form .fl { margin-top: 8px; }
+  /* A term in a stacked label takes its 44px target from the space above it, clear of its field below. */
+  .form .fl:has(> .term) { margin-top: 0; padding-top: 21px; }
+  .form .fl > .term::before { top: auto; bottom: -3px; }
   .full, .fullTx { grid-template-columns: minmax(0, 1fr); }
   .fullMain { padding: 12px 16px 20px; }
   .fullSide { position: static; }
@@ -1312,15 +1457,35 @@ button.actHead { cursor: pointer; }
   .tplRow { flex-wrap: nowrap; overflow: auto; padding-bottom: 9px; }
   .dgChips { row-gap: 18px; }
   .ib::before { inset: -8px; }
+  .term::before { top: calc(50% - 22px); height: 44px; left: min(0px, calc(50% - 22px)); right: min(0px, calc(50% - 22px)); }
+  /* Below the line: a card header's controls can sit just above it, and a lead that opens with
+     the link keeps clear of their hit areas. */
+  .jumpLink::after { inset: 0 0 -28px; }
+  .chartLead:has(> :first-child > .jumpLink) { padding-top: 8px; }
+  /* A lead that ends with the link keeps the chart below clear of its hit area. */
+  .chartLead:has(> :last-child > .jumpLink) { padding-bottom: 28px; }
+  /* In a summary card's lead, the link's target is centred on its line, clear of the figures' labels below. */
+  .summary .jumpLink::after { inset: -14px 0; }
+  .summary > div:first-child:has(.jumpLink) { padding-bottom: 8px; }
   /* The input reaches past its 30px frame to a 44px target. */
-  .input input { height: calc(100% + 14px); margin-block: -7px; }
+  .input input, .input select { height: calc(100% + 14px); margin-block: -7px; }
   .viewrow .input input { height: calc(100% + 18px); margin-block: -9px; }
   /* Two 44px hit areas need 16px between their 28px boxes. */
   .barActions, .pkBar, .ch, .acts, .msgActions, .vwBar, .rcap, .lfoot { column-gap: 16px; }
   /* The title and its meta are text, so they keep the desktop gap. */
   .ch h2 + .meta { margin-left: -8px; }
-  .checks { row-gap: 32px; }
-  .checks .cbx::before, .row .cbx::before { inset: -16px; }
+  /* A long range control moves under the title and spans the card. */
+  /* 18px between the rows keeps the ⋯ and segment hit areas apart. */
+  .chControlsBelow { height: auto; flex-wrap: wrap; row-gap: 18px; padding-top: 8px; padding-bottom: 8px; }
+  .chControlsBelow > .chEnd { display: contents; }
+  .chControlsBelow > .chEnd > .chControls { display: flex; order: 1; flex: 1 0 100%; }
+  .chControlsBelow > .chEnd > .chControls > .seg { flex: 1; }
+  .chControlsBelow > .chEnd > .chControls .segItem { flex: 1 1 0; min-width: max-content; justify-content: center; }
+  /* One option per 44px row. */
+  .checks { flex-direction: column; align-items: flex-start; row-gap: 0; padding: 0; }
+  .checks > .chk { min-height: 44px; }
+  .checks .cbx::before { inset: -15px -16px; }
+  .row .cbx::before { inset: -16px; }
   /* Room between a field's and a button's touch targets. */
   .locked, .authCard { gap: 16px; }
   .sw::before { inset: -14px -9px; }
@@ -1331,6 +1496,9 @@ button.actHead { cursor: pointer; }
   .paletteSwatch[data-state="checked"]::after { inset: 10px; }
   .pkTitle.ed { position: relative; }
   .pkTitle.ed::before { content: ""; position: absolute; inset: -8px 0 -10px; }
+  /* An editable note reaches its 44px target through a hit area; a filled one is taller already. */
+  .notes.ed { position: relative; }
+  .notes.ed::before { content: ""; position: absolute; inset: -8px 0; }
   .dgName { min-height: 44px; }
   /* The one-line composer field reaches past its 28px line to a 44px target. */
   .cmp textarea { margin-block: -8px; padding-block: 13px; }
@@ -1346,6 +1514,13 @@ button.actHead { cursor: pointer; }
   .pillStep { width: 40px; }
   .pillStep::before { content: ""; position: absolute; inset: -11px 0 -11px -4px; }
   .pillInner ~ .pillStep::before { inset: -11px -4px -11px 0; }
+  /* Beside a set filter pill, the period takes its label's own width and narrower arrows, whose
+     hit areas reach further out, so the filter's name has room. */
+  .viewrow:has(> .pillSet:not(.pillStepper)) .pillStepper .pillLabel[data-sizer]::after { display: none; }
+  .viewrow:has(> .pillSet:not(.pillStepper)) .pillStepper .pillInner { padding: 0 2px; }
+  .viewrow:has(> .pillSet:not(.pillStepper)) .pillStep { width: 36px; }
+  .viewrow:has(> .pillSet:not(.pillStepper)) .pillStep::before { inset: -11px 0 -11px -8px; }
+  .viewrow:has(> .pillSet:not(.pillStepper)) .pillInner ~ .pillStep::before { inset: -11px -8px -11px 0; }
   .segItem { position: relative; min-width: 44px; justify-content: center; padding: 0 7px; }
   .segItem::before { content: ""; position: absolute; inset: -11px 0; }
   /* The grip's hit area takes the row's left padding and the column gap. */

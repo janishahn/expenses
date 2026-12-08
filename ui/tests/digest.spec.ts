@@ -59,16 +59,10 @@ test.describe("Digest Page", () => {
     await expect(metric("Change vs 4-week average")).toContainText(/\+59,50\s?€/)
     await expect(metric("Budgets on pace")).toContainText("1 of 1")
 
-    const week = page.getByRole("region", { name: "Week" })
-    await week.getByRole("button", { name: "Chart options" }).click()
-    await page.getByRole("menuitemcheckbox", { name: "Show as table" }).click()
-    const table = week.getByRole("table", { name: "Spending this week by category" })
-    await expect(table.getByRole("row", { name: new RegExp(groceries) })).toContainText(/50,00\s?€/)
-    await expect(table.getByRole("row", { name: new RegExp(groceries) })).toContainText(/81\s%/)
-    await expect(table.getByRole("row", { name: new RegExp(dining) })).toContainText(/12,00\s?€/)
-
     const top = page.getByRole("list", { name: "Top categories" })
+    await expect(top.getByRole("listitem", { name: groceries })).toContainText(/50\s?€/)
     await expect(top.getByRole("listitem", { name: groceries })).toContainText("avg")
+    await expect(top.getByRole("listitem", { name: dining })).toContainText(/12\s?€/)
     const budgets = page.getByRole("list", { name: "Budgets" })
     await expect(budgets.getByRole("listitem", { name: groceries })).toContainText(/150\s?€\s*left/)
     const unusual = page.getByRole("list", { name: "Unusual transactions" })

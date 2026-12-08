@@ -16,6 +16,9 @@ MULTIPART_OVERHEAD_BYTES = 64 * 1024
 TOO_LARGE_DETAIL = "Request body is too large"
 # The most images one Assistant question carries.
 ASSISTANT_IMAGES = 4
+# A depot's whole archive of broker statements at once, as PDFs or ZIPs of them
+# (the import reads at most 1000); each PDF is about 100 KB.
+PORTFOLIO_UPLOAD_MAX_BYTES = 100 * 1024 * 1024
 
 # Upload routes accept their advertised file limit; each route checks the file exactly.
 UPLOAD_LIMITS: tuple[tuple[re.Pattern[str], Callable[[Settings], int]], ...] = (
@@ -26,6 +29,10 @@ UPLOAD_LIMITS: tuple[tuple[re.Pattern[str], Callable[[Settings], int]], ...] = (
     (
         re.compile(r"/api/reconciliation/commerzbank-csv/(preview|commit)"),
         lambda settings: settings.bank_csv_import_max_bytes,
+    ),
+    (
+        re.compile(r"/api/portfolio/imports/(preview|commit)"),
+        lambda settings: max(settings.csv_import_max_bytes, PORTFOLIO_UPLOAD_MAX_BYTES),
     ),
     (
         re.compile(r"/api/import/sqlite/preview"),

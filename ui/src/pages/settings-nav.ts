@@ -1,4 +1,5 @@
 import { ArrowsDownUpIcon } from "@phosphor-icons/react/ArrowsDownUp"
+import { BankIcon } from "@phosphor-icons/react/Bank"
 import { ChartBarIcon } from "@phosphor-icons/react/ChartBar"
 import { ChatsIcon } from "@phosphor-icons/react/Chats"
 import { CpuIcon } from "@phosphor-icons/react/Cpu"
@@ -8,15 +9,16 @@ import { PaletteIcon } from "@phosphor-icons/react/Palette"
 import { PulseIcon } from "@phosphor-icons/react/Pulse"
 import { ScalesIcon } from "@phosphor-icons/react/Scales"
 import { ShapesIcon } from "@phosphor-icons/react/Shapes"
+import { SquaresFourIcon } from "@phosphor-icons/react/SquaresFour"
 import { UserIcon } from "@phosphor-icons/react/User"
 import { WrenchIcon } from "@phosphor-icons/react/Wrench"
-import { useAuth } from "../app/auth"
+import { useAuth, useModules } from "../app/auth"
 import type { SettingsGroup } from "../components/ui/SettingsShell"
 
-export type SettingsSectionKey = "account" | "appearance" | "categorization" | "assistant" | "snapshots" | "data"
+export type SettingsSectionKey = "account" | "appearance" | "modules" | "categorization" | "assistant" | "snapshots" | "depots" | "data"
 export type AdminSectionKey = "health" | "maintenance" | "ai" | "usage" | "logs" | "system"
 
-export const SETTINGS_SECTIONS: SettingsSectionKey[] = ["account", "appearance", "categorization", "assistant", "snapshots", "data"]
+export const SETTINGS_SECTIONS: SettingsSectionKey[] = ["account", "appearance", "modules", "categorization", "assistant", "snapshots", "depots", "data"]
 export const ADMIN_SECTIONS: AdminSectionKey[] = ["health", "maintenance", "ai", "usage", "logs", "system"]
 
 // The server section an admin path such as "/admin/logs" belongs to.
@@ -29,21 +31,28 @@ export function adminSectionOf(path: string): AdminSectionKey {
 // Settings and Admin share one section list; the Server group is for admins only.
 export function useSettingsGroups(): SettingsGroup[] {
   const { user, aiFeatures } = useAuth()
+  const modules = useModules()
   const groups: SettingsGroup[] = [
     {
       sections: [
         { key: "account", label: "Account", icon: UserIcon, to: "/settings" },
         { key: "appearance", label: "Appearance", icon: PaletteIcon, to: "/settings/appearance" },
+        { key: "modules", label: "Modules", icon: SquaresFourIcon, to: "/settings/modules" },
       ],
     },
     {
       label: "Data",
       sections: [
-        { key: "categorization", label: "Categorization", icon: ShapesIcon, to: "/settings/categorization" },
-        ...(aiFeatures.includes("spending_chat")
+        ...(modules.expenses
+          ? [{ key: "categorization" as const, label: "Categorization", icon: ShapesIcon, to: "/settings/categorization" }]
+          : []),
+        ...(modules.expenses && aiFeatures.includes("spending_chat")
           ? [{ key: "assistant" as const, label: "Assistant", icon: ChatsIcon, to: "/settings/assistant" }]
           : []),
-        { key: "snapshots", label: "Balance snapshots", icon: ScalesIcon, to: "/settings/snapshots" },
+        ...(modules.expenses
+          ? [{ key: "snapshots" as const, label: "Balance snapshots", icon: ScalesIcon, to: "/settings/snapshots" }]
+          : []),
+        ...(modules.portfolio ? [{ key: "depots" as const, label: "Depots", icon: BankIcon, to: "/settings/depots" }] : []),
         { key: "data", label: "Import and export", icon: ArrowsDownUpIcon, to: "/settings/data" },
       ],
     },

@@ -2,6 +2,7 @@ import logging
 from datetime import datetime
 
 from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.triggers.combining import OrTrigger
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from sqlalchemy import select
@@ -18,6 +19,7 @@ from expenses.db.models import LLMJob
 from expenses.db.session import engine, session_scope
 from expenses.services import RecurringRuleService
 from expenses.services.auto_categorization import train_due_users
+from expenses.services.market_data import run_market_daily_sync
 
 logger = get_logger("expenses.scheduler")
 
@@ -93,6 +95,29 @@ class SchedulerManager:
             max_instances=1,
         )
 
+        # Weekdays once Xetra's close is final and again after the later
+        # exchanges close, and once right away at startup.
+        self.scheduler.add_job(
+            run_market_daily_sync,
+            OrTrigger(
+                [
+                    CronTrigger(
+                        day_of_week="mon-fri",
+                        hour=hour,
+                        minute=minute,
+                        timezone="Europe/Berlin",
+                    )
+                    for hour, minute in ((18, 5), (22, 35))
+                ]
+            ),
+            args=[engine],
+            id="market_daily_sync",
+            replace_existing=True,
+            next_run_time=datetime.now(self.scheduler.timezone),
+            max_instances=1,
+            misfire_grace_time=3600,
+        )
+
         trigger = CronTrigger(hour=3, minute=15)
         self.scheduler.add_job(
             self._run_job,
@@ -150,6 +175,7 @@ class SchedulerManager:
             llm_trace_prune_trigger="04:10",
             assistant_chat_prune_trigger="04:20",
             receipt_nightly_trigger="04:30",
+            market_daily_sync_trigger="mon-fri 18:05, 22:35 Europe/Berlin",
             safety_net_hours=1,
         )
 

@@ -12,6 +12,7 @@ export function EmptyState({
 }: {
   icon?: Icon
   children: ReactNode
+  // One button, or several side by side (a fragment).
   action?: ReactNode
   inline?: boolean
 }) {
@@ -19,7 +20,7 @@ export function EmptyState({
     <div className={clsx(s.empty, inline && s.emptyInline)}>
       {IconComponent ? <IconComponent aria-hidden="true" /> : null}
       <div>{children}</div>
-      {action}
+      {action != null ? <div className={s.emptyActions}>{action}</div> : null}
     </div>
   )
 }
@@ -33,7 +34,8 @@ export function Status({
   children,
 }: {
   icon?: Icon
-  tone?: "neutral" | "ok" | "bad"
+  // neutral is muted; ink reads as body text, for a line that asks for attention later.
+  tone?: "neutral" | "ink" | "ok" | "bad"
   wrap?: boolean
   // Facts about the state, one muted line each under it.
   lines?: ReactNode[]
@@ -41,7 +43,13 @@ export function Status({
 }) {
   return (
     <span
-      className={clsx(s.status, tone === "ok" && s.statusOk, tone === "bad" && s.statusBad, (wrap || lines.length > 0) && s.statusWrap)}
+      className={clsx(
+        s.status,
+        tone === "ink" && s.statusInk,
+        tone === "ok" && s.statusOk,
+        tone === "bad" && s.statusBad,
+        (wrap || lines.length > 0) && s.statusWrap
+      )}
     >
       {IconComponent ? <IconComponent aria-hidden="true" /> : null}
       <span>

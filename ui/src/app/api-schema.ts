@@ -1533,6 +1533,739 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portfolio/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Accounts */
+        get: operations["list_accounts_api_portfolio_accounts_get"];
+        put?: never;
+        /** Create Account */
+        post: operations["create_account_api_portfolio_accounts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/accounts/{account_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Account */
+        put: operations["update_account_api_portfolio_accounts__account_id__put"];
+        post?: never;
+        /** Delete Account */
+        delete: operations["delete_account_api_portfolio_accounts__account_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/accounts/{account_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Archive Account */
+        post: operations["archive_account_api_portfolio_accounts__account_id__archive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/accounts/{account_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Account */
+        post: operations["restore_account_api_portfolio_accounts__account_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/accounts/{account_id}/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Snapshots
+         * @description The depot's holdings snapshots from bank files, oldest first.
+         */
+        get: operations["list_snapshots_api_portfolio_accounts__account_id__snapshots_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/allocation/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Tag Allocation
+         * @description The real depots' value by tag, and where `invest_cents` would go.
+         */
+        get: operations["get_tag_allocation_api_portfolio_allocation_tags_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/derived-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Derived Entries
+         * @description The transfers the ledger derives from holdings snapshots and gaps, in
+         *     one depot or all real ones.
+         */
+        get: operations["get_derived_entries_api_portfolio_derived_entries_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/dividend-income": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Dividend Income
+         * @description The last 12 months' dividends and the next 12 months at their rate.
+         */
+        get: operations["get_dividend_income_api_portfolio_dividend_income_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/dividends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Dividends */
+        get: operations["get_dividends_api_portfolio_dividends_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/fees-and-taxes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Fees And Taxes */
+        get: operations["get_fees_and_taxes_api_portfolio_fees_and_taxes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/holdings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Holdings */
+        get: operations["get_holdings_api_portfolio_holdings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/imports/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Commit Portfolio Import
+         * @description Store an upload's new bookings in `account_id`, or in a new depot named
+         *     `new_depot_name`, as the preview showed; duplicates, rows matching a booking
+         *     from another source, documents of another depot, and skipped files are
+         *     left out. A holdings file is stored with `isins`, a JSON object of each
+         *     WKN's ISIN as the preview showed or the user entered it.
+         *
+         *     Refused as a whole when the preview would show errors.
+         */
+        post: operations["commit_portfolio_import_api_portfolio_imports_commit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/imports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Portfolio Import
+         * @description The bookings an upload holds and the depot they go to, without storing
+         *     them. The depot is `account_id`, or a new one named `new_depot_name`, or
+         *     else the one the documents' depot numbers name; without numbers,
+         *     `suggested_account_id`.
+         */
+        post: operations["preview_portfolio_import_api_portfolio_imports_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/imports/template.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Portfolio Import Template
+         * @description A CSV file the import reads: its columns and one example booking per kind.
+         */
+        get: operations["get_portfolio_import_template_api_portfolio_imports_template_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/imports/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo Portfolio Import
+         * @description Remove what an import stored, as its result named it.
+         */
+        post: operations["undo_portfolio_import_api_portfolio_imports_undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/instrument-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Instrument Settings */
+        get: operations["list_instrument_settings_api_portfolio_instrument_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/instruments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Instrument
+         * @description Find or add a security by ISIN and look up its Yahoo symbol (plan §4).
+         *
+         *     With `yahoo_symbol`, that symbol is checked and used instead. A booking with
+         *     a new ISIN looks it up after its response.
+         */
+        post: operations["add_instrument_api_portfolio_instruments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/instruments/{instrument_id}/intraday": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Instrument Intraday
+         * @description Prices every 15 minutes for the holding chart's 1D and 1W, delayed.
+         *
+         *     Shown from the same date as the daily prices.
+         */
+        get: operations["get_instrument_intraday_api_portfolio_instruments__instrument_id__intraday_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/instruments/{instrument_id}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Instrument Logo
+         * @description The security's logo as PNG. A stored logo never changes.
+         */
+        get: operations["instrument_logo_api_portfolio_instruments__instrument_id__logo_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/instruments/{instrument_id}/manual-prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Manual Prices */
+        get: operations["list_manual_prices_api_portfolio_instruments__instrument_id__manual_prices_get"];
+        /**
+         * Set Manual Price
+         * @description Set the user's price for the instrument on a date, replacing an earlier one.
+         *
+         *     Not for a security the user only compares with: an own price would let
+         *     them change its shared symbol.
+         */
+        put: operations["set_manual_price_api_portfolio_instruments__instrument_id__manual_prices_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/instruments/{instrument_id}/manual-prices/{price_date}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Manual Price */
+        delete: operations["delete_manual_price_api_portfolio_instruments__instrument_id__manual_prices__price_date__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/instruments/{instrument_id}/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Price History
+         * @description Daily prices for the holding chart; bookings give its buy and sell markers.
+         *
+         *     Prices start a week before the user's first booking or manual price (see
+         *     `_shown_from`).
+         */
+        get: operations["get_price_history_api_portfolio_instruments__instrument_id__prices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/instruments/{instrument_id}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Instrument Settings */
+        get: operations["get_instrument_settings_api_portfolio_instruments__instrument_id__settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Instrument Settings
+         * @description Change the fields sent; a security with none left has no settings row.
+         */
+        patch: operations["update_instrument_settings_api_portfolio_instruments__instrument_id__settings_patch"];
+        trace?: never;
+    };
+    "/api/portfolio/intraday": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Intraday
+         * @description Portfolio value every 15 minutes for the 1D and 1W charts, delayed.
+         */
+        get: operations["get_intraday_api_portfolio_intraday_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/net-worth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Net Worth
+         * @description The expense balance plus the real depots' value; from the first booking
+         *     on unless `start` says otherwise.
+         */
+        get: operations["get_net_worth_api_portfolio_net_worth_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/performance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Performance
+         * @description Daily value, invested capital and returns, and the comparison security's
+         *     price change; the range defaults to all time.
+         */
+        get: operations["get_performance_api_portfolio_performance_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Preferences */
+        get: operations["get_preferences_api_portfolio_preferences_get"];
+        /** Update Preferences */
+        put: operations["update_preferences_api_portfolio_preferences_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/price-on": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Price On
+         * @description The price to prefill a booking with: the user's own price or the stored
+         *     close on or before the date, in the shares of that date: `depot_id`'s, as
+         *     Holdings counts them, or else the market's. The splits are those Yahoo
+         *     reports and those booked in Holdings' scope. None for a security the user
+         *     does not use yet; its closes arrive once a booking of it is saved.
+         */
+        get: operations["get_price_on_api_portfolio_price_on_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/realized-gains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Realized Gains */
+        get: operations["get_realized_gains_api_portfolio_realized_gains_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Returns
+         * @description Gain and time-weighted return per month and year.
+         */
+        get: operations["get_returns_api_portfolio_returns_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/snapshots/{snapshot_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Snapshot */
+        delete: operations["delete_snapshot_api_portfolio_snapshots__snapshot_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/tag-targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tag Targets */
+        get: operations["get_tag_targets_api_portfolio_tag_targets_get"];
+        /**
+         * Replace Tag Targets
+         * @description Replace every target with the ones sent.
+         */
+        put: operations["replace_tag_targets_api_portfolio_tag_targets_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Transactions */
+        get: operations["list_transactions_api_portfolio_transactions_get"];
+        put?: never;
+        /** Create Transaction */
+        post: operations["create_transaction_api_portfolio_transactions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/transactions/{transaction_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Transaction */
+        put: operations["update_transaction_api_portfolio_transactions__transaction_id__put"];
+        post?: never;
+        /** Delete Transaction */
+        delete: operations["delete_transaction_api_portfolio_transactions__transaction_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/vorabpauschale": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Vorabpauschale
+         * @description The estimate for the real depots; this year's unless `year` says otherwise.
+         */
+        get: operations["get_vorabpauschale_api_portfolio_vorabpauschale_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/year-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Year Summary
+         * @description A calendar year of the real depots; this year unless `year` says otherwise.
+         */
+        get: operations["get_year_summary_api_portfolio_year_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/year-summary.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Year Summary Csv
+         * @description The year's bookings, or its closed positions, as CSV (amounts in EUR).
+         */
+        get: operations["get_year_summary_csv_api_portfolio_year_summary_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reconciliation": {
         parameters: {
             query?: never;
@@ -3087,10 +3820,16 @@ export interface components {
         };
         /** AuthUserOut */
         AuthUserOut: {
+            /** Expenses Enabled */
+            expenses_enabled: boolean;
             /** Id */
             id: number;
             /** Is Admin */
             is_admin: boolean;
+            /** Phone Tabs */
+            phone_tabs: ("dashboard" | "transactions" | "budgets" | "insights" | "forecast" | "recurring" | "templates" | "rules" | "categories" | "tags" | "what-if" | "reconcile" | "reports" | "digest" | "assistant" | "portfolio" | "portfolio-activity" | "portfolio-dividends" | "portfolio-year")[] | null;
+            /** Portfolio Enabled */
+            portfolio_enabled: boolean;
             /** Username */
             username: string;
         };
@@ -3475,6 +4214,28 @@ export interface components {
             file: string;
             /** Replaces Attachment Id */
             replaces_attachment_id?: number | null;
+        };
+        /** Body_commit_portfolio_import_api_portfolio_imports_commit_post */
+        Body_commit_portfolio_import_api_portfolio_imports_commit_post: {
+            /** Account Id */
+            account_id?: number | null;
+            /** Files */
+            files: string[];
+            /** Isins */
+            isins?: string | null;
+            /** New Depot Name */
+            new_depot_name?: string | null;
+        };
+        /** Body_preview_portfolio_import_api_portfolio_imports_preview_post */
+        Body_preview_portfolio_import_api_portfolio_imports_preview_post: {
+            /** Account Id */
+            account_id?: number | null;
+            /** Files */
+            files: string[];
+            /** New Depot Name */
+            new_depot_name?: string | null;
+            /** Suggested Account Id */
+            suggested_account_id?: number | null;
         };
         /** BreakdownItemOut */
         BreakdownItemOut: {
@@ -5177,6 +5938,1317 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** PortfolioAccountIn */
+        PortfolioAccountIn: {
+            /** Institution */
+            institution?: string | null;
+            /** Kind */
+            kind?: ("real" | "paper") | null;
+            /** Name */
+            name: string;
+        };
+        /** PortfolioAccountOut */
+        PortfolioAccountOut: {
+            /** Archived At */
+            archived_at: string | null;
+            /** Id */
+            id: number;
+            /** Institution */
+            institution: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "real" | "paper";
+            /** Name */
+            name: string;
+        };
+        /** PortfolioAccountValueOut */
+        PortfolioAccountValueOut: {
+            /** Account Id */
+            account_id: number;
+            /** Value Cents */
+            value_cents: number;
+        };
+        /** PortfolioAccountsOut */
+        PortfolioAccountsOut: {
+            /** Accounts */
+            accounts: components["schemas"]["PortfolioAccountOut"][];
+        };
+        /**
+         * PortfolioBenchmarkOut
+         * @description The comparison security's price return over the range: an accumulating
+         *     ETF's price includes its reinvested dividends. One point per day it has a
+         *     price.
+         */
+        PortfolioBenchmarkOut: {
+            instrument: components["schemas"]["PortfolioInstrumentOut"];
+            /** Max Drawdown */
+            max_drawdown: number | null;
+            /** Max Drawdown From */
+            max_drawdown_from: string | null;
+            /** Max Drawdown To */
+            max_drawdown_to: string | null;
+            /** Points */
+            points: components["schemas"]["PortfolioBenchmarkPointOut"][];
+        };
+        /** PortfolioBenchmarkPointOut */
+        PortfolioBenchmarkPointOut: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Ttwror */
+            ttwror: number;
+        };
+        /** PortfolioClosedPositionOut */
+        PortfolioClosedPositionOut: {
+            /** Account Ids */
+            account_ids: number[];
+            /**
+             * Closed On
+             * Format: date
+             */
+            closed_on: string;
+            /** Cost Cents */
+            cost_cents: number | null;
+            /** Dividends Net Cents */
+            dividends_net_cents: number;
+            instrument: components["schemas"]["PortfolioInstrumentOut"];
+            /**
+             * Opened On
+             * Format: date
+             */
+            opened_on: string;
+            /** Proceeds Cents */
+            proceeds_cents: number;
+            /** Realized Gain Cents */
+            realized_gain_cents: number | null;
+            /** Result Cents */
+            result_cents: number | null;
+            /** Taxes Cents */
+            taxes_cents: number;
+        };
+        /** PortfolioDerivedEntriesOut */
+        PortfolioDerivedEntriesOut: {
+            /** Entries */
+            entries: components["schemas"]["PortfolioDerivedEntryOut"][];
+        };
+        /**
+         * PortfolioDerivedEntryOut
+         * @description A transfer the ledger derives from holdings snapshots and gaps; never
+         *     stored, not editable, gone once bookings explain it.
+         */
+        PortfolioDerivedEntryOut: {
+            /** Account Id */
+            account_id: number;
+            /** Acquired On */
+            acquired_on: string | null;
+            /** Cost Cents */
+            cost_cents: number | null;
+            /** Id */
+            id: number;
+            instrument: components["schemas"]["PortfolioInstrumentOut"];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "transfer_in" | "transfer_out";
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Quantity E8 */
+            quantity_e8: number;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "starting_balance" | "not_in_history" | "not_at_bank" | "missing_shares";
+            /** Sale Id */
+            sale_id: number | null;
+            /** Snapshot Id */
+            snapshot_id: number | null;
+        };
+        /**
+         * PortfolioDividendIncomeOut
+         * @description The dividends of the 12 months after `start` through `end`, and the
+         *     next 12 months at their rate per share, before tax (an estimate).
+         */
+        PortfolioDividendIncomeOut: {
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** Gross Cents */
+            gross_cents: number;
+            /** Holdings */
+            holdings: components["schemas"]["PortfolioIncomeHoldingOut"][];
+            /** Net Cents */
+            net_cents: number;
+            /** Projected Gross Cents */
+            projected_gross_cents: number;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /** Tax Cents */
+            tax_cents: number;
+        };
+        /** PortfolioDividendMonthOut */
+        PortfolioDividendMonthOut: {
+            /** Gross Cents */
+            gross_cents: number;
+            /** Month */
+            month: number;
+            /** Net Cents */
+            net_cents: number;
+            /** Tax Cents */
+            tax_cents: number;
+            /** Year */
+            year: number;
+        };
+        /** PortfolioDividendsOut */
+        PortfolioDividendsOut: {
+            /** Instruments */
+            instruments: components["schemas"]["PortfolioIncomeByInstrumentOut"][];
+            /** Months */
+            months: components["schemas"]["PortfolioDividendMonthOut"][];
+        };
+        /** PortfolioFeesTaxesOut */
+        PortfolioFeesTaxesOut: {
+            /** Years */
+            years: components["schemas"]["PortfolioFeesTaxesYearOut"][];
+        };
+        /** PortfolioFeesTaxesYearOut */
+        PortfolioFeesTaxesYearOut: {
+            /** Fee Cents */
+            fee_cents: number;
+            /** Tax Cents */
+            tax_cents: number;
+            /** Year */
+            year: number;
+        };
+        /** PortfolioHoldingAccountOut */
+        PortfolioHoldingAccountOut: {
+            /** Account Id */
+            account_id: number;
+            /** Cost Cents */
+            cost_cents: number;
+            /** Lots */
+            lots: components["schemas"]["PortfolioLotOut"][];
+            /** Quantity E8 */
+            quantity_e8: number;
+            /** Value Cents */
+            value_cents: number;
+        };
+        /**
+         * PortfolioHoldingGainOut
+         * @description A security's gain over the range: its value at the end, less its value
+         *     the day before the start, less the money its bookings paid in over the
+         *     range. One per security held or booked in the range, closed ones too.
+         */
+        PortfolioHoldingGainOut: {
+            /** Gain Cents */
+            gain_cents: number;
+            /** Instrument Id */
+            instrument_id: number;
+        };
+        /** PortfolioHoldingOut */
+        PortfolioHoldingOut: {
+            /** Accounts */
+            accounts: components["schemas"]["PortfolioHoldingAccountOut"][];
+            /** Cost Cents */
+            cost_cents: number;
+            /** Day Change Cents */
+            day_change_cents: number | null;
+            instrument: components["schemas"]["PortfolioInstrumentOut"];
+            pending_split: components["schemas"]["PortfolioSplitOut"] | null;
+            price: components["schemas"]["PortfolioPriceOut"];
+            /** Quantity E8 */
+            quantity_e8: number;
+            /** Unrealized Gain Cents */
+            unrealized_gain_cents: number;
+            /** Unrealized Return */
+            unrealized_return: number | null;
+            /** Value Cents */
+            value_cents: number;
+        };
+        /** PortfolioHoldingsOut */
+        PortfolioHoldingsOut: {
+            /** Accounts */
+            accounts: components["schemas"]["PortfolioAccountValueOut"][];
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Cost Cents */
+            cost_cents: number;
+            /** Day Change Cents */
+            day_change_cents: number;
+            /** Day Change On */
+            day_change_on: string | null;
+            /** Holdings */
+            holdings: components["schemas"]["PortfolioHoldingOut"][];
+            /** Kinds */
+            kinds: components["schemas"]["PortfolioKindValueOut"][];
+            /** Unpriced */
+            unpriced: components["schemas"]["PortfolioUnpricedOut"][];
+            /** Unrealized Gain Cents */
+            unrealized_gain_cents: number;
+            /** Value Cents */
+            value_cents: number;
+        };
+        /**
+         * PortfolioImportDepotOut
+         * @description The depot an upload goes to: an existing one, or a new one to create.
+         */
+        PortfolioImportDepotOut: {
+            /** Account Id */
+            account_id: number | null;
+            /** Certain */
+            certain: boolean;
+            /** Name */
+            name: string;
+            /** New Name */
+            new_name: string;
+            /** Number Ending */
+            number_ending: string | null;
+        };
+        /**
+         * PortfolioImportDerivedOut
+         * @description Entries the ledger will derive once the upload is imported; new ones only.
+         */
+        PortfolioImportDerivedOut: {
+            /** Differences */
+            differences: number;
+            /** Missing Shares */
+            missing_shares: number;
+            /** Starting Balances */
+            starting_balances: number;
+        };
+        /**
+         * PortfolioImportHoldingOut
+         * @description A position of the bank's holdings file.
+         */
+        PortfolioImportHoldingOut: {
+            /** Cost Cents */
+            cost_cents: number;
+            /** File Name */
+            file_name: string;
+            /** Isin */
+            isin: string | null;
+            /**
+             * Isin Lookup
+             * @enum {string}
+             */
+            isin_lookup: "found" | "unknown" | "unreachable";
+            /** Quantity E8 */
+            quantity_e8: number;
+            /** Resolved Name */
+            resolved_name: string | null;
+            /** Wkn */
+            wkn: string;
+        };
+        /** PortfolioImportHoldingsOut */
+        PortfolioImportHoldingsOut: {
+            /** Already Imported */
+            already_imported: boolean;
+            /** Positions */
+            positions: components["schemas"]["PortfolioImportHoldingOut"][];
+            /**
+             * Taken On
+             * Format: date
+             */
+            taken_on: string;
+        };
+        /**
+         * PortfolioImportOtherDepotOut
+         * @description Documents of an upload that name another depot; they are left out.
+         */
+        PortfolioImportOtherDepotOut: {
+            /** Document Count */
+            document_count: number;
+            /** Number Ending */
+            number_ending: string;
+        };
+        /** PortfolioImportPreviewOut */
+        PortfolioImportPreviewOut: {
+            depot: components["schemas"]["PortfolioImportDepotOut"];
+            derived: components["schemas"]["PortfolioImportDerivedOut"] | null;
+            /** Duplicate Count */
+            duplicate_count: number;
+            /** Errors */
+            errors: string[];
+            holdings: components["schemas"]["PortfolioImportHoldingsOut"] | null;
+            /** Matched Count */
+            matched_count: number;
+            /** New Count */
+            new_count: number;
+            /** Not Booking Count */
+            not_booking_count: number;
+            /** Other Depots */
+            other_depots: components["schemas"]["PortfolioImportOtherDepotOut"][];
+            /** Rows */
+            rows: components["schemas"]["PortfolioImportRowOut"][];
+            /** Skipped */
+            skipped: components["schemas"]["PortfolioImportSkippedOut"][];
+        };
+        /** PortfolioImportResultOut */
+        PortfolioImportResultOut: {
+            /** Account Id */
+            account_id: number;
+            /** Depot Created */
+            depot_created: boolean;
+            /** Depot Number Set */
+            depot_number_set: boolean;
+            /** Duplicate Count */
+            duplicate_count: number;
+            /** Holdings Imported */
+            holdings_imported: boolean;
+            /** Imported Count */
+            imported_count: number;
+            /** Matched Count */
+            matched_count: number;
+            /** Skipped */
+            skipped: components["schemas"]["PortfolioImportSkippedOut"][];
+            /** Snapshot Id */
+            snapshot_id: number | null;
+            /** Transaction Ids */
+            transaction_ids: number[];
+        };
+        /**
+         * PortfolioImportRowOut
+         * @description A booking read from an upload, as it would be stored.
+         */
+        PortfolioImportRowOut: {
+            /** Duplicate */
+            duplicate: boolean;
+            /** Fee Cents */
+            fee_cents: number;
+            /** Gross Cents */
+            gross_cents: number;
+            /** Isin */
+            isin: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "buy" | "sell" | "dividend" | "fee" | "tax" | "transfer_in" | "transfer_out" | "split";
+            /** Matches Transaction Id */
+            matches_transaction_id: number | null;
+            /** Net Cents */
+            net_cents: number;
+            /** Note */
+            note: string | null;
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Origin */
+            origin: string;
+            /** Price Micros */
+            price_micros: number | null;
+            /** Quantity E8 */
+            quantity_e8: number | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "csv" | "consorsbank_pdf" | "ing_pdf";
+            /** Tax Cents */
+            tax_cents: number;
+        };
+        /**
+         * PortfolioImportSkippedOut
+         * @description An uploaded file without a booking to import, and why.
+         */
+        PortfolioImportSkippedOut: {
+            /** File Name */
+            file_name: string;
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * PortfolioImportUndoIn
+         * @description An import's result, to remove what it stored.
+         */
+        PortfolioImportUndoIn: {
+            /** Account Id */
+            account_id: number;
+            /** Depot Created */
+            depot_created: boolean;
+            /** Depot Number Set */
+            depot_number_set: boolean;
+            /** Snapshot Id */
+            snapshot_id?: number | null;
+            /** Transaction Ids */
+            transaction_ids: number[];
+        };
+        /** PortfolioIncomeByInstrumentOut */
+        PortfolioIncomeByInstrumentOut: {
+            /** Gross Cents */
+            gross_cents: number;
+            instrument: components["schemas"]["PortfolioInstrumentOut"];
+            /** Net Cents */
+            net_cents: number;
+        };
+        /** PortfolioIncomeHoldingOut */
+        PortfolioIncomeHoldingOut: {
+            /** Cost Cents */
+            cost_cents: number;
+            /** Dividend Yield */
+            dividend_yield: number | null;
+            instrument: components["schemas"]["PortfolioInstrumentOut"];
+            /** Projected Gross Cents */
+            projected_gross_cents: number;
+            /** Quantity E8 */
+            quantity_e8: number;
+            /** Received Gross Cents */
+            received_gross_cents: number;
+            /** Value Cents */
+            value_cents: number | null;
+            /** Yield On Cost */
+            yield_on_cost: number | null;
+        };
+        /** PortfolioInstrumentIn */
+        PortfolioInstrumentIn: {
+            /** Isin */
+            isin: string;
+            /** Yahoo Symbol */
+            yahoo_symbol?: string | null;
+        };
+        /** PortfolioInstrumentIntradayOut */
+        PortfolioInstrumentIntradayOut: {
+            /** Points */
+            points: components["schemas"]["PortfolioPriceIntradayPointOut"][];
+            /**
+             * Range
+             * @enum {string}
+             */
+            range: "1d" | "5d";
+        };
+        /** PortfolioInstrumentOut */
+        PortfolioInstrumentOut: {
+            /** Has Logo */
+            has_logo: boolean;
+            /** Id */
+            id: number;
+            /** Isin */
+            isin: string;
+            /** Kind */
+            kind: ("stock" | "etf" | "fund" | "etc" | "other") | null;
+            /** Name */
+            name: string | null;
+            /**
+             * Symbol Status
+             * @enum {string}
+             */
+            symbol_status: "pending" | "resolved" | "unresolved";
+            /** Yahoo Symbol */
+            yahoo_symbol: string | null;
+        };
+        /**
+         * PortfolioInstrumentSettingsIn
+         * @description Only the fields sent change; null clears one.
+         */
+        PortfolioInstrumentSettingsIn: {
+            /** Fund Type */
+            fund_type?: ("equity" | "mixed" | "real_estate" | "foreign_real_estate" | "other") | null;
+            /** Note */
+            note?: string | null;
+            /** Tag */
+            tag?: string | null;
+        };
+        /** PortfolioInstrumentSettingsListOut */
+        PortfolioInstrumentSettingsListOut: {
+            /** Settings */
+            settings: components["schemas"]["PortfolioInstrumentSettingsOut"][];
+        };
+        /** PortfolioInstrumentSettingsOut */
+        PortfolioInstrumentSettingsOut: {
+            /** Fund Type */
+            fund_type: ("equity" | "mixed" | "real_estate" | "foreign_real_estate" | "other") | null;
+            /** Instrument Id */
+            instrument_id: number;
+            /** Note */
+            note: string | null;
+            /** Tag */
+            tag: string | null;
+        };
+        /** PortfolioIntradayOut */
+        PortfolioIntradayOut: {
+            /** Points */
+            points: components["schemas"]["PortfolioIntradayPointOut"][];
+            /** Previous Close Value Cents */
+            previous_close_value_cents: number | null;
+            /**
+             * Range
+             * @enum {string}
+             */
+            range: "1d" | "5d";
+            /** Unpriced */
+            unpriced: components["schemas"]["PortfolioUnpricedOut"][];
+        };
+        /** PortfolioIntradayPointOut */
+        PortfolioIntradayPointOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Value Cents */
+            value_cents: number;
+        };
+        /**
+         * PortfolioKindTotalsOut
+         * @description Realized gains and dividends of one instrument kind; null kind is unknown.
+         */
+        PortfolioKindTotalsOut: {
+            /** Dividends Gross Cents */
+            dividends_gross_cents: number;
+            /** Dividends Net Cents */
+            dividends_net_cents: number;
+            /** Dividends Tax Cents */
+            dividends_tax_cents: number;
+            /** Kind */
+            kind: ("stock" | "etf" | "fund" | "etc" | "other") | null;
+            /** Realized Gain Cents */
+            realized_gain_cents: number;
+            /** Sales */
+            sales: number;
+            /** Unknown Cost Sales */
+            unknown_cost_sales: number;
+        };
+        /** PortfolioKindValueOut */
+        PortfolioKindValueOut: {
+            /** Kind */
+            kind: ("stock" | "etf" | "fund" | "etc" | "other") | null;
+            /** Value Cents */
+            value_cents: number;
+        };
+        /**
+         * PortfolioLotOut
+         * @description Shares still held from one buy or transfer in, at the holding's price.
+         */
+        PortfolioLotOut: {
+            /**
+             * Acquired On
+             * Format: date
+             */
+            acquired_on: string;
+            /** Cost Cents */
+            cost_cents: number;
+            /** Quantity E8 */
+            quantity_e8: number;
+            /** Reason */
+            reason: ("starting_balance" | "not_in_history" | "not_at_bank" | "missing_shares") | null;
+            /** Value Cents */
+            value_cents: number;
+        };
+        /** PortfolioManualPriceIn */
+        PortfolioManualPriceIn: {
+            /**
+             * Price Date
+             * Format: date
+             */
+            price_date: string;
+            /** Price Micros */
+            price_micros: number;
+        };
+        /** PortfolioManualPriceOut */
+        PortfolioManualPriceOut: {
+            /**
+             * Price Date
+             * Format: date
+             */
+            price_date: string;
+            /** Price Micros */
+            price_micros: number;
+        };
+        /** PortfolioManualPricesOut */
+        PortfolioManualPricesOut: {
+            /** Prices */
+            prices: components["schemas"]["PortfolioManualPriceOut"][];
+        };
+        /** PortfolioNetWorthOut */
+        PortfolioNetWorthOut: {
+            /** Points */
+            points: components["schemas"]["PortfolioNetWorthPointOut"][];
+            /** Stale */
+            stale: components["schemas"]["PortfolioStaleOut"][];
+            /** Unpriced */
+            unpriced: components["schemas"]["PortfolioUnpricedOut"][];
+        };
+        /** PortfolioNetWorthPointOut */
+        PortfolioNetWorthPointOut: {
+            /** Balance Cents */
+            balance_cents: number;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Portfolio Cents */
+            portfolio_cents: number;
+            /** Total Cents */
+            total_cents: number;
+        };
+        /** PortfolioPerformanceOut */
+        PortfolioPerformanceOut: {
+            benchmark: components["schemas"]["PortfolioBenchmarkOut"] | null;
+            /** Dividends Cents */
+            dividends_cents: number;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** End Value Cents */
+            end_value_cents: number;
+            /** Fees Cents */
+            fees_cents: number;
+            /** Flow Cents */
+            flow_cents: number;
+            /** Gain Cents */
+            gain_cents: number;
+            /** Holding Gains */
+            holding_gains: components["schemas"]["PortfolioHoldingGainOut"][];
+            /** Irr */
+            irr: number | null;
+            /** Irr Annualized */
+            irr_annualized: boolean;
+            /** Max Drawdown */
+            max_drawdown: number | null;
+            /** Max Drawdown From */
+            max_drawdown_from: string | null;
+            /** Max Drawdown To */
+            max_drawdown_to: string | null;
+            /** Points */
+            points: components["schemas"]["PortfolioPerformancePointOut"][];
+            /** Price Gain Cents */
+            price_gain_cents: number;
+            /** Priced From */
+            priced_from: components["schemas"]["PortfolioPricedFromOut"][];
+            /** Stale */
+            stale: components["schemas"]["PortfolioStaleOut"][];
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /** Start Value Cents */
+            start_value_cents: number;
+            /** Taxes Cents */
+            taxes_cents: number;
+            /** Ttwror */
+            ttwror: number | null;
+            /** Unattributed Gain Cents */
+            unattributed_gain_cents: number;
+            /** Unpriced */
+            unpriced: components["schemas"]["PortfolioUnpricedOut"][];
+        };
+        /** PortfolioPerformancePointOut */
+        PortfolioPerformancePointOut: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Invested Cents */
+            invested_cents: number;
+            /** Ttwror */
+            ttwror: number;
+            /** Value Cents */
+            value_cents: number;
+        };
+        /** PortfolioPeriodReturnOut */
+        PortfolioPeriodReturnOut: {
+            /** Gain Cents */
+            gain_cents: number;
+            /** Month */
+            month: number | null;
+            /** Ttwror */
+            ttwror: number | null;
+            /** Year */
+            year: number;
+        };
+        /**
+         * PortfolioPreferencesIn
+         * @description Fields left out keep their value.
+         */
+        PortfolioPreferencesIn: {
+            /** Benchmark Isin */
+            benchmark_isin?: string | null;
+            /** Expenses Enabled */
+            expenses_enabled?: boolean | null;
+            /** Phone Tabs */
+            phone_tabs?: ("dashboard" | "transactions" | "budgets" | "insights" | "forecast" | "recurring" | "templates" | "rules" | "categories" | "tags" | "what-if" | "reconcile" | "reports" | "digest" | "assistant" | "portfolio" | "portfolio-activity" | "portfolio-dividends" | "portfolio-year")[] | null;
+            /** Portfolio Enabled */
+            portfolio_enabled?: boolean | null;
+        };
+        /** PortfolioPreferencesOut */
+        PortfolioPreferencesOut: {
+            benchmark: components["schemas"]["PortfolioInstrumentOut"] | null;
+            /** Expenses Enabled */
+            expenses_enabled: boolean;
+            /** Phone Tabs */
+            phone_tabs: ("dashboard" | "transactions" | "budgets" | "insights" | "forecast" | "recurring" | "templates" | "rules" | "categories" | "tags" | "what-if" | "reconcile" | "reports" | "digest" | "assistant" | "portfolio" | "portfolio-activity" | "portfolio-dividends" | "portfolio-year")[] | null;
+            /** Portfolio Enabled */
+            portfolio_enabled: boolean;
+        };
+        /** PortfolioPriceHistoryOut */
+        PortfolioPriceHistoryOut: {
+            instrument: components["schemas"]["PortfolioInstrumentOut"];
+            /** Prices */
+            prices: components["schemas"]["PortfolioPricePointOut"][];
+        };
+        /** PortfolioPriceIntradayPointOut */
+        PortfolioPriceIntradayPointOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Price Micros */
+            price_micros: number;
+        };
+        /** PortfolioPriceOnOut */
+        PortfolioPriceOnOut: {
+            price: components["schemas"]["PortfolioPricePointOut"] | null;
+        };
+        /** PortfolioPriceOut */
+        PortfolioPriceOut: {
+            /** At */
+            at: string | null;
+            /**
+             * On
+             * Format: date
+             */
+            on: string;
+            /** Price Micros */
+            price_micros: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "manual" | "close" | "intraday";
+            /** Stale */
+            stale: boolean;
+        };
+        /** PortfolioPricePointOut */
+        PortfolioPricePointOut: {
+            /**
+             * On
+             * Format: date
+             */
+            on: string;
+            /** Price Micros */
+            price_micros: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "manual" | "close";
+        };
+        /**
+         * PortfolioPricedFromOut
+         * @description A security first priced after its first booking.
+         *
+         *     Its value and earlier bookings count from `on`. For the returns, the shares
+         *     held then enter at that day's price instead, as if transferred in.
+         */
+        PortfolioPricedFromOut: {
+            instrument: components["schemas"]["PortfolioInstrumentOut"];
+            /**
+             * On
+             * Format: date
+             */
+            on: string;
+        };
+        /** PortfolioRealizedGainOut */
+        PortfolioRealizedGainOut: {
+            /** Account Id */
+            account_id: number;
+            /** Cost Cents */
+            cost_cents: number | null;
+            /** Gain Cents */
+            gain_cents: number | null;
+            instrument: components["schemas"]["PortfolioInstrumentOut"];
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Proceeds Cents */
+            proceeds_cents: number;
+            /** Quantity E8 */
+            quantity_e8: number;
+            /** Transaction Id */
+            transaction_id: number;
+        };
+        /** PortfolioRealizedGainsOut */
+        PortfolioRealizedGainsOut: {
+            /** Sales */
+            sales: components["schemas"]["PortfolioRealizedGainOut"][];
+            /** Years */
+            years: components["schemas"]["PortfolioRealizedYearOut"][];
+        };
+        /** PortfolioRealizedYearOut */
+        PortfolioRealizedYearOut: {
+            /** Gain Cents */
+            gain_cents: number;
+            /** Unknown Cost Sales */
+            unknown_cost_sales: number;
+            /** Year */
+            year: number;
+        };
+        /**
+         * PortfolioReturnsOut
+         * @description Oldest first, from the first booking's month; the last is in progress.
+         */
+        PortfolioReturnsOut: {
+            /** Months */
+            months: components["schemas"]["PortfolioPeriodReturnOut"][];
+            /** Years */
+            years: components["schemas"]["PortfolioPeriodReturnOut"][];
+        };
+        /**
+         * PortfolioSnapshotOut
+         * @description A depot's holdings as its bank reported them at the end of `taken_on`.
+         */
+        PortfolioSnapshotOut: {
+            /** Account Id */
+            account_id: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Positions */
+            positions: components["schemas"]["PortfolioSnapshotPositionOut"][];
+            /** Quantity Decimals */
+            quantity_decimals: number;
+            /**
+             * Source
+             * @constant
+             */
+            source: "consorsbank_csv";
+            /**
+             * Taken On
+             * Format: date
+             */
+            taken_on: string;
+        };
+        /** PortfolioSnapshotPositionOut */
+        PortfolioSnapshotPositionOut: {
+            /** Cost Cents */
+            cost_cents: number;
+            instrument: components["schemas"]["PortfolioInstrumentOut"];
+            /** Quantity E8 */
+            quantity_e8: number;
+        };
+        /** PortfolioSnapshotsOut */
+        PortfolioSnapshotsOut: {
+            /** Snapshots */
+            snapshots: components["schemas"]["PortfolioSnapshotOut"][];
+        };
+        /**
+         * PortfolioSplitOut
+         * @description A split, reported by Yahoo or booked in another depot, that depots held
+         *     through without booking it.
+         */
+        PortfolioSplitOut: {
+            /** Account Ids */
+            account_ids: number[];
+            /**
+             * On
+             * Format: date
+             */
+            on: string;
+            /** Ratio */
+            ratio: string;
+        };
+        /**
+         * PortfolioStaleOut
+         * @description A held security whose latest price is older than five weekdays.
+         */
+        PortfolioStaleOut: {
+            instrument: components["schemas"]["PortfolioInstrumentOut"];
+            /**
+             * Price On
+             * Format: date
+             */
+            price_on: string;
+        };
+        /**
+         * PortfolioTagAllocationOut
+         * @description The real depots' value by tag, and where an amount would go to move
+         *     the tags toward their targets.
+         */
+        PortfolioTagAllocationOut: {
+            /** Invest Cents */
+            invest_cents: number;
+            /** Rows */
+            rows: components["schemas"]["PortfolioTagRowOut"][];
+            /** Unassigned Cents */
+            unassigned_cents: number;
+            /** Unpriced */
+            unpriced: components["schemas"]["PortfolioUnpricedOut"][];
+            /** Value Cents */
+            value_cents: number;
+        };
+        /** PortfolioTagRowOut */
+        PortfolioTagRowOut: {
+            /** Instruments */
+            instruments: components["schemas"]["PortfolioInstrumentOut"][];
+            /** Suggested Cents */
+            suggested_cents: number | null;
+            /** Tag */
+            tag: string | null;
+            /** Target Bp */
+            target_bp: number | null;
+            /** Value Cents */
+            value_cents: number;
+        };
+        /** PortfolioTagTargetIn */
+        PortfolioTagTargetIn: {
+            /** Tag */
+            tag: string;
+            /** Target Bp */
+            target_bp: number;
+        };
+        /** PortfolioTagTargetOut */
+        PortfolioTagTargetOut: {
+            /** Tag */
+            tag: string;
+            /** Target Bp */
+            target_bp: number;
+        };
+        /**
+         * PortfolioTagTargetsIn
+         * @description Replaces every target. Each tag once; together at most 100 %.
+         */
+        PortfolioTagTargetsIn: {
+            /** Targets */
+            targets: components["schemas"]["PortfolioTagTargetIn"][];
+        };
+        /** PortfolioTagTargetsOut */
+        PortfolioTagTargetsOut: {
+            /** Targets */
+            targets: components["schemas"]["PortfolioTagTargetOut"][];
+        };
+        /**
+         * PortfolioTransactionIn
+         * @description One booking. net_cents is the broker's signed cash effect and is authoritative.
+         */
+        PortfolioTransactionIn: {
+            /** Account Id */
+            account_id: number;
+            /** Carried Acquired On */
+            carried_acquired_on?: string | null;
+            /** Carried Cost Cents */
+            carried_cost_cents?: number | null;
+            /**
+             * Fee Cents
+             * @default 0
+             */
+            fee_cents?: number;
+            /**
+             * Gross Cents
+             * @default 0
+             */
+            gross_cents?: number;
+            /** Isin */
+            isin?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "buy" | "sell" | "dividend" | "fee" | "tax" | "transfer_in" | "transfer_out" | "split";
+            /**
+             * Net Cents
+             * @default 0
+             */
+            net_cents?: number;
+            /** Note */
+            note?: string | null;
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Price Micros */
+            price_micros?: number | null;
+            /** Quantity E8 */
+            quantity_e8?: number | null;
+            /** Split Denominator */
+            split_denominator?: number | null;
+            /** Split Numerator */
+            split_numerator?: number | null;
+            /**
+             * Tax Cents
+             * @default 0
+             */
+            tax_cents?: number;
+        };
+        /** PortfolioTransactionOut */
+        PortfolioTransactionOut: {
+            /** Account Id */
+            account_id: number;
+            /** Carried Acquired On */
+            carried_acquired_on: string | null;
+            /** Carried Cost Cents */
+            carried_cost_cents: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Fee Cents */
+            fee_cents: number;
+            /** Gross Cents */
+            gross_cents: number;
+            /** Id */
+            id: number;
+            instrument: components["schemas"]["PortfolioInstrumentOut"] | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "buy" | "sell" | "dividend" | "fee" | "tax" | "transfer_in" | "transfer_out" | "split";
+            /** Net Cents */
+            net_cents: number;
+            /** Note */
+            note: string | null;
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Price Micros */
+            price_micros: number | null;
+            /** Quantity E8 */
+            quantity_e8: number | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "manual" | "csv" | "consorsbank_pdf" | "ing_pdf";
+            /** Split Denominator */
+            split_denominator: number | null;
+            /** Split Numerator */
+            split_numerator: number | null;
+            /** Tax Cents */
+            tax_cents: number;
+        };
+        /** PortfolioTransactionsOut */
+        PortfolioTransactionsOut: {
+            /** Transactions */
+            transactions: components["schemas"]["PortfolioTransactionOut"][];
+        };
+        /**
+         * PortfolioUnpricedOut
+         * @description A position without any price, left out of every total.
+         */
+        PortfolioUnpricedOut: {
+            /** Cost Cents */
+            cost_cents: number;
+            instrument: components["schemas"]["PortfolioInstrumentOut"];
+            /** Quantity E8 */
+            quantity_e8: number;
+        };
+        /** PortfolioVorabpauschaleMissingOut */
+        PortfolioVorabpauschaleMissingOut: {
+            /** Account Id */
+            account_id: number;
+            instrument: components["schemas"]["PortfolioInstrumentOut"];
+            /** Quantity E8 */
+            quantity_e8: number;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "no_first_price" | "no_last_price" | "split_not_booked";
+        };
+        /**
+         * PortfolioVorabpauschaleOut
+         * @description An estimate for the real depots, from stored closes in place of the
+         *     fund price. Null basiszins: no estimate for the year.
+         */
+        PortfolioVorabpauschaleOut: {
+            /** Basiszins */
+            basiszins: number | null;
+            /** Booked Tax Cents */
+            booked_tax_cents: number;
+            /** Missing */
+            missing: components["schemas"]["PortfolioVorabpauschaleMissingOut"][];
+            /** Rows */
+            rows: components["schemas"]["PortfolioVorabpauschaleRowOut"][];
+            /** Running */
+            running: boolean;
+            /** Tax Cents */
+            tax_cents: number;
+            /** Tax Rate */
+            tax_rate: number;
+            /** Taxable Cents */
+            taxable_cents: number;
+            /**
+             * Through
+             * Format: date
+             */
+            through: string;
+            /** Unclassified */
+            unclassified: components["schemas"]["PortfolioInstrumentOut"][];
+            /** Vorabpauschale Cents */
+            vorabpauschale_cents: number;
+            /** Year */
+            year: number;
+            /** Years */
+            years: number[];
+        };
+        /** PortfolioVorabpauschalePriceOut */
+        PortfolioVorabpauschalePriceOut: {
+            /**
+             * On
+             * Format: date
+             */
+            on: string;
+            /** Price Micros */
+            price_micros: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "manual" | "close" | "intraday";
+        };
+        /** PortfolioVorabpauschaleRowOut */
+        PortfolioVorabpauschaleRowOut: {
+            /** Account Id */
+            account_id: number;
+            /** Booked Tax Cents */
+            booked_tax_cents: number | null;
+            /** Distributions Per Share Micros */
+            distributions_per_share_micros: number;
+            first_price: components["schemas"]["PortfolioVorabpauschalePriceOut"];
+            /**
+             * Fund Type
+             * @enum {string}
+             */
+            fund_type: "equity" | "mixed" | "real_estate" | "foreign_real_estate" | "other";
+            /** Fund Type Assumed */
+            fund_type_assumed: boolean;
+            instrument: components["schemas"]["PortfolioInstrumentOut"];
+            last_price: components["schemas"]["PortfolioVorabpauschalePriceOut"];
+            /** Partial Exemption Bp */
+            partial_exemption_bp: number;
+            /** Quantity E8 */
+            quantity_e8: number;
+            /** Tax Cents */
+            tax_cents: number;
+            /** Taxable Cents */
+            taxable_cents: number;
+            /** Vorabpauschale Cents */
+            vorabpauschale_cents: number;
+        };
+        /**
+         * PortfolioYearFeesOut
+         * @description Fees by where they were booked; those on trades are inside the gains.
+         */
+        PortfolioYearFeesOut: {
+            /** On Dividends Cents */
+            on_dividends_cents: number;
+            /** On Purchases Cents */
+            on_purchases_cents: number;
+            /** On Sales Cents */
+            on_sales_cents: number;
+            /** Standalone Cents */
+            standalone_cents: number;
+            /** Total Cents */
+            total_cents: number;
+        };
+        /**
+         * PortfolioYearSummaryOut
+         * @description A calendar year of the real depots. Not a tax report: gains are the
+         *     app's FIFO before tax, with no partial exemption or loss pots.
+         */
+        PortfolioYearSummaryOut: {
+            /** Closed */
+            closed: components["schemas"]["PortfolioClosedPositionOut"][];
+            /** Dividends Gross Cents */
+            dividends_gross_cents: number;
+            /** Dividends Net Cents */
+            dividends_net_cents: number;
+            /** Dividends Tax Cents */
+            dividends_tax_cents: number;
+            fees: components["schemas"]["PortfolioYearFeesOut"];
+            /** Kinds */
+            kinds: components["schemas"]["PortfolioKindTotalsOut"][];
+            /** Realized Gain Cents */
+            realized_gain_cents: number;
+            taxes: components["schemas"]["PortfolioYearTaxesOut"];
+            /** Unknown Cost Sales */
+            unknown_cost_sales: number;
+            value: components["schemas"]["PortfolioYearValueOut"] | null;
+            /** Year */
+            year: number;
+            /** Years */
+            years: number[];
+        };
+        /**
+         * PortfolioYearTaxesOut
+         * @description Taxes by where they were booked, signed (a refund is negative); the
+         *     lines are disjoint and add up to the total.
+         */
+        PortfolioYearTaxesOut: {
+            /** On Dividends Cents */
+            on_dividends_cents: number;
+            /** On Purchases Cents */
+            on_purchases_cents: number;
+            /** On Sales Cents */
+            on_sales_cents: number;
+            /** Other Cents */
+            other_cents: number;
+            /** Refunds Cents */
+            refunds_cents: number;
+            /** Total Cents */
+            total_cents: number;
+            /** Vorabpauschale Cents */
+            vorabpauschale_cents: number;
+        };
+        /**
+         * PortfolioYearValueOut
+         * @description The year's value in the series of the Returns' year gain:
+         *     start + net invested + gain = end.
+         */
+        PortfolioYearValueOut: {
+            /**
+             * End On
+             * Format: date
+             */
+            end_on: string;
+            /** End Value Cents */
+            end_value_cents: number;
+            /** Gain Cents */
+            gain_cents: number;
+            /** Net Invested Cents */
+            net_invested_cents: number;
+            /**
+             * Start On
+             * Format: date
+             */
+            start_on: string;
+            /** Start Value Cents */
+            start_value_cents: number;
+        };
         /** ReceiptAttachmentOut */
         ReceiptAttachmentOut: {
             /**
@@ -5678,6 +7750,11 @@ export interface components {
             amount_cents: number;
             /** Before Category */
             before_category: string;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
             /** Id */
             id: number;
             /** Title */
@@ -9036,6 +11113,1397 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MobileStatusOut"];
+                };
+            };
+        };
+    };
+    list_accounts_api_portfolio_accounts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioAccountsOut"];
+                };
+            };
+        };
+    };
+    create_account_api_portfolio_accounts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortfolioAccountIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioAccountOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_account_api_portfolio_accounts__account_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortfolioAccountIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioAccountOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_account_api_portfolio_accounts__account_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    archive_account_api_portfolio_accounts__account_id__archive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioAccountOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_account_api_portfolio_accounts__account_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioAccountOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_snapshots_api_portfolio_accounts__account_id__snapshots_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioSnapshotsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tag_allocation_api_portfolio_allocation_tags_get: {
+        parameters: {
+            query?: {
+                invest_cents?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioTagAllocationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_derived_entries_api_portfolio_derived_entries_get: {
+        parameters: {
+            query?: {
+                depot_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioDerivedEntriesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_dividend_income_api_portfolio_dividend_income_get: {
+        parameters: {
+            query?: {
+                depot_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioDividendIncomeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_dividends_api_portfolio_dividends_get: {
+        parameters: {
+            query?: {
+                depot_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioDividendsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_fees_and_taxes_api_portfolio_fees_and_taxes_get: {
+        parameters: {
+            query?: {
+                depot_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioFeesTaxesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_holdings_api_portfolio_holdings_get: {
+        parameters: {
+            query?: {
+                as_of?: string | null;
+                depot_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioHoldingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    commit_portfolio_import_api_portfolio_imports_commit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_commit_portfolio_import_api_portfolio_imports_commit_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioImportResultOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_portfolio_import_api_portfolio_imports_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_preview_portfolio_import_api_portfolio_imports_preview_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioImportPreviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_portfolio_import_template_api_portfolio_imports_template_csv_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    undo_portfolio_import_api_portfolio_imports_undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortfolioImportUndoIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_instrument_settings_api_portfolio_instrument_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioInstrumentSettingsListOut"];
+                };
+            };
+        };
+    };
+    add_instrument_api_portfolio_instruments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortfolioInstrumentIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioInstrumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_instrument_intraday_api_portfolio_instruments__instrument_id__intraday_get: {
+        parameters: {
+            query?: {
+                range?: "1d" | "5d";
+            };
+            header?: never;
+            path: {
+                instrument_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioInstrumentIntradayOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    instrument_logo_api_portfolio_instruments__instrument_id__logo_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instrument_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_manual_prices_api_portfolio_instruments__instrument_id__manual_prices_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instrument_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioManualPricesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_manual_price_api_portfolio_instruments__instrument_id__manual_prices_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instrument_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortfolioManualPriceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioManualPriceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_manual_price_api_portfolio_instruments__instrument_id__manual_prices__price_date__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instrument_id: number;
+                price_date: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_price_history_api_portfolio_instruments__instrument_id__prices_get: {
+        parameters: {
+            query?: {
+                start?: string | null;
+                end?: string | null;
+            };
+            header?: never;
+            path: {
+                instrument_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioPriceHistoryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_instrument_settings_api_portfolio_instruments__instrument_id__settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instrument_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioInstrumentSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_instrument_settings_api_portfolio_instruments__instrument_id__settings_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instrument_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortfolioInstrumentSettingsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioInstrumentSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_intraday_api_portfolio_intraday_get: {
+        parameters: {
+            query?: {
+                range?: "1d" | "5d";
+                depot_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioIntradayOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_net_worth_api_portfolio_net_worth_get: {
+        parameters: {
+            query?: {
+                start?: string | null;
+                end?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioNetWorthOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_performance_api_portfolio_performance_get: {
+        parameters: {
+            query?: {
+                start?: string | null;
+                end?: string | null;
+                depot_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioPerformanceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_preferences_api_portfolio_preferences_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioPreferencesOut"];
+                };
+            };
+        };
+    };
+    update_preferences_api_portfolio_preferences_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortfolioPreferencesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioPreferencesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_price_on_api_portfolio_price_on_get: {
+        parameters: {
+            query: {
+                isin: string;
+                on: string;
+                depot_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioPriceOnOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_realized_gains_api_portfolio_realized_gains_get: {
+        parameters: {
+            query?: {
+                depot_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioRealizedGainsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_returns_api_portfolio_returns_get: {
+        parameters: {
+            query?: {
+                depot_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioReturnsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_snapshot_api_portfolio_snapshots__snapshot_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                snapshot_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tag_targets_api_portfolio_tag_targets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioTagTargetsOut"];
+                };
+            };
+        };
+    };
+    replace_tag_targets_api_portfolio_tag_targets_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortfolioTagTargetsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioTagTargetsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_transactions_api_portfolio_transactions_get: {
+        parameters: {
+            query?: {
+                account_id?: number | null;
+                instrument_id?: number | null;
+                limit?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioTransactionsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_transaction_api_portfolio_transactions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortfolioTransactionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioTransactionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_transaction_api_portfolio_transactions__transaction_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortfolioTransactionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioTransactionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_transaction_api_portfolio_transactions__transaction_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_vorabpauschale_api_portfolio_vorabpauschale_get: {
+        parameters: {
+            query?: {
+                year?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioVorabpauschaleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_year_summary_api_portfolio_year_summary_get: {
+        parameters: {
+            query?: {
+                year?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioYearSummaryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_year_summary_csv_api_portfolio_year_summary_csv_get: {
+        parameters: {
+            query: {
+                year: number;
+                table?: "bookings" | "closed";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

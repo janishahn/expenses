@@ -62,7 +62,8 @@ test.describe("Insights Page", () => {
     await expect(metric(page, "Spent")).toContainText("500,00 €")
     await expect(metric(page, "Saved")).toContainText(eur("1.500,00 €"))
     await expect(metric(page, "Saved")).toContainText("75 % of income")
-    await expect(flowTable.getByRole("row")).toHaveCount(2)
+    // One month draws no line; the strip holds its figures.
+    await expect(flow).toContainText("Choose a longer period to compare months")
 
     await page.getByRole("button", { name: /^Period:/ }).click()
     await page.getByRole("menuitemcheckbox", { name: "This month" }).click()

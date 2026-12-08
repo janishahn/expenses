@@ -1,3 +1,3 @@
 export { AuthProvider } from "./auth-provider"
 export { getApiErrorMessage } from "./api"
-export { getSafeRedirectTarget, useAuth } from "./auth-context"
+export { getSafeRedirectTarget, useAuth, useModules } from "./auth-context"

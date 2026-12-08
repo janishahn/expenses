@@ -3,36 +3,60 @@ import { UploadSimpleIcon } from "@phosphor-icons/react/UploadSimple"
 import clsx from "clsx"
 import s from "./kit.module.css"
 
-// A dashed target that takes a dropped file or opens the file picker.
+type Files =
+  | { multiple?: false; onFile: (file: File) => void }
+  // Several files at once, such as a batch of broker statements.
+  | { multiple: true; onFiles: (files: File[]) => void }
+
+// Shown while files are dragged over a page that takes them anywhere; the page's own handler
+// takes the drop, so the cue never catches the pointer.
+export function PageDropCue({ children }: { children: ReactNode }) {
+  return (
+    <div className={s.pageDrop} aria-hidden="true">
+      <span className={s.pageDropChip}>
+        <UploadSimpleIcon />
+        {children}
+      </span>
+    </div>
+  )
+}
+
+// A dashed target that takes dropped files or opens the file picker.
 export function FileDrop({
   accept,
   label,
   disabled = false,
-  onFile,
   children,
+  ...files
 }: {
   accept: string
   // Accessible name of the hidden file input, such as "CSV file".
   label: string
   disabled?: boolean
-  onFile: (file: File) => void
   // The visible prompt, such as "Drop a CSV file or choose one".
   children: ReactNode
-}) {
+} & Files) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
+  const take = (list: FileList | null | undefined) => {
+    const chosen = [...(list ?? [])]
+    if (!chosen.length) return
+    if (files.multiple) files.onFiles(chosen)
+    else files.onFile(chosen[0])
+  }
   return (
     <>
       <input
         ref={inputRef}
         type="file"
         accept={accept}
+        multiple={files.multiple}
         aria-label={label}
         hidden
         onChange={(event) => {
-          const chosen = event.target.files?.[0]
+          const chosen = event.target.files
+          take(chosen)
           event.target.value = ""
-          if (chosen) onFile(chosen)
         }}
       />
       <button
@@ -49,8 +73,7 @@ export function FileDrop({
         onDrop={(event: DragEvent) => {
           event.preventDefault()
           setDragging(false)
-          const dropped = event.dataTransfer.files[0]
-          if (dropped && !disabled) onFile(dropped)
+          if (!disabled) take(event.dataTransfer.files)
         }}
       >
         <UploadSimpleIcon aria-hidden="true" />

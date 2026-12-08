@@ -5,6 +5,7 @@ from enum import Enum
 from typing import Optional
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     Column,
@@ -27,7 +28,13 @@ from sqlalchemy import (
 from sqlalchemy import (
     Enum as SAEnum,
 )
-from sqlalchemy.orm import Mapped, Session, mapped_column, relationship
+from sqlalchemy.orm import (
+    Mapped,
+    Session,
+    column_property,
+    mapped_column,
+    relationship,
+)
 
 from expenses.db.session import Base
 
@@ -216,6 +223,9 @@ class User(Base, TimestampMixin):
         back_populates="user",
         cascade="all, delete-orphan",
         uselist=False,
+    )
+    portfolio_preference: Mapped["PortfolioPreference | None"] = relationship(
+        "PortfolioPreference", uselist=False, viewonly=True
     )
 
 
@@ -1083,3 +1093,347 @@ class ReceiptItem(Base):
     attachment: Mapped[ReceiptAttachment] = relationship(
         "ReceiptAttachment", back_populates="items"
     )
+
+
+class Instrument(Base):
+    """A security by ISIN, shared by all users. Name and kind stay null until known."""
+
+    __tablename__ = "instruments"
+    __table_args__ = (
+        UniqueConstraint("isin", name="uq_instruments_isin"),
+        CheckConstraint(
+            "kind IS NULL OR kind in ('stock', 'etf', 'fund', 'etc', 'other')",
+            name="ck_instruments_kind",
+        ),
+        CheckConstraint(
+            "symbol_status in ('pending', 'resolved', 'unresolved')",
+            name="ck_instruments_symbol_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    isin: Mapped[str] = mapped_column(String(12), nullable=False)
+    name: Mapped[Optional[str]] = mapped_column(String(200))
+    kind: Mapped[Optional[str]] = mapped_column(String(10))
+    yahoo_symbol: Mapped[Optional[str]] = mapped_column(String(32))
+    symbol_status: Mapped[str] = mapped_column(
+        String(12), nullable=False, default="pending"
+    )
+    symbol_checked_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    prices_synced_through: Mapped[Optional[date]] = mapped_column(Date)
+    # The issuer's logo as PNG, fetched by ISIN and kept once found; loaded
+    # only when read.
+    logo_png: Mapped[Optional[bytes]] = mapped_column(LargeBinary, deferred=True)
+    logo_checked_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    has_logo: Mapped[bool] = column_property(logo_png.is_not(None))
+    # The German securities number, kept once a statement shows it with the
+    # ISIN, so a holdings file listing only WKNs finds the security.
+    wkn: Mapped[Optional[str]] = mapped_column(String(6), index=True)
+
+
+class PriceDaily(Base):
+    """Unadjusted daily closing price of an instrument's Yahoo listing, in EUR micros."""
+
+    __tablename__ = "price_daily"
+    __table_args__ = (CheckConstraint("close_micros > 0", name="ck_price_daily_close"),)
+
+    instrument_id: Mapped[int] = mapped_column(
+        ForeignKey("instruments.id", ondelete="CASCADE"), primary_key=True
+    )
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    close_micros: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+
+class InstrumentSplit(Base):
+    """A split of an instrument's Yahoo listing: from `split_on` on, its closes
+    are in the new shares, `numerator` new per `denominator` old."""
+
+    __tablename__ = "instrument_splits"
+    __table_args__ = (
+        CheckConstraint(
+            "numerator > 0 AND denominator > 0", name="ck_instrument_splits_ratio"
+        ),
+    )
+
+    instrument_id: Mapped[int] = mapped_column(
+        ForeignKey("instruments.id", ondelete="CASCADE"), primary_key=True
+    )
+    split_on: Mapped[date] = mapped_column(Date, primary_key=True)
+    numerator: Mapped[int] = mapped_column(Integer, nullable=False)
+    denominator: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class PortfolioPreference(Base):
+    """Module switches and the phone tab bar. No row means expenses on, portfolio
+    off, and the default tabs."""
+
+    __tablename__ = "portfolio_preferences"
+    __table_args__ = (
+        CheckConstraint(
+            "portfolio_enabled OR expenses_enabled",
+            name="ck_portfolio_preferences_one_module",
+        ),
+    )
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    portfolio_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
+    expenses_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=True, nullable=False
+    )
+    # A JSON list of tab ids in order; null for the default.
+    phone_tabs_json: Mapped[Optional[str]] = mapped_column(Text)
+    # The security the performance chart compares against; the market sync
+    # tracks it like a booked one.
+    benchmark_instrument_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("instruments.id", ondelete="SET NULL")
+    )
+
+
+class PortfolioAccount(Base):
+    """A depot. Its transactions are recorded against it; cash lives elsewhere.
+
+    A paper depot never counts in the real totals.
+    """
+
+    __tablename__ = "portfolio_accounts"
+    __table_args__ = (
+        UniqueConstraint("user_id", "name", name="uq_portfolio_accounts_user_name"),
+        UniqueConstraint(
+            "user_id", "depot_number", name="uq_portfolio_accounts_user_depot_number"
+        ),
+        CheckConstraint("kind in ('real', 'paper')", name="ck_portfolio_accounts_kind"),
+        CheckConstraint(
+            "kind = 'real' OR depot_number IS NULL",
+            name="ck_portfolio_accounts_paper_depot_number",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    institution: Mapped[Optional[str]] = mapped_column(String(120))
+    archived_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    kind: Mapped[str] = mapped_column(
+        String(10), nullable=False, default="real", server_default="real"
+    )
+    # The bank's number of the depot, read from its statements to route an
+    # upload; a paper depot has none.
+    depot_number: Mapped[Optional[str]] = mapped_column(String(40))
+
+
+class PortfolioTransaction(Base):
+    """One booking in a depot, the source of truth for holdings and performance.
+
+    gross, fee and tax are magnitudes (tax is negative for a refund). net_cents is
+    the broker's signed cash effect on the settlement account and is authoritative.
+
+    The ledger also derives transient bookings from holdings snapshots and
+    gaps (see `ledger.derive_entries`): never stored, with a negative id and
+    the `reason` they were derived for.
+    """
+
+    __tablename__ = "portfolio_transactions"
+    # The derived bookings' plain attributes below are not columns.
+    __allow_unmapped__ = True
+    __table_args__ = (
+        UniqueConstraint(
+            "account_id", "import_hash", name="uq_portfolio_transactions_account_hash"
+        ),
+        Index("ix_portfolio_transactions_user_date", "user_id", "occurred_on"),
+        Index("ix_portfolio_transactions_account_date", "account_id", "occurred_on"),
+        Index("ix_portfolio_transactions_instrument", "instrument_id"),
+        CheckConstraint(
+            "kind in ('buy', 'sell', 'dividend', 'fee', 'tax', "
+            "'transfer_in', 'transfer_out', 'split')",
+            name="ck_portfolio_transactions_kind",
+        ),
+        CheckConstraint(
+            "source in ('manual', 'csv', 'consorsbank_pdf', 'ing_pdf')",
+            name="ck_portfolio_transactions_source",
+        ),
+        CheckConstraint(
+            "gross_cents >= 0 AND fee_cents >= 0",
+            name="ck_portfolio_transactions_magnitudes",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("portfolio_accounts.id"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(12), nullable=False)
+    occurred_on: Mapped[date] = mapped_column(Date, nullable=False)
+    instrument_id: Mapped[Optional[int]] = mapped_column(ForeignKey("instruments.id"))
+    quantity_e8: Mapped[Optional[int]] = mapped_column(BigInteger)
+    price_micros: Mapped[Optional[int]] = mapped_column(BigInteger)
+    gross_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    fee_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    tax_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    net_cents: Mapped[int] = mapped_column(Integer, nullable=False)
+    split_numerator: Mapped[Optional[int]] = mapped_column(Integer)
+    split_denominator: Mapped[Optional[int]] = mapped_column(Integer)
+    carried_cost_cents: Mapped[Optional[int]] = mapped_column(Integer)
+    carried_acquired_on: Mapped[Optional[date]] = mapped_column(Date)
+    source: Mapped[str] = mapped_column(String(20), nullable=False, default="manual")
+    import_hash: Mapped[Optional[str]] = mapped_column(String(64))
+    note: Mapped[Optional[str]] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    instrument: Mapped[Optional[Instrument]] = relationship("Instrument")
+
+    # Derived bookings only: why (`ledger.DerivedReason`), the snapshot that
+    # shows the difference, and for missing shares the sale or transfer out
+    # they precede.
+    reason: Optional[str] = None
+    snapshot_id: Optional[int] = None
+    sale_id: Optional[int] = None
+
+
+class PortfolioHoldingSnapshot(Base):
+    """A depot's holdings as its bank reported them at the end of a day, from
+    a holdings file. The ledger derives the differences to its bookings;
+    a snapshot is deleted, never edited."""
+
+    __tablename__ = "portfolio_holding_snapshots"
+    __table_args__ = (
+        UniqueConstraint(
+            "account_id",
+            "content_hash",
+            name="uq_portfolio_holding_snapshots_account_hash",
+        ),
+        CheckConstraint(
+            "source in ('consorsbank_csv')",
+            name="ck_portfolio_holding_snapshots_source",
+        ),
+        CheckConstraint(
+            "quantity_decimals >= 0 AND quantity_decimals <= 8",
+            name="ck_portfolio_holding_snapshots_decimals",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("portfolio_accounts.id", ondelete="CASCADE"), nullable=False
+    )
+    taken_on: Mapped[date] = mapped_column(Date, nullable=False)
+    source: Mapped[str] = mapped_column(String(20), nullable=False)
+    # The file's hash, so the same file is not imported twice.
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    # The decimals the file gives quantities in: the ledger compares at them.
+    quantity_decimals: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    positions: Mapped[list["PortfolioHoldingSnapshotPosition"]] = relationship(
+        "PortfolioHoldingSnapshotPosition",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="PortfolioHoldingSnapshotPosition.instrument_id",
+    )
+
+
+class PortfolioHoldingSnapshotPosition(Base):
+    """One security in a holdings snapshot, with its cost as the bank reports
+    it (Einstandswert, fees included)."""
+
+    __tablename__ = "portfolio_holding_snapshot_positions"
+    __table_args__ = (
+        CheckConstraint(
+            "quantity_e8 > 0 AND cost_cents >= 0",
+            name="ck_portfolio_holding_snapshot_positions_amounts",
+        ),
+        Index("ix_portfolio_holding_snapshot_positions_instrument", "instrument_id"),
+    )
+
+    snapshot_id: Mapped[int] = mapped_column(
+        ForeignKey("portfolio_holding_snapshots.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    instrument_id: Mapped[int] = mapped_column(
+        ForeignKey("instruments.id"), primary_key=True
+    )
+    quantity_e8: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    cost_cents: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    instrument: Mapped[Instrument] = relationship("Instrument")
+
+
+class PortfolioManualPrice(Base):
+    """A user's own price for an instrument on a date; it overrides stored closes."""
+
+    __tablename__ = "portfolio_manual_prices"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "instrument_id",
+            "price_date",
+            name="uq_portfolio_manual_prices_user_instrument_date",
+        ),
+        CheckConstraint("price_micros > 0", name="ck_portfolio_manual_prices_price"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    instrument_id: Mapped[int] = mapped_column(
+        ForeignKey("instruments.id"), nullable=False
+    )
+    price_date: Mapped[date] = mapped_column(Date, nullable=False)
+    price_micros: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+
+class PortfolioInstrumentSetting(Base):
+    """A user's own note, tag and fund type for a security.
+
+    A null fund type means the default by kind: equity for an ETF, none otherwise.
+    """
+
+    __tablename__ = "portfolio_instrument_settings"
+    __table_args__ = (
+        CheckConstraint(
+            "fund_type IS NULL OR fund_type in ('equity', 'mixed', 'real_estate', "
+            "'foreign_real_estate', 'other')",
+            name="ck_portfolio_instrument_settings_fund_type",
+        ),
+    )
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    instrument_id: Mapped[int] = mapped_column(
+        ForeignKey("instruments.id", ondelete="CASCADE"), primary_key=True
+    )
+    note: Mapped[Optional[str]] = mapped_column(Text)
+    tag: Mapped[Optional[str]] = mapped_column(String(60))
+    fund_type: Mapped[Optional[str]] = mapped_column(String(20))
+
+
+class PortfolioTagTarget(Base):
+    """A user's target share of the real depots' value for a tag."""
+
+    __tablename__ = "portfolio_tag_targets"
+    __table_args__ = (
+        CheckConstraint(
+            "target_bp >= 0 AND target_bp <= 10000",
+            name="ck_portfolio_tag_targets_target",
+        ),
+    )
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    tag: Mapped[str] = mapped_column(String(60), primary_key=True)
+    # Basis points: 2500 is 25 %.
+    target_bp: Mapped[int] = mapped_column(Integer, nullable=False)

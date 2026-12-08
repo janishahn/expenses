@@ -10,7 +10,7 @@ import { WalletIcon } from "@phosphor-icons/react/Wallet"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch, getApiErrorMessage } from "../app/api"
 import type { components } from "../app/api-schema"
-import { formatDateRange, formatShortDate } from "../app/format"
+import { formatCount, formatDateRange, formatShortDate } from "../app/format"
 import { shortDateLabel } from "../app/transactions"
 import type { TransactionsResponse } from "../app/api-types"
 import { Amount } from "../components/ui/Amount"
@@ -24,7 +24,7 @@ import { AmountCell, AmountPrefix, Cell, List, Row, RowFlags, TransactionAmount,
 import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
 import { Peek, PeekHeadline, PeekLayout, PeekSection, PeekSubline } from "../components/ui/Peek"
 import { PeriodControl } from "../components/ui/PeriodControl"
-import { DEFAULT_PERIOD_PRESETS, periodFromSearch, periodLabel, writePeriodToSearch, type PeriodSelection } from "../components/ui/period"
+import { periodFromSearch, writePeriodToSearch, type PeriodSelection } from "../components/ui/period"
 import { Pill } from "../components/ui/Pill"
 import { InlineText, Property } from "../components/ui/PropertyList"
 import { SortMenu, type SortDirection, type SortKey } from "../components/ui/SortMenu"
@@ -69,7 +69,7 @@ const TAG_COLUMNS: Columns = {
   narrowColumns: "minmax(0, 1fr) minmax(24px, auto) auto",
   mobileColumns: "minmax(0, 1fr) minmax(24px, auto) auto",
 }
-const RECENT_COLUMNS = "18px minmax(0, 1fr) auto"
+const RECENT_COLUMNS = "18px minmax(0, 1fr) auto auto"
 const SORT_KEYS: ReadonlyArray<SortKey<SortField>> = [
   { key: "spent", label: "Spent", directions: { asc: "Lowest first", desc: "Highest first" }, defaultDirection: "desc" },
   { key: "usage", label: "Usage", directions: { asc: "Least used first", desc: "Most used first" }, defaultDirection: "desc" },
@@ -155,10 +155,10 @@ function AddTagDialog({ onClose }: { onClose: () => void }) {
       <EntryName autoFocus aria-label="Name" placeholder="Name" value={name} onChange={(event) => setName(event.target.value)} />
       <EntryChips>
         <Pill icon={WalletIcon} set={excluded} aria-pressed={excluded} onClick={() => setExcluded(!excluded)}>
-          Exclude from budgets
+          {excluded ? "Excluded from budgets" : "In budgets"}
         </Pill>
         <Pill icon={FunnelIcon} set={hiddenFromFilters} aria-pressed={hiddenFromFilters} onClick={() => setHiddenFromFilters(!hiddenFromFilters)}>
-          Hide from filters
+          {hiddenFromFilters ? "Hidden from filter menus" : "In filter menus"}
         </Pill>
         <AutoAddPopover
           value={autoAdd}
@@ -174,23 +174,39 @@ function AddTagDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
+// The peek's ⋯ menu and the row's context menu. The hooks live in the menu, so they run only while it is open.
+function TagMenu({ tag, onMerge, onDeleted }: { tag: TagRow; onMerge?: () => void; onDeleted: () => void }) {
+  const { archive, restore, confirmDelete } = useTagLifecycle(tag, onDeleted)
+  return (
+    <TagMenuItems
+      archived={Boolean(tag.archived_at)}
+      onMerge={onMerge}
+      onArchive={archive}
+      onRestore={restore}
+      onDelete={() => void confirmDelete()}
+    />
+  )
+}
+
+function mergeTargetsOf(tag: TagRow, tags: TagRow[]): TagRow[] {
+  return tags.filter((entry) => entry.id !== tag.id && !entry.archived_at)
+}
+
 function TagPeek({
   tag,
   tags,
   period,
   onClose,
-  onMerged,
+  onMerge,
 }: {
   tag: TagRow
   tags: TagRow[]
   period: PeriodSelection
   onClose: () => void
-  onMerged: (target: TagRecord) => void
+  onMerge: () => void
 }) {
   const navigate = useNavigate()
-  const [merging, setMerging] = useState(false)
   const { view, errors, setError, save } = useTagSave(tag, ["name"])
-  const { archive, restore, confirmDelete } = useTagLifecycle(tag, onClose)
   const periodParams = writePeriodToSearch(new URLSearchParams(), period)
   const fullView = `/tags/${tag.id}?${periodParams.toString()}`
   const recentParams = writePeriodToSearch(new URLSearchParams({ tags: String(tag.id), limit: "5" }), period)
@@ -199,7 +215,6 @@ function TagPeek({
     queryFn: () => apiFetch<TransactionsResponse>(`/api/transactions?${recentParams.toString()}`),
   })
   const recentItems = recent.data?.items ?? []
-  const mergeTargets = tags.filter((entry) => entry.id !== tag.id && !entry.archived_at)
 
   return (
     <Peek
@@ -207,15 +222,7 @@ function TagPeek({
       title={tag.name}
       onClose={onClose}
       fullViewTo={fullView}
-      menu={
-        <TagMenuItems
-          archived={Boolean(tag.archived_at)}
-          onMerge={mergeTargets.length ? () => setMerging(true) : undefined}
-          onArchive={archive}
-          onRestore={restore}
-          onDelete={() => void confirmDelete()}
-        />
-      }
+      menu={<TagMenu tag={tag} onMerge={mergeTargetsOf(tag, tags).length ? onMerge : undefined} onDeleted={onClose} />}
     >
       <InlineText
         variant="title"
@@ -238,7 +245,7 @@ function TagPeek({
         </PeekSubline>
       ) : null}
       <TagSettingsList tag={view} errors={errors} save={save}>
-        <Property label={periodLabel(period, DEFAULT_PERIOD_PRESETS)}>{usesText(tag.usage_count)}</Property>
+        <Property label="Uses">{formatCount(tag.usage_count)}</Property>
         <Property label="Created">{formatShortDate(tag.created_at)}</Property>
         {tag.archived_at ? <Property label="Archived">{formatShortDate(tag.archived_at)}</Property> : null}
       </TagSettingsList>
@@ -264,6 +271,7 @@ function TagPeek({
               >
                 <CategoryGlyph color={item.category?.color} icon={item.category?.icon} name={item.category?.name ?? "Uncategorized"} />
                 <Cell>{item.title ?? "Untitled"}</Cell>
+                <Cell tone="muted">{formatShortDate(item.date)}</Cell>
                 <AmountCell>
                   <TransactionAmount row={item} />
                 </AmountCell>
@@ -274,17 +282,6 @@ function TagPeek({
           <EmptyState inline>{recent.isLoading ? "Loading…" : recent.isError ? "Unable to load transactions." : "None"}</EmptyState>
         )}
       </PeekSection>
-      {merging ? (
-        <TagMergeDialog
-          source={tag}
-          targets={mergeTargets}
-          onClose={() => setMerging(false)}
-          onMerged={(target) => {
-            setMerging(false)
-            onMerged(target)
-          }}
-        />
-      ) : null}
     </Peek>
   )
 }
@@ -293,6 +290,7 @@ function TagsPage() {
   const isDesktop = useIsDesktop()
   const [searchParams, setSearchParams] = useSearchParams()
   const [adding, setAdding] = useState(false)
+  const [merging, setMerging] = useState<TagRow | null>(null)
   const [sort, setSort] = useState<{ field: SortField; direction: SortDirection }>({ field: "spent", direction: "desc" })
   const [now] = useState(() => new Date())
   const period = periodFromSearch(searchParams, DEFAULT_PERIOD)
@@ -306,19 +304,41 @@ function TagsPage() {
     queryFn: () => apiFetch<TagsResponse>(`/api/tags?${queryString}`),
   })
 
-  const periodControl = <PeriodControl value={period} onChange={(next) => setSearchParams(writePeriodToSearch(searchParams, next))} loading={isPlaceholderData} />
-  // The period control stays, so a period that fails to load can be left.
+  // The header and view row stay in every state, so the page does not move when the list arrives,
+  // and a period that fails to load can be left.
+  const addButton = (
+    <Button variant="primary" icon={PlusIcon} aria-label="Add tag" onClick={() => setAdding(true)}>
+      {isDesktop ? "Add tag" : "Add"}
+    </Button>
+  )
+  const viewRow = (
+    <ViewRow
+      end={
+        <SortMenu
+          keys={SORT_KEYS}
+          value={sort.field}
+          direction={sort.direction}
+          onChange={(field, direction) => setSort({ field, direction })}
+        />
+      }
+    >
+      <PeriodControl value={period} onChange={(next) => setSearchParams(writePeriodToSearch(searchParams, next))} loading={isPlaceholderData} />
+    </ViewRow>
+  )
+  const addDialog = adding ? <AddTagDialog onClose={() => setAdding(false)} /> : null
   if (isLoading) {
     return (
-      <Panel title="Tags" viewRow={<ViewRow>{periodControl}</ViewRow>}>
+      <Panel title="Tags" actions={addButton} viewRow={viewRow}>
         <LoadingBody label="Loading tags…" />
+        {addDialog}
       </Panel>
     )
   }
   if (error || !data) {
     return (
-      <Panel title="Tags" viewRow={<ViewRow>{periodControl}</ViewRow>}>
+      <Panel title="Tags" actions={addButton} viewRow={viewRow}>
         <ErrorBody message="Unable to load tags." />
+        {addDialog}
       </Panel>
     )
   }
@@ -337,10 +357,7 @@ function TagsPage() {
       tags={data.tags}
       period={period}
       onClose={() => update({ peek: null }, true)}
-      onMerged={(target) => {
-        showToast({ message: `Merged ${peekTag.name} into ${target.name}.` })
-        update({ peek: String(target.id) }, true)
-      }}
+      onMerge={() => setMerging(peekTag)}
     />
   ) : null
 
@@ -356,6 +373,15 @@ function TagsPage() {
             dim={Boolean(tag.archived_at)}
             selected={tag.id === peekId}
             onOpen={() => update({ peek: String(tag.id) })}
+            contextMenu={
+              <TagMenu
+                tag={tag}
+                onMerge={mergeTargetsOf(tag, data.tags).length ? () => setMerging(tag) : undefined}
+                onDeleted={() => {
+                  if (tag.id === peekId) update({ peek: null }, true)
+                }}
+              />
+            }
           >
             <Cell>
               <TagChip>{tag.name}</TagChip>
@@ -395,32 +421,22 @@ function TagsPage() {
   )
 
   return (
-    <Panel
-      title="Tags"
-      layout="fill"
-      peekOpen={peek !== null}
-      actions={
-        <Button variant="primary" icon={PlusIcon} aria-label="Add tag" onClick={() => setAdding(true)}>
-          {isDesktop ? "Add tag" : "Add"}
-        </Button>
-      }
-      viewRow={
-        <ViewRow
-          end={
-            <SortMenu
-              keys={SORT_KEYS}
-              value={sort.field}
-              direction={sort.direction}
-              onChange={(field, direction) => setSort({ field, direction })}
-            />
-          }
-        >
-          {periodControl}
-        </ViewRow>
-      }
-    >
+    <Panel title="Tags" layout="fill" peekOpen={peek !== null} actions={addButton} viewRow={viewRow}>
       <PeekLayout peek={peek} main={main} />
-      {adding ? <AddTagDialog onClose={() => setAdding(false)} /> : null}
+      {addDialog}
+      {merging ? (
+        <TagMergeDialog
+          source={merging}
+          targets={mergeTargetsOf(merging, data.tags)}
+          onClose={() => setMerging(null)}
+          onMerged={(target) => {
+            setMerging(null)
+            showToast({ message: `Merged ${merging.name} into ${target.name}.` })
+            // A merge from the open peek moves the peek to the target; one from a row leaves it.
+            if (merging.id === peekId) update({ peek: String(target.id) }, true)
+          }}
+        />
+      ) : null}
     </Panel>
   )
 }

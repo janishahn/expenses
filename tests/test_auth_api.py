@@ -62,7 +62,14 @@ def test_setup_creates_bootstrap_admin_user_one_and_is_one_time(
     assert setup.status_code == 200
     assert setup.json() == {
         "authenticated": True,
-        "user": {"id": 1, "username": "bootstrap", "is_admin": True},
+        "user": {
+            "id": 1,
+            "username": "bootstrap",
+            "is_admin": True,
+            "expenses_enabled": True,
+            "portfolio_enabled": False,
+            "phone_tabs": None,
+        },
     }
 
     cookie_name = get_settings().auth_session_cookie_name
@@ -76,7 +83,14 @@ def test_setup_creates_bootstrap_admin_user_one_and_is_one_time(
     assert me.status_code == 200
     assert me.json() == {
         "authenticated": True,
-        "user": {"id": 1, "username": "bootstrap", "is_admin": True},
+        "user": {
+            "id": 1,
+            "username": "bootstrap",
+            "is_admin": True,
+            "expenses_enabled": True,
+            "portfolio_enabled": False,
+            "phone_tabs": None,
+        },
     }
 
     status_after_setup = api_client.get("/api/auth/bootstrap-status")
@@ -88,7 +102,14 @@ def test_setup_creates_bootstrap_admin_user_one_and_is_one_time(
         "signup_allowed": True,
         "ai_features": [],
         "authenticated": True,
-        "user": {"id": 1, "username": "bootstrap", "is_admin": True},
+        "user": {
+            "id": 1,
+            "username": "bootstrap",
+            "is_admin": True,
+            "expenses_enabled": True,
+            "portfolio_enabled": False,
+            "phone_tabs": None,
+        },
         "uncategorized_count": 0,
     }
 
@@ -134,6 +155,9 @@ def test_signup_login_duplicate_and_authenticated_signup_denial(
         "user": {
             "username": "member",
             "is_admin": False,
+            "expenses_enabled": True,
+            "portfolio_enabled": False,
+            "phone_tabs": None,
             "id": 2,
         },
     }
@@ -159,14 +183,28 @@ def test_signup_login_duplicate_and_authenticated_signup_denial(
     assert login.status_code == 200
     assert login.json() == {
         "authenticated": True,
-        "user": {"id": 2, "username": "member", "is_admin": False},
+        "user": {
+            "id": 2,
+            "username": "member",
+            "is_admin": False,
+            "expenses_enabled": True,
+            "portfolio_enabled": False,
+            "phone_tabs": None,
+        },
     }
 
     member_me = api_client.get("/api/auth/me")
     assert member_me.status_code == 200
     assert member_me.json() == {
         "authenticated": True,
-        "user": {"id": 2, "username": "member", "is_admin": False},
+        "user": {
+            "id": 2,
+            "username": "member",
+            "is_admin": False,
+            "expenses_enabled": True,
+            "portfolio_enabled": False,
+            "phone_tabs": None,
+        },
     }
 
     denied_signup = api_client.post(
@@ -178,7 +216,14 @@ def test_signup_login_duplicate_and_authenticated_signup_denial(
     assert me_after_denied_signup.status_code == 200
     assert me_after_denied_signup.json() == {
         "authenticated": True,
-        "user": {"id": 2, "username": "member", "is_admin": False},
+        "user": {
+            "id": 2,
+            "username": "member",
+            "is_admin": False,
+            "expenses_enabled": True,
+            "portfolio_enabled": False,
+            "phone_tabs": None,
+        },
     }
 
 
@@ -229,7 +274,14 @@ def test_authenticated_mutation_rejects_missing_bogus_and_wrong_session_csrf(
     assert still_authenticated.status_code == 200
     assert still_authenticated.json() == {
         "authenticated": True,
-        "user": {"id": 1, "username": "bootstrap", "is_admin": True},
+        "user": {
+            "id": 1,
+            "username": "bootstrap",
+            "is_admin": True,
+            "expenses_enabled": True,
+            "portfolio_enabled": False,
+            "phone_tabs": None,
+        },
     }
 
     bogus_csrf = api_client.post(
@@ -262,7 +314,14 @@ def test_authenticated_mutation_rejects_missing_bogus_and_wrong_session_csrf(
     assert member_me.status_code == 200
     assert member_me.json() == {
         "authenticated": True,
-        "user": {"id": 2, "username": "member", "is_admin": False},
+        "user": {
+            "id": 2,
+            "username": "member",
+            "is_admin": False,
+            "expenses_enabled": True,
+            "portfolio_enabled": False,
+            "phone_tabs": None,
+        },
     }
 
     member_logout = api_client.post(

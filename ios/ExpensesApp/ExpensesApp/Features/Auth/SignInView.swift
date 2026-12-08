@@ -11,6 +11,7 @@ struct SignInView: View {
     @State private var password = ""
     @State private var setupToken = ""
     @State private var createsAccount = false
+    @State private var tracks = Tracks.expenses
     // The last status check failed. Until a check finishes, the screen shows progress.
     @State private var statusCheckFailed = false
     @FocusState private var focusedField: Field?
@@ -20,6 +21,30 @@ struct SignInView: View {
         case username
         case password
         case setupToken
+    }
+
+    // What a new account tracks, as the web's setup and sign-up ask.
+    private enum Tracks: CaseIterable {
+        case expenses
+        case portfolio
+        case both
+
+        var title: String {
+            switch self {
+            case .expenses: "Expenses"
+            case .portfolio: "Portfolio"
+            case .both: "Both"
+            }
+        }
+
+        /// The modules to save; nil keeps the server's default, Expenses alone.
+        var modules: AppModules? {
+            switch self {
+            case .expenses: nil
+            case .portfolio: AppModules(expenses: false, portfolio: true)
+            case .both: AppModules(expenses: true, portfolio: true)
+            }
+        }
     }
 
     private enum Mode {
@@ -113,6 +138,20 @@ struct SignInView: View {
                                 .textContentType(.oneTimeCode)
                                 .authFieldRow(.setupToken, focus: $focusedField)
                         }
+                        if mode != .signIn {
+                            VStack(alignment: .leading, spacing: Spacing.s) {
+                                Text("Track")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                Picker("Track", selection: $tracks) {
+                                    ForEach(Tracks.allCases, id: \.self) { choice in
+                                        Text(choice.title).tag(choice)
+                                    }
+                                }
+                                .pickerStyle(.segmented)
+                            }
+                            .authRow()
+                        }
                     }
 
                     if model.status != nil, let error = model.lastError {
@@ -184,9 +223,9 @@ struct SignInView: View {
         case .signIn:
             await model.login(username: name, password: password, deviceName: device)
         case .createAccount:
-            await model.signup(username: name, password: password, deviceName: device)
+            await model.signup(username: name, password: password, deviceName: device, modules: tracks.modules)
         case .setup:
-            await model.setup(username: name, password: password, deviceName: device, setupToken: trimmedSetupToken)
+            await model.setup(username: name, password: password, deviceName: device, setupToken: trimmedSetupToken, modules: tracks.modules)
         }
     }
 }

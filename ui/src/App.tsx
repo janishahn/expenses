@@ -13,8 +13,9 @@ import AppShell, { type AppShellOutletContext } from "./app/AppShell"
 import { BareLoading } from "./components/ui/Bare"
 import { LoadingBody } from "./components/ui/Panel"
 import { SettingsShell } from "./components/ui/SettingsShell"
-import { AuthProvider, getSafeRedirectTarget, useAuth } from "./app/auth"
+import { AuthProvider, getSafeRedirectTarget, useAuth, useModules } from "./app/auth"
 import { pages, preloadRoute } from "./app/route-preload"
+import { PortfolioImportLayout } from "./pages/PortfolioImportLayout"
 import { adminSectionOf, useSettingsGroups } from "./pages/settings-nav"
 
 const AdminElevationPage = lazy(pages.AdminElevationPage)
@@ -26,8 +27,12 @@ const DashboardPage = lazy(pages.DashboardPage)
 const DigestPage = lazy(pages.DigestPage)
 const LoginPage = lazy(pages.LoginPage)
 const DeletedTransactionsPage = lazy(pages.DeletedTransactionsPage)
+const DividendsPage = lazy(pages.DividendsPage)
+const HoldingPage = lazy(pages.HoldingPage)
 const InsightsPage = lazy(pages.InsightsPage)
 const NotFoundPage = lazy(pages.NotFoundPage)
+const PortfolioActivityPage = lazy(pages.PortfolioActivityPage)
+const PortfolioPage = lazy(pages.PortfolioPage)
 const ForecastPage = lazy(pages.ForecastPage)
 const RecurringOccurrencesPage = lazy(pages.RecurringOccurrencesPage)
 const RecurringRulesPage = lazy(pages.RecurringRulesPage)
@@ -45,6 +50,7 @@ const TemplatesPage = lazy(pages.TemplatesPage)
 const TransactionDetailPage = lazy(pages.TransactionDetailPage)
 const TransactionsPage = lazy(pages.TransactionsPage)
 const UncategorizedInboxPage = lazy(pages.UncategorizedInboxPage)
+const YearSummaryPage = lazy(pages.YearSummaryPage)
 
 preloadRoute(window.location.pathname)
 
@@ -230,6 +236,20 @@ function AdminRoute() {
   return <Outlet context={outletContext} />
 }
 
+// A module that is off hides its pages: they lead to the other module's start page.
+function ModuleRoute({ module }: { module: "expenses" | "portfolio" }) {
+  const modules = useModules()
+  const outletContext = useOutletContext<AppShellOutletContext>()
+  if (!modules[module]) return <Navigate to={module === "expenses" ? "/portfolio" : "/"} replace />
+  return <Outlet context={outletContext} />
+}
+
+// Without expenses, the portfolio is the start page.
+function HomeRoute() {
+  const modules = useModules()
+  return modules.expenses ? <DashboardPage /> : <Navigate to="/portfolio" replace />
+}
+
 // The edit page became inline editing in the full view; old links land there.
 function TransactionEditRedirect() {
   const { transactionId } = useParams()
@@ -246,26 +266,38 @@ function AppRoutes() {
 
       <Route element={<ProtectedRoute />}>
         <Route element={<AppShell />}>
-          <Route path="/" element={<DashboardPage />} />
-          <Route path="/transactions" element={<TransactionsPage />} />
-          <Route path="/budgets" element={<BudgetsPage />} />
-          <Route path="/insights" element={<InsightsPage />} />
-          <Route path="/forecast" element={<ForecastPage />} />
-          <Route path="/scenarios" element={<ScenariosPage />} />
-          <Route path="/recurring" element={<RecurringRulesPage />} />
-          <Route path="/recurring/:ruleId/occurrences" element={<RecurringOccurrencesPage />} />
-          <Route path="/templates" element={<TemplatesPage />} />
-          <Route path="/rules" element={<RulesPage />} />
-          <Route path="/categories" element={<CategoriesPage />} />
-          <Route path="/tags" element={<TagsPage />} />
-          <Route path="/tags/:tagId" element={<TagDetailPage />} />
-          <Route path="/digest" element={<DigestPage />} />
-          <Route path="/reports/builder" element={<ReportBuilderPage />} />
-          <Route path="/transactions/inbox" element={<UncategorizedInboxPage />} />
-          <Route path="/transactions/deleted" element={<DeletedTransactionsPage />} />
-          <Route path="/transactions/:transactionId" element={<TransactionDetailPage />} />
-          <Route path="/transactions/:transactionId/edit" element={<TransactionEditRedirect />} />
-          <Route path="/assistant" element={aiFeatures.includes("spending_chat") ? <AssistantPage /> : <Navigate to="/" replace />} />
+          <Route path="/" element={<HomeRoute />} />
+          <Route element={<ModuleRoute module="portfolio" />}>
+            <Route element={<PortfolioImportLayout />}>
+              <Route path="/portfolio" element={<PortfolioPage />} />
+              <Route path="/portfolio/holdings/:instrumentId" element={<HoldingPage />} />
+              <Route path="/portfolio/activity" element={<PortfolioActivityPage />} />
+              <Route path="/portfolio/dividends" element={<DividendsPage />} />
+              <Route path="/portfolio/year" element={<YearSummaryPage />} />
+            </Route>
+          </Route>
+          <Route element={<ModuleRoute module="expenses" />}>
+            <Route path="/transactions" element={<TransactionsPage />} />
+            <Route path="/budgets" element={<BudgetsPage />} />
+            <Route path="/insights" element={<InsightsPage />} />
+            <Route path="/forecast" element={<ForecastPage />} />
+            <Route path="/scenarios" element={<ScenariosPage />} />
+            <Route path="/recurring" element={<RecurringRulesPage />} />
+            <Route path="/recurring/:ruleId/occurrences" element={<RecurringOccurrencesPage />} />
+            <Route path="/templates" element={<TemplatesPage />} />
+            <Route path="/rules" element={<RulesPage />} />
+            <Route path="/categories" element={<CategoriesPage />} />
+            <Route path="/tags" element={<TagsPage />} />
+            <Route path="/tags/:tagId" element={<TagDetailPage />} />
+            <Route path="/digest" element={<DigestPage />} />
+            <Route path="/reports/builder" element={<ReportBuilderPage />} />
+            <Route path="/transactions/inbox" element={<UncategorizedInboxPage />} />
+            <Route path="/transactions/deleted" element={<DeletedTransactionsPage />} />
+            <Route path="/transactions/:transactionId" element={<TransactionDetailPage />} />
+            <Route path="/transactions/:transactionId/edit" element={<TransactionEditRedirect />} />
+            <Route path="/assistant" element={aiFeatures.includes("spending_chat") ? <AssistantPage /> : <Navigate to="/" replace />} />
+            <Route path="/reconciliation" element={<ReconciliationPage />} />
+          </Route>
           <Route path="/settings/:section?" element={<SettingsPage />} />
           <Route element={<AdminPages />}>
             <Route path="/admin/elevate" element={<AdminElevationPage />} />
@@ -274,7 +306,6 @@ function AppRoutes() {
               <Route path="/admin/:section?" element={<AdminPage />} />
             </Route>
           </Route>
-          <Route path="/reconciliation" element={<ReconciliationPage />} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Route>

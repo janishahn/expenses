@@ -50,7 +50,7 @@ import { Popover } from "../components/ui/Popover"
 import { PrintLedger } from "../components/ui/PrintLedger"
 import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { TagChip } from "../components/ui/TagChip"
-import { Field, FieldGrid, Select, TextField } from "../components/ui/TextField"
+import { Field, FieldGrid, TextField } from "../components/ui/TextField"
 import { showToast } from "../components/ui/toast-store"
 import { buildSearchParams } from "../lib/searchParams"
 import { canonicalizeTagScope, parseTagIds, serializeTagIds } from "../lib/tagFilters"
@@ -114,6 +114,10 @@ function TransactionsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const peekId = Number(searchParams.get("peek")) || null
   const searchQuery = searchParams.get("q") ?? ""
+  // Typed text shows at once; the URL follows a moment later and would reset a fast typist's field.
+  const [searchDraft, setSearchDraft] = useState<string | null>(null)
+  if (searchDraft !== null && searchDraft === searchQuery) setSearchDraft(null)
+  const searchText = searchDraft ?? searchQuery
   const [searchOpen, setSearchOpen] = useState(false)
   const [tagPatch, setTagPatch] = useState<{ mode: TagPatchMode; tags: string[] } | null>(null)
   const [bulkPending, setBulkPending] = useState(false)
@@ -349,8 +353,14 @@ function TransactionsPage() {
       exclude_tags: mode === "exclude" ? serializeTagIds(ids) : null,
     })
   }
-  const clearFilters = () =>
+  const setSearch = (value: string) => {
+    setSearchDraft(value)
+    updateList({ q: value || null }, true)
+  }
+  const clearFilters = () => {
+    setSearchDraft(null)
     updateList({ type: null, category: null, tag: null, tags: null, exclude_tags: null, q: null })
+  }
   const setPeriod = (next: PeriodSelection) => {
     const params = writePeriodToSearch(searchParams, next)
     params.set("page", "1")
@@ -526,17 +536,17 @@ function TransactionsPage() {
       icon={MagnifyingGlassIcon}
       aria-label="Search transactions"
       placeholder="Search"
-      value={searchQuery}
-      onChange={(event) => updateList({ q: event.target.value || null }, true)}
-      onClear={() => updateList({ q: null }, true)}
+      value={searchText}
+      onChange={(event) => setSearch(event.target.value)}
+      onClear={() => setSearch("")}
       onBlur={() => setSearchOpen(false)}
       onKeyDown={(event) => {
         if (event.key !== "Escape") return
         event.preventDefault()
-        if (searchQuery) {
+        if (searchText) {
           // The first Esc clears; the field stays open for a second Esc, even when the query came from the URL.
           setSearchOpen(true)
-          updateList({ q: null }, true)
+          setSearch("")
         } else {
           setSearchOpen(false)
           searchButtonRef.current?.focus()
@@ -642,21 +652,11 @@ function TransactionsPage() {
             onChange={(next) => setTypeFilter(next === "all" ? null : next)}
           />
         </Field>
-        <Field label="Category">
-          <Select
-            value={categoryId ?? ""}
-            onChange={(event) => setCategoryFilter(event.target.value ? Number(event.target.value) : null)}
-          >
-            <option value="">All categories</option>
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </Select>
+        <Field label="Category">{categoryPill}</Field>
+        <Field label="Tags">
+          <TagFilterOptions tags={tags} mode={tagMode} ids={tagIds} onChange={setTagFilter} />
         </Field>
       </FieldGrid>
-      <TagFilterOptions tags={tags} mode={tagMode} ids={tagIds} onChange={setTagFilter} />
     </Popover>
   )
 

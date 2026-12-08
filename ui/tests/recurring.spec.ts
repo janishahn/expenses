@@ -68,10 +68,10 @@ async function seedExpenseCategory(request: APIRequestContext, label: string) {
 }
 
 const addRule = (page: Page) =>
-  page.locator("main header").getByRole("button", { name: "Add rule" })
+  page.locator("main header").getByRole("button", { name: "Add recurring rule" })
 
 test.describe("Recurring page", () => {
-  test("creates a rule from the Add rule dialog with schedule and preview", async ({
+  test("creates a rule from the Add recurring rule dialog with schedule and preview", async ({
     page,
     request,
   }) => {
@@ -80,7 +80,7 @@ test.describe("Recurring page", () => {
     await page.goto("/recurring")
 
     await addRule(page).click()
-    const dialog = page.getByRole("dialog", { name: "Add rule" })
+    const dialog = page.getByRole("dialog", { name: "Add recurring rule" })
     await expect(dialog).toBeVisible()
     await dialog.getByRole("textbox", { name: "Amount" }).fill("42,50")
     await dialog.getByRole("textbox", { name: "Name" }).fill(name)
@@ -95,7 +95,7 @@ test.describe("Recurring page", () => {
     await expect(dialog.getByRole("button", { name: "Repeats Every 2 months" })).toBeVisible()
     await expect(dialog).toContainText(/^.*Next on \d{1,2} \w{3}/s)
 
-    await dialog.getByRole("button", { name: "Add rule" }).click()
+    await dialog.getByRole("button", { name: "Add recurring rule" }).click()
     await expect(dialog).toBeHidden()
 
     const row = page.getByRole("listitem", { name })
