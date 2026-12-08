@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-08
+
+### Added
+- Portfolio tracks securities across depots on the web and in the iOS app. Turn it on in **Settings → Modules**. Add real and paper depots, and book buys, sales, dividends, fees, taxes, transfers and splits by hand. You can also import Consorsbank holdings files, Consorsbank and ING statements (PDF or ZIP), or CSV files in the app's own format. Holdings are valued at delayed Yahoo Finance prices, or at prices you enter for unlisted securities. The overview charts value and return, with an optional comparison ETF. It shows allocation, tag targets with an Invest planner, the period's gain split into price gain, dividends, taxes and fees, money-weighted return, max drawdown, and monthly and yearly returns. Each holding has its own page with lots, realized sales and bookings. Dividends show income by month and year, the next 12 months' estimate, and yields. The year summary shows gains, taxes, and a Vorabpauschale estimate. The Dashboard shows net worth while both modules are on, and Hide Amounts covers every figure. Migration `202612031200` adds the portfolio tables. The API lives under `/api/portfolio`, and statement imports add the `pypdfium2` dependency.
+
+### Changed
+- iOS signing is per developer. The team and bundle identifier come from a gitignored `ios/ExpensesApp/Local.xcconfig`, described in the README. `uv run run-ios-device` picks the available iPhone, builds Release, and builds the latest `origin/main` with `--main`.
+
 ## [0.9.11] - 2026-12-06
 
 ### Changed
@@ -788,7 +796,8 @@ Initial public source-available release.
 - Optional, disabled-by-default LLM assistance through an OpenAI-compatible endpoint.
 - Docker and bare-metal deployment paths, with a recommended Tailscale tailnet serving model.
 
-[Unreleased]: https://github.com/janishahn/expenses/compare/v0.9.11...HEAD
+[Unreleased]: https://github.com/janishahn/expenses/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/janishahn/expenses/compare/v0.9.11...v0.10.0
 [0.9.11]: https://github.com/janishahn/expenses/compare/v0.9.10...v0.9.11
 [0.9.10]: https://github.com/janishahn/expenses/compare/v0.9.9...v0.9.10
 [0.9.9]: https://github.com/janishahn/expenses/compare/v0.9.8...v0.9.9
