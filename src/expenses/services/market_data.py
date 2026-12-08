@@ -239,15 +239,15 @@ def _validate(client: httpx.Client, symbol: str, buy: _Buy | None) -> yahoo.Dail
         close_on = max((day for day in chart.closes if day <= buy.on), default=None)
         if close_on is None:
             raise SymbolValidationError(
-                f"{symbol} has no price for {buy.on.isoformat()}, the latest buy."
+                f"{symbol} has no price for {_day(buy.on)}, the latest buy."
             )
         close = chart.closes[close_on]
         # Catches a wrong listing or unit, such as pence.
         if abs(close - buy.price_micros) * 4 > buy.price_micros:
             raise SymbolValidationError(
-                f"{symbol} closed at {_euros(close)} EUR on {close_on.isoformat()}, "
-                f"more than 25% away from the latest buy at "
-                f"{_euros(buy.price_micros)} EUR."
+                f"{symbol} closed at {_euros(close)} on {_day(close_on)}, "
+                f"more than 25 % away from the latest buy at "
+                f"{_euros(buy.price_micros)}."
             )
     return chart
 
@@ -332,7 +332,16 @@ def _exchange_rank(symbol: str) -> int:
 
 
 def _euros(micros: int) -> str:
-    return f"{Decimal(micros).scaleb(-6).normalize():f}"
+    """Formats a price as the app does: 1 266,25 €, with more decimals only when it has them."""
+    value = Decimal(micros).scaleb(-6).normalize()
+    if value.as_tuple().exponent > -2:
+        value = value.quantize(Decimal("0.01"))
+    whole, _, fraction = f"{value:,f}".partition(".")
+    return whole.replace(",", "\u00a0") + f",{fraction} €"
+
+
+def _day(day: date) -> str:
+    return f"{day.day} {day:%b %Y}"
 
 
 def _latest_buy(
