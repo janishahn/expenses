@@ -32,6 +32,10 @@ class IncomeHolding:
     cost_cents: int
     # The window's gross dividends per share × the shares held now.
     projected_gross_cents: int
+    # Today's value; None while unpriced.
+    value_cents: int | None
+    # The projection over today's value; None while unpriced or stale.
+    dividend_yield: float | None
 
     @property
     def yield_on_cost(self) -> float | None:
@@ -63,9 +67,10 @@ def _year_before(day: date) -> date:
         return day.replace(year=day.year - 1, day=28)
 
 
-def dividend_income(ledger: Ledger, today: date) -> DividendIncome:
+def dividend_income(ledger: Ledger, book: PriceBook, today: date) -> DividendIncome:
     """The last 12 months' dividends, and the next 12 months' at the same rate
-    per share (see `distribution_rates`) for the shares held today, before tax.
+    per share (see `distribution_rates`) for the shares held today, before tax,
+    with the yield on today's value as `holdings` has it.
 
     A payment dated after today stays out.
     """
@@ -90,20 +95,32 @@ def dividend_income(ledger: Ledger, today: date) -> DividendIncome:
                 quantity + sum(lot.quantity_e8 for lot in lots),
                 cost + sum(lot.cost_cents for lot in lots),
             )
+    priced = {
+        holding.instrument.id: holding
+        for holding in holdings(ledger, book, today).holdings
+    }
     paying = []
     for instrument_id, amount in received.items():
         quantity, cost = open_lots.get(instrument_id, (0, 0))
         if quantity <= 0:
             continue
         rate = rates.get(instrument_id, Decimal(0))
+        # Micros per share × shares (e8) → cents.
+        projected = _cents(rate * quantity / 10**12)
+        holding = priced.get(instrument_id)
         paying.append(
             IncomeHolding(
                 instrument=ledger.instruments[instrument_id],
                 received_gross_cents=amount,
                 quantity_e8=quantity,
                 cost_cents=cost,
-                # Micros per share × shares (e8) → cents.
-                projected_gross_cents=_cents(rate * quantity / 10**12),
+                projected_gross_cents=projected,
+                value_cents=holding.value_cents if holding else None,
+                dividend_yield=(
+                    float(Decimal(projected) / holding.value_cents)
+                    if holding and not holding.price.stale and holding.value_cents > 0
+                    else None
+                ),
             )
         )
     paying.sort(key=lambda holding: -holding.projected_gross_cents)

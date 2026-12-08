@@ -8210,6 +8210,41 @@
           "instrument": {
             "$ref": "#/components/schemas/PortfolioInstrumentOut"
           },
+          "max_drawdown": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown"
+          },
+          "max_drawdown_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown From"
+          },
+          "max_drawdown_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown To"
+          },
           "points": {
             "items": {
               "$ref": "#/components/schemas/PortfolioBenchmarkPointOut"
@@ -8220,7 +8255,10 @@
         },
         "required": [
           "instrument",
-          "points"
+          "points",
+          "max_drawdown",
+          "max_drawdown_from",
+          "max_drawdown_to"
         ],
         "title": "PortfolioBenchmarkOut",
         "type": "object"
@@ -8625,6 +8663,25 @@
           "lots"
         ],
         "title": "PortfolioHoldingAccountOut",
+        "type": "object"
+      },
+      "PortfolioHoldingGainOut": {
+        "description": "A security's gain over the range: its value at the end, less its value\nthe day before the start, less the money its bookings paid in over the\nrange. One per security held or booked in the range, closed ones too.",
+        "properties": {
+          "gain_cents": {
+            "title": "Gain Cents",
+            "type": "integer"
+          },
+          "instrument_id": {
+            "title": "Instrument Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "instrument_id",
+          "gain_cents"
+        ],
+        "title": "PortfolioHoldingGainOut",
         "type": "object"
       },
       "PortfolioHoldingOut": {
@@ -9344,6 +9401,17 @@
             "title": "Cost Cents",
             "type": "integer"
           },
+          "dividend_yield": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dividend Yield"
+          },
           "instrument": {
             "$ref": "#/components/schemas/PortfolioInstrumentOut"
           },
@@ -9358,6 +9426,17 @@
           "received_gross_cents": {
             "title": "Received Gross Cents",
             "type": "integer"
+          },
+          "value_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Cents"
           },
           "yield_on_cost": {
             "anyOf": [
@@ -9377,6 +9456,8 @@
           "quantity_e8",
           "cost_cents",
           "projected_gross_cents",
+          "value_cents",
+          "dividend_yield",
           "yield_on_cost"
         ],
         "title": "PortfolioIncomeHoldingOut",
@@ -9554,6 +9635,20 @@
               }
             ],
             "title": "Tag"
+          },
+          "ter_e5": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total expense ratio per year \u00d7 10^5 (0.075 % = 75).",
+            "title": "Ter E5"
           }
         },
         "title": "PortfolioInstrumentSettingsIn",
@@ -9620,13 +9715,26 @@
               }
             ],
             "title": "Tag"
+          },
+          "ter_e5": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total expense ratio per year \u00d7 10^5 (0.075 % = 75).",
+            "title": "Ter E5"
           }
         },
         "required": [
           "instrument_id",
           "note",
           "tag",
-          "fund_type"
+          "fund_type",
+          "ter_e5"
         ],
         "title": "PortfolioInstrumentSettingsOut",
         "type": "object"
@@ -9962,6 +10070,10 @@
               }
             ]
           },
+          "dividends_cents": {
+            "title": "Dividends Cents",
+            "type": "integer"
+          },
           "end": {
             "format": "date",
             "title": "End",
@@ -9971,6 +10083,10 @@
             "title": "End Value Cents",
             "type": "integer"
           },
+          "fees_cents": {
+            "title": "Fees Cents",
+            "type": "integer"
+          },
           "flow_cents": {
             "title": "Flow Cents",
             "type": "integer"
@@ -9978,6 +10094,13 @@
           "gain_cents": {
             "title": "Gain Cents",
             "type": "integer"
+          },
+          "holding_gains": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioHoldingGainOut"
+            },
+            "title": "Holding Gains",
+            "type": "array"
           },
           "irr": {
             "anyOf": [
@@ -10036,6 +10159,10 @@
             "title": "Points",
             "type": "array"
           },
+          "price_gain_cents": {
+            "title": "Price Gain Cents",
+            "type": "integer"
+          },
           "priced_from": {
             "items": {
               "$ref": "#/components/schemas/PortfolioPricedFromOut"
@@ -10059,6 +10186,10 @@
             "title": "Start Value Cents",
             "type": "integer"
           },
+          "taxes_cents": {
+            "title": "Taxes Cents",
+            "type": "integer"
+          },
           "ttwror": {
             "anyOf": [
               {
@@ -10069,6 +10200,10 @@
               }
             ],
             "title": "Ttwror"
+          },
+          "unattributed_gain_cents": {
+            "title": "Unattributed Gain Cents",
+            "type": "integer"
           },
           "unpriced": {
             "items": {
@@ -10085,6 +10220,12 @@
           "end_value_cents",
           "flow_cents",
           "gain_cents",
+          "price_gain_cents",
+          "dividends_cents",
+          "taxes_cents",
+          "fees_cents",
+          "holding_gains",
+          "unattributed_gain_cents",
           "ttwror",
           "irr",
           "irr_annualized",
@@ -11579,6 +11720,17 @@
           "fees": {
             "$ref": "#/components/schemas/PortfolioYearFeesOut"
           },
+          "fund_costs_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fund Costs Cents"
+          },
           "kinds": {
             "items": {
               "$ref": "#/components/schemas/PortfolioKindTotalsOut"
@@ -11596,6 +11748,16 @@
           "unknown_cost_sales": {
             "title": "Unknown Cost Sales",
             "type": "integer"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioYearValueOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "year": {
             "title": "Year",
@@ -11620,7 +11782,9 @@
           "kinds",
           "taxes",
           "fees",
-          "closed"
+          "closed",
+          "value",
+          "fund_costs_cents"
         ],
         "title": "PortfolioYearSummaryOut",
         "type": "object"
@@ -11667,6 +11831,47 @@
           "total_cents"
         ],
         "title": "PortfolioYearTaxesOut",
+        "type": "object"
+      },
+      "PortfolioYearValueOut": {
+        "description": "The year's value in the series of the Returns' year gain:\nstart + net invested + gain = end.",
+        "properties": {
+          "end_on": {
+            "format": "date",
+            "title": "End On",
+            "type": "string"
+          },
+          "end_value_cents": {
+            "title": "End Value Cents",
+            "type": "integer"
+          },
+          "gain_cents": {
+            "title": "Gain Cents",
+            "type": "integer"
+          },
+          "net_invested_cents": {
+            "title": "Net Invested Cents",
+            "type": "integer"
+          },
+          "start_on": {
+            "format": "date",
+            "title": "Start On",
+            "type": "string"
+          },
+          "start_value_cents": {
+            "title": "Start Value Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start_on",
+          "end_on",
+          "start_value_cents",
+          "net_invested_cents",
+          "gain_cents",
+          "end_value_cents"
+        ],
+        "title": "PortfolioYearValueOut",
         "type": "object"
       },
       "ReceiptAttachmentOut": {

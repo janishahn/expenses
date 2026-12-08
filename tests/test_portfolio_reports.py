@@ -12,7 +12,12 @@ from test_market_data import FakeMarket
 from expenses.api import portfolio_routes
 from expenses.db.models import Instrument, PortfolioTransaction, PriceDaily
 from expenses.recurrence.engine import local_today
-from expenses.services.portfolio.analytics import Ledger, dividends, realized_gains
+from expenses.services.portfolio.analytics import (
+    Ledger,
+    dividends,
+    period_returns,
+    realized_gains,
+)
 from expenses.services.portfolio.insights import dividend_income, fill_shortfalls
 from expenses.services.portfolio.valuation import PriceBook, Quote
 from expenses.services.portfolio.vorabpauschale import estimate
@@ -20,6 +25,7 @@ from expenses.services.portfolio.year_summary import (
     BOOKING_COLUMNS,
     bookings_csv,
     year_summary,
+    year_value,
 )
 
 _ETF = "IE00B4L5Y983"
@@ -537,7 +543,8 @@ def test_dividend_income_projects_the_rate_per_share() -> None:
     bookings.add("dividend", date(2026, 12, 20), gross_cents=9_900, net_cents=9_900)
     # Shares bought since the payment count at the same rate.
     bookings.buy(date(2026, 6, 1), 50, 600_000)
-    income = dividend_income(bookings.ledger(), today)
+    # 200 shares at 125 EUR.
+    income = dividend_income(bookings.ledger(), _book((date(2026, 12, 3), 125)), today)
     assert (income.gross_cents, income.tax_cents, income.net_cents) == (
         7_500,
         1_000,
@@ -546,6 +553,99 @@ def test_dividend_income_projects_the_rate_per_share() -> None:
     [holding] = income.holdings
     assert (holding.quantity_e8, holding.projected_gross_cents) == (200 * 10**8, 10_000)
     assert holding.yield_on_cost == pytest.approx(10_000 / 2_100_000)
+    assert holding.value_cents == 2_500_000
+    assert holding.dividend_yield == pytest.approx(10_000 / 2_500_000)
+    # A stale price keeps the value but gives no yield; no price gives neither.
+    [stale] = dividend_income(
+        bookings.ledger(), _book((date(2026, 11, 2), 125)), today
+    ).holdings
+    assert (stale.value_cents, stale.dividend_yield) == (2_500_000, None)
+    [unpriced] = dividend_income(bookings.ledger(), PriceBook({}), today).holdings
+    assert (unpriced.value_cents, unpriced.dividend_yield) == (None, None)
+
+
+def _year_value_ledger() -> tuple[Ledger, PriceBook]:
+    """An ETF bought in June 2024 at a constant 100 EUR, a stock bought and
+    sold in 2025 with a fee, a depot fee in 2026."""
+    bookings = _Bookings(_instrument(1, "etf"), _instrument(2, "stock"))
+    bookings.buy(date(2024, 6, 3), 100, 1_000_000)
+    bookings.buy(date(2025, 3, 3), 10, 50_100, instrument_id=2, fee_cents=100)
+    bookings.add(
+        "sell",
+        date(2025, 9, 1),
+        2,
+        quantity_e8=10 * 10**8,
+        gross_cents=70_000,
+        tax_cents=5_000,
+        net_cents=65_000,
+    )
+    bookings.add("fee", date(2026, 2, 2), None, fee_cents=500, net_cents=-500)
+    book = PriceBook(
+        {
+            1: {date(2024, 6, 3): Quote(100 * 10**6, date(2024, 6, 3), "close")},
+            2: {
+                on: Quote(euros * 10**6, on, "close")
+                for on, euros in ((date(2025, 3, 3), 50), (date(2025, 6, 2), 60))
+            },
+        }
+    )
+    return bookings.ledger(), book
+
+
+@pytest.mark.parametrize(
+    ("year", "today"),
+    [
+        (2024, date(2026, 3, 31)),
+        (2025, date(2026, 3, 31)),
+        (2026, date(2026, 3, 31)),
+        (2025, date(2025, 7, 15)),
+    ],
+)
+def test_the_year_value_adds_up_with_the_years_gain(year, today) -> None:
+    ledger, book = _year_value_ledger()
+    value = year_value(ledger, book, year, today, {})
+    assert value is not None
+    assert value.start_value_cents + value.net_invested_cents + value.gain_cents == (
+        value.end_value_cents
+    )
+    [returns] = [
+        row for row in period_returns(ledger, book, today).years if row.year == year
+    ]
+    assert value.gain_cents == returns.gain_cents
+    assert value.end_on == min(date(year, 12, 31), today)
+    # The history starts in June 2024: nothing before it.
+    if year == 2024:
+        assert (value.start_on, value.start_value_cents) == (date(2024, 6, 3), 0)
+    else:
+        assert (value.start_on, value.start_value_cents) == (
+            date(year, 1, 1),
+            1_000_000,
+        )
+    assert value.fund_costs_cents is None
+
+
+def test_the_year_value_names_the_net_invested_and_the_fund_costs() -> None:
+    ledger, book = _year_value_ledger()
+    value = year_value(ledger, book, 2025, date(2026, 3, 31), {1: 75})
+    assert value is not None
+    assert (value.net_invested_cents, value.end_value_cents) == (
+        50_100 - 65_000,
+        1_000_000,
+    )
+    # 10,000 EUR all year at 0.075 %.
+    assert value.fund_costs_cents == 750
+    # A quarter of the year so far: 90 of 365 days.
+    running = year_value(ledger, book, 2026, date(2026, 3, 31), {1: 75})
+    assert running is not None
+    assert running.fund_costs_cents == round(Decimal(1_000_000 * 75 * 90) / 10**5 / 365)
+    # A TER only for a security not held that year.
+    assert (
+        year_value(ledger, book, 2024, date(2026, 3, 31), {2: 75}).fund_costs_cents
+        is None
+    )
+    # No day of the history in the year.
+    assert year_value(ledger, book, 2023, date(2026, 3, 31), {1: 75}) is None
+    assert year_value(ledger, book, 2027, date(2026, 3, 31), {1: 75}) is None
 
 
 @settings(max_examples=300, deadline=None)
@@ -655,6 +755,7 @@ def test_reports_count_only_the_real_depots(
         "note": None,
         "tag": "World",
         "fund_type": "equity",
+        "ter_e5": None,
     }
     # Only the fields sent change.
     noted = client.patch(settings_path, headers=headers, json={"note": "Core"}).json()
@@ -666,7 +767,57 @@ def test_reports_count_only_the_real_depots(
         == 404
     )
 
+    # A TER alone keeps the settings; a stock has none.
+    db_session.get(Instrument, instrument_id).kind = "etf"
+    db_session.commit()
+    client.patch(
+        settings_path,
+        headers=headers,
+        json={"ter_e5": 75, "note": None, "tag": None, "fund_type": None},
+    )
+    assert client.get(settings_path).json()["ter_e5"] == 75
+    stock = client.post(
+        "/api/portfolio/transactions",
+        headers=headers,
+        json={
+            "account_id": real,
+            "kind": "dividend",
+            "occurred_on": "2024-06-04",
+            "isin": _STOCK,
+            "gross_cents": 100,
+            "net_cents": 100,
+        },
+    ).json()["instrument"]["id"]
+    db_session.get(Instrument, stock).kind = "stock"
+    db_session.commit()
+    assert (
+        client.patch(
+            f"/api/portfolio/instruments/{stock}/settings",
+            headers=headers,
+            json={"ter_e5": 20},
+        ).status_code
+        == 422
+    )
+    client.patch(
+        settings_path,
+        headers=headers,
+        json={"tag": "World", "fund_type": "equity"},
+    )
+
     summary = client.get("/api/portfolio/year-summary?year=2025").json()
+    value = summary["value"]
+    assert (
+        value["start_value_cents"] + value["net_invested_cents"] + value["gain_cents"]
+        == value["end_value_cents"]
+    )
+    [returns] = [
+        row
+        for row in client.get("/api/portfolio/returns").json()["years"]
+        if row["year"] == 2025
+    ]
+    assert value["gain_cents"] == returns["gain_cents"]
+    assert value["end_on"] == "2025-12-31"
+    assert summary["fund_costs_cents"] > 0
     assert (
         summary["realized_gain_cents"],
         summary["dividends_net_cents"],

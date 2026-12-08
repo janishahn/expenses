@@ -2440,6 +2440,20 @@ class PortfolioBenchmarkOut(OutModel):
 
     instrument: PortfolioInstrumentOut
     points: list[PortfolioBenchmarkPointOut]
+    # The deepest fall of its price change from an earlier high, as for the
+    # portfolio's return.
+    max_drawdown: Optional[float] = None
+    max_drawdown_from: Optional[date] = None
+    max_drawdown_to: Optional[date] = None
+
+
+class PortfolioHoldingGainOut(OutModel):
+    """A security's gain over the range: its value at the end, less its value
+    the day before the start, less the money its bookings paid in over the
+    range. One per security held or booked in the range, closed ones too."""
+
+    instrument_id: int
+    gain_cents: int
 
 
 class PortfolioPerformanceOut(OutModel):
@@ -2449,6 +2463,18 @@ class PortfolioPerformanceOut(OutModel):
     end_value_cents: int
     flow_cents: int
     gain_cents: int
+    # The gain by source, over the bookings whose money counts in the range:
+    # price_gain + dividends - taxes - fees = gain. Dividends before tax; taxes
+    # and fees as paid on every booking (a tax refund lowers taxes, which can
+    # go below 0); the price gain is the rest.
+    price_gain_cents: int
+    dividends_cents: int
+    taxes_cents: int
+    fees_cents: int
+    # Their sum plus `unattributed_gain_cents` is `gain_cents`.
+    holding_gains: list[PortfolioHoldingGainOut]
+    # Fees and taxes booked without a security, as a gain (negative when paid).
+    unattributed_gain_cents: int
     ttwror: Optional[float] = None
     # Money-weighted return; annualized only over a year or more. Null when no
     # rate solves it.
@@ -2797,6 +2823,22 @@ class PortfolioClosedPositionOut(OutModel):
     result_cents: Optional[int] = None
 
 
+class PortfolioYearValueOut(OutModel):
+    """The year's value in the series of the Returns' year gain:
+    start + net invested + gain = end."""
+
+    # 1 January, or the first booking's day when the history starts that year.
+    start_on: date
+    # 31 December, or today while the year runs.
+    end_on: date
+    # At the end of the day before `start_on`; 0 from a first booking.
+    start_value_cents: int
+    # Money paid in minus money paid out.
+    net_invested_cents: int
+    gain_cents: int
+    end_value_cents: int
+
+
 class PortfolioYearSummaryOut(OutModel):
     """A calendar year of the real depots. Not a tax report: gains are the
     app's FIFO before tax, with no partial exemption or loss pots."""
@@ -2813,6 +2855,12 @@ class PortfolioYearSummaryOut(OutModel):
     taxes: PortfolioYearTaxesOut
     fees: PortfolioYearFeesOut
     closed: list[PortfolioClosedPositionOut]
+    # Null when the history has no day in the year.
+    value: Optional[PortfolioYearValueOut] = None
+    # An estimate of the funds' running costs from their TERs, already inside
+    # their prices: part of no fee, gain or total. Null when no fund with a TER
+    # was held.
+    fund_costs_cents: Optional[int] = None
 
 
 class PortfolioVorabpauschalePriceOut(OutModel):
@@ -2876,6 +2924,11 @@ class PortfolioIncomeHoldingOut(OutModel):
     cost_cents: int
     # Estimate: the last 12 months' gross per share × the shares held now.
     projected_gross_cents: int
+    # Today's value, as on the Holdings page; null while unpriced.
+    value_cents: Optional[int] = None
+    # The projected gross over today's value; null while unpriced or when the
+    # price is stale.
+    dividend_yield: Optional[float] = None
     yield_on_cost: Optional[float] = None
 
 
@@ -2898,6 +2951,13 @@ class PortfolioInstrumentSettingsIn(BaseModel):
     note: Optional[str] = Field(None, max_length=2000)
     tag: Optional[str] = Field(None, max_length=60)
     fund_type: Optional[PortfolioFundType] = None
+    # Only for ETFs, funds and ETCs.
+    ter_e5: Optional[int] = Field(
+        None,
+        ge=0,
+        le=100_000,
+        description="Total expense ratio per year × 10^5 (0.075 % = 75).",
+    )
 
     @model_validator(mode="after")
     def strip_text(self):
@@ -2914,6 +2974,9 @@ class PortfolioInstrumentSettingsOut(OutModel):
     note: Optional[str] = None
     tag: Optional[str] = None
     fund_type: Optional[PortfolioFundType] = None
+    ter_e5: Optional[int] = Field(
+        None, description="Total expense ratio per year × 10^5 (0.075 % = 75)."
+    )
 
     model_config = ConfigDict(from_attributes=True)
 

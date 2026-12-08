@@ -7,7 +7,7 @@ fractional powers), and sent as floats.
 
 from bisect import bisect_right
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Container, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
@@ -43,6 +43,7 @@ from expenses.schemas import (
     PortfolioFeesTaxesOut,
     PortfolioFeesTaxesYearOut,
     PortfolioHoldingAccountOut,
+    PortfolioHoldingGainOut,
     PortfolioHoldingOut,
     PortfolioHoldingsOut,
     PortfolioIncomeByInstrumentOut,
@@ -668,6 +669,11 @@ class DayValue:
     measured_flow_cents: int
     # The day's time-weighted return; None on a day without capital to earn one.
     day_return: Decimal | None
+    # The bookings whose flow counts this day, each with the money it paid in;
+    # they add up to `flow_cents`.
+    counted: tuple[tuple[PortfolioTransaction, int], ...] = ()
+    # The value per instrument, on the days `value_series` is asked for.
+    instrument_values: dict[int, int] | None = None
 
 
 _TRANSFERS = ("transfer_in", "transfer_out")
@@ -718,8 +724,14 @@ def _paid_in(
     return moved if txn.kind == "transfer_in" else -moved
 
 
-def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]:  # noqa: C901
-    """Daily values and flows from the first booking to `end` (plan §7).
+def value_series(  # noqa: C901
+    ledger: Ledger,
+    book: PriceBook,
+    end: date,
+    instrument_values_on: Container[date] = (),
+) -> list[DayValue]:
+    """Daily values and flows from the first booking to `end` (plan §7), with
+    the value per instrument on the days of `instrument_values_on`.
 
     An instrument counts from its first price on. On that day its earlier
     bookings' flows count, and for the returns the shares then held enter at
@@ -770,7 +782,8 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]: 
             if counted(instrument_id, day)
             and (quote := book.quote(instrument_id, day)) is not None
         }
-        flow = measured = 0
+        counted_bookings: list[tuple[PortfolioTransaction, int]] = []
+        measured = 0
         bought = received = charged = at_close = 0
         # Shares held before their first price and sold on its day had no
         # value to measure from: they and their part of the sales stay out of
@@ -804,7 +817,9 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]: 
                 at_close += entry
         for position, waited in list(waiting.items()):
             if counted_from[position[1]] == day:
-                flow += sum(_paid_in(ledger, txn, quotes, sales) for txn in waited)
+                counted_bookings += [
+                    (txn, _paid_in(ledger, txn, quotes, sales)) for txn in waited
+                ]
                 del waiting[position]
         for account_id, instrument_id, quantity in moves.get(day, []):
             held[(account_id, instrument_id)] = quantity
@@ -816,7 +831,7 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]: 
         for txn in bookings.get(day, []):
             if counted(txn.instrument_id, day):
                 amount = _paid_in(ledger, txn, quotes, sales)
-                flow += amount
+                counted_bookings.append((txn, amount))
                 if (
                     txn.instrument_id is not None
                     and txn.kind in ("dividend", "fee", "tax")
@@ -854,27 +869,39 @@ def value_series(ledger: Ledger, book: PriceBook, end: date) -> list[DayValue]: 
             if held.get(position) == 0 and not any(
                 txn.kind in _TRANSFERS and txn.sale_id not in sales for txn in waited
             ):
-                flow += sum(_paid_in(ledger, txn, quotes, sales) for txn in waited)
+                counted_bookings += [
+                    (txn, _paid_in(ledger, txn, quotes, sales)) for txn in waited
+                ]
                 del waiting[position]
-        value = sum(
-            _worth(
-                ledger,
-                quotes[instrument_id],
-                account_id,
-                instrument_id,
-                quantity,
-                day,
-            )
-            for (account_id, instrument_id), quantity in held.items()
-            if instrument_id in quotes
-        )
+        worth: dict[int, int] = defaultdict(int)
+        for (account_id, instrument_id), quantity in held.items():
+            if instrument_id in quotes:
+                worth[instrument_id] += _worth(
+                    ledger,
+                    quotes[instrument_id],
+                    account_id,
+                    instrument_id,
+                    quantity,
+                    day,
+                )
+        value = sum(worth.values())
         base = previous_value + bought
         day_return = (
             Decimal(value - at_close + received) / (base + charged) - 1
             if base > 0
             else None
         )
-        series.append(DayValue(day, value, flow, measured, day_return))
+        series.append(
+            DayValue(
+                day,
+                value,
+                sum(amount for _, amount in counted_bookings),
+                measured,
+                day_return,
+                tuple(counted_bookings),
+                dict(worth) if day in instrument_values_on else None,
+            )
+        )
         previous_value = value
         day += timedelta(days=1)
     return series
@@ -948,6 +975,22 @@ def _priced_from(ledger: Ledger, book: PriceBook) -> list[PortfolioPricedFromOut
     ]
 
 
+def max_drawdown(
+    factors: Iterable[tuple[date, Decimal]], before: date
+) -> tuple[Decimal, date, date] | None:
+    """The deepest fall of a return index from an earlier high, as a ratio,
+    with the high's day and the low's. The index is 1 on `before`; None
+    without a fall."""
+    peak, peak_on = Decimal(1), before
+    deepest = None
+    for day, factor in factors:
+        if factor >= peak:
+            peak, peak_on = factor, day
+        elif deepest is None or factor / peak - 1 < deepest[0]:
+            deepest = (factor / peak - 1, peak_on, day)
+    return deepest
+
+
 def benchmark_series(
     instrument: Instrument,
     splits: list[tuple[date, Fraction]],
@@ -964,7 +1007,7 @@ def benchmark_series(
     base = book.quote(instrument.id, start - timedelta(days=1))
     if base is not None and base.on < shown_from:
         base = None
-    points = []
+    changes = []
     day = start
     while day <= end:
         quote = book.quote(instrument.id, day)
@@ -973,19 +1016,36 @@ def benchmark_series(
             change = price_in_units(
                 ledger, instrument.id, quote.price_micros, quote.on, base.on
             ) / Decimal(base.price_micros)
-            points.append(
-                PortfolioBenchmarkPointOut(date=day, ttwror=float(change - 1))
-            )
+            changes.append((day, change))
         day += timedelta(days=1)
-    return PortfolioBenchmarkOut(instrument=_instrument_out(instrument), points=points)
+    drawdown = max_drawdown(changes, start - timedelta(days=1))
+    return PortfolioBenchmarkOut(
+        instrument=_instrument_out(instrument),
+        points=[
+            PortfolioBenchmarkPointOut(date=day, ttwror=float(change - 1))
+            for day, change in changes
+        ],
+        max_drawdown=float(drawdown[0]) if drawdown else None,
+        max_drawdown_from=drawdown[1] if drawdown else None,
+        max_drawdown_to=drawdown[2] if drawdown else None,
+    )
 
 
 def performance(
     ledger: Ledger, book: PriceBook, start: date | None, end: date
 ) -> PortfolioPerformanceOut:
     """The range's value, flows and returns, without the benchmark (see
-    `benchmark_series`)."""
-    series = value_series(ledger, book, end)
+    `benchmark_series`).
+
+    The gain splits into price gain, dividends, taxes and fees over the
+    bookings whose flow counts in the range, and per instrument: its value at
+    the end, less before the start, less its flows. Bookings without an
+    instrument stay unattributed.
+    """
+    asked = {end}
+    if start is not None and start > date.min:
+        asked.add(start - timedelta(days=1))
+    series = value_series(ledger, book, end, asked)
     if series and (start is None or start < series[0].day):
         start = series[0].day
     start = start or end
@@ -993,21 +1053,28 @@ def performance(
     in_range = [point for point in series if point.day >= start]
     invested = sum(point.flow_cents for point in before)
     start_value = before[-1].value_cents if before else 0
+    start_values = before[-1].instrument_values if before else {}
+    end_values = in_range[-1].instrument_values if in_range else start_values
+    assert start_values is not None
+    assert end_values is not None
     factor = Decimal(1)
     measured_any = False
-    # The deepest fall of the return index from an earlier high.
-    peak, peak_on = Decimal(1), start - timedelta(days=1)
-    drawdown, drawdown_from, drawdown_to = Decimal(0), None, None
+    factors = []
     points = []
+    dividends = taxes = fees = 0
+    flows_by_instrument: dict[int | None, int] = defaultdict(int)
     for point in in_range:
         invested += point.flow_cents
         if point.day_return is not None:
             factor *= 1 + point.day_return
             measured_any = True
-        if factor >= peak:
-            peak, peak_on = factor, point.day
-        elif factor / peak - 1 < drawdown:
-            drawdown, drawdown_from, drawdown_to = factor / peak - 1, peak_on, point.day
+        factors.append((point.day, factor))
+        for txn, amount in point.counted:
+            flows_by_instrument[txn.instrument_id] += amount
+            if txn.kind == "dividend":
+                dividends += dividend_gross_cents(txn)
+            taxes += txn.tax_cents
+            fees += txn.fee_cents
         points.append(
             PortfolioPerformancePointOut(
                 date=point.day,
@@ -1016,8 +1083,11 @@ def performance(
                 ttwror=float(factor - 1),
             )
         )
+    # The deepest fall of the return index from an earlier high.
+    drawdown = max_drawdown(factors, start - timedelta(days=1))
     end_value = in_range[-1].value_cents if in_range else start_value
     flows = sum(point.flow_cents for point in in_range)
+    gain = end_value - start_value - flows
     money_weighted = irr(
         [(start - timedelta(days=1), start_value)]
         + [(point.day, point.measured_flow_cents) for point in in_range],
@@ -1031,14 +1101,40 @@ def performance(
         start_value_cents=start_value,
         end_value_cents=end_value,
         flow_cents=flows,
-        gain_cents=end_value - start_value - flows,
+        gain_cents=gain,
+        price_gain_cents=gain - dividends + taxes + fees,
+        dividends_cents=dividends,
+        taxes_cents=taxes,
+        fees_cents=fees,
+        holding_gains=[
+            PortfolioHoldingGainOut(
+                instrument_id=instrument_id,
+                gain_cents=end_values.get(instrument_id, 0)
+                - start_values.get(instrument_id, 0)
+                - flows_by_instrument.get(instrument_id, 0),
+            )
+            for instrument_id in sorted(
+                {
+                    instrument_id
+                    for values in (start_values, end_values)
+                    for instrument_id, value in values.items()
+                    if value
+                }
+                | {
+                    instrument_id
+                    for instrument_id in flows_by_instrument
+                    if instrument_id is not None
+                }
+            )
+        ],
+        unattributed_gain_cents=-flows_by_instrument.get(None, 0),
         # None without a day with capital to earn a return on.
         ttwror=float(factor - 1) if measured_any else None,
         irr=money_weighted[0] if money_weighted else None,
         irr_annualized=money_weighted[1] if money_weighted else False,
-        max_drawdown=float(drawdown) if drawdown_to is not None else None,
-        max_drawdown_from=drawdown_from,
-        max_drawdown_to=drawdown_to,
+        max_drawdown=float(drawdown[0]) if drawdown else None,
+        max_drawdown_from=drawdown[1] if drawdown else None,
+        max_drawdown_to=drawdown[2] if drawdown else None,
         points=points,
         stale=_stale(holdings_now),
         unpriced=holdings_now.unpriced,

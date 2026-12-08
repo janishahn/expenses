@@ -11,17 +11,19 @@ from collections import defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from fractions import Fraction
 from io import StringIO
 
 from expenses.db.models import Instrument, PortfolioTransaction
 from expenses.services.csv_utils import sanitize_csv_value
-from expenses.services.portfolio.analytics import Ledger
+from expenses.services.portfolio.analytics import Ledger, value_series
 from expenses.services.portfolio.ledger import (
     DepotReplay,
     dividend_gross_cents,
     format_quantity,
     ledger_order,
 )
+from expenses.services.portfolio.valuation import PriceBook
 from expenses.services.portfolio.vorabpauschale import is_booked_vorabpauschale
 
 _ADDS = ("buy", "transfer_in")
@@ -328,6 +330,68 @@ def year_summary(ledger: Ledger, year: int) -> YearSummary:
     )
     summary.closed = _closed_positions(ledger, replays, year, summary.sales)
     return summary
+
+
+@dataclass(frozen=True)
+class YearValue:
+    """The year's value in the series of `period_returns`, whose year gain it
+    completes: start + net invested + gain = end."""
+
+    # 1 January, or the first booking's day when the history starts that year.
+    start_on: date
+    # 31 December, or today while the year runs.
+    end_on: date
+    # At the end of the day before `start_on`.
+    start_value_cents: int
+    net_invested_cents: int
+    end_value_cents: int
+    # The TER-based estimate of the funds' costs, already inside their prices;
+    # None when no fund with a TER was held.
+    fund_costs_cents: int | None
+
+    @property
+    def gain_cents(self) -> int:
+        return self.end_value_cents - self.start_value_cents - self.net_invested_cents
+
+
+def year_value(
+    ledger: Ledger, book: PriceBook, year: int, today: date, ters: dict[int, int]
+) -> YearValue | None:
+    """The year through today; None when the history has no day in it.
+
+    Fund costs add each day's value of each fund times its TER (`ter_e5`, per
+    instrument id) over the days of the year.
+    """
+    first, last = date(year, 1, 1), min(date(year, 12, 31), today)
+    if last < first:
+        return None
+    days = {first + timedelta(days=offset) for offset in range((last - first).days + 1)}
+    series = value_series(ledger, book, last, days)
+    in_year = [point for point in series if point.day >= first]
+    if not in_year:
+        return None
+    start_value = (
+        series[-len(in_year) - 1].value_cents if len(series) > len(in_year) else 0
+    )
+    held_fund = False
+    costs = 0
+    for point in in_year:
+        assert point.instrument_values is not None
+        for instrument_id, ter in ters.items():
+            value = point.instrument_values.get(instrument_id, 0)
+            held_fund = held_fund or value > 0
+            costs += value * ter
+    days_in_year = (date(year + 1, 1, 1) - first).days
+    return YearValue(
+        start_on=in_year[0].day,
+        end_on=last,
+        start_value_cents=start_value,
+        net_invested_cents=sum(point.flow_cents for point in in_year),
+        end_value_cents=in_year[-1].value_cents,
+        fund_costs_cents=(
+            round(Fraction(costs, 10**5 * days_in_year)) if held_fund else None
+        ),
+    )
 
 
 def _euros(cents: int | None) -> str:

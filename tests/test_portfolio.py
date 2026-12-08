@@ -1,4 +1,5 @@
 import json
+from collections import defaultdict
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
 from fractions import Fraction
@@ -16,6 +17,7 @@ from test_portfolio_imports import (
     _zip,
     holdings_file,
 )
+from test_portfolio_reports import _Bookings, _instrument
 
 from expenses.api import portfolio_routes
 from expenses.db.models import (
@@ -53,7 +55,8 @@ from expenses.services.portfolio.ledger import (
     depot_shortfalls,
     replay_depot,
 )
-from expenses.services.portfolio.valuation import PriceBook, Quote
+from expenses.services.portfolio.valuation import PriceBook, Quote, value_cents
+from expenses.services.portfolio.year_summary import year_value
 
 _START = date(2024, 1, 2)
 _ISIN = "IE00B4L5Y983"
@@ -1923,11 +1926,20 @@ def test_drawdown_benchmark_and_monthly_returns_follow_the_return_index() -> Non
         0.0,
         0.0,
     ]
+    # From 60 down to 50.
+    assert series.max_drawdown == pytest.approx(-1 / 6)
+    assert (series.max_drawdown_from, series.max_drawdown_to) == (
+        start + timedelta(days=2),
+        start + timedelta(days=3),
+    )
     # A range from the low: indexed to the day before it.
     later = performance(ledger, book, start + timedelta(days=3), end)
     assert later.max_drawdown is None
     series = benchmark_series(benchmark, [], book, later.start, end, date.min)
     assert [point.ttwror for point in series.points] == pytest.approx([-1 / 6, -1 / 6])
+    # Down from the day before the range.
+    assert series.max_drawdown == pytest.approx(-1 / 6)
+    assert series.max_drawdown_from == later.start - timedelta(days=1)
     # Two 2:1 splits Yahoo reports in the range change the closes, not the
     # comparison.
     splits = [later.start, end]
@@ -1965,6 +1977,220 @@ def test_drawdown_benchmark_and_monthly_returns_follow_the_return_index() -> Non
     assert [round(row.ttwror, 4) for row in returns.months] == [0.1, 0.1]
     assert [(row.year, row.gain_cents) for row in returns.years] == [(2024, 21_000)]
     assert returns.years[0].ttwror == pytest.approx(0.21)
+
+
+_GAIN_END = date(2025, 7, 31)
+# A first price five weeks after the first booking of security 3.
+_LATE_PRICE = date(2025, 3, 10)
+
+
+def _gain_ledger(sale_tax: int = 900, depot_fee: int = 500) -> tuple[Ledger, PriceBook]:
+    """Three securities and a depot over 2025: buys and sales with fees and
+    taxes, dividends with tax, a 2:1 split, standalone fees and taxes and a tax
+    refund, security 2 closed in May with a dividend after, and security 3
+    priced only from `_LATE_PRICE`, with a dividend before it."""
+    bookings = _Bookings(_instrument(1), _instrument(2, "stock"), _instrument(3))
+
+    def trade(kind, on, instrument_id, shares, euros, fee=0, tax=0):
+        gross = shares * euros * 100
+        net = -(gross + fee + tax) if kind == "buy" else gross - fee - tax
+        bookings.add(
+            kind,
+            on,
+            instrument_id,
+            quantity_e8=shares * 10**8,
+            price_micros=euros * 10**6,
+            gross_cents=gross,
+            fee_cents=fee,
+            tax_cents=tax,
+            net_cents=net,
+        )
+
+    def dividend(on, instrument_id, gross, tax):
+        bookings.add(
+            "dividend",
+            on,
+            instrument_id,
+            gross_cents=gross,
+            tax_cents=tax,
+            net_cents=gross - tax,
+        )
+
+    trade("buy", date(2025, 1, 2), 1, 10, 100, fee=150)
+    # With a financial transaction tax on the purchase.
+    trade("buy", date(2025, 1, 2), 2, 20, 50, fee=100, tax=25)
+    trade("buy", date(2025, 2, 3), 3, 5, 40, fee=99)
+    dividend(date(2025, 2, 20), 3, 300, 79)
+    if depot_fee:
+        bookings.add(
+            "fee", date(2025, 3, 3), None, fee_cents=depot_fee, net_cents=-depot_fee
+        )
+    dividend(date(2025, 3, 14), 1, 1_200, 316)
+    bookings.add(
+        "split",
+        date(2025, 4, 1),
+        2,
+        split_numerator=2,
+        split_denominator=1,
+    )
+    trade("sell", date(2025, 5, 2), 2, 40, 30, fee=120, tax=4_500)
+    bookings.add("tax", date(2025, 6, 2), None, tax_cents=-1_000, net_cents=1_000)
+    bookings.add("tax", date(2025, 6, 16), None, tax_cents=250, net_cents=-250)
+    # Paid after the position closed.
+    dividend(date(2025, 7, 1), 2, 400, 105)
+    trade("sell", date(2025, 7, 15), 1, 4, 115, fee=80, tax=sale_tax)
+
+    def close(instrument_id: int, offset: int) -> int:
+        """Euros in micros, with cents, moving day by day."""
+        base = {1: 100, 2: 50, 3: 45}[instrument_id] * 10**6
+        return base + (offset * 37_310 % 9_000_000) - 3_000_000
+
+    prices: dict[int, dict[date, Quote]] = {1: {}, 2: {}, 3: {}}
+    day = date(2025, 1, 2)
+    while day <= _GAIN_END:
+        offset = (day - date(2025, 1, 2)).days
+        for instrument_id in prices:
+            if day.weekday() >= 5 or (instrument_id == 3 and day < _LATE_PRICE):
+                continue
+            micros = close(instrument_id, offset)
+            if instrument_id == 2 and day >= date(2025, 4, 1):
+                micros //= 2
+            prices[instrument_id][day] = Quote(micros, day, "close")
+        day += timedelta(days=1)
+    return bookings.ledger(), PriceBook(prices)
+
+
+_GAIN_RANGES = [
+    pytest.param(date(2025, 7, 1), id="1M"),
+    pytest.param(date(2025, 1, 1), id="YTD"),
+    pytest.param(date(2024, 7, 31), id="1Y"),
+    pytest.param(None, id="Max"),
+    # Through the first price of security 3, with its waiting bookings.
+    pytest.param(date(2025, 3, 1), id="across-a-first-price"),
+    pytest.param(_LATE_PRICE, id="from-a-first-price"),
+    pytest.param(_LATE_PRICE + timedelta(days=1), id="after-a-first-price"),
+]
+
+
+@pytest.mark.parametrize("start", _GAIN_RANGES)
+@pytest.mark.parametrize("end", [_GAIN_END, date(2025, 3, 31)])
+def test_the_gain_splits_by_source_and_by_holding(start, end) -> None:
+    ledger, book = _gain_ledger()
+    result = performance(ledger, book, start, end)
+    assert result.gain_cents == (
+        result.price_gain_cents
+        + result.dividends_cents
+        - result.taxes_cents
+        - result.fees_cents
+    )
+    assert result.gain_cents == (
+        sum(holding.gain_cents for holding in result.holding_gains)
+        + result.unattributed_gain_cents
+    )
+
+
+def test_the_gain_by_source_adds_the_bookings_whose_money_counts() -> None:
+    ledger, book = _gain_ledger()
+    everything = performance(ledger, book, None, _GAIN_END)
+    # All priced by the end: every booking counts.
+    assert everything.dividends_cents == 1_200 + 300 + 400
+    assert everything.taxes_cents == 25 + 79 + 316 + 4_500 - 1_000 + 250 + 105 + 900
+    assert everything.fees_cents == 150 + 100 + 99 + 500 + 120 + 80
+    assert everything.unattributed_gain_cents == -500 + 1_000 - 250
+    gains = {
+        holding.instrument_id: holding.gain_cents
+        for holding in everything.holding_gains
+    }
+    assert set(gains) == {1, 2, 3}
+    # Closed: what its sale and dividend paid out less what its buy paid in.
+    assert gains[2] == 115_380 + 295 - 100_125
+
+    # Ranges next to each other add up, per source and per holding.
+    middle = date(2025, 4, 15)
+    first = performance(ledger, book, None, middle - timedelta(days=1))
+    second = performance(ledger, book, middle, _GAIN_END)
+    for field in (
+        "gain_cents",
+        "price_gain_cents",
+        "dividends_cents",
+        "taxes_cents",
+        "fees_cents",
+        "unattributed_gain_cents",
+    ):
+        assert getattr(first, field) + getattr(second, field) == getattr(
+            everything, field
+        )
+    by_holding = defaultdict(int)
+    for part in (first, second):
+        for holding in part.holding_gains:
+            by_holding[holding.instrument_id] += holding.gain_cents
+    assert by_holding == {
+        holding.instrument_id: holding.gain_cents
+        for holding in everything.holding_gains
+    }
+
+    # Security 3's buy fee and early dividend count on its first priced day,
+    # with whatever range holds that day.
+    across = performance(ledger, book, date(2025, 3, 1), date(2025, 3, 31))
+    assert (across.dividends_cents, across.taxes_cents, across.fees_cents) == (
+        300 + 1_200,
+        79 + 316,
+        99 + 500,
+    )
+    after = performance(
+        ledger, book, _LATE_PRICE + timedelta(days=1), date(2025, 3, 31)
+    )
+    assert (after.dividends_cents, after.taxes_cents, after.fees_cents) == (
+        1_200,
+        316,
+        0,
+    )
+
+    # Security 3 enters at its first price: what it is worth then beyond its
+    # cost so far counts as its gain that day.
+    gains = {
+        holding.instrument_id: holding.gain_cents for holding in across.holding_gains
+    }
+    end_quote = book.quote(3, date(2025, 3, 31))
+    assert end_quote is not None
+    assert gains[3] == value_cents(5 * 10**8, end_quote.price_micros) - (20_099 - 221)
+
+    # The year's value line agrees with the Returns' year gain.
+    value = year_value(ledger, book, 2025, _GAIN_END, {})
+    assert value is not None
+    [year] = period_returns(ledger, book, _GAIN_END).years
+    assert (value.start_on, value.start_value_cents) == (date(2025, 1, 2), 0)
+    assert value.gain_cents == year.gain_cents == everything.gain_cents
+    assert value.net_invested_cents == everything.flow_cents
+    assert value.end_value_cents == everything.end_value_cents
+
+    # A tax refund lowers the taxes, here below 0.
+    june = performance(ledger, book, date(2025, 6, 1), date(2025, 6, 30))
+    assert (june.taxes_cents, june.fees_cents, june.unattributed_gain_cents) == (
+        -750,
+        0,
+        750,
+    )
+    # Security 2, closed in May, earns its late dividend after tax in July.
+    july = performance(ledger, book, date(2025, 7, 1), _GAIN_END)
+    gains = {
+        holding.instrument_id: holding.gain_cents for holding in july.holding_gains
+    }
+    assert gains[2] == 400 - 105
+    assert july.dividends_cents == 400
+
+
+@pytest.mark.parametrize("start", _GAIN_RANGES)
+def test_fees_and_taxes_leave_the_price_gain_alone(start) -> None:
+    ledger, book = _gain_ledger()
+    base = performance(ledger, book, start, _GAIN_END)
+    ledger, book = _gain_ledger(sale_tax=1_900, depot_fee=0)
+    changed = performance(ledger, book, start, _GAIN_END)
+    assert changed.price_gain_cents == base.price_gain_cents
+    if start is None or start <= date(2025, 3, 3):
+        assert changed.fees_cents == base.fees_cents - 500
+    if start is None or start <= date(2025, 7, 15):
+        assert changed.taxes_cents == base.taxes_cents + 1_000
 
 
 def test_an_unpriced_position_closing_in_one_depot_counts_that_day() -> None:

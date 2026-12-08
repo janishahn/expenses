@@ -5983,6 +5983,12 @@ export interface components {
          */
         PortfolioBenchmarkOut: {
             instrument: components["schemas"]["PortfolioInstrumentOut"];
+            /** Max Drawdown */
+            max_drawdown: number | null;
+            /** Max Drawdown From */
+            max_drawdown_from: string | null;
+            /** Max Drawdown To */
+            max_drawdown_to: string | null;
             /** Points */
             points: components["schemas"]["PortfolioBenchmarkPointOut"][];
         };
@@ -6139,6 +6145,18 @@ export interface components {
             quantity_e8: number;
             /** Value Cents */
             value_cents: number;
+        };
+        /**
+         * PortfolioHoldingGainOut
+         * @description A security's gain over the range: its value at the end, less its value
+         *     the day before the start, less the money its bookings paid in over the
+         *     range. One per security held or booked in the range, closed ones too.
+         */
+        PortfolioHoldingGainOut: {
+            /** Gain Cents */
+            gain_cents: number;
+            /** Instrument Id */
+            instrument_id: number;
         };
         /** PortfolioHoldingOut */
         PortfolioHoldingOut: {
@@ -6385,6 +6403,8 @@ export interface components {
         PortfolioIncomeHoldingOut: {
             /** Cost Cents */
             cost_cents: number;
+            /** Dividend Yield */
+            dividend_yield: number | null;
             instrument: components["schemas"]["PortfolioInstrumentOut"];
             /** Projected Gross Cents */
             projected_gross_cents: number;
@@ -6392,6 +6412,8 @@ export interface components {
             quantity_e8: number;
             /** Received Gross Cents */
             received_gross_cents: number;
+            /** Value Cents */
+            value_cents: number | null;
             /** Yield On Cost */
             yield_on_cost: number | null;
         };
@@ -6443,6 +6465,11 @@ export interface components {
             note?: string | null;
             /** Tag */
             tag?: string | null;
+            /**
+             * Ter E5
+             * @description Total expense ratio per year × 10^5 (0.075 % = 75).
+             */
+            ter_e5?: number | null;
         };
         /** PortfolioInstrumentSettingsListOut */
         PortfolioInstrumentSettingsListOut: {
@@ -6459,6 +6486,11 @@ export interface components {
             note: string | null;
             /** Tag */
             tag: string | null;
+            /**
+             * Ter E5
+             * @description Total expense ratio per year × 10^5 (0.075 % = 75).
+             */
+            ter_e5: number | null;
         };
         /** PortfolioIntradayOut */
         PortfolioIntradayOut: {
@@ -6581,6 +6613,8 @@ export interface components {
         /** PortfolioPerformanceOut */
         PortfolioPerformanceOut: {
             benchmark: components["schemas"]["PortfolioBenchmarkOut"] | null;
+            /** Dividends Cents */
+            dividends_cents: number;
             /**
              * End
              * Format: date
@@ -6588,10 +6622,14 @@ export interface components {
             end: string;
             /** End Value Cents */
             end_value_cents: number;
+            /** Fees Cents */
+            fees_cents: number;
             /** Flow Cents */
             flow_cents: number;
             /** Gain Cents */
             gain_cents: number;
+            /** Holding Gains */
+            holding_gains: components["schemas"]["PortfolioHoldingGainOut"][];
             /** Irr */
             irr: number | null;
             /** Irr Annualized */
@@ -6604,6 +6642,8 @@ export interface components {
             max_drawdown_to: string | null;
             /** Points */
             points: components["schemas"]["PortfolioPerformancePointOut"][];
+            /** Price Gain Cents */
+            price_gain_cents: number;
             /** Priced From */
             priced_from: components["schemas"]["PortfolioPricedFromOut"][];
             /** Stale */
@@ -6615,8 +6655,12 @@ export interface components {
             start: string;
             /** Start Value Cents */
             start_value_cents: number;
+            /** Taxes Cents */
+            taxes_cents: number;
             /** Ttwror */
             ttwror: number | null;
+            /** Unattributed Gain Cents */
+            unattributed_gain_cents: number;
             /** Unpriced */
             unpriced: components["schemas"]["PortfolioUnpricedOut"][];
         };
@@ -7156,6 +7200,8 @@ export interface components {
             /** Dividends Tax Cents */
             dividends_tax_cents: number;
             fees: components["schemas"]["PortfolioYearFeesOut"];
+            /** Fund Costs Cents */
+            fund_costs_cents: number | null;
             /** Kinds */
             kinds: components["schemas"]["PortfolioKindTotalsOut"][];
             /** Realized Gain Cents */
@@ -7163,6 +7209,7 @@ export interface components {
             taxes: components["schemas"]["PortfolioYearTaxesOut"];
             /** Unknown Cost Sales */
             unknown_cost_sales: number;
+            value: components["schemas"]["PortfolioYearValueOut"] | null;
             /** Year */
             year: number;
             /** Years */
@@ -7188,6 +7235,31 @@ export interface components {
             total_cents: number;
             /** Vorabpauschale Cents */
             vorabpauschale_cents: number;
+        };
+        /**
+         * PortfolioYearValueOut
+         * @description The year's value in the series of the Returns' year gain:
+         *     start + net invested + gain = end.
+         */
+        PortfolioYearValueOut: {
+            /**
+             * End On
+             * Format: date
+             */
+            end_on: string;
+            /** End Value Cents */
+            end_value_cents: number;
+            /** Gain Cents */
+            gain_cents: number;
+            /** Net Invested Cents */
+            net_invested_cents: number;
+            /**
+             * Start On
+             * Format: date
+             */
+            start_on: string;
+            /** Start Value Cents */
+            start_value_cents: number;
         };
         /** ReceiptAttachmentOut */
         ReceiptAttachmentOut: {

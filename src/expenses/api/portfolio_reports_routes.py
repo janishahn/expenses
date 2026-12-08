@@ -10,13 +10,12 @@ from __future__ import annotations
 from datetime import date
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from expenses.api.portfolio_routes import (
-    _ledger,
     _not_found,
     _priced_ledger,
     current_user_id,
@@ -52,6 +51,7 @@ from expenses.schemas import (
     PortfolioYearFeesOut,
     PortfolioYearSummaryOut,
     PortfolioYearTaxesOut,
+    PortfolioYearValueOut,
 )
 from expenses.services.portfolio import analytics, insights, vorabpauschale
 from expenses.services.portfolio.ledger import PortfolioNotFoundError, user_instrument
@@ -61,11 +61,14 @@ from expenses.services.portfolio.year_summary import (
     bookings_csv,
     closed_csv,
     year_summary,
+    year_value,
 )
 
 router = APIRouter(prefix="/api/portfolio")
 
 _Year = Query(None, ge=MIN_LEDGER_DATE.year, le=MAX_LEDGER_DATE.year)
+# The kinds of security with a TER.
+_FUND_KINDS = ("etf", "fund", "etc")
 
 
 def _settings(db: Session, user_id: int) -> list[PortfolioInstrumentSetting]:
@@ -89,7 +92,20 @@ def get_year_summary(
     db: Session = Depends(get_db),
 ):
     """A calendar year of the real depots; this year unless `year` says otherwise."""
-    summary = _summary(db, user_id, year)
+    # Live prices, as the Returns' year gain has them.
+    ledger_, book, today = _priced_ledger(db, user_id)
+    summary = year_summary(ledger_, year or today.year)
+    value = year_value(
+        ledger_,
+        book,
+        summary.year,
+        today,
+        {
+            setting.instrument_id: setting.ter_e5
+            for setting in _settings(db, user_id)
+            if setting.ter_e5 is not None
+        },
+    )
     return PortfolioYearSummaryOut(
         year=summary.year,
         years=summary.years,
@@ -119,6 +135,19 @@ def get_year_summary(
             )
             for position in summary.closed
         ],
+        value=(
+            PortfolioYearValueOut(
+                start_on=value.start_on,
+                end_on=value.end_on,
+                start_value_cents=value.start_value_cents,
+                net_invested_cents=value.net_invested_cents,
+                gain_cents=value.gain_cents,
+                end_value_cents=value.end_value_cents,
+            )
+            if value is not None
+            else None
+        ),
+        fund_costs_cents=value.fund_costs_cents if value is not None else None,
     )
 
 
@@ -224,7 +253,8 @@ def get_dividend_income(
     db: Session = Depends(get_db),
 ):
     """The last 12 months' dividends and the next 12 months at their rate."""
-    income = insights.dividend_income(_ledger(db, user_id, depot_id), local_today())
+    ledger_, book, today = _priced_ledger(db, user_id, depot_id, since=local_today())
+    income = insights.dividend_income(ledger_, book, today)
     return PortfolioDividendIncomeOut(
         start=income.start,
         end=income.end,
@@ -239,6 +269,8 @@ def get_dividend_income(
                 quantity_e8=holding.quantity_e8,
                 cost_cents=holding.cost_cents,
                 projected_gross_cents=holding.projected_gross_cents,
+                value_cents=holding.value_cents,
+                dividend_yield=holding.dividend_yield,
                 yield_on_cost=holding.yield_on_cost,
             )
             for holding in income.holdings
@@ -296,16 +328,25 @@ def update_instrument_settings(
 ):
     """Change the fields sent; a security with none left has no settings row."""
     try:
-        user_instrument(db, user_id, instrument_id)
+        instrument = user_instrument(db, user_id, instrument_id)
     except PortfolioNotFoundError as exc:
         raise _not_found(exc) from exc
+    if data.ter_e5 is not None and instrument.kind not in _FUND_KINDS:
+        raise HTTPException(
+            status_code=422, detail="Only an ETF, fund or ETC has a TER."
+        )
     stored = db.get(PortfolioInstrumentSetting, (user_id, instrument_id))
     setting = stored or PortfolioInstrumentSetting(
         user_id=user_id, instrument_id=instrument_id
     )
     for name in data.model_fields_set:
         setattr(setting, name, getattr(data, name))
-    if setting.note is None and setting.tag is None and setting.fund_type is None:
+    if (
+        setting.note is None
+        and setting.tag is None
+        and setting.fund_type is None
+        and setting.ter_e5 is None
+    ):
         if stored is not None:
             db.delete(stored)
             db.commit()
