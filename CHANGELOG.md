@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-09
+
+### Added
+- Use Expenses in German on the web and iPhone. Both apps follow the device language by default. Choose **System**, **English**, or **Deutsch** in **Settings → Appearance → Language** on the web or **Settings → Language** on iPhone. German covers accessibility labels, validation errors, PDF reports, and new Assistant responses. Transaction titles, notes, and user-defined names keep their original wording.
+
 ## [0.10.0] - 2026-12-08
 
 ### Added
@@ -796,7 +801,8 @@ Initial public source-available release.
 - Optional, disabled-by-default LLM assistance through an OpenAI-compatible endpoint.
 - Docker and bare-metal deployment paths, with a recommended Tailscale tailnet serving model.
 
-[Unreleased]: https://github.com/janishahn/expenses/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/janishahn/expenses/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/janishahn/expenses/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/janishahn/expenses/compare/v0.9.11...v0.10.0
 [0.9.11]: https://github.com/janishahn/expenses/compare/v0.9.10...v0.9.11
 [0.9.10]: https://github.com/janishahn/expenses/compare/v0.9.9...v0.9.10
