@@ -914,3 +914,27 @@ def test_a_sale_of_missing_shares_adds_nothing_to_the_gain_by_source() -> None:
         result.taxes_cents,
         result.fees_cents,
     ) == (0, 0, 0, 0)
+
+
+def test_two_lots_moved_in_count_the_shares_kept_once() -> None:
+    # Two lots of 10 shares at 100 EUR arrive; 10 sell that day with a 10 EUR fee.
+    bookings = _Bookings(_instrument())
+    for _ in range(2):
+        bookings.add(
+            "transfer_in",
+            date(2026, 3, 3),
+            quantity_e8=10 * 10**8,
+            carried_cost_cents=100_000,
+            carried_acquired_on=date(2025, 3, 3),
+        )
+    bookings.add(
+        "sell",
+        date(2026, 3, 3),
+        quantity_e8=10 * 10**8,
+        gross_cents=100_000,
+        fee_cents=1_000,
+        net_cents=99_000,
+    )
+    book = _book((date(2026, 3, 2), 100))
+    result = performance(bookings.ledger(), book, date(2026, 3, 3), date(2026, 3, 3))
+    assert result.ttwror == pytest.approx(-0.01)

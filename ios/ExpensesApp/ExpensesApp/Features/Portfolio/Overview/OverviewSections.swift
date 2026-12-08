@@ -561,13 +561,24 @@ struct OverviewTagsSection: View {
 
     var body: some View {
         Section {
-            HStack(spacing: Spacing.s) {
-                Text("Invest")
-                if model.amountsHidden {
-                    // The draft stays, masked like any amount, until amounts show again.
-                    Spacer(minLength: 0)
-                    AmountText(AppFormatters.parseScaled(investInput, places: 2) ?? 0)
-                } else {
+            if model.amountsHidden {
+                // The draft stays, masked like any amount, until amounts show again; under
+                // the label when the two don't fit side by side.
+                let masked = AmountText(AppFormatters.parseScaled(investInput, places: 2) ?? 0)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Spacing.s) {
+                        Text("Invest")
+                        Spacer(minLength: 0)
+                        masked
+                    }
+                    VStack(alignment: .leading, spacing: Spacing.xs) {
+                        Text("Invest")
+                        masked
+                    }
+                }
+            } else {
+                HStack(spacing: Spacing.s) {
+                    Text("Invest")
                     TextField("0", text: $investInput)
                         .keyboardType(.decimalPad)
                         .focused(investFocus)

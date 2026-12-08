@@ -732,11 +732,12 @@ TRANSFER_DAYS = 31
 def _transfer_pairs(ledger: Ledger) -> dict[int, PortfolioTransaction]:
     """Transfers between two depots of the ledger: each out leg's id with its in
     leg, the same shares arriving in another depot within `TRANSFER_DAYS`. Only
-    a match that is the sole candidate both ways counts."""
+    booked transfers count, never a holdings file's entries, and only a match
+    that is the sole candidate both ways."""
     legs = [
         txn
         for txn in ledger.transactions
-        if txn.kind in _TRANSFERS and txn.sale_id is None
+        if txn.kind in _TRANSFERS and txn.sale_id is None and txn.reason is None
     ]
 
     def matches(out: PortfolioTransaction, in_: PortfolioTransaction) -> bool:
@@ -798,7 +799,16 @@ def value_series(  # noqa: C901
         instrument_id: book.first_on(instrument_id)
         for instrument_id in ledger.instrument_ids
     }
-    pairs = _transfer_pairs(ledger)
+    # Only shares priced when they leave stay valued on their way; others enter
+    # at their first price as usual.
+    left_on = {txn.id: txn.occurred_on for txn in ledger.transactions}
+    pairs = {
+        out_id: arrival
+        for out_id, arrival in _transfer_pairs(ledger).items()
+        if arrival.instrument_id is not None
+        and (first := counted_from[arrival.instrument_id]) is not None
+        and first <= left_on[out_id]
+    }
     arrived = {arrival.id: out_id for out_id, arrival in pairs.items()}
     # Shares on their way between two depots, by the out leg's id.
     transit: dict[int, PortfolioTransaction] = {}
@@ -874,6 +884,8 @@ def value_series(  # noqa: C901
             for account_id, instrument_id, _ in moves.get(day, [])
             if held[(account_id, instrument_id)] > 0
         )
+        # The shares held at the close, each counted for one transfer in.
+        at_close_left = dict(held)
         for txn in bookings.get(day, []):
             # A same-day transfer is never on its way.
             if txn.id in pairs and pairs[txn.id].occurred_on > day:
@@ -907,11 +919,11 @@ def value_series(  # noqa: C901
                     # Shares moved in and sold the same day are not in the
                     # value at the close: that part counts from the start.
                     assert txn.quantity_e8 is not None
-                    gone = max(
-                        0,
-                        txn.quantity_e8
-                        - held.get((txn.account_id, txn.instrument_id), 0),
-                    )
+                    assert txn.instrument_id is not None
+                    position = (txn.account_id, txn.instrument_id)
+                    kept = min(txn.quantity_e8, at_close_left.get(position, 0))
+                    at_close_left[position] = at_close_left.get(position, 0) - kept
+                    gone = txn.quantity_e8 - kept
                     early = amount * gone // txn.quantity_e8
                     bought += early
                     at_close += amount - early
