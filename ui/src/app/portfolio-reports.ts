@@ -38,7 +38,7 @@ export function useAllInstrumentSettings() {
   })
 }
 
-type SettingsChange = Partial<Pick<PortfolioInstrumentSettings, "note" | "tag" | "fund_type">>
+type SettingsChange = Partial<Pick<PortfolioInstrumentSettings, "note" | "tag" | "fund_type" | "ter_e5">>
 
 // Saves only the fields given; the reports that use them refresh.
 export function useUpdateInstrumentSettings(instrumentId: number) {

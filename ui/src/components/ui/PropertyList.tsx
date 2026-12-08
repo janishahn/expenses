@@ -28,6 +28,7 @@ export function Property({
   strong = false,
   icon: IconComponent,
   error,
+  detail,
   children,
 }: {
   label: string
@@ -42,6 +43,8 @@ export function Property({
   icon?: Icon
   // A failed save keeps the entered value and shows the error at the field.
   error?: string | null
+  // A muted line under a static value, such as a comparison's figure.
+  detail?: ReactNode
   children: ReactNode
 }) {
   const labelId = useId()
@@ -59,6 +62,7 @@ export function Property({
             {children}
           </div>
         )}
+        {detail != null ? <span className={s.pvDetail}>{detail}</span> : null}
         {error ? (
           <span role="alert" className={s.errText}>
             {error}

@@ -8,16 +8,17 @@ import { Cell, List, ListHead, Row, type Columns } from "../components/ui/Ledger
 import { Sheet } from "../components/ui/Sheet"
 
 const COLUMNS: Columns = {
-  columns: "18px minmax(0, 1fr) 170px 170px 110px",
+  columns: "18px minmax(0, 1fr) 170px 170px 80px 110px",
   mobileColumns: "18px minmax(0, 1fr) auto",
 }
-const TOTAL_COLUMNS: Columns = { columns: "minmax(0, 1fr) 170px 170px 110px", mobileColumns: "minmax(0, 1fr) auto" }
+const TOTAL_COLUMNS: Columns = { columns: "minmax(0, 1fr) 170px 170px 80px 110px", mobileColumns: "minmax(0, 1fr) auto" }
+const yieldText = (ratio: number | null) => (ratio != null ? formatPercent(ratio * 100, { tenths: true }) : "–")
 
 const DAY = 86_400_000
 
 // The last 12 months' dividends before tax, and the next 12 months at the same rate per share for
-// the shares held now: an estimate from the broker's bookings, not a forecast of payouts. Yield on
-// cost follows the estimate it is computed from.
+// the shares held now: an estimate from the broker's bookings, not a forecast of payouts. Yield (on
+// the current value; none without a current price) and yield on cost follow the estimate.
 export function DividendIncome({ data }: { data: PortfolioDividendIncome }) {
   const navigate = useNavigate()
   if (!data.gross_cents && !data.holdings.length) return null
@@ -33,6 +34,9 @@ export function DividendIncome({ data }: { data: PortfolioDividendIncome }) {
           Last 12 months, gross
         </Cell>
         <Cell align="right">Next 12 months, estimate</Cell>
+        <Cell align="right" hide="mobile">
+          Yield
+        </Cell>
         <Cell align="right" hide="mobile">
           Yield on cost
         </Cell>
@@ -54,7 +58,10 @@ export function DividendIncome({ data }: { data: PortfolioDividendIncome }) {
               <Amount cents={holding.projected_gross_cents} />
             </Cell>
             <Cell align="right" tone="muted" hide="mobile">
-              {holding.yield_on_cost != null ? formatPercent(holding.yield_on_cost * 100, { tenths: true }) : "–"}
+              {yieldText(holding.dividend_yield)}
+            </Cell>
+            <Cell align="right" tone="muted" hide="mobile">
+              {yieldText(holding.yield_on_cost)}
             </Cell>
           </Row>
         ))}
@@ -68,6 +75,7 @@ export function DividendIncome({ data }: { data: PortfolioDividendIncome }) {
               –
             </Cell>
             <Cell hide="mobile" />
+            <Cell hide="mobile" />
           </Row>
         ) : null}
         <Row {...TOTAL_COLUMNS}>
@@ -78,6 +86,7 @@ export function DividendIncome({ data }: { data: PortfolioDividendIncome }) {
           <Cell align="right">
             <Amount cents={data.projected_gross_cents} />
           </Cell>
+          <Cell hide="mobile" />
           <Cell hide="mobile" />
         </Row>
       </List>

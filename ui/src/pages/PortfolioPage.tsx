@@ -37,6 +37,7 @@ import {
   usePreferences,
   useOpenHolding,
 } from "../app/portfolio"
+import { useAllInstrumentSettings, useTagTargets } from "../app/portfolio-reports"
 import { setPrivacy, usePrivacy } from "../app/privacy"
 import { TERMS, term } from "../app/terms"
 import { shortDateLabel } from "../app/transactions"
@@ -60,18 +61,21 @@ import { BookingDialog } from "./BookingDialog"
 import { DepotScope } from "./DepotScope"
 import { PortfolioImportDrop } from "./PortfolioImportDrop"
 import { useOpenImport } from "./portfolio-import"
-import { CompareDialog, PeriodCard, ReturnsCard } from "./PortfolioPeriodCards"
+import { CompareDialog, CompareMenu, PeriodCard, ReturnsCard } from "./PortfolioPeriodCards"
 import { VALUE_RANGE_OPTIONS, dayAxis, formatPointTime, sinceDay, thinned, timeAxis, valueWindow, type ValueRange } from "./portfolio-ranges"
 import { Price } from "./Price"
 import { TagAllocation } from "./TagAllocation"
 
-// A chosen depot drops the Depot column, which would repeat it on every row.
-const HOLDING_COLUMNS: Columns = {
-  columns: "18px minmax(100px, 1fr) minmax(0, 140px) 88px 112px 68px 160px 120px",
-  narrowColumns: "18px minmax(0, 1fr) 112px 68px 160px 120px",
-  mobileColumns: "18px minmax(0, 1fr) auto auto",
+// A chosen depot drops the Depot column, which would repeat it on every row; 1D drops the range's
+// gain, which is the day's change.
+function holdingColumns(allDepots: boolean, withRange: boolean): Columns {
+  const range = withRange ? " 96px" : ""
+  return {
+    columns: `18px minmax(100px, 1fr)${allDepots ? " minmax(0, 120px)" : ""} 88px 112px 68px${range} 160px 136px`,
+    narrowColumns: `18px minmax(0, 1fr) 112px 68px${range} 160px 136px`,
+    mobileColumns: "18px minmax(0, 1fr) auto auto",
+  }
 }
-const HOLDING_COLUMNS_ONE_DEPOT: Columns = { ...HOLDING_COLUMNS, columns: "18px minmax(100px, 1fr) 88px 112px 68px 160px 120px" }
 const CLOSED_COLUMNS: Columns = {
   columns: "18px minmax(160px, 1fr) minmax(0, 140px) 104px 128px",
   narrowColumns: "18px minmax(0, 1fr) 104px 128px",
@@ -79,18 +83,23 @@ const CLOSED_COLUMNS: Columns = {
 }
 const CLOSED_COLUMNS_ONE_DEPOT: Columns = { ...CLOSED_COLUMNS, columns: "18px minmax(160px, 1fr) 104px 128px" }
 
-type SortField = "value" | "name" | "today" | "unrealized"
-const SORT_KEYS: ReadonlyArray<SortKey<SortField>> = [
-  { key: "value", label: "Value", directions: { asc: "Lowest first", desc: "Highest first" }, defaultDirection: "desc" },
-  { key: "today", label: "Day", directions: { asc: "Lowest first", desc: "Highest first" }, defaultDirection: "desc" },
-  { key: "unrealized", label: "Unrealized", directions: { asc: "Lowest first", desc: "Highest first" }, defaultDirection: "desc" },
-  { key: "name", label: "Name", directions: { asc: "A to Z", desc: "Z to A" }, defaultDirection: "asc" },
-]
+type SortField = "value" | "name" | "today" | "range" | "unrealized"
+const BY_SIZE = { asc: "Lowest first", desc: "Highest first" }
+// The range's gain sorts under the range's name ("1Y"); 1D has none.
+function sortKeys(rangeLabel: string | null): Array<SortKey<SortField>> {
+  return [
+    { key: "value", label: "Value", directions: BY_SIZE, defaultDirection: "desc" },
+    { key: "today", label: "Day", directions: BY_SIZE, defaultDirection: "desc" },
+    ...(rangeLabel ? [{ key: "range" as const, label: rangeLabel, directions: BY_SIZE, defaultDirection: "desc" as const }] : []),
+    { key: "unrealized", label: "Unrealized", directions: BY_SIZE, defaultDirection: "desc" },
+    { key: "name", label: "Name", directions: { asc: "A to Z", desc: "Z to A" }, defaultDirection: "asc" },
+  ]
+}
 
 // Kinds take fixed palette slots so the allocation by kind keeps its colors; unknown kinds are gray.
 const KIND_SLOT: Record<string, number> = { etf: 1, stock: 3, fund: 6, etc: 5 }
 
-type AllocationBy = "holding" | "kind" | "depot"
+type AllocationBy = "holding" | "kind" | "depot" | "tag"
 
 function depotsLabel(holding: PortfolioHolding | PortfolioUnpriced, depots: PortfolioAccount[] | undefined): string {
   if ("accounts" in holding) {
@@ -320,7 +329,7 @@ function ValueCard({
   asReturn: wantsReturn,
   onRange,
   onAsReturn,
-  onCompare,
+  compare,
 }: {
   holdings: PortfolioHoldings
   depotId: number | null
@@ -329,7 +338,8 @@ function ValueCard({
   asReturn: boolean
   onRange: (range: ValueRange) => void
   onAsReturn: (asReturn: boolean) => void
-  onCompare: () => void
+  // Sets the comparison, at the end of the return's legend.
+  compare: ReactNode
 }) {
   const isDesktop = useIsDesktop()
   // The choice stays in the URL over 1D, so a longer range shows the return again.
@@ -381,16 +391,22 @@ function ValueCard({
       : []
   // The returns at the range's end, which the chart draws without an axis.
   const benchmarkEnd = asReturn && daily && benchmark ? returnPlot(daily).benchmark.at(-1) : null
+  // The money invested at the range's end, as the invested line draws it; beside the title on
+  // desktop, under it on phones, where the title row has no room.
+  const invested = !asReturn && plot?.invested?.length ? <>Invested <Amount cents={plot.invested[plot.invested.length - 1]} /></> : null
   const lead =
     asReturn && daily && points
       ? {
           value: daily.ttwror === null ? "–" : signedPercent(daily.ttwror * 100),
           detail: benchmarkEnd != null ? `against ${signedPercent(benchmarkEnd)} for ${benchmark}, price` : undefined,
         }
-      : undefined
+      : invested && !isDesktop
+        ? { note: invested }
+        : undefined
   return (
     <ChartCard
       title="Value"
+      meta={isDesktop && invested ? invested : undefined}
       lead={lead}
       view={
         <SegmentedControl
@@ -404,13 +420,7 @@ function ValueCard({
       controlsBelow
       legend={legend}
       // The comparison is set where it shows.
-      legendAction={
-        asReturn ? (
-          <Button variant="ghost" size="small" onClick={onCompare}>
-            Compare with…
-          </Button>
-        ) : undefined
-      }
+      legendAction={asReturn ? compare : undefined}
       empty={empty}
       table={
         asReturn && daily ? (
@@ -466,6 +476,23 @@ function ValueCard({
   )
 }
 
+type Slice = { key: string; label: string; value: number; slot: number | null }
+
+// The holdings' value by tag, largest first, with untagged holdings last as No tag in gray.
+function tagSlices(holdings: PortfolioHolding[], tagOf: Map<number, string | null>): Slice[] {
+  const values = new Map<string | null, number>()
+  for (const holding of holdings) {
+    const tag = tagOf.get(holding.instrument.id) ?? null
+    values.set(tag, (values.get(tag) ?? 0) + holding.value_cents)
+  }
+  const tagged = [...values.entries()]
+    .filter((entry): entry is [string, number] => entry[0] !== null)
+    .sort((a, b) => b[1] - a[1])
+    .map(([tag, value], index) => ({ key: `tag-${tag}`, label: tag, value, slot: (index % 8) + 1 }))
+  const untagged = values.get(null)
+  return untagged ? [...tagged, { key: "untagged", label: "No tag", value: untagged, slot: null }] : tagged
+}
+
 function AllocationCard({
   holdings,
   depots,
@@ -478,12 +505,15 @@ function AllocationCard({
   const openHolding = useOpenHolding()
   const isDesktop = useIsDesktop()
   const [chosenBy, setBy] = useState<AllocationBy>("holding")
-  // One chosen depot would draw a single full ring by depot.
-  const byOptions = depotId === null ? (["holding", "kind", "depot"] as const) : (["holding", "kind"] as const)
-  const by = depotId !== null && chosenBy === "depot" ? "holding" : chosenBy
+  const settings = useAllInstrumentSettings()
+  const targets = useTagTargets()
+  const tagOf = new Map((settings.data?.settings ?? []).map((entry) => [entry.instrument_id, entry.tag]))
+  const hasTags = [...tagOf.values()].some(Boolean) || Boolean(targets.data?.targets.length)
+  // One chosen depot would draw a single full ring by depot; Tag only once a tag exists.
+  const byOptions: AllocationBy[] = ["holding", "kind", ...(depotId === null ? (["depot"] as const) : []), ...(hasTags ? (["tag"] as const) : [])]
+  const by = byOptions.includes(chosenBy) ? chosenBy : "holding"
   const total = holdings.value_cents
   const share = (value: number) => formatPercent(total ? (value / total) * 100 : 0, { share: true })
-  type Slice = { key: string; label: string; value: number; slot: number | null }
   // Holdings and depots take palette slots by size, so the named slices never share a color.
   const slices: Slice[] =
     by === "holding"
@@ -502,14 +532,16 @@ function AllocationCard({
             value: entry.value_cents,
             slot: entry.kind ? (KIND_SLOT[entry.kind] ?? null) : null,
           }))
-        : [...holdings.accounts]
-            .sort((a, b) => b.value_cents - a.value_cents)
-            .map((entry, index) => ({
-              key: String(entry.account_id),
-              label: depotName(depots, entry.account_id),
-              value: entry.value_cents,
-              slot: (index % 8) + 1,
-            }))
+        : by === "depot"
+          ? [...holdings.accounts]
+              .sort((a, b) => b.value_cents - a.value_cents)
+              .map((entry, index) => ({
+                key: String(entry.account_id),
+                label: depotName(depots, entry.account_id),
+                value: entry.value_cents,
+                slot: (index % 8) + 1,
+              }))
+          : tagSlices(holdings.holdings, tagOf)
   // The chart names the seven largest holdings and folds the rest; the table keeps every one.
   const shown: Slice[] =
     by === "holding" && slices.length > 7
@@ -523,7 +555,7 @@ function AllocationCard({
     amount: <Amount cents={slice.value} />,
     share: share(slice.value),
   }))
-  const byLabel = { holding: "Holding", kind: "Kind", depot: "Depot" }
+  const byLabel = { holding: "Holding", kind: "Kind", depot: "Depot", tag: "Tag" }
   return (
     <ChartCard
       title="Allocation"
@@ -559,14 +591,21 @@ function AllocationCard({
   )
 }
 
-function sortHoldings(holdings: PortfolioHolding[], field: SortField, direction: SortDirection): PortfolioHolding[] {
+function sortHoldings(
+  holdings: PortfolioHolding[],
+  field: SortField,
+  direction: SortDirection,
+  rangeGains: Map<number, number>
+): PortfolioHolding[] {
   // None for a change that shows as "–"; those stay last in either direction.
   const value = (holding: PortfolioHolding): number | string | null =>
     field === "name"
       ? instrumentName(holding.instrument).toLocaleLowerCase()
       : field === "today"
         ? dayChangePercent(holding)
-        : field === "unrealized"
+        : field === "range"
+          ? (rangeGains.get(holding.instrument.id) ?? null)
+          : field === "unrealized"
           ? // By the percent, the figure phones show and trackers sort by.
             holding.unrealized_return
           : holding.value_cents
@@ -670,20 +709,37 @@ function HoldingsCard({
   depotId,
   view,
   onView,
+  range,
+  performance,
 }: {
   holdings: PortfolioHoldings
   depots: PortfolioAccount[] | undefined
   depotId: number | null
   view: HoldingsView
   onView: (view: HoldingsView) => void
+  range: ValueRange
+  performance: PortfolioPerformance | undefined
 }) {
   const openHolding = useOpenHolding()
   const isDesktop = useIsDesktop()
   const [sort, setSort] = useState<{ field: SortField; direction: SortDirection }>({ field: "value", direction: "desc" })
-  // A phone row has room for one change: the day's when sorted by it, else the gain on the cost.
-  const phoneShowsDay = sort.field === "today"
-  const sorted = useMemo(() => sortHoldings(holdings.holdings, sort.field, sort.direction), [holdings.holdings, sort])
+  // Each holding's gain over the range; 1D has only the day's change.
+  const rangeLabel = range === "1d" ? null : (VALUE_RANGE_OPTIONS.find((option) => option.value === range)?.label ?? null)
+  const rangeGains = useMemo(
+    () => new Map((performance?.holding_gains ?? []).map((entry) => [entry.instrument_id, entry.gain_cents])),
+    [performance]
+  )
+  const field = sort.field === "range" && !rangeLabel ? "value" : sort.field
+  // A phone row has room for one change: the day's or the range's when sorted by it, else the gain on the cost.
+  const phoneShows = field === "today" || field === "range" ? field : "unrealized"
+  const sorted = useMemo(() => sortHoldings(holdings.holdings, field, sort.direction, rangeGains), [holdings.holdings, field, sort.direction, rangeGains])
   const count = holdings.holdings.length + holdings.unpriced.length
+  // Each holding's share of the priced value, as in the Allocation legend.
+  const weight = (cents: number) => formatPercent(holdings.value_cents ? (cents / holdings.value_cents) * 100 : 0, { share: true })
+  const rangeGain = (holding: PortfolioHolding) => {
+    const gain = rangeGains.get(holding.instrument.id)
+    return gain === undefined ? "–" : <Gain cents={gain} />
+  }
   // Loaded only once Closed is chosen.
   const realized = useQuery({
     queryKey: [...PORTFOLIO_KEY, "realized-gains", depotId],
@@ -692,7 +748,7 @@ function HoldingsCard({
     placeholderData: undefined,
   })
   const closed = realized.isLoading ? "loading" : realized.data ? closedPositions(realized.data.sales, holdings) : undefined
-  const columns = depotId === null ? HOLDING_COLUMNS : HOLDING_COLUMNS_ONE_DEPOT
+  const columns = holdingColumns(depotId === null, rangeLabel !== null)
   const depotCell = (children: ReactNode) =>
     depotId === null ? (
       <Cell tone="muted" hide="narrow">
@@ -702,12 +758,13 @@ function HoldingsCard({
   return (
     <Sheet
       title="Holdings"
-      meta={view === "open" ? count : Array.isArray(closed) ? closed.length : undefined}
+      // The Unpriced band counts its own.
+      meta={view === "open" ? holdings.holdings.length : Array.isArray(closed) ? closed.length : undefined}
       actions={
         <>
           {/* Before the control, so leaving Open never moves it. */}
           {view === "open" ? (
-            <SortMenu keys={SORT_KEYS} value={sort.field} direction={sort.direction} onChange={(field, direction) => setSort({ field, direction })} />
+            <SortMenu keys={sortKeys(rangeLabel)} value={field} direction={sort.direction} onChange={(next, direction) => setSort({ field: next, direction })} />
           ) : null}
           <SegmentedControl
             label="Positions"
@@ -736,7 +793,12 @@ function HoldingsCard({
             <Cell align="right" hide="mobile">
               Price
             </Cell>
-            <Cell align="right">{isDesktop || phoneShowsDay ? "Day" : "Unrealized"}</Cell>
+            <Cell align="right">{isDesktop || phoneShows === "today" ? "Day" : phoneShows === "range" ? rangeLabel : "Unrealized"}</Cell>
+            {rangeLabel ? (
+              <Cell align="right" hide="mobile">
+                {rangeLabel}
+              </Cell>
+            ) : null}
             <Cell align="right" hide="mobile">
               Unrealized
             </Cell>
@@ -764,19 +826,27 @@ function HoldingsCard({
                     <Price micros={holding.price.price_micros} />
                   </Cell>
                   <Cell align="right">
-                    {isDesktop || phoneShowsDay ? (
+                    {isDesktop || phoneShows === "today" ? (
                       change === null ? "–" : <PercentChange percent={change} />
+                    ) : phoneShows === "range" ? (
+                      rangeGain(holding)
                     ) : holding.unrealized_return === null ? (
                       "–"
                     ) : (
                       <PercentChange percent={holding.unrealized_return * 100} />
                     )}
                   </Cell>
+                  {rangeLabel ? (
+                    <Cell align="right" hide="mobile">
+                      {rangeGain(holding)}
+                    </Cell>
+                  ) : null}
                   <Cell align="right" hide="mobile">
                     {gainPercent ? <AmountPrefix>{gainPercent}</AmountPrefix> : null}
                     <Gain cents={holding.unrealized_gain_cents} />
                   </Cell>
                   <AmountCell>
+                    <AmountPrefix>{weight(holding.value_cents)}</AmountPrefix>
                     <Amount cents={holding.value_cents} />
                   </AmountCell>
                 </Row>
@@ -803,6 +873,11 @@ function HoldingsCard({
                 <Cell align="right" tone={isDesktop ? "faint" : "muted"}>
                   {isDesktop ? "–" : SYMBOL_STATE[entry.instrument.symbol_status]}
                 </Cell>
+                {rangeLabel ? (
+                  <Cell align="right" tone="faint" hide="mobile">
+                    –
+                  </Cell>
+                ) : null}
                 <Cell align="right" tone="faint" hide="mobile">
                   –
                 </Cell>
@@ -1094,12 +1169,20 @@ function Overview({
           asReturn={asReturn}
           onRange={setRange}
           onAsReturn={(next) => setParam("chart", next ? "return" : null)}
-          onCompare={() => setComparing(true)}
+          compare={<CompareMenu current={preferences.data?.benchmark ?? null} onOther={() => setComparing(true)} />}
         />
         <AllocationCard holdings={data} depots={depots} depotId={depotId} />
       </Pair>
-      <HoldingsCard holdings={data} depots={depots} depotId={depotId} view={holdingsView} onView={setHoldingsView} />
-      {depotId === null ? <TagAllocation /> : null}
+      <HoldingsCard
+        holdings={data}
+        depots={depots}
+        depotId={depotId}
+        view={holdingsView}
+        onView={setHoldingsView}
+        range={range}
+        performance={performance.data}
+      />
+      {depotId === null ? <TagAllocation holdings={data} /> : null}
       {/* 1D's change is today's change in the headline; a period of daily closes would contradict it. */}
       {range === "1d" ? (
         <ReturnsCard depotId={depotId} />

@@ -356,10 +356,13 @@ Chart styles:
   comparison's price return in a category color ("MSCI World (EUNL), price" in
   the legend). Without a y-axis, its lead gives the range's time-weighted
   return and the comparison's ("+5,0 %", "against +7,2 % for MSCI World
-  (EUNL), price"); its legend ends in Compare with…, a dialog of five ETF presets,
-  Other ISIN…, and None. Return is disabled on 1D, which has no closes to draw
+  (EUNL), price"); its legend ends in Compare with…, a menu of five ETF presets,
+  None, and Other ISIN…, which alone opens a dialog for the ISIN ("Use an
+  accumulating ETF: dividends aren't counted"). Value's meta names the money
+  invested at the range's end ("Invested 32 134,77 €"; in the lead on mobile). Return is disabled on 1D, which has no closes to draw
   a return from; the choice stays in the URL for the next range.
-- Price: an `ink` line of one security's price with the same ranges, buys as
+- Price: an `ink` line of one security's price with the same ranges, its lead
+  the price change over the range shown ("+8,4 % in 1Y"), buys as
   `ink` dots and sells as `ink` rings on their day's price, and the average
   cost per share held as a dashed `ink-3` level (not on 1D and 1W, and not
   while a split is pending, when the quotes count other shares). The legend
@@ -369,13 +372,17 @@ Chart styles:
 - Dividends: monthly or yearly stacked columns by security, the seven largest
   named by size in palette order, Other on top; the table adds a Total
   row.
-- Allocation: a donut by Holding, Kind, or Depot (a segmented control in the
-  header; no Depot while one depot is chosen), with the seven largest slices and Other; the table lists every
+- Allocation: a donut by Holding, Kind, Depot, or Tag (a segmented control in the
+  header; no Depot while one depot is chosen, Tag once a tag exists, with No tag
+  in gray), with the seven largest slices and Other; the table lists every
   slice. Holdings and depots take palette colors by size, so named slices
   never share one. Selecting a holding opens it.
 - Returns: one signed column per month (the latest twelve) or year, the
   time-weighted return in `income` above a zero line and in `ink-2` below it,
-  the period in progress inside the dashed outline. The tooltip gives the gain
+  the period in progress inside the dashed outline. On desktop, months are a
+  grid instead: a row per year, newest first, Jan–Dec and the year's return as
+  signed figures (the corner gives "%"), gains in `income`, losses in `ink-2`,
+  the month in progress outlined. The tooltip gives the gain
   and the return; the table lists every period with both, newest first.
 - Net worth: Net worth in `ink`, Portfolio and Balance in two category colors,
   from the first booking, on the Dashboard while both modules are on. Holdings
@@ -483,18 +490,24 @@ figures never shrink below 16px.
   Holdings full width, Tags, then Period beside Returns (Returns alone on 1D).
   Period names its window as Gain does ("since 4 Dec 2025"; a custom window
   "1 Mar – 3 Apr 2026") and lists only what the strip lacks: opening value, net invested,
+  the range's gain split into Price gain, Dividends (gross), Taxes, and Fees
+  (paid, so negative; they add up to Gain, zeros included),
   money-weighted return ("a year" when annualized), and max drawdown with its
-  dates ("−3,7 % from 6 Apr 2026 to 29 Sep 2026"); a past window names its
-  unpriced holdings as text. Holdings rows: security glyph (the company logo
+  dates ("−3,7 % from 6 Apr 2026 to 29 Sep 2026") and, with a comparison, the
+  comparison's on a muted line ("MSCI World (EUNL) −8,2 %"); a past window names its
+  unpriced holdings as text. Holdings counts the priced holdings. Holdings rows: security glyph (the company logo
   when there is one), name, depot ("2 depots" for several), shares, price
   (with its date before it when older than five weekdays), the day's change in
-  percent, unrealized gain with its percent before it, and value; mobile rows
+  percent, the holding's gain over the range under the range's name ("1Y";
+  none on 1D, where it is the day's change), unrealized gain with its percent
+  before it, and value with its share of the priced value before it (as in the
+  Allocation legend); mobile rows
   keep name, one change, and value, where the change is the day's when sorted
-  by Day and the unrealized gain in percent otherwise, and the column head
+  by Day, the range's gain when sorted by the range, and the unrealized gain in percent otherwise, and the column head
   says which. Securities without any price follow in an Unpriced band with
   dashes, the price column saying "Looking up" or "No symbol". While one depot
   is chosen, Holdings and the closed list leave out the depot column. Sort: Value,
-  Day, Unrealized (by its percent), Name; a row without the figure stays last
+  Day, the range ("1Y"), Unrealized (by its percent), Name; a row without the figure stays last
   either way. A row opens the holding. An Open/Closed control at the end of
   the Holdings header, after the sort, so it never moves (kept in the URL), switches to the securities sold off in
   every depot: name, depot, the last sale's date, and the realized gain ("–"
@@ -517,10 +530,12 @@ figures never shrink below 16px.
 - **Holding.** Breadcrumb Portfolio › name; ⋯ holds Add booking, Set price…,
   and Change symbol…. Opened for one depot, the view row holds that depot's
   pill, whose ✕ widens the page to all depots. Strip: Value (with the day's
-  change, or "Price on 6 Nov" when the price is old), Unrealized gain (its return on the cost), Average cost (per
-  share held, with the price), then Dividends (net, with the payment count)
+  change and its percent, or "Price on 6 Nov" when the price is old), Unrealized gain (its return on the cost), Average cost (per
+  share held, with the share count), then Dividends (net, with the payment count)
   and Realized gain (with the sale count, or "Leaves out 1 sale with unknown
-  cost" when a sale took missing shares) only once the depots shown have one;
+  cost" when a sale took missing shares) only once the depots shown have one,
+  and with either Result (unrealized and realized gain before tax plus net
+  dividends, with the same unknown-cost note);
   a position sold off leaves out Value and Unrealized gain while it has either.
   The phone's summary card leads with the first. Then the
   price chart, Lots at full width (its six columns don't fit half a laptop
@@ -534,7 +549,8 @@ figures never shrink below 16px.
   An unpriced holding's Lots header has no count. Bookings shows the latest
   three (date, type, shares × price, amount; a narrow card and phones put
   shares × price under the type) and links to the security's Activity. Security lists ISIN, Yahoo symbol with its lookup state
-  and Change, kind, depots, shares held, and the latest own price with Remove
+  and Change, kind, depots, shares held, its share of the priced value shown
+  (as in the Allocation legend), and the latest own price with Remove
   (asked first; the price before it then shows). Warning rows above the
   strip: an unpriced holding's "No price for this security yet" with Set
   symbol and Set price, and a split Yahoo reports or another depot booked,
@@ -643,8 +659,9 @@ figures never shrink below 16px.
   security and amount. Dividend income covers
   the 12 months through today (its meta names the window) and lists each
   security still held that paid in it: "Last 12 months, gross", "Next 12
-  months, estimate" (the window's gross per share × the shares held now), and
-  Yield on cost, which follows the estimate it comes from. A row for securities no longer held keeps the total exact; the
+  months, estimate" (the window's gross per share × the shares held now),
+  Yield on the current value ("–" without a current price), and
+  Yield on cost, both following the estimate. A row for securities no longer held keeps the total exact; the
   total row is before tax. Mobile rows keep the security and the estimate.
 - **Year summary.** A calendar year of the real depots, never a paper one;
   it is not a tax report, so it names no tax pots. Header: privacy toggle and
@@ -652,7 +669,9 @@ figures never shrink below 16px.
   stepper. Strip: Gain (the year's row of Returns, with its time-weighted
   return, "so far" while the year runs), Realized gain (sale count, or "Leaves
   out 2 sales with unknown cost"; "–" when no sale has a known cost),
-  Dividends (net, with their tax), Taxes. Then By kind (sales, realized gain,
+  Dividends (net, with their tax), Taxes. Then Value: Opening value, Net
+  invested, and Closing value, its meta naming the days ("1 Jan – 8 Dec
+  2026"); with Gain, taken from the same series, they add up. Then By kind (sales, realized gain,
   gross and net dividends per instrument kind), Closed positions: securities
   the real depots sold out of that year, with held dates and, over the whole
   time held (the meta says so, since earlier years' sales count too),
@@ -661,7 +680,8 @@ figures never shrink below 16px.
   lists whose lines add up to their Total (tax lines are signed, a refund
   negative; the Vorabpauschale booked in January is named for the year before,
   "Vorabpauschale for 2025"; fees on trades are already inside the realized
-  gain), and the Vorabpauschale estimate. Mobile rows keep the name and the
+  gain; after Fees' Total and outside it, a muted "Fund costs, estimate" from
+  the funds' TER, absent without one), and the Vorabpauschale estimate. Mobile rows keep the name and the
   last figure.
 - **Vorabpauschale estimate.** On the Year summary, for the stepped year.
   "Vorabpauschale estimate" lists Basiszins, Vorabpauschale, Taxable,
@@ -676,13 +696,15 @@ figures never shrink below 16px.
   the year, or a split this depot has not booked) and Set a fund type. Rows open the holding, whose Security card sets the fund type. A year without a Basiszins shows one
   empty line, never zero.
 - **Holding tag, fund type, and notes.** The Security card ends its
-  properties with Tag (one per security, picked or created in place) and, for
-  funds and ETFs, Fund type with each type's exemption; Notes follow the
+  properties with Tag (one per security, picked or created in place), for
+  funds and ETFs, Fund type with each type's exemption, and for funds, ETFs,
+  and ETCs, TER (a percent with up to three decimals, edited in place); Notes follow the
   properties.
 - **Tags on Portfolio.** After Holdings, when any tag exists: each tag's
   value, share, target, and deviation (the share less the target, in
   percentage points, "−5,0 pp"), untagged holdings as No tag; mobile rows keep tag,
-  share, and deviation. The header holds the Invest label, an amount field,
+  share, and deviation. A chevron at a row's start opens its holdings (name and
+  value), each opening the holding. The header holds the Invest label, an amount field,
   and Targets (a dialog of one percent field per tag, at most 100 %
   together). With an amount, a Next column shows where it goes: the largest
   shortfalls first, never past a target, and Without a target for the rest.

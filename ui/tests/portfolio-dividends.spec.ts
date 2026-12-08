@@ -37,8 +37,14 @@ test.describe("Portfolio dividends", () => {
     await book({ kind: "sell", occurred_on: `${year - 1}-03-02`, isin: FIRST, quantity_e8: 10e8, price_micros: 12e6, gross_cents: 12_000, net_cents: 12_000 })
     await book({ kind: "buy", occurred_on: `${year - 1}-02-02`, isin: SECOND, quantity_e8: 5e8, price_micros: 20e6, gross_cents: 10_000, net_cents: -10_000 })
     // The estimate and the year's gain follow the server's date, which the browser clock does not fix.
-    const income = (await (await request.get("/api/portfolio/dividend-income")).json()) as { projected_gross_cents: number }
+    const income = (await (await request.get("/api/portfolio/dividend-income")).json()) as {
+      projected_gross_cents: number
+      holdings: Array<{ instrument: { isin: string }; dividend_yield: number | null; yield_on_cost: number | null }>
+    }
     const returns = (await (await request.get("/api/portfolio/returns")).json()) as { years: Array<{ year: number; gain_cents: number }> }
+    const summary = (await (await request.get(`/api/portfolio/year-summary?year=${year - 1}`)).json()) as {
+      value: { start_value_cents: number; net_invested_cents: number; end_value_cents: number } | null
+    }
     await request.dispose()
 
     await page.goto("/portfolio/dividends")
@@ -75,8 +81,13 @@ test.describe("Portfolio dividends", () => {
     await expect(payments.getByRole("listitem")).toHaveCount(2)
     await expect(payments.getByRole("listitem", { name: FIRST })).toContainText(eur("+4,00 €"))
     await expect(payments.getByRole("listitem", { name: SECOND })).toContainText(eur("+3,00 €"))
-    // The security still held paid in the last 12 months.
-    await expect(page.getByRole("list", { name: "Dividend income" }).getByRole("listitem", { name: SECOND })).toBeVisible()
+    // The security still held paid in the last 12 months; without a price it has no current yield.
+    const held = income.holdings.find((entry) => entry.instrument.isin === SECOND)
+    expect(held?.dividend_yield).toBeNull()
+    const onCost = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format((held?.yield_on_cost ?? 0) * 100)
+    await expect(page.getByRole("list", { name: "Dividend income" }).getByRole("listitem", { name: SECOND })).toContainText(
+      new RegExp(`–\\s*${onCost}\\s%$`)
+    )
 
     await page.goto(`/portfolio/year?year=${year - 1}`)
     const lastYear = returns.years.find((entry) => entry.year === year - 1)
@@ -84,6 +95,11 @@ test.describe("Portfolio dividends", () => {
     const [gain, realized] = [0, 1].map((index) => yearStrip.locator(":scope > div").nth(index))
     await expect(gain).toContainText(lastYear ? cents(lastYear.gain_cents, lastYear.gain_cents > 0 ? "+" : lastYear.gain_cents < 0 ? "−" : "") : "–")
     await expect(realized).toContainText(eur("+20,00 €"))
+    // The year's value adds up: opening value, net invested and the strip's gain make the closing value.
+    const value = page.getByRole("region", { name: "Value" })
+    await expect(value).toContainText(cents(summary.value!.start_value_cents))
+    await expect(value).toContainText(cents(summary.value!.net_invested_cents, summary.value!.net_invested_cents > 0 ? "+" : summary.value!.net_invested_cents < 0 ? "−" : ""))
+    await expect(value).toContainText(cents(summary.value!.end_value_cents))
     const closed = page.getByRole("list", { name: "Closed positions" }).getByRole("listitem", { name: FIRST })
     await expect(closed).toContainText(eur("+20,00 €"))
     await page.getByRole("button", { name: "More actions" }).click()

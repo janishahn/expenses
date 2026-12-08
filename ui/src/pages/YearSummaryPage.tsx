@@ -8,7 +8,7 @@ import { apiFetch } from "../app/api"
 import type { PortfolioReturns, PortfolioYearSummary } from "../app/api-types"
 import { formatCount, formatDateRange } from "../app/format"
 import { setPrivacy, usePrivacy } from "../app/privacy"
-import { term } from "../app/terms"
+import { TERMS, term } from "../app/terms"
 import { INSTRUMENT_KIND_LABEL, PORTFOLIO_KEY, holdingPath, instrumentName, localIsoDate, unknownCostText } from "../app/portfolio"
 import { Amount, Gain, PercentChange } from "../components/ui/Amount"
 import { IconButton } from "../components/ui/Button"
@@ -111,7 +111,28 @@ function Taxes({ summary }: { summary: PortfolioYearSummary }) {
   )
 }
 
-// Fees on trades are already in the realized gains, in the cost or the proceeds.
+// What the real depots were worth at the year's first counted day and at its end (31 Dec, or today),
+// and the money paid in between; the strip's Gain is the rest.
+function YearValue({ value }: { value: NonNullable<PortfolioYearSummary["value"]> }) {
+  return (
+    <Sheet title="Value" meta={formatDateRange(value.start_on, value.end_on)}>
+      <PropertyList wide keepRows>
+        <Property label="Opening value">
+          <Amount cents={value.start_value_cents} />
+        </Property>
+        <Property label="Net invested" definition={TERMS["Net invested"]}>
+          <Amount cents={value.net_invested_cents} kind="signed" />
+        </Property>
+        <Property label="Closing value">
+          <Amount cents={value.end_value_cents} />
+        </Property>
+      </PropertyList>
+    </Sheet>
+  )
+}
+
+// Fees on trades are already in the realized gains, in the cost or the proceeds. The funds' running
+// costs follow the total as an estimate from their TER: the fund prices already contain them.
 function Fees({ summary }: { summary: PortfolioYearSummary }) {
   const { fees } = summary
   const lines: Array<[string, number]> = [
@@ -133,6 +154,11 @@ function Fees({ summary }: { summary: PortfolioYearSummary }) {
         <Property label="Total" strong>
           <Amount cents={fees.total_cents} />
         </Property>
+        {summary.fund_costs_cents !== null ? (
+          <Property label="Fund costs, estimate" definition={TERMS.TER}>
+            <Amount cents={summary.fund_costs_cents} tone="muted" />
+          </Property>
+        ) : null}
       </PropertyList>
     </Sheet>
   )
@@ -259,9 +285,11 @@ function YearSummaryPage() {
   const data = summary.data
   const sales = data.kinds.reduce((sum, totals) => sum + totals.sales, 0)
   const period = returns.data?.years.find((entry) => entry.year === data.year)
+  // The value section's gain, so its figures add up on screen; the same series as the returns.
+  const gainCents = data.value?.gain_cents ?? period?.gain_cents
   const gain: Metric = {
     ...term("Gain"),
-    value: period ? <Gain cents={period.gain_cents} /> : "–",
+    value: gainCents !== undefined ? <Gain cents={gainCents} /> : "–",
     // A year without a row has no gain to show; a failed request says so.
     detail:
       period?.ttwror != null ? (
@@ -291,6 +319,7 @@ function YearSummaryPage() {
   return (
     <Panel title="Year summary" actions={actions} viewRow={viewRow}>
       {isDesktop ? <MetricStrip metrics={[gain, realized, dividends, taxes]} /> : <SummaryCard lead={gain} metrics={[realized, dividends, taxes]} details />}
+      {data.value ? <YearValue value={data.value} /> : null}
       <ByKind summary={data} />
       <ClosedPositions summary={data} />
       <CardRow>

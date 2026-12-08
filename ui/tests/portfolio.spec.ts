@@ -63,13 +63,18 @@ async function portfolioUser(page: Page) {
 
 test.describe("Portfolio", () => {
   test("values holdings at their latest price and keeps unpriced securities out of the total", async ({ page }) => {
-    const { request, transferIn, sell } = await portfolioUser(page)
+    const { request, csrfToken, transferIn, sell } = await portfolioUser(page)
     await transferIn(LISTED, 10, 100_000)
     await transferIn(UNLISTED, 5, 50_000)
     // Sold off: a closed position with a realized gain of 20,00 €.
     await transferIn(SOLD, 2, 10_000)
     await sell(SOLD, 2, 60_000_000, 12_000)
     const holding = await waitForPricedHolding(request, LISTED)
+    const tagged = await request.patch(`/api/portfolio/instruments/${holding.instrument.id}/settings`, {
+      headers: { "X-CSRF-Token": csrfToken },
+      data: { tag: "Core" },
+    })
+    expect(tagged.ok()).toBeTruthy()
 
     await page.goto("/portfolio")
     await expect(metric(page, "Value")).toContainText(euros(holding.value_cents))
@@ -117,15 +122,40 @@ test.describe("Portfolio", () => {
     await expect(page.getByRole("radiogroup", { name: "Chart" }).getByRole("radio", { name: "Return" })).toBeDisabled()
     await page.getByRole("radiogroup", { name: "Range" }).getByRole("radio", { name: "Max" }).click()
     await expect(page).toHaveURL(/range=max/)
+    // Each holding's gain over the range sorts under the range's name.
+    const performance = (await (await request.get("/api/portfolio/performance")).json()) as {
+      holding_gains: Array<{ instrument_id: number; gain_cents: number }>
+    }
+    const rangeGain = performance.holding_gains.find((entry) => entry.instrument_id === holding.instrument.id)!.gain_cents
+    await page.getByRole("button", { name: /^Sort by Value/ }).click()
+    await page.getByRole("menuitemcheckbox", { name: "Max" }).click()
+    await expect(page.getByRole("button", { name: "Sort by Max, Highest first" })).toBeVisible()
+    await expect(holdings.getByRole("listitem", { name: holding.instrument.name })).toContainText(euros(Math.abs(rangeGain), rangeGain > 0 ? "+" : rangeGain < 0 ? "−" : ""))
+    // The period splits the range's gain.
+    const periodCard = page.getByRole("region", { name: "Period" })
+    for (const label of ["Price gain", "Dividends", "Taxes", "Fees"]) await expect(periodCard).toContainText(label)
     const allocation = page.getByRole("region", { name: "Allocation" })
     await allocation.getByRole("radio", { name: "Depot" }).click()
     await expect(allocation).toContainText("Broker")
+    await allocation.getByRole("radio", { name: "Tag" }).click()
+    await expect(allocation).toContainText("Core")
+    // A tag opens to its holdings, each leading to its page.
+    const tags = page.getByRole("list", { name: "Value by tag" })
+    await tags.getByRole("button", { name: "Show holdings of Core" }).click()
+    await expect(tags.getByRole("listitem", { name: holding.instrument.name })).toContainText(euros(holding.value_cents))
     await expectAccessible(page)
 
-    await holdings.getByRole("listitem", { name: holding.instrument.name }).click()
+    await tags.getByRole("listitem", { name: holding.instrument.name }).click()
     await expect(page).toHaveURL(new RegExp(`/portfolio/holdings/${holding.instrument.id}$`))
     await expect(metric(page, "Value")).toContainText(euros(holding.value_cents))
     await expect(metric(page, "Unrealized gain")).toContainText(euros(holding.value_cents - 100_000, holding.value_cents >= 100_000 ? "+" : "−"))
+    await expect(metric(page, "Average cost")).toContainText("10 shares")
+    // An ETF's TER is entered in its Security card.
+    const fund = page.getByRole("region", { name: "Security" })
+    await fund.getByRole("button", { name: "Edit TER" }).click()
+    await fund.getByLabel("TER", { exact: true }).fill("0,12")
+    await page.keyboard.press("Enter")
+    await expect(fund.getByRole("button", { name: "Edit TER" })).toHaveText(/^0,12\s%$/)
 
     // Net worth lives on the Dashboard while both modules are on.
     await page.goto("/")
@@ -177,6 +207,8 @@ test.describe("Portfolio", () => {
     await expect(period).toContainText("Money-weighted return")
     await expect(metric(page, "Gain")).toContainText(/from \d+\s\w+\s\d{4} to \d+\s\w+\s\d{4}/)
     const returnsCard = page.getByRole("region", { name: "Returns" })
+    // Months read as a grid of every year on desktop.
+    await expect(returnsCard.getByText(String(new Date().getFullYear()), { exact: true })).toBeVisible()
     await returnsCard.getByRole("button", { name: "Chart options" }).click()
     await page.getByRole("menuitemcheckbox", { name: "Show as table" }).click()
     await expect(returnsCard.getByRole("table", { name: "Returns by month" })).toContainText("in progress")
@@ -188,8 +220,9 @@ test.describe("Portfolio", () => {
     await valueCard.getByRole("radiogroup", { name: "Chart" }).getByRole("radio", { name: "Return" }).click()
     await expect(page).toHaveURL(/chart=return/)
     await valueCard.getByRole("button", { name: "Compare with…" }).click()
+    await expect(page.getByRole("menuitemcheckbox", { name: "None" })).toBeChecked()
+    await page.getByRole("menuitemcheckbox", { name: "Other ISIN…" }).click()
     const compare = page.getByRole("dialog", { name: "Compare with" })
-    await compare.getByLabel("ETF").selectOption({ label: "Other ISIN…" })
     await compare.getByLabel("ISIN").fill(LISTED)
     await compare.getByRole("button", { name: "Save" }).click()
     await expect(compare).toHaveCount(0)

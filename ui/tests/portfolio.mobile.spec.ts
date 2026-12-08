@@ -140,6 +140,12 @@ test.describe("Portfolio (mobile)", () => {
     await expect(page.getByRole("list", { name: "Holdings" }).getByRole("listitem", { name: holding.instrument.name })).toBeVisible()
     await page.getByRole("radiogroup", { name: "Range" }).getByRole("radio", { name: "1M" }).click()
     await expect(page).toHaveURL(/range=1m/)
+    // Sorted by the range, a row's one change is its gain over the range.
+    await page.getByRole("button", { name: /^Sort by Value/ }).click()
+    await page.getByRole("menuitemcheckbox", { name: "1M" }).click()
+    await expect(page.getByRole("list", { name: "Holdings" }).getByRole("listitem", { name: holding.instrument.name })).toContainText(
+      /[+−]?[\d\s]+,\d\d\s€.*[\d\s]+,\d\d\s€/
+    )
     await expectFitsThePhone(page)
 
     await page.getByRole("radiogroup", { name: "Positions" }).getByRole("radio", { name: "Closed" }).click()
@@ -179,6 +185,13 @@ test.describe("Portfolio (mobile)", () => {
     await expect(page.getByLabel("From")).toBeVisible()
     await page.getByRole("radiogroup", { name: "Chart" }).getByRole("radio", { name: "Return" }).click()
     await expect(page).toHaveURL(/chart=return/)
+    // The comparison's presets open in a sheet; Other ISIN… alone asks for more.
+    await page.getByRole("button", { name: "Compare with…" }).click()
+    await page.getByRole("menuitemcheckbox", { name: "Other ISIN…" }).click()
+    const other = page.getByRole("dialog").filter({ has: page.getByLabel("ISIN") })
+    await expect(other).toContainText("Use an accumulating ETF")
+    await other.getByRole("button", { name: "Cancel" }).click()
+    await expect(other).toHaveCount(0)
     await expect(page.getByRole("region", { name: "Period" })).toContainText("Money-weighted return")
     await expect(page.getByRole("region", { name: "Returns" }).getByText("In progress")).toBeVisible()
     await expectFitsThePhone(page)

@@ -1,28 +1,38 @@
-import { useState } from "react"
+import { Fragment, useState } from "react"
+import { CaretDownIcon } from "@phosphor-icons/react/CaretDown"
+import { CaretRightIcon } from "@phosphor-icons/react/CaretRight"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiFetch, getApiErrorMessage } from "../app/api"
-import type { PortfolioTagAllocation, PortfolioTagTargets } from "../app/api-types"
+import type { PortfolioHoldings, PortfolioTagAllocation, PortfolioTagTargets } from "../app/api-types"
 import { formatPercent, formatPoints } from "../app/format"
-import { PORTFOLIO_KEY, decimalUnitsInput, invalidatePortfolio, parseScaled } from "../app/portfolio"
+import { PORTFOLIO_KEY, decimalUnitsInput, holdingPath, instrumentName, invalidatePortfolio, parseScaled, useOpenHolding } from "../app/portfolio"
 import { useAllInstrumentSettings, useTagTargets } from "../app/portfolio-reports"
 import { TERMS } from "../app/terms"
 import { Amount } from "../components/ui/Amount"
-import { Button } from "../components/ui/Button"
+import { Button, IconButton } from "../components/ui/Button"
+import { InstrumentGlyph } from "../components/ui/CategoryGlyph"
 import { Dialog } from "../components/ui/Dialog"
 import { AmountCell, Cell, List, ListHead, Row, type Columns } from "../components/ui/LedgerRow"
 import { Sheet } from "../components/ui/Sheet"
 import { Term } from "../components/ui/Term"
 import { Field, FieldError, FieldGrid, TextField } from "../components/ui/TextField"
 
-// Phones drop the value and the target: the deviation says how far the share is from it.
+// Phones drop the value and the target: the deviation says how far the share is from it. Each row
+// starts with the disclosure of its holdings.
 const COLUMNS: Columns = {
-  columns: "minmax(0, 1fr) 130px 64px 64px 80px",
-  mobileColumns: "minmax(0, 1fr) 56px 72px",
+  columns: "28px minmax(0, 1fr) 130px 64px 64px 80px",
+  mobileColumns: "28px minmax(0, 1fr) 56px 72px",
 }
 const INVEST_COLUMNS: Columns = {
-  columns: "minmax(0, 1fr) 130px 64px 64px 80px 130px",
-  mobileColumns: "minmax(0, 1fr) 56px 72px auto",
+  columns: "28px minmax(0, 1fr) 130px 64px 64px 80px 130px",
+  mobileColumns: "28px minmax(0, 1fr) 56px 72px auto",
 }
+// A tag's holding keeps its value on phones too, under the share and deviation.
+const MEMBER_COLUMNS: Columns = {
+  columns: "28px 18px minmax(0, 1fr) 130px 64px 64px 80px",
+  mobileColumns: "28px 18px minmax(0, 1fr) auto",
+}
+const INVEST_MEMBER_COLUMNS: Columns = { ...MEMBER_COLUMNS, columns: "28px 18px minmax(0, 1fr) 130px 64px 64px 80px 130px" }
 
 function TargetsDialog({ tags, targets, onClose }: { tags: string[]; targets: PortfolioTagTargets["targets"]; onClose: () => void }) {
   const queryClient = useQueryClient()
@@ -84,10 +94,13 @@ function TargetsDialog({ tags, targets, onClose }: { tags: string[]; targets: Po
 }
 
 // The real depots' value by the user's tags, each against its target, and where an amount to
-// invest would go: to the largest shortfalls first.
-export function TagAllocation() {
+// invest would go: to the largest shortfalls first. A tag opens to its holdings, valued from
+// `holdings`, the real depots' holdings.
+export function TagAllocation({ holdings }: { holdings: PortfolioHoldings }) {
+  const openHolding = useOpenHolding()
   const [investInput, setInvestInput] = useState("")
   const [editing, setEditing] = useState(false)
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const invest = parseScaled(investInput, 2) ?? 0
   const allocation = useQuery({
     queryKey: [...PORTFOLIO_KEY, "tag-allocation", invest],
@@ -105,6 +118,14 @@ export function TagAllocation() {
   const columns = investing ? INVEST_COLUMNS : COLUMNS
   // The share of all depots' value, in percent.
   const shareOf = (row: (typeof data.rows)[number]) => (data.value_cents ? (row.value_cents / data.value_cents) * 100 : null)
+  const valueOf = new Map(holdings.holdings.map((holding) => [holding.instrument.id, holding.value_cents]))
+  const memberColumns = investing ? INVEST_MEMBER_COLUMNS : MEMBER_COLUMNS
+  const toggle = (key: string) =>
+    setExpanded((current) => {
+      const next = new Set(current)
+      if (!next.delete(key)) next.add(key)
+      return next
+    })
   return (
     <Sheet
       title="Tags"
@@ -129,6 +150,7 @@ export function TagAllocation() {
       body="flush"
     >
       <ListHead {...columns}>
+        <span />
         <span>Tag</span>
         <Cell align="right" hide="mobile">
           Value
@@ -141,31 +163,67 @@ export function TagAllocation() {
         {investing ? <Cell align="right">Next</Cell> : null}
       </ListHead>
       <List flat label="Value by tag">
-        {data.rows.map((row) => (
-          <Row key={row.tag ?? "untagged"} {...columns}>
-            <Cell strong={row.tag != null} tone={row.tag == null ? "muted" : undefined}>
-              {row.tag ?? "No tag"}
-            </Cell>
-            <Cell align="right" hide="mobile">
-              <Amount cents={row.value_cents} />
-            </Cell>
-            <Cell align="right" tone="muted">
-              {shareOf(row) === null ? "–" : formatPercent(shareOf(row) ?? 0, { share: true })}
-            </Cell>
-            <Cell align="right" tone="muted" hide="mobile">
-              {row.target_bp != null ? formatPercent(row.target_bp / 100) : "–"}
-            </Cell>
-            {/* In percentage points: the share less the target. */}
-            <Cell align="right">
-              {row.target_bp != null && shareOf(row) !== null ? formatPoints((shareOf(row) ?? 0) - row.target_bp / 100) : "–"}
-            </Cell>
-            {investing ? (
-              <AmountCell>{row.suggested_cents ? <Amount cents={row.suggested_cents} /> : "–"}</AmountCell>
-            ) : null}
-          </Row>
-        ))}
+        {data.rows.map((row) => {
+          const key = row.tag ?? "untagged"
+          const open = expanded.has(key)
+          const members = [...row.instruments].sort((a, b) => (valueOf.get(b.id) ?? 0) - (valueOf.get(a.id) ?? 0))
+          return (
+            <Fragment key={key}>
+              <Row {...columns} label={row.tag ?? "No tag"}>
+                {members.length ? (
+                  <IconButton
+                    icon={open ? CaretDownIcon : CaretRightIcon}
+                    label={`${open ? "Hide" : "Show"} holdings of ${row.tag ?? "No tag"}`}
+                    aria-expanded={open}
+                    tooltip={false}
+                    onClick={() => toggle(key)}
+                  />
+                ) : (
+                  <span />
+                )}
+                <Cell strong={row.tag != null} tone={row.tag == null ? "muted" : undefined}>
+                  {row.tag ?? "No tag"}
+                </Cell>
+                <Cell align="right" hide="mobile">
+                  <Amount cents={row.value_cents} />
+                </Cell>
+                <Cell align="right" tone="muted">
+                  {shareOf(row) === null ? "–" : formatPercent(shareOf(row) ?? 0, { share: true })}
+                </Cell>
+                <Cell align="right" tone="muted" hide="mobile">
+                  {row.target_bp != null ? formatPercent(row.target_bp / 100) : "–"}
+                </Cell>
+                {/* In percentage points: the share less the target. */}
+                <Cell align="right">
+                  {row.target_bp != null && shareOf(row) !== null ? formatPoints((shareOf(row) ?? 0) - row.target_bp / 100) : "–"}
+                </Cell>
+                {investing ? (
+                  <AmountCell>{row.suggested_cents ? <Amount cents={row.suggested_cents} /> : "–"}</AmountCell>
+                ) : null}
+              </Row>
+              {open
+                ? members.map((instrument) => (
+                    <Row
+                      key={instrument.id}
+                      {...memberColumns}
+                      label={instrumentName(instrument)}
+                      onOpen={() => openHolding(holdingPath(instrument.id))}
+                    >
+                      <span />
+                      <InstrumentGlyph instrument={instrument} />
+                      <Cell>{instrumentName(instrument)}</Cell>
+                      <AmountCell>
+                        {valueOf.has(instrument.id) ? <Amount cents={valueOf.get(instrument.id) ?? 0} tone="muted" /> : "–"}
+                      </AmountCell>
+                    </Row>
+                  ))
+                : null}
+            </Fragment>
+          )
+        })}
         {investing && data.unassigned_cents ? (
           <Row {...columns}>
+            <span />
             <Cell tone="muted">Without a target</Cell>
             <Cell hide="mobile" />
             <Cell />

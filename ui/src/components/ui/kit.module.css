@@ -788,6 +788,7 @@
 .pvCell { min-width: 0; min-height: 30px; display: grid; align-content: center; justify-items: start; }
 .pv > svg { width: var(--icon-16); height: var(--icon-16); flex: none; }
 .pvStrong { font-weight: 600; }
+.pvDetail { margin-top: -4px; padding-bottom: 4px; color: var(--ink-3); font-size: var(--text-12); }
 /* The negative margin lets the hover fill reach past the text; the width cap counts it back in. */
 .recLink {
   min-width: 0; max-width: calc(100% + 12px); display: inline-flex; align-items: center; gap: 6px; margin: 0 -6px; padding: 3px 6px;
@@ -981,6 +982,7 @@
 .hm { display: grid; grid-template-columns: 128px repeat(var(--n), minmax(0, 1fr)) minmax(84px, max-content); gap: 3px; align-items: center; font-size: var(--text-13); }
 .hmChanges { grid-template-columns: 128px repeat(var(--n), minmax(0, 1fr)) minmax(84px, max-content) 76px; }
 .hmBudget { grid-template-columns: 128px repeat(var(--n), minmax(0, 1fr)) minmax(76px, max-content); }
+.hmReturns { grid-template-columns: max-content repeat(var(--n), minmax(0, 1fr)) minmax(52px, max-content); row-gap: 6px; }
 .hmRow { display: contents; }
 .hmHead { height: 22px; line-height: 22px; text-align: center; color: var(--ink-2); font-size: var(--text-12); white-space: nowrap; }
 .hmRight { text-align: right; }
@@ -994,6 +996,7 @@
 .track > .partialRun { height: 100%; }
 .cols > div > .partialRun { display: flex; flex-direction: column; justify-content: flex-end; }
 .cols .partialRun > span { width: 100%; }
+.hmFig { height: 22px; line-height: 22px; text-align: center; white-space: nowrap; font-size: var(--text-12); font-variant-numeric: tabular-nums; border-radius: 4px; }
 .hmTotal { padding-left: 6px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .hmCell[data-clickable], .bc[data-clickable], .calCell[data-clickable], .cols > div[data-clickable], .plot[data-clickable] { cursor: pointer; }
 .bc { justify-self: center; width: 16px; height: 16px; border-radius: 4px; background: var(--rec); }
