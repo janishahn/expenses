@@ -333,10 +333,8 @@ def _exchange_rank(symbol: str) -> int:
 
 def _euros(micros: int) -> str:
     """Formats a price as the app does: 1 266,25 €, with more decimals only when it has them."""
-    value = Decimal(micros).scaleb(-6).normalize()
-    if value.as_tuple().exponent > -2:
-        value = value.quantize(Decimal("0.01"))
-    whole, _, fraction = f"{value:,f}".partition(".")
+    whole, _, fraction = f"{Decimal(micros).scaleb(-6):,.6f}".partition(".")
+    fraction = fraction.rstrip("0").ljust(2, "0")
     return whole.replace(",", "\u00a0") + f",{fraction} €"
 
 
