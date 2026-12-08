@@ -470,12 +470,23 @@ struct DividendPaymentsSection: View {
                             row(booking)
                         }
                     } header: {
-                        AdaptiveRow {
-                            Text(monthNames[group.month - 1])
-                        } trailing: {
-                            AmountText(group.rows.reduce(0) { $0 + $1.netCents }, signed: true)
+                        VStack(alignment: .leading, spacing: Spacing.s) {
+                            // The count, as on the web, lets a year be checked against the bank's.
+                            if group.month == groups.first?.month {
+                                HStack {
+                                    Text("Payments")
+                                    Spacer()
+                                    Text(payments.count.formatted())
+                                }
+                                .accessibilityElement(children: .combine)
+                            }
+                            AdaptiveRow {
+                                Text(monthNames[group.month - 1])
+                            } trailing: {
+                                AmountText(group.rows.reduce(0) { $0 + $1.netCents }, signed: true)
+                            }
+                            .accessibilityElement(children: .combine)
                         }
-                        .accessibilityElement(children: .combine)
                     }
                 }
             }

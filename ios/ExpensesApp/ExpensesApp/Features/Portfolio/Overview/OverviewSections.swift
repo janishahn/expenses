@@ -693,11 +693,13 @@ struct OverviewPeriodSection: View {
                 }
                 row("Money-weighted return") {
                     if let irr = data.irr {
-                        HStack(spacing: Spacing.xs) {
-                            PercentChangeText(irr)
-                            if data.irrAnnualized {
-                                Text("a year")
-                                    .foregroundStyle(.secondary)
+                        // "a year" goes below the figure when both don't fit on one line.
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: Spacing.xs) {
+                                irrText(irr, annualized: data.irrAnnualized)
+                            }
+                            VStack(alignment: .leading, spacing: Spacing.xxs) {
+                                irrText(irr, annualized: data.irrAnnualized)
                             }
                         }
                     } else {
@@ -747,5 +749,14 @@ struct OverviewPeriodSection: View {
                 .monospacedDigit()
         }
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private func irrText(_ irr: Double, annualized: Bool) -> some View {
+        PercentChangeText(irr)
+        if annualized {
+            Text("a year")
+                .foregroundStyle(.secondary)
+        }
     }
 }
