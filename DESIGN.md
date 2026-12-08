@@ -362,7 +362,8 @@ Chart styles:
   invested at the range's end ("Invested 32 134,77 €"; in the lead on mobile). Return is disabled on 1D, which has no closes to draw
   a return from; the choice stays in the URL for the next range.
 - Price: an `ink` line of one security's price with the same ranges, its lead
-  the price change over the range shown ("+8,4 % in 1Y"), buys as
+  the price change over the range shown ("+8,4 % in 1Y"; none when a split
+  falls inside it), buys as
   `ink` dots and sells as `ink` rings on their day's price, and the average
   cost per share held as a dashed `ink-3` level (not on 1D and 1W, and not
   while a split is pending, when the quotes count other shares). The legend
