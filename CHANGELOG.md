@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Use Expenses in German on the web and iPhone. Both apps follow the device language by default. Choose **System**, **English**, or **Deutsch** in **Settings → Appearance → Language** on the web or **Settings → Language** on iPhone. German covers accessibility labels, validation errors, PDF reports, and new Assistant responses. Transaction titles, notes, and user-defined names keep their original wording.
 
+### Fixed
+- On the web, choosing a What If adjustment keeps keyboard focus in the newly opened form.
+
 ## [0.10.0] - 2026-12-08
 
 ### Added
