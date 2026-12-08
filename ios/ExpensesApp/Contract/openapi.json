@@ -9635,20 +9635,6 @@
               }
             ],
             "title": "Tag"
-          },
-          "ter_e5": {
-            "anyOf": [
-              {
-                "maximum": 100000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Total expense ratio per year \u00d7 10^5 (0.075 % = 75).",
-            "title": "Ter E5"
           }
         },
         "title": "PortfolioInstrumentSettingsIn",
@@ -9715,26 +9701,13 @@
               }
             ],
             "title": "Tag"
-          },
-          "ter_e5": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Total expense ratio per year \u00d7 10^5 (0.075 % = 75).",
-            "title": "Ter E5"
           }
         },
         "required": [
           "instrument_id",
           "note",
           "tag",
-          "fund_type",
-          "ter_e5"
+          "fund_type"
         ],
         "title": "PortfolioInstrumentSettingsOut",
         "type": "object"
@@ -11720,17 +11693,6 @@
           "fees": {
             "$ref": "#/components/schemas/PortfolioYearFeesOut"
           },
-          "fund_costs_cents": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fund Costs Cents"
-          },
           "kinds": {
             "items": {
               "$ref": "#/components/schemas/PortfolioKindTotalsOut"
@@ -11783,8 +11745,7 @@
           "taxes",
           "fees",
           "closed",
-          "value",
-          "fund_costs_cents"
+          "value"
         ],
         "title": "PortfolioYearSummaryOut",
         "type": "object"

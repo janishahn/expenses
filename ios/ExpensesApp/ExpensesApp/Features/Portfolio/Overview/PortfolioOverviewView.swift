@@ -225,7 +225,7 @@ struct PortfolioOverviewView: View {
             },
             compareOther: { comparing = true }
         )
-        OverviewAllocationSection(holdings: data, depots: model.depotList, scope: scope, tags: scope == nil ? instrumentTags : [:])
+        OverviewAllocationSection(holdings: data, depots: model.depotList, scope: scope)
         OverviewHoldingsSection(
             holdings: data,
             scope: scope,
@@ -337,12 +337,6 @@ struct PortfolioOverviewView: View {
     private func dismissGaps() {
         let ids = dismissedIDs.union(missing.map(\.id))
         dismissedGaps = ids.sorted().map(String.init).joined(separator: ",")
-    }
-
-    /// Each tagged security's tag, by id.
-    private var instrumentTags: [Int: String] {
-        let settings = (try? tagSettings?.get()) ?? []
-        return Dictionary(settings.compactMap { setting in setting.tag.map { (setting.instrumentID, $0) } }, uniquingKeysWith: { first, _ in first })
     }
 
     /// Every tag in use or with a target, by name.

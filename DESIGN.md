@@ -361,9 +361,7 @@ Chart styles:
   accumulating ETF: dividends aren't counted"). Value's meta names the money
   invested at the range's end ("Invested 32 134,77 €"; in the lead on mobile). Return is disabled on 1D, which has no closes to draw
   a return from; the choice stays in the URL for the next range.
-- Price: an `ink` line of one security's price with the same ranges, its lead
-  the price change over the range shown ("+8,4 % in 1Y"; none when a split
-  falls inside it), buys as
+- Price: an `ink` line of one security's price with the same ranges, buys as
   `ink` dots and sells as `ink` rings on their day's price, and the average
   cost per share held as a dashed `ink-3` level (not on 1D and 1W, and not
   while a split is pending, when the quotes count other shares). The legend
@@ -373,9 +371,8 @@ Chart styles:
 - Dividends: monthly or yearly stacked columns by security, the seven largest
   named by size in palette order, Other on top; the table adds a Total
   row.
-- Allocation: a donut by Holding, Kind, Depot, or Tag (a segmented control in the
-  header; no Depot while one depot is chosen, Tag once a tag exists, with No tag
-  in gray), with the seven largest slices and Other; the table lists every
+- Allocation: a donut by Holding, Kind, or Depot (a segmented control in the
+  header; no Depot while one depot is chosen), with the seven largest slices and Other; the table lists every
   slice. Holdings and depots take palette colors by size, so named slices
   never share one. Selecting a holding opens it.
 - Returns: one signed column per month (the latest twelve) or year, the
@@ -532,11 +529,9 @@ figures never shrink below 16px.
   and Change symbol…. Opened for one depot, the view row holds that depot's
   pill, whose ✕ widens the page to all depots. Strip: Value (with the day's
   change and its percent, or "Price on 6 Nov" when the price is old), Unrealized gain (its return on the cost), Average cost (per
-  share held, with the share count), then Dividends (net, with the payment count)
+  share held, with the price), then Dividends (net, with the payment count)
   and Realized gain (with the sale count, or "Leaves out 1 sale with unknown
-  cost" when a sale took missing shares) only once the depots shown have one,
-  and with either Result (unrealized and realized gain before tax plus net
-  dividends, with the same unknown-cost note);
+  cost" when a sale took missing shares) only once the depots shown have one;
   a position sold off leaves out Value and Unrealized gain while it has either.
   The phone's summary card leads with the first. Then the
   price chart, Lots at full width (its six columns don't fit half a laptop
@@ -681,8 +676,7 @@ figures never shrink below 16px.
   lists whose lines add up to their Total (tax lines are signed, a refund
   negative; the Vorabpauschale booked in January is named for the year before,
   "Vorabpauschale for 2025"; fees on trades are already inside the realized
-  gain; after Fees' Total and outside it, a muted "Fund costs, estimate" from
-  the funds' TER, absent without one), and the Vorabpauschale estimate. Mobile rows keep the name and the
+  gain), and the Vorabpauschale estimate. Mobile rows keep the name and the
   last figure.
 - **Vorabpauschale estimate.** On the Year summary, for the stepped year.
   "Vorabpauschale estimate" lists Basiszins, Vorabpauschale, Taxable,
@@ -697,9 +691,8 @@ figures never shrink below 16px.
   the year, or a split this depot has not booked) and Set a fund type. Rows open the holding, whose Security card sets the fund type. A year without a Basiszins shows one
   empty line, never zero.
 - **Holding tag, fund type, and notes.** The Security card ends its
-  properties with Tag (one per security, picked or created in place), for
-  funds and ETFs, Fund type with each type's exemption, and for funds, ETFs,
-  and ETCs, TER (a percent with up to three decimals, edited in place); Notes follow the
+  properties with Tag (one per security, picked or created in place) and, for
+  funds and ETFs, Fund type with each type's exemption; Notes follow the
   properties.
 - **Tags on Portfolio.** After Holdings, when any tag exists: each tag's
   value, share, target, and deviation (the share less the target, in

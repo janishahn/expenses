@@ -389,15 +389,12 @@ struct PortfolioInstrumentSettings: Decodable, Equatable {
     let note: String?
     let tag: String?
     let fundType: FundType?
-    /// The fund's TER × 10^5: 120 is 0,12 %.
-    let terE5: Int?
 
     enum CodingKeys: String, CodingKey {
         case instrumentID = "instrument_id"
         case note
         case tag
         case fundType = "fund_type"
-        case terE5 = "ter_e5"
     }
 }
 
@@ -410,13 +407,11 @@ struct PortfolioInstrumentSettingsUpdate: Encodable {
     var note: String??
     var tag: String??
     var fundType: FundType??
-    var terE5: Int??
 
     enum CodingKeys: String, CodingKey {
         case note
         case tag
         case fundType = "fund_type"
-        case terE5 = "ter_e5"
     }
 
     func encode(to encoder: Encoder) throws {
@@ -425,7 +420,6 @@ struct PortfolioInstrumentSettingsUpdate: Encodable {
         if let note { try container.encode(note, forKey: .note) }
         if let tag { try container.encode(tag, forKey: .tag) }
         if let fundType { try container.encode(fundType, forKey: .fundType) }
-        if let terE5 { try container.encode(terE5, forKey: .terE5) }
     }
 }
 
@@ -1179,8 +1173,6 @@ struct PortfolioYearSummary: Decodable, Equatable {
     let fees: PortfolioYearFees
     /// Nil when the history has no day in the year.
     let value: PortfolioYearValue?
-    /// The TERs' cost, an estimate already in the funds' prices: never part of Fees or Gain.
-    let fundCostsCents: Int?
 
     enum CodingKeys: String, CodingKey {
         case year
@@ -1195,7 +1187,6 @@ struct PortfolioYearSummary: Decodable, Equatable {
         case taxes
         case fees
         case value
-        case fundCostsCents = "fund_costs_cents"
     }
 }
 

@@ -34,7 +34,7 @@ struct HoldingPriceSection: View {
         let neverPriced = facts.data.history.prices.isEmpty && (intradayPoints ?? []).isEmpty
         Section("Price") {
             VStack(alignment: .leading, spacing: Spacing.m) {
-                latest(change: plot.flatMap(rangeChange))
+                latest
                 if !neverPriced {
                     PortfolioRangePicker(selection: $selection, ranges: PortfolioRange.chartRanges)
                 }
@@ -68,18 +68,16 @@ struct HoldingPriceSection: View {
     }
 
     // The latest quote as quoted, also once no shares are held: the holding's price with its
-    // time, else the last close, then the price's change over the range shown. The holding's
-    // price counts the shares held, which differ from the quote's after a split booked since;
-    // an intraday price is never before one.
+    // time, else the last close. The holding's price counts the shares held, which differ from
+    // the quote's after a split booked since; an intraday price is never before one.
     @ViewBuilder
-    private func latest(change: Double?) -> some View {
+    private var latest: some View {
         if let price = facts.holding?.price, let at = price.at {
             FigureLine {
                 PriceText(price.priceMicros)
                     .fontWeight(.semibold)
                 Text("at \(AppFormatters.clockTime(at))")
                     .foregroundStyle(.secondary)
-                rangeChangeText(change)
             }
             .font(.subheadline)
         } else if let quoted = facts.data.history.prices.last {
@@ -88,35 +86,9 @@ struct HoldingPriceSection: View {
                     .fontWeight(.semibold)
                 Text("on \(AppFormatters.portfolioShortDate(quoted.on))")
                     .foregroundStyle(.secondary)
-                rangeChangeText(change)
             }
             .font(.subheadline)
         }
-    }
-
-    @ViewBuilder
-    private func rangeChangeText(_ change: Double?) -> some View {
-        if let change {
-            PercentChangeText(change)
-            Text("in \(selection.range.label)")
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    // From the range's first plotted price to its last. 1D leaves it out: its first point is
-    // not the close before, so it would contradict the day's change. The stored closes count
-    // the shares of their day and the prices carry no splits, so a range with a split booked
-    // or pending in it leaves it out too.
-    private func rangeChange(_ plot: PricePlot) -> Double? {
-        guard selection.range != .oneDay, plot.values.count > 1, let first = plot.values.first, let last = plot.values.last,
-              first > 0, let start = plot.days.first, let end = plot.days.last else {
-            return nil
-        }
-        let splitDays = facts.data.bookings.filter { $0.kind == .split }.map(\.occurredOn) + [facts.holding?.pendingSplit?.on].compactMap(\.self)
-        guard !splitDays.contains(where: { $0 > start && $0 <= end }) else {
-            return nil
-        }
-        return Double(last - first) / Double(first)
     }
 
     // The intraday prices of the range shown, once loaded; another range's never stand in.

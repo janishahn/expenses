@@ -6465,11 +6465,6 @@ export interface components {
             note?: string | null;
             /** Tag */
             tag?: string | null;
-            /**
-             * Ter E5
-             * @description Total expense ratio per year × 10^5 (0.075 % = 75).
-             */
-            ter_e5?: number | null;
         };
         /** PortfolioInstrumentSettingsListOut */
         PortfolioInstrumentSettingsListOut: {
@@ -6486,11 +6481,6 @@ export interface components {
             note: string | null;
             /** Tag */
             tag: string | null;
-            /**
-             * Ter E5
-             * @description Total expense ratio per year × 10^5 (0.075 % = 75).
-             */
-            ter_e5: number | null;
         };
         /** PortfolioIntradayOut */
         PortfolioIntradayOut: {
@@ -7200,8 +7190,6 @@ export interface components {
             /** Dividends Tax Cents */
             dividends_tax_cents: number;
             fees: components["schemas"]["PortfolioYearFeesOut"];
-            /** Fund Costs Cents */
-            fund_costs_cents: number | null;
             /** Kinds */
             kinds: components["schemas"]["PortfolioKindTotalsOut"][];
             /** Realized Gain Cents */

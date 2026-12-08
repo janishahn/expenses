@@ -37,7 +37,6 @@ import {
   usePreferences,
   useOpenHolding,
 } from "../app/portfolio"
-import { useAllInstrumentSettings, useTagTargets } from "../app/portfolio-reports"
 import { setPrivacy, usePrivacy } from "../app/privacy"
 import { TERMS, term } from "../app/terms"
 import { shortDateLabel } from "../app/transactions"
@@ -99,7 +98,7 @@ function sortKeys(rangeLabel: string | null): Array<SortKey<SortField>> {
 // Kinds take fixed palette slots so the allocation by kind keeps its colors; unknown kinds are gray.
 const KIND_SLOT: Record<string, number> = { etf: 1, stock: 3, fund: 6, etc: 5 }
 
-type AllocationBy = "holding" | "kind" | "depot" | "tag"
+type AllocationBy = "holding" | "kind" | "depot"
 
 function depotsLabel(holding: PortfolioHolding | PortfolioUnpriced, depots: PortfolioAccount[] | undefined): string {
   if ("accounts" in holding) {
@@ -476,23 +475,6 @@ function ValueCard({
   )
 }
 
-type Slice = { key: string; label: string; value: number; slot: number | null }
-
-// The holdings' value by tag, largest first, with untagged holdings last as No tag in gray.
-function tagSlices(holdings: PortfolioHolding[], tagOf: Map<number, string | null>): Slice[] {
-  const values = new Map<string | null, number>()
-  for (const holding of holdings) {
-    const tag = tagOf.get(holding.instrument.id) ?? null
-    values.set(tag, (values.get(tag) ?? 0) + holding.value_cents)
-  }
-  const tagged = [...values.entries()]
-    .filter((entry): entry is [string, number] => entry[0] !== null)
-    .sort((a, b) => b[1] - a[1])
-    .map(([tag, value], index) => ({ key: `tag-${tag}`, label: tag, value, slot: (index % 8) + 1 }))
-  const untagged = values.get(null)
-  return untagged ? [...tagged, { key: "untagged", label: "No tag", value: untagged, slot: null }] : tagged
-}
-
 function AllocationCard({
   holdings,
   depots,
@@ -505,15 +487,12 @@ function AllocationCard({
   const openHolding = useOpenHolding()
   const isDesktop = useIsDesktop()
   const [chosenBy, setBy] = useState<AllocationBy>("holding")
-  const settings = useAllInstrumentSettings()
-  const targets = useTagTargets()
-  const tagOf = new Map((settings.data?.settings ?? []).map((entry) => [entry.instrument_id, entry.tag]))
-  const hasTags = [...tagOf.values()].some(Boolean) || Boolean(targets.data?.targets.length)
-  // One chosen depot would draw a single full ring by depot; Tag only once a tag exists.
-  const byOptions: AllocationBy[] = ["holding", "kind", ...(depotId === null ? (["depot"] as const) : []), ...(hasTags ? (["tag"] as const) : [])]
-  const by = byOptions.includes(chosenBy) ? chosenBy : "holding"
+  // One chosen depot would draw a single full ring by depot.
+  const byOptions = depotId === null ? (["holding", "kind", "depot"] as const) : (["holding", "kind"] as const)
+  const by = depotId !== null && chosenBy === "depot" ? "holding" : chosenBy
   const total = holdings.value_cents
   const share = (value: number) => formatPercent(total ? (value / total) * 100 : 0, { share: true })
+  type Slice = { key: string; label: string; value: number; slot: number | null }
   // Holdings and depots take palette slots by size, so the named slices never share a color.
   const slices: Slice[] =
     by === "holding"
@@ -532,16 +511,14 @@ function AllocationCard({
             value: entry.value_cents,
             slot: entry.kind ? (KIND_SLOT[entry.kind] ?? null) : null,
           }))
-        : by === "depot"
-          ? [...holdings.accounts]
-              .sort((a, b) => b.value_cents - a.value_cents)
-              .map((entry, index) => ({
-                key: String(entry.account_id),
-                label: depotName(depots, entry.account_id),
-                value: entry.value_cents,
-                slot: (index % 8) + 1,
-              }))
-          : tagSlices(holdings.holdings, tagOf)
+        : [...holdings.accounts]
+            .sort((a, b) => b.value_cents - a.value_cents)
+            .map((entry, index) => ({
+              key: String(entry.account_id),
+              label: depotName(depots, entry.account_id),
+              value: entry.value_cents,
+              slot: (index % 8) + 1,
+            }))
   // The chart names the seven largest holdings and folds the rest; the table keeps every one.
   const shown: Slice[] =
     by === "holding" && slices.length > 7
@@ -555,7 +532,7 @@ function AllocationCard({
     amount: <Amount cents={slice.value} />,
     share: share(slice.value),
   }))
-  const byLabel = { holding: "Holding", kind: "Kind", depot: "Depot", tag: "Tag" }
+  const byLabel = { holding: "Holding", kind: "Kind", depot: "Depot" }
   return (
     <ChartCard
       title="Allocation"

@@ -501,8 +501,7 @@ struct YearTaxesSection: View {
     }
 }
 
-/// The year's fees, adding up to the total, then the funds' estimated TER costs. Fees on trades
-/// are already in the realized gains.
+/// The year's fees, adding up to the total. Fees on trades are already in the realized gains.
 struct YearFeesSection: View {
     let summary: PortfolioYearSummary
 
@@ -519,11 +518,6 @@ struct YearFeesSection: View {
                 PortfolioAmountLine(label: label, cents: cents)
             }
             PortfolioAmountLine(label: "Total", cents: fees.totalCents, strong: true)
-            // Already in the funds' prices, so outside the total.
-            if let fundCosts = summary.fundCostsCents {
-                PortfolioAmountLine(label: "Fund costs, estimate", cents: fundCosts)
-                    .foregroundStyle(.secondary)
-            }
         }
         .expensesRowBackground()
     }

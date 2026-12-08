@@ -47,7 +47,7 @@ struct HoldingFacts {
     }
 
     /// Value, Unrealized gain and Average cost; Dividends and Realized gain only once the scope
-    /// has one, and then Result. A position sold off leads with Realized gain, then Dividends.
+    /// has one. A position sold off leads with Realized gain, then Dividends.
     var metrics: [HoldingMetric] {
         var held: [HoldingMetric] = [.value, .unrealized]
         if heldQuantity > 0 {
@@ -60,19 +60,7 @@ struct HoldingFacts {
         if !sales.isEmpty {
             past.append(.realized)
         }
-        let result: [HoldingMetric] = past.isEmpty ? [] : [.result]
-        return (holding != nil || unpriced != nil || past.isEmpty ? held + past : past.reversed()) + result
-    }
-
-    /// The unrealized gain, the known sales' realized gain and the dividends after their tax.
-    /// The realized gain is before the sales' tax (proceeds before tax less cost), and the
-    /// dividends' tax is already out of their net, so no tax counts twice. Nil while the
-    /// shares held have no price, whose gain is unknown.
-    var resultCents: Int? {
-        guard unpriced == nil else {
-            return nil
-        }
-        return (holding?.unrealizedGainCents ?? 0) + sales.compactMap(\.gainCents).reduce(0, +) + dividendsCents
+        return holding != nil || unpriced != nil || past.isEmpty ? held + past : past.reversed()
     }
 
     /// The open lots, oldest first.
@@ -91,7 +79,6 @@ enum HoldingMetric: Hashable {
     case averageCost
     case dividends
     case realized
-    case result
 }
 
 struct HoldingLot: Identifiable {
@@ -222,7 +209,6 @@ struct HoldingMetricView: View {
         case .averageCost: "Average cost"
         case .dividends: "Dividends"
         case .realized: "Realized gain"
-        case .result: "Result"
         }
     }
 
@@ -256,12 +242,6 @@ struct HoldingMetricView: View {
             } else {
                 GainText(known.reduce(0, +))
             }
-        case .result:
-            if let result = facts.resultCents {
-                GainText(result)
-            } else {
-                Text("–")
-            }
         }
     }
 
@@ -293,8 +273,13 @@ struct HoldingMetricView: View {
                 }
             }
         case .averageCost:
-            let quantity = facts.holding?.quantityE8 ?? facts.unpriced?.quantityE8 ?? 0
-            Text(quantity == 100_000_000 ? "1 share" : "\(AppFormatters.shares(quantity)) shares")
+            // While a split is pending the price counts other shares than the cost.
+            if let holding = facts.holding, holding.pendingSplit == nil {
+                FigureLine {
+                    Text("Price")
+                    PriceText(holding.price.priceMicros)
+                }
+            }
         case .dividends:
             Text(facts.dividendCount == 1 ? "1 payment" : "\(facts.dividendCount.formatted()) payments")
         case .realized:
@@ -302,12 +287,6 @@ struct HoldingMetricView: View {
             // Wraps in full at large text sizes; the metric's two lines would cut it.
             Text(unknown > 0 ? unknownCostText(unknown) : facts.sales.count == 1 ? "1 sale" : "\(facts.sales.count.formatted()) sales")
                 .lineLimit(nil)
-        case .result:
-            let unknown = facts.sales.count { $0.gainCents == nil }
-            if unknown > 0 {
-                Text(unknownCostText(unknown))
-                    .lineLimit(nil)
-            }
         }
     }
 }
@@ -614,7 +593,6 @@ struct HoldingSecuritySection: View {
     let removePrice: (PortfolioManualPrice) -> Void
     let chooseTag: () -> Void
     let setFundType: (FundType?) -> Void
-    let editTER: () -> Void
 
     var body: some View {
         let instrument = facts.instrument
@@ -714,21 +692,6 @@ struct HoldingSecuritySection: View {
         if instrument.holdsFundType || settings.fundType != nil {
             fundType(instrument, settings.fundType)
                 .fieldError(errors[.fundType])
-        }
-        // The server takes a TER only for these kinds.
-        if instrument.kind == .etf || instrument.kind == .fund || instrument.kind == .etc {
-            Button(action: editTER) {
-                LabeledContent("TER") {
-                    EditableValue(opens: .sheet) {
-                        Text(settings.terE5.map { AppFormatters.percent(Double($0) / 100_000, decimals: 3) } ?? "None")
-                            .monospacedDigit()
-                            .foregroundStyle(settings.terE5 == nil ? .secondary : .primary)
-                    }
-                }
-            }
-            .tint(.primary)
-            .accessibilityHint("Changes the TER")
-            .fieldError(errors[.ter])
         }
     }
 

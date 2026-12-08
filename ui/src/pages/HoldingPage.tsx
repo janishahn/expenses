@@ -37,7 +37,7 @@ import {
 } from "../app/portfolio"
 import { TERMS, term } from "../app/terms"
 import { shortDateLabel } from "../app/transactions"
-import { Amount, Gain, PercentChange } from "../components/ui/Amount"
+import { Amount, Gain } from "../components/ui/Amount"
 import { Button, IconButton, LinkButton } from "../components/ui/Button"
 import { ChartCard, ChartTable, ChartTooltip, type LegendEntry } from "../components/ui/ChartCard"
 import { CardRow, LineChart, type LineMarker } from "../components/ui/Charts"
@@ -214,13 +214,6 @@ function averageCostLevel(holding: PortfolioHolding | undefined, splitDays: stri
   return level.filter((value) => value !== null).length > 1 ? level : null
 }
 
-// The change in percent over the plotted prices. Closes are quoted in each day's own shares, so it
-// is left out when a split falls inside the range.
-function plottedChange({ dates, values }: { dates: string[]; values: number[] }, splitDays: string[]): number | null {
-  if (splitDays.some((day) => day > dates[0] && day <= dates[dates.length - 1])) return null
-  return values.length > 1 && values[0] > 0 ? (values[values.length - 1] / values[0] - 1) * 100 : null
-}
-
 function PriceCard({
   instrumentId,
   holding,
@@ -232,7 +225,7 @@ function PriceCard({
   holding: PortfolioHolding | undefined
   history: PortfolioPriceHistory
   bookings: PortfolioTransaction[]
-  // The days of the security's split bookings in every depot, and of a split not booked yet.
+  // The days of the security's split bookings in every depot.
   splitDays: string[]
 }) {
   const isDesktop = useIsDesktop()
@@ -282,23 +275,10 @@ function PriceCard({
     ))
   // A security that never had a price has no range to choose.
   const neverPriced = !history.prices.length && !intraday.data?.points.length
-  const change = plot ? plottedChange(plot, splitDays) : null
-  const rangeLabel = RANGE_OPTIONS.find((option) => option.value === range)?.label
   return (
     <ChartCard
       title="Price"
       meta={meta}
-      lead={
-        change !== null
-          ? {
-              detail: (
-                <>
-                  <PercentChange percent={change} /> in {rangeLabel}
-                </>
-              ),
-            }
-          : undefined
-      }
       controls={
         neverPriced ? undefined : <SegmentedControl label="Range" value={range} options={RANGE_OPTIONS} onChange={setRange} fullWidth={!isDesktop} />
       }
@@ -648,7 +628,6 @@ function SecurityCard({
 
 // Value, Unrealized gain and Average cost; Dividends and Realized gain only once the scope has
 // one, since most savings-plan positions have neither. A position sold off leads with those two.
-// oxlint-disable-next-line complexity
 function holdingMetrics(
   holding: PortfolioHolding | undefined,
   unpriced: PortfolioUnpriced | undefined,
@@ -663,7 +642,6 @@ function holdingMetrics(
   const stale = holding?.price.stale
   const averageCost = averageCostMicros(holding ?? unpriced)
   const dayPercent = holding ? dayChangePercent(holding) : null
-  const quantity = (holding ?? unpriced)?.quantity_e8
   const held: Metric[] = [
     {
       label: "Value",
@@ -698,18 +676,17 @@ function holdingMetrics(
           {
             ...term("Average cost"),
             value: <Price micros={averageCost} />,
-            detail: quantity !== undefined ? `${formatQuantity(quantity)} ${quantity === 1e8 ? "share" : "shares"}` : undefined,
+            // While a split is pending the price counts other shares than the cost.
+            detail:
+              holding && !holding.pending_split ? (
+                <>
+                  Price <Price micros={holding.price.price_micros} />
+                </>
+              ) : undefined,
           },
         ]
       : []),
   ]
-  // Realized gains are before the tax on the sales, as unrealized gains are before tax; dividends are
-  // net, their tax already taken once. Unknown while the holding has no price.
-  const result: Metric = {
-    ...term("Result"),
-    value: unpriced ? "–" : <Gain cents={(holding?.unrealized_gain_cents ?? 0) + realized + dividendsCents} />,
-    detail: unknown ? unknownCostText(unknown) : undefined,
-  }
   const past: Metric[] = [
     ...(dividendCount
       ? [{ label: "Dividends", value: <Amount cents={dividendsCents} />, detail: `${dividendCount} ${dividendCount === 1 ? "payment" : "payments"}` }]
@@ -724,7 +701,6 @@ function holdingMetrics(
         ]
       : []),
   ]
-  if (past.length) past.push(result)
   return holding || unpriced || !past.length ? [...held, ...past] : past
 }
 
@@ -881,10 +857,7 @@ function HoldingPage() {
         holding={holding}
         history={history.data}
         bookings={bookings}
-        splitDays={[
-          ...allBookings.data.filter((booking) => booking.kind === "split").map((booking) => booking.occurred_on),
-          ...(holding?.pending_split ? [holding.pending_split.on] : []),
-        ]}
+        splitDays={allBookings.data.filter((booking) => booking.kind === "split").map((booking) => booking.occurred_on)}
       />
       {/* Full width: six columns of lots and sales don't fit half of a laptop screen. */}
       <LotsCard

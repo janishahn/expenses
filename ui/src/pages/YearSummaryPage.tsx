@@ -131,8 +131,7 @@ function YearValue({ value }: { value: NonNullable<PortfolioYearSummary["value"]
   )
 }
 
-// Fees on trades are already in the realized gains, in the cost or the proceeds. The funds' running
-// costs follow the total as an estimate from their TER: the fund prices already contain them.
+// Fees on trades are already in the realized gains, in the cost or the proceeds.
 function Fees({ summary }: { summary: PortfolioYearSummary }) {
   const { fees } = summary
   const lines: Array<[string, number]> = [
@@ -154,11 +153,6 @@ function Fees({ summary }: { summary: PortfolioYearSummary }) {
         <Property label="Total" strong>
           <Amount cents={fees.total_cents} />
         </Property>
-        {summary.fund_costs_cents !== null ? (
-          <Property label="Fund costs, estimate" definition={TERMS.TER}>
-            <Amount cents={summary.fund_costs_cents} tone="muted" />
-          </Property>
-        ) : null}
       </PropertyList>
     </Sheet>
   )

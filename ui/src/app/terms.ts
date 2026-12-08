@@ -33,8 +33,6 @@ export const TERMS = {
     "A price you entered for a day. It replaces the market price on that day and carries forward to later days without one.",
   "Fund type":
     "Sets the fund's tax-free share (Teilfreistellung) that the Vorabpauschale estimate uses.",
-  Result: "The unrealized and realized gains before tax, plus the dividends after their tax.",
-  TER: "The fund's yearly costs as a share of its value, from its factsheet. They are taken from the fund's price, never billed.",
   // Dividends
   "Gross dividends": "Dividends before the tax and fee deducted from each payment.",
   "Next 12 months, estimate":

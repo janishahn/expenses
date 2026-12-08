@@ -1395,11 +1395,9 @@ class PortfolioManualPrice(Base):
 
 
 class PortfolioInstrumentSetting(Base):
-    """A user's own note, tag, fund type and TER for a security.
+    """A user's own note, tag and fund type for a security.
 
     A null fund type means the default by kind: equity for an ETF, none otherwise.
-    The TER (total expense ratio) is the fund's yearly cost as a fraction of its
-    value × 10^5, so 0.075 % is 75; only for ETFs, funds and ETCs.
     """
 
     __tablename__ = "portfolio_instrument_settings"
@@ -1408,10 +1406,6 @@ class PortfolioInstrumentSetting(Base):
             "fund_type IS NULL OR fund_type in ('equity', 'mixed', 'real_estate', "
             "'foreign_real_estate', 'other')",
             name="ck_portfolio_instrument_settings_fund_type",
-        ),
-        CheckConstraint(
-            "ter_e5 IS NULL OR (ter_e5 >= 0 AND ter_e5 <= 100000)",
-            name="ck_portfolio_instrument_settings_ter",
         ),
     )
 
@@ -1424,7 +1418,6 @@ class PortfolioInstrumentSetting(Base):
     note: Mapped[Optional[str]] = mapped_column(Text)
     tag: Mapped[Optional[str]] = mapped_column(String(60))
     fund_type: Mapped[Optional[str]] = mapped_column(String(20))
-    ter_e5: Mapped[Optional[int]] = mapped_column(Integer)
 
 
 class PortfolioTagTarget(Base):

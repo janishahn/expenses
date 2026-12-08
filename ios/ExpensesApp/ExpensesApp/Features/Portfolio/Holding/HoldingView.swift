@@ -25,8 +25,6 @@ struct HoldingView: View {
     @State private var sentNote: String??
     @FocusState private var notesFocused: Bool
     @State private var removed = 0
-    @State private var editingTER = false
-    @State private var terDraft = ""
     @State private var showsAllLots = false
     // Pull to refresh also reloads the intraday prices.
     @State private var refreshes = 0
@@ -106,15 +104,6 @@ struct HoldingView: View {
             }
         } message: { price in
             Text("Your price of \(privatePrice(price.priceMicros, hidden: model.amountsHidden)) on \(AppFormatters.portfolioDate(price.priceDate)).")
-        }
-        .alert("TER", isPresented: $editingTER) {
-            TextField("0,2", text: $terDraft)
-                .keyboardType(.decimalPad)
-                .accessibilityLabel("TER in percent")
-            Button("Cancel", role: .cancel) {}
-            Button("Save") {
-                saveTER()
-            }
         }
         .navigationDestination(isPresented: $showsAllLots) {
             if case .success(let data) = data {
@@ -225,10 +214,6 @@ struct HoldingView: View {
                 Task {
                     settingErrors[.fundType] = await saveSetting(PortfolioInstrumentSettingsUpdate(fundType: .some(type)))
                 }
-            },
-            editTER: {
-                terDraft = ((try? extras?.get())?.settings.terE5).map { AppFormatters.scaledInput($0, places: 3) } ?? ""
-                editingTER = true
             }
         )
         // The notes wait for the security's settings; a failed load says so in Security.
@@ -264,20 +249,6 @@ struct HoldingView: View {
             BookingDraft(depot: active.map(BookingDraft.Depot.id) ?? .likely, isin: facts.instrument.isin),
             preferredDepotID: facts.data.scope
         )
-    }
-
-    // A percent with up to three decimals, as TER × 10^5; an empty field clears it.
-    private func saveTER() {
-        let trimmed = terDraft.trimmingCharacters(in: .whitespaces)
-        let ter = trimmed.isEmpty ? nil : AppFormatters.parseScaled(trimmed, places: 3)
-        guard trimmed.isEmpty || (ter.map { $0 <= 100_000 } ?? false) else {
-            settingErrors[.ter] = "Enter a percent from 0 to 100 with up to three decimals"
-            return
-        }
-        settingErrors[.ter] = nil
-        Task {
-            settingErrors[.ter] = await saveSetting(PortfolioInstrumentSettingsUpdate(terE5: .some(ter)))
-        }
     }
 
     /// Saves one setting; returns why it failed, or nil.
@@ -437,6 +408,5 @@ private enum HoldingSheet: Identifiable {
 
 enum HoldingSetting: Hashable {
     case fundType
-    case ter
     case note
 }

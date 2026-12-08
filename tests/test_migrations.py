@@ -705,9 +705,6 @@ def test_portfolio_migration_defaults_modules_and_cascades_user_data(
         )
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute("UPDATE portfolio_instrument_settings SET fund_type = 'bond'")
-        conn.execute("UPDATE portfolio_instrument_settings SET ter_e5 = 75")
-        with pytest.raises(sqlite3.IntegrityError):
-            conn.execute("UPDATE portfolio_instrument_settings SET ter_e5 = -1")
         conn.execute(
             "INSERT INTO portfolio_tag_targets (user_id, tag, target_bp) "
             "VALUES (1, 'World', 7000)"

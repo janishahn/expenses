@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -67,8 +67,6 @@ from expenses.services.portfolio.year_summary import (
 router = APIRouter(prefix="/api/portfolio")
 
 _Year = Query(None, ge=MIN_LEDGER_DATE.year, le=MAX_LEDGER_DATE.year)
-# The kinds of security with a TER.
-_FUND_KINDS = ("etf", "fund", "etc")
 
 
 def _settings(db: Session, user_id: int) -> list[PortfolioInstrumentSetting]:
@@ -95,17 +93,7 @@ def get_year_summary(
     # Live prices, as the Returns' year gain has them.
     ledger_, book, today = _priced_ledger(db, user_id)
     summary = year_summary(ledger_, year or today.year)
-    value = year_value(
-        ledger_,
-        book,
-        summary.year,
-        today,
-        {
-            setting.instrument_id: setting.ter_e5
-            for setting in _settings(db, user_id)
-            if setting.ter_e5 is not None
-        },
-    )
+    value = year_value(ledger_, book, summary.year, today)
     return PortfolioYearSummaryOut(
         year=summary.year,
         years=summary.years,
@@ -147,7 +135,6 @@ def get_year_summary(
             if value is not None
             else None
         ),
-        fund_costs_cents=value.fund_costs_cents if value is not None else None,
     )
 
 
@@ -328,25 +315,16 @@ def update_instrument_settings(
 ):
     """Change the fields sent; a security with none left has no settings row."""
     try:
-        instrument = user_instrument(db, user_id, instrument_id)
+        user_instrument(db, user_id, instrument_id)
     except PortfolioNotFoundError as exc:
         raise _not_found(exc) from exc
-    if data.ter_e5 is not None and instrument.kind not in _FUND_KINDS:
-        raise HTTPException(
-            status_code=422, detail="Only an ETF, fund or ETC has a TER."
-        )
     stored = db.get(PortfolioInstrumentSetting, (user_id, instrument_id))
     setting = stored or PortfolioInstrumentSetting(
         user_id=user_id, instrument_id=instrument_id
     )
     for name in data.model_fields_set:
         setattr(setting, name, getattr(data, name))
-    if (
-        setting.note is None
-        and setting.tag is None
-        and setting.fund_type is None
-        and setting.ter_e5 is None
-    ):
+    if setting.note is None and setting.tag is None and setting.fund_type is None:
         if stored is not None:
             db.delete(stored)
             db.commit()

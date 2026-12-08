@@ -137,8 +137,6 @@ test.describe("Portfolio", () => {
     const allocation = page.getByRole("region", { name: "Allocation" })
     await allocation.getByRole("radio", { name: "Depot" }).click()
     await expect(allocation).toContainText("Broker")
-    await allocation.getByRole("radio", { name: "Tag" }).click()
-    await expect(allocation).toContainText("Core")
     // A tag opens to its holdings, each leading to its page.
     const tags = page.getByRole("list", { name: "Value by tag" })
     await tags.getByRole("button", { name: "Show holdings of Core" }).click()
@@ -149,13 +147,6 @@ test.describe("Portfolio", () => {
     await expect(page).toHaveURL(new RegExp(`/portfolio/holdings/${holding.instrument.id}$`))
     await expect(metric(page, "Value")).toContainText(euros(holding.value_cents))
     await expect(metric(page, "Unrealized gain")).toContainText(euros(holding.value_cents - 100_000, holding.value_cents >= 100_000 ? "+" : "−"))
-    await expect(metric(page, "Average cost")).toContainText("10 shares")
-    // An ETF's TER is entered in its Security card.
-    const fund = page.getByRole("region", { name: "Security" })
-    await fund.getByRole("button", { name: "Edit TER" }).click()
-    await fund.getByLabel("TER", { exact: true }).fill("0,12")
-    await page.keyboard.press("Enter")
-    await expect(fund.getByRole("button", { name: "Edit TER" })).toHaveText(/^0,12\s%$/)
 
     // Net worth lives on the Dashboard while both modules are on.
     await page.goto("/")

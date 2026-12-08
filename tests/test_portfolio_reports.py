@@ -603,7 +603,7 @@ def _year_value_ledger() -> tuple[Ledger, PriceBook]:
 )
 def test_the_year_value_adds_up_with_the_years_gain(year, today) -> None:
     ledger, book = _year_value_ledger()
-    value = year_value(ledger, book, year, today, {})
+    value = year_value(ledger, book, year, today)
     assert value is not None
     assert value.start_value_cents + value.net_invested_cents + value.gain_cents == (
         value.end_value_cents
@@ -621,31 +621,19 @@ def test_the_year_value_adds_up_with_the_years_gain(year, today) -> None:
             date(year, 1, 1),
             1_000_000,
         )
-    assert value.fund_costs_cents is None
 
 
-def test_the_year_value_names_the_net_invested_and_the_fund_costs() -> None:
+def test_the_year_value_names_the_net_invested() -> None:
     ledger, book = _year_value_ledger()
-    value = year_value(ledger, book, 2025, date(2026, 3, 31), {1: 75})
+    value = year_value(ledger, book, 2025, date(2026, 3, 31))
     assert value is not None
     assert (value.net_invested_cents, value.end_value_cents) == (
         50_100 - 65_000,
         1_000_000,
     )
-    # 10,000 EUR all year at 0.075 %.
-    assert value.fund_costs_cents == 750
-    # A quarter of the year so far: 90 of 365 days.
-    running = year_value(ledger, book, 2026, date(2026, 3, 31), {1: 75})
-    assert running is not None
-    assert running.fund_costs_cents == round(Decimal(1_000_000 * 75 * 90) / 10**5 / 365)
-    # A TER only for a security not held that year.
-    assert (
-        year_value(ledger, book, 2024, date(2026, 3, 31), {2: 75}).fund_costs_cents
-        is None
-    )
     # No day of the history in the year.
-    assert year_value(ledger, book, 2023, date(2026, 3, 31), {1: 75}) is None
-    assert year_value(ledger, book, 2027, date(2026, 3, 31), {1: 75}) is None
+    assert year_value(ledger, book, 2023, date(2026, 3, 31)) is None
+    assert year_value(ledger, book, 2027, date(2026, 3, 31)) is None
 
 
 @settings(max_examples=300, deadline=None)
@@ -755,7 +743,6 @@ def test_reports_count_only_the_real_depots(
         "note": None,
         "tag": "World",
         "fund_type": "equity",
-        "ter_e5": None,
     }
     # Only the fields sent change.
     noted = client.patch(settings_path, headers=headers, json={"note": "Core"}).json()
@@ -765,43 +752,6 @@ def test_reports_count_only_the_real_depots(
             "/api/portfolio/instruments/999/settings", headers=headers, json={}
         ).status_code
         == 404
-    )
-
-    # A TER alone keeps the settings; a stock has none.
-    db_session.get(Instrument, instrument_id).kind = "etf"
-    db_session.commit()
-    client.patch(
-        settings_path,
-        headers=headers,
-        json={"ter_e5": 75, "note": None, "tag": None, "fund_type": None},
-    )
-    assert client.get(settings_path).json()["ter_e5"] == 75
-    stock = client.post(
-        "/api/portfolio/transactions",
-        headers=headers,
-        json={
-            "account_id": real,
-            "kind": "dividend",
-            "occurred_on": "2024-06-04",
-            "isin": _STOCK,
-            "gross_cents": 100,
-            "net_cents": 100,
-        },
-    ).json()["instrument"]["id"]
-    db_session.get(Instrument, stock).kind = "stock"
-    db_session.commit()
-    assert (
-        client.patch(
-            f"/api/portfolio/instruments/{stock}/settings",
-            headers=headers,
-            json={"ter_e5": 20},
-        ).status_code
-        == 422
-    )
-    client.patch(
-        settings_path,
-        headers=headers,
-        json={"tag": "World", "fund_type": "equity"},
     )
 
     summary = client.get("/api/portfolio/year-summary?year=2025").json()
@@ -817,7 +767,6 @@ def test_reports_count_only_the_real_depots(
     ]
     assert value["gain_cents"] == returns["gain_cents"]
     assert value["end_on"] == "2025-12-31"
-    assert summary["fund_costs_cents"] > 0
     assert (
         summary["realized_gain_cents"],
         summary["dividends_net_cents"],

@@ -1530,9 +1530,8 @@ def _seed_portfolio(session: Session, today: date) -> None:
 
 
 def _seed_portfolio_reports(session: Session) -> None:
-    """Tags with targets, fund types, TERs and a note on the demo securities,
-    for the year summary's Vorabpauschale estimate and fund costs and the
-    allocation by tag."""
+    """Tags with targets, fund types and a note on the demo securities, for the
+    year summary's Vorabpauschale estimate and the allocation by tag."""
     from expenses.db.models import (
         Instrument,
         PortfolioInstrumentSetting,
@@ -1541,16 +1540,15 @@ def _seed_portfolio_reports(session: Session) -> None:
 
     ids = dict(session.execute(select(Instrument.isin, Instrument.id)).tuples().all())
     by_ticker = {security.ticker: ids[security.isin] for security in DEMO_SECURITIES}
-    # TERs × 10^5: 0.12 %, 0.20 % and 0.07 %.
     settings = {
-        "MERWE": ("World", "equity", "Core holding, bought by savings plan.", 120),
-        "MEREM": ("Emerging", None, None, 200),
-        "KESGB": ("Bonds", "other", None, 70),
-        "SOLGD": ("Gold", None, None, None),
-        "HALRB": ("Stocks", None, None, None),
-        "NORLE": ("Stocks", None, None, None),
-        "VERPH": ("Stocks", None, None, None),
-        "QUISW": ("Stocks", None, None, None),
+        "MERWE": ("World", "equity", "Core holding, bought by savings plan."),
+        "MEREM": ("Emerging", None, None),
+        "KESGB": ("Bonds", "other", None),
+        "SOLGD": ("Gold", None, None),
+        "HALRB": ("Stocks", None, None),
+        "NORLE": ("Stocks", None, None),
+        "VERPH": ("Stocks", None, None),
+        "QUISW": ("Stocks", None, None),
     }
     session.add_all(
         PortfolioInstrumentSetting(
@@ -1559,9 +1557,8 @@ def _seed_portfolio_reports(session: Session) -> None:
             tag=tag,
             fund_type=fund_type,
             note=note,
-            ter_e5=ter_e5,
         )
-        for ticker, (tag, fund_type, note, ter_e5) in settings.items()
+        for ticker, (tag, fund_type, note) in settings.items()
     )
     session.add_all(
         PortfolioTagTarget(user_id=1, tag=tag, target_bp=target_bp)

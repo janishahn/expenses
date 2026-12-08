@@ -2857,10 +2857,6 @@ class PortfolioYearSummaryOut(OutModel):
     closed: list[PortfolioClosedPositionOut]
     # Null when the history has no day in the year.
     value: Optional[PortfolioYearValueOut] = None
-    # An estimate of the funds' running costs from their TERs, already inside
-    # their prices: part of no fee, gain or total. Null when no fund with a TER
-    # was held.
-    fund_costs_cents: Optional[int] = None
 
 
 class PortfolioVorabpauschalePriceOut(OutModel):
@@ -2951,13 +2947,6 @@ class PortfolioInstrumentSettingsIn(BaseModel):
     note: Optional[str] = Field(None, max_length=2000)
     tag: Optional[str] = Field(None, max_length=60)
     fund_type: Optional[PortfolioFundType] = None
-    # Only for ETFs, funds and ETCs.
-    ter_e5: Optional[int] = Field(
-        None,
-        ge=0,
-        le=100_000,
-        description="Total expense ratio per year × 10^5 (0.075 % = 75).",
-    )
 
     @model_validator(mode="after")
     def strip_text(self):
@@ -2974,9 +2963,6 @@ class PortfolioInstrumentSettingsOut(OutModel):
     note: Optional[str] = None
     tag: Optional[str] = None
     fund_type: Optional[PortfolioFundType] = None
-    ter_e5: Optional[int] = Field(
-        None, description="Total expense ratio per year × 10^5 (0.075 % = 75)."
-    )
 
     model_config = ConfigDict(from_attributes=True)
 

@@ -2156,7 +2156,7 @@ def test_the_gain_by_source_adds_the_bookings_whose_money_counts() -> None:
     assert gains[3] == value_cents(5 * 10**8, end_quote.price_micros) - (20_099 - 221)
 
     # The year's value line agrees with the Returns' year gain.
-    value = year_value(ledger, book, 2025, _GAIN_END, {})
+    value = year_value(ledger, book, 2025, _GAIN_END)
     assert value is not None
     [year] = period_returns(ledger, book, _GAIN_END).years
     assert (value.start_on, value.start_value_cents) == (date(2025, 1, 2), 0)
