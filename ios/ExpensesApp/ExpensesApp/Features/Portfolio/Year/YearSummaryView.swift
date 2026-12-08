@@ -34,6 +34,9 @@ struct YearSummaryView: View {
                 }
             case .success(let data):
                 YearSummaryCard(summary: data, returns: returns)
+                if let value = data.value {
+                    YearValueSection(value: value)
+                }
                 YearByKindSection(summary: data)
                 YearClosedSection(summary: data)
                 YearTaxesSection(summary: data)

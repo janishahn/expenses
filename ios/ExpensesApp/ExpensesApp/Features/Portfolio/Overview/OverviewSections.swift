@@ -207,17 +207,20 @@ func overviewWindowText(_ range: PortfolioRangeSelection, _ performance: Portfol
 
 // MARK: - Holdings
 
-/// What the holdings sort by. Unrealized sorts by its percent, the figure a row shows.
+/// What the holdings sort by. Unrealized sorts by its percent, the figure a row shows; Range
+/// by the gain over the chosen range, named by it ("1Y").
 private enum HoldingSort: CaseIterable, Hashable {
     case value
     case day
+    case range
     case unrealized
     case name
 
-    var label: String {
+    func label(_ range: PortfolioRange) -> String {
         switch self {
         case .value: "Value"
         case .day: "Day"
+        case .range: range.label
         case .unrealized: "Unrealized"
         case .name: "Name"
         }
@@ -236,10 +239,22 @@ struct OverviewHoldingsSection: View {
 
     let holdings: PortfolioHoldings
     let scope: Int?
+    let range: PortfolioRange
+    /// Each security's gain over the range, by id; nil while it loads.
+    let rangeGains: [Int: Int]?
     @Binding var view: OverviewHoldingsView
     let closed: Result<[OverviewClosedPosition], APIErrorInfo>?
-    @State private var sort = HoldingSort.value
+    @State private var chosen = HoldingSort.value
     @State private var ascending = false
+
+    // 1D has no range gain apart from the day's change.
+    private var options: [HoldingSort] {
+        range == .oneDay ? HoldingSort.allCases.filter { $0 != .range } : HoldingSort.allCases
+    }
+
+    private var sort: HoldingSort {
+        options.contains(chosen) ? chosen : .value
+    }
 
     var body: some View {
         Section {
@@ -290,11 +305,11 @@ struct OverviewHoldingsSection: View {
     private var sortMenu: some View {
         Menu {
             Picker("Sort By", selection: Binding(get: { sort }, set: { next in
-                sort = next
+                chosen = next
                 ascending = next == .name
             })) {
-                ForEach(HoldingSort.allCases, id: \.self) { key in
-                    Text(key.label).tag(key)
+                ForEach(options, id: \.self) { key in
+                    Text(key.label(range)).tag(key)
                 }
             }
             Picker("Order", selection: $ascending) {
@@ -302,12 +317,12 @@ struct OverviewHoldingsSection: View {
                 Text(sort.orders.ascending).tag(true)
             }
         } label: {
-            Label(sort.label, systemImage: "arrow.up.arrow.down")
+            Label(sort.label(range), systemImage: "arrow.up.arrow.down")
                 .labelStyle(.titleAndIcon)
                 .font(.subheadline)
         }
         .accessibilityLabel("Sort")
-        .accessibilityValue("\(sort.label), \(ascending ? sort.orders.ascending : sort.orders.descending)")
+        .accessibilityValue("\(sort.label(range)), \(ascending ? sort.orders.ascending : sort.orders.descending)")
     }
 
     @ViewBuilder
@@ -320,7 +335,7 @@ struct OverviewHoldingsSection: View {
             Button {
                 navigator.open(.holding(instrumentID: holding.instrument.id, depotID: scope))
             } label: {
-                HoldingRow(holding: holding, showsDay: sort == .day)
+                HoldingRow(holding: holding, shows: rowChange, range: range, rangeGain: rangeGains?[holding.instrument.id])
             }
             .tint(.primary)
         }
@@ -367,6 +382,7 @@ struct OverviewHoldingsSection: View {
             switch sort {
             case .value: Double(holding.valueCents)
             case .day: holding.dayChangeFraction
+            case .range: rangeGains?[holding.instrument.id].map(Double.init)
             case .unrealized: holding.unrealizedReturn
             case .name: nil
             }
@@ -386,30 +402,46 @@ struct OverviewHoldingsSection: View {
             }
         }
     }
+
+    private var rowChange: HoldingRow.Change {
+        switch sort {
+        case .day: .day
+        case .range: .range
+        case .value, .unrealized, .name: .unrealized
+        }
+    }
 }
 
-/// An open position: name, value, and one change under the name, the day's while sorted by
-/// Day and the unrealized gain's percent otherwise, each saying which.
+/// An open position: name, value, and one change under the name, each saying which: the day's
+/// while sorted by Day, the gain over the range while sorted by it ("+120,40 € in 1Y"), and the
+/// unrealized gain's percent otherwise.
 private struct HoldingRow: View {
     @Environment(AppModel.self) private var model
 
+    enum Change {
+        case day
+        case range
+        case unrealized
+    }
+
     let holding: PortfolioHolding
-    let showsDay: Bool
+    let shows: Change
+    let range: PortfolioRange
+    let rangeGain: Int?
 
     var body: some View {
-        let change = showsDay ? holding.dayChangeFraction : holding.unrealizedReturn
         SecurityRow(instrument: holding.instrument) {
             AmountText(holding.valueCents)
         } below: {
             Group {
-                if let change {
+                if hasChange {
                     // The word goes under the change when they don't fit side by side.
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: Spacing.xs) {
-                            changeLine(change)
+                            changeLine
                         }
                         VStack(alignment: .leading, spacing: 0) {
-                            changeLine(change)
+                            changeLine
                         }
                     }
                 } else {
@@ -422,19 +454,41 @@ private struct HoldingRow: View {
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(holding.instrument.displayName)
-        .accessibilityValue(accessibilityValue(change))
+        .accessibilityValue(accessibilityValue)
+    }
+
+    private var fraction: Double? {
+        shows == .day ? holding.dayChangeFraction : holding.unrealizedReturn
+    }
+
+    private var hasChange: Bool {
+        shows == .range ? rangeGain != nil : fraction != nil
+    }
+
+    private var word: String {
+        switch shows {
+        case .day: changeDay([holding.price.on])
+        case .range: "in \(range.label)"
+        case .unrealized: "unrealized"
+        }
     }
 
     @ViewBuilder
-    private func changeLine(_ change: Double) -> some View {
-        PercentChangeText(change)
-        Text(showsDay ? changeDay([holding.price.on]) : "unrealized")
+    private var changeLine: some View {
+        if shows == .range, let rangeGain {
+            GainText(rangeGain)
+        } else if let fraction {
+            PercentChangeText(fraction)
+        }
+        Text(word)
             .foregroundStyle(.secondary)
     }
 
-    private func accessibilityValue(_ change: Double?) -> String {
-        let changeText = change.map(AppFormatters.percentChange) ?? "no change"
-        return "\(model.amountString(holding.valueCents)), \(changeText) \(showsDay ? changeDay([holding.price.on]) : "unrealized")"
+    private var accessibilityValue: String {
+        let changeText = shows == .range
+            ? rangeGain.map { model.signedAmountString($0) }
+            : fraction.map(AppFormatters.percentChange)
+        return "\(model.amountString(holding.valueCents)), \(changeText ?? "no change") \(word)"
     }
 }
 
@@ -488,12 +542,17 @@ struct OverviewUnpricedSection: View {
 // MARK: - Tags
 
 /// Every real depot's value by tag against its target, and where an amount to invest would go:
-/// to the largest shortfalls first.
+/// to the largest shortfalls first. A tag opens to list its holdings, each opening the holding.
 struct OverviewTagsSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.portfolioNavigator) private var navigator
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var expanded: Set<String> = []
 
     let allocation: Result<PortfolioTagAllocation, APIErrorInfo>
+    /// Each priced holding's value by security id, every real depot's.
+    let values: [Int: Int]
     let investing: Bool
     @Binding var investInput: String
     var investFocus: FocusState<Bool>.Binding
@@ -558,6 +617,8 @@ struct OverviewTagsSection: View {
         let target: String
         let deviation: String
         let nextCents: Int?
+        /// Its holdings; none for the line without a target.
+        let members: [PortfolioInstrument]
     }
 
     private func lines(_ data: PortfolioTagAllocation) -> [Line] {
@@ -572,11 +633,12 @@ struct OverviewTagsSection: View {
                 share: share.map(AppFormatters.share) ?? "–",
                 target: row.targetBP.map { AppFormatters.percent(Double($0) / 10_000) } ?? "–",
                 deviation: row.targetBP.flatMap { target in share.map { AppFormatters.points($0 * 100 - Double(target) / 100) } } ?? "–",
-                nextCents: row.suggestedCents
+                nextCents: row.suggestedCents,
+                members: row.instruments
             )
         }
         if investing && data.unassignedCents > 0 {
-            lines.append(Line(id: "\u{0}unassigned", name: "Without a target", muted: true, valueCents: nil, share: "", target: "", deviation: "", nextCents: data.unassignedCents))
+            lines.append(Line(id: "\u{0}unassigned", name: "Without a target", muted: true, valueCents: nil, share: "", target: "", deviation: "", nextCents: data.unassignedCents, members: []))
         }
         return lines
     }
@@ -598,25 +660,103 @@ struct OverviewTagsSection: View {
 
             ForEach(lines(data)) { line in
                 GridRow {
-                    Text(line.name)
-                        .fontWeight(line.muted ? .regular : .medium)
-                        .foregroundStyle(line.muted ? .secondary : .primary)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(line.share)
-                        .foregroundStyle(.secondary)
-                    Text(line.deviation)
-                    if investing {
-                        next(line)
+                    // The name reads the line's figures; a grid row's own modifiers would
+                    // reach each cell instead.
+                    toggle(line) {
+                        Text(line.name)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .lineAccessibility(line.name, value: accessibilityValue(line), opens: !line.members.isEmpty, expanded: expanded.contains(line.id))
+                    Group {
+                        Text(line.share)
+                            .foregroundStyle(.secondary)
+                        Text(line.deviation)
+                        if investing {
+                            next(line)
+                        }
+                    }
+                    .accessibilityHidden(true)
                 }
                 .monospacedDigit()
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(line.name)
-                .accessibilityValue(accessibilityValue(line))
+                if expanded.contains(line.id) {
+                    ForEach(line.members) { member in
+                        GridRow {
+                            memberRow(member)
+                                .gridCellColumns(investing ? 4 : 3)
+                        }
+                    }
+                }
             }
         }
         .font(.subheadline)
+    }
+
+    // The name with its disclosure chevron at the start; the line without a target keeps the
+    // chevron's room.
+    @ViewBuilder
+    private func toggle(_ line: Line, @ViewBuilder name: () -> some View) -> some View {
+        let label = HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
+            Image(systemName: "chevron.forward")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .rotationEffect(.degrees(expanded.contains(line.id) ? 90 : 0))
+                .opacity(line.members.isEmpty ? 0 : 1)
+            name()
+                .fontWeight(line.muted ? .regular : .medium)
+                .foregroundStyle(line.muted ? .secondary : .primary)
+        }
+        if line.members.isEmpty {
+            label
+        } else {
+            Button {
+                toggle(line)
+            } label: {
+                label
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func toggle(_ line: Line) {
+        guard !line.members.isEmpty else {
+            return
+        }
+        withAnimation {
+            if expanded.contains(line.id) {
+                expanded.remove(line.id)
+            } else {
+                expanded.insert(line.id)
+            }
+        }
+    }
+
+    // A holding of an open tag, under the tag's name; one without a price has no value.
+    private func memberRow(_ member: PortfolioInstrument) -> some View {
+        Button {
+            navigator.open(.holding(instrumentID: member.id, depotID: nil))
+        } label: {
+            AdaptiveRow(alignment: .firstTextBaseline) {
+                // A long name takes another line before it truncates, as in the Allocation legend.
+                Text(member.displayName)
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
+            } trailing: {
+                if let value = values[member.id] {
+                    AmountText(value)
+                } else {
+                    Text("–")
+                }
+            }
+            .padding(.leading, Spacing.l)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(member.displayName)
+        .accessibilityValue(values[member.id].map { model.amountString($0) } ?? "No price")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Opens the holding")
     }
 
     // At large text sizes each tag lists its figures under its name.
@@ -624,9 +764,9 @@ struct OverviewTagsSection: View {
         VStack(alignment: .leading, spacing: Spacing.m) {
             ForEach(lines(data)) { line in
                 VStack(alignment: .leading, spacing: Spacing.xxs) {
-                    Text(line.name)
-                        .fontWeight(line.muted ? .regular : .medium)
-                        .foregroundStyle(line.muted ? .secondary : .primary)
+                    toggle(line) {
+                        Text(line.name)
+                    }
                     if line.valueCents != nil {
                         Text("Share \(line.share)")
                         Text("Deviation \(line.deviation)")
@@ -640,8 +780,14 @@ struct OverviewTagsSection: View {
                 }
                 .font(.subheadline)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(line.name)
-                .accessibilityValue(accessibilityValue(line))
+                .lineAccessibility(line.name, value: accessibilityValue(line), opens: !line.members.isEmpty, expanded: expanded.contains(line.id))
+                .accessibilityAction { toggle(line) }
+                if expanded.contains(line.id) {
+                    ForEach(line.members) { member in
+                        memberRow(member)
+                            .font(.subheadline)
+                    }
+                }
             }
         }
     }
@@ -667,10 +813,21 @@ struct OverviewTagsSection: View {
     }
 }
 
+private extension View {
+    /// A tag's line as VoiceOver reads it: its name and figures, and whether it opens its holdings.
+    func lineAccessibility(_ name: String, value: String, opens: Bool, expanded: Bool) -> some View {
+        accessibilityLabel(name)
+            .accessibilityValue(value)
+            .accessibilityAddTraits(opens ? .isButton : [])
+            .accessibilityHint(opens ? expanded ? "Hides its holdings" : "Shows its holdings" : "")
+    }
+}
+
 // MARK: - Period
 
 /// The figures only the range has: what the depots held at its start, the money paid in or out
-/// during it, the money-weighted return, and the deepest fall.
+/// during it, its gain in parts (price, gross dividends, and taxes and fees as paid), the
+/// money-weighted return, and the deepest fall beside the comparison's.
 struct OverviewPeriodSection: View {
     let performance: Result<PortfolioPerformance, APIErrorInfo>?
     let range: PortfolioRangeSelection
@@ -691,6 +848,19 @@ struct OverviewPeriodSection: View {
                 row("Net invested") {
                     AmountText(data.flowCents, signed: true)
                 }
+                row("Price gain") {
+                    AmountText(data.priceGainCents, signed: true)
+                }
+                row("Dividends") {
+                    AmountText(data.dividendsCents, signed: true)
+                }
+                // Paid, so negative; a net refund reads positive.
+                row("Taxes") {
+                    AmountText(-data.taxesCents, signed: true)
+                }
+                row("Fees") {
+                    AmountText(-data.feesCents, signed: true)
+                }
                 row("Money-weighted return") {
                     if let irr = data.irr {
                         // "a year" goes below the figure when both don't fit on one line.
@@ -706,21 +876,22 @@ struct OverviewPeriodSection: View {
                         Text("–")
                     }
                 }
-                if let drawdown = data.maxDrawdown, let from = data.maxDrawdownFrom, let to = data.maxDrawdownTo {
-                    VStack(alignment: .leading, spacing: Spacing.xxs) {
-                        row("Max drawdown") {
-                            Text(AppFormatters.percentChange(drawdown))
-                        }
-                        Text(AppFormatters.fromTo(from, to))
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    .accessibilityElement(children: .combine)
-                } else {
+                VStack(alignment: .leading, spacing: Spacing.xxs) {
                     row("Max drawdown") {
-                        Text("–")
+                        Text(data.maxDrawdown.map(AppFormatters.percentChange) ?? "–")
                     }
+                    Group {
+                        if data.maxDrawdown != nil, let from = data.maxDrawdownFrom, let to = data.maxDrawdownTo {
+                            Text(AppFormatters.fromTo(from, to))
+                        }
+                        if let benchmark = data.benchmark, let drawdown = benchmark.maxDrawdown {
+                            Text("\(BenchmarkPreset.name(benchmark.instrument)) \(AppFormatters.percentChange(drawdown))")
+                        }
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 }
+                .accessibilityElement(children: .combine)
                 // A past window may have left out other holdings than today's.
                 if range.window().end != nil && !data.unpriced.isEmpty {
                     Text(unpricedText(data.unpriced.count))

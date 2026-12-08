@@ -21,7 +21,9 @@ struct OverviewValueSection: View {
     let performance: Result<PortfolioPerformance, APIErrorInfo>?
     let intraday: Result<PortfolioIntraday, APIErrorInfo>?
     let loadingIntraday: Bool
-    let compare: () -> Void
+    /// Saves a comparison ETF by ISIN, or none.
+    let compareWith: (String?) -> Void
+    let compareOther: () -> Void
 
     private let chartHeight: CGFloat = 180
 
@@ -438,10 +440,28 @@ struct OverviewValueSection: View {
                 }
             }
         } trailing: {
-            Button("Compare With…", action: compare)
+            compareMenu(data?.benchmark?.instrument)
                 .font(.footnote)
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+        }
+    }
+
+    // The presets and None save at once; only another ISIN opens a sheet.
+    private func compareMenu(_ current: PortfolioInstrument?) -> some View {
+        Menu("Compare With…") {
+            Picker("Compare With", selection: Binding(get: { current?.isin }, set: compareWith)) {
+                ForEach(BenchmarkPreset.all) { preset in
+                    Text(preset.label).tag(Optional(preset.isin))
+                }
+                // A comparison chosen by its ISIN shows as chosen.
+                if let current, !BenchmarkPreset.all.contains(where: { $0.isin == current.isin }) {
+                    Text(current.displayName).tag(Optional(current.isin))
+                }
+                Text("None").tag(String?.none)
+            }
+            .pickerStyle(.inline)
+            Button("Other ISIN…", action: compareOther)
         }
     }
 }
@@ -452,17 +472,19 @@ private enum AllocationBy: Hashable {
     case holding
     case kind
     case depot
+    case tag
 
     var label: String {
         switch self {
         case .holding: "Holding"
         case .kind: "Kind"
         case .depot: "Depot"
+        case .tag: "Tag"
         }
     }
 }
 
-/// The value by holding, kind or depot as a donut, the seven largest and Other, each named
+/// The value by holding, kind, depot or tag as a donut, the seven largest and Other, each named
 /// with its share and amount. A holding opens from its row.
 struct OverviewAllocationSection: View {
     @Environment(AppModel.self) private var model
@@ -478,6 +500,8 @@ struct OverviewAllocationSection: View {
     let holdings: PortfolioHoldings
     let depots: [PortfolioAccount]
     let scope: Int?
+    /// Each tagged security's tag, by id; empty while none is tagged or a depot is chosen.
+    let tags: [Int: String]
 
     private struct Slice: Identifiable {
         let id: String
@@ -489,9 +513,12 @@ struct OverviewAllocationSection: View {
         let instrumentID: Int?
     }
 
-    // One chosen depot would draw a single full ring by depot.
+    // One chosen depot would draw a single full ring by depot. Tags cover every real depot.
     private var options: [AllocationBy] {
-        scope == nil ? [.holding, .kind, .depot] : [.holding, .kind]
+        guard scope == nil else {
+            return [.holding, .kind]
+        }
+        return tags.isEmpty ? [.holding, .kind, .depot] : [.holding, .kind, .depot, .tag]
     }
 
     private var by: AllocationBy {
@@ -633,6 +660,15 @@ struct OverviewAllocationSection: View {
             holdings.accounts.sorted { $0.valueCents > $1.valueCents }.enumerated().map { index, entry in
                 Slice(id: "d\(entry.accountID)", label: depots.depotName(entry.accountID), cents: entry.valueCents, slot: index % 8 + 1, instrumentID: nil)
             }
+        case .tag:
+            // Untagged holdings are No tag, in gray.
+            Dictionary(grouping: holdings.holdings) { tags[$0.instrument.id] }
+                .map { tag, members in (tag: tag, cents: members.reduce(0) { $0 + $1.valueCents }) }
+                .sorted { $0.cents > $1.cents }
+                .enumerated()
+                .map { index, entry in
+                    Slice(id: "t\(entry.tag ?? "\u{0}untagged")", label: entry.tag ?? "No tag", cents: entry.cents, slot: entry.tag == nil ? nil : index % 8 + 1, instrumentID: nil)
+                }
         }
     }
 

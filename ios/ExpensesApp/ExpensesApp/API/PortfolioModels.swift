@@ -389,12 +389,15 @@ struct PortfolioInstrumentSettings: Decodable, Equatable {
     let note: String?
     let tag: String?
     let fundType: FundType?
+    /// The fund's TER × 10^5: 120 is 0,12 %.
+    let terE5: Int?
 
     enum CodingKeys: String, CodingKey {
         case instrumentID = "instrument_id"
         case note
         case tag
         case fundType = "fund_type"
+        case terE5 = "ter_e5"
     }
 }
 
@@ -407,11 +410,13 @@ struct PortfolioInstrumentSettingsUpdate: Encodable {
     var note: String??
     var tag: String??
     var fundType: FundType??
+    var terE5: Int??
 
     enum CodingKeys: String, CodingKey {
         case note
         case tag
         case fundType = "fund_type"
+        case terE5 = "ter_e5"
     }
 
     func encode(to encoder: Encoder) throws {
@@ -420,6 +425,7 @@ struct PortfolioInstrumentSettingsUpdate: Encodable {
         if let note { try container.encode(note, forKey: .note) }
         if let tag { try container.encode(tag, forKey: .tag) }
         if let fundType { try container.encode(fundType, forKey: .fundType) }
+        if let terE5 { try container.encode(terE5, forKey: .terE5) }
     }
 }
 
@@ -785,6 +791,29 @@ struct PortfolioBenchmarkPoint: Decodable, Equatable, Hashable {
 struct PortfolioBenchmark: Decodable, Equatable {
     let instrument: PortfolioInstrument
     let points: [PortfolioBenchmarkPoint]
+    let maxDrawdown: Double?
+    let maxDrawdownFrom: Date?
+    let maxDrawdownTo: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case instrument
+        case points
+        case maxDrawdown = "max_drawdown"
+        case maxDrawdownFrom = "max_drawdown_from"
+        case maxDrawdownTo = "max_drawdown_to"
+    }
+}
+
+/// A security's gain over the range: its value at the end less its value before the start
+/// and its flows in the range.
+struct PortfolioHoldingGain: Decodable, Equatable, Hashable {
+    let instrumentID: Int
+    let gainCents: Int
+
+    enum CodingKeys: String, CodingKey {
+        case instrumentID = "instrument_id"
+        case gainCents = "gain_cents"
+    }
 }
 
 /// A security whose figures start at its first price, later than the range.
@@ -801,6 +830,14 @@ struct PortfolioPerformance: Decodable, Equatable {
     /// Net invested within the range.
     let flowCents: Int
     let gainCents: Int
+    /// The gain's parts: price gain + dividends − taxes − fees = gain. Dividends are gross;
+    /// taxes and fees are positive when paid.
+    let priceGainCents: Int
+    let dividendsCents: Int
+    let taxesCents: Int
+    let feesCents: Int
+    /// No entry for a security without a price or anything counted in the range.
+    let holdingGains: [PortfolioHoldingGain]
     let ttwror: Double?
     /// Money-weighted return.
     let irr: Double?
@@ -821,6 +858,11 @@ struct PortfolioPerformance: Decodable, Equatable {
         case endValueCents = "end_value_cents"
         case flowCents = "flow_cents"
         case gainCents = "gain_cents"
+        case priceGainCents = "price_gain_cents"
+        case dividendsCents = "dividends_cents"
+        case taxesCents = "taxes_cents"
+        case feesCents = "fees_cents"
+        case holdingGains = "holding_gains"
         case ttwror
         case irr
         case irrAnnualized = "irr_annualized"
@@ -983,6 +1025,8 @@ struct PortfolioIncomeHolding: Decodable, Equatable, Hashable {
     let costCents: Int
     let receivedGrossCents: Int
     let projectedGrossCents: Int
+    /// The estimate over the value now; nil while unpriced or stale.
+    let dividendYield: Double?
     let yieldOnCost: Double?
 
     enum CodingKeys: String, CodingKey {
@@ -991,6 +1035,7 @@ struct PortfolioIncomeHolding: Decodable, Equatable, Hashable {
         case costCents = "cost_cents"
         case receivedGrossCents = "received_gross_cents"
         case projectedGrossCents = "projected_gross_cents"
+        case dividendYield = "dividend_yield"
         case yieldOnCost = "yield_on_cost"
     }
 }
@@ -1132,6 +1177,10 @@ struct PortfolioYearSummary: Decodable, Equatable {
     let closed: [PortfolioClosedPosition]
     let taxes: PortfolioYearTaxes
     let fees: PortfolioYearFees
+    /// Nil when the history has no day in the year.
+    let value: PortfolioYearValue?
+    /// The TERs' cost, an estimate already in the funds' prices: never part of Fees or Gain.
+    let fundCostsCents: Int?
 
     enum CodingKeys: String, CodingKey {
         case year
@@ -1145,6 +1194,27 @@ struct PortfolioYearSummary: Decodable, Equatable {
         case closed
         case taxes
         case fees
+        case value
+        case fundCostsCents = "fund_costs_cents"
+    }
+}
+
+/// The year's value line: start + net invested + gain = end.
+struct PortfolioYearValue: Decodable, Equatable {
+    let startOn: Date
+    let endOn: Date
+    let startValueCents: Int
+    let netInvestedCents: Int
+    let gainCents: Int
+    let endValueCents: Int
+
+    enum CodingKeys: String, CodingKey {
+        case startOn = "start_on"
+        case endOn = "end_on"
+        case startValueCents = "start_value_cents"
+        case netInvestedCents = "net_invested_cents"
+        case gainCents = "gain_cents"
+        case endValueCents = "end_value_cents"
     }
 }
 

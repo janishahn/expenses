@@ -26,6 +26,8 @@ struct PortfolioOverviewView: View {
     @State private var investInput = ""
     @FocusState private var editingInvest: Bool
     @State private var comparing = false
+    @State private var compareFailure: String?
+    @State private var compared = 0
     @State private var editingTargets = false
     // The missing bookings dismissed on this device, until a new gap appears.
     @AppStorage("portfolio.dismissedGaps") private var dismissedGaps = ""
@@ -96,6 +98,8 @@ struct PortfolioOverviewView: View {
                 OverviewTargetsSheet(tags: tags, targets: targets)
             }
         }
+        .failureAlert("Couldn't save the comparison", message: $compareFailure)
+        .sensoryFeedback(.success, trigger: compared)
         .navigationDestination(for: OverviewReturnsRoute.self) { route in
             OverviewReturnsList(route: route)
         }
@@ -209,12 +213,24 @@ struct PortfolioOverviewView: View {
             performance: performance,
             intraday: intradayKey.flatMap { key in intraday?.key == key ? intraday?.result : nil },
             loadingIntraday: intradayKey != nil && intraday?.key != intradayKey,
-            compare: { comparing = true }
+            compareWith: { isin in
+                Task {
+                    switch await model.savePreferences(PortfolioPreferencesUpdate(benchmarkISIN: .set(isin))) {
+                    case .success:
+                        compared += 1
+                    case .failure(let error):
+                        compareFailure = error.message
+                    }
+                }
+            },
+            compareOther: { comparing = true }
         )
-        OverviewAllocationSection(holdings: data, depots: model.depotList, scope: scope)
+        OverviewAllocationSection(holdings: data, depots: model.depotList, scope: scope, tags: scope == nil ? instrumentTags : [:])
         OverviewHoldingsSection(
             holdings: data,
             scope: scope,
+            range: range.range,
+            rangeGains: (try? performance?.get()).map { Dictionary($0.holdingGains.map { ($0.instrumentID, $0.gainCents) }, uniquingKeysWith: +) },
             view: $holdingsView,
             closed: realized?.key == scope ? realized?.result.map { closedPositions($0.sales, holdings: data) } : nil
         )
@@ -224,6 +240,7 @@ struct PortfolioOverviewView: View {
         if scope == nil, !tags.isEmpty, let allocation = tagAllocation {
             OverviewTagsSection(
                 allocation: allocation.result,
+                values: Dictionary(data.holdings.map { ($0.instrument.id, $0.valueCents) }, uniquingKeysWith: +),
                 investing: investCents > 0 && allocation.key == investCents,
                 investInput: $investInput,
                 investFocus: $editingInvest,
@@ -320,6 +337,12 @@ struct PortfolioOverviewView: View {
     private func dismissGaps() {
         let ids = dismissedIDs.union(missing.map(\.id))
         dismissedGaps = ids.sorted().map(String.init).joined(separator: ",")
+    }
+
+    /// Each tagged security's tag, by id.
+    private var instrumentTags: [Int: String] {
+        let settings = (try? tagSettings?.get()) ?? []
+        return Dictionary(settings.compactMap { setting in setting.tag.map { (setting.instrumentID, $0) } }, uniquingKeysWith: { first, _ in first })
     }
 
     /// Every tag in use or with a target, by name.

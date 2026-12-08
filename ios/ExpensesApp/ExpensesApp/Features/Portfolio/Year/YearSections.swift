@@ -107,12 +107,14 @@ struct PortfolioLinkHeader<Route: Hashable>: View {
     }
 }
 
-/// A plain label and an amount, as the year's property lists show them.
+/// A plain label and an amount, as the year's property lists show them; `day` names the day
+/// it stands for below the label.
 struct PortfolioAmountLine: View {
     let label: String
     let cents: Int
     var signed = false
     var strong = false
+    var day: Date?
 
     var body: some View {
         LabeledContent {
@@ -120,6 +122,9 @@ struct PortfolioAmountLine: View {
                 .foregroundStyle(strong ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
         } label: {
             Text(label)
+            if let day {
+                Text(AppFormatters.portfolioDate(day))
+            }
         }
         .fontWeight(strong ? .semibold : nil)
         .accessibilityElement(children: .combine)
@@ -209,10 +214,11 @@ struct YearSummaryCard: View {
         return data.years.first { $0.year == summary.year }
     }
 
+    // The value line's gain, which adds up with it; the year's row of Returns without one.
     @ViewBuilder
     private var gain: some View {
-        if let period {
-            GainText(period.gainCents)
+        if let gain = summary.value?.gainCents ?? period?.gainCents {
+            GainText(gain)
         } else {
             Text("–")
         }
@@ -271,6 +277,23 @@ struct YearSummaryCard: View {
                 AmountText(summary.taxes.totalCents, signed: summary.taxes.totalCents < 0)
             }
         } detail: {}
+    }
+}
+
+// MARK: - Value
+
+/// What the real depots held when the year began and at its end (or today), with the money
+/// paid in between; the summary's Gain closes the gap.
+struct YearValueSection: View {
+    let value: PortfolioYearValue
+
+    var body: some View {
+        Section("Value") {
+            PortfolioAmountLine(label: "Opening value", cents: value.startValueCents, day: value.startOn)
+            PortfolioAmountLine(label: "Net invested", cents: value.netInvestedCents, signed: true)
+            PortfolioAmountLine(label: "Closing value", cents: value.endValueCents, day: value.endOn)
+        }
+        .expensesRowBackground()
     }
 }
 
@@ -478,7 +501,8 @@ struct YearTaxesSection: View {
     }
 }
 
-/// The year's fees, adding up to the total. Fees on trades are already in the realized gains.
+/// The year's fees, adding up to the total, then the funds' estimated TER costs. Fees on trades
+/// are already in the realized gains.
 struct YearFeesSection: View {
     let summary: PortfolioYearSummary
 
@@ -495,6 +519,11 @@ struct YearFeesSection: View {
                 PortfolioAmountLine(label: label, cents: cents)
             }
             PortfolioAmountLine(label: "Total", cents: fees.totalCents, strong: true)
+            // Already in the funds' prices, so outside the total.
+            if let fundCosts = summary.fundCostsCents {
+                PortfolioAmountLine(label: "Fund costs, estimate", cents: fundCosts)
+                    .foregroundStyle(.secondary)
+            }
         }
         .expensesRowBackground()
     }

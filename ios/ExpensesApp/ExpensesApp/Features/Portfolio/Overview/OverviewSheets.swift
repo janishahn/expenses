@@ -1,25 +1,18 @@
 // Owner: A
 import SwiftUI
 
-/// Picks the ETF the return compares with, or none. The server fetches its prices back to the
-/// first booking after it answers.
+/// Sets the ETF the return compares with by its ISIN, for one the Compare With menu doesn't
+/// offer. The server fetches its prices back to the first booking after it answers.
 struct OverviewCompareSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
     @State private var current: Result<PortfolioPreferences, APIErrorInfo>?
-    @State private var choice = Choice.none
     @State private var isin = ""
     @State private var isinError: String?
     @State private var formError: String?
     @State private var working = false
     @State private var committed = 0
-
-    private enum Choice: Hashable {
-        case none
-        case preset(String)
-        case other
-    }
 
     var body: some View {
         NavigationStack {
@@ -33,33 +26,21 @@ struct OverviewCompareSheet: View {
                     }
                 case .success:
                     Section {
-                        Picker("ETF", selection: $choice) {
-                            Text("None").tag(Choice.none)
-                            ForEach(BenchmarkPreset.all) { preset in
-                                Text(preset.label).tag(Choice.preset(preset.isin))
+                        TextField("IE00B4L5Y983", text: $isin)
+                            .textInputAutocapitalization(.characters)
+                            .autocorrectionDisabled()
+                            .accessibilityLabel("ISIN")
+                            .onChange(of: isin) {
+                                isinError = nil
                             }
-                            Text("Other ISIN…").tag(Choice.other)
-                        }
-                        .pickerStyle(.inline)
-                        .labelsHidden()
+                            .fieldError(isinError)
+                    } header: {
+                        Text("ISIN")
+                    } footer: {
+                        // The return counts dividends; a distributing ETF's price leaves them out.
+                        Text("Use an accumulating ETF: dividends aren't counted.")
                     }
                     .expensesRowBackground()
-
-                    if choice == .other {
-                        Section {
-                            TextField("IE00B4L5Y983", text: $isin)
-                                .textInputAutocapitalization(.characters)
-                                .autocorrectionDisabled()
-                                .accessibilityLabel("ISIN")
-                                .onChange(of: isin) {
-                                    isinError = nil
-                                }
-                                .fieldError(isinError)
-                        } header: {
-                            Text("ISIN")
-                        }
-                        .expensesRowBackground()
-                    }
 
                     if let formError {
                         FieldError(formError)
@@ -98,30 +79,18 @@ struct OverviewCompareSheet: View {
             return
         }
         current = result
-        if case .success(let preferences) = result, let benchmark = preferences.benchmark {
-            if BenchmarkPreset.all.contains(where: { $0.isin == benchmark.isin }) {
-                choice = .preset(benchmark.isin)
-            } else {
-                choice = .other
-                isin = benchmark.isin
-            }
+        // A comparison set by its ISIN starts the field; a preset's is in the menu.
+        if case .success(let preferences) = result, let benchmark = preferences.benchmark,
+           !BenchmarkPreset.all.contains(where: { $0.isin == benchmark.isin }) {
+            isin = benchmark.isin
         }
     }
 
     private func save() async {
-        let benchmark: String?
-        switch choice {
-        case .none:
-            benchmark = nil
-        case .preset(let isin):
-            benchmark = isin
-        case .other:
-            let trimmed = isin.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-            guard !trimmed.isEmpty else {
-                isinError = "Enter an ISIN."
-                return
-            }
-            benchmark = trimmed
+        let benchmark = isin.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !benchmark.isEmpty else {
+            isinError = "Enter an ISIN."
+            return
         }
         formError = nil
         working = true

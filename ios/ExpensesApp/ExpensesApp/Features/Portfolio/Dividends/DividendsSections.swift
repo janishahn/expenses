@@ -355,7 +355,8 @@ struct DividendChartSection: View {
 // MARK: - Dividend income
 
 /// The 12 months through today: each security still held that paid in them, with the next 12
-/// months' estimate at the same rate per share for the shares held now, and its yield on cost.
+/// months' estimate at the same rate per share for the shares held now, its yield on the value
+/// now and on cost.
 /// Every figure, and the window, is behind the header.
 struct DividendIncomeSection: View {
     let data: PortfolioDividendIncome
@@ -368,8 +369,13 @@ struct DividendIncomeSection: View {
                         SecurityRow(instrument: holding.instrument) {
                             AmountText(holding.projectedGrossCents)
                         } below: {
-                            if let yield = holding.yieldOnCost {
-                                Text("\(AppFormatters.percent(yield, decimals: 1)) yield on cost")
+                            // "3,2 % yield and 3,5 % on cost", leaving out a part without a figure.
+                            let parts = [
+                                holding.dividendYield.map { "\(AppFormatters.percent($0, decimals: 1)) yield" },
+                                holding.yieldOnCost.map { "\(AppFormatters.percent($0, decimals: 1)) \(holding.dividendYield == nil ? "yield on cost" : "on cost")" },
+                            ].compactMap(\.self)
+                            if !parts.isEmpty {
+                                Text(parts.joined(separator: " and "))
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
                             }
@@ -391,7 +397,7 @@ private func window(_ data: PortfolioDividendIncome) -> String {
 }
 
 /// Every figure of Dividend income: what each security paid in the last 12 months before tax,
-/// its estimate for the next 12, and its yield on cost, then the securities no longer held and
+/// its estimate for the next 12, its yield and its yield on cost, then the securities no longer held and
 /// the totals before tax.
 struct DividendIncomeList: View {
     let data: PortfolioDividendIncome
@@ -408,6 +414,7 @@ struct DividendIncomeList: View {
                     }
                     PortfolioAmountLine(label: "Last 12 months, gross", cents: holding.receivedGrossCents)
                     PortfolioAmountLine(label: "Next 12 months, estimate", cents: holding.projectedGrossCents)
+                    LabeledContent("Yield", value: holding.dividendYield.map { AppFormatters.percent($0, decimals: 1) } ?? "–")
                     LabeledContent("Yield on cost", value: holding.yieldOnCost.map { AppFormatters.percent($0, decimals: 1) } ?? "–")
                 }
                 .expensesRowBackground()
