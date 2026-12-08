@@ -572,6 +572,11 @@ struct VorabpauschaleSections: View {
                 Text("No funds held at the end of \(String(year))")
                     .foregroundStyle(.secondary)
             }
+            if !data.rows.isEmpty {
+                // As All N Lots on a holding.
+                let funds = Set(data.rows.map(\.instrument.id)).count
+                NavigationLink(funds == 1 ? "1 Fund" : "All \(funds.formatted()) Funds", value: YearSummaryRoute.funds)
+            }
         } header: {
             HStack(alignment: .firstTextBaseline) {
                 Text(title)
@@ -588,22 +593,12 @@ struct VorabpauschaleSections: View {
     }
 }
 
-/// The funds behind the "Vorabpauschale by fund" header, then the bands that stay open since
-/// they ask for an action: Not estimated and Set a fund type. Their rows open the holding.
+/// The bands that stay open since they ask for an action: Not estimated and Set a fund type.
+/// Their rows open the holding.
 private struct VorabpauschaleFundSections: View {
     let data: PortfolioVorabpauschale
 
     var body: some View {
-        if !data.rows.isEmpty {
-            Section {
-            } header: {
-                PortfolioLinkHeader(
-                    title: "Vorabpauschale by fund",
-                    meta: plural(Set(data.rows.map(\.instrument.id)).count, "fund"),
-                    route: YearSummaryRoute.funds
-                )
-            }
-        }
         if !data.missing.isEmpty {
             Section {
                 ForEach(data.missing, id: \.self) { row in

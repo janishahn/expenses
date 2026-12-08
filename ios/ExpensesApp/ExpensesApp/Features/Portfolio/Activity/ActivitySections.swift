@@ -351,8 +351,9 @@ struct ActivityBookingRow: View {
 }
 
 /// An entry the ledger derives: not editable, so it opens its security in that depot. Its
-/// title is muted, so it never reads as a booking. Below the holdings file or sale it
-/// follows, which names its depot and day, its line names only the kind.
+/// title, glyph and shares are muted, so it never reads as a booking. Below the holdings file
+/// or sale it follows, which names its depot and day, its line names only the kind; under its
+/// own sale it leaves the glyph to the sale's.
 struct ActivityDerivedRow: View {
     let entry: PortfolioDerivedEntry
     let transfer: Bool
@@ -362,7 +363,15 @@ struct ActivityDerivedRow: View {
 
     var body: some View {
         TrailingRow {
-            SecurityGlyph(instrument: entry.instrument)
+            if !alone && entry.saleID != nil {
+                // No height, so the empty column keeps the row as tall as the others.
+                Color.clear
+                    .frame(height: 0)
+                    .glyphColumn()
+            } else {
+                SecurityGlyph(instrument: entry.instrument)
+                    .opacity(0.5)
+            }
         } content: {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(entry.instrument.displayName)
@@ -375,6 +384,8 @@ struct ActivityDerivedRow: View {
             }
         } trailing: {
             BookingAmountText(kind: entry.kind, netCents: 0, quantityE8: entry.quantityE8)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
         }
         .contentShape(Rectangle())
     }

@@ -449,38 +449,34 @@ struct DividendPaymentsSection: View {
     let chartSaysNone: Bool
 
     var body: some View {
-        Section {
+        Group {
             if payments.isEmpty {
-                if !chartSaysNone {
-                    Text("No dividends in \(String(year))")
-                        .foregroundStyle(.secondary)
-                }
-                Button("Add Dividend", systemImage: "plus") {
-                    let today = PortfolioDay.today
-                    let occurredOn = year == PortfolioDay.year(today) ? today : day(year, 12, 31)
-                    navigator.addBooking(BookingDraft(kind: .dividend, occurredOn: occurredOn))
+                Section("Payments") {
+                    if !chartSaysNone {
+                        Text("No dividends in \(String(year))")
+                            .foregroundStyle(.secondary)
+                    }
+                    Button("Add Dividend", systemImage: "plus") {
+                        let today = PortfolioDay.today
+                        let occurredOn = year == PortfolioDay.year(today) ? today : day(year, 12, 31)
+                        navigator.addBooking(BookingDraft(kind: .dividend, occurredOn: occurredOn))
+                    }
                 }
             } else {
+                // A section per month with its net in the header, as Activity groups its bookings.
                 ForEach(groups, id: \.month) { group in
-                    AdaptiveRow {
-                        Text(monthNames[group.month - 1])
-                    } trailing: {
-                        AmountText(group.rows.reduce(0) { $0 + $1.netCents }, signed: true)
+                    Section {
+                        ForEach(group.rows) { booking in
+                            row(booking)
+                        }
+                    } header: {
+                        AdaptiveRow {
+                            Text(monthNames[group.month - 1])
+                        } trailing: {
+                            AmountText(group.rows.reduce(0) { $0 + $1.netCents }, signed: true)
+                        }
+                        .accessibilityElement(children: .combine)
                     }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .accessibilityElement(children: .combine)
-                    ForEach(group.rows) { booking in
-                        row(booking)
-                    }
-                }
-            }
-        } header: {
-            HStack {
-                Text("Payments")
-                Spacer()
-                if !payments.isEmpty {
-                    Text(payments.count.formatted())
                 }
             }
         }

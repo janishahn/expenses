@@ -536,18 +536,22 @@ struct OverviewAllocationSection: View {
                 .padding(.vertical, Spacing.s)
                 .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
 
-                ForEach(shown) { slice in
-                    if let id = slice.instrumentID {
-                        Button {
-                            navigator.open(.holding(instrumentID: id, depotID: scope))
-                        } label: {
+                // One block, as the Dashboard's legend; each holding still opens from its entry.
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(shown) { slice in
+                        if let id = slice.instrumentID {
+                            Button {
+                                navigator.open(.holding(instrumentID: id, depotID: scope))
+                            } label: {
+                                row(slice, total: total)
+                            }
+                            .buttonStyle(.plain)
+                        } else {
                             row(slice, total: total)
                         }
-                        .tint(.primary)
-                    } else {
-                        row(slice, total: total)
                     }
                 }
+                .font(.subheadline)
             }
         }
         .expensesRowBackground()
@@ -557,20 +561,41 @@ struct OverviewAllocationSection: View {
         TrailingRow {
             Circle()
                 .fill(ExpensesTheme.category(slice.slot, for: scheme))
-                .frame(width: 10, height: 10)
-                .glyphColumn()
+                .frame(width: 8, height: 8)
         } content: {
             // A long name takes a second line before it truncates.
             Text(slice.label)
                 .lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
         } trailing: {
-            HStack(spacing: Spacing.m) {
-                Text(share(slice.cents, of: total))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                AmountText(slice.cents)
+            let shareText = Text(share(slice.cents, of: total))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+            if typeSize.isAccessibilitySize {
+                // The share keeps its line; the amount goes below it when both don't fit.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Spacing.m) {
+                        shareText
+                        AmountText(slice.cents)
+                    }
+                    VStack(alignment: .leading, spacing: Spacing.xxs) {
+                        shareText
+                        AmountText(slice.cents)
+                    }
+                }
+            } else {
+                HStack(spacing: Spacing.m) {
+                    shareText
+                    // Every amount takes the width of the total, so shares and amounts line up
+                    // in columns.
+                    ZStack(alignment: .trailing) {
+                        AmountText(total).hidden()
+                        AmountText(slice.cents)
+                    }
+                }
             }
         }
+        // The gap between entries opens the one it belongs to.
+        .padding(.vertical, Spacing.s)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
         .accessibilityValue(slice.id == otherID ? accessibilityAmount(slice) : "")

@@ -184,11 +184,6 @@ struct PortfolioOverviewView: View {
     @ViewBuilder
     private func loaded(_ data: PortfolioHoldings, proxy: ScrollViewProxy) -> some View {
         let performance = performanceResult
-        if missingCount > 0 {
-            OverviewMissingSection(count: missingCount, dismiss: dismissGaps) {
-                navigator.open(.activity(PortfolioActivityFilter(depotID: scope)))
-            }
-        }
         OverviewSummarySection(holdings: data, range: range, performance: performance) {
             let wasClosed = holdingsView == .closed
             holdingsView = .open
@@ -200,6 +195,11 @@ struct PortfolioOverviewView: View {
                 withAnimation {
                     proxy.scrollTo(OverviewUnpricedSection.anchor, anchor: .top)
                 }
+            }
+        }
+        if missingCount > 0 {
+            OverviewMissingSection(count: missingCount, dismiss: dismissGaps) {
+                navigator.open(.activity(PortfolioActivityFilter(depotID: scope)))
             }
         }
         OverviewValueSection(

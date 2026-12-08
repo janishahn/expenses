@@ -740,12 +740,28 @@ private struct NetWorthSection: View {
                 EmptyView()
             case .success(let data):
                 let points = thinned(data.points)
-                section(today: points.last) {
+                section {
                     VStack(alignment: .leading, spacing: Spacing.m) {
-                        if !data.unpriced.isEmpty {
-                            Text(unpricedText(data.unpriced.count))
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 0) {
+                            if let today = points.last {
+                                // At the largest sizes "today" goes under the amount rather than
+                                // breaking.
+                                ViewThatFits(in: .horizontal) {
+                                    HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
+                                        todayAmount(today)
+                                        todayWord
+                                    }
+                                    VStack(alignment: .leading, spacing: 0) {
+                                        todayAmount(today)
+                                        todayWord
+                                    }
+                                }
+                            }
+                            if !data.unpriced.isEmpty {
+                                Text(unpricedText(data.unpriced.count))
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                         chart(points, unpriced: !data.unpriced.isEmpty)
                         ChartLegend {
@@ -760,38 +776,25 @@ private struct NetWorthSection: View {
         }
     }
 
-    private func section(today: PortfolioNetWorthPoint? = nil, @ViewBuilder content: () -> some View) -> some View {
+    // The card's lead figure.
+    private func todayAmount(_ today: PortfolioNetWorthPoint) -> some View {
+        FittingAmount {
+            AmountText(today.totalCents, decimals: false)
+        }
+        .font(.title3.weight(.semibold))
+    }
+
+    private var todayWord: some View {
+        Text("today")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+    }
+
+    private func section(@ViewBuilder content: () -> some View) -> some View {
         Section {
             content()
         } header: {
-            Button(action: openPortfolio) {
-                HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
-                    AdaptiveRow(alignment: .firstTextBaseline) {
-                        Text("Net worth")
-                    } trailing: {
-                        if let today {
-                            // At the largest sizes "today" goes under the amount rather than
-                            // breaking.
-                            ViewThatFits(in: .horizontal) {
-                                HStack(spacing: Spacing.xs) {
-                                    AmountText(today.totalCents, decimals: false)
-                                    Text("today")
-                                }
-                                VStack(alignment: .leading, spacing: 0) {
-                                    AmountText(today.totalCents, decimals: false)
-                                    Text("today")
-                                }
-                            }
-                            .font(.subheadline)
-                        }
-                    }
-                    Image(systemName: "chevron.forward")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Opens Portfolio")
+            SectionLink(title: "Net worth", destination: "Portfolio", action: openPortfolio)
         }
         .expensesRowBackground()
     }

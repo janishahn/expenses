@@ -692,12 +692,30 @@ struct OverviewPeriodSection: View {
                     AmountText(data.flowCents, signed: true)
                 }
                 row("Money-weighted return") {
-                    Text(data.irr.map { "\(AppFormatters.percentChange($0))\(data.irrAnnualized ? " a year" : "")" } ?? "–")
-                }
-                row("Max drawdown") {
-                    if let drawdown = data.maxDrawdown, let from = data.maxDrawdownFrom, let to = data.maxDrawdownTo {
-                        Text("\(AppFormatters.percentChange(drawdown)) \(AppFormatters.fromTo(from, to))")
+                    if let irr = data.irr {
+                        HStack(spacing: Spacing.xs) {
+                            PercentChangeText(irr)
+                            if data.irrAnnualized {
+                                Text("a year")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                     } else {
+                        Text("–")
+                    }
+                }
+                if let drawdown = data.maxDrawdown, let from = data.maxDrawdownFrom, let to = data.maxDrawdownTo {
+                    VStack(alignment: .leading, spacing: Spacing.xxs) {
+                        row("Max drawdown") {
+                            Text(AppFormatters.percentChange(drawdown))
+                        }
+                        Text(AppFormatters.fromTo(from, to))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                } else {
+                    row("Max drawdown") {
                         Text("–")
                     }
                 }
@@ -727,7 +745,6 @@ struct OverviewPeriodSection: View {
         } trailing: {
             value()
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
     }

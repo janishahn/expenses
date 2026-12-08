@@ -206,7 +206,7 @@ struct ImportBookingRow: View {
 
 /// A position of the bank's holdings file: the name found for its ISIN, else the file's
 /// (wrapped, never cut), its cost, and its shares below. Without an ISIN, its WKN and an
-/// ISIN field follow.
+/// ISIN field follow in the same row, so each holding reads as one.
 struct ImportHoldingRow: View {
     let holding: PortfolioImportHolding
     @Binding var typed: String
@@ -221,29 +221,32 @@ struct ImportHoldingRow: View {
         } trailing: {
             AmountText(holding.costCents)
         } below: {
-            Text("\(AppFormatters.shares(holding.quantityE8)) shares at cost")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
-        .accessibilityElement(children: .combine)
-        if holding.isin == nil {
-            LabeledContent("WKN", value: holding.wkn)
-            LabeledContent {
-                TextField("Required", text: Binding(
-                    get: { typed },
-                    // Not cut to 12 characters: a field whose value stays the same keeps
-                    // showing what was typed. Import waits for a valid ISIN instead.
-                    set: { typed = $0.trimmingCharacters(in: .whitespaces).uppercased() }
-                ))
-                .multilineTextAlignment(.trailing)
-                .textInputAutocapitalization(.characters)
-                .autocorrectionDisabled()
-                .disabled(disabled)
-                .accessibilityLabel("ISIN of \(holding.fileName)")
-            } label: {
-                Text("ISIN")
+            VStack(alignment: .leading, spacing: Spacing.s) {
+                Text("\(AppFormatters.shares(holding.quantityE8)) shares at cost")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                if holding.isin == nil {
+                    LabeledContent("WKN", value: holding.wkn)
+                    LabeledContent {
+                        TextField("Required", text: Binding(
+                            get: { typed },
+                            // Not cut to 12 characters: a field whose value stays the same keeps
+                            // showing what was typed. Import waits for a valid ISIN instead.
+                            set: { typed = $0.trimmingCharacters(in: .whitespaces).uppercased() }
+                        ))
+                        .multilineTextAlignment(.trailing)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                        .disabled(disabled)
+                        .accessibilityLabel("ISIN of \(holding.fileName)")
+                    } label: {
+                        Text("ISIN")
+                    }
+                }
             }
         }
+        // The ISIN field stays its own element.
+        .accessibilityElement(children: holding.isin == nil ? .contain : .combine)
     }
 }
 
@@ -314,7 +317,7 @@ struct ImportPreviewSections: View {
                 }
             }
             if let chooseOther {
-                Button("Choose Other Files", action: chooseOther)
+                Button("Choose Other Files", systemImage: "folder", action: chooseOther)
                     .disabled(disabled)
             }
         }
@@ -342,8 +345,13 @@ struct ImportPreviewSections: View {
         }
 
         if let holdings = preview.holdings, !holdings.alreadyImported, !blocked {
+            if holdings.positions.contains(where: { $0.isinLookup != .found }) {
+                Section {
+                    ImportISINLookupLines(positions: holdings.positions, disabled: disabled, retry: retry)
+                }
+                .expensesRowBackground()
+            }
             Section {
-                ImportISINLookupLines(positions: holdings.positions, disabled: disabled, retry: retry)
                 ForEach(holdings.positions, id: \.wkn) { holding in
                     ImportHoldingRow(
                         holding: holding,
