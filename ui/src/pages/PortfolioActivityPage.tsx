@@ -927,21 +927,26 @@ function PortfolioActivityPage() {
     </ViewRow>
   )
 
-  // A month's net needs to know which depots are paper ones.
+  // A month's net needs to know which depots are paper ones. The dialogs stay beside the panel in
+  // every state, so one opened while the list loads keeps what was entered.
   if (bookings.isLoading || depots.isLoading || corrections.isLoading) {
     return (
-      <Panel title="Activity" actions={actions} viewRow={viewRow}>
-        <LoadingBody label="Loading bookings…" />
+      <>
+        <Panel title="Activity" actions={actions} viewRow={viewRow}>
+          <LoadingBody label="Loading bookings…" />
+        </Panel>
         {dialogs}
-      </Panel>
+      </>
     )
   }
   if (bookings.error || !bookings.data || !depots.data || corrections.isError) {
     return (
-      <Panel title="Activity" actions={actions} viewRow={viewRow}>
-        <ErrorBody message="Unable to load bookings." />
+      <>
+        <Panel title="Activity" actions={actions} viewRow={viewRow}>
+          <ErrorBody message="Unable to load bookings." />
+        </Panel>
         {dialogs}
-      </Panel>
+      </>
     )
   }
 
@@ -974,41 +979,43 @@ function PortfolioActivityPage() {
   )
 
   return (
-    <Panel title="Activity" layout="fill" actions={actions} viewRow={viewRow}>
-      <PeekLayout
-        peek={null}
-        scroll={warnings}
-        main={
-          <>
-            {warnings ? (
-              <MissingBookings
-                depotId={filters.depot}
-                entries={missing}
-                transfersOut={transfersOut}
-                expanded={allMissing}
-                onExpand={() => setAllMissing(true)}
-                onAdd={(draft) => setEditing({ draft })}
-              />
-            ) : null}
-            <List label="Bookings" restoreScroll scroll={!warnings} footer={footer}>
-              {months.map((group) => (
-                <MonthRows
-                  key={group.month}
-                  month={group.month}
-                  rows={group.rows}
-                  accounts={depots.data}
-                  counted={counted}
-                  onEdit={(booking) => setEditing({ booking })}
-                  onSnapshot={setOpenSnapshot}
-                  onRemoved={() => invalidatePortfolio(queryClient)}
+    <>
+      <Panel title="Activity" layout="fill" actions={actions} viewRow={viewRow}>
+        <PeekLayout
+          peek={null}
+          scroll={warnings}
+          main={
+            <>
+              {warnings ? (
+                <MissingBookings
+                  depotId={filters.depot}
+                  entries={missing}
+                  transfersOut={transfersOut}
+                  expanded={allMissing}
+                  onExpand={() => setAllMissing(true)}
+                  onAdd={(draft) => setEditing({ draft })}
                 />
-              ))}
-            </List>
-          </>
-        }
-      />
+              ) : null}
+              <List label="Bookings" restoreScroll scroll={!warnings} footer={footer}>
+                {months.map((group) => (
+                  <MonthRows
+                    key={group.month}
+                    month={group.month}
+                    rows={group.rows}
+                    accounts={depots.data}
+                    counted={counted}
+                    onEdit={(booking) => setEditing({ booking })}
+                    onSnapshot={setOpenSnapshot}
+                    onRemoved={() => invalidatePortfolio(queryClient)}
+                  />
+                ))}
+              </List>
+            </>
+          }
+        />
+      </Panel>
       {dialogs}
-    </Panel>
+    </>
   )
 }
 
