@@ -88,12 +88,21 @@ def dividend_income(ledger: Ledger, book: PriceBook, today: date) -> DividendInc
         received[txn.instrument_id] += dividend_gross_cents(txn)
     rates = distribution_rates(ledger, replays, start, today)
     open_lots: dict[int, tuple[int, int]] = defaultdict(lambda: (0, 0))
-    for replay in replays.values():
+    # The shares in the market's units of today, which the rates are per: a
+    # depot may book a split days before the market's date.
+    in_market: dict[int, Fraction] = defaultdict(Fraction)
+    for account_id, replay in replays.items():
         for instrument_id, lots in replay.lots.items():
             quantity, cost = open_lots[instrument_id]
+            held = sum(lot.quantity_e8 for lot in lots)
             open_lots[instrument_id] = (
-                quantity + sum(lot.quantity_e8 for lot in lots),
+                quantity + held,
                 cost + sum(lot.cost_cents for lot in lots),
+            )
+            in_market[instrument_id] += (
+                held
+                * ledger.units(instrument_id, today)
+                / ledger.units(instrument_id, today, account_id)
             )
     priced = {
         holding.instrument.id: holding
@@ -106,7 +115,12 @@ def dividend_income(ledger: Ledger, book: PriceBook, today: date) -> DividendInc
             continue
         rate = rates.get(instrument_id, Decimal(0))
         # Micros per share × shares (e8) → cents.
-        projected = _cents(rate * quantity / 10**12)
+        projected = _cents(
+            rate
+            * Decimal(in_market[instrument_id].numerator)
+            / in_market[instrument_id].denominator
+            / 10**12
+        )
         holding = priced.get(instrument_id)
         paying.append(
             IncomeHolding(

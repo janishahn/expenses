@@ -938,3 +938,17 @@ def test_two_lots_moved_in_count_the_shares_kept_once() -> None:
     book = _book((date(2026, 3, 2), 100))
     result = performance(bookings.ledger(), book, date(2026, 3, 3), date(2026, 3, 3))
     assert result.ttwror == pytest.approx(-0.01)
+
+
+def test_a_split_booked_before_the_market_keeps_the_dividend_estimate() -> None:
+    # 100 shares paid 100 EUR; the depot books a 4:1 split before the market does.
+    bookings = _Bookings(_instrument())
+    bookings.buy(date(2026, 1, 5), 100, 1_000_000)
+    bookings.add("dividend", date(2026, 6, 1), gross_cents=10_000, net_cents=10_000)
+    bookings.add("split", date(2026, 12, 3), split_numerator=4, split_denominator=1)
+    bookings.market_splits = {1: [(date(2026, 12, 7), Fraction(4))]}
+    income = dividend_income(
+        bookings.ledger(), _book((date(2026, 12, 4), 100)), date(2026, 12, 5)
+    )
+    [holding] = income.holdings
+    assert holding.projected_gross_cents == 10_000
