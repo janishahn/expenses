@@ -1,3 +1,4 @@
+import { t } from "../../i18n/messages"
 import { useId, type CSSProperties, type ReactNode } from "react"
 import type { Icon } from "@phosphor-icons/react"
 import { DotsThreeIcon } from "@phosphor-icons/react/DotsThree"
@@ -42,7 +43,7 @@ export function Sheet({
             <div className={s.chEnd}>
               {actions}
               {menu ? (
-                <Menu label="More actions" trigger={<IconButton icon={DotsThreeIcon} label="More actions" />}>
+                <Menu label={t("More actions")} trigger={<IconButton icon={DotsThreeIcon} label={t("More actions")} />}>
                   {menu}
                 </Menu>
               ) : null}

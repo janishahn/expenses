@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { useNavigate } from "react-router-dom"
 import type { PortfolioDividendIncome } from "../app/api-types"
 import { formatDateRange, formatPercent } from "../app/format"
@@ -26,22 +27,16 @@ export function DividendIncome({ data }: { data: PortfolioDividendIncome }) {
   const sold = data.gross_cents - data.holdings.reduce((sum, holding) => sum + holding.received_gross_cents, 0)
   const from = new Date(Date.parse(`${data.start}T00:00:00Z`) + DAY).toISOString().slice(0, 10)
   return (
-    <Sheet title="Dividend income" meta={formatDateRange(from, data.end)} body="flush">
+    <Sheet title={t("Dividend income")} meta={formatDateRange(from, data.end)} body="flush">
       <ListHead {...COLUMNS}>
         <span />
-        <span>Security</span>
-        <Cell align="right" hide="mobile">
-          Last 12 months, gross
-        </Cell>
-        <Cell align="right">Next 12 months, estimate</Cell>
-        <Cell align="right" hide="mobile">
-          Yield
-        </Cell>
-        <Cell align="right" hide="mobile">
-          Yield on cost
-        </Cell>
+        <span>{t("Security")}</span>
+        <Cell align="right" hide="mobile">{t("Last 12 months, gross")}</Cell>
+        <Cell align="right">{t("Next 12 months, estimate")}</Cell>
+        <Cell align="right" hide="mobile">{t("Yield")}</Cell>
+        <Cell align="right" hide="mobile">{t("Yield on cost")}</Cell>
       </ListHead>
-      <List flat label="Dividend income">
+      <List flat label={t("Dividend income")}>
         {data.holdings.map((holding) => (
           <Row
             key={holding.instrument.id}
@@ -67,7 +62,7 @@ export function DividendIncome({ data }: { data: PortfolioDividendIncome }) {
         ))}
         {sold ? (
           <Row {...TOTAL_COLUMNS}>
-            <Cell tone="muted">Securities no longer held</Cell>
+            <Cell tone="muted">{t("Securities no longer held")}</Cell>
             <Cell align="right" hide="mobile">
               <Amount cents={sold} />
             </Cell>
@@ -79,7 +74,7 @@ export function DividendIncome({ data }: { data: PortfolioDividendIncome }) {
           </Row>
         ) : null}
         <Row {...TOTAL_COLUMNS}>
-          <Cell strong>Total before tax</Cell>
+          <Cell strong>{t("Total before tax")}</Cell>
           <Cell align="right" hide="mobile">
             <Amount cents={data.gross_cents} />
           </Cell>

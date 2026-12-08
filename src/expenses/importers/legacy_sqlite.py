@@ -9,6 +9,7 @@ from typing import Optional
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from expenses.core.localization import translate
 from expenses.db.models import (
     Category,
     IntervalUnit,
@@ -78,12 +79,16 @@ def _require_legacy_schema(con: sqlite3.Connection) -> None:
             "select name from sqlite_master where type='table' and name not like 'sqlite_%'"
         )
     except sqlite3.DatabaseError as exc:
-        raise ValueError("File is not a SQLite database") from exc
+        raise ValueError(translate("File is not a SQLite database")) from exc
     tables = {r[0] for r in cur.fetchall()}
     required_tables = {"categories", "transactions", "recurring_transactions"}
     missing = required_tables - tables
     if missing:
-        raise ValueError(f"Legacy DB missing tables: {', '.join(sorted(missing))}")
+        raise ValueError(
+            translate(
+                "Legacy DB missing tables: {value}", value=", ".join(sorted(missing))
+            )
+        )
 
     required_cols: dict[str, set[str]] = {
         "transactions": {
@@ -110,7 +115,11 @@ def _require_legacy_schema(con: sqlite3.Connection) -> None:
         missing_cols = cols - present
         if missing_cols:
             raise ValueError(
-                f"Legacy DB table '{table}' missing columns: {', '.join(sorted(missing_cols))}"
+                translate(
+                    "Legacy DB table '{table}' missing columns: {value}",
+                    table=table,
+                    value=", ".join(sorted(missing_cols)),
+                )
             )
 
 
@@ -122,16 +131,20 @@ def _parse_legacy_datetime(value: str) -> datetime:
         try:
             return datetime.strptime(value, "%Y-%m-%d %H:%M:%S")
         except ValueError as exc:
-            raise ValueError(f"Invalid legacy datetime: {value}") from exc
+            raise ValueError(
+                translate("Invalid legacy datetime: {value}", value=value)
+            ) from exc
 
 
 def _parse_amount_cents(amount_text: str) -> int:
     try:
         cents = int((Decimal(amount_text) * 100).quantize(Decimal("1")))
     except InvalidOperation as exc:
-        raise ValueError(f"Invalid legacy amount: {amount_text}") from exc
+        raise ValueError(
+            translate("Invalid legacy amount: {amount_text}", amount_text=amount_text)
+        ) from exc
     if cents < 0:
-        raise ValueError("Legacy amount must be non-negative")
+        raise ValueError(translate("Legacy amount must be non-negative"))
     return cents
 
 
@@ -140,15 +153,27 @@ def _check_legacy_rule(
 ) -> None:
     if not 1 <= interval <= MAX_RECURRING_INTERVAL_COUNT:
         raise ValueError(
-            f"Recurring '{description}': interval must be between 1 and "
-            f"{MAX_RECURRING_INTERVAL_COUNT}"
+            translate(
+                "Recurring '{description}': interval must be between 1 and {MAX_RECURRING_INTERVAL_COUNT}",
+                description=description,
+                MAX_RECURRING_INTERVAL_COUNT=MAX_RECURRING_INTERVAL_COUNT,
+            )
         )
     if amount_cents > MAX_AMOUNT_CENTS:
-        raise ValueError(f"Recurring '{description}': amount is too large")
+        raise ValueError(
+            translate(
+                "Recurring '{description}': amount is too large",
+                description=description,
+            )
+        )
     if not MIN_LEDGER_DATE <= start <= MAX_LEDGER_DATE:
         raise ValueError(
-            f"Recurring '{description}': start date must be between "
-            f"{MIN_LEDGER_DATE} and {MAX_LEDGER_DATE}"
+            translate(
+                "Recurring '{description}': start date must be between {MIN_LEDGER_DATE} and {MAX_LEDGER_DATE}",
+                description=description,
+                MIN_LEDGER_DATE=MIN_LEDGER_DATE,
+                MAX_LEDGER_DATE=MAX_LEDGER_DATE,
+            )
         )
 
 
@@ -177,7 +202,7 @@ class LegacySQLiteImportService:
 
     def preview(self, legacy_db_path: Path) -> LegacyDBPreview:
         if not legacy_db_path.exists():
-            raise ValueError("Legacy DB file not found")
+            raise ValueError(translate("Legacy DB file not found"))
 
         con = _connect_readonly(legacy_db_path)
         try:
@@ -209,7 +234,10 @@ class LegacySQLiteImportService:
             non_midnight = int(cur.fetchone()["n"])
             if non_midnight:
                 warnings.append(
-                    f"{non_midnight} transaction(s) have a time-of-day; only the date can be stored."
+                    translate(
+                        "{non_midnight} transaction(s) have a time-of-day; only the date can be stored.",
+                        non_midnight=non_midnight,
+                    )
                 )
 
             cur.execute(
@@ -243,7 +271,11 @@ class LegacySQLiteImportService:
             for (t, _lower_name), variants in case_collisions.items():
                 if len(variants) > 1:
                     warnings.append(
-                        f"Category casing differs for type={t}: {', '.join(sorted(variants))}"
+                        translate(
+                            "Category casing differs for type={t}: {value}",
+                            t=t,
+                            value=", ".join(sorted(variants)),
+                        )
                     )
 
             cur.execute(
@@ -306,7 +338,10 @@ class LegacySQLiteImportService:
 
             if unknown_recurrence:
                 warnings.append(
-                    f"Unknown recurrence_type(s) in legacy DB: {', '.join(sorted(unknown_recurrence))}"
+                    translate(
+                        "Unknown recurrence_type(s) in legacy DB: {value}",
+                        value=", ".join(sorted(unknown_recurrence)),
+                    )
                 )
 
             return LegacyDBPreview(
@@ -350,10 +385,18 @@ class LegacySQLiteImportService:
                     category_id = int(target.split(":", 1)[1])
                     cat = self.session.get(Category, category_id)
                     if not cat or cat.user_id != self.user_id:
-                        raise ValueError(f"Mapped category not found: {category_id}")
+                        raise ValueError(
+                            translate(
+                                "Mapped category not found: {category_id}",
+                                category_id=category_id,
+                            )
+                        )
                     if cat.type != legacy_type:
                         raise ValueError(
-                            f"Mapped category type mismatch for '{legacy_category}'"
+                            translate(
+                                "Mapped category type mismatch for '{legacy_category}'",
+                                legacy_category=legacy_category,
+                            )
                         )
                     category_id_by_legacy[legacy_key] = cat.id
                     continue
@@ -396,13 +439,20 @@ class LegacySQLiteImportService:
                     )
                     if not category_id:
                         raise ValueError(
-                            f"Missing mapping for category '{legacy_category}' ({legacy_type.value})"
+                            translate(
+                                "Missing mapping for category '{legacy_category}' ({value})",
+                                legacy_category=legacy_category,
+                                value=legacy_type.value,
+                            )
                         )
 
                     unit = _interval_unit_from_legacy(str(rr["recurrence_type"]))
                     if not unit:
                         raise ValueError(
-                            f"Unsupported recurrence_type: {rr['recurrence_type']}"
+                            translate(
+                                "Unsupported recurrence_type: {value}",
+                                value=rr["recurrence_type"],
+                            )
                         )
                     amount_cents = _parse_amount_cents(str(rr["amount_text"]))
                     start = date.fromisoformat(str(rr["start_date"]))
@@ -471,7 +521,11 @@ class LegacySQLiteImportService:
                 category_id = category_id_by_legacy.get((txn_type, legacy_category))
                 if not category_id:
                     raise ValueError(
-                        f"Missing mapping for category '{legacy_category}' ({txn_type.value})"
+                        translate(
+                            "Missing mapping for category '{legacy_category}' ({value})",
+                            legacy_category=legacy_category,
+                            value=txn_type.value,
+                        )
                     )
 
                 dt = _parse_legacy_datetime(str(r["transaction_date"]))

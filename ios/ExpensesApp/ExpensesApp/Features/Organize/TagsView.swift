@@ -11,39 +11,39 @@ private enum TagSort: String, ListSortKey {
     var title: String {
         switch self {
         case .spent:
-            "Spent"
+            AppLanguage.text("Spent")
         case .usage:
-            "Usage"
+            AppLanguage.text("Usage")
         case .name:
-            "Name"
+            AppLanguage.text("Name")
         case .created:
-            "Date Created"
+            AppLanguage.text("Date Created")
         }
     }
 
     var ascendingTitle: String {
         switch self {
         case .spent:
-            "Lowest First"
+            AppLanguage.text("Lowest First")
         case .usage:
-            "Least Used First"
+            AppLanguage.text("Least Used First")
         case .name:
-            "A to Z"
+            AppLanguage.text("A to Z")
         case .created:
-            "Oldest First"
+            AppLanguage.text("Oldest First")
         }
     }
 
     var descendingTitle: String {
         switch self {
         case .spent:
-            "Highest First"
+            AppLanguage.text("Highest First")
         case .usage:
-            "Most Used First"
+            AppLanguage.text("Most Used First")
         case .name:
-            "Z to A"
+            AppLanguage.text("Z to A")
         case .created:
-            "Newest First"
+            AppLanguage.text("Newest First")
         }
     }
 
@@ -64,18 +64,18 @@ func autoAddPhrase(_ period: TagAutoAttachPeriod) -> String {
     let start = AppFormatters.shortDay(AppFormatters.localDay(ruleDay(period.start)))
     let end = AppFormatters.shortDay(AppFormatters.localDay(ruleDay(period.end)))
     if today < period.start {
-        return "From \(start) to \(end)"
+        return AppLanguage.text("From \(start) to \(end)")
     }
     if today > period.end {
         // "10 – 24 Jul 2026"; the first day drops its month when both share it.
         let first = ruleDay(period.start), last = ruleDay(period.end)
-        let style = Date.FormatStyle(timeZone: .gmt)
+        let style = Date.FormatStyle(locale: AppFormatters.displayLocale, timeZone: .gmt)
         let sameMonth = period.start.prefix(7) == period.end.prefix(7)
         let sameYear = period.start.prefix(4) == period.end.prefix(4)
         let from = first.formatted(sameMonth ? style.day() : sameYear ? style.day().month(.abbreviated) : style.day().month(.abbreviated).year())
         return "\(from) – \(last.formatted(style.day().month(.abbreviated).year()))"
     }
-    return "Until \(end)"
+    return AppLanguage.text("Until \(end)")
 }
 
 /// Tags with their spending and use in the period; archived ones last.
@@ -101,15 +101,15 @@ struct TagsView: View {
                     }
                     .listRowBackground(Color.clear)
                 } else {
-                    band("Active", sorted(tags.filter { $0.archivedAt == nil }, by: sort))
-                    band("Archived", sorted(tags.filter { $0.archivedAt != nil }, by: ListSort(key: .name, ascending: true)))
+                    band(AppLanguage.text("Active"), sorted(tags.filter { $0.archivedAt == nil }, by: sort))
+                    band(AppLanguage.text("Archived"), sorted(tags.filter { $0.archivedAt != nil }, by: ListSort(key: .name, ascending: true)))
                 }
             } else if loadFailed {
-                UnavailableStateSection(title: "Couldn't load tags", systemImage: "exclamationmark.triangle", message: model.lastError?.message) {
+                UnavailableStateSection(title: AppLanguage.text("Couldn't load tags"), systemImage: "exclamationmark.triangle", message: model.lastError?.message) {
                     loadFailed = !(await model.loadTags())
                 }
             } else {
-                LoadingStateSection(title: "Loading tags")
+                LoadingStateSection(title: AppLanguage.text("Loading tags"))
             }
         }
         .refreshable {
@@ -292,7 +292,7 @@ struct AutoAddPopover: View {
     private func save() {
         let period = TagAutoAttachPeriod(start: AppFormatters.isoDay(start), end: AppFormatters.isoDay(end))
         guard period.end >= period.start else {
-            error = "The end must not be before the start."
+            error = AppLanguage.text("The end must not be before the start.")
             return
         }
         onDone(period)
@@ -331,14 +331,14 @@ private struct AddTagSheet: View {
                         Button {
                             excluded.toggle()
                         } label: {
-                            EntryChip("Exclude from budgets", systemImage: "nosign", isSet: excluded)
+                            EntryChip(AppLanguage.text("Exclude from budgets"), systemImage: "nosign", isSet: excluded)
                         }
                         .accessibilityAddTraits(excluded ? .isSelected : [])
 
                         Button {
                             hiddenFromFilters.toggle()
                         } label: {
-                            EntryChip("Hide from filters", systemImage: "line.3.horizontal.decrease", isSet: hiddenFromFilters)
+                            EntryChip(AppLanguage.text("Hide from filters"), systemImage: "line.3.horizontal.decrease", isSet: hiddenFromFilters)
                         }
                         .accessibilityAddTraits(hiddenFromFilters ? .isSelected : [])
 
@@ -348,7 +348,7 @@ private struct AddTagSheet: View {
                             EntryChip(autoAdd.map { "Auto-add \(autoAddRange($0))" } ?? "Auto-add", systemImage: "calendar", isSet: autoAdd != nil)
                         }
                         .popover(isPresented: $choosingAutoAdd) {
-                            AutoAddPopover(period: autoAdd, confirm: "Done", onTurnOff: autoAdd == nil ? nil : { autoAdd = nil }) {
+                            AutoAddPopover(period: autoAdd, confirm: AppLanguage.text("Done"), onTurnOff: autoAdd == nil ? nil : { autoAdd = nil }) {
                                 autoAdd = $0
                             }
                         }
@@ -389,7 +389,7 @@ private struct AddTagSheet: View {
 
     private func submit() async {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        nameError = trimmed.isEmpty ? "Enter a tag name." : nil
+        nameError = trimmed.isEmpty ? AppLanguage.text("Enter a tag name.") : nil
         formError = nil
         guard !trimmed.isEmpty else {
             return
@@ -406,7 +406,7 @@ private struct AddTagSheet: View {
         if await model.saveTag(id: nil, body: body) {
             dismiss()
         } else {
-            formError = model.lastError?.message ?? "Unable to create tag."
+            formError = model.lastError?.message ?? AppLanguage.text("Unable to create tag.")
         }
     }
 }

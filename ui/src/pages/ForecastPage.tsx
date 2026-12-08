@@ -1,3 +1,5 @@
+import { formatLocale, t } from "../i18n/messages"
+import { categoryLabel } from "../app/categories"
 import { useQuery } from "@tanstack/react-query"
 import { FlaskIcon } from "@phosphor-icons/react/Flask"
 import { InfoIcon } from "@phosphor-icons/react/Info"
@@ -31,9 +33,9 @@ type ForecastResponse = components["schemas"]["ForecastResponseOut"]
 type Horizon = "3" | "6" | "12"
 type Mode = "recurring" | "full"
 
-const SHORT_MONTH = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" })
-const MONTH_YEAR = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: "UTC" })
-const MONTH_LONG = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })
+const SHORT_MONTH = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "short", timeZone: "UTC" })
+const MONTH_YEAR = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "short", year: "numeric", timeZone: "UTC" })
+const MONTH_LONG = new Intl.DateTimeFormat(formatLocale("en-GB"), { month: "long", year: "numeric", timeZone: "UTC" })
 
 const OUTLOOK_COLUMNS: Columns = {
   columns: "minmax(0, 1fr) 130px 130px 140px 180px",
@@ -52,7 +54,7 @@ function monthDate(month: string): Date {
 
 // The month a "months until negative" count points at: 0 is this month, n is the nth forecast month.
 function monthAt(months: ForecastMonth[], count: number): string {
-  return count === 0 ? "This month" : MONTH_YEAR.format(monthDate(months[count - 1].month))
+  return count === 0 ? t("This month") : MONTH_YEAR.format(monthDate(months[count - 1].month))
 }
 
 // oxlint-disable-next-line complexity
@@ -82,28 +84,26 @@ function ForecastPage() {
   const update = (values: Record<string, string | null>) => setSearchParams(buildSearchParams(searchParams, values))
   // The header and view row stay in every state, so the page does not move when the forecast arrives.
   const actions = (
-    <LinkButton variant="ghost" icon={FlaskIcon} to={`/scenarios?horizon=${horizon}&mode=${mode}`}>
-      What If
-    </LinkButton>
+    <LinkButton variant="ghost" icon={FlaskIcon} to={`/scenarios?horizon=${horizon}&mode=${mode}`}>{t("What If")}</LinkButton>
   )
   const viewRow = (
     <ViewRow>
       <SegmentedControl
-        label="Forecast horizon"
+        label={t("Forecast horizon")}
         value={horizon}
         options={[
-          { value: "3", label: isDesktop ? "3 months" : "3M" },
-          { value: "6", label: isDesktop ? "6 months" : "6M" },
-          { value: "12", label: isDesktop ? "12 months" : "12M" },
+          { value: "3", label: isDesktop ? t("3 months") : "3M" },
+          { value: "6", label: isDesktop ? t("6 months") : "6M" },
+          { value: "12", label: isDesktop ? t("12 months") : "12M" },
         ]}
         onChange={(next) => update({ horizon: next, peek: null })}
       />
       <SegmentedControl
-        label="Forecast model"
+        label={t("Forecast model")}
         value={mode}
         options={[
-          { value: "recurring", label: "Recurring only" },
-          { value: "full", label: "With estimates" },
+          { value: "recurring", label: t("Recurring only") },
+          { value: "full", label: t("With estimates") },
         ]}
         onChange={(next) => update({ mode: next })}
       />
@@ -111,15 +111,15 @@ function ForecastPage() {
   )
   if (forecast.isLoading) {
     return (
-      <Panel title="Forecast" actions={actions} viewRow={viewRow}>
-        <LoadingBody label="Loading forecast…" />
+      <Panel title={t("Forecast")} actions={actions} viewRow={viewRow}>
+        <LoadingBody label={t("Loading forecast…")} />
       </Panel>
     )
   }
   if (forecast.error || !forecast.data) {
     return (
-      <Panel title="Forecast" actions={actions} viewRow={viewRow}>
-        <ErrorBody message="Unable to load forecast." />
+      <Panel title={t("Forecast")} actions={actions} viewRow={viewRow}>
+        <ErrorBody message={t("Unable to load forecast.")} />
       </Panel>
     )
   }
@@ -140,7 +140,7 @@ function ForecastPage() {
 
   // The year where it changes; phones show month names only.
   const labels = [
-    "Today",
+    t("Today"),
     ...months.map((row, index) =>
       (isDesktop && (index === 0 || row.month.endsWith("-01")) ? MONTH_YEAR : SHORT_MONTH).format(monthDate(row.month))
     ),
@@ -150,26 +150,36 @@ function ForecastPage() {
   const low = [data.start_balance_cents, ...months.map((row) => row.end_balance_p10_cents)]
   const high = [data.start_balance_cents, ...months.map((row) => row.end_balance_p90_cents)]
 
+  const count = data.model.history_months
+  const history = (count === 1 ? t("{count} month", { count: count }) : t("{count} months", { count: count }))
   const modelNote =
     data.model.method === "recurring_only"
-      ? "Recurring commitments only."
-      : `${data.model.method === "seasonal_average" ? "Seasonal average" : "Recent average"} of ${data.model.history_months} ${data.model.history_months === 1 ? "month" : "months"} of history.`
+      ? t("Recurring commitments only.")
+      : data.model.method === "seasonal_average"
+        ? t("Seasonal average based on {history} of data.", { history })
+        : t("Recent average based on {history} of data.", { history })
 
   const belowZero: Metric = (() => {
-    if (data.start_balance_cents < 0) return { label: "Below zero", value: "Today" }
+    if (data.start_balance_cents < 0) return { label: t("Below zero"), value: t("Today") }
     if (summary.months_until_negative !== null) {
-      return { label: "Below zero", value: monthAt(months, summary.months_until_negative), detail: "likely" }
+      return { label: t("Below zero"), value: monthAt(months, summary.months_until_negative), detail: t("likely") }
     }
     if (summary.risk_months_until_negative !== null) {
-      const at = monthAt(months, summary.risk_months_until_negative)
-      return { label: "Below zero", value: "Not expected", detail: `possible ${at === "This month" ? "this month" : `in ${at}`} within the ${RANGE_LABEL}` }
+      const riskMonth = summary.risk_months_until_negative
+      return {
+        label: t("Below zero"),
+        value: t("Not expected"),
+        detail: riskMonth === 0
+          ? t("possible this month within the {range}", { range: RANGE_LABEL })
+          : t("possible in {month} within the {range}", { month: monthAt(months, riskMonth), range: RANGE_LABEL }),
+      }
     }
-    return { label: "Below zero", value: "Not expected" }
+    return { label: t("Below zero"), value: t("Not expected") }
   })()
 
   const metrics: Metric[] = [
     {
-      label: last ? `Balance in ${MONTH_YEAR.format(monthDate(last.month))}` : "Balance",
+      label: last ? t("Balance in {value}", { value: MONTH_YEAR.format(monthDate(last.month)) }) : t("Balance"),
       value: <Amount cents={summary.projected_balance_cents} decimals={false} />,
       detail:
         summary.projected_balance_p10_cents !== null && summary.projected_balance_p90_cents !== null ? (
@@ -177,11 +187,11 @@ function ForecastPage() {
             {RANGE_LABEL} <AmountRange low={summary.projected_balance_p10_cents} high={summary.projected_balance_p90_cents} />
           </>
         ) : (
-          `after ${horizon} months`
+          t("after {horizon} months", { horizon })
         ),
     },
     {
-      label: "Average monthly net",
+      label: t("Average monthly net"),
       value: (
         <Amount
           cents={summary.average_monthly_net_cents}
@@ -195,14 +205,14 @@ function ForecastPage() {
   ]
 
   const legend: LegendEntry[] = [
-    { key: "expected", label: mode === "full" ? "Likely" : "Recurring only", color: "var(--ink)", mark: "line" },
-    ...(recurringOnly ? [{ key: "recurring", label: "Recurring only", color: "var(--ink-3)", mark: "line" as const }] : []),
+    { key: "expected", label: mode === "full" ? t("Likely") : t("Recurring only"), color: "var(--ink)", mark: "line" },
+    ...(recurringOnly ? [{ key: "recurring", label: t("Recurring only"), color: "var(--ink-3)", mark: "line" as const }] : []),
     ...(interval ? [{ key: "range", label: RANGE_LABEL, color: "var(--band)", mark: "area" as const }] : []),
   ]
 
   const peekRow = months.find((row) => row.month === peekMonth)
   const peek = peekRow ? (
-    <Peek parent="Forecast" title={MONTH_LONG.format(monthDate(peekRow.month))} onClose={closePeek}>
+    <Peek parent={t("Forecast")} title={MONTH_LONG.format(monthDate(peekRow.month))} onClose={closePeek}>
       <PeekHeadline title={MONTH_LONG.format(monthDate(peekRow.month))} figure={<Amount cents={peekRow.end_balance_cents} />} />
       <PropertyList>
         {peekRow.end_balance_p10_cents !== null && peekRow.end_balance_p90_cents !== null ? (
@@ -210,22 +220,22 @@ function ForecastPage() {
             <AmountRange low={peekRow.end_balance_p10_cents} high={peekRow.end_balance_p90_cents} />
           </Property>
         ) : null}
-        <Property label="Lowest">
+        <Property label={t("Lowest")}>
           <Amount cents={peekRow.minimum_balance_cents} tone={peekRow.minimum_balance_cents < 0 ? "over" : undefined} />
         </Property>
-        <Property label="Income">
+        <Property label={t("Income")}>
           <Amount cents={peekRow.projected_income_cents} kind="income" />
         </Property>
-        <Property label="Expenses">
+        <Property label={t("Expenses")}>
           <Amount cents={peekRow.projected_expenses_cents} kind="expense" />
         </Property>
-        <Property label="Net">
+        <Property label={t("Net")}>
           <Amount cents={peekRow.projected_net_cents} kind="signed" />
         </Property>
       </PropertyList>
-      <PeekSection title="Recurring">
+      <PeekSection title={t("Recurring")}>
         {peekRow.breakdown.recurring_rules.length ? (
-          <List flat label="Recurring">
+          <List flat label={t("Recurring")}>
             {peekRow.breakdown.recurring_rules.map((rule, index) => (
               <Row key={`${rule.rule_id}-${index}`} columns={ITEM_COLUMNS}>
                 <CategoryGlyph
@@ -241,17 +251,17 @@ function ForecastPage() {
             ))}
           </List>
         ) : (
-          <EmptyState inline>None</EmptyState>
+          <EmptyState inline>{t("None")}</EmptyState>
         )}
       </PeekSection>
       {mode === "full" ? (
-        <PeekSection title="Estimated">
+        <PeekSection title={t("Estimated")}>
           {peekRow.breakdown.variable_estimates.length || peekRow.breakdown.variable_income_estimates.length ? (
-            <List flat label="Estimated">
+            <List flat label={t("Estimated")}>
               {peekRow.breakdown.variable_income_estimates.map((entry) => (
                 <Row key={`income-${entry.category_id}`} columns={ITEM_COLUMNS}>
                   <CategoryGlyph color={categoryColors(entry.category_id)} icon={entry.icon} name={entry.name} />
-                  <Cell>{entry.name}</Cell>
+                  <Cell>{categoryLabel(entry.name)}</Cell>
                   <AmountCell>
                     <Amount cents={entry.amount_cents} kind="income" />
                   </AmountCell>
@@ -260,7 +270,7 @@ function ForecastPage() {
               {peekRow.breakdown.variable_estimates.map((entry) => (
                 <Row key={`expense-${entry.category_id}`} columns={ITEM_COLUMNS}>
                   <CategoryGlyph color={categoryColors(entry.category_id)} icon={entry.icon} name={entry.name} />
-                  <Cell>{entry.name}</Cell>
+                  <Cell>{categoryLabel(entry.name)}</Cell>
                   <AmountCell>
                     <Amount cents={entry.amount_cents} kind="expense" />
                   </AmountCell>
@@ -268,13 +278,13 @@ function ForecastPage() {
               ))}
             </List>
           ) : (
-            <EmptyState inline>None</EmptyState>
+            <EmptyState inline>{t("None")}</EmptyState>
           )}
         </PeekSection>
       ) : null}
-      <PeekSection title="One-time">
+      <PeekSection title={t("One-time")}>
         {peekRow.breakdown.one_time_events.length ? (
-          <List flat label="One-time">
+          <List flat label={t("One-time")}>
             {peekRow.breakdown.one_time_events.map((event, index) => (
               <Row key={`${event.name}-${index}`} columns={ITEM_COLUMNS}>
                 <span />
@@ -286,7 +296,7 @@ function ForecastPage() {
             ))}
           </List>
         ) : (
-          <EmptyState inline>None</EmptyState>
+          <EmptyState inline>{t("None")}</EmptyState>
         )}
       </PeekSection>
     </Peek>
@@ -294,7 +304,7 @@ function ForecastPage() {
 
   return (
     <Panel
-      title="Forecast"
+      title={t("Forecast")}
       layout="fill"
       peekOpen={peek !== null}
       actions={actions}
@@ -307,10 +317,10 @@ function ForecastPage() {
           <>
             <MetricStrip metrics={metrics} />
             <ChartCard
-              title="Balance"
+              title={t("Balance")}
               controls={
                 // A click or tap opens the model's description, so touch reaches it too.
-                <Popover note align="end" label="Forecast model" trigger={<IconButton icon={InfoIcon} label="Forecast model" />}>
+                <Popover note align="end" label={t("Forecast model")} trigger={<IconButton icon={InfoIcon} label={t("Forecast model")} />}>
                   {modelNote}
                 </Popover>
               }
@@ -318,9 +328,7 @@ function ForecastPage() {
                 data.current_month_net_cents
                   ? {
                       note: (
-                        <>
-                          Includes <Amount cents={data.current_month_net_cents} kind="signed" /> still expected this month
-                        </>
+                        <>{t("Includes")} <Amount cents={data.current_month_net_cents} kind="signed" /> {t("still expected this month")}</>
                       ),
                     }
                   : undefined
@@ -328,12 +336,12 @@ function ForecastPage() {
               legend={legend}
               table={
                 <ChartTable
-                  label="Projected balance by month"
-                  columns={["Month", mode === "full" ? "Likely" : "Balance", ...(interval ? [RANGE_LABEL] : []), ...(recurringOnly ? ["Recurring only"] : [])]}
+                  label={t("Projected balance by month")}
+                  columns={[t("Month"), mode === "full" ? t("Likely") : t("Balance"), ...(interval ? [RANGE_LABEL] : []), ...(recurringOnly ? [t("Recurring only")] : [])]}
                   rows={labels.map((_, index) => ({
                     key: String(index),
                     cells: [
-                      index === 0 ? "Today" : MONTH_YEAR.format(monthDate(months[index - 1].month)),
+                      index === 0 ? t("Today") : MONTH_YEAR.format(monthDate(months[index - 1].month)),
                       <Amount cents={expected[index]} />,
                       ...(interval
                         ? [
@@ -341,7 +349,7 @@ function ForecastPage() {
                               "–"
                             ) : (
                               <>
-                                <Amount cents={low[index] as number} /> to <Amount cents={high[index] as number} />
+                                <Amount cents={low[index] as number} /> {t("to")} <Amount cents={high[index] as number} />
                               </>
                             ),
                           ]
@@ -370,14 +378,14 @@ function ForecastPage() {
                   bands={interval ? [{ key: "range", lo: low, hi: high }] : []}
                   tooltip={(index) =>
                     index === 0 ? (
-                      <ChartTooltip title="Today" rows={[{ key: "balance", label: "Balance", value: <Amount cents={expected[0]} /> }]} />
+                      <ChartTooltip title={t("Today")} rows={[{ key: "balance", label: t("Balance"), value: <Amount cents={expected[0]} /> }]} />
                     ) : (
                       <ChartTooltip
                         title={MONTH_YEAR.format(monthDate(months[index - 1].month))}
                         rows={[
                           {
                             key: "expected",
-                            label: mode === "full" ? "Likely" : "Balance",
+                            label: mode === "full" ? t("Likely") : t("Balance"),
                             value: <Amount cents={expected[index]} />,
                             color: "var(--ink)",
                             mark: "line",
@@ -397,7 +405,7 @@ function ForecastPage() {
                             ? [
                                 {
                                   key: "recurring",
-                                  label: "Recurring only",
+                                  label: t("Recurring only"),
                                   value: <Amount cents={recurringOnly[index]} />,
                                   color: "var(--ink-3)",
                                   mark: "line" as const,
@@ -411,16 +419,14 @@ function ForecastPage() {
                 />
               )}
             </ChartCard>
-            <List scroll={false} label="Monthly outlook">
+            <List scroll={false} label={t("Monthly outlook")}>
               <ListHead {...outlookColumns}>
-                <span>Month</span>
-                <Cell align="right" hide="narrow">
-                  Income
-                </Cell>
+                <span>{t("Month")}</span>
+                <Cell align="right" hide="narrow">{t("Income")}</Cell>
                 <Cell align="right" hide="narrow">
                   Expenses
                 </Cell>
-                <Cell align="right">End balance</Cell>
+                <Cell align="right">{t("End balance")}</Cell>
                 {interval ? (
                   <Cell align="right" hide="narrow">
                     {RANGE_LABEL}
@@ -440,9 +446,7 @@ function ForecastPage() {
                     {row.crosses_negative ? (
                       <>
                         {" "}
-                        <Status icon={WarningIcon} tone="bad">
-                          Dips below zero
-                        </Status>
+                        <Status icon={WarningIcon} tone="bad">{t("Dips below zero")}</Status>
                       </>
                     ) : null}
                   </Cell>

@@ -4,12 +4,14 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
 
+    @AppStorage(AppLanguage.preferenceKey) private var language = AppLanguage.system
+
     var body: some View {
         @Bindable var model = model
 
         List {
             Section {
-                link("Account", systemImage: "person.crop.circle") { AccountSettingsView() }
+                link(AppLanguage.text("Account"), systemImage: "person.crop.circle") { AccountSettingsView() }
                 Picker(selection: $model.appearancePreference) {
                     Text("System").tag("system")
                     Text("Light").tag("light")
@@ -18,8 +20,16 @@ struct SettingsView: View {
                     Label("Appearance", systemImage: "circle.lefthalf.filled")
                 }
                 .pickerStyle(.menu)
+                Picker(selection: $language) {
+                    Text("System").tag(AppLanguage.system)
+                    Text(verbatim: "English").tag(AppLanguage.english)
+                    Text(verbatim: "Deutsch").tag(AppLanguage.german)
+                } label: {
+                    Label("Language", systemImage: "globe")
+                }
+                .pickerStyle(.menu)
                 // The web keeps the phone tab bar in Appearance.
-                link("Tab Bar", systemImage: "menubar.dock.rectangle") { TabBarSettingsView() }
+                link(AppLanguage.text("Tab Bar"), systemImage: "menubar.dock.rectangle") { TabBarSettingsView() }
             }
             .expensesRowBackground()
 
@@ -28,25 +38,25 @@ struct SettingsView: View {
             // Sections of a module that is off hide.
             Section {
                 if model.modules.expenses {
-                    link("Categorization", systemImage: "square.on.circle") { CategorizationSettingsView() }
+                    link(AppLanguage.text("Categorization"), systemImage: "square.on.circle") { CategorizationSettingsView() }
                     if model.aiFeatures.contains("spending_chat") {
-                        link("Assistant", systemImage: "bubble.left.and.bubble.right") { AssistantSettingsView() }
+                        link(AppLanguage.text("Assistant"), systemImage: "bubble.left.and.bubble.right") { AssistantSettingsView() }
                     }
-                    link("Balance Snapshots", systemImage: "scalemass") { BalanceSnapshotsView() }
+                    link(AppLanguage.text("Balance Snapshots"), systemImage: "scalemass") { BalanceSnapshotsView() }
                 }
                 if model.modules.portfolio {
-                    link("Depots", systemImage: "building.columns") { DepotsView() }
+                    link(AppLanguage.text("Depots"), systemImage: "building.columns") { DepotsView() }
                 }
-                link("Import and Export", systemImage: "arrow.up.arrow.down") { ImportExportView() }
+                link(AppLanguage.text("Import and Export"), systemImage: "arrow.up.arrow.down") { ImportExportView() }
             }
             .expensesRowBackground()
 
             Section {
-                link("Diagnostics", systemImage: "stethoscope") { DiagnosticsView() }
+                link(AppLanguage.text("Diagnostics"), systemImage: "stethoscope") { DiagnosticsView() }
             }
             .expensesRowBackground()
         }
-        .navigationTitle("Settings")
+        .navigationTitle(AppLanguage.text("Settings"))
         .expensesScreenStyle()
     }
 

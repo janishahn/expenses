@@ -1,3 +1,4 @@
+import { formatLocale, t } from "../i18n/messages"
 import { useEffect, useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { ArrowsLeftRightIcon } from "@phosphor-icons/react/ArrowsLeftRight"
@@ -78,8 +79,8 @@ const COLUMNS: Columns = {
 }
 
 // en-US, because en-GB writes September as "Sept".
-const SHORT_MONTH = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" })
-const LONG_MONTH = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" })
+const SHORT_MONTH = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "short", timeZone: "UTC" })
+const LONG_MONTH = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "long", timeZone: "UTC" })
 const utcDate = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`)
 // "3 Dec": the row's day, under a band that names the month and year.
 const dayLabel = (iso: string) => `${Number(iso.slice(8, 10))} ${SHORT_MONTH.format(utcDate(iso))}`
@@ -91,22 +92,23 @@ function monthLabel(month: string): string {
 
 const KINDS = Object.keys(BOOKING_KIND_LABEL) as PortfolioTransactionKind[]
 const SOURCE_MARK: Partial<Record<PortfolioTransaction["source"], { icon: typeof FilePdfIcon; label: string }>> = {
-  csv: { icon: FileCsvIcon, label: "Imported from a CSV file" },
-  consorsbank_pdf: { icon: FilePdfIcon, label: "Imported from a PDF" },
-  ing_pdf: { icon: FilePdfIcon, label: "Imported from a PDF" },
+  csv: { icon: FileCsvIcon, label: t("Imported from a CSV file") },
+  consorsbank_pdf: { icon: FilePdfIcon, label: t("Imported from a PDF") },
+  ing_pdf: { icon: FilePdfIcon, label: t("Imported from a PDF") },
 }
 
-const plural = (count: number, word: string) => `${formatCount(count)} ${word}${count === 1 ? "" : "s"}`
 
 // "12 bookings", or "14 entries" once the ledger's own entries are among them.
 const countText = (rows: number, bookings: number) =>
-  rows === bookings ? plural(rows, "booking") : `${formatCount(rows)} ${rows === 1 ? "entry" : "entries"}`
+  rows === bookings
+    ? (rows === 1 ? t("1 booking") : t("{count} bookings", { count: formatCount(rows) }))
+    : (rows === 1 ? t("1 entry") : t("{count} entries", { count: formatCount(rows) }))
 
 // The missing bookings list shows this many before "All N"; the phone shows one, so the ledger
 // stays in its first screen.
 const MISSING_SHOWN = 3
 const MISSING_SHOWN_MOBILE = 1
-const SNAPSHOT_TITLE = "Holdings from the bank file"
+const SNAPSHOT_TITLE = t("Holdings from the bank file")
 // Fixed figure tracks, so the column labels sit over every row's figures.
 const SNAPSHOT_POSITION_COLUMNS: Columns = {
   columns: "18px minmax(0, 1fr) 120px 120px",
@@ -346,7 +348,7 @@ function DerivedRow({ entry, transfer, accounts }: { entry: PortfolioDerivedEntr
       <InstrumentGlyph instrument={entry.instrument} />
       <Cell strong>{name}</Cell>
       <Cell tone="muted">{dayLabel(entry.occurred_on)}</Cell>
-      <Cell tone="muted">{transfer ? "Shares missing before this transfer" : DERIVED_LABEL[entry.reason]}</Cell>
+      <Cell tone="muted">{transfer ? t("Shares missing before this transfer") : DERIVED_LABEL[entry.reason]}</Cell>
       <Cell hide="narrow" />
       <Cell tone="muted" hide="narrow">
         {depotName(accounts, entry.account_id)}
@@ -362,15 +364,15 @@ function DerivedRow({ entry, transfer, accounts }: { entry: PortfolioDerivedEntr
 // Removing a holdings file is never refused; what only it explained then shows as missing shares.
 async function removeSnapshot(id: number, onRemoved: () => Promise<void>): Promise<void> {
   const confirmed = await confirmDialog({
-    title: "Remove these holdings?",
-    description: "Sales that only this file explains will then have missing shares.",
-    confirmLabel: "Remove",
+    title: t("Remove these holdings?"),
+    description: t("Sales that only this file explains will then have missing shares."),
+    confirmLabel: t("Remove"),
   })
   if (!confirmed) return
   try {
     await apiFetch(`/api/portfolio/snapshots/${id}`, { method: "DELETE" })
   } catch (failure) {
-    showToast({ message: getApiErrorMessage(failure, "Unable to remove the holdings.") })
+    showToast({ message: getApiErrorMessage(failure, t("Unable to remove the holdings.")) })
     return
   }
   await onRemoved()
@@ -393,9 +395,7 @@ function SnapshotRow({
       label={`${SNAPSHOT_TITLE}, ${formatShortDate(snapshot.taken_on)}`}
       onOpen={onOpen}
       contextMenu={
-        <MenuItem icon={TrashIcon} danger onSelect={onRemove}>
-          Remove
-        </MenuItem>
+        <MenuItem icon={TrashIcon} danger onSelect={onRemove}>{t("Remove")}</MenuItem>
       }
     >
       <Cell hide="mobile" />
@@ -404,7 +404,7 @@ function SnapshotRow({
       <Cell tone="muted">{dayLabel(snapshot.taken_on)}</Cell>
       <Cell tone="muted" />
       <Cell align="right" tone="muted" hide="narrow">
-        {formatCount(snapshot.positions.length)} {snapshot.positions.length === 1 ? "security" : "securities"}
+        {snapshot.positions.length === 1 ? t("1 security") : t("{count} securities", { count: formatCount(snapshot.positions.length) })}
       </Cell>
       <Cell tone="muted" hide="narrow">
         {depotName(accounts, snapshot.account_id)}
@@ -440,27 +440,23 @@ function SnapshotDialog({
       }}
       title={SNAPSHOT_TITLE}
       footerStart={
-        <Button variant="danger" onClick={onRemove}>
-          Remove
-        </Button>
+        <Button variant="danger" onClick={onRemove}>{t("Remove")}</Button>
       }
       footer={
-        <Button variant="primary" onClick={onClose}>
-          Done
-        </Button>
+        <Button variant="primary" onClick={onClose}>{t("Done")}</Button>
       }
     >
       <PropertyList>
-        <Property label="Depot">{depotName(accounts, snapshot.account_id)}</Property>
-        <Property label="Holdings on">{formatShortDate(snapshot.taken_on)}</Property>
+        <Property label={t("Depot")}>{depotName(accounts, snapshot.account_id)}</Property>
+        <Property label={t("Holdings on")}>{formatShortDate(snapshot.taken_on)}</Property>
       </PropertyList>
       <ListHead flat {...SNAPSHOT_POSITION_COLUMNS}>
         <span />
-        <span>Security</span>
-        <Cell align="right">Shares</Cell>
-        <Cell align="right">Cost</Cell>
+        <span>{t("Security")}</span>
+        <Cell align="right">{t("Shares")}</Cell>
+        <Cell align="right">{t("Cost")}</Cell>
       </ListHead>
-      <List flat scroll={false} label="Positions">
+      <List flat scroll={false} label={t("Positions")}>
         {snapshot.positions.map((position) => (
           <Row key={position.instrument.id} {...SNAPSHOT_POSITION_COLUMNS}>
             <InstrumentGlyph instrument={position.instrument} />
@@ -493,22 +489,22 @@ function missingBooking(
   }
   const day = formatShortDate(entry.occurred_on)
   if (entry.reason === "missing_shares") {
-    const moved = entry.sale_id !== null && transfersOut.has(entry.sale_id) ? "Transferred out" : "Sold"
-    return { text: `${moved} ${shares} more shares than booked on ${day}`, action: "Add the purchase", draft: { ...draft, kind: "transfer_in" } }
+    const moved = entry.sale_id !== null && transfersOut.has(entry.sale_id) ? t("Transferred out") : t("Sold")
+    return { text: t("{moved} {shares} more shares than booked on {day}", { moved, shares, day }), action: t("Add the purchase"), draft: { ...draft, kind: "transfer_in" } }
   }
   // A forward split the depot has not booked leaves the file with more shares: booking it explains them.
   if (entry.reason === "not_in_history" && split && split.on <= entry.occurred_on && split.account_ids.includes(entry.account_id)) {
     const [numerator, denominator] = split.ratio.split(":").map(Number)
     return {
-      text: `The bank file of ${day} shows ${shares} more shares than booked, as the ${split.ratio} split on ${formatShortDate(split.on)} is not booked`,
-      action: "Book the split",
+      text: t("The bank file of {day} shows {shares} more shares than booked, as the {ratio} split on {shortdate} is not booked", { day, shares, ratio: split.ratio, shortdate: formatShortDate(split.on) }),
+      action: t("Book the split"),
       draft: { account_id: entry.account_id, isin: entry.instrument.isin, kind: "split", occurred_on: split.on, split_numerator: numerator, split_denominator: denominator },
     }
   }
   if (entry.kind === "transfer_in") {
-    return { text: `The bank file of ${day} shows ${shares} more shares than booked`, action: "Add the purchase", draft: { ...draft, kind: "transfer_in" } }
+    return { text: t("The bank file of {day} shows {shares} more shares than booked", { day, shares }), action: t("Add the purchase"), draft: { ...draft, kind: "transfer_in" } }
   }
-  return { text: `The bank file of ${day} shows ${shares} fewer shares than booked`, action: "Add the sale", draft: { ...draft, kind: "sell" } }
+  return { text: t("The bank file of {day} shows {shares} fewer shares than booked", { day, shares }), action: t("Add the sale"), draft: { ...draft, kind: "sell" } }
 }
 
 // Above the ledger: each entry that a missing booking would explain, with the booking to add.
@@ -536,13 +532,11 @@ function MissingBookings({
   if (!entries.length) return null
   return (
     <Sheet
-      title="Missing bookings"
+      title={t("Missing bookings")}
       meta={entries.length}
       actions={
         shown.length < entries.length ? (
-          <Button variant="ghost" size="small" onClick={onExpand}>
-            All {entries.length}
-          </Button>
+          <Button variant="ghost" size="small" onClick={onExpand}>{t("All {length}", { length: entries.length })}</Button>
         ) : null
       }
       body="flush"
@@ -645,9 +639,9 @@ function ActivityFooter({
       <ListFooter>
         {range ? (
           <>
-            {range.first}–{range.last} of {formatCount(rows)}
-            <IconButton icon={CaretLeftIcon} label="Previous page" disabled={range.page <= 1} onClick={() => onPage(range.page - 1)} />
-            <IconButton icon={CaretRightIcon} label="Next page" disabled={range.page >= range.pages} onClick={() => onPage(range.page + 1)} />
+            {range.first}–{range.last} {t("of")} {formatCount(rows)}
+            <IconButton icon={CaretLeftIcon} label={t("Previous page")} disabled={range.page <= 1} onClick={() => onPage(range.page - 1)} />
+            <IconButton icon={CaretRightIcon} label={t("Next page")} disabled={range.page >= range.pages} onClick={() => onPage(range.page + 1)} />
           </>
         ) : (
           countText(rows, bookings)
@@ -658,28 +652,18 @@ function ActivityFooter({
   return anything ? (
     <EmptyState
       action={
-        <Button variant="quiet" onClick={onClear}>
-          Clear filters
-        </Button>
+        <Button variant="quiet" onClick={onClear}>{t("Clear filters")}</Button>
       }
-    >
-      No matching bookings
-    </EmptyState>
+    >{t("No matching bookings")}</EmptyState>
   ) : (
     <EmptyState
       action={
         <>
-          <Button variant="quiet" icon={UploadSimpleIcon} onClick={onImport}>
-            Import statements
-          </Button>
-          <Button variant="quiet" icon={PlusIcon} onClick={onAdd}>
-            Add booking
-          </Button>
+          <Button variant="quiet" icon={UploadSimpleIcon} onClick={onImport}>{t("Import statements")}</Button>
+          <Button variant="quiet" icon={PlusIcon} onClick={onAdd}>{t("Add booking")}</Button>
         </>
       }
-    >
-      No bookings yet
-    </EmptyState>
+    >{t("No bookings yet")}</EmptyState>
   )
 }
 
@@ -703,22 +687,20 @@ function FilterPills({
   return (
     <>
       <Menu
-        label="Period"
+        label={t("Period")}
         align="start"
         trigger={
           <Pill
             icon={CalendarBlankIcon}
             set={Boolean(filters.year)}
             onClear={filters.year ? () => update({ year: null }) : undefined}
-            clearLabel="Show all time"
+            clearLabel={t("Show all time")}
           >
-            {filters.year ?? "All time"}
+            {filters.year ?? t("All time")}
           </Pill>
         }
       >
-        <MenuItem checked={filters.year === null} onSelect={() => update({ year: null })}>
-          All time
-        </MenuItem>
+        <MenuItem checked={filters.year === null} onSelect={() => update({ year: null })}>{t("All time")}</MenuItem>
         {years.map((year) => (
           <MenuItem key={year} checked={filters.year === year} onSelect={() => update({ year })}>
             {year}
@@ -726,22 +708,20 @@ function FilterPills({
         ))}
       </Menu>
       <Menu
-        label="Type"
+        label={t("Type")}
         align="start"
         trigger={
           <Pill
             icon={ArrowsLeftRightIcon}
             set={Boolean(filters.kind)}
             onClear={filters.kind ? () => update({ kind: null }) : undefined}
-            clearLabel="Clear type filter"
+            clearLabel={t("Clear type filter")}
           >
-            {filters.kind ? BOOKING_KIND_LABEL[filters.kind] : "Type"}
+            {filters.kind ? BOOKING_KIND_LABEL[filters.kind] : t("Type")}
           </Pill>
         }
       >
-        <MenuItem checked={filters.kind === null} onSelect={() => update({ kind: null })}>
-          All types
-        </MenuItem>
+        <MenuItem checked={filters.kind === null} onSelect={() => update({ kind: null })}>{t("All types")}</MenuItem>
         {KINDS.map((kind) => (
           <MenuItem key={kind} checked={filters.kind === kind} onSelect={() => update({ kind })}>
             {BOOKING_KIND_LABEL[kind]}
@@ -749,22 +729,20 @@ function FilterPills({
         ))}
       </Menu>
       <Menu
-        label="Depot"
+        label={t("Depot")}
         align="start"
         trigger={
           <Pill
             icon={BankIcon}
             set={Boolean(filters.depot)}
             onClear={filters.depot ? () => update({ depot: null }) : undefined}
-            clearLabel="Clear depot filter"
+            clearLabel={t("Clear depot filter")}
           >
-            {filters.depot ? depotName(accounts, filters.depot) : "Depot"}
+            {filters.depot ? depotName(accounts, filters.depot) : t("Depot")}
           </Pill>
         }
       >
-        <MenuItem checked={filters.depot === null} onSelect={() => update({ depot: null })}>
-          All depots
-        </MenuItem>
+        <MenuItem checked={filters.depot === null} onSelect={() => update({ depot: null })}>{t("All depots")}</MenuItem>
         {(accounts ?? []).map((depot) => (
           <MenuItem key={depot.id} checked={filters.depot === depot.id} onSelect={() => update({ depot: String(depot.id) })}>
             {depotName(accounts, depot.id)}
@@ -772,7 +750,7 @@ function FilterPills({
         ))}
       </Menu>
       <Combobox
-        label="Security"
+        label={t("Security")}
         options={instruments.map((instrument) => ({
           value: instrument.id,
           label: instrumentName(instrument),
@@ -786,9 +764,9 @@ function FilterPills({
             leading={security ? <InstrumentGlyph instrument={security} /> : undefined}
             set={Boolean(security)}
             onClear={security ? () => update({ security: null }) : undefined}
-            clearLabel="Clear security filter"
+            clearLabel={t("Clear security filter")}
           >
-            {security ? instrumentName(security) : "Security"}
+            {security ? instrumentName(security) : t("Security")}
           </Pill>
         }
       />
@@ -839,20 +817,14 @@ function PortfolioActivityPage() {
   const clearFilters = () => update({ year: null, kind: null, depot: null, security: null, q: null })
 
   const addButton = isDesktop ? (
-    <Button variant="primary" icon={PlusIcon} onClick={() => setEditing({})}>
-      Add booking
-    </Button>
+    <Button variant="primary" icon={PlusIcon} onClick={() => setEditing({})}>{t("Add booking")}</Button>
   ) : (
-    <Button variant="primary" icon={PlusIcon} aria-label="Add booking" onClick={() => setEditing({})}>
-      Add
-    </Button>
+    <Button variant="primary" icon={PlusIcon} aria-label={t("Add booking")} onClick={() => setEditing({})}>{t("Add")}</Button>
   )
   const importButton = isDesktop ? (
-    <Button variant="quiet" icon={UploadSimpleIcon} onClick={() => openImport()}>
-      Import
-    </Button>
+    <Button variant="quiet" icon={UploadSimpleIcon} onClick={() => openImport()}>{t("Import")}</Button>
   ) : (
-    <IconButton icon={UploadSimpleIcon} label="Import" onClick={() => openImport()} />
+    <IconButton icon={UploadSimpleIcon} label={t("Import")} onClick={() => openImport()} />
   )
   const searchVisible = searchOpen || Boolean(filters.query)
   const actions = (
@@ -860,7 +832,7 @@ function PortfolioActivityPage() {
       <IconButton
         icon={MagnifyingGlassIcon}
         ref={searchButtonRef}
-        label="Search"
+        label={t("Search")}
         aria-expanded={searchVisible}
         onClick={() => {
           setSearchOpen(true)
@@ -895,8 +867,8 @@ function PortfolioActivityPage() {
       ref={searchInputRef}
       type="search"
       icon={MagnifyingGlassIcon}
-      aria-label="Search bookings"
-      placeholder="Search"
+      aria-label={t("Search bookings")}
+      placeholder={t("Search")}
       value={filters.query}
       onChange={(event) => update({ q: event.target.value || null }, true)}
       onClear={() => update({ q: null }, true)}
@@ -920,9 +892,7 @@ function PortfolioActivityPage() {
       {searchField}
       <FilterPills filters={filters} {...filterChoices(all, corrections.snapshots)} accounts={depots.data} update={update} />
       {isDesktop && (filterCount || filters.query) ? (
-        <Button variant="ghost" onClick={clearFilters}>
-          Clear
-        </Button>
+        <Button variant="ghost" onClick={clearFilters}>{t("Clear")}</Button>
       ) : null}
     </ViewRow>
   )
@@ -932,8 +902,8 @@ function PortfolioActivityPage() {
   if (bookings.isLoading || depots.isLoading || corrections.isLoading) {
     return (
       <>
-        <Panel title="Activity" actions={actions} viewRow={viewRow}>
-          <LoadingBody label="Loading bookings…" />
+        <Panel title={t("Activity")} actions={actions} viewRow={viewRow}>
+          <LoadingBody label={t("Loading bookings…")} />
         </Panel>
         {dialogs}
       </>
@@ -942,8 +912,8 @@ function PortfolioActivityPage() {
   if (bookings.error || !bookings.data || !depots.data || corrections.isError) {
     return (
       <>
-        <Panel title="Activity" actions={actions} viewRow={viewRow}>
-          <ErrorBody message="Unable to load bookings." />
+        <Panel title={t("Activity")} actions={actions} viewRow={viewRow}>
+          <ErrorBody message={t("Unable to load bookings.")} />
         </Panel>
         {dialogs}
       </>
@@ -980,7 +950,7 @@ function PortfolioActivityPage() {
 
   return (
     <>
-      <Panel title="Activity" layout="fill" actions={actions} viewRow={viewRow}>
+      <Panel title={t("Activity")} layout="fill" actions={actions} viewRow={viewRow}>
         <PeekLayout
           peek={null}
           scroll={warnings}
@@ -996,7 +966,7 @@ function PortfolioActivityPage() {
                   onAdd={(draft) => setEditing({ draft })}
                 />
               ) : null}
-              <List label="Bookings" restoreScroll scroll={!warnings} footer={footer}>
+              <List label={t("Bookings")} restoreScroll scroll={!warnings} footer={footer}>
                 {months.map((group) => (
                   <MonthRows
                     key={group.month}

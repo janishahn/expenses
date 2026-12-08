@@ -159,7 +159,11 @@ def require_admin_capable_user(
         raise HTTPException(status_code=401, detail="Authentication required")
     _touch_mobile_session(context, db)
     if not context.user.is_admin:
-        raise HTTPException(status_code=403, detail="Admin access required")
+        raise HTTPException(
+            status_code=403,
+            detail="Admin access required",
+            headers={"X-Error-Code": "admin_access_required"},
+        )
     return context.user
 
 
@@ -174,7 +178,15 @@ def require_elevated_admin(
         raise HTTPException(status_code=401, detail="Authentication required")
     _touch_mobile_session(context, db)
     if not context.user.is_admin:
-        raise HTTPException(status_code=403, detail="Admin access required")
+        raise HTTPException(
+            status_code=403,
+            detail="Admin access required",
+            headers={"X-Error-Code": "admin_access_required"},
+        )
     if not context.is_elevated:
-        raise HTTPException(status_code=403, detail="Admin elevation required")
+        raise HTTPException(
+            status_code=403,
+            detail="Admin elevation required",
+            headers={"X-Error-Code": "admin_elevation_required"},
+        )
     return context

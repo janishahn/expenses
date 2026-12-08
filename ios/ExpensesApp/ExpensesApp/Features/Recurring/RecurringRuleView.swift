@@ -6,29 +6,42 @@ extension RecurringRule {
         if let name, !name.isEmpty {
             return name
         }
-        return category?.name ?? "Untitled"
+        return category?.name.categoryDisplayName ?? AppLanguage.text("Untitled")
     }
 }
 
 extension IntervalUnit {
     /// "Every month", "Every 4 weeks".
     func repeats(_ count: Int) -> String {
-        count == 1 ? "Every \(rawValue)" : "Every \(count) \(rawValue)s"
+        switch self {
+        case .day:
+            count == 1 ? AppLanguage.text("Every day") : AppLanguage.text("Every \(count) days")
+        case .week:
+            count == 1 ? AppLanguage.text("Every week") : AppLanguage.text("Every \(count) weeks")
+        case .month:
+            count == 1 ? AppLanguage.text("Every month") : AppLanguage.text("Every \(count) months")
+        case .year:
+            count == 1 ? AppLanguage.text("Every year") : AppLanguage.text("Every \(count) years")
+        }
     }
 
     /// "Every month on the 13th", "Every year on 1 Mar", "Every 2 weeks on Friday".
     func schedule(_ count: Int, anchor: Date) -> String {
-        let style = Date.FormatStyle(timeZone: .gmt)
-        let day = CalendarMonth.calendar.component(.day, from: anchor)
-        return switch self {
+        let style = Date.FormatStyle(locale: AppFormatters.displayLocale, timeZone: .gmt)
+        switch self {
         case .day:
-            repeats(count)
+            return repeats(count)
         case .week:
-            "\(repeats(count)) on \(anchor.formatted(style.weekday(.wide)))"
+            return AppLanguage.text("\(repeats(count)) on \(anchor.formatted(style.weekday(.wide)))")
         case .month:
-            "\(repeats(count)) on the \(NumberFormatter.localizedString(from: day as NSNumber, number: .ordinal))"
+            let day = CalendarMonth.calendar.component(.day, from: anchor)
+            let formatter = NumberFormatter()
+            formatter.locale = AppLanguage.locale
+            formatter.numberStyle = .ordinal
+            let ordinal = formatter.string(from: NSNumber(value: day)) ?? String(day)
+            return AppLanguage.text("\(repeats(count)) on the \(ordinal)")
         case .year:
-            "\(repeats(count)) on \(anchor.formatted(style.day().month(.abbreviated)))"
+            return AppLanguage.text("\(repeats(count)) on \(anchor.formatted(style.day().month(.abbreviated)))")
         }
     }
 
@@ -42,11 +55,11 @@ extension MonthDayPolicy {
     var title: String {
         switch self {
         case .snapToEnd:
-            "Post on last day"
+            AppLanguage.text("Post on last day")
         case .skip:
-            "Skip that month"
+            AppLanguage.text("Skip that month")
         case .carryForward:
-            "Use previous month's day"
+            AppLanguage.text("Use previous month's day")
         }
     }
 }
@@ -64,7 +77,7 @@ func ruleDay(_ value: String) -> Date {
 
 /// "13 Nov 2026" for a day that decoded as UTC midnight.
 func fullDay(_ date: Date) -> String {
-    date.formatted(Date.FormatStyle(timeZone: .gmt).day().month(.abbreviated).year())
+    date.formatted(Date.FormatStyle(locale: AppFormatters.displayLocale, timeZone: .gmt).day().month(.abbreviated).year())
 }
 
 /// How often a rule repeats, and where it posts in a month that lacks its day.
@@ -182,11 +195,11 @@ struct RecurringRuleView: View {
                 ContentUnavailableView("This rule no longer exists", systemImage: "repeat")
                     .listRowBackground(Color.clear)
             } else if model.showsRecurringLoadFailed {
-                UnavailableStateSection(title: "Couldn't load the rule", systemImage: "exclamationmark.triangle", message: model.lastError?.message) {
+                UnavailableStateSection(title: AppLanguage.text("Couldn't load the rule"), systemImage: "exclamationmark.triangle", message: model.lastError?.message) {
                     await model.loadRecurring()
                 }
             } else {
-                LoadingStateSection(title: "Loading rule")
+                LoadingStateSection(title: AppLanguage.text("Loading rule"))
             }
         }
         .refreshable {
@@ -219,7 +232,7 @@ struct RecurringRuleView: View {
         .sheet(isPresented: $choosingCategory) {
             if let rule {
                 let shown = shown(rule)
-                CategoryPickerSheet(title: "Category", categories: categories(shown.type), selectedID: shown.categoryID) { category in
+                CategoryPickerSheet(title: AppLanguage.text("Category"), categories: categories(shown.type), selectedID: shown.categoryID) { category in
                     if category.id != shown.categoryID || saves.errors[.category] != nil {
                         save(.category) { $0.categoryID = category.id }
                     }
@@ -237,7 +250,7 @@ struct RecurringRuleView: View {
                 Task { await delete() }
             }
         }
-        .failureAlert("Couldn't delete the rule", message: $deleteError)
+        .failureAlert(AppLanguage.text("Couldn't delete the rule"), message: $deleteError)
         .onChange(of: focus) { previous, _ in
             switch previous {
             case .name:
@@ -277,7 +290,7 @@ struct RecurringRuleView: View {
     private func head(_ rule: RecurringRule, _ shown: RecurringRuleRequest) -> some View {
         Section {
             VStack(alignment: .leading, spacing: Spacing.xs) {
-                TextField(rule.category?.name ?? "Untitled", text: $nameDraft, axis: .vertical)
+                TextField(rule.category?.name.categoryDisplayName ?? AppLanguage.text("Untitled"), text: $nameDraft, axis: .vertical)
                     .focused($focus, equals: .name)
                     .detailNameField($nameDraft) { focus = nil }
                     .fieldError(saves.errors[.name])
@@ -330,7 +343,7 @@ struct RecurringRuleView: View {
                     if let category = categories(shown.type).first(where: { $0.id == shown.categoryID }) ?? rule.category {
                         HStack(spacing: Spacing.xs) {
                             CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
-                            Text(category.name)
+                            Text(category.name.categoryDisplayName)
                                 .foregroundStyle(.primary)
                         }
                     } else {
@@ -354,7 +367,7 @@ struct RecurringRuleView: View {
                 RepeatsPopover(
                     schedule: RuleSchedule(unit: shown.intervalUnit, count: shown.intervalCount, policy: shown.monthDayPolicy),
                     anchor: anchor,
-                    confirm: "Save"
+                    confirm: AppLanguage.text("Save")
                 ) { next in
                     save(.repeats) {
                         $0.intervalUnit = next.unit
@@ -375,7 +388,7 @@ struct RecurringRuleView: View {
             }
             .tint(.primary)
             .popover(isPresented: $choosingStart) {
-                DayPopover(day: AppFormatters.localDay(anchor), confirm: "Save") { day in
+                DayPopover(day: AppFormatters.localDay(anchor), confirm: AppLanguage.text("Save")) { day in
                     let start = AppFormatters.isoDay(day)
                     // The server posts from the next occurrence, so a later start moves it too.
                     save(.starts) {
@@ -390,7 +403,7 @@ struct RecurringRuleView: View {
                 choosingEnd = true
             } label: {
                 LabeledContent("Ends") {
-                    Text(end.map(fullDay) ?? "Never")
+                    Text(end.map(fullDay) ?? AppLanguage.text("Never"))
                         .foregroundStyle(end == nil ? .secondary : .primary)
                 }
             }
@@ -398,7 +411,7 @@ struct RecurringRuleView: View {
             .popover(isPresented: $choosingEnd) {
                 DayPopover(
                     day: AppFormatters.localDay(end ?? ruleDay(shown.nextOccurrence)),
-                    confirm: "Save",
+                    confirm: AppLanguage.text("Save"),
                     onClear: end == nil ? nil : { save(.ends) { $0.endDate = nil } }
                 ) { day in
                     save(.ends) { $0.endDate = AppFormatters.isoDay(day) }
@@ -492,7 +505,7 @@ struct RecurringRuleView: View {
             }
         } header: {
             if case .success(let data) = posted, data.occurrences.count > 3 {
-                SectionLink(title: "Posted", destination: "all \(data.occurrences.count) posted") {
+                SectionLink(title: AppLanguage.text("Posted"), destination: AppLanguage.text("all \(data.occurrences.count) posted")) {
                     showsAllPosted = true
                 }
             } else {
@@ -528,7 +541,7 @@ struct RecurringRuleView: View {
 
     private func save(_ field: Field, _ change: @escaping (inout RecurringRuleRequest) -> Void) {
         saves.save(field, stored: { rule.map { RecurringRuleRequest($0) } }, commit: { body in
-            await model.saveRecurringRule(id: ruleID, body: body) ? nil : model.lastError?.message ?? "Unable to save the change."
+            await model.saveRecurringRule(id: ruleID, body: body) ? nil : model.lastError?.message ?? AppLanguage.text("Unable to save the change.")
         }, change)
     }
 
@@ -538,7 +551,9 @@ struct RecurringRuleView: View {
             return
         }
         guard let fallback = categories(next).first else {
-            saves.errors[.type] = "Add an \(next.rawValue) category first."
+            saves.errors[.type] = next == .income
+                ? AppLanguage.text("Add an income category first.")
+                : AppLanguage.text("Add an expense category first.")
             return
         }
         save(.type) {
@@ -556,7 +571,7 @@ struct RecurringRuleView: View {
         guard !name.isEmpty else {
             // A rule saved before names were required stays unnamed until one is entered.
             if !(shown(rule).name ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                saves.errors[.name] = "Enter a name."
+                saves.errors[.name] = AppLanguage.text("Enter a name.")
             }
             return
         }
@@ -570,7 +585,7 @@ struct RecurringRuleView: View {
             return
         }
         guard let cents = AppFormatters.parseAmountCents(amountDraft) else {
-            saves.errors[.amount] = "Enter a valid amount."
+            saves.errors[.amount] = AppLanguage.text("Enter a valid amount.")
             return
         }
         editingAmount = false
@@ -583,7 +598,7 @@ struct RecurringRuleView: View {
         if await model.deleteRecurringRule(id: ruleID) {
             dismiss()
         } else {
-            deleteError = model.lastError?.message ?? "Unable to delete the rule."
+            deleteError = model.lastError?.message ?? AppLanguage.text("Unable to delete the rule.")
         }
     }
 
@@ -642,7 +657,7 @@ private struct PostedListView: View {
             .expensesRowBackground()
         }
         .navigationTitle(title)
-        .navigationSubtitle(occurrences.count == 1 ? "1 posted" : "\(occurrences.count) posted")
+        .navigationSubtitle(occurrences.count == 1 ? AppLanguage.text("1 posted") : AppLanguage.text("\(occurrences.count) posted"))
         .expensesScreenStyle()
     }
 }

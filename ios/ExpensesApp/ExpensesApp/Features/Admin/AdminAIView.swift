@@ -11,20 +11,20 @@ struct AdminAIView: View {
     @State private var saveError: String?
 
     private static let thinkingLevels = [
-        ("auto", "Auto"), ("off", "Off"), ("low", "Low"), ("medium", "Medium"), ("high", "High"),
+        ("auto", AppLanguage.text("Auto")), ("off", AppLanguage.text("Off")), ("low", AppLanguage.text("Low")), ("medium", AppLanguage.text("Medium")), ("high", AppLanguage.text("High")),
     ]
 
     var body: some View {
         List {
             switch stored {
             case nil:
-                LoadingStateSection(title: "Loading AI settings")
+                LoadingStateSection(title: AppLanguage.text("Loading AI settings"))
             case .failure(let error) where error.statusCode == 403:
-                AdminUnlockSection(title: "Admin access expired") {
+                AdminUnlockSection(title: AppLanguage.text("Admin access expired")) {
                     await load()
                 }
             case .failure(let error):
-                UnavailableStateSection(title: "Couldn't load AI settings", systemImage: "exclamationmark.triangle", message: error.message) {
+                UnavailableStateSection(title: AppLanguage.text("Couldn't load AI settings"), systemImage: "exclamationmark.triangle", message: error.message) {
                     await load()
                 }
             case .success(let settings):
@@ -39,7 +39,7 @@ struct AdminAIView: View {
                     featureSection($choice, backends: settings.backends)
                 }
                 Section {
-                    Button(saving ? "Saving…" : "Save") {
+                    Button(saving ? AppLanguage.text("Saving…") : AppLanguage.text("Save")) {
                         Task { await save() }
                     }
                     .fontWeight(.semibold)
@@ -117,7 +117,7 @@ struct AdminAIView: View {
             TextField("Model ID", text: choice.model)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-                .fieldError("Couldn't list models: \(error.message) Enter a model ID instead.")
+                .fieldError(AppLanguage.text("Couldn't list models: \(error.message) Enter a model ID instead."))
         case .success:
             TextField("Model ID", text: choice.model)
                 .textInputAutocapitalization(.never)

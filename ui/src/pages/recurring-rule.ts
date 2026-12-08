@@ -1,3 +1,5 @@
+import { formatLocale, language, t } from "../i18n/messages"
+import { categoryLabel } from "../app/categories"
 import type { CategorySummary } from "../app/api-types"
 import type { components } from "../app/api-schema"
 
@@ -69,13 +71,13 @@ export type OccurrencesResponse = {
 export type RulePayload = components["schemas"]["RecurringRuleUpdateIn"]
 
 export const MONTH_DAY_POLICIES: Array<{ value: MonthDayPolicy; label: string }> = [
-  { value: "snap_to_end", label: "Post on last day" },
-  { value: "skip", label: "Skip that month" },
-  { value: "carry_forward", label: "Use previous month's day" },
+  { value: "snap_to_end", label: t("Post on last day") },
+  { value: "skip", label: t("Skip that month") },
+  { value: "carry_forward", label: t("Use previous month's day") },
 ]
 
-const SHORT_MONTH = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" })
-const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" })
+const SHORT_MONTH = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "short", timeZone: "UTC" })
+const WEEKDAY = new Intl.DateTimeFormat(formatLocale("en-GB"), { weekday: "long", timeZone: "UTC" })
 
 function isoDate(iso: string): Date {
   return new Date(`${iso}T00:00:00Z`)
@@ -83,11 +85,11 @@ function isoDate(iso: string): Date {
 
 // "13 Nov"; en-GB would write "Sept".
 function dayMonth(date: Date): string {
-  return `${date.getUTCDate()} ${SHORT_MONTH.format(date)}`
+  return language === "de" ? `${date.getUTCDate()}. ${SHORT_MONTH.format(date)}` : `${date.getUTCDate()} ${SHORT_MONTH.format(date)}`
 }
 
 export function ruleLabel(rule: { name: string | null; category: { name: string } | null }): string {
-  return rule.name || rule.category?.name || "Untitled"
+  return rule.name || categoryLabel(rule.category?.name) || t("Untitled")
 }
 
 export function rulePayload(rule: RecurringRule): RulePayload {
@@ -110,10 +112,16 @@ export function rulePayload(rule: RecurringRule): RulePayload {
 
 // "Every month", "Every 4 weeks".
 export function repeatsText(unit: IntervalUnit, count: number): string {
-  return count === 1 ? `Every ${unit}` : `Every ${count} ${unit}s`
+  switch (unit) {
+    case "day": return count === 1 ? t("Every day") : t("Every {count} days", { count })
+    case "week": return count === 1 ? t("Every week") : t("Every {count} weeks", { count })
+    case "month": return count === 1 ? t("Every month") : t("Every {count} months", { count })
+    case "year": return count === 1 ? t("Every year") : t("Every {count} years", { count })
+  }
 }
 
 function ordinal(day: number): string {
+  if (language === "de") return `${day}.`
   const suffix = day % 10 === 1 && day !== 11 ? "st" : day % 10 === 2 && day !== 12 ? "nd" : day % 10 === 3 && day !== 13 ? "rd" : "th"
   return `${day}${suffix}`
 }
@@ -122,9 +130,9 @@ function ordinal(day: number): string {
 export function scheduleText(unit: IntervalUnit, count: number, anchor: string): string {
   const date = isoDate(anchor)
   const repeats = repeatsText(unit, count)
-  if (unit === "month") return `${repeats} on the ${ordinal(date.getUTCDate())}`
-  if (unit === "year") return `${repeats} on ${dayMonth(date)}`
-  if (unit === "week") return `${repeats} on ${WEEKDAY.format(date)}`
+  if (unit === "month") return t("{repeats} on the {value}", { repeats, value: ordinal(date.getUTCDate()) })
+  if (unit === "year") return t("{repeats} on {date}", { repeats, date: dayMonth(date) })
+  if (unit === "week") return t("{repeats} on {date}", { repeats, date: WEEKDAY.format(date) })
   return repeats
 }
 
@@ -146,9 +154,9 @@ export function nextDatesText(dates: string[], now: Date): string {
     years[index] !== now.getFullYear() && years[index + 1] !== years[index] ? fullDate(iso) : dayMonth(isoDate(iso))
   )
   const [first, ...rest] = labels
-  if (!rest.length) return `Next on ${first}`
-  const then = rest.length > 1 ? `${rest.slice(0, -1).join(", ")} and ${rest[rest.length - 1]}` : rest[0]
-  return `Next on ${first}, then ${then}`
+  if (!rest.length) return t("Next on {first}", { first })
+  const remainingDates = new Intl.ListFormat(language, { type: "conjunction" }).format(rest)
+  return t("Next on {first}, then {remainingDates}", { first, remainingDates })
 }
 
 export function fullDate(iso: string): string {

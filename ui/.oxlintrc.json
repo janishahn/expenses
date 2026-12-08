@@ -365,6 +365,12 @@
   },
   "overrides": [
     {
+      "files": ["src/**/*.tsx"],
+      "rules": {
+        "localization/jsx-text": "error"
+      }
+    },
+    {
       "files": [
         "src/pages/**",
         "src/app/**"
@@ -454,6 +460,7 @@
     }
   ],
   "jsPlugins": [
-    "./lint/design.js"
+    "./lint/design.js",
+    "./lint/localization.js"
   ]
 }

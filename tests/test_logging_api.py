@@ -125,6 +125,23 @@ def test_validation_failure_logs_redacted_password_input(
     assert "plaintext-password" not in entry_json
 
 
+def test_request_validation_localizes_messages_and_preserves_fields(
+    api_client: TestClient,
+) -> None:
+    response = api_client.post(
+        "/api/auth/login",
+        headers={"Accept-Language": "de"},
+        json={"username": "", "password": "valid-password"},
+    )
+    assert response.status_code == 422
+    [error] = response.json()["detail"]
+    assert error["type"] == "string_too_short"
+    assert error["loc"] == ["body", "username"]
+    assert error["input"] == ""
+    assert error["ctx"] == {"min_length": 1}
+    assert error["msg"] == "Der Text muss mindestens 1 Zeichen enthalten."
+
+
 def test_admin_logs_endpoint_paginates(api_client: TestClient) -> None:
     _elevate_admin(api_client)
     ingest_headers = _ingest_headers(api_client)

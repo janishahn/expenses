@@ -64,26 +64,26 @@ struct UncategorizedView: View {
                 }
             } else if loadFailed {
                 UnavailableStateSection(
-                    title: "Couldn't load uncategorized transactions",
+                    title: AppLanguage.text("Couldn't load uncategorized transactions"),
                     systemImage: "exclamationmark.triangle",
                     message: model.lastError?.message
                 ) {
                     loadFailed = await !model.loadUncategorizedTransactions()
                 }
             } else {
-                LoadingStateSection(title: "Loading uncategorized transactions")
+                LoadingStateSection(title: AppLanguage.text("Loading uncategorized transactions"))
             }
         }
         .checkedTint()
         .environment(\.editMode, .constant(selecting ? .active : .inactive))
-        .navigationTitle(selecting ? "\(selectionCount) Selected" : "Uncategorized")
+        .navigationTitle(selecting ? AppLanguage.text("\(selectionCount) Selected") : AppLanguage.text("Uncategorized"))
         .navigationSubtitle(selecting ? "" : model.uncategorizedQuery.period.title)
         .expensesScreenStyle()
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always))
         .toolbar {
             if selecting {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button(selectsAllMatching ? "Deselect All" : "Select All") {
+                    Button(selectsAllMatching ? AppLanguage.text("Deselect All") : AppLanguage.text("Select All")) {
                         if selectsAllMatching {
                             clearSelection()
                         } else {
@@ -147,7 +147,7 @@ struct UncategorizedView: View {
             }
         }
         .sheet(item: $choosingFor) { choice in
-            CategoryPickerSheet(title: "Set Category", categories: targets(for: choice)) { category in
+            CategoryPickerSheet(title: AppLanguage.text("Set Category"), categories: targets(for: choice)) { category in
                 switch choice {
                 case let .row(row):
                     Task { await categorize([row.id], categoryID: category.id) }
@@ -158,7 +158,7 @@ struct UncategorizedView: View {
         }
         .bulkConfirmation($pendingBulk) { pending in
             guard await model.applyBulkEdit(pending.request) != nil else {
-                failure = model.lastError?.message ?? "The change could not be applied."
+                failure = model.lastError?.message ?? AppLanguage.text("The change could not be applied.")
                 return
             }
             categorized += 1
@@ -166,13 +166,13 @@ struct UncategorizedView: View {
             await model.loadUncategorizedTransactions()
         }
         .sensoryFeedback(.success, trigger: categorized)
-        .failureAlert("Couldn't complete the action", message: $failure)
+        .failureAlert(AppLanguage.text("Couldn't complete the action"), message: $failure)
     }
 
     private func rowLabel(_ row: UncategorizedTransaction, definition: UncategorizedDefinition) -> some View {
         let suggested = suggestedCategory(row, definition: definition)
         return LedgerRow(
-            title: row.transaction.title ?? "Untitled",
+            title: row.transaction.title ?? AppLanguage.text("Untitled"),
             // "Groceries (87 %)"
             detail: suggested.map { category in
                 "\(category.name) (\(AppFormatters.percent(row.suggestion?.confidence ?? 0)))"
@@ -248,13 +248,13 @@ struct UncategorizedView: View {
         if await model.categorize(ids, categoryID: categoryID) {
             categorized += 1
         } else {
-            failure = model.lastError?.message ?? "The category could not be set."
+            failure = model.lastError?.message ?? AppLanguage.text("The category could not be set.")
         }
     }
 
     private func dismiss(_ row: UncategorizedTransaction) async {
         if !(await model.dismissCategorySuggestion(row)) {
-            failure = model.lastError?.message ?? "The suggestion could not be rejected."
+            failure = model.lastError?.message ?? AppLanguage.text("The suggestion could not be rejected.")
         }
     }
 
@@ -269,14 +269,14 @@ struct UncategorizedView: View {
             operation: BulkOperationRequest(setCategoryID: categoryID, tagPatch: nil, lifecycle: "none")
         )
         guard let preview = await model.previewBulkEdit(request) else {
-            failure = model.lastError?.message ?? "The change could not be previewed."
+            failure = model.lastError?.message ?? AppLanguage.text("The change could not be previewed.")
             return
         }
         pendingBulk = PendingBulkEdit(
             request: request,
             preview: preview,
-            verb: "Change the category of",
-            confirmLabel: "Apply",
+            verb: AppLanguage.text("Change the category of"),
+            confirmLabel: AppLanguage.text("Apply"),
             destructive: false
         )
     }

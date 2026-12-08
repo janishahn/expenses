@@ -1,3 +1,5 @@
+import { t } from "../i18n/messages"
+import { categoryLabel } from "../app/categories"
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { DotsThreeIcon } from "@phosphor-icons/react/DotsThree"
@@ -37,7 +39,7 @@ type TagDetailResponse = {
 }
 
 const DEFAULT_PERIOD: PeriodSelection = { slug: "all" }
-const PARENTS = [{ label: "Tags", to: "/tags" }]
+const PARENTS = [{ label: t("Tags"), to: "/tags" }]
 const TRANSACTION_COLUMNS: Columns = {
   columns: "18px minmax(0, 1fr) 96px auto",
   mobileColumns: "18px minmax(0, 1fr) auto",
@@ -54,11 +56,11 @@ function BreakdownCard({ title, items, empty }: { title: string; items: Breakdow
       empty={items.length ? undefined : empty}
       table={
         <ChartTable
-          label={`${title} by category`}
-          columns={["Category", "Amount", "Share"]}
+          label={t("{title} by category", { title })}
+          columns={[t("Category"), t("Amount"), t("Share")]}
           rows={items.map((item) => ({
             key: String(item.id),
-            cells: [item.name, <Amount cents={item.amount_cents} />, formatPercent(item.percent, { share: true })],
+            cells: [categoryLabel(item.name), <Amount cents={item.amount_cents} />, formatPercent(item.percent, { share: true })],
           }))}
         />
       }
@@ -70,7 +72,7 @@ function BreakdownCard({ title, items, empty }: { title: string; items: Breakdow
           items={[
             ...fold.named.map((item) => ({
               key: String(item.id),
-              label: item.name,
+              label: categoryLabel(item.name),
               value: item.amount_cents,
               color: categoryColor(categoryColors(item.id)),
               amount: <Amount cents={item.amount_cents} />,
@@ -80,7 +82,7 @@ function BreakdownCard({ title, items, empty }: { title: string; items: Breakdow
               ? [
                   {
                     key: "other",
-                    label: "Other",
+                    label: t("Other"),
                     value: otherCents,
                     color: categoryColor(null),
                     amount: <Amount cents={otherCents} />,
@@ -125,7 +127,7 @@ function TagDetail({
       title={tag.name}
       parents={PARENTS}
       actions={
-        <Menu label="More actions" trigger={<IconButton icon={DotsThreeIcon} label="More actions" />}>
+        <Menu label={t("More actions")} trigger={<IconButton icon={DotsThreeIcon} label={t("More actions")} />}>
           <TagMenuItems
             archived={Boolean(tag.archived_at)}
             onMerge={mergeTargets.length ? () => setMerging(true) : undefined}
@@ -143,22 +145,22 @@ function TagDetail({
     >
       <MetricStrip
         metrics={[
-          { label: "Spent", value: <Amount cents={kpis.expenses} /> },
-          { label: "Income", value: <Amount cents={kpis.income} kind="income" /> },
+          { label: t("Spent"), value: <Amount cents={kpis.expenses} /> },
+          { label: t("Income"), value: <Amount cents={kpis.income} kind="income" /> },
           {
-            label: "Net",
+            label: t("Net"),
             value: <Amount cents={kpis.balance} kind="signed" tone={kpis.balance > 0 ? "income" : undefined} />,
           },
         ]}
       />
       <CardRow wide>
         {transactions.length ? (
-          <List scroll={false} label="Transactions">
+          <List scroll={false} label={t("Transactions")}>
             {transactions.map((item) => {
-              const title = item.title || item.category?.name || "Untitled"
+              const title = item.title || categoryLabel(item.category?.name) || t("Untitled")
               return (
                 <Row key={item.id} {...TRANSACTION_COLUMNS} label={title} onOpen={() => navigate(`/transactions/${item.id}`)}>
-                  <CategoryGlyph color={item.category?.color} icon={item.category?.icon} name={item.category?.name ?? "Uncategorized"} />
+                  <CategoryGlyph color={item.category?.color} icon={item.category?.icon} name={item.category?.name ?? t("Uncategorized")} />
                   <Cell strong detail={formatShortDate(item.date)} detailOn="mobile">
                     {title}
                   </Cell>
@@ -174,22 +176,22 @@ function TagDetail({
           </List>
         ) : (
           <Sheet>
-            <EmptyState inline>No transactions in this period</EmptyState>
+            <EmptyState inline>{t("No transactions in this period")}</EmptyState>
           </Sheet>
         )}
         <CardStack>
-          <Sheet title="Settings">
+          <Sheet title={t("Settings")}>
             <TagSettingsList
               tag={view}
               errors={errors}
               save={save}
               lead={
-                <Property label="Name" editable error={errors.name}>
+                <Property label={t("Name")} editable error={errors.name}>
                   <ValuePopover
-                    label="Name"
+                    label={t("Name")}
                     value={view.name}
                     onSave={(next) => {
-                      if (!next.trim()) return "Enter a tag name."
+                      if (!next.trim()) return t("Enter a tag name.")
                       setError("name", null)
                       void save("name", { name: next.trim() })
                       return null
@@ -199,13 +201,13 @@ function TagDetail({
                 </Property>
               }
             >
-              <Property label="Created">{formatShortDate(tag.created_at)}</Property>
-              {tag.archived_at ? <Property label="Archived">{formatShortDate(tag.archived_at)}</Property> : null}
+              <Property label={t("Created")}>{formatShortDate(tag.created_at)}</Property>
+              {tag.archived_at ? <Property label={t("Archived")}>{formatShortDate(tag.archived_at)}</Property> : null}
             </TagSettingsList>
           </Sheet>
-          <BreakdownCard title="Expenses" items={donut.expense_breakdown} empty="No spending in this period" />
+          <BreakdownCard title={t("Expenses")} items={donut.expense_breakdown} empty={t("No spending in this period")} />
           {donut.income_breakdown.length ? (
-            <BreakdownCard title="Income" items={donut.income_breakdown} empty="No income in this period" />
+            <BreakdownCard title={t("Income")} items={donut.income_breakdown} empty={t("No income in this period")} />
           ) : null}
         </CardStack>
       </CardRow>
@@ -216,7 +218,7 @@ function TagDetail({
           onClose={() => setMerging(false)}
           onMerged={(target) => {
             setMerging(false)
-            showToast({ message: `Merged ${tag.name} into ${target.name}.` })
+            showToast({ message: t("Merged {name} into {name2}.", { name: tag.name, name2: target.name }) })
             navigate(`/tags/${target.id}`, { replace: true })
           }}
         />
@@ -239,10 +241,10 @@ function TagDetailPage() {
   })
 
   if (!tagId || isApiErrorStatus(error, 404)) {
-    return <PanelError title="Tag" parents={PARENTS} message="Tag not found." returnTo={{ label: "Back to tags", to: "/tags" }} />
+    return <PanelError title={t("Tag")} parents={PARENTS} message={t("Tag not found.")} returnTo={{ label: t("Back to tags"), to: "/tags" }} />
   }
-  if (isLoading) return <PanelLoading title="Tag" parents={PARENTS} label="Loading tag…" />
-  if (error || !data) return <PanelError title="Tag" parents={PARENTS} message="Unable to load tag." />
+  if (isLoading) return <PanelLoading title={t("Tag")} parents={PARENTS} label={t("Loading tag…")} />
+  if (error || !data) return <PanelError title={t("Tag")} parents={PARENTS} message={t("Unable to load tag.")} />
 
   return (
     <TagDetail

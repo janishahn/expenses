@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { useQuery } from "@tanstack/react-query"
 import { DotsThreeIcon } from "@phosphor-icons/react/DotsThree"
 import { useNavigate, useParams } from "react-router-dom"
@@ -12,7 +13,7 @@ import { ruleLabel, type RecurringResponse, type RecurringRule } from "./recurri
 import { RuleCost, RuleHead, RuleMenuItems, RulePosted, RuleProperties, RuleUpcoming } from "./RecurringRuleRecord"
 import { useRuleRecord } from "./recurring-record"
 
-const PARENTS = [{ label: "Recurring", to: "/recurring" }]
+const PARENTS = [{ label: t("Recurring"), to: "/recurring" }]
 
 // The rule's peek at page width: name, amount, Cost, Upcoming, and every posted transaction on
 // the left, the editable properties on the right. Mobile keeps the peek's order in one column.
@@ -23,16 +24,16 @@ function RecurringOccurrencesPage() {
     queryFn: () => apiFetch<RecurringResponse>("/api/recurring"),
   })
 
-  if (isLoading) return <PanelLoading title="Recurring rule" parents={PARENTS} label="Loading rule…" />
-  if (error || !data) return <PanelError title="Recurring rule" parents={PARENTS} message="Unable to load the rule." />
+  if (isLoading) return <PanelLoading title={t("Recurring rule")} parents={PARENTS} label={t("Loading rule…")} />
+  if (error || !data) return <PanelError title={t("Recurring rule")} parents={PARENTS} message={t("Unable to load the rule.")} />
   const rule = data.rules.find((entry) => entry.id === Number(ruleId))
   if (!rule) {
     return (
       <PanelError
-        title="Recurring rule"
+        title={t("Recurring rule")}
         parents={PARENTS}
-        message="Rule not found."
-        returnTo={{ label: "Back to recurring", to: "/recurring" }}
+        message={t("Rule not found.")}
+        returnTo={{ label: t("Back to recurring"), to: "/recurring" }}
       />
     )
   }
@@ -52,7 +53,7 @@ function RuleFullView({ rule: stored, categories }: { rule: RecurringRule; categ
       parents={PARENTS}
       layout="fill"
       actions={
-        <Menu label="More actions" trigger={<IconButton icon={DotsThreeIcon} label="More actions" />}>
+        <Menu label={t("More actions")} trigger={<IconButton icon={DotsThreeIcon} label={t("More actions")} />}>
           <RuleMenuItems rule={rule} onDeleted={() => navigate("/recurring", { replace: true })} />
         </Menu>
       }
@@ -67,7 +68,7 @@ function RuleFullView({ rule: stored, categories }: { rule: RecurringRule; categ
             <RulePosted rule={rule} />
           </>
         }
-        side={isDesktop ? <PeekSection title="Settings">{properties}</PeekSection> : undefined}
+        side={isDesktop ? <PeekSection title={t("Settings")}>{properties}</PeekSection> : undefined}
       />
     </Panel>
   )

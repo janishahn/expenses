@@ -94,7 +94,7 @@ enum ExpensesTheme {
     }
 
     /// Names of the palette slots, in order, for VoiceOver.
-    static let categoryColorNames = ["Indigo", "Green", "Orange", "Pink", "Teal", "Ochre", "Violet", "Brown"]
+    static var categoryColorNames: [String] { [AppLanguage.text("Indigo"), AppLanguage.text("Green"), AppLanguage.text("Orange"), AppLanguage.text("Pink"), AppLanguage.text("Teal"), AppLanguage.text("Ochre"), AppLanguage.text("Violet"), AppLanguage.text("Brown")] }
 
     private static func categoryPalette(for scheme: ColorScheme) -> [UInt32] {
         scheme == .dark

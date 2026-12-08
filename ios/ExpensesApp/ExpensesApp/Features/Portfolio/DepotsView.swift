@@ -22,13 +22,13 @@ struct DepotsView: View {
         List {
             switch model.portfolio.depots {
             case nil:
-                LoadingStateSection(title: "Loading depots")
+                LoadingStateSection(title: AppLanguage.text("Loading depots"))
             case .failure(let error):
-                UnavailableStateSection(title: "Couldn't load depots", systemImage: "exclamationmark.triangle", message: error.message) {
+                UnavailableStateSection(title: AppLanguage.text("Couldn't load depots"), systemImage: "exclamationmark.triangle", message: error.message) {
                     await model.loadDepots()
                 }
             case .success(let depots) where depots.isEmpty:
-                UnavailableStateSection(title: "No depots yet", systemImage: "building.columns")
+                UnavailableStateSection(title: AppLanguage.text("No depots yet"), systemImage: "building.columns")
             case .success(let depots):
                 Section {
                     // As the scope menu lists them: real depots, then paper ones, archived last.
@@ -147,7 +147,7 @@ struct DepotEditSheet: View {
 
                 if let depot {
                     Section {
-                        Button(depot.isArchived ? "Restore Depot" : "Archive Depot") {
+                        Button(depot.isArchived ? AppLanguage.text("Restore Depot") : AppLanguage.text("Archive Depot")) {
                             Task { await setArchived(!depot.isArchived) }
                         }
                         Button("Delete Depot", role: .destructive) {
@@ -164,7 +164,7 @@ struct DepotEditSheet: View {
                 }
             }
             .expensesScreenStyle()
-            .navigationTitle(depot == nil ? "Add Depot" : "Edit Depot")
+            .navigationTitle(depot == nil ? AppLanguage.text("Add Depot") : AppLanguage.text("Edit Depot"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -172,7 +172,7 @@ struct DepotEditSheet: View {
                         .disabled(working)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(depot == nil ? "Add" : "Save", role: .confirm) {
+                    Button(depot == nil ? AppLanguage.text("Add") : AppLanguage.text("Save"), role: .confirm) {
                         Task { await save() }
                     }
                     .disabled(working)
@@ -203,7 +203,7 @@ struct DepotEditSheet: View {
     private func save() async {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty else {
-            nameError = "Enter a name."
+            nameError = AppLanguage.text("Enter a name.")
             return
         }
         let trimmedInstitution = institution.trimmingCharacters(in: .whitespacesAndNewlines)

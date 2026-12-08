@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { useQuery } from "@tanstack/react-query"
 import { apiFetch } from "../app/api"
 import type { PortfolioNetWorth } from "../app/api-types"
@@ -11,9 +12,9 @@ import { MenuItem, MenuLink, MenuSeparator } from "../components/ui/Menu"
 import { dayAxis, thinned } from "./portfolio-ranges"
 
 const LINES = [
-  { key: "total", label: "Net worth", color: "var(--ink)" },
-  { key: "portfolio", label: "Portfolio", color: "var(--cat-1)" },
-  { key: "balance", label: "Balance", color: "var(--cat-5)" },
+  { key: "total", label: t("Net worth"), color: "var(--ink)" },
+  { key: "portfolio", label: t("Portfolio"), color: "var(--cat-1)" },
+  { key: "balance", label: t("Balance"), color: "var(--cat-5)" },
 ] as const
 
 // The bank balance plus the value of all depots (paper ones left out), from the first booking. On
@@ -41,22 +42,22 @@ export function NetWorthCard({ onHide }: { onHide: () => void }) {
   const dateLabel = (index: number) => formatShortDate(points[index].date)
   return (
     <ChartCard
-      title="Net worth"
-      meta={last ? <><Amount cents={last.total_cents} decimals={false} /> today</> : undefined}
+      title={t("Net worth")}
+      meta={last ? <><Amount cents={last.total_cents} decimals={false} /> {t("today")}</> : undefined}
       lead={unpriced ? { note: unpricedText(unpriced) } : undefined}
       menu={
         <>
-          <MenuLink to="/portfolio">Open in Portfolio</MenuLink>
+          <MenuLink to="/portfolio">{t("Open in Portfolio")}</MenuLink>
           <MenuSeparator />
-          <MenuItem onSelect={onHide}>Hide from dashboard</MenuItem>
+          <MenuItem onSelect={onHide}>{t("Hide from dashboard")}</MenuItem>
         </>
       }
       legend={LINES.map((line) => ({ key: line.key, label: line.label, color: line.color, mark: "line" as const }))}
-      empty={netWorth.isLoading ? "Loading…" : netWorth.isError ? "Net worth is unavailable" : undefined}
+      empty={netWorth.isLoading ? t("Loading…") : netWorth.isError ? t("Net worth is unavailable") : undefined}
       table={
         <ChartTable
-          label="Net worth"
-          columns={["Date", ...LINES.map((line) => line.label)]}
+          label={t("Net worth")}
+          columns={[t("Date"), ...LINES.map((line) => line.label)]}
           rows={points.map((_, index) => ({
             key: String(index),
             cells: [dateLabel(index), ...LINES.map((line) => lineValue(line.key, index))],

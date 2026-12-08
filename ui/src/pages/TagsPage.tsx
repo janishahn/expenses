@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { CalendarIcon } from "@phosphor-icons/react/Calendar"
@@ -55,8 +56,8 @@ function autoAddFlag(tag: TagRecord, now: Date) {
   if (status === "ended") return null
   const label =
     status === "active"
-      ? `Auto-add until ${shortDateLabel(period.end, now)}`
-      : `Auto-add from ${shortDateLabel(period.start, now)} to ${shortDateLabel(period.end, now)}`
+      ? t("Auto-add until {value}", { value: shortDateLabel(period.end, now) })
+      : t("Auto-add from {value} to {value2}", { value: shortDateLabel(period.start, now), value2: shortDateLabel(period.end, now) })
   return (
     <Tooltip label={label}>
       <LightningIcon role="img" aria-label={label} />
@@ -71,14 +72,14 @@ const TAG_COLUMNS: Columns = {
 }
 const RECENT_COLUMNS = "18px minmax(0, 1fr) auto auto"
 const SORT_KEYS: ReadonlyArray<SortKey<SortField>> = [
-  { key: "spent", label: "Spent", directions: { asc: "Lowest first", desc: "Highest first" }, defaultDirection: "desc" },
-  { key: "usage", label: "Usage", directions: { asc: "Least used first", desc: "Most used first" }, defaultDirection: "desc" },
-  { key: "name", label: "Name", directions: { asc: "A to Z", desc: "Z to A" }, defaultDirection: "asc" },
-  { key: "created", label: "Date created", directions: { asc: "Oldest first", desc: "Newest first" }, defaultDirection: "asc" },
+  { key: "spent", label: t("Spent"), directions: { asc: t("Lowest first"), desc: t("Highest first") }, defaultDirection: "desc" },
+  { key: "usage", label: t("Usage"), directions: { asc: t("Least used first"), desc: t("Most used first") }, defaultDirection: "desc" },
+  { key: "name", label: t("Name"), directions: { asc: t("A to Z"), desc: t("Z to A") }, defaultDirection: "asc" },
+  { key: "created", label: t("Date created"), directions: { asc: t("Oldest first"), desc: t("Newest first") }, defaultDirection: "asc" },
 ]
 
 function usesText(count: number): string {
-  return count === 1 ? "1 use" : `${count} uses`
+  return (count === 1 ? t("{count} use", { count: count }) : t("{count} uses", { count: count }))
 }
 
 function sortTags(rows: TagRow[], field: SortField, direction: SortDirection): TagRow[] {
@@ -133,11 +134,11 @@ function AddTagDialog({ onClose }: { onClose: () => void }) {
       void queryClient.invalidateQueries({ queryKey: ["tags"] })
       onClose()
     },
-    onError: (failure) => setError(getApiErrorMessage(failure, "Unable to create tag.")),
+    onError: (failure) => setError(getApiErrorMessage(failure, t("Unable to create tag."))),
   })
   const submit = () => {
     setError(null)
-    if (!name.trim()) return setError("Enter a tag name.")
+    if (!name.trim()) return setError(t("Enter a tag name."))
     create.mutate()
   }
   return (
@@ -146,26 +147,26 @@ function AddTagDialog({ onClose }: { onClose: () => void }) {
       onOpenChange={(next) => {
         if (!next) onClose()
       }}
-      title="Add tag"
-      submitLabel="Add tag"
+      title={t("Add tag")}
+      submitLabel={t("Add tag")}
       onSubmit={submit}
       pending={create.isPending}
       error={error}
     >
-      <EntryName autoFocus aria-label="Name" placeholder="Name" value={name} onChange={(event) => setName(event.target.value)} />
+      <EntryName autoFocus aria-label={t("Name")} placeholder={t("Name")} value={name} onChange={(event) => setName(event.target.value)} />
       <EntryChips>
         <Pill icon={WalletIcon} set={excluded} aria-pressed={excluded} onClick={() => setExcluded(!excluded)}>
-          {excluded ? "Excluded from budgets" : "In budgets"}
+          {excluded ? t("Excluded from budgets") : t("In budgets")}
         </Pill>
         <Pill icon={FunnelIcon} set={hiddenFromFilters} aria-pressed={hiddenFromFilters} onClick={() => setHiddenFromFilters(!hiddenFromFilters)}>
-          {hiddenFromFilters ? "Hidden from filter menus" : "In filter menus"}
+          {hiddenFromFilters ? t("Hidden from filter menus") : t("In filter menus")}
         </Pill>
         <AutoAddPopover
           value={autoAdd}
           onSave={setAutoAdd}
           trigger={
-            <Pill icon={CalendarIcon} set={autoAdd !== null} aria-label={`Auto-add ${autoAdd ? formatDateRange(autoAdd.start, autoAdd.end) : "off"}`}>
-              {autoAdd ? `Auto-add ${formatDateRange(autoAdd.start, autoAdd.end)}` : "Auto-add"}
+            <Pill icon={CalendarIcon} set={autoAdd !== null} aria-label={autoAdd ? t("Auto-add {value}", { value: formatDateRange(autoAdd.start, autoAdd.end) }) : t("Auto-add off")}>
+              {autoAdd ? t("Auto-add {daterange}", { daterange: formatDateRange(autoAdd.start, autoAdd.end) }) : t("Auto-add")}
             </Pill>
           }
         />
@@ -218,7 +219,7 @@ function TagPeek({
 
   return (
     <Peek
-      parent="Tags"
+      parent={t("Tags")}
       title={tag.name}
       onClose={onClose}
       fullViewTo={fullView}
@@ -226,51 +227,48 @@ function TagPeek({
     >
       <InlineText
         variant="title"
-        label="Name"
+        label={t("Name")}
         value={tag.name}
         error={errors.name}
         onCancel={() => setError("name", null)}
         onSave={(next) => {
           if (!next.trim()) {
-            setError("name", "Enter a tag name.")
+            setError("name", t("Enter a tag name."))
             return false
           }
           return save("name", { name: next.trim() })
         }}
       />
-      <PeekHeadline figure={<Amount cents={tag.expense_cents} />} detail="spent" />
+      <PeekHeadline figure={<Amount cents={tag.expense_cents} />} detail={t("spent")} />
       {tag.income_cents ? (
         <PeekSubline>
-          <Amount cents={tag.income_cents} kind="income" /> income
-        </PeekSubline>
+          <Amount cents={tag.income_cents} kind="income" /> {t("income")}</PeekSubline>
       ) : null}
       <TagSettingsList tag={view} errors={errors} save={save}>
-        <Property label="Uses">{formatCount(tag.usage_count)}</Property>
-        <Property label="Created">{formatShortDate(tag.created_at)}</Property>
-        {tag.archived_at ? <Property label="Archived">{formatShortDate(tag.archived_at)}</Property> : null}
+        <Property label={t("Uses")}>{formatCount(tag.usage_count)}</Property>
+        <Property label={t("Created")}>{formatShortDate(tag.created_at)}</Property>
+        {tag.archived_at ? <Property label={t("Archived")}>{formatShortDate(tag.archived_at)}</Property> : null}
       </TagSettingsList>
       <PeekSection
-        title="Recent"
+        title={t("Recent")}
         action={
           // The tag page also has its totals and breakdown, and on mobile this is the only way there.
           recent.data?.total ? (
-            <Button variant="ghost" size="small" onClick={() => navigate(fullView)}>
-              All {recent.data.total}
-            </Button>
+            <Button variant="ghost" size="small" onClick={() => navigate(fullView)}>{t("All {total}", { total: recent.data.total })}</Button>
           ) : undefined
         }
       >
         {recentItems.length ? (
-          <List flat label="Recent transactions">
+          <List flat label={t("Recent transactions")}>
             {recentItems.map((item) => (
               <Row
                 key={item.id}
                 columns={RECENT_COLUMNS}
-                label={item.title ?? "Untitled"}
+                label={item.title ?? t("Untitled")}
                 onOpen={() => navigate(`/transactions/${item.id}`)}
               >
-                <CategoryGlyph color={item.category?.color} icon={item.category?.icon} name={item.category?.name ?? "Uncategorized"} />
-                <Cell>{item.title ?? "Untitled"}</Cell>
+                <CategoryGlyph color={item.category?.color} icon={item.category?.icon} name={item.category?.name ?? t("Uncategorized")} />
+                <Cell>{item.title ?? t("Untitled")}</Cell>
                 <Cell tone="muted">{formatShortDate(item.date)}</Cell>
                 <AmountCell>
                   <TransactionAmount row={item} />
@@ -279,7 +277,7 @@ function TagPeek({
             ))}
           </List>
         ) : (
-          <EmptyState inline>{recent.isLoading ? "Loading…" : recent.isError ? "Unable to load transactions." : "None"}</EmptyState>
+          <EmptyState inline>{recent.isLoading ? t("Loading…") : recent.isError ? t("Unable to load transactions.") : t("None")}</EmptyState>
         )}
       </PeekSection>
     </Peek>
@@ -307,8 +305,8 @@ function TagsPage() {
   // The header and view row stay in every state, so the page does not move when the list arrives,
   // and a period that fails to load can be left.
   const addButton = (
-    <Button variant="primary" icon={PlusIcon} aria-label="Add tag" onClick={() => setAdding(true)}>
-      {isDesktop ? "Add tag" : "Add"}
+    <Button variant="primary" icon={PlusIcon} aria-label={t("Add tag")} onClick={() => setAdding(true)}>
+      {isDesktop ? t("Add tag") : t("Add")}
     </Button>
   )
   const viewRow = (
@@ -328,16 +326,16 @@ function TagsPage() {
   const addDialog = adding ? <AddTagDialog onClose={() => setAdding(false)} /> : null
   if (isLoading) {
     return (
-      <Panel title="Tags" actions={addButton} viewRow={viewRow}>
-        <LoadingBody label="Loading tags…" />
+      <Panel title={t("Tags")} actions={addButton} viewRow={viewRow}>
+        <LoadingBody label={t("Loading tags…")} />
         {addDialog}
       </Panel>
     )
   }
   if (error || !data) {
     return (
-      <Panel title="Tags" actions={addButton} viewRow={viewRow}>
-        <ErrorBody message="Unable to load tags." />
+      <Panel title={t("Tags")} actions={addButton} viewRow={viewRow}>
+        <ErrorBody message={t("Unable to load tags.")} />
         {addDialog}
       </Panel>
     )
@@ -346,8 +344,8 @@ function TagsPage() {
   const update = (values: Record<string, string | null>, replace = false) =>
     setSearchParams(buildSearchParams(searchParams, values), { replace })
   const bands = [
-    { label: "Active", rows: sortTags(data.tags.filter((tag) => !tag.archived_at), sort.field, sort.direction) },
-    { label: "Archived", rows: sortTags(data.tags.filter((tag) => tag.archived_at), "name", "asc") },
+    { label: t("Active"), rows: sortTags(data.tags.filter((tag) => !tag.archived_at), sort.field, sort.direction) },
+    { label: t("Archived"), rows: sortTags(data.tags.filter((tag) => tag.archived_at), "name", "asc") },
   ].filter((band) => band.rows.length)
   const peekTag = data.tags.find((tag) => tag.id === peekId)
   const peek = peekTag ? (
@@ -362,7 +360,7 @@ function TagsPage() {
   ) : null
 
   const main = bands.length ? (
-    <List label="Tags" restoreScroll>
+    <List label={t("Tags")} restoreScroll>
       {bands.map((band) => [
         <DayBand key={`band-${band.label}`} label={band.label} end={band.rows.length} />,
         ...band.rows.map((tag) => (
@@ -387,13 +385,13 @@ function TagsPage() {
               <TagChip>{tag.name}</TagChip>
             </Cell>
             <Cell tone="muted" hide="narrow">
-              {tag.archived_at ? `Archived ${formatShortDate(tag.archived_at)}` : null}
+              {tag.archived_at ? t("Archived {shortdate}", { shortdate: formatShortDate(tag.archived_at) }) : null}
             </Cell>
             <RowFlags>
               {autoAddFlag(tag, now)}
               {tag.is_hidden_from_budget ? (
-                <Tooltip label="Excluded from budgets">
-                  <ProhibitIcon role="img" aria-label="Excluded from budgets" />
+                <Tooltip label={t("Excluded from budgets")}>
+                  <ProhibitIcon role="img" aria-label={t("Excluded from budgets")} />
                 </Tooltip>
               ) : null}
             </RowFlags>
@@ -411,17 +409,13 @@ function TagsPage() {
     <EmptyState
       icon={TagIcon}
       action={
-        <Button variant="primary" icon={PlusIcon} onClick={() => setAdding(true)}>
-          Add tag
-        </Button>
+        <Button variant="primary" icon={PlusIcon} onClick={() => setAdding(true)}>{t("Add tag")}</Button>
       }
-    >
-      No tags yet.
-    </EmptyState>
+    >{t("No tags yet.")}</EmptyState>
   )
 
   return (
-    <Panel title="Tags" layout="fill" peekOpen={peek !== null} actions={addButton} viewRow={viewRow}>
+    <Panel title={t("Tags")} layout="fill" peekOpen={peek !== null} actions={addButton} viewRow={viewRow}>
       <PeekLayout peek={peek} main={main} />
       {addDialog}
       {merging ? (
@@ -431,7 +425,7 @@ function TagsPage() {
           onClose={() => setMerging(null)}
           onMerged={(target) => {
             setMerging(null)
-            showToast({ message: `Merged ${merging.name} into ${target.name}.` })
+            showToast({ message: t("Merged {name} into {name2}.", { name: merging.name, name2: target.name }) })
             // A merge from the open peek moves the peek to the target; one from a row leaves it.
             if (merging.id === peekId) update({ peek: String(target.id) }, true)
           }}

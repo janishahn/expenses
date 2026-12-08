@@ -89,7 +89,7 @@ struct DashboardView: View {
                                 }
                             }
                         } header: {
-                            SectionLink(title: "Budgets", destination: "Budgets", action: openBudgets)
+                            SectionLink(title: AppLanguage.text("Budgets"), destination: AppLanguage.text("Budgets"), action: openBudgets)
                         }
                         .expensesRowBackground()
                     }
@@ -112,7 +112,7 @@ struct DashboardView: View {
                             }
                         }
                     } header: {
-                        SectionLink(title: "Recent", destination: "Transactions", action: openTransactions)
+                        SectionLink(title: AppLanguage.text("Recent"), destination: AppLanguage.text("Transactions"), action: openTransactions)
                     }
                     .expensesRowBackground()
 
@@ -126,7 +126,7 @@ struct DashboardView: View {
                     Section("Durable purchases") {
                         let durable = dashboard.durablePurchases ?? []
                         if durable.isEmpty {
-                            Text(excludedTagIDs.isEmpty ? "No durable purchases are being tracked" : "No durable purchases match the filter")
+                            Text(excludedTagIDs.isEmpty ? AppLanguage.text("No durable purchases are being tracked") : AppLanguage.text("No durable purchases match the filter"))
                                 .foregroundStyle(.secondary)
                         } else {
                             ForEach(durable) { item in
@@ -136,12 +136,12 @@ struct DashboardView: View {
                                     TrailingRow {
                                         CategoryGlyph(categoryID: item.category?.id, iconKey: item.category?.icon, name: item.category?.name, color: item.category?.color)
                                     } content: {
-                                        Text(item.title ?? "Untitled")
+                                        Text(item.title ?? AppLanguage.text("Untitled"))
                                     } trailing: {
                                         // Past its expected lifespan, the count stands alone, as on the web.
                                         Text(item.daysOwned > item.expectedLifespanDays
-                                            ? "\(item.daysOwned.formatted()) days"
-                                            : "\(item.daysOwned.formatted()) of \(item.expectedLifespanDays.formatted()) days")
+                                            ? "\(item.daysOwned.formatted(.number.locale(AppLanguage.locale))) days"
+                                            : AppLanguage.text("\(item.daysOwned.formatted(.number.locale(AppLanguage.locale))) of \(item.expectedLifespanDays.formatted(.number.locale(AppLanguage.locale))) days"))
                                             .font(.subheadline)
                                             .monospacedDigit()
                                             .foregroundStyle(.secondary)
@@ -154,11 +154,11 @@ struct DashboardView: View {
                     }
                     .expensesRowBackground()
                 } else if model.showsDashboardLoadFailed {
-                    UnavailableStateSection(title: "Couldn't load the dashboard", systemImage: "exclamationmark.triangle", message: model.lastError?.message) {
+                    UnavailableStateSection(title: AppLanguage.text("Couldn't load the dashboard"), systemImage: "exclamationmark.triangle", message: model.lastError?.message) {
                         await loadPeriodData()
                     }
                 } else {
-                    LoadingStateSection(title: "Loading dashboard")
+                    LoadingStateSection(title: AppLanguage.text("Loading dashboard"))
                 }
             }
             .refreshable {
@@ -186,7 +186,7 @@ struct DashboardView: View {
                         presentingFilters = true
                     } label: {
                         Label(
-                            "Filter",
+                            AppLanguage.text("Filter"),
                             systemImage: excludedTagIDs.isEmpty
                                 ? "line.3.horizontal.decrease"
                                 : "line.3.horizontal.decrease.circle.fill"
@@ -336,9 +336,9 @@ private struct DashboardSummary: View {
 
     @ViewBuilder
     private func metrics(_ balance: Int, _ income: Int, _ net: Int) -> some View {
-        metric("Balance", AmountText(balance), .primary)
-        metric("Income", AmountText(income), .primary)
-        metric("Net", AmountText(net, signed: true), net >= 0 ? ExpensesTheme.income(for: scheme) : .primary)
+        metric(AppLanguage.text("Balance"), AmountText(balance), .primary)
+        metric(AppLanguage.text("Income"), AmountText(income), .primary)
+        metric(AppLanguage.text("Net"), AmountText(net, signed: true), net >= 0 ? ExpensesTheme.income(for: scheme) : .primary)
     }
 
     private func overallBudget(_ budget: DashboardBudgetPace) -> some View {
@@ -404,11 +404,11 @@ private struct BalanceSection: View {
         Section {
             switch history {
             case nil:
-                ChartMessage(text: "Loading…")
+                ChartMessage(text: AppLanguage.text("Loading…"))
             case .failure:
-                ChartMessage(text: "Balance history is unavailable.")
+                ChartMessage(text: AppLanguage.text("Balance history is unavailable."))
             case .success(let response) where response.months.isEmpty:
-                ChartMessage(text: "No balance history yet.")
+                ChartMessage(text: AppLanguage.text("No balance history yet."))
             case .success(let response):
                 chart(actual: response.months)
             }
@@ -434,7 +434,7 @@ private struct BalanceSection: View {
         let todayIndex = actual.count - 1
         let today = actual[todayIndex].balanceCents
         let labels = actual.enumerated().map { index, point in
-            index == todayIndex ? "Today" : CalendarMonth(point.month).shortTitle
+            index == todayIndex ? AppLanguage.text("Today") : CalendarMonth(point.month).shortTitle
         } + projected.map { CalendarMonth($0.month).shortTitle }
         let actualPoints = actual.enumerated().map { Point(index: $0.offset, cents: $0.element.balanceCents) }
         // The likely line and its 80 % range start from today's balance.
@@ -460,29 +460,29 @@ private struct BalanceSection: View {
         return Chart {
             ForEach(ranges) { range in
                 AreaMark(
-                    x: .value("Month", range.index),
-                    yStart: .value("Low", range.low),
-                    yEnd: .value("High", range.high)
+                    x: .value(AppLanguage.text("Month"), range.index),
+                    yStart: .value(AppLanguage.text("Low"), range.low),
+                    yEnd: .value(AppLanguage.text("High"), range.high)
                 )
                 .foregroundStyle(Color.primary.opacity(0.07))
                 .accessibilityLabel("\(labels[range.index]) \(AppFormatters.percent(0.8)) range")
                 .accessibilityValue("\(model.amountString(range.low)) to \(model.amountString(range.high))")
             }
             ForEach(actualPoints) { point in
-                LineMark(x: .value("Month", point.index), y: .value("Balance", point.cents), series: .value("Series", "Actual"))
+                LineMark(x: .value(AppLanguage.text("Month"), point.index), y: .value(AppLanguage.text("Balance"), point.cents), series: .value(AppLanguage.text("Series"), AppLanguage.text("Actual")))
                     .foregroundStyle(Color.primary)
                     .accessibilityLabel(labels[point.index])
                     .accessibilityValue(model.amountString(point.cents))
             }
             ForEach(likelyPoints) { point in
-                LineMark(x: .value("Month", point.index), y: .value("Balance", point.cents), series: .value("Series", "Likely"))
+                LineMark(x: .value(AppLanguage.text("Month"), point.index), y: .value(AppLanguage.text("Balance"), point.cents), series: .value(AppLanguage.text("Series"), AppLanguage.text("Likely")))
                     .foregroundStyle(Color.secondary)
                     .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                     .accessibilityLabel("\(labels[point.index]) likely")
                     .accessibilityValue(model.amountString(point.cents))
             }
             if !projected.isEmpty {
-                RuleMark(x: .value("Month", todayIndex))
+                RuleMark(x: .value(AppLanguage.text("Month"), todayIndex))
                     .foregroundStyle(Color.secondary.opacity(0.6))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
             }
@@ -531,11 +531,11 @@ private struct SpendingBandsSection: View {
         Section("Spending by category") {
             switch bands {
             case nil:
-                ChartMessage(text: "Loading…")
+                ChartMessage(text: AppLanguage.text("Loading…"))
             case .failure:
-                ChartMessage(text: "Spending is unavailable.")
+                ChartMessage(text: AppLanguage.text("Spending is unavailable."))
             case .success(let response) where !response.months.contains(where: { $0.totalCents > 0 }):
-                ChartMessage(text: "No spending in these months.")
+                ChartMessage(text: AppLanguage.text("No spending in these months."))
             case .success(let response):
                 let entries = legendEntries(response.months)
                 VStack(alignment: .leading, spacing: Spacing.m) {
@@ -570,7 +570,7 @@ private struct SpendingBandsSection: View {
                         .foregroundStyle(.secondary)
                         .gridColumnAlignment(.leading)
                         .accessibilityLabel("\(CalendarMonth(month.month).shortTitle), \(model.amountString(month.totalCents))")
-                        .accessibilityValue(segments.map { "\($0.name) \(model.amountString($0.amountCents))" }.joined(separator: ", "))
+                        .accessibilityValue(segments.map { "\($0.name.categoryDisplayName) \(model.amountString($0.amountCents))" }.joined(separator: ", "))
                     GeometryReader { geometry in
                         let width = geometry.size.width - CGFloat(max(tracks.count - 1, 0))
                         // A hairline between segments; the width above leaves one point per gap.
@@ -619,7 +619,7 @@ private struct SpendingBandsSection: View {
                 firstSeen.append(key)
             }
             let total = (entries[key]?.totalCents ?? 0) + segment.amountCents
-            entries[key] = LegendEntry(key: key, name: segment.name, totalCents: total)
+            entries[key] = LegendEntry(key: key, name: segment.name.categoryDisplayName, totalCents: total)
         }
         // Ties keep their first order, as on the web, so the legend stays put between loads.
         let sorted = firstSeen.enumerated()
@@ -629,7 +629,7 @@ private struct SpendingBandsSection: View {
             return sorted
         }
         let otherCents = sorted.dropFirst(chartCategoryLimit).reduce(0) { $0 + $1.totalCents }
-        return Array(sorted.prefix(chartCategoryLimit)) + [LegendEntry(key: .other, name: "Other", totalCents: otherCents)]
+        return Array(sorted.prefix(chartCategoryLimit)) + [LegendEntry(key: .other, name: AppLanguage.text("Other"), totalCents: otherCents)]
     }
 
     private func legend(_ entries: [LegendEntry], inProgress: Bool) -> some View {
@@ -677,10 +677,10 @@ private struct CategoryShareSection: View {
             .pickerStyle(.segmented)
 
             if items.isEmpty {
-                ChartMessage(text: showsIncome ? "No income in this period." : "No spending in this period.")
+                ChartMessage(text: showsIncome ? AppLanguage.text("No income in this period.") : AppLanguage.text("No spending in this period."))
             } else {
                 CategoryShareDonut(slices: items.map {
-                    .init(id: $0.id, categoryID: $0.categoryID, name: $0.name, color: model.categoryColor($0.categoryID), cents: $0.amountCents, share: AppFormatters.percent($0.percent / 100))
+                    .init(id: $0.id, categoryID: $0.categoryID, name: $0.name.categoryDisplayName, color: model.categoryColor($0.categoryID), cents: $0.amountCents, share: AppFormatters.percent($0.percent / 100))
                 }) {
                     AmountText(total, decimals: false)
                         .font(.footnote.weight(.semibold))
@@ -709,9 +709,9 @@ private struct NetWorthSection: View {
 
         var title: String {
             switch self {
-            case .total: "Net worth"
-            case .portfolio: "Portfolio"
-            case .balance: "Balance"
+            case .total: AppLanguage.text("Net worth")
+            case .portfolio: AppLanguage.text("Portfolio")
+            case .balance: AppLanguage.text("Balance")
             }
         }
 
@@ -729,11 +729,11 @@ private struct NetWorthSection: View {
             switch netWorth {
             case nil:
                 section {
-                    ChartMessage(text: "Loading…")
+                    ChartMessage(text: AppLanguage.text("Loading…"))
                 }
             case .failure:
                 section {
-                    ChartMessage(text: "Net worth is unavailable.")
+                    ChartMessage(text: AppLanguage.text("Net worth is unavailable."))
                 }
             case .success(let data) where data.unpriced.isEmpty && !data.points.contains(where: { $0.portfolioCents != 0 }):
                 // Before the first booking in a real depot the series is the balance alone.
@@ -794,7 +794,7 @@ private struct NetWorthSection: View {
         Section {
             content()
         } header: {
-            SectionLink(title: "Net worth", destination: "Portfolio", action: openPortfolio)
+            SectionLink(title: AppLanguage.text("Net worth"), destination: AppLanguage.text("Portfolio"), action: openPortfolio)
         }
         .expensesRowBackground()
     }
@@ -817,14 +817,14 @@ private struct NetWorthSection: View {
         return Chart {
             ForEach(Line.allCases, id: \.self) { line in
                 ForEach(points, id: \.date) { point in
-                    LineMark(x: .value("Date", point.date), y: .value("Amount", line.cents(point)), series: .value("Series", line.title))
+                    LineMark(x: .value(AppLanguage.text("Date"), point.date), y: .value(AppLanguage.text("Amount"), line.cents(point)), series: .value(AppLanguage.text("Series"), line.title))
                         .foregroundStyle(color(line))
                         .accessibilityLabel("\(AppFormatters.portfolioDate(point.date)), \(line.title)")
-                        .accessibilityValue(unknown(line, point, in: points, unpriced: unpriced) ? "Unknown" : model.amountString(line.cents(point)))
+                        .accessibilityValue(unknown(line, point, in: points, unpriced: unpriced) ? AppLanguage.text("Unknown") : model.amountString(line.cents(point)))
                 }
             }
             if let shown {
-                RuleMark(x: .value("Date", shown.date))
+                RuleMark(x: .value(AppLanguage.text("Date"), shown.date))
                     .foregroundStyle(Color.secondary.opacity(0.5))
                     .lineStyle(StrokeStyle(lineWidth: 1))
                     .accessibilityHidden(true)

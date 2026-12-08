@@ -1,5 +1,6 @@
+import { t } from "../../i18n/messages"
 import { useEffect, useRef, type ReactNode } from "react"
-import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
+import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DndContextProps, type DragEndEvent } from "@dnd-kit/core"
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import { DotsSixVerticalIcon } from "@phosphor-icons/react/DotsSixVertical"
@@ -8,6 +9,22 @@ import { List } from "./LedgerRow"
 import { ContextMenu } from "./Menu"
 import { columnStyle, rowProps, type RowProps } from "./row-layout"
 import s from "./kit.module.css"
+
+const SORTABLE_ACCESSIBILITY: DndContextProps["accessibility"] = {
+  screenReaderInstructions: {
+    draggable: t("Press Space to pick up the item. Use the arrow keys to move it. Press Space to drop it or Escape to cancel."),
+  },
+  announcements: {
+    onDragStart: ({ active }) => t("Picked up item {id}.", { id: active.id }),
+    onDragOver: ({ active, over }) => over
+      ? t("Item {id} moved over item {target}.", { id: active.id, target: over.id })
+      : t("Item {id} moved outside the list.", { id: active.id }),
+    onDragEnd: ({ active, over }) => over
+      ? t("Item {id} dropped over item {target}.", { id: active.id, target: over.id })
+      : t("Item {id} dropped.", { id: active.id }),
+    onDragCancel: () => t("Reordering canceled."),
+  },
+}
 
 // Rows the user drags into order by their grip, with the pointer or the keyboard
 // (Space to lift, arrows to move, Space to drop). The grip stays focused after a move.
@@ -42,7 +59,7 @@ export function SortableList({
     onReorder(arrayMove(ids, from, to))
   }
   return (
-    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+    <DndContext accessibility={SORTABLE_ACCESSIBILITY} sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
         <List label={label}>{children}</List>
       </SortableContext>
@@ -84,7 +101,7 @@ export function SortableRow({
         ref={setActivatorNodeRef}
         type="button"
         className={s.grip}
-        aria-label={`Reorder ${props.label}`}
+        aria-label={t("Reorder {label}", { label: props.label })}
         data-sort-id={id}
         // useSortable sets aria-disabled and drops the listeners; a disabled button would lose focus mid-reorder.
         {...attributes}

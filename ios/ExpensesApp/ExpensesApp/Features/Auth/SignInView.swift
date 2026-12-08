@@ -32,8 +32,8 @@ struct SignInView: View {
         var title: String {
             switch self {
             case .expenses: "Expenses"
-            case .portfolio: "Portfolio"
-            case .both: "Both"
+            case .portfolio: AppLanguage.text("Portfolio")
+            case .both: AppLanguage.text("Both")
             }
         }
 
@@ -63,11 +63,11 @@ struct SignInView: View {
     private var title: String {
         switch mode {
         case .signIn:
-            "Sign in"
+            AppLanguage.text("Sign in")
         case .createAccount:
-            "Create account"
+            AppLanguage.text("Create account")
         case .setup:
-            "Create the admin account"
+            AppLanguage.text("Create the admin account")
         }
     }
 
@@ -171,7 +171,7 @@ struct SignInView: View {
                 AuthTextButton {
                     createsAccount.toggle()
                 } label: {
-                    Text(createsAccount ? "Sign in instead" : "Create account")
+                    Text(createsAccount ? AppLanguage.text("Sign in instead") : AppLanguage.text("Create account"))
                 }
             }
         }

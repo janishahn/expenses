@@ -1,3 +1,4 @@
+import { formatLocale, language, t } from "../i18n/messages"
 import { isPrivacyOn } from "./privacy"
 
 const CURRENCY_FORMAT_WITH_CENTS = new Intl.NumberFormat("de-DE", {
@@ -158,17 +159,21 @@ export function formatAmountPrivate(cents: number, kind: AmountKind = "balance",
 }
 
 // en-US, because en-GB writes September as "Sept".
-const SHORT_MONTH = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" })
+const SHORT_MONTH = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "short", timeZone: "UTC" })
 
 function dateParts(isoDate: string) {
   const date = new Date(`${isoDate}T00:00:00Z`)
   return { day: date.getUTCDate(), month: SHORT_MONTH.format(date), year: date.getUTCFullYear() }
 }
 
+export function formatDayOfMonth(day: number): string {
+  return language === "de" ? `${day}.` : String(day)
+}
+
 // "12 Oct 2026" from an ISO date or date-time.
 export function formatShortDate(iso: string): string {
   const { day, month, year } = dateParts(iso.slice(0, 10))
-  return `${day} ${month} ${year}`
+  return `${formatDayOfMonth(day)} ${month} ${year}`
 }
 
 // A date that never breaks across lines: "3 Mar 2026".
@@ -178,7 +183,7 @@ export function formatUnbrokenDate(iso: string): string {
 
 // A window in words: "from 3 Mar 2026 to 9 Apr 2026", or "on 3 Mar 2026" for one day.
 export function formatFromTo(start: string, end: string): string {
-  return start === end ? `on ${formatUnbrokenDate(start)}` : `from ${formatUnbrokenDate(start)} to ${formatUnbrokenDate(end)}`
+  return start === end ? t("on {date}", { date: formatUnbrokenDate(start) }) : t("from {start} to {end}", { start: formatUnbrokenDate(start), end: formatUnbrokenDate(end) })
 }
 
 // "12 Oct 2026, 14:20" from an ISO date-time, with the time as stored.
@@ -195,21 +200,21 @@ export function formatComparisonWindow(start: string, end: string, year: number)
   const suffix = b.year === year ? "" : ` ${b.year}`
   const nextDay = dateParts(new Date(Date.parse(`${end}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10))
   if (a.day === 1 && nextDay.day === 1 && a.month === b.month && a.year === b.year) return `${a.month}${suffix}`
-  if (a.month === b.month && a.year === b.year) return `${a.day === b.day ? a.day : `${a.day}–${b.day}`} ${b.month}${suffix}`
+  if (a.month === b.month && a.year === b.year) return `${a.day === b.day ? formatDayOfMonth(a.day) : `${formatDayOfMonth(a.day)}–${formatDayOfMonth(b.day)}`} ${b.month}${suffix}`
   const startYear = a.year === b.year ? "" : ` ${a.year}`
-  return `${a.day} ${a.month}${startYear} – ${b.day} ${b.month}${suffix}`
+  return `${formatDayOfMonth(a.day)} ${a.month}${startYear} – ${formatDayOfMonth(b.day)} ${b.month}${suffix}`
 }
 
 // The forecast's p10–p90 band.
-export const RANGE_LABEL = `${formatPercent(80)} range`
+export const RANGE_LABEL = t("{percent} range", { percent: formatPercent(80) })
 
 // "1 – 20 Apr 2026", "28 Mar – 3 Apr 2026", "28 Dec 2025 – 3 Jan 2026".
 export function formatDateRange(start: string, end: string): string {
   const a = dateParts(start)
   const b = dateParts(end)
-  const tail = `${b.day} ${b.month} ${b.year}`
+  const tail = `${formatDayOfMonth(b.day)} ${b.month} ${b.year}`
   if (start === end) return tail
-  if (a.year !== b.year) return `${a.day} ${a.month} ${a.year} – ${tail}`
-  if (a.month !== b.month) return `${a.day} ${a.month} – ${tail}`
-  return `${a.day} – ${tail}`
+  if (a.year !== b.year) return `${formatDayOfMonth(a.day)} ${a.month} ${a.year} – ${tail}`
+  if (a.month !== b.month) return `${formatDayOfMonth(a.day)} ${a.month} – ${tail}`
+  return `${formatDayOfMonth(a.day)} – ${tail}`
 }

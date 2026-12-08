@@ -306,7 +306,7 @@ extension ExpensesAPIClient {
         var fields: [(String, String)] = []
         switch target {
         case .automatic:
-            throw APIErrorInfo(message: "Choose a depot.")
+            throw APIErrorInfo(message: AppLanguage.text("Choose a depot."))
         case .depot(let id):
             fields.append(("account_id", String(id)))
         case .newDepot(let name):

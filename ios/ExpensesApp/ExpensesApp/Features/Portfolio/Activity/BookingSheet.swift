@@ -44,9 +44,9 @@ struct BookingSheet: View {
                 Form {
                     switch bookings {
                     case nil:
-                        LoadingStateSection(title: "Loading bookings")
+                        LoadingStateSection(title: AppLanguage.text("Loading bookings"))
                     case .failure(let error):
-                        UnavailableStateSection(title: "Couldn't load bookings", systemImage: "exclamationmark.triangle", message: error.message) {
+                        UnavailableStateSection(title: AppLanguage.text("Couldn't load bookings"), systemImage: "exclamationmark.triangle", message: error.message) {
                             await loadBookings()
                         }
                     case .success(let bookings):
@@ -159,7 +159,7 @@ struct BookingSheet: View {
             }
 
             LabeledContent("Date") {
-                BookingDayButton(title: "Date", day: $fields.day)
+                BookingDayButton(title: AppLanguage.text("Date"), day: $fields.day)
             }
             .id(BookingField.date)
 
@@ -207,13 +207,13 @@ struct BookingSheet: View {
 
         Section {
             if shape.quantity != .forbidden {
-                numberField("Shares", text: binding(\.shares, field: .shares), field: .shares, form: .shares)
+                numberField(AppLanguage.text("Shares"), text: binding(\.shares, field: .shares), field: .shares, form: .shares)
             }
             if shape.price != .forbidden {
-                numberField(fields.kind == .dividend ? "Per share" : "Price", text: priceBinding, field: .price, form: .price)
+                numberField(fields.kind == .dividend ? AppLanguage.text("Per share") : AppLanguage.text("Price"), text: priceBinding, field: .price, form: .price)
             }
             if BookingFields.tradeAmounts.contains(fields.kind) {
-                numberField("Gross", text: Binding(get: { gross }, set: { value in
+                numberField(AppLanguage.text("Gross"), text: Binding(get: { gross }, set: { value in
                     if value != gross {
                         fields.gross = value
                     }
@@ -221,15 +221,15 @@ struct BookingSheet: View {
                 }), field: .gross, form: .amount)
             }
             if BookingFields.cash.contains(fields.kind) && fields.kind != .tax {
-                numberField("Fee", text: binding(\.fee, field: .fee), field: .fee, form: .amount)
+                numberField(AppLanguage.text("Fee"), text: binding(\.fee, field: .fee), field: .fee, form: .amount)
             }
             if BookingFields.cash.contains(fields.kind) {
                 // A refund is a negative tax, and the decimal pad has no minus key.
-                numberField("Tax", text: binding(\.tax, field: .tax), field: .tax, form: .signedAmount, keyboard: .numbersAndPunctuation)
+                numberField(AppLanguage.text("Tax"), text: binding(\.tax, field: .tax), field: .tax, form: .signedAmount, keyboard: .numbersAndPunctuation)
             }
             // A tax booking's net is its tax.
             if BookingFields.cash.contains(fields.kind) && fields.kind != .tax {
-                numberField("Net", text: Binding(get: { net }, set: { value in
+                numberField(AppLanguage.text("Net"), text: Binding(get: { net }, set: { value in
                     if value != net {
                         fields.net = value
                     }
@@ -256,10 +256,10 @@ struct BookingSheet: View {
                 }
             }
             if shape.split {
-                numberField("Ratio", text: binding(\.ratio, field: .ratio), field: .ratio, keyboard: .numbersAndPunctuation, prompt: "4:1")
+                numberField(AppLanguage.text("Ratio"), text: binding(\.ratio, field: .ratio), field: .ratio, keyboard: .numbersAndPunctuation, prompt: "4:1")
             }
             if shape.carried {
-                numberField("Original cost", text: binding(\.carriedCost, field: .carriedCost), field: .carriedCost, form: .amount)
+                numberField(AppLanguage.text("Original cost"), text: binding(\.carriedCost, field: .carriedCost), field: .carriedCost, form: .amount)
                 acquiredField
             }
         }
@@ -318,7 +318,7 @@ struct BookingSheet: View {
     private var acquiredField: some View {
         LabeledContent("Originally bought") {
             if let acquired = fields.acquired {
-                BookingDayButton(title: "Originally bought", day: Binding(get: { acquired }, set: { fields.acquired = $0 }))
+                BookingDayButton(title: AppLanguage.text("Originally bought"), day: Binding(get: { acquired }, set: { fields.acquired = $0 }))
             } else {
                 Button("Set Date") {
                     fields.acquired = fields.day
@@ -385,16 +385,16 @@ struct BookingSheet: View {
 
     private var title: String {
         if case .edit = request.mode {
-            return "Edit Booking"
+            return AppLanguage.text("Edit Booking")
         }
-        return fields.kind == .split ? "Book Split" : "Add Booking"
+        return fields.kind == .split ? AppLanguage.text("Book Split") : AppLanguage.text("Add Booking")
     }
 
     private var confirmTitle: String {
         if case .edit = request.mode {
-            return "Save"
+            return AppLanguage.text("Save")
         }
-        return fields.kind == .split ? "Book" : "Add"
+        return fields.kind == .split ? AppLanguage.text("Book") : AppLanguage.text("Add")
     }
 
     private var deleteTitle: String {
@@ -666,8 +666,8 @@ private struct BookingDayButton: View {
             )
             .datePickerStyle(.graphical)
             .labelsHidden()
-            // Weeks start on Monday, and month names are English, as the app writes them.
-            .environment(\.locale, Locale(identifier: "en_GB"))
+            // Weeks start on Monday.
+            .environment(\.locale, AppFormatters.displayLocale)
             // A popover offers no width of its own; the system's calendar is this wide.
             .frame(width: 320)
             .padding(Spacing.s)
@@ -681,9 +681,9 @@ private extension PortfolioTransactionSource {
     var importedFrom: String? {
         switch self {
         case .manual: nil
-        case .csv: "CSV file"
-        case .consorsbankPDF: "Consorsbank statement"
-        case .ingPDF: "ING statement"
+        case .csv: AppLanguage.text("CSV file")
+        case .consorsbankPDF: AppLanguage.text("Consorsbank statement")
+        case .ingPDF: AppLanguage.text("ING statement")
         }
     }
 }
@@ -747,7 +747,7 @@ private struct BookingFields: Equatable {
     static let tradeAmounts: Set<PortfolioTransactionKind> = [.buy, .sell, .dividend]
     static let cash: Set<PortfolioTransactionKind> = [.buy, .sell, .dividend, .fee, .tax]
     static let securityOptional: Set<PortfolioTransactionKind> = [.fee, .tax]
-    private static let amountError = "Enter an amount, such as 12,50."
+    private static var amountError: String { AppLanguage.text("Enter an amount, such as 12,50.") }
 
     init(_ request: BookingRequest) {
         switch request.mode {
@@ -808,20 +808,20 @@ private struct BookingFields: Equatable {
         net: String
     ) -> (payload: PortfolioTransactionRequest?, errors: [BookingField: String]) {
         let shape = kind.shape
-        let quantity = Self.readDecimal(shares, places: 8, rule: shape.quantity, missing: "Enter the shares.")
-        let priceMicros = Self.readDecimal(price, places: 6, rule: shape.price, missing: "Enter the price.")
+        let quantity = Self.readDecimal(shares, places: 8, rule: shape.quantity, missing: AppLanguage.text("Enter the shares."))
+        let priceMicros = Self.readDecimal(price, places: 6, rule: shape.price, missing: AppLanguage.text("Enter the price."))
         let isin = readSecurity(security, instruments: instruments)
         let cash = readCash(gross: gross, net: net)
         let split = shape.split ? Self.readSplit(ratio) : (nil, nil)
-        let carried = shape.carried ? Self.readAmount(carriedCost, missing: "Enter the original cost.") : (0, nil)
+        let carried = shape.carried ? Self.readAmount(carriedCost, missing: AppLanguage.text("Enter the original cost.")) : (0, nil)
         var errors: [BookingField: String] = cash.errors
-        errors[.depot] = accountID == nil ? "Choose a depot." : nil
+        errors[.depot] = accountID == nil ? AppLanguage.text("Choose a depot.") : nil
         errors[.security] = isin.error
         errors[.shares] = quantity.error
         errors[.price] = priceMicros.error
         errors[.ratio] = split.1
         errors[.carriedCost] = carried.1
-        errors[.acquired] = shape.carried && acquired == nil ? "Enter the date it was bought." : nil
+        errors[.acquired] = shape.carried && acquired == nil ? AppLanguage.text("Enter the date it was bought.") : nil
         guard let accountID, errors.isEmpty else {
             return (nil, errors)
         }
@@ -857,7 +857,7 @@ private struct BookingFields: Equatable {
             return (nil, missing)
         }
         guard let parsed = AppFormatters.parseScaled(text, places: places), parsed > 0 else {
-            return (nil, "Enter a number above 0 with at most \(places) decimals, such as 1,5.")
+            return (nil, AppLanguage.text("Enter a number above 0 with at most \(places) decimals, such as 1,5."))
         }
         return (parsed, nil)
     }
@@ -875,21 +875,21 @@ private struct BookingFields: Equatable {
     // A tax is signed on every type: a refund is a negative tax.
     private static func readTax(_ raw: String, required: Bool) -> (Int, String?) {
         if raw.trimmingCharacters(in: .whitespaces).isEmpty {
-            return (0, required ? "Enter the tax." : nil)
+            return (0, required ? AppLanguage.text("Enter the tax.") : nil)
         }
         guard let cents = bookingSignedCents(raw) else {
             return (0, amountError)
         }
-        return required && cents == 0 ? (0, "Enter the tax.") : (cents, nil)
+        return required && cents == 0 ? (0, AppLanguage.text("Enter the tax.")) : (cents, nil)
     }
 
     private static func readSplit(_ ratio: String) -> ((Int, Int)?, String?) {
         guard let match = ratio.wholeMatch(of: /\s*(\d+)\s*[:\/]\s*(\d+)\s*/),
               let numerator = Int(match.output.1), let denominator = Int(match.output.2), numerator > 0, denominator > 0 else {
-            return (nil, "Enter a ratio such as 4:1.")
+            return (nil, AppLanguage.text("Enter a ratio such as 4:1."))
         }
         if numerator == denominator {
-            return (nil, "A split needs a ratio other than 1:1.")
+            return (nil, AppLanguage.text("A split needs a ratio other than 1:1."))
         }
         return ((numerator, denominator), nil)
     }
@@ -902,11 +902,11 @@ private struct BookingFields: Equatable {
                 return (typed.uppercased(), nil)
             }
             // With nothing booked the ISIN field stands alone; a fee or tax may leave it empty.
-            return instruments.isEmpty && Self.securityOptional.contains(kind) ? (nil, nil) : (nil, "Enter an ISIN.")
+            return instruments.isEmpty && Self.securityOptional.contains(kind) ? (nil, nil) : (nil, AppLanguage.text("Enter an ISIN."))
         case .instrument(let id):
             return (instruments.first { $0.id == id }?.isin, nil)
         case .none:
-            return Self.securityOptional.contains(kind) ? (nil, nil) : (nil, "Choose a security.")
+            return Self.securityOptional.contains(kind) ? (nil, nil) : (nil, AppLanguage.text("Choose a security."))
         }
     }
 
@@ -918,10 +918,10 @@ private struct BookingFields: Equatable {
             return (0, 0, 0, 0, [:])
         }
         let grossCents = Self.tradeAmounts.contains(kind) ? Self.readAmount(gross, missing: nil) : (0, nil)
-        let feeCents = kind == .tax ? (0, nil) : Self.readAmount(fee, missing: kind == .fee ? "Enter the fee." : nil)
+        let feeCents = kind == .tax ? (0, nil) : Self.readAmount(fee, missing: kind == .fee ? AppLanguage.text("Enter the fee.") : nil)
         // A fee may carry tax, as brokers' fee rows do; only a tax booking requires it.
         let taxCents = Self.readTax(tax, required: kind == .tax)
-        let netCents = kind == .tax ? (-taxCents.0, nil) : Self.readAmount(net, missing: "Enter the net amount.")
+        let netCents = kind == .tax ? (-taxCents.0, nil) : Self.readAmount(net, missing: AppLanguage.text("Enter the net amount."))
         let outgoing = kind == .buy || kind == .fee
         var errors: [BookingField: String] = [:]
         errors[.gross] = grossCents.1

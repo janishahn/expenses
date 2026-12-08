@@ -35,11 +35,11 @@ struct AccountSettingsView: View {
                 tokenSection(settings.ingestToken)
                 sessionsSection
             } else if let loadError {
-                UnavailableStateSection(title: "Couldn't load your account", systemImage: "exclamationmark.triangle", message: loadError) {
+                UnavailableStateSection(title: AppLanguage.text("Couldn't load your account"), systemImage: "exclamationmark.triangle", message: loadError) {
                     await load()
                 }
             } else {
-                LoadingStateSection(title: "Loading account")
+                LoadingStateSection(title: AppLanguage.text("Loading account"))
             }
         }
         .navigationTitle("Account")
@@ -65,7 +65,7 @@ struct AccountSettingsView: View {
             Text("Clients that use it stop working.")
         }
         .alert(
-            "Revoke “\(revokingSession?.deviceName ?? "")”?",
+            AppLanguage.text("Revoke “\(revokingSession?.deviceName ?? "")”?"),
             isPresented: Binding(get: { revokingSession != nil }, set: { if !$0 { revokingSession = nil } }),
             presenting: revokingSession
         ) { session in
@@ -82,8 +82,8 @@ struct AccountSettingsView: View {
         Section("Ingest token") {
             if let token {
                 LabeledContent(
-                    "Ending in \(token.tokenHint)",
-                    value: token.lastUsedAt.map { "Used \(AppFormatters.shortDay($0))" } ?? "Not used yet"
+                    AppLanguage.text("Ending in \(token.tokenHint)"),
+                    value: token.lastUsedAt.map { AppLanguage.text("Used \(AppFormatters.shortDay($0))") } ?? AppLanguage.text("Not used yet")
                 )
             } else {
                 Text("No token")
@@ -110,7 +110,7 @@ struct AccountSettingsView: View {
                 }
             }
 
-            Button(token == nil ? "Create token" : "Rotate token") {
+            Button(token == nil ? AppLanguage.text("Create token") : AppLanguage.text("Rotate token")) {
                 Task { await rotateToken() }
             }
             .disabled(tokenBusy)
@@ -161,14 +161,14 @@ struct AccountSettingsView: View {
 
     private func sessionDetail(_ session: MobileSession) -> String {
         if session.id == model.identity?.session?.id {
-            return "This device"
+            return AppLanguage.text("This device")
         }
-        return session.lastUsedAt.map { "Last used \(AppFormatters.shortDay($0))" } ?? "Not used yet"
+        return session.lastUsedAt.map { AppLanguage.text("Last used \(AppFormatters.shortDay($0))") } ?? AppLanguage.text("Not used yet")
     }
 
     private func load() async {
         await model.loadAccountSettings()
-        loadError = model.settings == nil || model.mobileSessions == nil ? model.lastError?.message ?? "The server didn't respond." : nil
+        loadError = model.settings == nil || model.mobileSessions == nil ? model.lastError?.message ?? AppLanguage.text("The server didn't respond.") : nil
     }
 
     // The session stays until the server revokes it, so a failed sign-out shows why.
@@ -176,7 +176,7 @@ struct AccountSettingsView: View {
         signOutError = nil
         await model.logout()
         if model.hasSession {
-            signOutError = model.lastError?.message ?? "Couldn't sign out."
+            signOutError = model.lastError?.message ?? AppLanguage.text("Couldn't sign out.")
         }
     }
 
@@ -185,7 +185,7 @@ struct AccountSettingsView: View {
         tokenBusy = true
         defer { tokenBusy = false }
         guard let response = await model.createOrRotateIngestToken() else {
-            tokenError = model.lastError?.message ?? "Couldn't create the ingest token."
+            tokenError = model.lastError?.message ?? AppLanguage.text("Couldn't create the ingest token.")
             return
         }
         newToken = response.token
@@ -198,14 +198,14 @@ struct AccountSettingsView: View {
         if await model.revokeIngestToken() {
             newToken = nil
         } else {
-            tokenError = model.lastError?.message ?? "Couldn't revoke the ingest token."
+            tokenError = model.lastError?.message ?? AppLanguage.text("Couldn't revoke the ingest token.")
         }
     }
 
     private func revoke(_ session: MobileSession) async {
         sessionError = nil
         if !(await model.revokeMobileSession(session)) {
-            sessionError = model.lastError?.message ?? "Couldn't revoke the device."
+            sessionError = model.lastError?.message ?? AppLanguage.text("Couldn't revoke the device.")
         }
     }
 }

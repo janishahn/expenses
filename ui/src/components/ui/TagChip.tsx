@@ -1,3 +1,4 @@
+import { t } from "../../i18n/messages"
 import type { ReactNode } from "react"
 import { XIcon } from "@phosphor-icons/react/X"
 import clsx from "clsx"
@@ -17,7 +18,7 @@ export function TagChip({
       {leading}
       <span className={s.tagText}>{children}</span>
       {onRemove ? (
-        <button type="button" className={s.tagRemove} aria-label={`Remove ${typeof children === "string" ? children : "tag"}`} onClick={onRemove}>
+        <button type="button" className={s.tagRemove} aria-label={typeof children === "string" ? t("Remove {value}", { value: children }) : t("Remove tag")} onClick={onRemove}>
           <XIcon aria-hidden="true" />
         </button>
       ) : null}

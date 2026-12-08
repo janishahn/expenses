@@ -14,14 +14,14 @@ struct RecurringView: View {
                 content(recurring)
             } else if model.showsRecurringLoadFailed {
                 UnavailableStateSection(
-                    title: "Couldn't load recurring rules",
+                    title: AppLanguage.text("Couldn't load recurring rules"),
                     systemImage: "exclamationmark.triangle",
                     message: model.lastError?.message
                 ) {
                     await model.loadRecurring()
                 }
             } else {
-                LoadingStateSection(title: "Loading recurring rules")
+                LoadingStateSection(title: AppLanguage.text("Loading recurring rules"))
             }
         }
         .refreshable {
@@ -52,7 +52,7 @@ struct RecurringView: View {
         // The audit counts what the rules cost now, as the server's totals do.
         let expenses = recurring.rules.filter { $0.type == .expense && $0.ended != true }
         if recurring.rules.isEmpty {
-            empty("No recurring rules yet")
+            empty(AppLanguage.text("No recurring rules yet"))
         } else {
             Section {
                 Picker("View", selection: $audit) {
@@ -68,7 +68,7 @@ struct RecurringView: View {
             if !audit {
                 commitments(recurring)
             } else if expenses.isEmpty {
-                empty("No recurring expenses")
+                empty(AppLanguage.text("No recurring expenses"))
             } else {
                 auditSections(recurring.stats, expenses: expenses.sorted { $0.monthlyEquivalentCents > $1.monthlyEquivalentCents })
             }
@@ -93,26 +93,26 @@ struct RecurringView: View {
         Section {
             MetricGrid {
                 GridRow {
-                    Metric("Income per month") {
+                    Metric(AppLanguage.text("Income per month")) {
                         AmountText(stats.totalMonthlyIncome)
                             .foregroundStyle(ExpensesTheme.income(for: scheme))
                     } detail: {
                         Text(rules(stats.ruleCounts.income))
                     }
-                    Metric("Expenses per month") {
+                    Metric(AppLanguage.text("Expenses per month")) {
                         AmountText(stats.totalMonthlyExpenses)
                     } detail: {
                         Text(rules(stats.ruleCounts.expense))
                     }
                 }
                 GridRow {
-                    Metric("Covered") {
+                    Metric(AppLanguage.text("Covered")) {
                         Text(AppFormatters.percent(stats.coverageRatio / 100))
                     } detail: {
                         HStack(spacing: Spacing.xs) {
                             AmountText(abs(net), decimals: false)
                                 .foregroundStyle(net >= 0 ? ExpensesTheme.income(for: scheme) : .secondary)
-                            Text(net >= 0 ? "left per month" : "short per month")
+                            Text(net >= 0 ? AppLanguage.text("left per month") : AppLanguage.text("short per month"))
                         }
                     }
                 }
@@ -122,7 +122,7 @@ struct RecurringView: View {
         .expensesRowBackground()
 
         ruleSection("Expenses", rules: recurring.rules.filter { $0.type == .expense }, perMonth: stats.totalMonthlyExpenses)
-        ruleSection("Income", rules: recurring.rules.filter { $0.type == .income }, perMonth: stats.totalMonthlyIncome)
+        ruleSection(AppLanguage.text("Income"), rules: recurring.rules.filter { $0.type == .income }, perMonth: stats.totalMonthlyIncome)
     }
 
     @ViewBuilder
@@ -156,19 +156,19 @@ struct RecurringView: View {
         Section {
             MetricGrid {
                 GridRow {
-                    Metric("Per month") {
+                    Metric(AppLanguage.text("Per month")) {
                         AmountText(stats.totalMonthlyExpenses)
                     } detail: {
-                        Text(expenses.count == 1 ? "1 expense rule" : "\(expenses.count) expense rules")
+                        Text(expenses.count == 1 ? AppLanguage.text("1 expense rule") : AppLanguage.text("\(expenses.count) expense rules"))
                     }
-                    Metric("Per year") {
+                    Metric(AppLanguage.text("Per year")) {
                         AmountText(stats.totalMonthlyExpenses * 12)
                     } detail: {
                         EmptyView()
                     }
                 }
                 GridRow {
-                    Metric("Over 5 years") {
+                    Metric(AppLanguage.text("Over 5 years")) {
                         AmountText(stats.totalMonthlyExpenses * 60, decimals: false)
                     } detail: {
                         EmptyView()
@@ -215,7 +215,7 @@ struct RecurringView: View {
     }
 
     private func rules(_ count: Int) -> String {
-        count == 1 ? "1 rule" : "\(count) rules"
+        count == 1 ? AppLanguage.text("1 rule") : AppLanguage.text("\(count) rules")
     }
 }
 
@@ -231,8 +231,8 @@ private struct RecurringRuleRow: View {
         } content: {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(rule.label)
-                let next = "Next \(AppFormatters.shortDay(AppFormatters.localDay(rule.nextOccurrence)))"
-                let full = "\(next), then \(rule.intervalUnit.repeats(rule.intervalCount).lowercased())"
+                let next = AppLanguage.text("Next \(AppFormatters.shortDay(AppFormatters.localDay(rule.nextOccurrence)))")
+                let full = AppLanguage.text("\(next), then \(rule.intervalUnit.repeats(rule.intervalCount).lowercased())")
                 // "Next 5 Dec, then every month"; the cadence goes first when the row is narrow, and
                 // the whole phrase wraps at the largest text sizes.
                 ViewThatFits(in: .horizontal) {
@@ -263,7 +263,7 @@ private struct AnnualMixSection: View {
                 return CategoryShare(
                     id: String(id),
                     categoryID: id,
-                    name: rules[0].category?.name ?? "Uncategorized",
+                    name: rules[0].category?.name.categoryDisplayName ?? AppLanguage.text("Uncategorized"),
                     color: rules[0].category?.color,
                     cents: cents,
                     share: totalCents > 0 ? AppFormatters.percent(cents, of: totalCents) : "–"

@@ -15,6 +15,7 @@ from pydantic_ai import RunContext
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from expenses.core.localization import language, translate
 from expenses.db.models import AssistantAction, Category, Tag
 from expenses.db.session import _fuzzy_text_match
 from expenses.services import BalanceAnchorService, BudgetService, ForecastService
@@ -676,26 +677,32 @@ def tool_label(tool_name: str, args: dict[str, Any]) -> str:
     """What a tool step says it looks at, from the model's arguments."""
     match tool_name:
         case "sql_query":
-            return str(args.get("label") or "Query")[:80]
+            return str(args.get("label") or translate("Query"))[:80]
         case "get_budgets":
             try:
-                return (
-                    f"Budgets, {date(int(args['year']), int(args['month']), 1):%b %Y}"
+                month = date(int(args["year"]), int(args["month"]), 1)
+                return translate(
+                    "Budgets, {month}",
+                    month=month.strftime(
+                        "%m.%Y" if language.get() == "de" else "%b %Y"
+                    ),
                 )
             except (KeyError, TypeError, ValueError):
-                return "Budgets"
+                return translate("Budgets")
         case "get_balance":
             back = args.get("months_back", 12)
             ahead = args.get("months_ahead", 0)
             if not ahead:
-                return f"Balance, last {back} months"
+                return translate("Balance, last {back} months", back=back)
             if not back:
-                return f"Forecast, next {ahead} months"
-            return f"Balance, last {back} and next {ahead} months"
+                return translate("Forecast, next {ahead} months", ahead=ahead)
+            return translate(
+                "Balance, last {back} and next {ahead} months", back=back, ahead=ahead
+            )
         case "propose_change":
             change = args.get("change")
             kind = change.get("kind") if isinstance(change, dict) else None
-            return CHANGE_LABELS.get(kind, "Change")
+            return translate(CHANGE_LABELS.get(kind, "Change"))
         case _:
             return tool_name
 
@@ -706,24 +713,40 @@ def tool_detail(tool_name: str, content: dict[str, Any]) -> str | None:
         case "sql_query":
             count = len(content["rows"])
             if content.get("more"):
-                return f"{count}+ rows"
+                return translate("{count}+ rows", count=count)
             if count == 0:
-                return "No rows"
-            return "1 row" if count == 1 else f"{count} rows"
+                return translate("No rows")
+            return (
+                translate("1 row")
+                if count == 1
+                else translate("{count} rows", count=count)
+            )
         case "get_budgets":
             budgets = content["budgets"]
             if not budgets:
-                return "No budgets set"
-            detail = "1 budget" if len(budgets) == 1 else f"{len(budgets)} budgets"
+                return translate("No budgets set")
+            detail = (
+                translate("1 budget")
+                if len(budgets) == 1
+                else translate("{count} budgets", count=len(budgets))
+            )
             over = sum(1 for row in budgets if int(row["remaining_cents"]) < 0)
-            return f"{over} of {detail} over" if over else detail
+            return (
+                translate("{over} of {detail} over", over=over, detail=detail)
+                if over
+                else detail
+            )
         case "get_balance":
             if months := content.get("forecast", {}).get("months"):
-                return (
-                    f"{_eur(months[-1]['end_balance_cents'])} by {months[-1]['month']}"
+                return translate(
+                    "{amount} by {month}",
+                    amount=_eur(months[-1]["end_balance_cents"]),
+                    month=months[-1]["month"],
                 )
             if history := content.get("history"):
-                return f"Now {_eur(history[-1]['end_balance_cents'])}"
-            return "No balance yet"
+                return translate(
+                    "Now {amount}", amount=_eur(history[-1]["end_balance_cents"])
+                )
+            return translate("No balance yet")
         case _:
             return None

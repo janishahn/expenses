@@ -43,7 +43,7 @@ struct TemplateDetailView: View {
                 ContentUnavailableView("This template no longer exists", systemImage: "bolt")
                     .listRowBackground(Color.clear)
             } else {
-                LoadingStateSection(title: "Loading template")
+                LoadingStateSection(title: AppLanguage.text("Loading template"))
             }
         }
         .detailTitle(nameDraft)
@@ -65,7 +65,7 @@ struct TemplateDetailView: View {
         .sheet(isPresented: $choosingCategory) {
             if let template {
                 let shown = shown(template)
-                CategoryPickerSheet(title: "Category", categories: categories(shown.type), selectedID: shown.categoryID) { category in
+                CategoryPickerSheet(title: AppLanguage.text("Category"), categories: categories(shown.type), selectedID: shown.categoryID) { category in
                     if category.id != shown.categoryID || saves.errors[.category] != nil {
                         save(.category) { $0.categoryID = category.id }
                     }
@@ -75,7 +75,7 @@ struct TemplateDetailView: View {
         .sheet(isPresented: $choosingTags) {
             if let template {
                 let shown = shown(template)
-                TagPickerSheet(title: "Tags", options: model.activeTags.map(\.name), selected: shown.tags) { names in
+                TagPickerSheet(title: AppLanguage.text("Tags"), options: model.activeTags.map(\.name), selected: shown.tags) { names in
                     if names != shown.tags || saves.errors[.tags] != nil {
                         save(.tags) { $0.tags = names }
                     }
@@ -88,7 +88,7 @@ struct TemplateDetailView: View {
                 Task { await delete() }
             }
         }
-        .failureAlert("Couldn't delete the template", message: $deleteError)
+        .failureAlert(AppLanguage.text("Couldn't delete the template"), message: $deleteError)
         .onChange(of: nameFocused) { _, focused in
             if !focused {
                 commitName()
@@ -136,7 +136,7 @@ struct TemplateDetailView: View {
                     if let category = categories(shown.type).first(where: { $0.id == shown.categoryID }) ?? template.category {
                         HStack(spacing: Spacing.xs) {
                             CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
-                            Text(category.name)
+                            Text(category.name.categoryDisplayName)
                                 .foregroundStyle(.primary)
                         }
                     } else {
@@ -162,14 +162,14 @@ struct TemplateDetailView: View {
             .tint(.primary)
             .popover(isPresented: $choosingAmount) {
                 ValuePopover(
-                    title: "Variable amount",
+                    title: AppLanguage.text("Variable amount"),
                     text: shown.defaultAmountCents.map(AppFormatters.amountInput) ?? "",
                     keyboard: .decimalPad,
-                    confirm: "Save"
+                    confirm: AppLanguage.text("Save")
                 ) { raw in
                     let amount = DefaultAmount(raw)
                     if amount == .invalid {
-                        return "Default amount must be a valid number."
+                        return AppLanguage.text("Default amount must be a valid number.")
                     }
                     if amount.cents != shown.defaultAmountCents || saves.errors[.amount] != nil {
                         save(.amount) { $0.defaultAmountCents = amount.cents }
@@ -183,14 +183,14 @@ struct TemplateDetailView: View {
                 choosingTitle = true
             } label: {
                 LabeledContent("Title") {
-                    Text(shown.title ?? "None")
+                    Text(shown.title ?? AppLanguage.text("None"))
                         .foregroundStyle(shown.title == nil ? .secondary : .primary)
                         .lineLimit(1)
                 }
             }
             .tint(.primary)
             .popover(isPresented: $choosingTitle) {
-                ValuePopover(title: "Transaction title", text: shown.title ?? "", confirm: "Save") { raw in
+                ValuePopover(title: AppLanguage.text("Transaction title"), text: shown.title ?? "", confirm: AppLanguage.text("Save")) { raw in
                     let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
                     let title = trimmed.isEmpty ? nil : trimmed
                     if title != shown.title || saves.errors[.title] != nil {
@@ -205,7 +205,7 @@ struct TemplateDetailView: View {
                 choosingTags = true
             } label: {
                 LabeledContent("Tags") {
-                    Text(shown.tags.isEmpty ? "None" : shown.tags.joined(separator: ", "))
+                    Text(shown.tags.isEmpty ? AppLanguage.text("None") : shown.tags.joined(separator: ", "))
                         .foregroundStyle(shown.tags.isEmpty ? .secondary : .primary)
                         .lineLimit(1)
                 }
@@ -228,7 +228,7 @@ struct TemplateDetailView: View {
 
     private func save(_ field: Field, _ change: @escaping (inout TemplateMutationRequest) -> Void) {
         saves.save(field, stored: { template.map { TemplateMutationRequest($0) } }, commit: { body in
-            await model.saveTemplate(id: templateID, body: body) ? nil : model.lastError?.message ?? "Unable to save the change."
+            await model.saveTemplate(id: templateID, body: body) ? nil : model.lastError?.message ?? AppLanguage.text("Unable to save the change.")
         }, change)
     }
 
@@ -239,7 +239,9 @@ struct TemplateDetailView: View {
             return
         }
         guard let fallback = categories(next).first else {
-            saves.errors[.type] = "Add an \(next.rawValue) category first."
+            saves.errors[.type] = next == .income
+                ? AppLanguage.text("Add an income category first.")
+                : AppLanguage.text("Add an expense category first.")
             return
         }
         save(.type) {
@@ -254,7 +256,7 @@ struct TemplateDetailView: View {
         }
         let name = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else {
-            saves.errors[.name] = "Name is required."
+            saves.errors[.name] = AppLanguage.text("Name is required.")
             return
         }
         nameDraft = name
@@ -267,7 +269,7 @@ struct TemplateDetailView: View {
         if await model.deleteTemplate(id: templateID) {
             dismiss()
         } else {
-            deleteError = model.lastError?.message ?? "Unable to delete template."
+            deleteError = model.lastError?.message ?? AppLanguage.text("Unable to delete template.")
         }
     }
 }

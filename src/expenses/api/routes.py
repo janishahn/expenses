@@ -79,6 +79,7 @@ from expenses.core.app_logging import (
 )
 from expenses.core.config import get_settings
 from expenses.core.csrf import generate_csrf_token, validate_csrf_token
+from expenses.core.localization import translate
 from expenses.core.periods import (
     Period,
     comparison_windows,
@@ -424,9 +425,16 @@ def _system_health_status(
     ):
         reasons = []
         if free_ratio < min_free_ratio:
-            reasons.append(f"Less than {round(min_free_ratio * 100)} % disk space free")
+            reasons.append(
+                translate(
+                    "Less than {percent} % disk space free",
+                    percent=round(min_free_ratio * 100),
+                )
+            )
         if cpu_temp_celsius is not None and cpu_temp_celsius > max_temp:
-            reasons.append(f"CPU above {max_temp} °C")
+            reasons.append(
+                translate("CPU above {temperature} °C", temperature=max_temp)
+            )
         if reasons:
             return status, ", ".join(reasons)
     return "healthy", None
@@ -450,7 +458,11 @@ def _require_csrf(request: Request, db: Session) -> None:
         )
 
     if not is_valid:
-        raise HTTPException(status_code=400, detail="Invalid CSRF token")
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid CSRF token",
+            headers={"X-Error-Code": "invalid_csrf"},
+        )
 
 
 def _set_admin_system_health_override_cookie(
@@ -631,15 +643,20 @@ def _validate_report_bounds(options: ReportOptions, db: Session, user_id: int) -
     if days > settings.report_max_days:
         raise HTTPException(
             status_code=400,
-            detail=f"Report date range is too large (max {settings.report_max_days} days)",
+            detail=translate(
+                "Report date range is too large (max {value} days)",
+                value=settings.report_max_days,
+            ),
         )
     count = _report_transaction_count(options, db, user_id)
     if count > settings.report_max_transactions:
         raise HTTPException(
             status_code=400,
             detail=(
-                "Report transaction range is too large "
-                f"(max {settings.report_max_transactions} transactions)"
+                translate(
+                    "Report transaction range is too large (max {value} transactions)",
+                    value=settings.report_max_transactions,
+                )
             ),
         )
 
@@ -725,7 +742,10 @@ def require_ai_feature(feature: Feature):
         if feature not in enabled_features(db):
             raise HTTPException(
                 status_code=503,
-                detail=f"{FEATURE_NAMES[feature]} is turned off on this server",
+                detail=translate(
+                    "{value} is turned off on this server",
+                    value=translate(FEATURE_NAMES[feature]),
+                ),
             )
 
     return dependency
@@ -873,7 +893,11 @@ def api_auth_admin_elevation(
     if context.user is None or context.auth_session is None:
         raise HTTPException(status_code=401, detail="Authentication required")
     if not context.user.is_admin:
-        raise HTTPException(status_code=403, detail="Admin access required")
+        raise HTTPException(
+            status_code=403,
+            detail="Admin access required",
+            headers={"X-Error-Code": "admin_access_required"},
+        )
     throttle_key = _check_auth_throttle(
         request, "web-admin-elevation", context.user.username
     )
@@ -1050,7 +1074,11 @@ def api_mobile_auth_admin_elevation(
 ) -> dict[str, object]:
     context = _require_mobile_auth_context(request, db)
     if not context.user.is_admin:
-        raise HTTPException(status_code=403, detail="Admin access required")
+        raise HTTPException(
+            status_code=403,
+            detail="Admin access required",
+            headers={"X-Error-Code": "admin_access_required"},
+        )
     throttle_key = _check_auth_throttle(
         request, "mobile-admin-elevation", context.user.username
     )
@@ -1123,8 +1151,11 @@ def _require_period_in_ledger_range(period: Period) -> None:
         raise HTTPException(
             status_code=400,
             detail=(
-                f"Period must be between {MIN_LEDGER_DATE.isoformat()} "
-                f"and {MAX_LEDGER_DATE.isoformat()}"
+                translate(
+                    "Period must be between {value} and {value2}",
+                    value=MIN_LEDGER_DATE.isoformat(),
+                    value2=MAX_LEDGER_DATE.isoformat(),
+                )
             ),
         )
 
@@ -1136,9 +1167,13 @@ def _int_query_param(request: Request, name: str, default: int) -> int:
     try:
         value = int(raw)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=f"Invalid {name} value") from exc
+        raise HTTPException(
+            status_code=400, detail=translate("Invalid {name} value", name=name)
+        ) from exc
     if abs(value) > 1_000_000_000:
-        raise HTTPException(status_code=400, detail=f"Invalid {name} value")
+        raise HTTPException(
+            status_code=400, detail=translate("Invalid {name} value", name=name)
+        )
     return value
 
 
@@ -1149,11 +1184,15 @@ def _month_query_param(raw: str, name: str) -> tuple[int, int]:
         year = int(year_str)
         month = int(month_str)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=f"Invalid {name} format") from exc
+        raise HTTPException(
+            status_code=400, detail=translate("Invalid {name} format", name=name)
+        ) from exc
     if not 1 <= month <= 12 or not (
         MIN_LEDGER_DATE.year <= year <= MAX_LEDGER_DATE.year
     ):
-        raise HTTPException(status_code=400, detail=f"Invalid {name} value")
+        raise HTTPException(
+            status_code=400, detail=translate("Invalid {name} value", name=name)
+        )
     return year, month
 
 
@@ -1532,7 +1571,10 @@ def _resolve_bulk_transactions(
     if payload.selection.mode == "ids":
         requested_ids = [int(i) for i in payload.selection.transaction_ids]
         if len(requested_ids) > max_items:
-            raise HTTPException(status_code=400, detail=f"Maximum {max_items} ids")
+            raise HTTPException(
+                status_code=400,
+                detail=translate("Maximum {max_items} ids", max_items=max_items),
+            )
         stmt = (
             select(Transaction)
             .options(
@@ -1578,7 +1620,10 @@ def _resolve_bulk_transactions(
     if len(rows) > max_items:
         raise HTTPException(
             status_code=400,
-            detail=f"Selection exceeds maximum of {max_items} transactions",
+            detail=translate(
+                "Selection exceeds maximum of {max_items} transactions",
+                max_items=max_items,
+            ),
         )
     if expected_category_id is not None:
         kept = [row for row in rows if row.category_id == expected_category_id]
@@ -4450,7 +4495,10 @@ def api_upload_transaction_attachment(
         raise HTTPException(
             status_code=400,
             detail=(
-                f"Maximum {service.MAX_ATTACHMENTS_PER_TRANSACTION} attachments per transaction"
+                translate(
+                    "Maximum {value} attachments per transaction",
+                    value=service.MAX_ATTACHMENTS_PER_TRANSACTION,
+                )
             ),
         )
 
@@ -4479,7 +4527,10 @@ def api_upload_transaction_attachment(
                     full_path.unlink(missing_ok=True)
                     raise HTTPException(
                         status_code=400,
-                        detail=f"Attachment exceeds max size of {max_bytes} bytes",
+                        detail=translate(
+                            "Attachment exceeds max size of {max_bytes} bytes",
+                            max_bytes=max_bytes,
+                        ),
                     )
                 digest.update(chunk)
                 out.write(chunk)

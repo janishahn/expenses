@@ -25,7 +25,7 @@ struct ManualPriceSheet: View {
                 Section {
                     DatePicker("Date", selection: $day, in: ...PortfolioDay.toLocal(PortfolioDay.today), displayedComponents: .date)
                         // "20 Nov 2026", as the app writes days, whatever the device's region.
-                        .environment(\.locale, Locale(identifier: "en_GB"))
+                        .environment(\.locale, AppFormatters.displayLocale)
                     LabeledContent("Price") {
                         HStack(spacing: Spacing.xs) {
                             TextField("Price", text: $price, prompt: Text(example))
@@ -84,7 +84,7 @@ struct ManualPriceSheet: View {
 
     private func save() async {
         guard let micros = AppFormatters.parseScaled(price, places: 6), micros > 0 else {
-            priceError = "Enter a price above 0, such as 238,15."
+            priceError = AppLanguage.text("Enter a price above 0, such as 238,15.")
             return
         }
         formError = nil
@@ -147,7 +147,7 @@ struct SymbolSheet: View {
                 }
             }
             .expensesScreenStyle()
-            .navigationTitle(instrument.yahooSymbol == nil ? "Set Symbol" : "Change Symbol")
+            .navigationTitle(instrument.yahooSymbol == nil ? AppLanguage.text("Set Symbol") : AppLanguage.text("Change Symbol"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -155,7 +155,7 @@ struct SymbolSheet: View {
                         .disabled(saving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(saving ? "Checking…" : "Save", role: .confirm) {
+                    Button(saving ? AppLanguage.text("Checking…") : AppLanguage.text("Save"), role: .confirm) {
                         Task { await save(trimmed) }
                     }
                     .disabled(saving || trimmed.isEmpty)
@@ -265,7 +265,7 @@ struct HoldingTagSheet: View {
                     EmptyView()
                 }
             }
-            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search or create")
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: AppLanguage.text("Search or create"))
             .navigationTitle("Tag")
             .navigationBarTitleDisplayMode(.inline)
             .expensesScreenStyle()
@@ -297,7 +297,7 @@ struct HoldingTagSheet: View {
             return
         }
         if let tag, tag.count > 60 {
-            error = "Use at most 60 characters."
+            error = AppLanguage.text("Use at most 60 characters.")
             return
         }
         error = nil

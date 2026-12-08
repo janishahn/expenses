@@ -1008,8 +1008,8 @@ final class AppModel {
         streamAssistantTurn(last.id, following: true) { $0.assistantFollowStream(chatID: chatID, token: token) }
     }
 
-    private static let assistantSavedFailure = "This answer didn't finish."
-    private static let assistantLostConnection = "The connection to the server was lost. Try again."
+    private static var assistantSavedFailure: String { AppLanguage.text("This answer didn't finish.") }
+    private static var assistantLostConnection: String { AppLanguage.text("The connection to the server was lost. Try again.") }
 
     /// The chat's saved turns, then the one still running, which a stream then follows.
     private static func savedAssistantTurns(_ chat: AssistantChat) -> [AssistantTurn] {
@@ -1442,7 +1442,7 @@ final class AppModel {
     /// A read-only request for one chart or card, whose failure stays with it.
     func chart<Response>(_ load: (ExpensesAPIClient, String) async throws -> Response) async -> Result<Response, APIErrorInfo> {
         guard let token else {
-            return .failure(APIErrorInfo(message: "Sign in to Expenses first."))
+            return .failure(APIErrorInfo(message: AppLanguage.text("Sign in to Expenses first.")))
         }
         let client = apiClient
         return await Self.chartResult { try await load(client, token) }
@@ -1451,7 +1451,7 @@ final class AppModel {
     /// A write for one screen, whose failure the screen shows. A 401 ends the session.
     func perform<Response>(_ operation: (ExpensesAPIClient, String) async throws -> Response) async -> Result<Response, APIErrorInfo> {
         guard let token else {
-            return .failure(APIErrorInfo(message: "Sign in to Expenses first."))
+            return .failure(APIErrorInfo(message: AppLanguage.text("Sign in to Expenses first.")))
         }
         let client = apiClient
         var response: Response?
@@ -1461,7 +1461,7 @@ final class AppModel {
         if succeeded, let response {
             return .success(response)
         }
-        return .failure(lastError ?? APIErrorInfo(message: "The request was cancelled."))
+        return .failure(lastError ?? APIErrorInfo(message: AppLanguage.text("The request was cancelled.")))
     }
 
     func generateReportPDF(_ body: ReportOptionsRequest) async -> AttachmentDownload? {
@@ -2041,7 +2041,7 @@ final class AppModel {
         var body = body
         if body.changesTime, body.timeZone == nil {
             guard let timeZone = await loadServerTimeZone() else {
-                lastError = APIErrorInfo(message: "Couldn't read the server's time zone, so the date can't change yet. Check the connection and try again.")
+                lastError = APIErrorInfo(message: AppLanguage.text("Couldn't read the server's time zone, so the date can't change yet. Check the connection and try again."))
                 return nil
             }
             body.timeZone = timeZone

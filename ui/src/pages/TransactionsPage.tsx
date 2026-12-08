@@ -1,3 +1,5 @@
+import { t } from "../i18n/messages"
+import { categoryLabel } from "../app/categories"
 import { Fragment, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowsDownUpIcon } from "@phosphor-icons/react/ArrowsDownUp"
@@ -81,10 +83,10 @@ const LIST_KEYS = ["period", "start", "end", "type", "category", "tag", "tags", 
 // Pages whose chart marks open the ledger scoped to a slice (`from` in the URL); the
 // breadcrumb leads back to them.
 const ORIGINS = {
-  dashboard: { label: "Dashboard", to: "/" },
-  insights: { label: "Insights", to: "/insights" },
-  categories: { label: "Categories", to: "/categories" },
-  digest: { label: "Digest", to: "/digest" },
+  dashboard: { label: t("Dashboard"), to: "/" },
+  insights: { label: t("Insights"), to: "/insights" },
+  categories: { label: t("Categories"), to: "/categories" },
+  digest: { label: t("Digest"), to: "/digest" },
 }
 const DEFAULT_PERIOD: PeriodSelection = { slug: "all" }
 const MAC = navigator.userAgent.includes("Mac")
@@ -94,13 +96,13 @@ const loadTransactionRecord = () => import("./TransactionRecord")
 const TransactionPeek = lazy(() => loadTransactionRecord().then((module) => ({ default: module.TransactionPeek })))
 
 const TAG_PATCH_COPY: Record<TagPatchMode, { title: string; verb: string }> = {
-  add: { title: "Add tags", verb: "Add tags to" },
-  remove: { title: "Remove tags", verb: "Remove tags from" },
-  replace: { title: "Replace tags", verb: "Replace tags on" },
+  add: { title: t("Add tags"), verb: t("Add tags to") },
+  remove: { title: t("Remove tags"), verb: t("Remove tags from") },
+  replace: { title: t("Replace tags"), verb: t("Replace tags on") },
 }
 
 function countLabel(count: number): string {
-  return `${count} transaction${count === 1 ? "" : "s"}`
+  return (count === 1 ? t("{count} transaction", { count }) : t("{count} transactions", { count }))
 }
 
 // oxlint-disable-next-line complexity
@@ -264,7 +266,7 @@ function TransactionsPage() {
       setPrintout({ list, summary })
     } catch (failure) {
       setPrintout(null)
-      showToast({ message: getApiErrorMessage(failure, "Unable to prepare the printout.") })
+      showToast({ message: getApiErrorMessage(failure, t("Unable to prepare the printout.")) })
     }
   }, [listParams])
   // Cmd+P (Ctrl+P off the Mac, where Ctrl+P moves the text cursor) prints the whole ledger
@@ -284,8 +286,8 @@ function TransactionsPage() {
 
   // The header and period control stay, so a period that fails to load can be left.
   const addButton = (
-    <Button key="add" variant="primary" icon={PlusIcon} aria-label="Add transaction" onClick={openAddTransaction}>
-      {isDesktop ? "Add transaction" : "Add"}
+    <Button key="add" variant="primary" icon={PlusIcon} aria-label={t("Add transaction")} onClick={openAddTransaction}>
+      {isDesktop ? t("Add transaction") : t("Add")}
     </Button>
   )
   const loadingViewRow = (
@@ -300,22 +302,22 @@ function TransactionsPage() {
   // Search and ⋯ hold their places until the list arrives, so Add does not move.
   const loadingActions = (
     <>
-      <IconButton icon={MagnifyingGlassIcon} label="Search" disabled />
+      <IconButton icon={MagnifyingGlassIcon} label={t("Search")} disabled />
       {addButton}
-      <IconButton icon={DotsThreeIcon} label="More actions" disabled />
+      <IconButton icon={DotsThreeIcon} label={t("More actions")} disabled />
     </>
   )
   if (isLoading) {
     return (
-      <Panel title="Transactions" actions={loadingActions} viewRow={loadingViewRow}>
-        <LoadingBody label="Loading transactions…" />
+      <Panel title={t("Transactions")} actions={loadingActions} viewRow={loadingViewRow}>
+        <LoadingBody label={t("Loading transactions…")} />
       </Panel>
     )
   }
   if (error || !data) {
     return (
-      <Panel title="Transactions" actions={loadingActions} viewRow={loadingViewRow}>
-        <ErrorBody message="Unable to load transactions." />
+      <Panel title={t("Transactions")} actions={loadingActions} viewRow={loadingViewRow}>
+        <ErrorBody message={t("Unable to load transactions.")} />
       </Panel>
     )
   }
@@ -338,7 +340,7 @@ function TransactionsPage() {
       ? ORIGINS[fromParam]
       : null
   // A drill-down names its category, such as "Travel"; the period pill below shows the period.
-  const title = (origin && categoryFilter?.name) || "Transactions"
+  const title = (origin && categoryLabel(categoryFilter?.name)) || t("Transactions")
   const searchVisible = searchOpen || Boolean(searchQuery)
 
   const updateList = (updates: Record<string, string | null>, replace = false) =>
@@ -455,8 +457,8 @@ function TransactionsPage() {
         description:
           [
             detail ?? null,
-            operation.lifecycle === "soft_delete" ? "They move to Trash." : null,
-            preview.skipped_count ? `${countLabel(preview.skipped_count)} will be skipped.` : null,
+            operation.lifecycle === "soft_delete" ? t("They move to Trash.") : null,
+            preview.skipped_count ? t("{value} will be skipped.", { value: countLabel(preview.skipped_count) }) : null,
           ]
             .filter(Boolean)
             .join(" ") || undefined,
@@ -473,26 +475,26 @@ function TransactionsPage() {
       showToast({
         message:
           operation.lifecycle === "soft_delete"
-            ? `Moved ${countLabel(result.eligible_count)} to Trash.`
-            : `Updated ${countLabel(result.eligible_count)}.`,
+            ? t("Moved {value} to Trash.", { value: countLabel(result.eligible_count) })
+            : t("Updated {value}.", { value: countLabel(result.eligible_count) }),
         action:
           trashedIds &&
           result.skipped_count === 0 &&
           result.eligible_count === trashedIds.length &&
           (result.changes?.deleted === undefined || result.changes.deleted === trashedIds.length)
             ? {
-                label: "Undo",
+                label: t("Undo"),
                 onClick: () => {
                   void apiFetch("/api/transactions/deleted/restore", { method: "POST", body: JSON.stringify({ ids: trashedIds }) })
                     .then(() => invalidateTransactionData(queryClient))
-                    .catch((failure) => showToast({ message: getApiErrorMessage(failure, "Unable to restore the transactions.") }))
+                    .catch((failure) => showToast({ message: getApiErrorMessage(failure, t("Unable to restore the transactions.")) }))
                 },
               }
             : undefined,
       })
       return true
     } catch (failure) {
-      showToast({ message: getApiErrorMessage(failure, "Unable to apply the bulk change.") })
+      showToast({ message: getApiErrorMessage(failure, t("Unable to apply the bulk change.")) })
       return false
     } finally {
       setBulkPending(false)
@@ -501,20 +503,20 @@ function TransactionsPage() {
   const bulkCategory = (categoryId: number | null) =>
     void runBulk(
       { set_category_id: categoryId, tag_patch: null, lifecycle: "none" },
-      "Change the category of",
-      "Apply",
-      `New category: ${categories.find((entry) => entry.id === categoryId)?.name ?? "Uncategorized"}.`
+      t("Change the category of"),
+      t("Apply"),
+      t("New category: {value}.", { value: categoryLabel(categories.find((entry) => entry.id === categoryId)?.name) ?? t("Uncategorized") })
     )
   const bulkClearTags = () =>
-    void runBulk({ set_category_id: null, tag_patch: { mode: "clear", tags: [] }, lifecycle: "none" }, "Clear tags on", "Clear tags")
+    void runBulk({ set_category_id: null, tag_patch: { mode: "clear", tags: [] }, lifecycle: "none" }, t("Clear tags on"), t("Clear tags"))
   const bulkDelete = () =>
-    void runBulk({ set_category_id: null, tag_patch: null, lifecycle: "soft_delete" }, "Delete", "Delete")
+    void runBulk({ set_category_id: null, tag_patch: null, lifecycle: "soft_delete" }, t("Delete"), t("Delete"))
   const applyTagPatch = async () => {
     if (!tagPatch) return
     const applied = await runBulk(
       { set_category_id: null, tag_patch: { mode: tagPatch.mode, tags: tagPatch.tags }, lifecycle: "none" },
       TAG_PATCH_COPY[tagPatch.mode].verb,
-      "Apply"
+      t("Apply")
     )
     if (applied) setTagPatch(null)
   }
@@ -534,8 +536,8 @@ function TransactionsPage() {
       ref={searchInputRef}
       type="search"
       icon={MagnifyingGlassIcon}
-      aria-label="Search transactions"
-      placeholder="Search"
+      aria-label={t("Search transactions")}
+      placeholder={t("Search")}
       value={searchText}
       onChange={(event) => setSearch(event.target.value)}
       onClear={() => setSearch("")}
@@ -557,34 +559,28 @@ function TransactionsPage() {
 
   const typePill = (
     <Menu
-      label="Type"
+      label={t("Type")}
       align="start"
       trigger={
         <Pill
           icon={ArrowsDownUpIcon}
           set={Boolean(typeFilter)}
           onClear={typeFilter ? () => setTypeFilter(null) : undefined}
-          clearLabel="Clear type filter"
+          clearLabel={t("Clear type filter")}
         >
-          {typeFilter === "income" ? "Income" : typeFilter === "expense" ? "Expense" : "Type"}
+          {typeFilter === "income" ? t("Income") : typeFilter === "expense" ? t("Expense") : t("Type")}
         </Pill>
       }
     >
-      <MenuItem checked={typeFilter === null} onSelect={() => setTypeFilter(null)}>
-        All types
-      </MenuItem>
-      <MenuItem checked={typeFilter === "expense"} onSelect={() => setTypeFilter("expense")}>
-        Expense
-      </MenuItem>
-      <MenuItem checked={typeFilter === "income"} onSelect={() => setTypeFilter("income")}>
-        Income
-      </MenuItem>
+      <MenuItem checked={typeFilter === null} onSelect={() => setTypeFilter(null)}>{t("All types")}</MenuItem>
+      <MenuItem checked={typeFilter === "expense"} onSelect={() => setTypeFilter("expense")}>{t("Expense")}</MenuItem>
+      <MenuItem checked={typeFilter === "income"} onSelect={() => setTypeFilter("income")}>{t("Income")}</MenuItem>
     </Menu>
   )
   const categoryPill = (
     <CategoryPicker
       grouped
-      label="Category filter"
+      label={t("Category filter")}
       categories={categories}
       selectedId={categoryId}
       onSelect={setCategoryFilter}
@@ -598,29 +594,31 @@ function TransactionsPage() {
           }
           set={Boolean(categoryFilter)}
           onClear={categoryFilter ? () => setCategoryFilter(null) : undefined}
-          clearLabel="Clear category filter"
+          clearLabel={t("Clear category filter")}
         >
-          {categoryFilter?.name ?? "Category"}
+          {categoryLabel(categoryFilter?.name) ?? t("Category")}
         </Pill>
       }
     />
   )
   const tagLabel =
     tagIds.length === 1
-      ? `${tagMode === "include" ? "Only" : "Excluding"}: ${tags.find((tag) => tag.id === tagIds[0])?.name ?? "1 tag"}`
-      : `${tagMode === "include" ? "Only" : "Excluding"}: ${tagIds.length} tags`
+      ? `${tagMode === "include" ? t("Only") : t("Excluding")}: ${tags.find((tag) => tag.id === tagIds[0])?.name ?? t("1 tag")}`
+      : tagMode === "include"
+        ? t("Only: {count} tags", { count: tagIds.length })
+        : t("Excluding: {count} tags", { count: tagIds.length })
   const tagPill = (
     <Popover
       form
-      label="Tag filter"
+      label={t("Tag filter")}
       trigger={
         <Pill
           icon={TagIcon}
           set={tagIds.length > 0}
           onClear={tagIds.length ? () => setTagFilter(tagMode, []) : undefined}
-          clearLabel="Clear tag filter"
+          clearLabel={t("Clear tag filter")}
         >
-          {tagIds.length ? tagLabel : "Tag"}
+          {tagIds.length ? tagLabel : t("Tag")}
         </Pill>
       }
     >
@@ -630,30 +628,28 @@ function TransactionsPage() {
   const filterSheet = (
     <Popover
       form
-      label="Filter"
+      label={t("Filter")}
       align="end"
       trigger={
-        <Pill icon={FunnelIcon} set={filterCount > 0}>
-          Filter
-        </Pill>
+        <Pill icon={FunnelIcon} set={filterCount > 0}>{t("Filter")}</Pill>
       }
     >
       <FieldGrid narrow>
-        <Field label="Type">
+        <Field label={t("Type")}>
           <SegmentedControl
-            label="Type"
+            label={t("Type")}
             fullWidth
             value={typeFilter ?? "all"}
             options={[
-              { value: "all", label: "All" },
-              { value: "expense", label: "Expense" },
-              { value: "income", label: "Income" },
+              { value: "all", label: t("All") },
+              { value: "expense", label: t("Expense") },
+              { value: "income", label: t("Income") },
             ]}
             onChange={(next) => setTypeFilter(next === "all" ? null : next)}
           />
         </Field>
-        <Field label="Category">{categoryPill}</Field>
-        <Field label="Tags">
+        <Field label={t("Category")}>{categoryPill}</Field>
+        <Field label={t("Tags")}>
           <TagFilterOptions tags={tags} mode={tagMode} ids={tagIds} onChange={setTagFilter} />
         </Field>
       </FieldGrid>
@@ -661,11 +657,11 @@ function TransactionsPage() {
   )
 
   const deleteRow = async (id: number) => {
-    if (!(await confirmDialog({ title: "Delete this transaction?", description: "It moves to Trash." }))) return
+    if (!(await confirmDialog({ title: t("Delete this transaction?"), description: t("It moves to Trash.") }))) return
     try {
       await trashTransaction(queryClient, id)
     } catch (failure) {
-      showToast({ message: getApiErrorMessage(failure, "Unable to delete transaction.") })
+      showToast({ message: getApiErrorMessage(failure, t("Unable to delete transaction.")) })
       return
     }
     if (peekId === id) closePeek()
@@ -686,7 +682,7 @@ function TransactionsPage() {
           <IconButton
             icon={MagnifyingGlassIcon}
             ref={searchButtonRef}
-            label="Search"
+            label={t("Search")}
             aria-expanded={searchVisible}
             onClick={() => {
               setSearchOpen(true)
@@ -694,24 +690,14 @@ function TransactionsPage() {
             }}
           />
           {addButton}
-          <Menu label="More actions" trigger={<IconButton icon={DotsThreeIcon} label="More actions" />}>
+          <Menu label={t("More actions")} trigger={<IconButton icon={DotsThreeIcon} label={t("More actions")} />}>
             {isDesktop ? null : (
-              <MenuItem icon={CheckSquareIcon} onSelect={() => setSelectMode(true)}>
-                Select
-              </MenuItem>
+              <MenuItem icon={CheckSquareIcon} onSelect={() => setSelectMode(true)}>{t("Select")}</MenuItem>
             )}
-            <MenuLink to="/transactions/deleted" icon={TrashIcon}>
-              Trash
-            </MenuLink>
-            <MenuItem icon={DownloadSimpleIcon} onSelect={() => window.location.assign(exportHref)}>
-              Export CSV
-            </MenuItem>
-            <MenuItem icon={PrinterIcon} disabled={printout !== null || total === 0} onSelect={() => void startPrint()}>
-              Print…
-            </MenuItem>
-            <MenuItem icon={EyeSlashIcon} checked={amountsHidden} onSelect={() => setPrivacy(!amountsHidden)}>
-              Hide amounts
-            </MenuItem>
+            <MenuLink to="/transactions/deleted" icon={TrashIcon}>{t("Trash")}</MenuLink>
+            <MenuItem icon={DownloadSimpleIcon} onSelect={() => window.location.assign(exportHref)}>{t("Export CSV")}</MenuItem>
+            <MenuItem icon={PrinterIcon} disabled={printout !== null || total === 0} onSelect={() => void startPrint()}>{t("Print…")}</MenuItem>
+            <MenuItem icon={EyeSlashIcon} checked={amountsHidden} onSelect={() => setPrivacy(!amountsHidden)}>{t("Hide amounts")}</MenuItem>
           </Menu>
         </>
       }
@@ -725,9 +711,7 @@ function TransactionsPage() {
               {categoryPill}
               {tagPill}
               {filterCount || searchQuery ? (
-                <Button variant="ghost" onClick={clearFilters}>
-                  Clear
-                </Button>
+                <Button variant="ghost" onClick={clearFilters}>{t("Clear")}</Button>
               ) : null}
             </>
           ) : (
@@ -743,7 +727,7 @@ function TransactionsPage() {
       <PeekLayout
         main={
           <List
-            label="Transactions"
+            label={t("Transactions")}
             restoreScroll
             hasSelection={selectionCount > 0 || selecting}
             footer={
@@ -752,9 +736,9 @@ function TransactionsPage() {
                   {/* One page needs no range or paging, only the count. */}
                   {page > 1 || has_more ? (
                     <>
-                      {first}–{first + items.length - 1} of {total}
-                      <IconButton icon={CaretLeftIcon} label="Previous page" disabled={page <= 1} onClick={() => changePage(page - 1)} />
-                      <IconButton icon={CaretRightIcon} label="Next page" disabled={!has_more} onClick={() => changePage(page + 1)} />
+                      {first}–{first + items.length - 1} {t("of")} {total}
+                      <IconButton icon={CaretLeftIcon} label={t("Previous page")} disabled={page <= 1} onClick={() => changePage(page - 1)} />
+                      <IconButton icon={CaretRightIcon} label={t("Next page")} disabled={!has_more} onClick={() => changePage(page + 1)} />
                     </>
                   ) : (
                     countLabel(total)
@@ -764,20 +748,14 @@ function TransactionsPage() {
                 <EmptyState
                   action={
                     filterCount || searchQuery ? (
-                      <Button variant="quiet" onClick={clearFilters}>
-                        Clear filters
-                      </Button>
+                      <Button variant="quiet" onClick={clearFilters}>{t("Clear filters")}</Button>
                     ) : (
-                      <Button variant="quiet" onClick={() => setPeriod(DEFAULT_PERIOD)}>
-                        Show all time
-                      </Button>
+                      <Button variant="quiet" onClick={() => setPeriod(DEFAULT_PERIOD)}>{t("Show all time")}</Button>
                     )
                   }
-                >
-                  No matching transactions
-                </EmptyState>
+                >{t("No matching transactions")}</EmptyState>
               ) : (
-                <EmptyState>No transactions yet</EmptyState>
+                <EmptyState>{t("No transactions yet")}</EmptyState>
               )
             }
           >
@@ -789,7 +767,7 @@ function TransactionsPage() {
                     key={row.id}
                     glyph={<CategoryGlyph color={row.category?.color} icon={row.category?.icon} name={row.category?.name} />}
                     title={rowTitle(row)}
-                    category={row.category?.name ?? "Uncategorized"}
+                    category={categoryLabel(row.category?.name) ?? t("Uncategorized")}
                     tags={row.tags.map((tag) => tag.name)}
                     receipt={Boolean(row.has_attachments)}
                     location={row.latitude != null && row.longitude != null}
@@ -807,13 +785,9 @@ function TransactionsPage() {
                         <MenuItem
                           icon={ArrowsOutSimpleIcon}
                           onSelect={() => navigate(`/transactions/${row.id}`, { state: { returnTo: listHref } })}
-                        >
-                          Open in full view
-                        </MenuItem>
+                        >{t("Open in full view")}</MenuItem>
                         <MenuSeparator />
-                        <MenuItem icon={TrashIcon} danger onSelect={() => void deleteRow(row.id)}>
-                          Delete
-                        </MenuItem>
+                        <MenuItem icon={TrashIcon} danger onSelect={() => void deleteRow(row.id)}>{t("Delete")}</MenuItem>
                       </>
                     }
                   />
@@ -824,7 +798,7 @@ function TransactionsPage() {
         }
         peek={
           peekId ? (
-            <PeekLoader parent="Transactions" title={peekRow ? rowTitle(peekRow) : "Transaction"} onClose={closePeek}>
+            <PeekLoader parent={t("Transactions")} title={peekRow ? rowTitle(peekRow) : t("Transaction")} onClose={closePeek}>
               <TransactionPeek
                 key={peekId}
                 id={peekId}
@@ -847,54 +821,42 @@ function TransactionsPage() {
         selectionMenu={
           <>
             {selection.mode === "ids" && total > selectionCount ? (
-              <MenuItem icon={ChecksIcon} disabled={!settled} onSelect={() => setSelection({ mode: "query" })}>
-                Select all {total} matching
-              </MenuItem>
+              <MenuItem icon={ChecksIcon} disabled={!settled} onSelect={() => setSelection({ mode: "query" })}>{t("Select all {total} matching", { total })}</MenuItem>
             ) : null}
-            <MenuItem icon={XIcon} onSelect={clearSelection}>
-              Clear selection
-            </MenuItem>
+            <MenuItem icon={XIcon} onSelect={clearSelection}>{t("Clear selection")}</MenuItem>
           </>
         }
       >
         {/* Bulk edits move rows to a category; they cannot clear one. */}
         <CategoryPicker
           grouped
-          label="Set category"
+          label={t("Set category")}
           categories={categories}
           selectedId={undefined}
           onSelect={bulkCategory}
           trigger={
-            <Button icon={ShapesIcon} aria-label="Category" disabled={bulkPending || selectionCount === 0}>
-              {isDesktop ? "Category" : null}
+            <Button icon={ShapesIcon} aria-label={t("Category")} disabled={bulkPending || selectionCount === 0}>
+              {isDesktop ? t("Category") : null}
             </Button>
           }
         />
         <Menu
-          label="Tags"
+          label={t("Tags")}
           align="start"
           trigger={
-            <Button icon={TagIcon} aria-label="Tags" disabled={bulkPending || selectionCount === 0}>
-              {isDesktop ? "Tags" : null}
+            <Button icon={TagIcon} aria-label={t("Tags")} disabled={bulkPending || selectionCount === 0}>
+              {isDesktop ? t("Tags") : null}
             </Button>
           }
         >
-          <MenuItem icon={PlusIcon} onSelect={() => setTagPatch({ mode: "add", tags: [] })}>
-            Add tags
-          </MenuItem>
-          <MenuItem icon={MinusIcon} onSelect={() => setTagPatch({ mode: "remove", tags: [] })}>
-            Remove tags
-          </MenuItem>
-          <MenuItem icon={SwapIcon} onSelect={() => setTagPatch({ mode: "replace", tags: [] })}>
-            Replace tags
-          </MenuItem>
+          <MenuItem icon={PlusIcon} onSelect={() => setTagPatch({ mode: "add", tags: [] })}>{t("Add tags")}</MenuItem>
+          <MenuItem icon={MinusIcon} onSelect={() => setTagPatch({ mode: "remove", tags: [] })}>{t("Remove tags")}</MenuItem>
+          <MenuItem icon={SwapIcon} onSelect={() => setTagPatch({ mode: "replace", tags: [] })}>{t("Replace tags")}</MenuItem>
           <MenuSeparator />
-          <MenuItem icon={EraserIcon} onSelect={bulkClearTags}>
-            Clear tags
-          </MenuItem>
+          <MenuItem icon={EraserIcon} onSelect={bulkClearTags}>{t("Clear tags")}</MenuItem>
         </Menu>
-        <Button icon={TrashIcon} aria-label="Delete" disabled={bulkPending || selectionCount === 0} onClick={bulkDelete}>
-          {isDesktop ? "Delete" : null}
+        <Button icon={TrashIcon} aria-label={t("Delete")} disabled={bulkPending || selectionCount === 0} onClick={bulkDelete}>
+          {isDesktop ? t("Delete") : null}
         </Button>
       </BulkBar>
       <Dialog
@@ -902,20 +864,16 @@ function TransactionsPage() {
         onOpenChange={(open) => {
           if (!open) setTagPatch(null)
         }}
-        title={tagPatch ? TAG_PATCH_COPY[tagPatch.mode].title : "Tags"}
+        title={tagPatch ? TAG_PATCH_COPY[tagPatch.mode].title : t("Tags")}
         size="narrow"
         footer={
           <>
-            <Button variant="ghost" onClick={() => setTagPatch(null)}>
-              Cancel
-            </Button>
+            <Button variant="ghost" onClick={() => setTagPatch(null)}>{t("Cancel")}</Button>
             <Button
               variant="primary"
               disabled={!tagPatch?.tags.length || bulkPending}
               onClick={() => void applyTagPatch()}
-            >
-              Apply
-            </Button>
+            >{t("Apply")}</Button>
           </>
         }
       >
@@ -933,7 +891,7 @@ function TransactionsPage() {
               options={tagOptions}
               selected={tagPatch.tags}
               onChange={(next) => setTagPatch({ ...tagPatch, tags: next })}
-              trigger={<Pill icon={TagIcon}>Choose tags</Pill>}
+              trigger={<Pill icon={TagIcon}>{t("Choose tags")}</Pill>}
             />
           </EntryChips>
         ) : null}

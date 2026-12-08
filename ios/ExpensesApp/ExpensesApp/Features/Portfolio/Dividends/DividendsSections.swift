@@ -49,18 +49,6 @@ private func month(of date: Date) -> Int {
     calendar.component(.month, from: date)
 }
 
-private let monthNames: [String] = {
-    let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    return formatter.monthSymbols
-}()
-
-private let shortMonthNames: [String] = {
-    let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    return formatter.shortMonthSymbols
-}()
-
 // MARK: - Summary
 
 /// Dividends against the same days a year earlier, the year's gross with the tax taken from
@@ -90,17 +78,17 @@ struct DividendsSummaryCard: View {
 
                 MetricGrid {
                     GridRow {
-                        Metric("Gross dividends") {
+                        Metric(AppLanguage.text("Gross dividends")) {
                             FittingAmount {
                                 AmountText(yearMonths.reduce(0) { $0 + $1.grossCents })
                             }
                         } detail: {
                             let tax = yearMonths.reduce(0) { $0 + $1.taxCents }
                             if tax != 0 {
-                                PortfolioFigureLine(label: "Tax", cents: tax)
+                                PortfolioFigureLine(label: AppLanguage.text("Tax"), cents: tax)
                             }
                         }
-                        Metric("Next 12 months, estimate") {
+                        Metric(AppLanguage.text("Next 12 months, estimate")) {
                             if case .success(let data) = income {
                                 FittingAmount {
                                     AmountText(data.projectedGrossCents)
@@ -179,7 +167,7 @@ private struct DividendBreakdown {
         let firstYear = min(months.map(\.year).min() ?? thisYear, thisYear)
         let lastYear = max(months.map(\.year).max() ?? thisYear, thisYear)
         keys = grouping == .month ? Array(1...12) : Array(firstYear...lastYear)
-        labels = grouping == .month ? shortMonthNames : keys.map(String.init)
+        labels = grouping == .month ? DateFormatter.localizedSymbols.shortMonthSymbols : keys.map(String.init)
         let keys = keys
         totals = keys.map { key in
             months
@@ -236,7 +224,7 @@ struct DividendChartSection: View {
                 .pickerStyle(.segmented)
 
                 if data.rows.isEmpty {
-                    ChartMessage(text: grouping == .month ? "No dividends in \(String(year))" : "No dividends yet", minHeight: 170)
+                    ChartMessage(text: grouping == .month ? AppLanguage.text("No dividends in \(String(year))") : AppLanguage.text("No dividends yet"), minHeight: 170)
                 } else {
                     let named = Array(data.rows.prefix(chartCategoryLimit))
                     chart(data, named: named)
@@ -245,7 +233,7 @@ struct DividendChartSection: View {
                             ChartLegendItem(title: row.instrument.displayName, color: ExpensesTheme.category(rank + 1, for: scheme), mark: .area)
                         }
                         if data.rows.count > named.count {
-                            ChartLegendItem(title: "Other", color: ExpensesTheme.category(nil, for: scheme), mark: .area)
+                            ChartLegendItem(title: AppLanguage.text("Other"), color: ExpensesTheme.category(nil, for: scheme), mark: .area)
                         }
                     }
                 }
@@ -275,15 +263,15 @@ struct DividendChartSection: View {
             }
             let other = rest.reduce(0) { $0 + $1.values[index] }
             if other != 0 {
-                bars.append(Bar(id: "\(index)-other", index: index, name: "Other", color: ExpensesTheme.category(nil, for: scheme), cents: other))
+                bars.append(Bar(id: "\(index)-other", index: index, name: AppLanguage.text("Other"), color: ExpensesTheme.category(nil, for: scheme), cents: other))
             }
         }
         return bars
     }
 
     private func periodTitle(_ data: DividendBreakdown, _ index: Int) -> String {
-        let title = grouping == .month ? "\(monthNames[index]) \(String(year))" : data.labels[index]
-        return index == data.partial ? "\(title) so far" : title
+        let title = grouping == .month ? CalendarMonth(year: year, month: index + 1).title : data.labels[index]
+        return index == data.partial ? AppLanguage.text("\(title) so far") : title
     }
 
     private func chart(_ data: DividendBreakdown, named: [DividendBreakdown.Row]) -> some View {
@@ -297,7 +285,7 @@ struct DividendChartSection: View {
         let axisBottom = Int((Double(bottoms.min() ?? 0) * 1.08).rounded(.down))
         return Chart {
             ForEach(bars) { bar in
-                BarMark(x: .value("Period", data.labels[bar.index]), y: .value("Amount", bar.cents), width: .ratio(0.62))
+                BarMark(x: .value(AppLanguage.text("Period"), data.labels[bar.index]), y: .value(AppLanguage.text("Amount"), bar.cents), width: .ratio(0.62))
                     .foregroundStyle(bar.color.opacity(shownIndex == nil || shownIndex == bar.index ? 1 : 0.4))
                     .accessibilityLabel("\(periodTitle(data, bar.index)), \(bar.name)")
                     .accessibilityValue(model.amountString(bar.cents))
@@ -312,7 +300,7 @@ struct DividendChartSection: View {
                             AmountText(bar.cents)
                         }
                     }
-                    TooltipRow(label: "Total", color: nil) {
+                    TooltipRow(label: AppLanguage.text("Total"), color: nil) {
                         AmountText(data.totals[shownIndex])
                     }
                     .fontWeight(.semibold)
@@ -348,7 +336,7 @@ struct DividendChartSection: View {
 
     private func accessibleValue(_ data: DividendBreakdown, _ index: Int) -> String {
         let parts = data.rows.filter { $0.values[index] != 0 }.map { "\($0.instrument.displayName) \(model.amountString($0.values[index]))" }
-        return (["Total \(model.amountString(data.totals[index]))"] + parts).joined(separator: ", ")
+        return ([AppLanguage.text("Total \(model.amountString(data.totals[index]))")] + parts).joined(separator: ", ")
     }
 }
 
@@ -375,16 +363,16 @@ struct DividendIncomeSection: View {
                                 holding.yieldOnCost.map { "\(AppFormatters.percent($0, decimals: 1)) \(holding.dividendYield == nil ? "yield on cost" : "on cost")" },
                             ].compactMap(\.self)
                             if !parts.isEmpty {
-                                Text(parts.joined(separator: " and "))
+                                Text(AppFormatters.list(parts))
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
                             }
                         }
                     }
                 }
-                PortfolioAmountLine(label: "Next 12 months, estimate", cents: data.projectedGrossCents, strong: true)
+                PortfolioAmountLine(label: AppLanguage.text("Next 12 months, estimate"), cents: data.projectedGrossCents, strong: true)
             } header: {
-                PortfolioLinkHeader(title: "Dividend income", route: DividendIncomeRoute())
+                PortfolioLinkHeader(title: AppLanguage.text("Dividend income"), route: DividendIncomeRoute())
             }
             .expensesRowBackground()
         }
@@ -412,8 +400,8 @@ struct DividendIncomeList: View {
                         SecurityRow(instrument: holding.instrument) {}
                             .fontWeight(.semibold)
                     }
-                    PortfolioAmountLine(label: "Last 12 months, gross", cents: holding.receivedGrossCents)
-                    PortfolioAmountLine(label: "Next 12 months, estimate", cents: holding.projectedGrossCents)
+                    PortfolioAmountLine(label: AppLanguage.text("Last 12 months, gross"), cents: holding.receivedGrossCents)
+                    PortfolioAmountLine(label: AppLanguage.text("Next 12 months, estimate"), cents: holding.projectedGrossCents)
                     LabeledContent("Yield", value: holding.dividendYield.map { AppFormatters.percent($0, decimals: 1) } ?? "–")
                     LabeledContent("Yield on cost", value: holding.yieldOnCost.map { AppFormatters.percent($0, decimals: 1) } ?? "–")
                 }
@@ -421,13 +409,13 @@ struct DividendIncomeList: View {
             }
             if sold != 0 {
                 Section("Securities no longer held") {
-                    PortfolioAmountLine(label: "Last 12 months, gross", cents: sold)
+                    PortfolioAmountLine(label: AppLanguage.text("Last 12 months, gross"), cents: sold)
                 }
                 .expensesRowBackground()
             }
             Section("Total before tax") {
-                PortfolioAmountLine(label: "Last 12 months, gross", cents: data.grossCents, strong: true)
-                PortfolioAmountLine(label: "Next 12 months, estimate", cents: data.projectedGrossCents, strong: true)
+                PortfolioAmountLine(label: AppLanguage.text("Last 12 months, gross"), cents: data.grossCents, strong: true)
+                PortfolioAmountLine(label: AppLanguage.text("Next 12 months, estimate"), cents: data.projectedGrossCents, strong: true)
             }
             .expensesRowBackground()
         }
@@ -483,12 +471,12 @@ struct DividendPaymentsSection: View {
                                 HStack {
                                     Text("Payments")
                                     Spacer()
-                                    Text(payments.count.formatted())
+                                    Text(payments.count.formatted(.number.locale(AppLanguage.locale)))
                                 }
                                 .accessibilityElement(children: .combine)
                             }
                             AdaptiveRow {
-                                Text(monthNames[group.month - 1])
+                                Text(DateFormatter.localizedSymbols.monthSymbols[group.month - 1])
                             } trailing: {
                                 AmountText(group.rows.reduce(0) { $0 + $1.netCents }, signed: true)
                             }
@@ -507,7 +495,7 @@ struct DividendPaymentsSection: View {
         } message: { _ in
             Text("This cannot be undone.")
         }
-        .failureAlert("Couldn't delete the booking", message: $failure)
+        .failureAlert(AppLanguage.text("Couldn't delete the booking"), message: $failure)
     }
 
     private var groups: [(month: Int, rows: [PortfolioTransaction])] {

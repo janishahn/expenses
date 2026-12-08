@@ -19,9 +19,9 @@ struct OverviewCompareSheet: View {
             Form {
                 switch current {
                 case nil:
-                    LoadingStateSection(title: "Loading the comparison")
+                    LoadingStateSection(title: AppLanguage.text("Loading the comparison"))
                 case .failure(let error):
-                    UnavailableStateSection(title: "Couldn't load the comparison", systemImage: "exclamationmark.triangle", message: error.message) {
+                    UnavailableStateSection(title: AppLanguage.text("Couldn't load the comparison"), systemImage: "exclamationmark.triangle", message: error.message) {
                         await load()
                     }
                 case .success:
@@ -89,7 +89,7 @@ struct OverviewCompareSheet: View {
     private func save() async {
         let benchmark = isin.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard !benchmark.isEmpty else {
-            isinError = "Enter an ISIN."
+            isinError = AppLanguage.text("Enter an ISIN.")
             return
         }
         formError = nil
@@ -142,7 +142,7 @@ struct OverviewTargetsSheet: View {
                                 .foregroundStyle(.secondary)
                                 .accessibilityHidden(true)
                         }
-                        .fieldError(bp == nil || bp! > 10_000 ? "Enter a share from 0 to 100" : nil)
+                        .fieldError(bp == nil || bp! > 10_000 ? AppLanguage.text("Enter a share from 0 to 100") : nil)
                     }
                     LabeledContent("Total") {
                         Text(AppFormatters.percent(Double(total) / 10_000))
@@ -150,7 +150,7 @@ struct OverviewTargetsSheet: View {
                     }
                 } footer: {
                     if total > 10_000 {
-                        FieldError("Targets add up to more than 100 %")
+                        FieldError(AppLanguage.text("Targets add up to more than 100 %"))
                     }
                 }
                 .expensesRowBackground()
@@ -214,7 +214,7 @@ struct OverviewReturnsList: View {
             Section {
                 ForEach(Array(route.periods.enumerated().reversed()), id: \.offset) { index, period in
                     // The latest period is in progress.
-                    let title = index == route.periods.count - 1 ? "\(overviewPeriodTitle(period)) so far" : overviewPeriodTitle(period)
+                    let title = index == route.periods.count - 1 ? AppLanguage.text("\(overviewPeriodTitle(period)) so far") : overviewPeriodTitle(period)
                     TrailingRow {
                         EmptyView()
                     } content: {
@@ -236,7 +236,7 @@ struct OverviewReturnsList: View {
             }
             .expensesRowBackground()
         }
-        .navigationTitle(route.by == .month ? "Returns by Month" : "Returns by Year")
+        .navigationTitle(route.by == .month ? AppLanguage.text("Returns by Month") : AppLanguage.text("Returns by Year"))
         .navigationBarTitleDisplayMode(.inline)
         .expensesScreenStyle()
     }

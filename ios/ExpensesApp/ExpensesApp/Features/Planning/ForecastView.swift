@@ -10,9 +10,9 @@ enum ForecastMode: String {
     var title: String {
         switch self {
         case .full:
-            "With Estimates"
+            AppLanguage.text("With Estimates")
         case .recurring:
-            "Recurring Only"
+            AppLanguage.text("Recurring Only")
         }
     }
 }
@@ -72,9 +72,9 @@ struct ForecastView: View {
         List {
             switch forecast?.result {
             case nil:
-                LoadingStateSection(title: "Loading forecast")
+                LoadingStateSection(title: AppLanguage.text("Loading forecast"))
             case .failure(let error):
-                UnavailableStateSection(title: "Couldn't load the forecast", systemImage: "exclamationmark.triangle", message: error.message) {
+                UnavailableStateSection(title: AppLanguage.text("Couldn't load the forecast"), systemImage: "exclamationmark.triangle", message: error.message) {
                     await load()
                 }
             case .success(let data):
@@ -132,10 +132,10 @@ struct ForecastView: View {
 /// The month a "months until negative" count points at: 0 is this month, n is the
 /// nth forecast month.
 private func monthAt(_ months: [ForecastMonth], _ count: Int) -> String {
-    count == 0 ? "This month" : CalendarMonth(months[count - 1].month).abbreviatedTitle
+    count == 0 ? AppLanguage.text("This month") : CalendarMonth(months[count - 1].month).abbreviatedTitle
 }
 
-private let rangeTitle = "\(AppFormatters.percent(0.8)) range"
+private var rangeTitle: String { AppLanguage.text("\(AppFormatters.percent(0.8)) range") }
 
 private struct ForecastMetricsSection: View {
     @Environment(\.colorScheme) private var scheme
@@ -162,7 +162,7 @@ private struct ForecastMetricsSection: View {
 
     private var balance: some View {
         let summary = data.summary
-        return Metric(data.months.last.map { "Likely balance in \(CalendarMonth($0.month).abbreviatedTitle)" } ?? "Likely balance") {
+        return Metric(data.months.last.map { AppLanguage.text("Likely balance in \(CalendarMonth($0.month).abbreviatedTitle)") } ?? AppLanguage.text("Likely balance")) {
             AmountText(summary.projectedBalanceCents)
         } detail: {
             if let low = summary.projectedBalanceP10Cents, let high = summary.projectedBalanceP90Cents {
@@ -189,7 +189,7 @@ private struct ForecastMetricsSection: View {
 
     private var averageNet: some View {
         let net = data.summary.averageMonthlyNetCents
-        return Metric("Average monthly net") {
+        return Metric(AppLanguage.text("Average monthly net")) {
             AmountText(net, signed: true)
                 .foregroundStyle(net >= 0 ? ExpensesTheme.income(for: scheme) : .primary)
         } detail: {
@@ -198,7 +198,7 @@ private struct ForecastMetricsSection: View {
     }
 
     private var belowZeroMetric: some View {
-        Metric("Below zero") {
+        Metric(AppLanguage.text("Below zero")) {
             Text(belowZero.value)
         } detail: {
             Text(belowZero.detail)
@@ -207,22 +207,22 @@ private struct ForecastMetricsSection: View {
 
     private var netDetail: String {
         if options.mode == .recurring {
-            return "recurring only"
+            return AppLanguage.text("recurring only")
         }
-        return data.model?.method == "seasonal_average" ? "seasonal average spending" : "recent average spending"
+        return data.model?.method == "seasonal_average" ? AppLanguage.text("seasonal average spending") : AppLanguage.text("recent average spending")
     }
 
     private var belowZero: (value: String, detail: String) {
         let summary = data.summary
         if let count = summary.monthsUntilNegative {
-            return (monthAt(data.months, count), "likely")
+            return (monthAt(data.months, count), AppLanguage.text("likely"))
         }
         if let count = summary.riskMonthsUntilNegative {
             let at = monthAt(data.months, count)
-            return ("Not likely", "possible \(count == 0 ? "this month" : "in \(at)") within the \(rangeTitle)")
+            return (AppLanguage.text("Not likely"), count == 0 ? AppLanguage.text("possible this month within the \(rangeTitle)") : AppLanguage.text("possible in \(at) within the \(rangeTitle)"))
         }
         let interval = summary.projectedBalanceP10Cents != nil
-        return ("Not likely", interval ? "not within the \(rangeTitle)" : "within \(options.horizon) months")
+        return (AppLanguage.text("Not likely"), interval ? AppLanguage.text("not within the \(rangeTitle)") : AppLanguage.text("within \(options.horizon) months"))
     }
 }
 
@@ -246,7 +246,7 @@ private struct ForecastBalanceSection: View {
             VStack(alignment: .leading, spacing: Spacing.m) {
                 chart
                 ChartLegend {
-                    ChartLegendItem(title: mode == .full ? "Likely" : ForecastMode.recurring.title, color: .primary, mark: .line)
+                    ChartLegendItem(title: mode == .full ? AppLanguage.text("Likely") : ForecastMode.recurring.title, color: .primary, mark: .line)
                     if reference != nil {
                         ChartLegendItem(title: ForecastMode.recurring.title, color: .secondary, mark: .dash)
                     }
@@ -285,17 +285,17 @@ private struct ForecastBalanceSection: View {
     private var note: String {
         let method = switch data.model?.method {
         case "seasonal_average":
-            "Seasonal average of \(data.model!.historyMonths) months of history."
+            AppLanguage.text("Seasonal average of \(data.model!.historyMonths) months of history.")
         case "recent_average":
-            "Recent average of \(data.model!.historyMonths) months of history."
+            AppLanguage.text("Recent average of \(data.model!.historyMonths) months of history.")
         default:
-            "Recurring commitments only."
+            AppLanguage.text("Recurring commitments only.")
         }
         guard let pending = data.currentMonthNetCents else {
             return method
         }
-        let amount = model.amountsHidden ? "a hidden amount" : AppFormatters.signedEuros(pending)
-        return "\(method) Includes \(amount) still expected this month."
+        let amount = model.amountsHidden ? AppLanguage.text("a hidden amount") : AppFormatters.signedEuros(pending)
+        return AppLanguage.text("\(method) Includes \(amount) still expected this month.")
     }
 
     private var expected: [Int] {
@@ -321,7 +321,7 @@ private struct ForecastBalanceSection: View {
     }
 
     private func title(_ index: Int) -> String {
-        index == 0 ? "Today" : CalendarMonth(data.months[index - 1].month).abbreviatedTitle
+        index == 0 ? AppLanguage.text("Today") : CalendarMonth(data.months[index - 1].month).abbreviatedTitle
     }
 
     private var chart: some View {
@@ -329,11 +329,11 @@ private struct ForecastBalanceSection: View {
         let ranges = ranges
         let recurring = recurring
         let last = expected.count - 1
-        let labels = ["Today"] + data.months.map { CalendarMonth($0.month).shortTitle }
+        let labels = [AppLanguage.text("Today")] + data.months.map { CalendarMonth($0.month).shortTitle }
         return Chart {
             if let ranges {
                 ForEach(ranges.indices, id: \.self) { index in
-                    AreaMark(x: .value("Month", index), yStart: .value("Low", ranges[index].low), yEnd: .value("High", ranges[index].high))
+                    AreaMark(x: .value(AppLanguage.text("Month"), index), yStart: .value(AppLanguage.text("Low"), ranges[index].low), yEnd: .value(AppLanguage.text("High"), ranges[index].high))
                         .foregroundStyle(rangeColor)
                         .accessibilityLabel("\(title(index)), \(rangeTitle)")
                         .accessibilityValue("\(model.amountString(ranges[index].low)) to \(model.amountString(ranges[index].high))")
@@ -341,7 +341,7 @@ private struct ForecastBalanceSection: View {
             }
             if let recurring {
                 ForEach(recurring.indices, id: \.self) { index in
-                    LineMark(x: .value("Month", index), y: .value("Balance", recurring[index]), series: .value("Series", "Recurring"))
+                    LineMark(x: .value(AppLanguage.text("Month"), index), y: .value(AppLanguage.text("Balance"), recurring[index]), series: .value(AppLanguage.text("Series"), AppLanguage.text("Recurring")))
                         .foregroundStyle(Color.secondary)
                         .lineStyle(StrokeStyle(lineWidth: 1.25, dash: [4, 3]))
                         .accessibilityLabel("\(title(index)), \(ForecastMode.recurring.title.lowercased())")
@@ -349,17 +349,17 @@ private struct ForecastBalanceSection: View {
                 }
             }
             ForEach(expected.indices, id: \.self) { index in
-                LineMark(x: .value("Month", index), y: .value("Balance", expected[index]), series: .value("Series", "Likely"))
+                LineMark(x: .value(AppLanguage.text("Month"), index), y: .value(AppLanguage.text("Balance"), expected[index]), series: .value(AppLanguage.text("Series"), AppLanguage.text("Likely")))
                     .foregroundStyle(Color.primary)
                     .accessibilityLabel(title(index))
                     .accessibilityValue(model.amountString(expected[index]))
             }
             if let selected {
-                PointMark(x: .value("Month", selected), y: .value("Balance", expected[selected]))
+                PointMark(x: .value(AppLanguage.text("Month"), selected), y: .value(AppLanguage.text("Balance"), expected[selected]))
                     .foregroundStyle(Color.primary)
                     .symbolSize(30)
                     .accessibilityHidden(true)
-                RuleMark(x: .value("Month", selected))
+                RuleMark(x: .value(AppLanguage.text("Month"), selected))
                     .foregroundStyle(Color.secondary.opacity(0.5))
                     .lineStyle(StrokeStyle(lineWidth: 1))
                     .accessibilityHidden(true)
@@ -368,7 +368,7 @@ private struct ForecastBalanceSection: View {
         .chartTooltip(at: selected) {
             if let selected {
                 ChartTooltip(title: title(selected)) {
-                    TooltipRow(label: mode == .full ? "Likely" : "Balance", color: .primary) {
+                    TooltipRow(label: mode == .full ? AppLanguage.text("Likely") : AppLanguage.text("Balance"), color: .primary) {
                         AmountText(expected[selected])
                     }
                     if let ranges, selected > 0 {
@@ -485,7 +485,7 @@ private struct ForecastMonthView: View {
         let estimates = (breakdown.variableIncomeEstimates ?? []).map { ($0, true) } + breakdown.variableEstimates.map { ($0, false) }
         List {
             Section {
-                Metric("End balance") {
+                Metric(AppLanguage.text("End balance")) {
                     AmountText(month.endBalanceCents)
                         .font(.title.weight(.semibold))
                         .foregroundStyle(month.endBalanceCents < 0 ? ExpensesTheme.expense(for: scheme) : .primary)
@@ -550,7 +550,7 @@ private struct ForecastMonthView: View {
                     }
                     ForEach(estimates, id: \.0.id) { estimate, income in
                         LedgerRow(
-                            title: estimate.name,
+                            title: estimate.name.categoryDisplayName,
                             categoryID: estimate.categoryID,
                             iconKey: estimate.icon,
                             categoryName: estimate.name,

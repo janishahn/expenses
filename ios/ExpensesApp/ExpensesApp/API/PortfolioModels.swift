@@ -51,14 +51,14 @@ enum PortfolioTransactionKind: String, Codable, CaseIterable, Hashable, Identifi
     /// The web's type names (`BOOKING_KIND_LABEL`).
     var label: String {
         switch self {
-        case .buy: "Buy"
-        case .sell: "Sell"
-        case .dividend: "Dividend"
-        case .fee: "Fee"
-        case .tax: "Tax"
-        case .transferIn: "Shares transferred in"
-        case .transferOut: "Shares transferred out"
-        case .split: "Split"
+        case .buy: AppLanguage.text("Buy")
+        case .sell: AppLanguage.text("Sell")
+        case .dividend: AppLanguage.text("Dividend")
+        case .fee: AppLanguage.text("Fee")
+        case .tax: AppLanguage.text("Tax")
+        case .transferIn: AppLanguage.text("Shares transferred in")
+        case .transferOut: AppLanguage.text("Shares transferred out")
+        case .split: AppLanguage.text("Split")
         }
     }
 }
@@ -72,11 +72,11 @@ enum InstrumentKind: String, Codable, CaseIterable, Hashable {
 
     var label: String {
         switch self {
-        case .stock: "Stock"
+        case .stock: AppLanguage.text("Stock")
         case .etf: "ETF"
-        case .fund: "Fund"
+        case .fund: AppLanguage.text("Fund")
         case .etc: "ETC"
-        case .other: "Other"
+        case .other: AppLanguage.text("Other")
         }
     }
 }
@@ -115,10 +115,10 @@ enum PortfolioDerivedReason: String, Codable, Hashable {
 
     var label: String {
         switch self {
-        case .startingBalance: "Starting balance"
-        case .notInHistory: "Not in your history"
-        case .notAtBank: "No longer at the bank"
-        case .missingShares: "Shares missing before this sale"
+        case .startingBalance: AppLanguage.text("Starting balance")
+        case .notInHistory: AppLanguage.text("Not in your history")
+        case .notAtBank: AppLanguage.text("No longer at the bank")
+        case .missingShares: AppLanguage.text("Shares missing before this sale")
         }
     }
 }
@@ -135,11 +135,11 @@ enum FundType: String, Codable, CaseIterable, Hashable, Identifiable {
 
     var label: String {
         switch self {
-        case .equity: "Equity fund"
-        case .mixed: "Mixed fund"
-        case .realEstate: "Real estate fund"
-        case .foreignRealEstate: "Foreign real estate fund"
-        case .other: "Other fund"
+        case .equity: AppLanguage.text("Equity fund")
+        case .mixed: AppLanguage.text("Mixed fund")
+        case .realEstate: AppLanguage.text("Real estate fund")
+        case .foreignRealEstate: AppLanguage.text("Foreign real estate fund")
+        case .other: AppLanguage.text("Other fund")
         }
     }
 

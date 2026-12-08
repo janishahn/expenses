@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiFetch, getApiErrorMessage } from "../app/api"
 import { useQueuedSave } from "../app/queued-save"
@@ -64,15 +65,15 @@ export function useTagLifecycle(tag: TagRecord, onDeleted: () => void) {
   const restore = useMutation({
     mutationFn: () => apiFetch(`/api/tags/${tag.id}/restore`, { method: "POST" }),
     onSuccess: () => invalidateTagViews(queryClient),
-    onError: (failure) => showToast({ message: getApiErrorMessage(failure, "Unable to restore the tag.") }),
+    onError: (failure) => showToast({ message: getApiErrorMessage(failure, t("Unable to restore the tag.")) }),
   })
   const archive = useMutation({
     mutationFn: () => apiFetch(`/api/tags/${tag.id}/archive`, { method: "POST" }),
     onSuccess: () => {
       invalidateTagViews(queryClient)
-      showToast({ message: `Archived ${tag.name}.`, action: { label: "Undo", onClick: () => restore.mutate() } })
+      showToast({ message: t("Archived {name}.", { name: tag.name }), action: { label: t("Undo"), onClick: () => restore.mutate() } })
     },
-    onError: (failure) => showToast({ message: getApiErrorMessage(failure, "Unable to archive the tag.") }),
+    onError: (failure) => showToast({ message: getApiErrorMessage(failure, t("Unable to archive the tag.")) }),
   })
   const remove = useMutation({
     mutationFn: () => apiFetch(`/api/tags/${tag.id}`, { method: "DELETE" }),
@@ -81,13 +82,13 @@ export function useTagLifecycle(tag: TagRecord, onDeleted: () => void) {
       queryClient.removeQueries({ queryKey: ["tag", tag.id] })
       invalidateTagViews(queryClient)
     },
-    onError: (failure) => showToast({ message: getApiErrorMessage(failure, "Unable to delete the tag.") }),
+    onError: (failure) => showToast({ message: getApiErrorMessage(failure, t("Unable to delete the tag.")) }),
   })
   const confirmDelete = async () => {
     const confirmed = await confirmDialog({
-      title: `Delete tag "${tag.name}"?`,
-      description: "It is removed from all transactions.",
-      confirmLabel: "Delete",
+      title: t("Delete tag \"{name}\"?", { name: tag.name }),
+      description: t("It is removed from all transactions."),
+      confirmLabel: t("Delete"),
       tone: "danger",
     })
     if (confirmed) remove.mutate()

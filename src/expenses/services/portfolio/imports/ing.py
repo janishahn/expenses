@@ -8,6 +8,7 @@ import re
 from datetime import date
 from typing import Literal
 
+from expenses.core.localization import translate
 from expenses.services.portfolio.imports._common import (
     DATE,
     NUMBER,
@@ -60,7 +61,11 @@ def parse(text: str) -> Draft:
             return _trade(text, "buy")
         if title[1].startswith("Verkauf"):
             return _trade(text, "sell")
-        raise SkipDocument(f"Unsupported ING document: Wertpapierabrechnung {title[1]}")
+        raise SkipDocument(
+            translate(
+                "Unsupported ING document: Wertpapierabrechnung {type}", type=title[1]
+            )
+        )
     if find(r"^Vorabpauschale *$|^Vorabpauschale per St", text):
         return _vorabpauschale(text)
     if find(r"^(?:Dividendengutschrift|Ertragsgutschrift)\b", text):
@@ -85,7 +90,9 @@ def _trade(text: str, kind: Literal["buy", "sell"]) -> Draft:
     if not (executed and quantity and price and (converted or value) and net):
         raise SkipDocument("Unrecognized layout")
     if net[2] or net[1] == ("Gunsten" if kind == "buy" else "Lasten"):
-        raise SkipDocument(f"A {kind} whose booked amount goes the other way")
+        raise SkipDocument(
+            translate("A {kind} whose booked amount goes the other way", kind=kind)
+        )
     quantity_e8 = scaled(german_decimal(quantity[1] or quantity[2]), 8)
     if converted:
         gross_cents = cents(converted[1])
@@ -193,7 +200,9 @@ def _taxes(text: str, end: int) -> int:
                 break
         else:
             if not _TAX_INFO.search(line):
-                raise SkipDocument(f"Unrecognized tax line: {line[:80]}")
+                raise SkipDocument(
+                    translate("Unrecognized tax line: {line}", line=line[:80])
+                )
     # A tax printed after the booked amount would otherwise count as a fee.
     for line in text[end:].splitlines()[1:]:
         if any(pattern.match(line.strip()) for pattern in _TAX_LINES):

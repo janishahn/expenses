@@ -27,9 +27,9 @@ struct YearSummaryView: View {
         List {
             switch summary.flatMap({ $0.year == year ? $0.result : nil }) {
             case nil:
-                LoadingStateSection(title: "Loading the year")
+                LoadingStateSection(title: AppLanguage.text("Loading the year"))
             case .failure(let error):
-                UnavailableStateSection(title: "Couldn't load the year summary", systemImage: "exclamationmark.triangle", message: error.message) {
+                UnavailableStateSection(title: AppLanguage.text("Couldn't load the year summary"), systemImage: "exclamationmark.triangle", message: error.message) {
                     await loadYear()
                 }
             case .success(let data):
@@ -96,7 +96,7 @@ struct YearSummaryView: View {
             await loadReturns()
         }
         .portfolioCSVExporter($export)
-        .failureAlert("Couldn't export the CSV", message: $failure)
+        .failureAlert(AppLanguage.text("Couldn't export the CSV"), message: $failure)
     }
 
     private func loadYear() async {

@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { icons as phosphorMeta } from "@phosphor-icons/core"
 import type { Icon as PhosphorIcon } from "@phosphor-icons/react/dist/lib/types"
 
@@ -49,7 +50,7 @@ const phosphorCsrModules = import.meta.glob([
 
 if (import.meta.env.DEV && Object.keys(phosphorCsrModules).length === 0) {
   console.warn(
-    "No Phosphor CSR icon modules found. Check @phosphor-icons/react install and dist/csr layout."
+    t("No Phosphor CSR icon modules found. Check @phosphor-icons/react install and dist/csr layout.")
   )
 }
 

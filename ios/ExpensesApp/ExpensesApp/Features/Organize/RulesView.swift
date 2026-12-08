@@ -7,7 +7,7 @@ extension MatchType {
         case .contains:
             "contains"
         case .startsWith:
-            "starts with"
+            AppLanguage.text("starts with")
         case .equals:
             "equals"
         case .regex:
@@ -82,7 +82,7 @@ struct TitlePopover: View {
     private func save() {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
-            error = "Enter a match value."
+            error = AppLanguage.text("Enter a match value.")
             return
         }
         onDone(matchType, trimmed)
@@ -129,11 +129,11 @@ struct AmountRangePopover: View {
         let min = DefaultAmount(minText)
         let max = DefaultAmount(maxText)
         if min == .invalid {
-            error = "Invalid min amount."
+            error = AppLanguage.text("Invalid min amount.")
         } else if max == .invalid {
-            error = "Invalid max amount."
+            error = AppLanguage.text("Invalid max amount.")
         } else if let low = min.cents, let high = max.cents, low > high {
-            error = "The min amount must not be above the max amount."
+            error = AppLanguage.text("The min amount must not be above the max amount.")
         } else {
             onDone(min.cents, max.cents)
             dismiss()
@@ -150,7 +150,7 @@ func parsePriority(_ raw: String) -> Result<Int, PriorityError> {
 }
 
 struct PriorityError: Error {
-    let message = "Enter a priority from 0 to 10000."
+    let message = AppLanguage.text("Enter a priority from 0 to 10000.")
 }
 
 /// Rules set a category or tags on new and imported transactions, in priority order.
@@ -199,11 +199,11 @@ struct RulesView: View {
                     }
                 }
             } else if loadFailed {
-                UnavailableStateSection(title: "Couldn't load rules", systemImage: "exclamationmark.triangle", message: model.lastError?.message) {
+                UnavailableStateSection(title: AppLanguage.text("Couldn't load rules"), systemImage: "exclamationmark.triangle", message: model.lastError?.message) {
                     loadFailed = !(await model.loadRules())
                 }
             } else {
-                LoadingStateSection(title: "Loading rules")
+                LoadingStateSection(title: AppLanguage.text("Loading rules"))
             }
         }
         .refreshable {
@@ -219,7 +219,7 @@ struct RulesView: View {
                 .disabled(model.rules == nil)
                 if model.aiFeatures.contains("rule_mining") {
                     Menu {
-                        Button(model.isMiningRuleSuggestions ? "Finding Rule Suggestions…" : "Find Rule Suggestions", systemImage: "lightbulb") {
+                        Button(model.isMiningRuleSuggestions ? AppLanguage.text("Finding Rule Suggestions…") : AppLanguage.text("Find Rule Suggestions"), systemImage: "lightbulb") {
                             Task { await mine() }
                         }
                         .disabled(model.isMiningRuleSuggestions)
@@ -237,7 +237,7 @@ struct RulesView: View {
         .alert("No rule suggestions found", isPresented: $noSuggestionsFound) {
             Button("OK", role: .cancel) {}
         }
-        .failureAlert("Couldn't update the suggestions", message: $actionError)
+        .failureAlert(AppLanguage.text("Couldn't update the suggestions"), message: $actionError)
         .sensoryFeedback(.success, trigger: acceptedSuggestion)
         .task {
             loadFailed = !(await model.loadRules())
@@ -263,7 +263,7 @@ struct RulesView: View {
                             if let category {
                                 RuleCategoryLabel(category: category)
                             } else {
-                                Text(suggestion.setCategoryName ?? "Keep category")
+                                Text(suggestion.setCategoryName ?? AppLanguage.text("Keep category"))
                             }
                             // "Groceries (87 %)"
                             Text("(\(AppFormatters.percent(suggestion.confidence)))")
@@ -302,7 +302,7 @@ struct RulesView: View {
         if await model.mineRuleSuggestions() {
             noSuggestionsFound = model.ruleSuggestions.isEmpty
         } else {
-            actionError = model.lastError?.message ?? "Unable to find rule suggestions."
+            actionError = model.lastError?.message ?? AppLanguage.text("Unable to find rule suggestions.")
         }
     }
 
@@ -311,7 +311,7 @@ struct RulesView: View {
         defer { pendingSuggestion = nil }
         let done = accept ? await model.acceptRuleSuggestion(suggestion) : await model.rejectRuleSuggestion(suggestion)
         if !done {
-            actionError = model.lastError?.message ?? "Unable to \(accept ? "accept" : "reject") the suggestion."
+            actionError = model.lastError?.message ?? (accept ? AppLanguage.text("Unable to accept the suggestion.") : AppLanguage.text("Unable to reject the suggestion."))
         } else if accept {
             acceptedSuggestion += 1
         }
@@ -329,7 +329,7 @@ struct RuleCategoryLabel: View {
             Image(systemName: categorySymbolName(for: resolvedCategoryIconKey(category.icon, name: category.name)))
                 .foregroundStyle(ExpensesTheme.category(category.color, for: scheme))
                 .accessibilityHidden(true)
-            Text(category.name)
+            Text(category.name.categoryDisplayName)
         }
     }
 }
@@ -455,7 +455,7 @@ private struct AddRuleSheet: View {
                             choosingAmount = true
                         } label: {
                             if draft.minAmountCents == nil && draft.maxAmountCents == nil {
-                                EntryChip("Any amount", systemImage: "eurosign", isSet: false)
+                                EntryChip(AppLanguage.text("Any amount"), systemImage: "eurosign", isSet: false)
                             } else {
                                 EntryChip(isSet: true) {
                                     Image(systemName: "eurosign")
@@ -465,7 +465,7 @@ private struct AddRuleSheet: View {
                             }
                         }
                         .popover(isPresented: $choosingAmount) {
-                            AmountRangePopover(min: draft.minAmountCents, max: draft.maxAmountCents, confirm: "Done") { min, max in
+                            AmountRangePopover(min: draft.minAmountCents, max: draft.maxAmountCents, confirm: AppLanguage.text("Done")) { min, max in
                                 draft.minAmountCents = min
                                 draft.maxAmountCents = max
                             }
@@ -475,21 +475,21 @@ private struct AddRuleSheet: View {
                             choosingCategory = true
                         } label: {
                             if let category {
-                                EntryChip(category.name, isSet: true) {
+                                EntryChip(category.name.categoryDisplayName, isSet: true) {
                                     CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                                         .glyphColumn(18)
                                 }
                             } else {
-                                EntryChip("Keep category", systemImage: "square.on.circle", isSet: false)
+                                EntryChip(AppLanguage.text("Keep category"), systemImage: "square.on.circle", isSet: false)
                             }
                         }
                         .accessibilityLabel("Category")
-                        .accessibilityValue(category?.name ?? "Keep category")
+                        .accessibilityValue(category?.name.categoryDisplayName ?? AppLanguage.text("Keep category"))
 
                         Button {
                             choosingTags = true
                         } label: {
-                            EntryChip(draft.addTags.isEmpty ? "Tags" : draft.addTags.joined(separator: ", "), systemImage: "tag", isSet: !draft.addTags.isEmpty)
+                            EntryChip(draft.addTags.isEmpty ? AppLanguage.text("Tags") : draft.addTags.joined(separator: ", "), systemImage: "tag", isSet: !draft.addTags.isEmpty)
                         }
                         .accessibilityLabel("Tags")
                         .accessibilityValue(draft.addTags.joined(separator: ", "))
@@ -503,17 +503,17 @@ private struct AddRuleSheet: View {
                                     }
                                 }
                             } label: {
-                                EntryChip(excludeTag.map { "Excluded with \($0.name)" } ?? "In budgets", systemImage: "wallet.bifold", isSet: excludeTag != nil)
+                                EntryChip(excludeTag.map { AppLanguage.text("Excluded with \($0.name)") } ?? AppLanguage.text("In budgets"), systemImage: "wallet.bifold", isSet: excludeTag != nil)
                             }
                         }
 
                         Button {
                             choosingPriority = true
                         } label: {
-                            EntryChip("Priority \(draft.priority)", systemImage: "list.number", isSet: draft.priority != 100)
+                            EntryChip(AppLanguage.text("Priority \(draft.priority)"), systemImage: "list.number", isSet: draft.priority != 100)
                         }
                         .popover(isPresented: $choosingPriority) {
-                            ValuePopover(title: "Priority", text: String(draft.priority), keyboard: .numberPad, confirm: "Done") { raw in
+                            ValuePopover(title: AppLanguage.text("Priority"), text: String(draft.priority), keyboard: .numberPad, confirm: AppLanguage.text("Done")) { raw in
                                 switch parsePriority(raw) {
                                 case .success(let priority):
                                     draft.priority = priority
@@ -527,7 +527,7 @@ private struct AddRuleSheet: View {
                         Button {
                             draft.enabled.toggle()
                         } label: {
-                            EntryChip("Enabled", systemImage: "checkmark", isSet: draft.enabled)
+                            EntryChip(AppLanguage.text("Enabled"), systemImage: "checkmark", isSet: draft.enabled)
                         }
                         .accessibilityAddTraits(draft.enabled ? .isSelected : [])
                     }
@@ -562,10 +562,10 @@ private struct AddRuleSheet: View {
             }
             .sheet(isPresented: $choosingCategory) {
                 CategoryPickerSheet(
-                    title: "Category",
+                    title: AppLanguage.text("Category"),
                     categories: offered,
                     selectedID: draft.setCategoryID,
-                    noneTitle: "Keep category",
+                    noneTitle: AppLanguage.text("Keep category"),
                     noneSymbol: "minus",
                     onSelectNone: { draft.setCategoryID = nil }
                 ) { category in
@@ -573,7 +573,7 @@ private struct AddRuleSheet: View {
                 }
             }
             .sheet(isPresented: $choosingTags) {
-                TagPickerSheet(title: "Tags", options: tagOptions, selected: draft.addTags) { draft.addTags = $0 }
+                TagPickerSheet(title: AppLanguage.text("Tags"), options: tagOptions, selected: draft.addTags) { draft.addTags = $0 }
             }
         }
         .interactiveDismissDisabled(hasInput || saving)
@@ -618,9 +618,9 @@ private struct AddRuleSheet: View {
 
     private var typeTitle: String {
         switch draft.transactionType {
-        case nil: "Any type"
-        case .expense: "Expense"
-        case .income: "Income"
+        case nil: AppLanguage.text("Any type")
+        case .expense: AppLanguage.text("Expense")
+        case .income: AppLanguage.text("Income")
         }
     }
 
@@ -664,8 +664,8 @@ private struct AddRuleSheet: View {
             error.message
         case .success(let preview):
             preview.matchesCount == 0
-                ? "No recent matches"
-                : "Matches \(preview.matchesCount) recent \(preview.matchesCount == 1 ? "transaction" : "transactions")"
+                ? AppLanguage.text("No recent matches")
+                : (preview.matchesCount == 1 ? AppLanguage.text("Matches 1 recent transaction") : AppLanguage.text("Matches \(preview.matchesCount) recent transactions"))
         }
     }
 
@@ -673,8 +673,8 @@ private struct AddRuleSheet: View {
         var request = draft
         request.name = request.name.trimmingCharacters(in: .whitespacesAndNewlines)
         request.matchValue = request.matchValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        nameError = request.name.isEmpty ? "Enter a rule name." : nil
-        valueError = request.matchValue.isEmpty ? "Enter a match value." : nil
+        nameError = request.name.isEmpty ? AppLanguage.text("Enter a rule name.") : nil
+        valueError = request.matchValue.isEmpty ? AppLanguage.text("Enter a match value.") : nil
         formError = nil
         guard nameError == nil, valueError == nil else {
             return
@@ -684,7 +684,7 @@ private struct AddRuleSheet: View {
         if await model.saveRule(id: nil, body: request) {
             dismiss()
         } else {
-            formError = model.lastError?.message ?? "Unable to create rule."
+            formError = model.lastError?.message ?? AppLanguage.text("Unable to create rule.")
         }
     }
 }

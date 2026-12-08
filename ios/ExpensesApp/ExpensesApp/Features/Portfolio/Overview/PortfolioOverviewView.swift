@@ -98,7 +98,7 @@ struct PortfolioOverviewView: View {
                 OverviewTargetsSheet(tags: tags, targets: targets)
             }
         }
-        .failureAlert("Couldn't save the comparison", message: $compareFailure)
+        .failureAlert(AppLanguage.text("Couldn't save the comparison"), message: $compareFailure)
         .sensoryFeedback(.success, trigger: compared)
         .navigationDestination(for: OverviewReturnsRoute.self) { route in
             OverviewReturnsList(route: route)
@@ -133,9 +133,9 @@ struct PortfolioOverviewView: View {
     private func content(_ proxy: ScrollViewProxy) -> some View {
         switch state {
         case .loading:
-            LoadingStateSection(title: "Loading portfolio")
+            LoadingStateSection(title: AppLanguage.text("Loading portfolio"))
         case .failed(let error):
-            UnavailableStateSection(title: "Couldn't load the portfolio", systemImage: "exclamationmark.triangle", message: error.message) {
+            UnavailableStateSection(title: AppLanguage.text("Couldn't load the portfolio"), systemImage: "exclamationmark.triangle", message: error.message) {
                 await reload()
             }
         case .empty:
@@ -309,7 +309,7 @@ struct PortfolioOverviewView: View {
         guard showsScope else {
             return ""
         }
-        return scope.map { model.depotList.depotName($0) } ?? "All depots"
+        return scope.map { model.depotList.depotName($0) } ?? AppLanguage.text("All depots")
     }
 
     // MARK: - Derived figures

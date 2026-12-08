@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { useId, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { PlusIcon } from "@phosphor-icons/react/Plus"
@@ -17,7 +18,7 @@ import { Field, FieldError, FieldGrid, TextField } from "../components/ui/TextFi
 import { useIsDesktop } from "../components/ui/layout-state"
 import { Term } from "../components/ui/Term"
 import { showToast } from "../components/ui/toast-store"
-import { TERMS } from "../app/terms"
+import { term } from "../app/terms"
 
 const DEPOT_COLUMNS: Columns = { columns: "minmax(0, 1fr) minmax(0, 1fr) 140px", mobileColumns: "minmax(0, 1fr) auto" }
 
@@ -59,10 +60,10 @@ export function DepotDialog({
     },
   })
   const remove = useMutation({
-    mutationFn: () => apiFetch(`/api/portfolio/accounts/${depot?.id}`, { method: "DELETE" }),
-    onSuccess: async () => {
+    mutationFn: (account: PortfolioAccount) => apiFetch(`/api/portfolio/accounts/${account.id}`, { method: "DELETE" }),
+    onSuccess: async (_, account) => {
       await invalidatePortfolio(queryClient)
-      showToast({ message: `Deleted ${depot?.name}.` })
+      showToast({ message: t("Deleted {name}.", { name: account.name }) })
       onClose()
     },
   })
@@ -70,7 +71,7 @@ export function DepotDialog({
   const error = save.error ?? archive.error ?? remove.error
   const submit = () => {
     if (!name.trim()) {
-      setNameError("Enter a name.")
+      setNameError(t("Enter a name."))
       return
     }
     save.mutate()
@@ -81,35 +82,31 @@ export function DepotDialog({
       onOpenChange={(next) => {
         if (!next && !pending) onClose()
       }}
-      title={depot ? "Edit depot" : "Add depot"}
+      title={depot ? t("Edit depot") : t("Add depot")}
       size="narrow"
-      warning={paper ? "A paper depot stays out of all totals, net worth and the year summary." : undefined}
+      warning={paper ? t("A paper depot stays out of all totals, net worth and the year summary.") : undefined}
       footerStart={
         depot ? (
           <>
             <Button variant="ghost" disabled={pending} onClick={() => archive.mutate(depot.archived_at ? "restore" : "archive")}>
-              {depot.archived_at ? "Restore" : "Archive"}
+              {depot.archived_at ? t("Restore") : t("Archive")}
             </Button>
             <Button
               variant="danger"
               disabled={pending}
               onClick={async () => {
-                const confirmed = await confirmDialog({ title: `Delete ${depot.name}?`, description: "This cannot be undone." })
-                if (confirmed) remove.mutate()
+                const confirmed = await confirmDialog({ title: t("Delete {name}?", { name: depot.name }), description: t("This cannot be undone.") })
+                if (confirmed) remove.mutate(depot)
               }}
-            >
-              Delete
-            </Button>
+            >{t("Delete")}</Button>
           </>
         ) : undefined
       }
       footer={
         <>
-          <Button variant="ghost" disabled={pending} onClick={onClose}>
-            Cancel
-          </Button>
+          <Button variant="ghost" disabled={pending} onClick={onClose}>{t("Cancel")}</Button>
           <Button variant="primary" type="submit" form={formId} disabled={pending}>
-            {depot ? "Save" : "Add depot"}
+            {depot ? t("Save") : t("Add depot")}
           </Button>
         </>
       }
@@ -123,27 +120,27 @@ export function DepotDialog({
         }}
       >
         <FieldGrid narrow>
-          <Field label="Name" error={nameError}>
+          <Field label={t("Name")} error={nameError}>
             <TextField
               autoFocus={!depot}
               maxLength={120}
               value={name}
-              placeholder="Savings plans"
+              placeholder={t("Savings plans")}
               onChange={(event) => {
                 setName(event.target.value)
                 setNameError(null)
               }}
             />
           </Field>
-          <Field label="Institution">
-            <TextField maxLength={120} value={institution} placeholder="Consorsbank" onChange={(event) => setInstitution(event.target.value)} />
+          <Field label={t("Institution")}>
+            <TextField maxLength={120} value={institution} placeholder={t("Consorsbank")} onChange={(event) => setInstitution(event.target.value)} />
           </Field>
-          <Field label={<Term label="Paper depot" definition={TERMS["Paper depot"]} />}>
-            <Switch label="Paper depot" checked={paper} onCheckedChange={setPaper} />
+          <Field label={<Term {...term("Paper depot")} />}>
+            <Switch label={t("Paper depot")} checked={paper} onCheckedChange={setPaper} />
           </Field>
         </FieldGrid>
       </form>
-      {error ? <FieldError>{getApiErrorMessage(error, "Unable to save the depot.")}</FieldError> : null}
+      {error ? <FieldError>{getApiErrorMessage(error, t("Unable to save the depot."))}</FieldError> : null}
     </Dialog>
   )
 }
@@ -154,8 +151,8 @@ export function AddDepotAction() {
   const [adding, setAdding] = useState(false)
   return (
     <>
-      <Button variant="primary" icon={PlusIcon} aria-label="Add depot" onClick={() => setAdding(true)}>
-        {isDesktop ? "Add depot" : "Add"}
+      <Button variant="primary" icon={PlusIcon} aria-label={t("Add depot")} onClick={() => setAdding(true)}>
+        {isDesktop ? t("Add depot") : t("Add")}
       </Button>
       {adding ? <DepotDialog depot={null} onClose={() => setAdding(false)} /> : null}
     </>
@@ -165,14 +162,14 @@ export function AddDepotAction() {
 export function DepotsCard() {
   const depots = useDepots()
   const [editing, setEditing] = useState<PortfolioAccount | null>(null)
-  if (depots.isLoading) return <LoadingBody label="Loading depots…" />
-  if (depots.error || !depots.data) return <ErrorBody message="Unable to load depots." />
+  if (depots.isLoading) return <LoadingBody label={t("Loading depots…")} />
+  if (depots.error || !depots.data) return <ErrorBody message={t("Unable to load depots.")} />
   const ordered = [...depots.data].sort((a, b) => Number(Boolean(a.archived_at)) - Number(Boolean(b.archived_at)))
   return (
     <>
       <Sheet body="flush">
         {ordered.length ? (
-          <List flat label="Depots">
+          <List flat label={t("Depots")}>
             {ordered.map((depot) => (
               <Row key={depot.id} {...DEPOT_COLUMNS} label={depot.name} dim={Boolean(depot.archived_at)} onOpen={() => setEditing(depot)}>
                 <Cell>{depot.name}</Cell>
@@ -180,13 +177,13 @@ export function DepotsCard() {
                   {depot.institution}
                 </Cell>
                 <Cell align="right" tone="muted">
-                  {depot.archived_at ? `Archived ${formatShortDate(depot.archived_at)}` : depot.kind === "paper" ? "Paper" : null}
+                  {depot.archived_at ? t("Archived {shortdate}", { shortdate: formatShortDate(depot.archived_at) }) : depot.kind === "paper" ? t("Paper") : null}
                 </Cell>
               </Row>
             ))}
           </List>
         ) : (
-          <EmptyState inline>No depots yet</EmptyState>
+          <EmptyState inline>{t("No depots yet")}</EmptyState>
         )}
       </Sheet>
       {editing ? <DepotDialog depot={editing} onClose={() => setEditing(null)} /> : null}

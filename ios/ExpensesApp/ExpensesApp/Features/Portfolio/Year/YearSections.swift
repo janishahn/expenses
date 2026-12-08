@@ -158,12 +158,12 @@ enum YearSummaryRoute: Hashable {
     case funds
 }
 
-private func plural(_ count: Int, _ word: String, _ words: String? = nil) -> String {
-    "\(count.formatted()) \(count == 1 ? word : words ?? "\(word)s")"
+private func salesCount(_ count: Int) -> String {
+    count == 1 ? AppLanguage.text("1 sale") : AppLanguage.text("\(count.formatted(.number.locale(AppLanguage.locale))) sales")
 }
 
 private func kindLabel(_ kind: InstrumentKind?) -> String {
-    kind?.label ?? "Unknown kind"
+    kind?.label ?? AppLanguage.text("Unknown kind")
 }
 
 // MARK: - Summary
@@ -232,7 +232,9 @@ struct YearSummaryCard: View {
             let change = Text(AppFormatters.percentChange(ttwror))
                 .monospacedDigit()
                 .foregroundStyle((ttwror * 1000).rounded() > 0 ? ExpensesTheme.income(for: scheme) : .primary)
-            Text("\(change) \(summary.year == PortfolioDay.year(PortfolioDay.today) ? "return so far" : "return")")
+            Text(summary.year == PortfolioDay.year(PortfolioDay.today)
+                ? AppLanguage.text("\(change) return so far")
+                : AppLanguage.text("\(change) return"))
         } else if case .failure = returns {
             Text("Unavailable")
         }
@@ -243,7 +245,7 @@ struct YearSummaryCard: View {
     }
 
     private var realized: some View {
-        Metric("Realized gain") {
+        Metric(AppLanguage.text("Realized gain")) {
             // Only sales of shares never booked: no known cost to total.
             if sales > 0 && summary.unknownCostSales == sales {
                 Text("–")
@@ -254,25 +256,25 @@ struct YearSummaryCard: View {
             }
         } detail: {
             // Wraps in full at large text sizes; the metric's two lines would cut it.
-            Text(summary.unknownCostSales > 0 ? unknownCostText(summary.unknownCostSales) : plural(sales, "sale"))
+            Text(summary.unknownCostSales > 0 ? unknownCostText(summary.unknownCostSales) : salesCount(sales))
                 .lineLimit(nil)
         }
     }
 
     private var dividends: some View {
-        Metric("Dividends") {
+        Metric(AppLanguage.text("Dividends")) {
             FittingAmount {
                 AmountText(summary.dividendsNetCents)
             }
         } detail: {
             if summary.dividendsTaxCents != 0 {
-                PortfolioFigureLine(label: "Tax", cents: summary.dividendsTaxCents)
+                PortfolioFigureLine(label: AppLanguage.text("Tax"), cents: summary.dividendsTaxCents)
             }
         }
     }
 
     private var taxes: some View {
-        Metric("Taxes") {
+        Metric(AppLanguage.text("Taxes")) {
             FittingAmount {
                 AmountText(summary.taxes.totalCents, signed: summary.taxes.totalCents < 0)
             }
@@ -289,9 +291,9 @@ struct YearValueSection: View {
 
     var body: some View {
         Section("Value") {
-            PortfolioAmountLine(label: "Opening value", cents: value.startValueCents, day: value.startOn)
-            PortfolioAmountLine(label: "Net invested", cents: value.netInvestedCents, signed: true)
-            PortfolioAmountLine(label: "Closing value", cents: value.endValueCents, day: value.endOn)
+            PortfolioAmountLine(label: AppLanguage.text("Opening value"), cents: value.startValueCents, day: value.startOn)
+            PortfolioAmountLine(label: AppLanguage.text("Net invested"), cents: value.netInvestedCents, signed: true)
+            PortfolioAmountLine(label: AppLanguage.text("Closing value"), cents: value.endValueCents, day: value.endOn)
         }
         .expensesRowBackground()
     }
@@ -329,7 +331,7 @@ struct YearByKindSection: View {
             if summary.kinds.isEmpty {
                 Text("By kind")
             } else {
-                PortfolioLinkHeader(title: "By kind", route: YearSummaryRoute.byKind)
+                PortfolioLinkHeader(title: AppLanguage.text("By kind"), route: YearSummaryRoute.byKind)
             }
         }
         .expensesRowBackground()
@@ -337,9 +339,9 @@ struct YearByKindSection: View {
 
     private func saleCount(_ totals: PortfolioKindTotals) -> String {
         if totals.sales == 0 {
-            return "No sales"
+            return AppLanguage.text("No sales")
         }
-        return totals.unknownCostSales > 0 ? unknownCostText(totals.unknownCostSales) : plural(totals.sales, "sale")
+        return totals.unknownCostSales > 0 ? unknownCostText(totals.unknownCostSales) : salesCount(totals.sales)
     }
 }
 
@@ -364,15 +366,15 @@ struct YearByKindList: View {
         List {
             ForEach(summary.kinds, id: \.kind) { totals in
                 Section(kindLabel(totals.kind)) {
-                    LabeledContent("Sales", value: totals.sales.formatted())
+                    LabeledContent("Sales", value: totals.sales.formatted(.number.locale(AppLanguage.locale)))
                     LabeledContent {
                         YearRealizedGain(totals: totals)
                     } label: {
                         Text("Realized gain")
                     }
                     .accessibilityElement(children: .combine)
-                    PortfolioAmountLine(label: "Dividends, gross", cents: totals.dividendsGrossCents)
-                    PortfolioAmountLine(label: "Dividends", cents: totals.dividendsNetCents)
+                    PortfolioAmountLine(label: AppLanguage.text("Dividends, gross"), cents: totals.dividendsGrossCents)
+                    PortfolioAmountLine(label: AppLanguage.text("Dividends"), cents: totals.dividendsNetCents)
                 }
                 .expensesRowBackground()
             }
@@ -414,7 +416,7 @@ struct YearClosedSection: View {
                 Text("Closed positions")
             } else {
                 // Each row's line names the time held, which earlier years' sales count in.
-                PortfolioLinkHeader(title: "Closed positions", route: YearSummaryRoute.closed)
+                PortfolioLinkHeader(title: AppLanguage.text("Closed positions"), route: YearSummaryRoute.closed)
             }
         }
         .expensesRowBackground()
@@ -454,8 +456,8 @@ struct YearClosedList: View {
                         Text("Realized gain")
                     }
                     .accessibilityElement(children: .combine)
-                    PortfolioAmountLine(label: "Dividends", cents: position.dividendsNetCents)
-                    PortfolioAmountLine(label: "Tax on sales", cents: position.taxesCents, signed: position.taxesCents < 0)
+                    PortfolioAmountLine(label: AppLanguage.text("Dividends"), cents: position.dividendsNetCents)
+                    PortfolioAmountLine(label: AppLanguage.text("Tax on sales"), cents: position.taxesCents, signed: position.taxesCents < 0)
                     LabeledContent {
                         YearResult(cents: position.resultCents)
                     } label: {
@@ -469,7 +471,7 @@ struct YearClosedList: View {
         }
         .navigationTitle("Closed Positions")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationSubtitle("Whole time held")
+        .navigationSubtitle(AppLanguage.text("Whole time held"))
         .expensesScreenStyle()
     }
 }
@@ -484,18 +486,18 @@ struct YearTaxesSection: View {
     var body: some View {
         let taxes = summary.taxes
         let lines: [(String, Int)] = [
-            ("On sales", taxes.onSalesCents),
-            ("On dividends", taxes.onDividendsCents),
-            ("On purchases", taxes.onPurchasesCents),
-            ("Vorabpauschale for \(String(summary.year - 1))", taxes.vorabpauschaleCents),
-            ("Other tax", taxes.otherCents),
-            ("Refunds", taxes.refundsCents),
+            (AppLanguage.text("On sales"), taxes.onSalesCents),
+            (AppLanguage.text("On dividends"), taxes.onDividendsCents),
+            (AppLanguage.text("On purchases"), taxes.onPurchasesCents),
+            (AppLanguage.text("Vorabpauschale for \(String(summary.year - 1))"), taxes.vorabpauschaleCents),
+            (AppLanguage.text("Other tax"), taxes.otherCents),
+            (AppLanguage.text("Refunds"), taxes.refundsCents),
         ]
         Section("Taxes") {
             ForEach(lines.filter { $0.1 != 0 || $0.0 == "On sales" || $0.0 == "On dividends" }, id: \.0) { label, cents in
                 PortfolioAmountLine(label: label, cents: cents, signed: cents < 0)
             }
-            PortfolioAmountLine(label: "Total", cents: taxes.totalCents, signed: taxes.totalCents < 0, strong: true)
+            PortfolioAmountLine(label: AppLanguage.text("Total"), cents: taxes.totalCents, signed: taxes.totalCents < 0, strong: true)
         }
         .expensesRowBackground()
     }
@@ -508,16 +510,16 @@ struct YearFeesSection: View {
     var body: some View {
         let fees = summary.fees
         let lines: [(String, Int)] = [
-            ("On purchases", fees.onPurchasesCents),
-            ("On sales", fees.onSalesCents),
-            ("On dividends", fees.onDividendsCents),
-            ("Depot fees", fees.standaloneCents),
+            (AppLanguage.text("On purchases"), fees.onPurchasesCents),
+            (AppLanguage.text("On sales"), fees.onSalesCents),
+            (AppLanguage.text("On dividends"), fees.onDividendsCents),
+            (AppLanguage.text("Depot fees"), fees.standaloneCents),
         ]
         Section("Fees") {
             ForEach(lines.filter { $0.1 != 0 || $0.0 == "On purchases" || $0.0 == "On sales" }, id: \.0) { label, cents in
                 PortfolioAmountLine(label: label, cents: cents)
             }
-            PortfolioAmountLine(label: "Total", cents: fees.totalCents, strong: true)
+            PortfolioAmountLine(label: AppLanguage.text("Total"), cents: fees.totalCents, strong: true)
         }
         .expensesRowBackground()
     }
@@ -533,13 +535,13 @@ struct VorabpauschaleSections: View {
     let estimate: Result<PortfolioVorabpauschale, APIErrorInfo>?
     let retry: () async -> Void
 
-    private let title = "Vorabpauschale estimate"
+    private let title = AppLanguage.text("Vorabpauschale estimate")
 
     var body: some View {
         switch estimate {
         case nil:
             Section(title) {
-                ChartMessage(text: "Loading…", minHeight: 44)
+                ChartMessage(text: AppLanguage.text("Loading…"), minHeight: 44)
             }
             .expensesRowBackground()
         case .failure:
@@ -571,8 +573,8 @@ struct VorabpauschaleSections: View {
         let nothing = data.rows.isEmpty && data.missing.isEmpty && data.unclassified.isEmpty
         return Section {
             LabeledContent("Basiszins", value: AppFormatters.rate(data.basiszins ?? 0))
-            PortfolioAmountLine(label: "Vorabpauschale", cents: data.vorabpauschaleCents)
-            PortfolioAmountLine(label: "Taxable", cents: data.taxableCents)
+            PortfolioAmountLine(label: AppLanguage.text("Vorabpauschale"), cents: data.vorabpauschaleCents)
+            PortfolioAmountLine(label: AppLanguage.text("Taxable"), cents: data.taxableCents)
             LabeledContent {
                 AmountText(data.taxCents)
                     .foregroundStyle(.primary)
@@ -585,12 +587,12 @@ struct VorabpauschaleSections: View {
             .accessibilityElement(children: .combine)
             if !data.running {
                 if data.bookedTaxCents != 0 {
-                    PortfolioAmountLine(label: "Booked tax", cents: data.bookedTaxCents)
+                    PortfolioAmountLine(label: AppLanguage.text("Booked tax"), cents: data.bookedTaxCents)
                 } else {
-                    LabeledContent("Booked tax", value: "None in \(String(year + 1))")
+                    LabeledContent("Booked tax", value: AppLanguage.text("None in \(String(year + 1))"))
                 }
             }
-            LabeledContent("Debited", value: "January \(String(year + 1))")
+            LabeledContent("Debited", value: AppLanguage.text("January \(String(year + 1))"))
             if nothing {
                 Text("No funds held at the end of \(String(year))")
                     .foregroundStyle(.secondary)
@@ -598,7 +600,7 @@ struct VorabpauschaleSections: View {
             if !data.rows.isEmpty {
                 // As All N Lots on a holding.
                 let funds = Set(data.rows.map(\.instrument.id)).count
-                NavigationLink(funds == 1 ? "1 Fund" : "All \(funds.formatted()) Funds", value: YearSummaryRoute.funds)
+                NavigationLink(funds == 1 ? AppLanguage.text("1 Fund") : AppLanguage.text("All \(funds.formatted(.number.locale(AppLanguage.locale))) Funds"), value: YearSummaryRoute.funds)
             }
         } header: {
             HStack(alignment: .firstTextBaseline) {
@@ -630,7 +632,7 @@ private struct VorabpauschaleFundSections: View {
                     }
                 }
             } header: {
-                bandHeader("Not estimated", count: data.missing.count)
+                bandHeader(AppLanguage.text("Not estimated"), count: data.missing.count)
             }
             .expensesRowBackground()
         }
@@ -642,7 +644,7 @@ private struct VorabpauschaleFundSections: View {
                     }
                 }
             } header: {
-                bandHeader("Set a fund type", count: data.unclassified.count)
+                bandHeader(AppLanguage.text("Set a fund type"), count: data.unclassified.count)
             }
             .expensesRowBackground()
         }
@@ -652,7 +654,7 @@ private struct VorabpauschaleFundSections: View {
         HStack {
             Text(title)
             Spacer()
-            Text(count.formatted())
+            Text(count.formatted(.number.locale(AppLanguage.locale)))
         }
     }
 
@@ -670,9 +672,9 @@ private struct VorabpauschaleFundSections: View {
 
     private func missingReason(_ reason: VorabpauschaleMissingReason) -> String {
         switch reason {
-        case .noFirstPrice: "No price at the start of the year"
-        case .noLastPrice: "No price at the end of the year"
-        case .splitNotBooked: "A split in the year is not booked here"
+        case .noFirstPrice: AppLanguage.text("No price at the start of the year")
+        case .noLastPrice: AppLanguage.text("No price at the end of the year")
+        case .splitNotBooked: AppLanguage.text("A split in the year is not booked here")
         }
     }
 }
@@ -713,13 +715,13 @@ struct VorabpauschaleFundList: View {
                         Text("Prices")
                     }
                     .accessibilityElement(children: .combine)
-                    LabeledContent("Fund type", value: row.fundTypeAssumed ? "\(row.fundType.label), assumed" : row.fundType.label)
+                    LabeledContent("Fund type", value: row.fundTypeAssumed ? AppLanguage.text("\(row.fundType.label), assumed") : row.fundType.label)
                     LabeledContent("Exempt", value: AppFormatters.percent(Double(row.partialExemptionBP) / 10_000))
-                    PortfolioAmountLine(label: "Vorabpauschale", cents: row.vorabpauschaleCents)
-                    PortfolioAmountLine(label: "Tax before allowance", cents: row.taxCents, strong: true)
+                    PortfolioAmountLine(label: AppLanguage.text("Vorabpauschale"), cents: row.vorabpauschaleCents)
+                    PortfolioAmountLine(label: AppLanguage.text("Tax before allowance"), cents: row.taxCents, strong: true)
                     if !data.running {
                         if let booked = row.bookedTaxCents {
-                            PortfolioAmountLine(label: "Booked tax", cents: booked)
+                            PortfolioAmountLine(label: AppLanguage.text("Booked tax"), cents: booked)
                         } else {
                             LabeledContent("Booked tax", value: "–")
                         }

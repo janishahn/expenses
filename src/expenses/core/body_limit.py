@@ -8,6 +8,7 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from expenses.core.config import Settings, get_settings
+from expenses.core.localization import translate
 
 # Well above the largest JSON body the apps send (bulk edits of selected rows).
 DEFAULT_MAX_BODY_BYTES = 1024 * 1024
@@ -70,7 +71,9 @@ class BodySizeLimitMiddleware:
         limit = max_body_bytes(scope["path"])
         for name, value in scope["headers"]:
             if name == b"content-length" and value.isdigit() and int(value) > limit:
-                response = JSONResponse({"detail": TOO_LARGE_DETAIL}, status_code=413)
+                response = JSONResponse(
+                    {"detail": translate(TOO_LARGE_DETAIL)}, status_code=413
+                )
                 await response(scope, receive, send)
                 return
 

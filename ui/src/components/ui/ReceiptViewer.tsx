@@ -1,3 +1,4 @@
+import { t } from "../../i18n/messages"
 import { useState, type KeyboardEvent, type SyntheticEvent } from "react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 import { CaretLeftIcon } from "@phosphor-icons/react/CaretLeft"
@@ -112,26 +113,22 @@ export function ReceiptViewer({
             <span className={s.sp} />
             {files.length > 1 ? (
               <>
-                <span className={clsx(s.muted, s.tab)}>
-                  {index + 1} of {files.length}
-                </span>
-                <IconButton icon={CaretLeftIcon} label="Previous file" onClick={() => show(index - 1)} />
-                <IconButton icon={CaretRightIcon} label="Next file" onClick={() => show(index + 1)} />
+                <span className={clsx(s.muted, s.tab)}>{t("{value} of {length}", { value: index + 1, length: files.length })}</span>
+                <IconButton icon={CaretLeftIcon} label={t("Previous file")} onClick={() => show(index - 1)} />
+                <IconButton icon={CaretRightIcon} label={t("Next file")} onClick={() => show(index + 1)} />
                 <span className={s.vwDiv} />
               </>
             ) : null}
             {!showsImage ? null : (
               <>
-                <IconButton icon={MagnifyingGlassMinusIcon} label="Zoom out" onClick={() => zoomBy(1 / ZOOM_STEP)} />
-                <Button variant="ghost" aria-pressed={zoom.mode === "fit"} onClick={() => setZoom({ mode: "fit" })}>
-                  Fit
-                </Button>
-                <IconButton icon={MagnifyingGlassPlusIcon} label="Zoom in" onClick={() => zoomBy(ZOOM_STEP)} />
+                <IconButton icon={MagnifyingGlassMinusIcon} label={t("Zoom out")} onClick={() => zoomBy(1 / ZOOM_STEP)} />
+                <Button variant="ghost" aria-pressed={zoom.mode === "fit"} onClick={() => setZoom({ mode: "fit" })}>{t("Fit")}</Button>
+                <IconButton icon={MagnifyingGlassPlusIcon} label={t("Zoom in")} onClick={() => zoomBy(ZOOM_STEP)} />
               </>
             )}
-            <IconButton icon={DownloadSimpleIcon} label="Download" onClick={() => downloadFile(file)} />
+            <IconButton icon={DownloadSimpleIcon} label={t("Download")} onClick={() => downloadFile(file)} />
             <DialogPrimitive.Close asChild>
-              <IconButton icon={XIcon} label="Close" tooltip={false} />
+              <IconButton icon={XIcon} label={t("Close")} tooltip={false} />
             </DialogPrimitive.Close>
           </div>
           <div ref={setStage} className={s.vwStage}>

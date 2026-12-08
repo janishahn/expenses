@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowRightIcon } from "@phosphor-icons/react/ArrowRight"
@@ -81,21 +82,21 @@ const LOG_COLUMNS: Columns = {
   mobileColumns: "88px 56px minmax(0, 1fr)",
 }
 const USAGE_PERIODS: Array<{ value: AIUsagePeriod; label: string }> = [
-  { value: "week", label: "Week" },
-  { value: "month", label: "Month" },
-  { value: "all", label: "All time" },
+  { value: "week", label: t("Week") },
+  { value: "month", label: t("Month") },
+  { value: "all", label: t("All time") },
 ]
 const LOG_FILTERS: Array<{ value: LogFilter; label: string }> = [
-  { value: "errors", label: "Errors" },
-  { value: "ingest", label: "Ingest" },
-  { value: "imports", label: "Imports" },
-  { value: "scheduler", label: "Scheduler" },
-  { value: "all", label: "All" },
+  { value: "errors", label: t("Errors") },
+  { value: "ingest", label: t("Ingest") },
+  { value: "imports", label: t("Imports") },
+  { value: "scheduler", label: t("Scheduler") },
+  { value: "all", label: t("All") },
 ]
 const HEALTH_STATUS = {
-  healthy: { label: "Healthy", tone: "ok", icon: CheckCircleIcon },
-  warm: { label: "Warning", tone: "neutral", icon: WarningCircleIcon },
-  critical: { label: "Critical", tone: "bad", icon: WarningIcon },
+  healthy: { label: t("Healthy"), tone: "ok", icon: CheckCircleIcon },
+  warm: { label: t("Warning"), tone: "neutral", icon: WarningCircleIcon },
+  critical: { label: t("Critical"), tone: "bad", icon: WarningIcon },
 } as const
 
 const gigabytes = (bytes: number) => `${DECIMAL.format(bytes / GB)} GB`
@@ -110,7 +111,7 @@ function fileSize(bytes: number): string {
   return `${DECIMAL.format(value)} ${SIZE_UNITS[unit]}`
 }
 const levelLabel = (level: string) =>
-  level === "ERROR" || level === "CRITICAL" ? "Error" : level === "WARNING" ? "Warning" : level === "INFO" ? "Info" : level
+  level === "ERROR" || level === "CRITICAL" ? t("Error") : level === "WARNING" ? t("Warning") : level === "INFO" ? t("Info") : level
 // "12 Oct 14:32"; the peek shows the full timestamp.
 const logTime = (iso: string) => `${formatShortDate(iso).replace(/ \d{4}$/, "")} ${iso.slice(11, 16)}`
 const sameEntry = (a: LogEntry, b: LogEntry) => a.timestamp === b.timestamp && a.event === b.event && a.request_id === b.request_id
@@ -126,27 +127,27 @@ function useSystemHealth(refetchInterval: number | false) {
 
 function HealthSection() {
   const { data, error } = useSystemHealth(60_000)
-  if (error) return <ErrorBody message="Unable to load server health." />
-  if (!data) return <LoadingBody label="Loading server health…" />
+  if (error) return <ErrorBody message={t("Unable to load server health.")} />
+  if (!data) return <LoadingBody label={t("Loading server health…")} />
   const status = HEALTH_STATUS[data.status]
   return (
     <>
       <MetricStrip
         metrics={[
-          { label: "CPU temperature", value: data.cpu_temp_celsius === null ? "Not available" : `${DECIMAL.format(data.cpu_temp_celsius)} °C` },
-          { label: "Load", value: formatPercent(data.cpu_load_percent) },
-          { label: "Memory", value: gigabytes(data.ram_used_bytes), detail: `of ${gigabytes(data.ram_total_bytes)}` },
-          { label: "Disk used", value: gigabytes(data.disk_used_bytes), detail: `of ${gigabytes(data.disk_total_bytes)}` },
+          { label: t("CPU temperature"), value: data.cpu_temp_celsius === null ? t("Not available") : `${DECIMAL.format(data.cpu_temp_celsius)} °C` },
+          { label: t("Load"), value: formatPercent(data.cpu_load_percent) },
+          { label: t("Memory"), value: gigabytes(data.ram_used_bytes), detail: t("of {value}", { value: gigabytes(data.ram_total_bytes) }) },
+          { label: t("Disk used"), value: gigabytes(data.disk_used_bytes), detail: t("of {value}", { value: gigabytes(data.disk_total_bytes) }) },
         ]}
       />
-      <Sheet title="Status" body="flush">
-        <SettingRow label="Server" detail={data.status_reason ?? undefined}>
+      <Sheet title={t("Status")} body="flush">
+        <SettingRow label={t("Server")} detail={data.status_reason ?? undefined}>
           <Status icon={status.icon} tone={status.tone}>
             {status.label}
           </Status>
         </SettingRow>
-        <SettingRow label="Database">{fileSize(data.db_size_bytes)}</SettingRow>
-        <SettingRow label="Receipts">{fileSize(data.receipts_size_bytes)}</SettingRow>
+        <SettingRow label={t("Database")}>{fileSize(data.db_size_bytes)}</SettingRow>
+        <SettingRow label={t("Receipts")}>{fileSize(data.receipts_size_bytes)}</SettingRow>
       </Sheet>
     </>
   )
@@ -168,66 +169,63 @@ function MaintenanceSection() {
         body: JSON.stringify({ days: value }),
       }),
     onSuccess: (result) => {
-      showToast({ message: `Purged ${result.count} deleted transaction${result.count === 1 ? "" : "s"}.` })
+      showToast({ message: (result.count === 1 ? t("Purged {count} deleted transaction.", { count: result.count }) : t("Purged {count} deleted transactions.", { count: result.count })) })
       void queryClient.invalidateQueries({ queryKey: ["admin", "purge-preview"] })
       void queryClient.invalidateQueries({ queryKey: ["transactions"] })
     },
   })
   const rebuild = useMutation({
     mutationFn: () => apiFetch("/api/admin/rebuild-rollups", { method: "POST" }),
-    onSuccess: () => showToast({ message: "Monthly totals rebuilt." }),
+    onSuccess: () => showToast({ message: t("Monthly totals rebuilt.") }),
   })
   const catchUp = useMutation({
     mutationFn: () => apiFetch<RecurringCatchUpResult>("/api/admin/recurring-catch-up", { method: "POST" }),
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: ["recurring"] })
       void queryClient.invalidateQueries({ queryKey: ["transactions"] })
-      const plural = (count: number) => (count === 1 ? "" : "s")
       showToast({
         message: result.updated
-          ? `Catch-up ran. Updated ${result.advanced_rules} rule${plural(result.advanced_rules)}.`
+          ? result.advanced_rules === 1
+            ? t("Catch-up ran. Updated 1 rule.")
+            : t("Catch-up ran. Updated {count} rules.", { count: result.advanced_rules })
           : result.overdue_rules > 0
-            ? `Catch-up ran. No updates. ${result.overdue_rules} overdue rule${plural(result.overdue_rules)} remain.`
-            : "Catch-up ran. No updates needed.",
+            ? result.overdue_rules === 1
+              ? t("Catch-up ran. No updates. 1 overdue rule remains.")
+              : t("Catch-up ran. No updates. {count} overdue rules remain.", { count: result.overdue_rules })
+            : t("Catch-up ran. No updates needed."),
       })
     },
   })
   const count = preview.data?.count
   const error = rebuild.error
-    ? getApiErrorMessage(rebuild.error, "Unable to rebuild monthly totals.")
+    ? getApiErrorMessage(rebuild.error, t("Unable to rebuild monthly totals."))
     : catchUp.error
-      ? getApiErrorMessage(catchUp.error, "Catch-up failed.")
+      ? getApiErrorMessage(catchUp.error, t("Catch-up failed."))
       : null
 
   return (
     <>
       <Sheet body="flush">
-        <SettingRow label="Database backup">
-          <LinkButton variant="quiet" icon={DownloadSimpleIcon} to="/api/admin/download-db" reloadDocument aria-label="Download database backup">
-            Download
-          </LinkButton>
+        <SettingRow label={t("Database backup")}>
+          <LinkButton variant="quiet" icon={DownloadSimpleIcon} to="/api/admin/download-db" reloadDocument aria-label={t("Download database backup")}>{t("Download")}</LinkButton>
         </SettingRow>
-        <SettingRow label="All users’ transactions as CSV">
-          <LinkButton variant="quiet" icon={DownloadSimpleIcon} to="/api/admin/export-csv" reloadDocument aria-label="Download all users’ transactions as CSV">
-            Download
-          </LinkButton>
+        <SettingRow label={t("All users’ transactions as CSV")}>
+          <LinkButton variant="quiet" icon={DownloadSimpleIcon} to="/api/admin/export-csv" reloadDocument aria-label={t("Download all users’ transactions as CSV")}>{t("Download")}</LinkButton>
         </SettingRow>
-        <SettingRow label="Rebuild monthly totals">
+        <SettingRow label={t("Rebuild monthly totals")}>
           <Button
             variant="quiet"
             disabled={rebuild.isPending}
             aria-busy={rebuild.isPending || undefined}
             onClick={async () => {
-              if (await confirmDialog({ title: "Rebuild monthly totals now?", confirmLabel: "Rebuild", tone: "primary" })) {
+              if (await confirmDialog({ title: t("Rebuild monthly totals now?"), confirmLabel: t("Rebuild"), tone: "primary" })) {
                 catchUp.reset()
                 rebuild.mutate()
               }
             }}
-          >
-            Rebuild
-          </Button>
+          >{t("Rebuild")}</Button>
         </SettingRow>
-        <SettingRow label="Post overdue recurring transactions">
+        <SettingRow label={t("Post overdue recurring transactions")}>
           <Button
             variant="quiet"
             disabled={catchUp.isPending}
@@ -236,27 +234,23 @@ function MaintenanceSection() {
               rebuild.reset()
               catchUp.mutate()
             }}
-          >
-            Run
-          </Button>
+          >{t("Run")}</Button>
         </SettingRow>
-        <SettingRow label="Legacy SQLite import">
-          <LinkButton variant="quiet" to="/admin/import" aria-label="Open legacy SQLite import">
-            Open
-            <ArrowRightIcon aria-hidden="true" />
+        <SettingRow label={t("Legacy SQLite import")}>
+          <LinkButton variant="quiet" to="/admin/import" aria-label={t("Open legacy SQLite import")}>{t("Open")}<ArrowRightIcon aria-hidden="true" />
           </LinkButton>
         </SettingRow>
         {error ? <SettingRow label={<FieldError>{error}</FieldError>} /> : null}
       </Sheet>
-      <Sheet title="Purge deleted transactions" body="flush">
+      <Sheet title={t("Purge deleted transactions")} body="flush">
         <SettingRow
-          label={<label htmlFor="purge-days">Older than</label>}
+          label={<label htmlFor="purge-days">{t("Older than")}</label>}
         >
           <TextField
             id="purge-days"
             short
             inputMode="numeric"
-            suffix={Number(days) === 1 ? "day" : "days"}
+            suffix={Number(days) === 1 ? t("day") : t("days")}
             value={days}
             invalid={!validDays}
             onChange={(event) => {
@@ -268,21 +262,24 @@ function MaintenanceSection() {
             variant="danger"
             disabled={!validDays || !count || purge.isPending}
             onClick={async () => {
+              if (!count) return
               const confirmed = await confirmDialog({
-                title: `Purge ${count} deleted transaction${count === 1 ? "" : "s"}?`,
-                description: `Deleted more than ${days} ${Number(days) === 1 ? "day" : "days"} ago. This cannot be undone.`,
-                confirmLabel: "Purge",
+                title: (count === 1 ? t("Purge {count} deleted transaction?", { count }) : t("Purge {count} deleted transactions?", { count })),
+                description: Number(days) === 1
+                  ? t("Deleted more than a day ago. This cannot be undone.")
+                  : t("Deleted more than {days} days ago. This cannot be undone.", { days }),
+                confirmLabel: t("Purge"),
                 tone: "danger",
               })
               if (confirmed) purge.mutate(Number(days))
             }}
           >
-            {validDays && count ? `Purge ${count} transaction${count === 1 ? "" : "s"}` : validDays && count === 0 ? "Nothing to purge" : "Purge"}
+            {validDays && count ? (count === 1 ? t("Purge {count} transaction", { count }) : t("Purge {count} transactions", { count })) : validDays && count === 0 ? t("Nothing to purge") : t("Purge")}
           </Button>
         </SettingRow>
-        {!validDays ? <SettingRow label={<FieldError>Enter a whole number of days, at least 1.</FieldError>} /> : null}
+        {!validDays ? <SettingRow label={<FieldError>{t("Enter a whole number of days, at least 1.")}</FieldError>} /> : null}
         {purge.error ? (
-          <SettingRow label={<FieldError>{getApiErrorMessage(purge.error, "Unable to purge deleted transactions.")}</FieldError>} />
+          <SettingRow label={<FieldError>{getApiErrorMessage(purge.error, t("Unable to purge deleted transactions."))}</FieldError>} />
         ) : null}
       </Sheet>
     </>
@@ -306,25 +303,25 @@ function useLogs(filter: LogFilter, search: string, cursor: string | null) {
 
 function LogPeek({ entry, onClose }: { entry: LogEntry; onClose: () => void }) {
   return (
-    <Peek parent="Logs" title={entry.event} onClose={onClose}>
+    <Peek parent={t("Logs")} title={entry.event} onClose={onClose}>
       <PropertyList wide>
-        <Property label="Time">{entry.timestamp}</Property>
-        <Property label="Level">{levelLabel(entry.level)}</Property>
-        <Property label="Logger">{entry.logger}</Property>
-        <Property label="Request ID" empty={!entry.request_id}>
-          {entry.request_id ?? "None"}
+        <Property label={t("Time")}>{entry.timestamp}</Property>
+        <Property label={t("Level")}>{levelLabel(entry.level)}</Property>
+        <Property label={t("Logger")}>{entry.logger}</Property>
+        <Property label={t("Request ID")} empty={!entry.request_id}>
+          {entry.request_id ?? t("None")}
         </Property>
-        {entry.method || entry.path ? <Property label="Request">{[entry.method, entry.path].filter(Boolean).join(" ")}</Property> : null}
-        {entry.status_code !== undefined ? <Property label="Status">{entry.status_code}</Property> : null}
-        {entry.duration_ms !== undefined ? <Property label="Duration">{`${formatCount(entry.duration_ms)} ms`}</Property> : null}
+        {entry.method || entry.path ? <Property label={t("Request")}>{[entry.method, entry.path].filter(Boolean).join(" ")}</Property> : null}
+        {entry.status_code !== undefined ? <Property label={t("Status")}>{entry.status_code}</Property> : null}
+        {entry.duration_ms !== undefined ? <Property label={t("Duration")}>{t("{count} ms", { count: formatCount(entry.duration_ms) })}</Property> : null}
       </PropertyList>
       {typeof entry.raw_body === "string" ? (
-        <PeekSection title="Captured body">
-          <CodeBlock label="Captured body">{entry.raw_body}</CodeBlock>
+        <PeekSection title={t("Captured body")}>
+          <CodeBlock label={t("Captured body")}>{entry.raw_body}</CodeBlock>
         </PeekSection>
       ) : null}
-      <PeekSection title="Payload">
-        <CodeBlock label="Structured payload">{JSON.stringify(entry, null, 2)}</CodeBlock>
+      <PeekSection title={t("Payload")}>
+        <CodeBlock label={t("Structured payload")}>{JSON.stringify(entry, null, 2)}</CodeBlock>
       </PeekSection>
     </Peek>
   )
@@ -345,8 +342,8 @@ function LogsSection({ selected, onSelect }: { selected: LogEntry | null; onSele
     <TextField
       type="search"
       icon={MagnifyingGlassIcon}
-      aria-label="Search logs"
-      placeholder="Request ID, event, text"
+      aria-label={t("Search logs")}
+      placeholder={t("Request ID, event, text")}
       value={search}
       onChange={(event) => {
         setSearch(event.target.value)
@@ -365,7 +362,7 @@ function LogsSection({ selected, onSelect }: { selected: LogEntry | null; onSele
       <ViewRow>
         {isDesktop ? searchField : null}
         <SegmentedControl
-          label="Log type"
+          label={t("Log type")}
           value={filter}
           options={LOG_FILTERS}
           onChange={(value) => {
@@ -375,21 +372,19 @@ function LogsSection({ selected, onSelect }: { selected: LogEntry | null; onSele
         />
       </ViewRow>
       {logs.error ? (
-        <ErrorBody message="Unable to load logs." />
+        <ErrorBody message={t("Unable to load logs.")} />
       ) : logs.isPending ? (
-        <LoadingBody label="Loading logs…" />
+        <LoadingBody label={t("Loading logs…")} />
       ) : (
         <List
           scroll={false}
-          label="Log entries"
+          label={t("Log entries")}
           footer={
             entries.length === 0 ? (
-              <EmptyState inline>No matching log entries</EmptyState>
+              <EmptyState inline>{t("No matching log entries")}</EmptyState>
             ) : logs.data.next_cursor ? (
               <ListFooter>
-                <Button variant="ghost" onClick={() => setCursor(logs.data.next_cursor)}>
-                  Load older
-                </Button>
+                <Button variant="ghost" onClick={() => setCursor(logs.data.next_cursor)}>{t("Load older")}</Button>
               </ListFooter>
             ) : null
           }
@@ -400,12 +395,12 @@ function LogsSection({ selected, onSelect }: { selected: LogEntry | null; onSele
               <Row
                 key={`${entry.timestamp}-${entry.event}-${entry.request_id ?? index}`}
                 {...LOG_COLUMNS}
-                label={`${levelLabel(entry.level)} ${entry.event} at ${logTime(entry.timestamp)}`}
+                label={t("{value} {event} at {value3}", { value: levelLabel(entry.level), event: entry.event, value3: logTime(entry.timestamp) })}
                 selected={selected !== null && sameEntry(selected, entry)}
                 onOpen={() => onSelect(entry)}
               >
                 <Cell tone="muted">{logTime(entry.timestamp)}</Cell>
-                <Cell tone={isError ? undefined : "muted"}>{isError ? <Status tone="bad">Error</Status> : levelLabel(entry.level)}</Cell>
+                <Cell tone={isError ? undefined : "muted"}>{isError ? <Status tone="bad">{t("Error")}</Status> : levelLabel(entry.level)}</Cell>
                 <Cell>{entry.event}</Cell>
                 <Cell tone="muted" hide="narrow">
                   {entry.path}
@@ -426,24 +421,24 @@ function SystemSection() {
   })
   // The info rounds the database size to 0.01 MB; Health's exact bytes keep both sections equal.
   const health = useSystemHealth(false)
-  if (error || health.error) return <ErrorBody message="Unable to load admin info." />
-  if (!data || !health.data) return <LoadingBody label="Loading admin info…" />
+  if (error || health.error) return <ErrorBody message={t("Unable to load admin info.")} />
+  if (!data || !health.data) return <LoadingBody label={t("Loading admin info…")} />
   return (
     <Sheet>
       <PropertyList wide>
-        <Property label="Version">{data.app_version}</Property>
-        <Property label="Environment">{data.environment}</Property>
-        <Property label="Database">{data.db_path}</Property>
-        <Property label="Database size">{fileSize(health.data.db_size_bytes)}</Property>
-        <Property label="Modified" empty={!data.db_modified}>
-          {data.db_modified ? formatShortDateTime(data.db_modified) : "Unknown"}
+        <Property label={t("Version")}>{data.app_version}</Property>
+        <Property label={t("Environment")}>{data.environment}</Property>
+        <Property label={t("Database")}>{data.db_path}</Property>
+        <Property label={t("Database size")}>{fileSize(health.data.db_size_bytes)}</Property>
+        <Property label={t("Modified")} empty={!data.db_modified}>
+          {data.db_modified ? formatShortDateTime(data.db_modified) : t("Unknown")}
         </Property>
-        <Property label="Logs">{data.log_path}</Property>
-        <Property label="Log size">
-          {`${DECIMAL.format(data.log_size_mb)} MB in ${data.log_retained_files} file${data.log_retained_files === 1 ? "" : "s"}`}
+        <Property label={t("Logs")}>{data.log_path}</Property>
+        <Property label={t("Log size")}>
+          {(data.log_retained_files === 1 ? t("{value} MB in {logRetainedFiles} file", { value: DECIMAL.format(data.log_size_mb), logRetainedFiles: data.log_retained_files }) : t("{value} MB in {logRetainedFiles} files", { value: DECIMAL.format(data.log_size_mb), logRetainedFiles: data.log_retained_files }))}
         </Property>
-        <Property label="Logs modified" empty={!data.log_modified}>
-          {data.log_modified ? formatShortDateTime(data.log_modified) : "Unknown"}
+        <Property label={t("Logs modified")} empty={!data.log_modified}>
+          {data.log_modified ? formatShortDateTime(data.log_modified) : t("Unknown")}
         </Property>
       </PropertyList>
     </Sheet>
@@ -464,7 +459,7 @@ function AdminPage() {
 
   return (
     <SettingsShell
-      title="Admin"
+      title={t("Admin")}
       groups={groups}
       current={key}
       page={key === "usage" && usageScope ? usageScopeTitle(usageScope) : undefined}
@@ -485,7 +480,7 @@ function AdminPage() {
       {key === "ai" ? <AISettingsPanel /> : null}
       {key === "usage" ? (
         <ViewRow>
-          <SegmentedControl label="AI usage period" value={usagePeriod} options={USAGE_PERIODS} onChange={setUsagePeriod} />
+          <SegmentedControl label={t("AI usage period")} value={usagePeriod} options={USAGE_PERIODS} onChange={setUsagePeriod} />
         </ViewRow>
       ) : null}
       {key === "usage" ? (

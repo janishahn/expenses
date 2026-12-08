@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "react-router-dom"
@@ -6,7 +7,7 @@ import type { PortfolioAccount, PortfolioInstrument, PortfolioVorabpauschale } f
 import { formatCount, formatPercent, formatQuantity, formatRate, formatShortDate } from "../app/format"
 import { INSTRUMENT_KIND_LABEL, PORTFOLIO_KEY, depotName, holdingPath, instrumentName, useDepots } from "../app/portfolio"
 import { fundTypeLabel } from "../app/portfolio-reports"
-import { TERMS } from "../app/terms"
+import { term } from "../app/terms"
 import { Amount } from "../components/ui/Amount"
 import { Button } from "../components/ui/Button"
 import { InstrumentGlyph } from "../components/ui/CategoryGlyph"
@@ -32,9 +33,9 @@ const BOOKED_COLUMNS: Columns = {
 const OTHER_COLUMNS: Columns = { columns: "18px minmax(0, 1fr) 120px", mobileColumns: "18px minmax(0, 1fr)" }
 
 const MISSING_REASON = {
-  no_first_price: "No price at the start of the year",
-  no_last_price: "No price at the end of the year",
-  split_not_booked: "A split in the year is not booked here",
+  no_first_price: t("No price at the start of the year"),
+  no_last_price: t("No price at the end of the year"),
+  split_not_booked: t("A split in the year is not booked here"),
 }
 
 // The estimate for one year: what the depots likely owe in January of the next.
@@ -49,25 +50,25 @@ export function VorabpauschaleSheet({ year }: { year: number }) {
   })
   const open = (instrument: PortfolioInstrument) => navigate(holdingPath(instrument.id))
   const data = estimate.data
-  const title = "Vorabpauschale estimate"
+  const title = t("Vorabpauschale estimate")
   if (estimate.isLoading) {
     return (
       <Sheet title={title}>
-        <LoadingBody label="Loading the estimate…" />
+        <LoadingBody label={t("Loading the estimate…")} />
       </Sheet>
     )
   }
   if (!data) {
     return (
       <Sheet title={title}>
-        <ErrorBody message="Unable to load the estimate." />
+        <ErrorBody message={t("Unable to load the estimate.")} />
       </Sheet>
     )
   }
   if (data.basiszins == null) {
     return (
       <Sheet title={title}>
-        <EmptyState inline>No Basiszins for {year}</EmptyState>
+        <EmptyState inline>{t("No Basiszins for {year}", { year })}</EmptyState>
       </Sheet>
     )
   }
@@ -78,28 +79,28 @@ export function VorabpauschaleSheet({ year }: { year: number }) {
   const nothing = !data.rows.length && !data.missing.length && !data.unclassified.length
   return (
     <>
-      <Sheet title={title} meta={data.running && pricedOn ? `Prices of ${formatShortDate(pricedOn)}` : undefined}>
+      <Sheet title={title} meta={data.running && pricedOn ? t("Prices of {shortdate}", { shortdate: formatShortDate(pricedOn) }) : undefined}>
         <PropertyList wide keepRows>
-          <Property label="Basiszins" definition={TERMS.Basiszins}>{formatRate(data.basiszins)}</Property>
-          <Property label="Vorabpauschale" definition={TERMS.Vorabpauschale}>
+          <Property {...term("Basiszins")}>{formatRate(data.basiszins)}</Property>
+          <Property {...term("Vorabpauschale")}>
             <Amount cents={data.vorabpauschale_cents} />
           </Property>
-          <Property label="Taxable" definition={TERMS.Taxable}>
+          <Property {...term("Taxable")}>
             <Amount cents={data.taxable_cents} />
           </Property>
-          <Property label="Tax before allowance" definition={TERMS["Tax before allowance"]} strong>
+          <Property {...term("Tax before allowance")} strong>
             <span>
-              <Amount cents={data.tax_cents} /> at {formatRate(data.tax_rate)}
+              <Amount cents={data.tax_cents} /> {t("at")} {formatRate(data.tax_rate)}
             </span>
           </Property>
           {booked ? (
-            <Property label="Booked tax" definition={TERMS["Booked tax"]} empty={!data.booked_tax_cents}>
-              {data.booked_tax_cents ? <Amount cents={data.booked_tax_cents} /> : `None in ${year + 1}`}
+            <Property {...term("Booked tax")} empty={!data.booked_tax_cents}>
+              {data.booked_tax_cents ? <Amount cents={data.booked_tax_cents} /> : t("None in {value}", { value: year + 1 })}
             </Property>
           ) : null}
-          <Property label="Debited">January {year + 1}</Property>
+          <Property label={t("Debited")}>{t("January {value}", { value: year + 1 })}</Property>
         </PropertyList>
-        {nothing ? <EmptyState inline>No funds held at the end of {year}</EmptyState> : null}
+        {nothing ? <EmptyState inline>{t("No funds held at the end of {year}", { year })}</EmptyState> : null}
       </Sheet>
       {nothing ? null : <FundRows data={data} columns={columns} booked={booked} depots={depots.data} onOpen={open} />}
     </>
@@ -124,11 +125,11 @@ function FundRows({
   const funds = new Set(data.rows.map((row) => row.instrument.id)).size
   return (
     <Sheet
-      title="Vorabpauschale by fund"
+      title={t("Vorabpauschale by fund")}
       actions={
         data.rows.length ? (
           <Button variant="ghost" size="small" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-            {expanded ? "Hide funds" : `Show ${formatCount(funds)} ${funds === 1 ? "fund" : "funds"}`}
+            {expanded ? t("Hide funds") : funds === 1 ? t("Show 1 fund") : t("Show {count} funds", { count: formatCount(funds) })}
           </Button>
         ) : null
       }
@@ -138,29 +139,19 @@ function FundRows({
         <>
           <ListHead {...columns}>
             <span />
-            <span>Fund</span>
-            <Cell hide="narrow">Depot</Cell>
-            <Cell align="right" hide="narrow">
-              Shares
-            </Cell>
-            <Cell align="right" hide="narrow">
-              Prices
-            </Cell>
-            <Cell hide="narrow">Fund type</Cell>
-            <Cell align="right" hide="narrow">
-              Exempt
-            </Cell>
-            <Cell align="right" hide="mobile">
-              Vorabpauschale
-            </Cell>
-            <Cell align="right">Tax before allowance</Cell>
+            <span>{t("Fund")}</span>
+            <Cell hide="narrow">{t("Depot")}</Cell>
+            <Cell align="right" hide="narrow">{t("Shares")}</Cell>
+            <Cell align="right" hide="narrow">{t("Prices")}</Cell>
+            <Cell hide="narrow">{t("Fund type")}</Cell>
+            <Cell align="right" hide="narrow">{t("Exempt")}</Cell>
+            <Cell align="right" hide="mobile">{t("Vorabpauschale")}</Cell>
+            <Cell align="right">{t("Tax before allowance")}</Cell>
             {booked ? (
-              <Cell align="right" hide="narrow">
-                Booked tax
-              </Cell>
+              <Cell align="right" hide="narrow">{t("Booked tax")}</Cell>
             ) : null}
           </ListHead>
-          <List flat label="Vorabpauschale by fund">
+          <List flat label={t("Vorabpauschale by fund")}>
             {data.rows.map((row) => (
               <Row
                 key={`${row.account_id}-${row.instrument.id}`}
@@ -180,7 +171,7 @@ function FundRows({
                   <Price micros={row.first_price.price_micros} /> → <Price micros={row.last_price.price_micros} />
                 </Cell>
                 <Cell tone="muted" hide="narrow">
-                  {row.fund_type_assumed ? `${fundTypeLabel(row.fund_type)}, assumed` : fundTypeLabel(row.fund_type)}
+                  {row.fund_type_assumed ? t("{fundType}, assumed", { fundType: fundTypeLabel(row.fund_type) }) : fundTypeLabel(row.fund_type)}
                 </Cell>
                 <Cell align="right" tone="muted" hide="narrow">
                   {formatPercent(row.partial_exemption_bp / 100)}
@@ -203,8 +194,8 @@ function FundRows({
       ) : null}
       {data.missing.length ? (
         <>
-          <DayBand label="Not estimated" count={data.missing.length} />
-          <List flat label="Funds without prices">
+          <DayBand label={t("Not estimated")} count={data.missing.length} />
+          <List flat label={t("Funds without prices")}>
             {data.missing.map((row) => (
               <Row
                 key={`${row.account_id}-${row.instrument.id}`}
@@ -224,14 +215,14 @@ function FundRows({
       ) : null}
       {data.unclassified.length ? (
         <>
-          <DayBand label="Set a fund type" count={data.unclassified.length} />
-          <List flat label="Funds without a fund type">
+          <DayBand label={t("Set a fund type")} count={data.unclassified.length} />
+          <List flat label={t("Funds without a fund type")}>
             {data.unclassified.map((instrument) => (
               <Row key={instrument.id} {...OTHER_COLUMNS} label={instrumentName(instrument)} onOpen={() => open(instrument)}>
                 <InstrumentGlyph instrument={instrument} />
                 <Cell strong>{instrumentName(instrument)}</Cell>
                 <Cell tone="muted" hide="mobile">
-                  {instrument.kind ? INSTRUMENT_KIND_LABEL[instrument.kind] : "Unknown kind"}
+                  {instrument.kind ? INSTRUMENT_KIND_LABEL[instrument.kind] : t("Unknown kind")}
                 </Cell>
               </Row>
             ))}

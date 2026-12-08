@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { useEffect, useState, type FormEvent } from "react"
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom"
 import { getApiErrorMessage, getSafeRedirectTarget, useAuth } from "../app/auth"
@@ -50,7 +51,7 @@ function AdminElevationPage() {
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!password) {
-      setErrorMessage("Enter your password.")
+      setErrorMessage(t("Enter your password."))
       return
     }
     setSubmitting(true)
@@ -59,7 +60,7 @@ function AdminElevationPage() {
       await elevateAdmin(password)
       navigate(redirectTarget, { replace: true })
     } catch (error) {
-      setErrorMessage(getApiErrorMessage(error, "Unable to elevate admin access."))
+      setErrorMessage(getApiErrorMessage(error, t("Unable to elevate admin access.")))
     } finally {
       setSubmitting(false)
       setPassword("")
@@ -67,26 +68,24 @@ function AdminElevationPage() {
   }
 
   return (
-    <SettingsShell title="Admin" groups={groups} current={adminSectionOf(redirectTarget)}>
+    <SettingsShell title={t("Admin")} groups={groups} current={adminSectionOf(redirectTarget)}>
       {checking ? (
-        <LoadingBody label="Checking admin access…" />
+        <LoadingBody label={t("Checking admin access…")} />
       ) : (
         <LockedCard
-          title="Enter your password"
+          title={t("Enter your password")}
           onSubmit={onSubmit}
           actions={
             <>
-              <LinkButton variant="ghost" to="/settings">
-                Cancel
-              </LinkButton>
+              <LinkButton variant="ghost" to="/settings">{t("Cancel")}</LinkButton>
               <Button type="submit" variant="primary" disabled={submitting}>
-                {submitting ? "Checking…" : "Unlock"}
+                {submitting ? t("Checking…") : t("Unlock")}
               </Button>
             </>
           }
         >
           <FieldGrid stacked>
-            <Field label="Password" error={errorMessage || null}>
+            <Field label={t("Password")} error={errorMessage || null}>
               <TextField
                 type="password"
                 autoComplete="current-password"

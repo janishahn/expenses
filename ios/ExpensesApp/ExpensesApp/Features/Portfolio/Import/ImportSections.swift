@@ -4,8 +4,8 @@ import SwiftUI
 private let previewRows = 3
 private let previewErrors = 5
 
-func importPlural(_ count: Int, _ word: String, _ words: String? = nil) -> String {
-    "\(count.formatted()) \(count == 1 ? word : words ?? "\(word)s")"
+func importedBookingCount(_ count: Int) -> String {
+    count == 1 ? AppLanguage.text("1 booking") : AppLanguage.text("\(count.formatted(.number.locale(AppLanguage.locale))) bookings")
 }
 
 /// "2 ZIP archives and 5 PDFs", or the CSV file's name.
@@ -14,32 +14,40 @@ func importFilesLabel(_ files: [PortfolioImportFile]) -> String {
     let zips = files.filter { $0.name.lowercased().hasSuffix(".zip") }.count
     let pdfs = files.count - csv.count - zips
     let parts = csv.map(\.name) + [
-        zips > 0 ? importPlural(zips, "ZIP archive") : nil,
-        pdfs > 0 ? importPlural(pdfs, "PDF") : nil,
+        zips > 0 ? (zips == 1 ? AppLanguage.text("1 ZIP archive") : AppLanguage.text("\((zips).formatted(.number.locale(AppLanguage.locale))) ZIP archives")) : nil,
+        pdfs > 0 ? (pdfs == 1 ? AppLanguage.text("1 PDF") : AppLanguage.text("\((pdfs).formatted(.number.locale(AppLanguage.locale))) PDFs")) : nil,
     ].compactMap { $0 }
     return importList(parts)
 }
 
 /// "a, b and c".
 private func importList(_ parts: [String]) -> String {
-    parts.count > 1 ? "\(parts.dropLast().joined(separator: ", ")) and \(parts.last!)" : parts.first ?? ""
+    AppFormatters.list(parts)
 }
 
 /// "Imported 3 bookings, skipped 1 already imported and 2 files".
 func importedMessage(_ result: PortfolioImportResult) -> String {
     let skipped = [
-        result.duplicateCount > 0 ? "\(result.duplicateCount.formatted()) already imported" : nil,
-        result.matchedCount > 0 ? "\(result.matchedCount.formatted()) already booked" : nil,
-        result.skipped.isEmpty ? nil : importPlural(result.skipped.count, "file"),
+        result.duplicateCount > 0 ? AppLanguage.text("\(result.duplicateCount.formatted(.number.locale(AppLanguage.locale))) already imported") : nil,
+        result.matchedCount > 0 ? AppLanguage.text("\(result.matchedCount.formatted(.number.locale(AppLanguage.locale))) already booked") : nil,
+        result.skipped.isEmpty ? nil : (result.skipped.count == 1 ? AppLanguage.text("1 file") : AppLanguage.text("\((result.skipped.count).formatted(.number.locale(AppLanguage.locale))) files")),
     ].compactMap { $0 }
-    let imported = result.holdingsImported
-        ? "holdings\(result.importedCount > 0 ? " and \(importPlural(result.importedCount, "booking"))" : "")"
-        : importPlural(result.importedCount, "booking")
+    let bookings = importedBookingCount(result.importedCount)
+    let imported = if !result.holdingsImported {
+        bookings
+    } else if result.importedCount > 0 {
+        AppLanguage.text("holdings and \(bookings)")
+    } else {
+        AppLanguage.text("holdings")
+    }
     // Holdings alone are a complete start; statements can add the history before them later.
     if result.holdingsImported && result.importedCount == 0 && skipped.isEmpty && result.depotCreated {
-        return "Imported holdings. Add order statements any time for the history before them."
+        return AppLanguage.text("Imported holdings. Add order statements any time for the history before them.")
     }
-    return "Imported \(imported)\(skipped.isEmpty ? "" : ", skipped \(importList(skipped))")"
+    if skipped.isEmpty {
+        return AppLanguage.text("Imported \(imported)")
+    }
+    return AppLanguage.text("Imported \(imported), skipped \(importList(skipped))")
 }
 
 /// The first and last day the files' bookings fall on.
@@ -102,7 +110,7 @@ struct ImportSkippedLines: View {
         let skipped = showsAll ? preview.skipped : Array(preview.skipped.prefix(previewErrors))
         ForEach(preview.otherDepots, id: \.numberEnding) { other in
             ImportLine(
-                text: "\(importPlural(other.documentCount, "document")) \(other.documentCount == 1 ? "belongs" : "belong") to another depot (\(other.numberEnding))",
+                text: other.documentCount == 1 ? AppLanguage.text("1 document belongs to another depot (\(other.numberEnding))") : AppLanguage.text("\(other.documentCount.formatted(.number.locale(AppLanguage.locale))) documents belong to another depot (\(other.numberEnding))"),
                 tone: .bad
             )
         }
@@ -110,12 +118,12 @@ struct ImportSkippedLines: View {
             ImportLine(text: "\(document.fileName): \(document.reason)", tone: .bad)
         }
         if preview.skipped.count > skipped.count {
-            Button("Show \(importPlural(preview.skipped.count - skipped.count, "More Skipped File"))") {
+            Button("Show \((preview.skipped.count - skipped.count == 1 ? AppLanguage.text("1 more skipped file") : AppLanguage.text("\((preview.skipped.count - skipped.count).formatted(.number.locale(AppLanguage.locale))) more skipped files")))") {
                 showsAll = true
             }
         }
         if preview.notBookingCount > 0 {
-            ImportLine(text: "Skipped \(importPlural(preview.notBookingCount, "document")) without bookings, such as account statements")
+            ImportLine(text: AppLanguage.text("Skipped \((preview.notBookingCount == 1 ? AppLanguage.text("1 document") : AppLanguage.text("\((preview.notBookingCount).formatted(.number.locale(AppLanguage.locale))) documents"))) without bookings, such as account statements"))
         }
     }
 }
@@ -128,21 +136,21 @@ struct ImportDerivedLines: View {
     var body: some View {
         if derived.differences > 0 {
             ImportLine(
-                text: derived.differences == 1 ? "1 holding differs from your bookings" : "\(derived.differences.formatted()) holdings differ from your bookings",
+                text: derived.differences == 1 ? AppLanguage.text("1 holding differs from your bookings") : AppLanguage.text("\(derived.differences.formatted(.number.locale(AppLanguage.locale))) holdings differ from your bookings"),
                 tone: .ink
             )
         }
         if derived.missingShares > 0 {
             ImportLine(
-                text: derived.missingShares == 1 ? "1 booking has missing shares" : "\(derived.missingShares.formatted()) bookings have missing shares",
+                text: derived.missingShares == 1 ? AppLanguage.text("1 booking has missing shares") : AppLanguage.text("\(derived.missingShares.formatted(.number.locale(AppLanguage.locale))) bookings have missing shares"),
                 tone: .ink
             )
         }
         if derived.startingBalances > 0 {
             ImportLine(
                 text: derived.startingBalances == 1
-                    ? "1 security starts from the holdings file"
-                    : "\(derived.startingBalances.formatted()) securities start from the holdings file"
+                    ? AppLanguage.text("1 security starts from the holdings file")
+                    : AppLanguage.text("\(derived.startingBalances.formatted(.number.locale(AppLanguage.locale))) securities start from the holdings file")
             )
         }
     }
@@ -167,7 +175,7 @@ struct ImportBookingRow: View {
         TrailingRow {
             EmptyView()
         } content: {
-            Text(row.isin.map { names[$0] ?? $0 } ?? "No security")
+            Text(row.isin.map { names[$0] ?? $0 } ?? AppLanguage.text("No security"))
         } trailing: {
             amount
         } below: {
@@ -261,7 +269,7 @@ struct ImportISINLookupLines: View {
         let unreachable = positions.filter { $0.isinLookup == .unreachable }.count
         let unknown = positions.filter { $0.isinLookup == .unknown }.count
         if unreachable > 0 {
-            ImportLine(text: "Consorsbank didn't answer for \(importPlural(unreachable, "security", "securities"))", tone: .bad)
+            ImportLine(text: AppLanguage.text("Consorsbank didn't answer for \((unreachable == 1 ? AppLanguage.text("1 security") : AppLanguage.text("\((unreachable).formatted(.number.locale(AppLanguage.locale))) securities")))"), tone: .bad)
             Button("Try Again", action: retry)
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -270,8 +278,8 @@ struct ImportISINLookupLines: View {
         if unknown > 0 {
             ImportLine(
                 text: unknown == 1
-                    ? "Consorsbank doesn't know 1 WKN. Enter its ISIN from a statement."
-                    : "Consorsbank doesn't know \(unknown.formatted()) WKNs. Enter their ISINs from a statement.",
+                    ? AppLanguage.text("Consorsbank doesn't know 1 WKN. Enter its ISIN from a statement.")
+                    : AppLanguage.text("Consorsbank doesn't know \(unknown.formatted(.number.locale(AppLanguage.locale))) WKNs. Enter their ISINs from a statement."),
                 tone: .ink
             )
         }
@@ -310,10 +318,10 @@ struct ImportPreviewSections: View {
             }
             if !blocked {
                 if preview.duplicateCount > 0 && !allImported {
-                    LabeledContent("Already imported", value: preview.duplicateCount.formatted())
+                    LabeledContent("Already imported", value: preview.duplicateCount.formatted(.number.locale(AppLanguage.locale)))
                 }
                 if preview.matchedCount > 0 {
-                    LabeledContent("Already booked", value: preview.matchedCount.formatted())
+                    LabeledContent("Already booked", value: preview.matchedCount.formatted(.number.locale(AppLanguage.locale)))
                 }
             }
             if let chooseOther {
@@ -331,14 +339,14 @@ struct ImportPreviewSections: View {
                     ImportLine(text: message, tone: .bad)
                 }
                 if preview.errors.count > previewErrors {
-                    ImportLine(text: importPlural(preview.errors.count - previewErrors, "more problem"))
+                    ImportLine(text: (preview.errors.count - previewErrors == 1 ? AppLanguage.text("1 more problem") : AppLanguage.text("\((preview.errors.count - previewErrors).formatted(.number.locale(AppLanguage.locale))) more problems")))
                 }
                 ImportSkippedLines(preview: preview)
                 if let derived {
                     ImportDerivedLines(derived: derived)
                 }
                 if alreadyHeld {
-                    ImportLine(text: "These holdings were imported before.")
+                    ImportLine(text: AppLanguage.text("These holdings were imported before."))
                 }
             }
             .expensesRowBackground()
@@ -360,7 +368,7 @@ struct ImportPreviewSections: View {
                     )
                 }
             } header: {
-                ImportBandHeader(title: "Holdings on \(AppFormatters.portfolioDate(holdings.takenOn))", count: holdings.positions.count)
+                ImportBandHeader(title: AppLanguage.text("Holdings on \(AppFormatters.portfolioDate(holdings.takenOn))"), count: holdings.positions.count)
             }
             .expensesRowBackground()
         }
@@ -372,15 +380,15 @@ struct ImportPreviewSections: View {
                         ImportBookingRow(row: row, names: names)
                     }
                     if fresh.count > previewRows {
-                        ImportLine(text: importPlural(fresh.count - previewRows, "more booking"))
+                        ImportLine(text: (fresh.count - previewRows == 1 ? AppLanguage.text("1 more booking") : AppLanguage.text("\((fresh.count - previewRows).formatted(.number.locale(AppLanguage.locale))) more bookings")))
                     }
                 } header: {
-                    ImportBandHeader(title: "New", count: fresh.count)
+                    ImportBandHeader(title: AppLanguage.text("New"), count: fresh.count)
                 }
                 .expensesRowBackground()
             } else if allImported {
                 Section {
-                    ImportLine(text: "Every booking in these files was imported before.")
+                    ImportLine(text: AppLanguage.text("Every booking in these files was imported before."))
                 }
                 .expensesRowBackground()
             }
@@ -392,7 +400,7 @@ struct ImportPreviewSections: View {
                     ImportBookingRow(row: row, names: names)
                 }
             } header: {
-                ImportBandHeader(title: "Already booked", count: booked.count)
+                ImportBandHeader(title: AppLanguage.text("Already booked"), count: booked.count)
             }
             .expensesRowBackground()
         }
@@ -408,18 +416,25 @@ struct ImportBandHeader: View {
         HStack {
             Text(title)
             Spacer()
-            Text(count.formatted())
+            Text(count.formatted(.number.locale(AppLanguage.locale)))
         }
     }
 }
 
 /// "Remove the imported holdings and 5 bookings and the new depot Consorsbank?"
 func undoQuestion(_ result: PortfolioImportResult, depotName: String) -> String {
-    let bookings = importPlural(result.importedCount, "booking")
-    let stored = result.holdingsImported
-        ? "the imported holdings\(result.importedCount > 0 ? " and \(bookings)" : "")"
-        : "the \(importPlural(result.importedCount, "imported booking"))"
-    return "Remove \(stored)\(result.depotCreated ? " and the new depot \(depotName)" : "")?"
+    let bookings = importedBookingCount(result.importedCount)
+    let stored = if result.holdingsImported && result.importedCount > 0 {
+        AppLanguage.text("the imported holdings and \(bookings)")
+    } else if result.holdingsImported {
+        AppLanguage.text("the imported holdings")
+    } else {
+        result.importedCount == 1 ? AppLanguage.text("the 1 imported booking") : AppLanguage.text("the \(result.importedCount.formatted(.number.locale(AppLanguage.locale))) imported bookings")
+    }
+    if result.depotCreated {
+        return AppLanguage.text("Remove \(stored) and the new depot \(depotName)?")
+    }
+    return AppLanguage.text("Remove \(stored)?")
 }
 
 /// What an import stored: what it imported and skipped, the depot (marked new when the import
@@ -459,7 +474,7 @@ struct ImportDoneSections: View {
             .expensesRowBackground()
         }
         Section {
-            Button(undoing ? "Undoing…" : "Undo Import", role: .destructive) {
+            Button(undoing ? AppLanguage.text("Undoing…") : AppLanguage.text("Undo Import"), role: .destructive) {
                 confirming = true
             }
             .disabled(undoing)
@@ -479,7 +494,7 @@ struct ImportNothingNewSections: View {
 
     var body: some View {
         Section {
-            ImportLine(text: "Everything in these files was imported before.", tone: .ok)
+            ImportLine(text: AppLanguage.text("Everything in these files was imported before."), tone: .ok)
         }
         .expensesRowBackground()
         Section {

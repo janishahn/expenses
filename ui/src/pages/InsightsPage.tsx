@@ -1,3 +1,5 @@
+import { formatLocale, t } from "../i18n/messages"
+import { categoryLabel } from "../app/categories"
 import { useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { ArrowRightIcon } from "@phosphor-icons/react/ArrowRight"
@@ -64,15 +66,20 @@ type BudgetHistoryResponse = {
 }
 
 const DEFAULT_PERIOD: PeriodSelection = { slug: "all" }
-const SHORT_MONTH = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" })
-const MONTH_YEAR = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: "UTC" })
-const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-const DAY_LEVELS = ["None", "Under 25 €", "25–60 €", "60–120 €", "120 € or more"]
+const SHORT_MONTH = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "short", timeZone: "UTC" })
+function savingsShare(saved: number, income: number): string {
+  const share = formatPercent(100 * Math.abs(saved) / income)
+  return saved < 0 ? t("{share} overspent", { share }) : t("{share} saved", { share })
+}
+
+const MONTH_YEAR = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "short", year: "numeric", timeZone: "UTC" })
+const WEEKDAYS = [t("Monday"), t("Tuesday"), t("Wednesday"), t("Thursday"), t("Friday"), t("Saturday"), t("Sunday")]
+const DAY_LEVELS = [t("None"), t("Under 25 €"), "25–60 €", "60–120 €", t("120 € or more")]
 const DAY_MS = 24 * 60 * 60 * 1000
 // While the data loads, the charts keep their size: the split legend's entries, and a year of empty days.
 const SPLIT_LOADING_LEGEND: LegendEntry[] = [
-  { key: "recurring", label: "Recurring", color: "var(--rec)" },
-  { key: "other", label: "Other", color: "var(--ink-2)" },
+  { key: "recurring", label: t("Recurring"), color: "var(--rec)" },
+  { key: "other", label: t("Other"), color: "var(--ink-2)" },
 ]
 const LOADING_DAYS: null[] = Array.from({ length: 53 * 7 }, () => null)
 const LOADING_WEEKDAYS = [0, 0, 0, 0, 0, 0, 0]
@@ -168,15 +175,15 @@ function InsightsPage() {
   // The period control stays, so a period that fails to load can be left.
   if (insights.isLoading) {
     return (
-      <Panel title="Insights" viewRow={<ViewRow>{periodControl}</ViewRow>}>
-        <LoadingBody label="Loading insights…" />
+      <Panel title={t("Insights")} viewRow={<ViewRow>{periodControl}</ViewRow>}>
+        <LoadingBody label={t("Loading insights…")} />
       </Panel>
     )
   }
   if (insights.error || !insights.data) {
     return (
-      <Panel title="Insights" viewRow={<ViewRow>{periodControl}</ViewRow>}>
-        <ErrorBody message="Unable to load insights." />
+      <Panel title={t("Insights")} viewRow={<ViewRow>{periodControl}</ViewRow>}>
+        <ErrorBody message={t("Unable to load insights.")} />
       </Panel>
     )
   }
@@ -215,40 +222,40 @@ function InsightsPage() {
   const flowExpenses = series.map((point) => point.expense_cents)
 
   const metrics: Metric[] = [
-    { label: "Income", value: <Amount cents={income} /> },
+    { label: t("Income"), value: <Amount cents={income} /> },
     {
-      label: "Spent",
+      label: t("Spent"),
       value: <Amount cents={spent} />,
       // The average covers full months only; the month in progress would lower it.
       detail:
         data.average_monthly_expense_cents != null ? (
           <>
-            <Amount cents={data.average_monthly_expense_cents} /> per month over {data.full_month_count}{" "}
-            {data.full_month_count === 1 ? "full month" : "full months"}
+            <Amount cents={data.average_monthly_expense_cents} /> {t("per month over")} {data.full_month_count}{" "}
+            {data.full_month_count === 1 ? t("full month") : t("full months")}
           </>
         ) : undefined,
     },
     {
-      label: "Saved",
+      label: t("Saved"),
       value: <Amount cents={saved} tone={saved > 0 ? "income" : undefined} />,
-      detail: income > 0 ? `${formatPercent(100 * saved / income)} of income` : undefined,
+      detail: income > 0 ? t("{percent} of income", { percent: formatPercent(100 * saved / income) }) : undefined,
     },
     {
-      label: "Recurring",
+      label: t("Recurring"),
       value: spent ? formatPercent(100 * recurring / spent) : "–",
-      detail: "of spending",
+      detail: t("of spending"),
     },
   ]
 
   const flowLegend: LegendEntry[] = [
-    { key: "income", label: "Income", color: "var(--income)", mark: "line" },
-    { key: "expenses", label: "Expenses", color: "var(--ink)", mark: "line" },
-    { key: "saved", label: "Saved", color: "var(--saved)", mark: "area" },
+    { key: "income", label: t("Income"), color: "var(--income)", mark: "line" },
+    { key: "expenses", label: t("Expenses"), color: "var(--ink)", mark: "line" },
+    { key: "saved", label: t("Saved"), color: "var(--saved)", mark: "area" },
   ]
   if (series.some((point, index) => index !== seriesPartial && point.expense_cents > point.income_cents)) {
-    flowLegend.push({ key: "overspent", label: "Overspent", color: "var(--overspent)", mark: "area" })
+    flowLegend.push({ key: "overspent", label: t("Overspent"), color: "var(--overspent)", mark: "area" })
   }
-  if (seriesPartial !== undefined) flowLegend.push({ key: "partial", label: "In progress", color: "var(--ink-2)", mark: "dash" })
+  if (seriesPartial !== undefined) flowLegend.push({ key: "partial", label: t("In progress"), color: "var(--ink-2)", mark: "dash" })
   const flowEmpty = series.every((point) => !point.income_cents && !point.expense_cents)
   const flowEvery = isDesktop ? 1 : 3
   const flowTicks = longSeries ? seriesMonths.flatMap((month, index) => (index === 0 || month.endsWith("-01") ? [index] : [])) : undefined
@@ -261,9 +268,9 @@ function InsightsPage() {
   const splitShort = splitRows.map((row) => SHORT_MONTH.format(monthDate(row.month)).slice(0, 1))
   const splitPartial = splitRows.at(-1)?.month === thisMonth ? splitRows.length - 1 : undefined
   const splitLegend: LegendEntry[] = [
-    ...(splitRows.some((row) => row.recurring_cents) ? [{ key: "recurring", label: "Recurring", color: "var(--rec)" }] : []),
-    ...(splitRows.some((row) => row.other_cents) ? [{ key: "other", label: "Other", color: "var(--ink-2)" }] : []),
-    ...(splitPartial !== undefined ? [{ key: "partial", label: "In progress", color: "var(--ink-2)", mark: "partial" as const }] : []),
+    ...(splitRows.some((row) => row.recurring_cents) ? [{ key: "recurring", label: t("Recurring"), color: "var(--rec)" }] : []),
+    ...(splitRows.some((row) => row.other_cents) ? [{ key: "other", label: t("Other"), color: "var(--ink-2)" }] : []),
+    ...(splitPartial !== undefined ? [{ key: "partial", label: t("In progress"), color: "var(--ink-2)", mark: "partial" as const }] : []),
   ]
 
   const gridMonths = grid.data?.months ?? []
@@ -282,7 +289,7 @@ function InsightsPage() {
         ) : (
           <>
             <CategoryGlyph color={categoryColors(row.id)} icon={row.icon} name={row.name} inline />
-            {row.name}
+            {categoryLabel(row.name)}
           </>
         ),
       values: row.values_cents,
@@ -292,7 +299,7 @@ function InsightsPage() {
       selectable: row.id != null,
     }
   })
-  const gridChangeLabel = lastFull ? `${SHORT_MONTH.format(monthDate(lastFull))} vs avg` : undefined
+  const gridChangeLabel = lastFull ? t("{value} vs avg", { value: SHORT_MONTH.format(monthDate(lastFull)) }) : undefined
   const gridNames = new Map((grid.data?.rows ?? []).map((row) => [String(row.id), row]))
 
   const days = (() => {
@@ -328,36 +335,34 @@ function InsightsPage() {
         label: (
           <>
             {row.category_id === null ? null : <CategoryGlyph color={categoryColors(row.category_id)} icon={row.icon} name={row.name} inline />}
-            {row.name}
+            {categoryLabel(row.name)}
           </>
         ),
         cells: row.cells.map((cell) => ({
           state: cell.budget_cents === null ? "none" : cell.spent_cents > cell.budget_cents ? "over" : "within",
           current: cell.month === budgets.data?.current_month,
         })),
-        total: `${within} of ${full.length}`,
+        total: t("{count} of {total}", { count: within, total: full.length }),
       }
     })
 
   return (
     <Panel
-      title="Insights"
+      title={t("Insights")}
       viewRow={
         <ViewRow
           end={
             <Popover
               form
-              label="Filter"
+              label={t("Filter")}
               align="end"
               trigger={
                 <Pill
                   icon={FunnelIcon}
                   set={tagIds.length > 0}
                   count={tagIds.length}
-                  aria-label={tagIds.length ? `Filter, ${tagIds.length} tag${tagIds.length === 1 ? "" : "s"}` : "Filter"}
-                >
-                  Filter
-                </Pill>
+                  aria-label={tagIds.length ? (tagIds.length === 1 ? t("Filter, {length} tag", { length: tagIds.length }) : t("Filter, {length} tags", { length: tagIds.length })) : t("Filter")}
+                >{t("Filter")}</Pill>
               }
             >
               <TagFilterOptions tags={data.tags} mode={tagMode} ids={tagIds} onChange={setTagFilter} />
@@ -370,24 +375,22 @@ function InsightsPage() {
             set={spread}
             aria-pressed={spread}
             onClick={() => setSearchParams(buildSearchParams(searchParams, { spread_durables: spread ? null : "true" }))}
-          >
-            Spread durables
-          </Pill>
+          >{t("Spread durables")}</Pill>
         </ViewRow>
       }
     >
       <MetricStrip metrics={metrics} />
       <CardRow>
         <ChartCard
-          title="Income and expenses"
-          meta={income > 0 ? `${formatPercent(100 * Math.abs(saved) / income)} ${saved < 0 ? "overspent" : "saved"}` : undefined}
+          title={t("Income and expenses")}
+          meta={income > 0 ? savingsShare(saved, income) : undefined}
           legend={flowLegend}
           // A single month draws no line; the strip holds its figures.
-          empty={flowEmpty ? "No transactions in this period" : series.length < 2 ? "Choose a longer period to compare months" : undefined}
+          empty={flowEmpty ? t("No transactions in this period") : series.length < 2 ? t("Choose a longer period to compare months") : undefined}
           table={
             <ChartTable
-              label="Income and expenses by month"
-              columns={["Month", "Income", "Expenses", "Saved"]}
+              label={t("Income and expenses by month")}
+              columns={[t("Month"), t("Income"), t("Expenses"), t("Saved")]}
               rows={series.map((point, index) => ({
                 key: seriesMonths[index],
                 cells: [
@@ -426,13 +429,13 @@ function InsightsPage() {
                 const share = point.income_cents > 0 ? ` (${formatPercent(100 * Math.abs(pointSaved) / point.income_cents)})` : ""
                 return (
                   <ChartTooltip
-                    title={`${MONTH_YEAR.format(monthDate(seriesMonths[index]))}${index === seriesPartial ? " so far" : ""}`}
+                    title={index === seriesPartial ? t("{period} so far", { period: MONTH_YEAR.format(monthDate(seriesMonths[index])) }) : MONTH_YEAR.format(monthDate(seriesMonths[index]))}
                     rows={[
-                      { key: "income", label: "Income", value: <Amount cents={point.income_cents} />, color: "var(--income)", mark: "line" },
-                      { key: "expenses", label: "Expenses", value: <Amount cents={point.expense_cents} />, color: "var(--ink)", mark: "line" },
+                      { key: "income", label: t("Income"), value: <Amount cents={point.income_cents} />, color: "var(--income)", mark: "line" },
+                      { key: "expenses", label: t("Expenses"), value: <Amount cents={point.expense_cents} />, color: "var(--ink)", mark: "line" },
                       {
                         key: "saved",
-                        label: `${pointSaved < 0 ? "Overspent" : "Saved"}${share}`,
+                        label: `${pointSaved < 0 ? t("Overspent") : t("Saved")}${share}`,
                         value: <Amount cents={Math.abs(pointSaved)} />,
                       },
                     ]}
@@ -443,14 +446,14 @@ function InsightsPage() {
           )}
         </ChartCard>
         <ChartCard
-          title="Recurring and other spending"
-          meta="last 12 months"
+          title={t("Recurring and other spending")}
+          meta={t("last 12 months")}
           legend={split.data ? splitLegend : SPLIT_LOADING_LEGEND}
-          empty={split.isError ? "Recurring spending is unavailable" : undefined}
+          empty={split.isError ? t("Recurring spending is unavailable") : undefined}
           table={
             <ChartTable
-              label="Recurring and other spending by month"
-              columns={["Month", "Recurring", "Other"]}
+              label={t("Recurring and other spending by month")}
+              columns={[t("Month"), t("Recurring"), t("Other")]}
               rows={splitRows.map((row) => ({
                 key: row.month,
                 cells: [
@@ -479,10 +482,10 @@ function InsightsPage() {
                   const row = splitRows[index]
                   return (
                     <ChartTooltip
-                      title={`${MONTH_YEAR.format(monthDate(row.month))}${index === splitPartial ? " so far" : ""}`}
+                      title={index === splitPartial ? t("{period} so far", { period: MONTH_YEAR.format(monthDate(row.month)) }) : MONTH_YEAR.format(monthDate(row.month))}
                       rows={[
-                        { key: "recurring", label: "Recurring", value: <Amount cents={row.recurring_cents} />, color: "var(--rec)" },
-                        { key: "other", label: "Other", value: <Amount cents={row.other_cents} />, color: "var(--ink-2)" },
+                        { key: "recurring", label: t("Recurring"), value: <Amount cents={row.recurring_cents} />, color: "var(--rec)" },
+                        { key: "other", label: t("Other"), value: <Amount cents={row.other_cents} />, color: "var(--ink-2)" },
                       ]}
                     />
                   )
@@ -495,45 +498,45 @@ function InsightsPage() {
         </ChartCard>
       </CardRow>
       <ChartCard
-        title="By month"
-        meta="last 12 months"
+        title={t("By month")}
+        meta={t("last 12 months")}
         controlsBelow
         controls={
           <SegmentedControl
-            label="Rows"
+            label={t("Rows")}
             value={gridKind}
             options={[
-              { value: "expense", label: "Expenses" },
-              { value: "income", label: "Income" },
-              { value: "tag", label: "Tags" },
+              { value: "expense", label: t("Expenses") },
+              { value: "income", label: t("Income") },
+              { value: "tag", label: t("Tags") },
             ]}
             onChange={setGridKind}
           />
         }
         empty={
           grid.isError
-            ? "The month grid is unavailable."
+            ? t("The month grid is unavailable.")
             : !grid.data
-              ? "Loading…"
+              ? t("Loading…")
               : gridRows.length
                 ? undefined
                 : gridKind === "tag"
-                  ? "No tagged spending in these months."
-                  : "Nothing in these months."
+                  ? t("No tagged spending in these months.")
+                  : t("Nothing in these months.")
         }
         table={
           <ChartTable
-            label="Amounts by month"
+            label={t("Amounts by month")}
             columns={[
-              gridKind === "tag" ? "Tag" : "Category",
+              gridKind === "tag" ? t("Tag") : t("Category"),
               ...gridMonths.map((month) => MONTH_YEAR.format(monthDate(month))),
-              "Total",
+              t("Total"),
               ...(gridChangeLabel ? [gridChangeLabel] : []),
             ]}
             rows={(grid.data?.rows ?? []).map((row, rowIndex) => ({
               key: String(row.id),
               cells: [
-                row.name,
+                gridKind === "tag" ? row.name : categoryLabel(row.name),
                 ...row.values_cents.map((value, index) =>
                   row.id === null ? (
                     <Amount key={index} cents={value} decimals={false} />
@@ -558,17 +561,17 @@ function InsightsPage() {
             months={gridLabels}
             shortMonths={gridShort}
             rows={gridRows}
-            totalLabel="Total"
+            totalLabel={t("Total")}
             changeLabel={gridChangeLabel}
             tooltip={(row, index) => {
               const source = gridNames.get(row.key)
               const current = index === gridMonths.length - 1
               return (
                 <ChartTooltip
-                  title={source?.name}
-                  period={`${MONTH_YEAR.format(monthDate(gridMonths[index]))}${current ? " so far" : ""}`}
+                  title={gridKind === "tag" ? source?.name : categoryLabel(source?.name)}
+                  period={current ? t("{period} so far", { period: MONTH_YEAR.format(monthDate(gridMonths[index])) }) : MONTH_YEAR.format(monthDate(gridMonths[index]))}
                   rows={[
-                    { key: "amount", label: gridKind === "income" ? "Received" : "Spent", value: <Amount cents={row.values[index]} /> },
+                    { key: "amount", label: gridKind === "income" ? t("Received") : t("Spent"), value: <Amount cents={row.values[index]} /> },
                     // Mobile drops the change column, so the tooltip carries it.
                     ...(gridChangeLabel ? [{ key: "change", label: gridChangeLabel, value: row.change }] : []),
                   ]}
@@ -584,24 +587,24 @@ function InsightsPage() {
         )}
       </ChartCard>
       <ChartCard
-        title="Daily spending"
-        meta="last 12 months"
-        lead={{ note: "Without recurring" }}
-        empty={calendar.isError ? "Daily spending is unavailable" : undefined}
+        title={t("Daily spending")}
+        meta={t("last 12 months")}
+        lead={{ note: t("Without recurring") }}
+        empty={calendar.isError ? t("Daily spending is unavailable") : undefined}
         table={
           calendar.data && days ? (
             <>
               <ChartTable
-                label="Average spending by weekday"
-                columns={["Weekday", "Average"]}
+                label={t("Average spending by weekday")}
+                columns={[t("Weekday"), t("Average")]}
                 rows={calendar.data.weekday_avg_cents.map((value, index) => ({
                   key: WEEKDAYS[index],
                   cells: [WEEKDAYS[index], <Amount cents={value} />],
                 }))}
               />
               <ChartTable
-                label="Spending by day"
-                columns={["Day", "Spent"]}
+                label={t("Spending by day")}
+                columns={[t("Day"), t("Spent")]}
                 rows={calendar.data.days.map((day) => ({
                   key: day.date,
                   cells: [
@@ -630,8 +633,8 @@ function InsightsPage() {
                       rows={[
                         {
                           key: "spent",
-                          label: "Spent",
-                          value: days.amounts[index] ? <Amount cents={days.amounts[index]} /> : "Nothing",
+                          label: t("Spent"),
+                          value: days.amounts[index] ? <Amount cents={days.amounts[index]} /> : t("Nothing"),
                         },
                       ]}
                     />
@@ -647,16 +650,15 @@ function InsightsPage() {
                   values={calendar.data.weekday_avg_cents}
                   labels={["M", "T", "W", "T", "F", "S", "S"]}
                   marked={[5, 6]}
-                  heading="Average by weekday"
+                  heading={t("Average by weekday")}
                   summary={
-                    <>
-                      Weekends <b>{formatPercent(calendar.data.weekend_share * 100)}</b>
+                    <>{t("Weekends")} <b>{formatPercent(calendar.data.weekend_share * 100)}</b>
                     </>
                   }
                   tooltip={(index) => (
                     <ChartTooltip
                       title={WEEKDAYS[index]}
-                      rows={[{ key: "average", label: "Average", value: <Amount cents={calendar.data.weekday_avg_cents[index]} /> }]}
+                      rows={[{ key: "average", label: t("Average"), value: <Amount cents={calendar.data.weekday_avg_cents[index]} /> }]}
                     />
                   )}
                 />
@@ -671,7 +673,7 @@ function InsightsPage() {
                     values={LOADING_WEEKDAYS}
                     labels={["M", "T", "W", "T", "F", "S", "S"]}
                     marked={[5, 6]}
-                    heading="Average by weekday"
+                    heading={t("Average by weekday")}
                     summary={null}
                     tooltip={() => null}
                   />
@@ -682,26 +684,26 @@ function InsightsPage() {
         }
       </ChartCard>
       <ChartCard
-        title="Budget history"
-        meta="last 12 months"
-        controls={<IconButton icon={ArrowRightIcon} label="Open budgets" onClick={() => navigate("/budgets")} />}
+        title={t("Budget history")}
+        meta={t("last 12 months")}
+        controls={<IconButton icon={ArrowRightIcon} label={t("Open budgets")} onClick={() => navigate("/budgets")} />}
         empty={
-          budgets.isError ? "Budget history is unavailable." : !budgets.data ? "Loading…" : budgetRows.length ? undefined : "No budgets yet."
+          budgets.isError ? t("Budget history is unavailable.") : !budgets.data ? t("Loading…") : budgetRows.length ? undefined : t("No budgets yet.")
         }
         table={
           <ChartTable
-            label="Budget history by month"
-            columns={["Budget", ...budgetMonths.map((month) => MONTH_YEAR.format(monthDate(month))), "Past months within"]}
+            label={t("Budget history by month")}
+            columns={[t("Budget"), ...budgetMonths.map((month) => MONTH_YEAR.format(monthDate(month))), t("Past months within")]}
             rows={budgetRows.map((row) => ({
               key: row.key,
               cells: [
-                budgetSources.get(row.key)?.name,
+                categoryLabel(budgetSources.get(row.key)?.name),
                 ...(budgetSources.get(row.key)?.cells ?? []).map((cell) =>
                   cell.budget_cents === null ? (
                     "–"
                   ) : (
                     <TableLink to={`/budgets?month=${cell.month}`}>
-                      <Amount cents={cell.spent_cents} decimals={false} /> of <Amount cents={cell.budget_cents} decimals={false} />
+                      <Amount cents={cell.spent_cents} decimals={false} /> {t("of")} <Amount cents={cell.budget_cents} decimals={false} />
                     </TableLink>
                   )
                 ),
@@ -716,32 +718,32 @@ function InsightsPage() {
             months={monthLabels(budgetMonths)}
             shortMonths={budgetMonths.map((month) => SHORT_MONTH.format(monthDate(month)).slice(0, 1))}
             rows={budgetRows}
-            totalLabel="Within"
+            totalLabel={t("Within")}
             tooltip={(row, index) => {
               const source = budgetSources.get(row.key)
               const cell = source?.cells[index]
               const current = budgetMonths[index] === budgets.data?.current_month
-              const period = `${MONTH_YEAR.format(monthDate(budgetMonths[index]))}${current ? " so far" : ""}`
+              const period = current ? t("{period} so far", { period: MONTH_YEAR.format(monthDate(budgetMonths[index])) }) : MONTH_YEAR.format(monthDate(budgetMonths[index]))
               return (
                 <ChartTooltip
-                  title={source?.name}
+                  title={categoryLabel(source?.name)}
                   period={period}
-                  actionLabel="Budgets"
+                  actionLabel={t("Budgets")}
                   rows={
                     cell?.budget_cents == null
-                      ? [{ key: "none", label: "No budget", value: "" }]
+                      ? [{ key: "none", label: t("No budget"), value: "" }]
                       : [
                           {
                             key: "spent",
                             // A zero budget has no share to show, only whether it was kept.
                             label: cell.budget_cents
-                              ? `${formatPercent(100 * cell.spent_cents / cell.budget_cents)} used`
+                              ? t("{share} used", { share: formatPercent(100 * cell.spent_cents / cell.budget_cents) })
                               : cell.spent_cents > 0
-                                ? "Over budget"
-                                : "Within budget",
+                                ? t("Over budget")
+                                : t("Within budget"),
                             value: (
                               <>
-                                <Amount cents={cell.spent_cents} decimals={false} /> of <Amount cents={cell.budget_cents} decimals={false} />
+                                <Amount cents={cell.spent_cents} decimals={false} /> {t("of")} <Amount cents={cell.budget_cents} decimals={false} />
                               </>
                             ),
                           },

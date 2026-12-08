@@ -1,3 +1,4 @@
+import { t } from "../../i18n/messages"
 import type { ReactNode } from "react"
 import clsx from "clsx"
 import { formatPercent } from "../../app/format"
@@ -23,12 +24,12 @@ export function SuggestionBox({
 }) {
   return (
     <div className={s.sugg}>
-      <div className={s.suggLabel}>Suggestion</div>
+      <div className={s.suggLabel}>{t("Suggestion")}</div>
       <div className={s.suggHead}>
         {leading}
         <b>{name}</b>
         <span className={s.sp} />
-        <span className={s.tab}>{percent(confidence)} confidence</span>
+        <span className={s.tab}>{t("{value} confidence", { value: percent(confidence) })}</span>
       </div>
       <div className={s.suggActs}>{children}</div>
     </div>
@@ -42,7 +43,7 @@ export function Confidence({ value }: { value: number | null }) {
       {value === null ? null : (
         <>
           {percent(value)}
-          <span className="sr-only"> confidence</span>
+          <span className="sr-only"> {t("confidence")}</span>
         </>
       )}
     </span>

@@ -99,11 +99,11 @@ struct TransactionDetailView: View {
                 }
                 ReceiptsSection(transaction: transaction)
             } else if loadFailed {
-                UnavailableStateSection(title: "Couldn't load transaction", systemImage: "exclamationmark.triangle") {
+                UnavailableStateSection(title: AppLanguage.text("Couldn't load transaction"), systemImage: "exclamationmark.triangle") {
                     await reload()
                 }
             } else {
-                LoadingStateSection(title: "Loading transaction")
+                LoadingStateSection(title: AppLanguage.text("Loading transaction"))
             }
         }
         .refreshable {
@@ -157,7 +157,7 @@ struct TransactionDetailView: View {
                 switch sheet {
                 case .category:
                     CategoryPickerSheet(
-                        title: "Category",
+                        title: AppLanguage.text("Category"),
                         categories: model.activeKnownCategories.filter { ($0.type ?? "expense") == shown.type.rawValue },
                         selectedID: shown.categoryID,
                         onSelectNone: { saveCategory(nil, shown: shown) }
@@ -165,7 +165,7 @@ struct TransactionDetailView: View {
                         saveCategory(category.id, shown: shown)
                     }
                 case .tags:
-                    TagPickerSheet(title: "Tags", options: model.activeTags.map(\.name), selected: shown.tags) { names in
+                    TagPickerSheet(title: AppLanguage.text("Tags"), options: model.activeTags.map(\.name), selected: shown.tags) { names in
                         if names != shown.tags || saves.errors[.tags] != nil {
                             save(.tags) { $0.tags = names }
                         }
@@ -182,13 +182,13 @@ struct TransactionDetailView: View {
                     if await model.deleteTransaction(id: transactionID) {
                         dismiss()
                     } else {
-                        actionError = model.lastError?.message ?? "Unable to delete transaction."
+                        actionError = model.lastError?.message ?? AppLanguage.text("Unable to delete transaction.")
                     }
                 }
             }
         }
         .alert(
-            "Remove this reimbursement allocation?",
+            AppLanguage.text("Remove this reimbursement allocation?"),
             isPresented: Binding(get: { removingAllocation != nil }, set: { if !$0 { removingAllocation = nil } }),
             presenting: removingAllocation
         ) { allocationID in
@@ -197,7 +197,7 @@ struct TransactionDetailView: View {
                 Task { await removeAllocation(allocationID) }
             }
         }
-        .failureAlert("Couldn't complete the action", message: $actionError)
+        .failureAlert(AppLanguage.text("Couldn't complete the action"), message: $actionError)
         .sensoryFeedback(.success, trigger: copied)
         .onChange(of: focus) { previous, current in
             if let current {
@@ -307,7 +307,7 @@ struct TransactionDetailView: View {
                     if let category = category(transaction, shown) {
                         HStack(spacing: Spacing.xs) {
                             CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
-                            Text(category.name)
+                            Text(category.name.categoryDisplayName)
                                 .foregroundStyle(.primary)
                         }
                     } else {
@@ -322,7 +322,7 @@ struct TransactionDetailView: View {
                 sheet = .tags
             } label: {
                 LabeledContent("Tags") {
-                    Text(shown.tags.isEmpty ? "None" : shown.tags.joined(separator: ", "))
+                    Text(shown.tags.isEmpty ? AppLanguage.text("None") : shown.tags.joined(separator: ", "))
                         .foregroundStyle(shown.tags.isEmpty ? .secondary : .primary)
                         .lineLimit(2)
                 }
@@ -472,7 +472,7 @@ struct TransactionDetailView: View {
                 }
                 TrailingRow {
                     HStack(spacing: Spacing.s) {
-                        Text(linked.title ?? linked.category?.name ?? (income ? "Reimbursement" : "Expense"))
+                        Text(linked.title ?? linked.category?.name.categoryDisplayName ?? (income ? AppLanguage.text("Reimbursement") : AppLanguage.text("Expense")))
                         Text(AppFormatters.shortDay(AppFormatters.localDay(linked.date)))
                             .foregroundStyle(.secondary)
                             .fixedSize()
@@ -526,7 +526,7 @@ struct TransactionDetailView: View {
 
     // MARK: Saving
 
-    private static let keptAfterConflict = "This transaction changed elsewhere, so this wasn't saved. Edit it again to save, or pull down to discard it."
+    private static var keptAfterConflict: String { AppLanguage.text("This transaction changed elsewhere, so this wasn't saved. Edit it again to save, or pull down to discard it.") }
 
     private func save(_ field: Field, _ change: ((inout TransactionMutationRequest) -> Void)?) {
         saves.save(field, stored: { transaction.map { TransactionMutationRequest($0, serverTimeZone: model.serverTimeZone) } }, commit: { body in
@@ -560,7 +560,7 @@ struct TransactionDetailView: View {
                     return Self.keptAfterConflict
                 }
             }
-            return model.lastError?.message ?? "Unable to save the change."
+            return model.lastError?.message ?? AppLanguage.text("Unable to save the change.")
         }, change)
     }
 
@@ -609,7 +609,7 @@ struct TransactionDetailView: View {
         }
         let title = titleDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else {
-            saves.errors[.title] = "Enter a title."
+            saves.errors[.title] = AppLanguage.text("Enter a title.")
             return
         }
         titleDraft = title
@@ -624,7 +624,7 @@ struct TransactionDetailView: View {
             return
         }
         guard let cents = AppFormatters.parseAmountCents(amountDraft), cents > 0 else {
-            saves.errors[.amount] = "Enter a valid amount."
+            saves.errors[.amount] = AppLanguage.text("Enter a valid amount.")
             return
         }
         editingAmount = false
@@ -662,7 +662,7 @@ struct TransactionDetailView: View {
 
     private func removeAllocation(_ allocationID: Int) async {
         if !(await model.deleteReimbursementAllocation(allocationID, transactionID: transactionID)) {
-            actionError = model.lastError?.message ?? "Unable to remove the allocation."
+            actionError = model.lastError?.message ?? AppLanguage.text("Unable to remove the allocation.")
         }
     }
 
@@ -762,7 +762,7 @@ private struct ReceiptsSection: View {
                             Button("Open", systemImage: "eye") {
                                 Task { await open(file) }
                             }
-                            Menu("Replace", systemImage: "arrow.triangle.2.circlepath") {
+                            Menu(AppLanguage.text("Replace"), systemImage: "arrow.triangle.2.circlepath") {
                                 ReceiptSourceButtons { choice in
                                     replacing = file
                                     source = choice
@@ -770,7 +770,7 @@ private struct ReceiptsSection: View {
                             }
                             .disabled(uploading)
                             if canRead(file) {
-                                Button(file.itemsStatus == nil ? "Read Items" : "Read Again", systemImage: "text.viewfinder") {
+                                Button(file.itemsStatus == nil ? AppLanguage.text("Read Items") : AppLanguage.text("Read Again"), systemImage: "text.viewfinder") {
                                     Task { await read(file) }
                                 }
                             }
@@ -798,7 +798,7 @@ private struct ReceiptsSection: View {
                             source = choice
                         }
                     } label: {
-                        Label(uploading ? "Uploading…" : "Add a receipt", systemImage: "camera")
+                        Label(uploading ? AppLanguage.text("Uploading…") : AppLanguage.text("Add a receipt"), systemImage: "camera")
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .tint(.primary)
@@ -814,7 +814,7 @@ private struct ReceiptsSection: View {
                 error = message
             }
             .alert(
-                "Remove this receipt?",
+                AppLanguage.text("Remove this receipt?"),
                 isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                 presenting: removing
             ) { file in
@@ -866,7 +866,7 @@ private struct ReceiptsSection: View {
                         Image(systemName: "plus")
                     }
                     .disabled(uploading)
-                    .accessibilityLabel(uploading ? "Uploading receipt" : "Add receipt")
+                    .accessibilityLabel(uploading ? AppLanguage.text("Uploading receipt") : AppLanguage.text("Add receipt"))
                 }
             }
         }
@@ -898,7 +898,7 @@ private struct ReceiptsSection: View {
                 }
                 ForEach(failed) { file in
                     AdaptiveRow {
-                        Text((file.itemsError ?? "") + (file.items.isEmpty ? "" : " Earlier items kept."))
+                        Text((file.itemsError ?? "") + (file.items.isEmpty ? "" : AppLanguage.text(" Earlier items kept.")))
                             .foregroundStyle(.secondary)
                     } trailing: {
                         if canRead(file) {
@@ -927,7 +927,7 @@ private struct ReceiptsSection: View {
             }
             .expensesRowBackground()
             .alert(
-                "Rename Product",
+                AppLanguage.text("Rename Product"),
                 isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }),
                 presenting: renaming
             ) { target in
@@ -957,7 +957,7 @@ private struct ReceiptsSection: View {
     }
 
     private func renameMessage(_ target: RenamingItem) -> String {
-        let scope = "Used for \(target.item.label) on all receipts, past and future."
+        let scope = AppLanguage.text("Used for \(target.item.label) on all receipts, past and future.")
         guard let renameError else {
             return scope
         }
@@ -1127,7 +1127,7 @@ private struct ReceiptsSection: View {
                 selected = 0
             }
         } else {
-            error = model.lastError?.message ?? "Unable to upload the receipt."
+            error = model.lastError?.message ?? AppLanguage.text("Unable to upload the receipt.")
         }
     }
 
@@ -1139,14 +1139,14 @@ private struct ReceiptsSection: View {
         } else if let url = await model.downloadAttachment(file) {
             previewURL = url
         } else {
-            error = model.lastError?.message ?? "Unable to open the receipt."
+            error = model.lastError?.message ?? AppLanguage.text("Unable to open the receipt.")
         }
     }
 
     private func read(_ file: ReceiptAttachment) async {
         itemsError = nil
         if !(await model.readReceiptItems(file, transactionID: transaction.id)) {
-            itemsError = model.lastError?.message ?? "Unable to read the receipt."
+            itemsError = model.lastError?.message ?? AppLanguage.text("Unable to read the receipt.")
         }
     }
 
@@ -1163,7 +1163,7 @@ private struct ReceiptsSection: View {
             transactionID: transaction.id
         )) {
             // The alert opens again with the typed name and the reason.
-            renameError = model.lastError?.message ?? "Unable to rename the product."
+            renameError = model.lastError?.message ?? AppLanguage.text("Unable to rename the product.")
             renaming = target
         }
     }
@@ -1171,7 +1171,7 @@ private struct ReceiptsSection: View {
     private func remove(_ file: ReceiptAttachment) async {
         error = nil
         if !(await model.deleteAttachment(file, transactionID: transaction.id)) {
-            error = model.lastError?.message ?? "Unable to remove the receipt."
+            error = model.lastError?.message ?? AppLanguage.text("Unable to remove the receipt.")
         }
     }
 }
@@ -1244,7 +1244,7 @@ private struct ReceiptPhotoView: View {
             {
                 original = .loaded(url, image)
             } else if !Task.isCancelled {
-                original = .failed(model.lastError?.message ?? "Unable to load the receipt.")
+                original = .failed(model.lastError?.message ?? AppLanguage.text("Unable to load the receipt."))
             }
         }
     }
@@ -1341,11 +1341,11 @@ private struct DurableSheet: View {
     @State private var saving = false
 
     private static let lifespans = [
-        (days: 182, label: "6 months"),
-        (days: 365, label: "1 year"),
-        (days: 730, label: "2 years"),
-        (days: 1095, label: "3 years"),
-        (days: 1825, label: "5 years"),
+        (days: 182, label: AppLanguage.text("6 months")),
+        (days: 365, label: AppLanguage.text("1 year")),
+        (days: 730, label: AppLanguage.text("2 years")),
+        (days: 1095, label: AppLanguage.text("3 years")),
+        (days: 1825, label: AppLanguage.text("5 years")),
     ]
     // The lifespan picker's tag for a number of days typed in.
     private static let custom = 0
@@ -1409,13 +1409,13 @@ private struct DurableSheet: View {
                         choosingEnd = true
                     } label: {
                         LabeledContent("Ended") {
-                            Text(endedOn.map(AppFormatters.shortDay) ?? "In use")
+                            Text(endedOn.map(AppFormatters.shortDay) ?? AppLanguage.text("In use"))
                                 .foregroundStyle(endedOn == nil ? .secondary : .primary)
                         }
                     }
                     .tint(.primary)
                     .popover(isPresented: $choosingEnd) {
-                        DayPopover(day: endedOn ?? .now, confirm: "Done", onClear: endedOn == nil ? nil : { endedOn = nil }) { day in
+                        DayPopover(day: endedOn ?? .now, confirm: AppLanguage.text("Done"), onClear: endedOn == nil ? nil : { endedOn = nil }) { day in
                             endedOn = day
                         }
                     }
@@ -1450,13 +1450,13 @@ private struct DurableSheet: View {
                     DiscardButton(hasChanges: hasChanges)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(transaction.durablePurchase == nil ? "Track" : "Save", role: .confirm) {
+                    Button(transaction.durablePurchase == nil ? AppLanguage.text("Track") : AppLanguage.text("Save"), role: .confirm) {
                         guard let days else {
-                            error = "Expected lifespan must be greater than 0 days."
+                            error = AppLanguage.text("Expected lifespan must be greater than 0 days.")
                             return
                         }
                         if let endedOn, AppFormatters.isoDay(endedOn) < AppFormatters.isoDay(acquiredOn) {
-                            error = "End date must be on or after the acquired date."
+                            error = AppLanguage.text("End date must be on or after the acquired date.")
                             return
                         }
                         Task {
@@ -1489,7 +1489,7 @@ private struct DurableSheet: View {
             dismiss()
         } else {
             error = model.lastError?.message
-                ?? (body == nil ? "Unable to stop tracking this durable purchase." : "Unable to save durable tracking.")
+                ?? (body == nil ? AppLanguage.text("Unable to stop tracking this durable purchase.") : AppLanguage.text("Unable to save durable tracking."))
         }
     }
 }
@@ -1523,7 +1523,7 @@ private struct AllocationSearchSection: View {
                 }
             }
             .alert(
-                "Allocate to \(allocating?.expense.title ?? "expense")",
+                AppLanguage.text("Allocate to \(allocating?.expense.title ?? AppLanguage.text("expense"))"),
                 isPresented: Binding(get: { allocating != nil }, set: { if !$0 { allocating = nil } }),
                 presenting: allocating
             ) { result in
@@ -1538,7 +1538,7 @@ private struct AllocationSearchSection: View {
                 }
                 .disabled(AllocationAmountItems.enteredCents(amount, maxCents: maxCents) == nil)
             } message: { result in
-                Text(amountError ?? "Up to \(model.amountString(result.allocatedToThisCents + result.suggestedAmountCents))")
+                Text(amountError ?? AppLanguage.text("Up to \(model.amountString(result.allocatedToThisCents + result.suggestedAmountCents))"))
             }
 
             if let results = model.reimbursementExpenseSearch?.results {
@@ -1563,7 +1563,7 @@ private struct AllocationSearchSection: View {
                     } label: {
                         TrailingRow {
                             VStack(alignment: .leading, spacing: Spacing.xxs) {
-                                Text(result.expense.title ?? result.expense.category?.name ?? "Expense")
+                                Text(result.expense.title ?? result.expense.category?.name.categoryDisplayName ?? AppLanguage.text("Expense"))
                                 Text(AppFormatters.shortDay(AppFormatters.localDay(result.expense.date)))
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
@@ -1600,7 +1600,7 @@ private struct AllocationSearchSection: View {
         if await model.saveReimbursementAllocation(reimbursementID: transactionID, expenseID: result.expense.id, amountCents: cents) {
             await search()
         } else {
-            error = model.lastError?.message ?? "Unable to save allocation."
+            error = model.lastError?.message ?? AppLanguage.text("Unable to save allocation.")
         }
     }
 
@@ -1609,7 +1609,7 @@ private struct AllocationSearchSection: View {
         if await model.saveReimbursementAllocation(reimbursementID: transactionID, expenseID: result.expense.id, amountCents: cents) {
             await search()
         } else {
-            amountError = model.lastError?.message ?? "Unable to save allocation."
+            amountError = model.lastError?.message ?? AppLanguage.text("Unable to save allocation.")
             allocating = result
         }
     }
@@ -1626,9 +1626,9 @@ private struct AllocationAmountItems: View {
     let other: () -> Void
 
     var body: some View {
-        item("Remaining", cents: maxCents)
-        item("Half", cents: Int((Double(expenseCents) / 2).rounded()))
-        item("Third", cents: Int((Double(expenseCents) / 3).rounded()))
+        item(AppLanguage.text("Remaining"), cents: maxCents)
+        item(AppLanguage.text("Half"), cents: Int((Double(expenseCents) / 2).rounded()))
+        item(AppLanguage.text("Third"), cents: Int((Double(expenseCents) / 3).rounded()))
         Divider()
         Button("Other Amount…", action: other)
     }
@@ -1684,7 +1684,7 @@ private struct ReimbursedRow: View {
                             allocating = entry
                         }
                     } label: {
-                        Text(entry.reimbursement.title ?? "Reimbursement")
+                        Text(entry.reimbursement.title ?? AppLanguage.text("Reimbursement"))
                         // The date tells apart reimbursements with the same title, such as monthly transfers.
                         Text("\(model.amountString(entry.remainingToAllocateCents)) left from \(AppFormatters.shortDay(AppFormatters.localDay(entry.reimbursement.date)))")
                     }
@@ -1696,7 +1696,7 @@ private struct ReimbursedRow: View {
             .tint(.primary)
             .fieldError(error)
             .alert(
-                "Allocate from \(allocating?.reimbursement.title ?? "reimbursement")",
+                AppLanguage.text("Allocate from \(allocating?.reimbursement.title ?? AppLanguage.text("reimbursement"))"),
                 isPresented: Binding(get: { allocating != nil }, set: { if !$0 { allocating = nil } }),
                 presenting: allocating
             ) { entry in
@@ -1711,7 +1711,7 @@ private struct ReimbursedRow: View {
                 }
                 .disabled(AllocationAmountItems.enteredCents(amount, maxCents: maxCents) == nil)
             } message: { entry in
-                Text(amountError ?? "Up to \(model.amountString(entry.allocatedToThisCents + entry.suggestedAmountCents))")
+                Text(amountError ?? AppLanguage.text("Up to \(model.amountString(entry.allocatedToThisCents + entry.suggestedAmountCents))"))
             }
         } else {
             total
@@ -1732,14 +1732,14 @@ private struct ReimbursedRow: View {
     private func allocate(_ entry: OpenReimbursement, cents: Int) async {
         error = nil
         if !(await model.saveReimbursementAllocation(reimbursementID: entry.reimbursement.id, expenseID: transaction.id, amountCents: cents)) {
-            error = model.lastError?.message ?? "Unable to save allocation."
+            error = model.lastError?.message ?? AppLanguage.text("Unable to save allocation.")
         }
     }
 
     /// A rejected amount opens the prompt again with what was entered and why.
     private func allocateEntered(_ entry: OpenReimbursement, cents: Int) async {
         if !(await model.saveReimbursementAllocation(reimbursementID: entry.reimbursement.id, expenseID: transaction.id, amountCents: cents)) {
-            amountError = model.lastError?.message ?? "Unable to save allocation."
+            amountError = model.lastError?.message ?? AppLanguage.text("Unable to save allocation.")
             allocating = entry
         }
     }

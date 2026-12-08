@@ -53,11 +53,11 @@ struct HoldingView: View {
         List {
             switch data {
             case nil:
-                LoadingStateSection(title: "Loading the holding")
+                LoadingStateSection(title: AppLanguage.text("Loading the holding"))
             case .failure(let error) where error.statusCode == 404:
-                UnavailableStateSection(title: "This security is not in your portfolio", systemImage: "questionmark.folder")
+                UnavailableStateSection(title: AppLanguage.text("This security is not in your portfolio"), systemImage: "questionmark.folder")
             case .failure(let error):
-                UnavailableStateSection(title: "Couldn't load the holding", systemImage: "exclamationmark.triangle", message: error.message) {
+                UnavailableStateSection(title: AppLanguage.text("Couldn't load the holding"), systemImage: "exclamationmark.triangle", message: error.message) {
                     await load()
                 }
             case .success(let data):
@@ -94,7 +94,7 @@ struct HoldingView: View {
             }
         }
         .alert(
-            "Remove this price?",
+            AppLanguage.text("Remove this price?"),
             isPresented: Binding(get: { removingPrice != nil }, set: { if !$0 { removingPrice = nil } }),
             presenting: removingPrice
         ) { price in
@@ -110,7 +110,7 @@ struct HoldingView: View {
                 HoldingLotsList(facts: HoldingFacts(data: data), depots: data.depots)
             }
         }
-        .failureAlert("Couldn't remove the price", message: $failure)
+        .failureAlert(AppLanguage.text("Couldn't remove the price"), message: $failure)
         .sensoryFeedback(.success, trigger: removed)
         .onChange(of: notesFocused) { _, focused in
             if !focused {
@@ -318,7 +318,7 @@ struct HoldingView: View {
         let result: Result<HoldingData, APIErrorInfo>
         do throws(APIErrorInfo) {
             guard let depots = model.portfolio.depots else {
-                throw APIErrorInfo(message: "Unable to load the depots.")
+                throw APIErrorInfo(message: AppLanguage.text("Unable to load the depots."))
             }
             result = .success(HoldingData(
                 scope: scope,

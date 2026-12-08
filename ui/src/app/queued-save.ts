@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { useEffect, useRef, useState } from "react"
 import { apiFetch, getApiErrorMessage } from "./api"
 
@@ -58,7 +59,7 @@ export function useQueuedSave<Source, Payload extends Partial<Source>, Field ext
           known.current = toPayload(await reload())
           stale.current = false
         } catch (failure) {
-          setError(field, getApiErrorMessage(failure, "Unable to save the change."))
+          setError(field, getApiErrorMessage(failure, t("Unable to save the change.")))
           return false
         }
       }
@@ -66,7 +67,7 @@ export function useQueuedSave<Source, Payload extends Partial<Source>, Field ext
       try {
         await apiFetch(url, { method: "PUT", body: JSON.stringify(payload) })
       } catch (failure) {
-        setError(field, getApiErrorMessage(failure, "Unable to save the change."))
+        setError(field, getApiErrorMessage(failure, t("Unable to save the change.")))
         return false
       }
       known.current = payload

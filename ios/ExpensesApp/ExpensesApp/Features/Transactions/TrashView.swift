@@ -24,7 +24,7 @@ struct TrashView: View {
                         Section(Self.deletedHeader(run.date)) {
                             ForEach(run.rows) { row in
                                 let label = LedgerRow(
-                                    title: row.title ?? "Untitled",
+                                    title: row.title ?? AppLanguage.text("Untitled"),
                                     detail: AppFormatters.shortDay(AppFormatters.localDay(row.date)),
                                     categoryID: row.category?.id,
                                     iconKey: row.category?.icon,
@@ -61,19 +61,19 @@ struct TrashView: View {
                 }
             } else if loadFailed {
                 UnavailableStateSection(
-                    title: "Couldn't load Trash",
+                    title: AppLanguage.text("Couldn't load Trash"),
                     systemImage: "exclamationmark.triangle",
                     message: model.lastError?.message
                 ) {
                     loadFailed = await !model.loadDeletedTransactions()
                 }
             } else {
-                LoadingStateSection(title: "Loading Trash")
+                LoadingStateSection(title: AppLanguage.text("Loading Trash"))
             }
         }
         .checkedTint()
         .environment(\.editMode, .constant(selecting ? .active : .inactive))
-        .navigationTitle(selecting ? "\(selection.count) Selected" : "Trash")
+        .navigationTitle(selecting ? AppLanguage.text("\(selection.count) Selected") : AppLanguage.text("Trash"))
         .expensesScreenStyle()
         .toolbar {
             if selecting {
@@ -114,7 +114,7 @@ struct TrashView: View {
             selection = []
         }
         .alert(
-            "Delete \(transactionCount(pendingPurge?.count ?? 0)) forever?",
+            AppLanguage.text("Delete \(transactionCount(pendingPurge?.count ?? 0)) forever?"),
             isPresented: Binding(get: { pendingPurge != nil }, set: { if !$0 { pendingPurge = nil } }),
             presenting: pendingPurge
         ) { ids in
@@ -126,12 +126,12 @@ struct TrashView: View {
             Text("This cannot be undone.")
         }
         .sensoryFeedback(.success, trigger: finished)
-        .failureAlert("Couldn't complete the action", message: $failure)
+        .failureAlert(AppLanguage.text("Couldn't complete the action"), message: $failure)
     }
 
     private func restore(_ ids: [Int]) async {
         guard await model.restoreDeletedTransactions(ids) != nil else {
-            failure = model.lastError?.message ?? "The transactions could not be restored."
+            failure = model.lastError?.message ?? AppLanguage.text("The transactions could not be restored.")
             return
         }
         finished += 1
@@ -140,7 +140,7 @@ struct TrashView: View {
 
     private func purge(_ ids: [Int]) async {
         guard await model.purgeDeletedTransactions(ids) != nil else {
-            failure = model.lastError?.message ?? "The transactions could not be deleted."
+            failure = model.lastError?.message ?? AppLanguage.text("The transactions could not be deleted.")
             return
         }
         finished += 1
@@ -150,14 +150,14 @@ struct TrashView: View {
     /// "Deleted today", "Deleted yesterday", "Deleted Wed 3 Dec".
     private static func deletedHeader(_ day: Date) -> String {
         if Calendar.current.isDateInToday(day) {
-            return "Deleted today"
+            return AppLanguage.text("Deleted today")
         }
         if Calendar.current.isDateInYesterday(day) {
-            return "Deleted yesterday"
+            return AppLanguage.text("Deleted yesterday")
         }
         // A local day, unlike the UTC calendar days `bookingDay` reads.
-        let style = Date.FormatStyle().weekday(.abbreviated).day().month(.abbreviated)
+        let style = Date.FormatStyle(locale: AppFormatters.displayLocale).weekday(.abbreviated).day().month(.abbreviated)
         let sameYear = Calendar.current.isDate(day, equalTo: .now, toGranularity: .year)
-        return "Deleted \(day.formatted(sameYear ? style : style.year()))"
+        return AppLanguage.text("Deleted \(day.formatted(sameYear ? style : style.year()))")
     }
 }

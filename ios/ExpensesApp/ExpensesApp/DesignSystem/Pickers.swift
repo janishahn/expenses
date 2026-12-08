@@ -36,7 +36,7 @@ struct CategoryPickerSheet: View {
     let title: String
     let categories: [CategorySummary]
     var selectedID: Int?
-    var noneTitle = "Uncategorized"
+    var noneTitle = AppLanguage.text("Uncategorized")
     var noneSymbol = uncategorizedSymbolName
     var onSelectNone: (() -> Void)?
     let onSelect: (CategorySummary) -> Void
@@ -71,7 +71,7 @@ struct CategoryPickerSheet: View {
                             } label: {
                                 HStack(spacing: Spacing.m) {
                                     CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
-                                    Text(category.name)
+                                    Text(category.name.categoryDisplayName)
                                 }
                             }
                         }
@@ -111,8 +111,8 @@ struct CategoryPickerSheet: View {
         let listed = onSelectNone == nil ? categories : categories.filter { !Self.isUncategorized($0) }
         let matches = listed.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }
         return [
-            ("Expense", matches.filter { $0.type != "income" }),
-            ("Income", matches.filter { $0.type == "income" }),
+            (AppLanguage.text("Expense"), matches.filter { $0.type != "income" }),
+            (AppLanguage.text("Income"), matches.filter { $0.type == "income" }),
         ]
         .filter { !$0.categories.isEmpty }
     }

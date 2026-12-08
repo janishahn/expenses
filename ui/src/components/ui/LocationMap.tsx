@@ -1,3 +1,4 @@
+import { t } from "../../i18n/messages"
 import { useEffect, useRef } from "react"
 import L from "leaflet"
 import "leaflet/dist/leaflet.css"
@@ -44,7 +45,7 @@ export function LocationMap({ latitude, longitude }: { latitude: number; longitu
     <div
       ref={containerRef}
       role="group"
-      aria-label={`Map at ${formatCoordinate(latitude)}, ${formatCoordinate(longitude)}`}
+      aria-label={t("Map at {coordinate}, {coordinate2}", { coordinate: formatCoordinate(latitude), coordinate2: formatCoordinate(longitude) })}
       className={s.map}
     />
   )

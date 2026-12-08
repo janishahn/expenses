@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { useMemo, useState, type ReactNode } from "react"
 import { useQuery, type UseQueryResult } from "@tanstack/react-query"
 import { ChartPieSliceIcon } from "@phosphor-icons/react/ChartPieSlice"
@@ -83,15 +84,15 @@ const CLOSED_COLUMNS: Columns = {
 const CLOSED_COLUMNS_ONE_DEPOT: Columns = { ...CLOSED_COLUMNS, columns: "18px minmax(160px, 1fr) 104px 128px" }
 
 type SortField = "value" | "name" | "today" | "range" | "unrealized"
-const BY_SIZE = { asc: "Lowest first", desc: "Highest first" }
+const BY_SIZE = { asc: t("Lowest first"), desc: t("Highest first") }
 // The range's gain sorts under the range's name ("1Y"); 1D has none.
 function sortKeys(rangeLabel: string | null): Array<SortKey<SortField>> {
   return [
-    { key: "value", label: "Value", directions: BY_SIZE, defaultDirection: "desc" },
-    { key: "today", label: "Day", directions: BY_SIZE, defaultDirection: "desc" },
+    { key: "value", label: t("Value"), directions: BY_SIZE, defaultDirection: "desc" },
+    { key: "today", label: t("Day"), directions: BY_SIZE, defaultDirection: "desc" },
     ...(rangeLabel ? [{ key: "range" as const, label: rangeLabel, directions: BY_SIZE, defaultDirection: "desc" as const }] : []),
-    { key: "unrealized", label: "Unrealized", directions: BY_SIZE, defaultDirection: "desc" },
-    { key: "name", label: "Name", directions: { asc: "A to Z", desc: "Z to A" }, defaultDirection: "asc" },
+    { key: "unrealized", label: t("Unrealized"), directions: BY_SIZE, defaultDirection: "desc" },
+    { key: "name", label: t("Name"), directions: { asc: t("A to Z"), desc: t("Z to A") }, defaultDirection: "asc" },
   ]
 }
 
@@ -102,7 +103,7 @@ type AllocationBy = "holding" | "kind" | "depot"
 
 function depotsLabel(holding: PortfolioHolding | PortfolioUnpriced, depots: PortfolioAccount[] | undefined): string {
   if ("accounts" in holding) {
-    return holding.accounts.length > 1 ? `${holding.accounts.length} depots` : depotName(depots, holding.accounts[0].account_id)
+    return holding.accounts.length > 1 ? t("{count} depots", { count: formatCount(holding.accounts.length) }) : depotName(depots, holding.accounts[0].account_id)
   }
   return ""
 }
@@ -163,9 +164,9 @@ function Headline({
   const before = holdings.holdings
     .filter((holding) => holding.price.on === holdings.day_change_on && holding.day_change_cents !== null)
     .reduce((sum, holding) => sum + holding.value_cents - (holding.day_change_cents ?? 0), 0)
-  const value: Metric = { label: "Value", value: <ValueTotal holdings={holdings} />, detail: note }
+  const value: Metric = { label: t("Value"), value: <ValueTotal holdings={holdings} />, detail: note }
   const today: Metric = {
-    label: "Today",
+    label: t("Today"),
     // No earlier price to compare with.
     value: holdings.day_change_on ? <Gain cents={holdings.day_change_cents} /> : "–",
     detail: holdings.day_change_on ? (
@@ -180,7 +181,7 @@ function Headline({
     value: holdings.holdings.length ? <Gain cents={holdings.unrealized_gain_cents} /> : "–",
     detail: holdings.cost_cents > 0 ? (
       <>
-        {signedPercent((holdings.unrealized_gain_cents / holdings.cost_cents) * 100)} on <Amount cents={holdings.cost_cents} />
+        {signedPercent((holdings.unrealized_gain_cents / holdings.cost_cents) * 100)} {t("on")} <Amount cents={holdings.cost_cents} />
       </>
     ) : undefined,
   }
@@ -192,12 +193,12 @@ function Headline({
       <>
         {/* None while no money was invested in the range. */}
         {data.ttwror !== null ? `${signedPercent(data.ttwror * 100)} ` : null}
-        {since ? `since ${formatUnbrokenDate(since)}` : formatFromTo(data.start, data.end)}
+        {since ? t("since {date}", { date: formatUnbrokenDate(since) }) : formatFromTo(data.start, data.end)}
       </>
     ) : performance.isError ? (
-      "Unavailable"
+      t("Unavailable")
     ) : (
-      "Loading…"
+      t("Loading…")
     ),
   }
   const rest = range === "1d" ? [today, unrealized] : [today, unrealized, gain]
@@ -229,11 +230,11 @@ function PointValue({ plot, index, holdings }: { plot: Plot; index: number; hold
 }
 
 const VALUE_LEGEND: LegendEntry[] = [
-  { key: "value", label: "Value", color: "var(--ink)", mark: "line" },
-  { key: "invested", label: <Term label="Invested" definition={TERMS.Invested} />, color: "var(--ink-3)", mark: "line" },
+  { key: "value", label: t("Value"), color: "var(--ink)", mark: "line" },
+  { key: "invested", label: <Term {...term("Invested")} />, color: "var(--ink-3)", mark: "line" },
 ]
-const ABOVE_ENTRY: LegendEntry = { key: "above", label: "Above invested", color: "var(--saved)", mark: "area" }
-const BELOW_ENTRY: LegendEntry = { key: "below", label: "Below invested", color: "var(--overspent)", mark: "area" }
+const ABOVE_ENTRY: LegendEntry = { key: "above", label: t("Above invested"), color: "var(--saved)", mark: "area" }
+const BELOW_ENTRY: LegendEntry = { key: "below", label: t("Below invested"), color: "var(--overspent)", mark: "area" }
 
 // The value's gap to the money invested, shaded where the value is above it and where below; a
 // legend entry only for a side the range reaches.
@@ -288,8 +289,8 @@ function ReturnChart({ performance, focus, height }: { performance: PortfolioPer
         <ChartTooltip
           title={plot.pointLabel(index)}
           rows={[
-            { key: "portfolio", label: "Time-weighted return", value: percentOrDash(plot.portfolio[index]), color: "var(--ink)", mark: "line" },
-            ...(name ? [{ key: "benchmark", label: `${name}, price`, value: percentOrDash(plot.benchmark[index]), color: BENCHMARK_COLOR, mark: "line" as const }] : []),
+            { key: "portfolio", label: t("Time-weighted return"), value: percentOrDash(plot.portfolio[index]), color: "var(--ink)", mark: "line" },
+            ...(name ? [{ key: "benchmark", label: t("{benchmark}, price", { benchmark: name }), value: percentOrDash(plot.benchmark[index]), color: BENCHMARK_COLOR, mark: "line" as const }] : []),
           ]}
         />
       )}
@@ -302,8 +303,8 @@ function returnTable(performance: PortfolioPerformance) {
   const name = performance.benchmark ? benchmarkName(performance.benchmark.instrument) : null
   return (
     <ChartTable
-      label="Portfolio return"
-      columns={["Date", "Time-weighted return", ...(name ? [`${name}, price`] : [])]}
+      label={t("Portfolio return")}
+      columns={[t("Date"), t("Time-weighted return"), ...(name ? [t("{benchmark}, price", { benchmark: name })] : [])]}
       rows={plot.portfolio.map((value, index) => ({
         key: String(index),
         cells: [plot.pointLabel(index), percentOrDash(value), ...(name ? [percentOrDash(plot.benchmark[index])] : [])],
@@ -314,9 +315,9 @@ function returnTable(performance: PortfolioPerformance) {
 
 const CHART_OPTIONS = (range: ValueRange) =>
   [
-    { value: "value", label: "Value" },
+    { value: "value", label: t("Value") },
     // A day has no closes to draw a return from.
-    { value: "return", label: "Return", disabled: range === "1d" },
+    { value: "return", label: t("Return"), disabled: range === "1d" },
   ] as const
 
 // oxlint-disable-next-line complexity
@@ -367,22 +368,22 @@ function ValueCard({
   const empty = points
     ? undefined
     : asReturn && daily
-      ? "No return in this range"
+      ? t("No return in this range")
       : waiting
-      ? "Loading…"
+      ? t("Loading…")
       : source.isError
-        ? "Values are unavailable"
+        ? t("Values are unavailable")
         : range === "1d"
-          ? "No prices today yet"
-          : "No values in this range"
+          ? t("No prices today yet")
+          : t("No values in this range")
 
   const pointValue = (index: number) => (plot ? <PointValue plot={plot} index={index} holdings={holdings} /> : null)
   const benchmark = daily?.benchmark ? benchmarkName(daily.benchmark.instrument) : null
   const legend: LegendEntry[] = asReturn
     ? [
-        { key: "portfolio", label: <Term label="Time-weighted return" definition={TERMS["Time-weighted return"]} />, color: "var(--ink)", mark: "line" },
+        { key: "portfolio", label: <Term {...term("Time-weighted return")} />, color: "var(--ink)", mark: "line" },
         ...(benchmark
-          ? [{ key: "benchmark", label: <Term label={`${benchmark}, price`} definition={TERMS.Comparison} />, color: BENCHMARK_COLOR, mark: "line" as const }]
+          ? [{ key: "benchmark", label: <Term label={t("{benchmark}, price", { benchmark })} definition={TERMS.Comparison} />, color: BENCHMARK_COLOR, mark: "line" as const }]
           : []),
       ]
     : plot?.invested
@@ -392,30 +393,30 @@ function ValueCard({
   const benchmarkEnd = asReturn && daily && benchmark ? returnPlot(daily).benchmark.at(-1) : null
   // The money invested at the range's end, as the invested line draws it; beside the title on
   // desktop, under it on phones, where the title row has no room.
-  const invested = !asReturn && plot?.invested?.length ? <>Invested <Amount cents={plot.invested[plot.invested.length - 1]} /></> : null
+  const invested = !asReturn && plot?.invested?.length ? <>{t("Invested")} <Amount cents={plot.invested[plot.invested.length - 1]} /></> : null
   const lead =
     asReturn && daily && points
       ? {
           value: daily.ttwror === null ? "–" : signedPercent(daily.ttwror * 100),
-          detail: benchmarkEnd != null ? `against ${signedPercent(benchmarkEnd)} for ${benchmark}, price` : undefined,
+          detail: benchmark !== null && benchmarkEnd != null ? t("against {change} for {benchmark}, price", { change: signedPercent(benchmarkEnd), benchmark }) : undefined,
         }
       : invested && !isDesktop
         ? { note: invested }
         : undefined
   return (
     <ChartCard
-      title="Value"
+      title={t("Value")}
       meta={isDesktop && invested ? invested : undefined}
       lead={lead}
       view={
         <SegmentedControl
-          label="Chart"
+          label={t("Chart")}
           value={asReturn ? "return" : "value"}
           options={CHART_OPTIONS(range)}
           onChange={(next) => onAsReturn(next === "return")}
         />
       }
-      controls={<SegmentedControl label="Range" value={range} options={VALUE_RANGE_OPTIONS} onChange={onRange} fullWidth={!isDesktop} />}
+      controls={<SegmentedControl label={t("Range")} value={range} options={VALUE_RANGE_OPTIONS} onChange={onRange} fullWidth={!isDesktop} />}
       controlsBelow
       legend={legend}
       // The comparison is set where it shows.
@@ -426,8 +427,8 @@ function ValueCard({
           returnTable(daily)
         ) : plot ? (
           <ChartTable
-            label="Portfolio value"
-            columns={plot.invested ? ["Date", "Value", "Invested"] : ["Time", "Value"]}
+            label={t("Portfolio value")}
+            columns={plot.invested ? [t("Date"), t("Value"), t("Invested")] : [t("Time"), t("Value")]}
             rows={plot.values.map((_, index) => ({
               key: String(index),
               cells: [plot.pointLabel(index), pointValue(index), ...(plot.invested ? [<Amount cents={plot.invested[index]} />] : [])],
@@ -461,9 +462,9 @@ function ValueCard({
               <ChartTooltip
                 title={plot.pointLabel(index)}
                 rows={[
-                  { key: "value", label: "Value", value: pointValue(index), color: "var(--ink)", mark: "line" },
+                  { key: "value", label: t("Value"), value: pointValue(index), color: "var(--ink)", mark: "line" },
                   ...(plot.invested
-                    ? [{ key: "invested", label: "Invested", value: <Amount cents={plot.invested[index]} />, color: "var(--ink-3)", mark: "line" as const }]
+                    ? [{ key: "invested", label: t("Invested"), value: <Amount cents={plot.invested[index]} />, color: "var(--ink-3)", mark: "line" as const }]
                     : []),
                 ]}
               />
@@ -507,7 +508,7 @@ function AllocationCard({
       : by === "kind"
         ? holdings.kinds.map((entry) => ({
             key: entry.kind ?? "unknown",
-            label: entry.kind ? INSTRUMENT_KIND_LABEL[entry.kind] : "Unknown",
+            label: entry.kind ? INSTRUMENT_KIND_LABEL[entry.kind] : t("Unknown"),
             value: entry.value_cents,
             slot: entry.kind ? (KIND_SLOT[entry.kind] ?? null) : null,
           }))
@@ -522,7 +523,7 @@ function AllocationCard({
   // The chart names the seven largest holdings and folds the rest; the table keeps every one.
   const shown: Slice[] =
     by === "holding" && slices.length > 7
-      ? [...slices.slice(0, 7), { key: "other", label: "Other", value: slices.slice(7).reduce((sum, slice) => sum + slice.value, 0), slot: null }]
+      ? [...slices.slice(0, 7), { key: "other", label: t("Other"), value: slices.slice(7).reduce((sum, slice) => sum + slice.value, 0), slot: null }]
       : slices
   const items: DonutItem[] = shown.map((slice) => ({
     key: slice.key,
@@ -532,23 +533,23 @@ function AllocationCard({
     amount: <Amount cents={slice.value} />,
     share: share(slice.value),
   }))
-  const byLabel = { holding: "Holding", kind: "Kind", depot: "Depot" }
+  const byLabel = { holding: t("Holding"), kind: t("Kind"), depot: t("Depot") }
   return (
     <ChartCard
-      title="Allocation"
+      title={t("Allocation")}
       controls={
         <SegmentedControl
-          label="Allocation by"
+          label={t("Allocation by")}
           value={by}
           options={byOptions.map((value) => ({ value, label: byLabel[value] }))}
           onChange={setBy}
         />
       }
-      empty={total > 0 ? undefined : "No priced holdings"}
+      empty={total > 0 ? undefined : t("No priced holdings")}
       table={
         <ChartTable
-          label={`Allocation by ${byLabel[by].toLowerCase()}`}
-          columns={[byLabel[by], "Value", "Share"]}
+          label={{ holding: t("Allocation by holding"), kind: t("Allocation by kind"), depot: t("Allocation by depot") }[by]}
+          columns={[byLabel[by], t("Value"), t("Share")]}
           rows={slices.map((slice) => ({ key: slice.key, cells: [slice.label, <Amount cents={slice.value} />, share(slice.value)] }))}
         />
       }
@@ -558,9 +559,9 @@ function AllocationCard({
           focus={focus}
           items={items}
           center={<Amount cents={total} decimals={false} />}
-          centerLabel={isDesktop ? "Value" : undefined}
+          centerLabel={isDesktop ? t("Value") : undefined}
           compact={!isDesktop}
-          tooltip={(entry) => <ChartTooltip rows={[{ key: entry.key, label: entry.label, value: entry.amount, color: entry.color }]} actionLabel="Holding" />}
+          tooltip={(entry) => <ChartTooltip rows={[{ key: entry.key, label: entry.label, value: entry.amount, color: entry.color }]} actionLabel={t("Holding")} />}
           onSelect={by === "holding" ? (entry) => entry.key !== "other" && openHolding(holdingPath(Number(entry.key), depotId)) : undefined}
         />
       )}
@@ -629,22 +630,20 @@ function ClosedList({
   depotId: number | null
 }) {
   const openHolding = useOpenHolding()
-  if (closed === "loading") return <EmptyState inline>Loading…</EmptyState>
-  if (!closed) return <EmptyState inline>Closed positions are unavailable</EmptyState>
-  if (!closed.length) return <EmptyState inline>No closed positions</EmptyState>
+  if (closed === "loading") return <EmptyState inline>{t("Loading…")}</EmptyState>
+  if (!closed) return <EmptyState inline>{t("Closed positions are unavailable")}</EmptyState>
+  if (!closed.length) return <EmptyState inline>{t("No closed positions")}</EmptyState>
   const columns = depotId === null ? CLOSED_COLUMNS : CLOSED_COLUMNS_ONE_DEPOT
   return (
     <>
       <ListHead {...columns}>
         <span />
-        <span>Security</span>
-        {depotId === null ? <Cell hide="narrow">Depot</Cell> : null}
-        <Cell align="right" hide="mobile">
-          Sold
-        </Cell>
-        <Cell align="right">Realized gain</Cell>
+        <span>{t("Security")}</span>
+        {depotId === null ? <Cell hide="narrow">{t("Depot")}</Cell> : null}
+        <Cell align="right" hide="mobile">{t("Sold")}</Cell>
+        <Cell align="right">{t("Realized gain")}</Cell>
       </ListHead>
-      <List flat label="Closed positions">
+      <List flat label={t("Closed positions")}>
         {closed.map((position) => (
           <Row
             key={position.instrument.id}
@@ -656,7 +655,7 @@ function ClosedList({
             <Cell>{instrumentName(position.instrument)}</Cell>
             {depotId === null ? (
               <Cell tone="muted" hide="narrow">
-                {position.accountIds.length > 1 ? `${position.accountIds.length} depots` : depotName(depots, position.accountIds[0])}
+                {position.accountIds.length > 1 ? t("{count} depots", { count: formatCount(position.accountIds.length) }) : depotName(depots, position.accountIds[0])}
               </Cell>
             ) : null}
             <Cell align="right" tone="muted" hide="mobile">
@@ -675,8 +674,8 @@ export type HoldingsView = "open" | "closed"
 // Why an unpriced security has no price: its Yahoo symbol is still being looked up, none was found,
 // or one was found without prices yet.
 const SYMBOL_STATE: Record<PortfolioInstrument["symbol_status"], string> = {
-  pending: "Looking up",
-  unresolved: "No symbol",
+  pending: t("Looking up"),
+  unresolved: t("No symbol"),
   resolved: "–",
 }
 
@@ -734,7 +733,7 @@ function HoldingsCard({
     ) : null
   return (
     <Sheet
-      title="Holdings"
+      title={t("Holdings")}
       // The Unpriced band counts its own.
       meta={view === "open" ? holdings.holdings.length : Array.isArray(closed) ? closed.length : undefined}
       actions={
@@ -744,11 +743,11 @@ function HoldingsCard({
             <SortMenu keys={sortKeys(rangeLabel)} value={field} direction={sort.direction} onChange={(next, direction) => setSort({ field: next, direction })} />
           ) : null}
           <SegmentedControl
-            label="Positions"
+            label={t("Positions")}
             value={view}
             options={[
-              { value: "open", label: "Open" },
-              { value: "closed", label: "Closed" },
+              { value: "open", label: t("Open") },
+              { value: "closed", label: t("Closed") },
             ]}
             onChange={onView}
           />
@@ -762,26 +761,20 @@ function HoldingsCard({
         <>
           <ListHead {...columns}>
             <span />
-            <span>Security</span>
-            {depotId === null ? <Cell hide="narrow">Depot</Cell> : null}
-            <Cell align="right" hide="narrow">
-              Shares
-            </Cell>
-            <Cell align="right" hide="mobile">
-              Price
-            </Cell>
-            <Cell align="right">{isDesktop || phoneShows === "today" ? "Day" : phoneShows === "range" ? rangeLabel : "Unrealized"}</Cell>
+            <span>{t("Security")}</span>
+            {depotId === null ? <Cell hide="narrow">{t("Depot")}</Cell> : null}
+            <Cell align="right" hide="narrow">{t("Shares")}</Cell>
+            <Cell align="right" hide="mobile">{t("Price")}</Cell>
+            <Cell align="right">{isDesktop || phoneShows === "today" ? t("Day") : phoneShows === "range" ? rangeLabel : t("Unrealized")}</Cell>
             {rangeLabel ? (
               <Cell align="right" hide="mobile">
                 {rangeLabel}
               </Cell>
             ) : null}
-            <Cell align="right" hide="mobile">
-              Unrealized
-            </Cell>
-            <Cell align="right">Value</Cell>
+            <Cell align="right" hide="mobile">{t("Unrealized")}</Cell>
+            <Cell align="right">{t("Value")}</Cell>
           </ListHead>
-          <List flat label="Holdings">
+          <List flat label={t("Holdings")}>
             {sorted.map((holding) => {
               const change = dayChangePercent(holding)
               const gainPercent = holding.unrealized_return === null ? null : signedPercent(holding.unrealized_return * 100)
@@ -829,7 +822,7 @@ function HoldingsCard({
                 </Row>
               )
             })}
-            {holdings.unpriced.length ? <DayBand label="Unpriced" end={holdings.unpriced.length} anchor={UNPRICED_ANCHOR} /> : null}
+            {holdings.unpriced.length ? <DayBand label={t("Unpriced")} end={holdings.unpriced.length} anchor={UNPRICED_ANCHOR} /> : null}
             {holdings.unpriced.map((entry) => (
               <Row
                 key={entry.instrument.id}
@@ -866,7 +859,7 @@ function HoldingsCard({
           </List>
         </>
       ) : (
-        <EmptyState inline>No open positions</EmptyState>
+        <EmptyState inline>{t("No open positions")}</EmptyState>
       )}
     </Sheet>
   )
@@ -916,13 +909,9 @@ function useMissingNote(depots: PortfolioAccount[], depotId: number | null): Rea
   }
   return (
     <>
-      <Status>{count === 1 ? "1 missing booking" : `${formatCount(count)} missing bookings`}</Status>
-      <Button variant="ghost" size="small" onClick={dismiss}>
-        Dismiss
-      </Button>
-      <Button variant="ghost" size="small" onClick={() => navigate(`/portfolio/activity${depotId === null ? "" : `?depot=${depotId}`}`)}>
-        Review
-      </Button>
+      <Status>{count === 1 ? t("1 missing booking") : t("{count} missing bookings", { count: formatCount(count) })}</Status>
+      <Button variant="ghost" size="small" onClick={dismiss}>{t("Dismiss")}</Button>
+      <Button variant="ghost" size="small" onClick={() => navigate(`/portfolio/activity${depotId === null ? "" : `?depot=${depotId}`}`)}>{t("Review")}</Button>
     </>
   )
 }
@@ -940,14 +929,14 @@ function WindowFields({ start, end, onChange }: { start: string | null; end: str
     <>
       <TextField
         type="date"
-        aria-label="From"
+        aria-label={t("From")}
         value={start ?? ""}
         max={end ?? today}
         onChange={(event) => onChange({ from: event.target.value || null, to: end })}
       />
       <TextField
         type="date"
-        aria-label="To"
+        aria-label={t("To")}
         value={end ?? today}
         min={start ?? undefined}
         max={today}
@@ -969,24 +958,22 @@ function PortfolioPage() {
   const openImport = useOpenImport()
 
   const importButton = isDesktop ? (
-    <Button variant="quiet" icon={UploadSimpleIcon} onClick={() => openImport()}>
-      Import
-    </Button>
+    <Button variant="quiet" icon={UploadSimpleIcon} onClick={() => openImport()}>{t("Import")}</Button>
   ) : (
-    <IconButton icon={UploadSimpleIcon} label="Import" onClick={() => openImport()} />
+    <IconButton icon={UploadSimpleIcon} label={t("Import")} onClick={() => openImport()} />
   )
   const privacyToggle = (
     <IconButton
       icon={hidden ? EyeIcon : EyeSlashIcon}
-      label={hidden ? "Show amounts" : "Hide amounts"}
+      label={hidden ? t("Show amounts") : t("Hide amounts")}
       aria-pressed={hidden}
       onClick={() => setPrivacy(!hidden)}
     />
   )
   if (depots.isLoading || holdings.isLoading || bookings.isLoading) {
     return (
-      <Panel title="Portfolio" actions={privacyToggle}>
-        <LoadingBody label="Loading portfolio…" />
+      <Panel title={t("Portfolio")} actions={privacyToggle}>
+        <LoadingBody label={t("Loading portfolio…")} />
       </Panel>
     )
   }
@@ -1000,8 +987,8 @@ function PortfolioPage() {
         </ViewRow>
       ) : undefined
     return (
-      <Panel title="Portfolio" actions={privacyToggle} viewRow={scope}>
-        <ErrorBody message="Unable to load the portfolio." />
+      <Panel title={t("Portfolio")} actions={privacyToggle} viewRow={scope}>
+        <ErrorBody message={t("Unable to load the portfolio.")} />
       </Panel>
     )
   }
@@ -1016,19 +1003,17 @@ function PortfolioPage() {
       </ViewRow>
     ) : undefined
     return (
-      <Panel title="Portfolio" viewRow={paperScope}>
+      <Panel title={t("Portfolio")} viewRow={paperScope}>
         <EmptyState
           icon={ChartPieSliceIcon}
           action={
             <>
               {/* Dropped or chosen files open the import with their preview. */}
               <PortfolioImportDrop />
-              <Button onClick={() => setAdding(true)}>Add booking</Button>
+              <Button onClick={() => setAdding(true)}>{t("Add booking")}</Button>
             </>
           }
-        >
-          No bookings yet
-        </EmptyState>
+        >{t("No bookings yet")}</EmptyState>
         {adding ? <BookingDialog onClose={() => setAdding(false)} /> : null}
       </Panel>
     )
@@ -1141,7 +1126,7 @@ function Overview({
     ) : null
   const viewRow = scope || missingNote ? overviewViewRow(scope, missingNote, isDesktop) : undefined
   return (
-    <Panel title="Portfolio" actions={actions} viewRow={viewRow}>
+    <Panel title={t("Portfolio")} actions={actions} viewRow={viewRow}>
       <Headline range={range} since={since} holdings={data} performance={performance} note={note} />
       <Pair>
         <ValueCard

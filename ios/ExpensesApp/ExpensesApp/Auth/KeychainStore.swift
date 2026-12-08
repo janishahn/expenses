@@ -56,6 +56,6 @@ struct KeychainError: LocalizedError {
     let status: OSStatus
 
     var errorDescription: String? {
-        "Keychain operation failed with status \(status)."
+        AppLanguage.text("Keychain operation failed with status \(status).")
     }
 }

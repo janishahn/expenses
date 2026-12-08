@@ -5,12 +5,16 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
 
+from expenses.core.localization import translate
 from expenses.schemas import PortfolioTransactionKind
 from expenses.services.portfolio.instruments import InvalidIsinError, normalize_isin
 
 
 class SkipDocument(Exception):
     """A PDF that is not imported; the message tells the user why."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(translate(message))
 
 
 @dataclass(frozen=True)
@@ -141,11 +145,14 @@ def parse_decimal(value: str, what: str) -> Decimal:
     negative = clean.startswith("-")
     clean = clean.removeprefix("-").removeprefix("+")
     if not clean:
-        raise ValueError(f"Missing {what}")
+        raise ValueError(translate("Missing {what}", what=what))
     if _AMBIGUOUS.fullmatch(clean):
         raise ValueError(
-            f"Ambiguous {what} '{value.strip()}': write it with more or fewer "
-            "decimals, such as 1,5 or 1500"
+            translate(
+                "Ambiguous {what} '{value}': write it with more or fewer decimals, such as 1,5 or 1500",
+                what=what,
+                value=value.strip(),
+            )
         )
     if _PLAIN.fullmatch(clean):
         number = clean.replace(",", ".")
@@ -154,11 +161,15 @@ def parse_decimal(value: str, what: str) -> Decimal:
     elif _ENGLISH_GROUPED.fullmatch(clean):
         number = clean.replace(",", "")
     else:
-        raise ValueError(f"Invalid {what} '{value.strip()}'")
+        raise ValueError(
+            translate("Invalid {what} '{value}'", what=what, value=value.strip())
+        )
     try:
         parsed = Decimal(number)
     except InvalidOperation as exc:
-        raise ValueError(f"Invalid {what} '{value.strip()}'") from exc
+        raise ValueError(
+            translate("Invalid {what} '{value}'", what=what, value=value.strip())
+        ) from exc
     return -parsed if negative else parsed
 
 
@@ -166,7 +177,11 @@ def exact(value: Decimal, places: int, what: str) -> int:
     """value × 10^places, which must come out whole."""
     result = value.scaleb(places)
     if result != result.to_integral_value():
-        raise ValueError(f"The {what} has more than {places} decimals")
+        raise ValueError(
+            translate(
+                "The {what} has more than {places} decimals", what=what, places=places
+            )
+        )
     return int(result)
 
 

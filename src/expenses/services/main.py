@@ -29,6 +29,7 @@ from sqlalchemy.orm import Session, aliased, joinedload, selectinload
 
 from expenses.core.app_logging import get_logger, log_event
 from expenses.core.config import get_settings
+from expenses.core.localization import translate
 from expenses.core.periods import (
     Period,
     add_months,
@@ -302,8 +303,10 @@ class TagService:
             tag = self.get_or_create(name)
             if tag.archived_at is not None and tag.id not in attached_ids:
                 raise ValueError(
-                    f'The tag "{tag.name}" is archived. Restore it on the Tags '
-                    "page or use another tag."
+                    translate(
+                        'The tag "{value}" is archived. Restore it on the Tags page or use another tag.',
+                        value=tag.name,
+                    )
                 )
             if tag not in tags:
                 tags.append(tag)
@@ -494,9 +497,11 @@ class TagService:
                 (source, target) if source.is_hidden_from_budget else (target, source)
             )
             raise ValueError(
-                f"Cannot merge tags with different budget settings: {excluded.name} "
-                f"is excluded from budgets and {counted.name} is not. "
-                "Change Exclude from budgets on one of them first."
+                translate(
+                    "Cannot merge tags with different budget settings: {value} is excluded from budgets and {value2} is not. Change Exclude from budgets on one of them first.",
+                    value=excluded.name,
+                    value2=counted.name,
+                )
             )
         source_period = (
             source.auto_attach_start_date,
@@ -511,12 +516,16 @@ class TagService:
             and target.auto_attach_start_date is not None
             and source_period != target_period
         ):
+            assert source.auto_attach_end_date is not None
+            assert target.auto_attach_end_date is not None
             raise ValueError(
-                "Cannot merge tags with different auto-attach periods: "
-                f"{source.auto_attach_start_date.isoformat()} to "
-                f"{source.auto_attach_end_date.isoformat()} and "
-                f"{target.auto_attach_start_date.isoformat()} to "
-                f"{target.auto_attach_end_date.isoformat()}"
+                translate(
+                    "Cannot merge tags with different auto-attach periods: {value} to {value2} and {value3} to {value4}",
+                    value=source.auto_attach_start_date.isoformat(),
+                    value2=source.auto_attach_end_date.isoformat(),
+                    value3=target.auto_attach_start_date.isoformat(),
+                    value4=target.auto_attach_end_date.isoformat(),
+                )
             )
 
         transaction_links = int(
@@ -911,6 +920,12 @@ class RuleService:
 class CategoryService:
     UNCATEGORIZED_NAME = "Uncategorized"
 
+    @classmethod
+    def display_name(cls, name: str | None) -> str:
+        if name is None or name.lower() == cls.UNCATEGORIZED_NAME.lower():
+            return translate(cls.UNCATEGORIZED_NAME)
+        return name
+
     def __init__(self, session: Session, user_id: Optional[int] = None) -> None:
         self.session = session
         self.user_id = user_id or get_current_user_id()
@@ -1252,11 +1267,19 @@ class CategoryService:
                             f"{template_label(template_category, template)}"
                         )
         if conflicts:
-            more = f" and {len(conflicts) - 3} more" if len(conflicts) > 3 else ""
+            more = (
+                translate(" and {count} more", count=len(conflicts) - 3)
+                if len(conflicts) > 3
+                else ""
+            )
             raise ValueError(
-                f"Cannot merge: {source.name} and {target.name} both have a budget "
-                f"for the same period ({'; '.join(conflicts[:3])}{more}). "
-                "End or delete one of these budgets first."
+                translate(
+                    "Cannot merge: {value} and {value2} both have a budget for the same period ({value3}{more}). End or delete one of these budgets first.",
+                    value=source.name,
+                    value2=target.name,
+                    value3="; ".join(conflicts[:3]),
+                    more=more,
+                )
             )
 
         updated_transactions = int(
@@ -1526,8 +1549,11 @@ class DurablePurchaseService:
         acquired_on = data.acquired_on or transaction.date
         if not MIN_LEDGER_DATE <= acquired_on <= MAX_LEDGER_DATE:
             raise ValueError(
-                f"The acquired date must be between {MIN_LEDGER_DATE.isoformat()} "
-                f"and {MAX_LEDGER_DATE.isoformat()}"
+                translate(
+                    "The acquired date must be between {value} and {value2}",
+                    value=MIN_LEDGER_DATE.isoformat(),
+                    value2=MAX_LEDGER_DATE.isoformat(),
+                )
             )
         if data.ended_on is not None and data.ended_on < acquired_on:
             raise ValueError("End date must be on or after the acquired date")
@@ -2140,7 +2166,9 @@ class TransactionService:
             ids, restoring_ids=ids
         )
         if overrun:
-            raise TransactionConflict(f"Can't restore. {overrun}")
+            raise TransactionConflict(
+                translate("Can't restore. {overrun}", overrun=overrun)
+            )
 
     # Moves transactions to the trash (a time) or restores them (None),
     # recomputing each affected month once.
@@ -2652,20 +2680,25 @@ class ReimbursementService:
 
         for r_id in sorted(allocated):
             txn = self.session.get(Transaction, r_id)
+            assert txn is not None
             if allocated[r_id] > txn.amount_cents:
-                return (
-                    f'The reimbursement "{txn.title}" from {txn.date.isoformat()} '
-                    f"would have {eur(allocated[r_id])} allocated but is only "
-                    f"{eur(txn.amount_cents)}. Remove some of its allocations first."
+                return translate(
+                    'The reimbursement "{title}" from {date} would have {allocated} allocated but is only {amount}. Remove some of its allocations first.',
+                    title=txn.title,
+                    date=txn.date.isoformat(),
+                    allocated=eur(allocated[r_id]),
+                    amount=eur(txn.amount_cents),
                 )
         for e_id in sorted(reimbursed):
             txn = self.session.get(Transaction, e_id)
+            assert txn is not None
             if reimbursed[e_id] > txn.amount_cents:
-                return (
-                    f'The expense "{txn.title}" from {txn.date.isoformat()} would '
-                    f"be reimbursed {eur(reimbursed[e_id])} but is only "
-                    f"{eur(txn.amount_cents)}. Remove some of its reimbursements "
-                    "or raise its amount first."
+                return translate(
+                    'The expense "{title}" from {date} would be reimbursed {reimbursed} but is only {amount}. Remove some of its reimbursements or raise its amount first.',
+                    title=txn.title,
+                    date=txn.date.isoformat(),
+                    reimbursed=eur(reimbursed[e_id]),
+                    amount=eur(txn.amount_cents),
                 )
         return None
 
@@ -5142,7 +5175,7 @@ class InsightsService:
             source_nodes = [
                 {
                     "id": "deficit",
-                    "label": "Deficit / drawn from savings",
+                    "label": translate("Deficit / drawn from savings"),
                     "type": "deficit",
                     "amount_cents": total_expense,
                     "category_id": None,
@@ -5153,7 +5186,7 @@ class InsightsService:
             sink_nodes = [
                 {
                     "id": "savings",
-                    "label": "Net savings",
+                    "label": translate("Net savings"),
                     "type": "savings",
                     "amount_cents": total_income,
                     "category_id": None,
@@ -5166,7 +5199,7 @@ class InsightsService:
                 sink_nodes.append(
                     {
                         "id": "savings",
-                        "label": "Net savings",
+                        "label": translate("Net savings"),
                         "type": "savings",
                         "amount_cents": savings_amount,
                         "category_id": None,
@@ -5177,7 +5210,7 @@ class InsightsService:
             source_nodes.append(
                 {
                     "id": "deficit",
-                    "label": "Deficit / drawn from savings",
+                    "label": translate("Deficit / drawn from savings"),
                     "type": "deficit",
                     "amount_cents": deficit_amount,
                     "category_id": None,
@@ -5661,11 +5694,15 @@ class ForecastService:
     def _parse_year_month(value: str, field_name: str) -> date:
         parts = value.split("-")
         if len(parts) != 2:
-            raise ValueError(f"Invalid {field_name} format")
+            raise ValueError(
+                translate("Invalid {field_name} format", field_name=field_name)
+            )
         year = int(parts[0])
         month = int(parts[1])
         if month < 1 or month > 12:
-            raise ValueError(f"Invalid {field_name} value")
+            raise ValueError(
+                translate("Invalid {field_name} value", field_name=field_name)
+            )
         return date(year, month, 1)
 
     def _month_starts(self, *, horizon: int, today: date) -> list[date]:
@@ -5693,7 +5730,11 @@ class ForecastService:
                 ForecastService.ProjectionRule(
                     source_rule_id=int(row.id),
                     name=row.name
-                    or (row.category.name if row.category else "Recurring"),
+                    or (
+                        CategoryService.display_name(row.category.name)
+                        if row.category
+                        else translate("Recurring")
+                    ),
                     type=row.type,
                     currency_code=row.currency_code,
                     amount_cents=int(row.amount_cents),
@@ -7441,18 +7482,32 @@ class CSVService:
             category_id = lookup.get((row.type, row.category.lower()))
             if not category_id:
                 errors.append(
-                    f"Row {row.row_number}: Missing category '{row.category}' for {row.type.value}"
+                    translate(
+                        "Row {value}: Missing category '{value2}' for {value3}",
+                        value=row.row_number,
+                        value2=row.category,
+                        value3=row.type.value,
+                    )
                 )
             if row.is_reimbursement and row.type != TransactionType.income:
                 errors.append(
-                    f"Row {row.row_number}: IsReimbursement can only be set for income transactions"
+                    translate(
+                        "Row {value}: IsReimbursement can only be set for income transactions",
+                        value=row.row_number,
+                    )
                 )
             if row.amount_cents > MAX_AMOUNT_CENTS:
-                errors.append(f"Row {row.row_number}: Amount is too large")
+                errors.append(
+                    translate("Row {value}: Amount is too large", value=row.row_number)
+                )
             if not MIN_LEDGER_DATE <= row.date <= MAX_LEDGER_DATE:
                 errors.append(
-                    f"Row {row.row_number}: Date must fall between "
-                    f"{MIN_LEDGER_DATE} and {MAX_LEDGER_DATE}"
+                    translate(
+                        "Row {value}: Date must fall between {MIN_LEDGER_DATE} and {MAX_LEDGER_DATE}",
+                        value=row.row_number,
+                        MIN_LEDGER_DATE=MIN_LEDGER_DATE,
+                        MAX_LEDGER_DATE=MAX_LEDGER_DATE,
+                    )
                 )
             preview_rows.append(
                 {
@@ -8084,7 +8139,10 @@ class BudgetService:
                 raise ValueError("Budgets can only be set for expense categories")
             if category.archived_at is not None:
                 raise ValueError(
-                    f"{category.name} is archived. Restore it to change its budget."
+                    translate(
+                        "{value} is archived. Restore it to change its budget.",
+                        value=category.name,
+                    )
                 )
 
         stmt = select(BudgetTemplate).where(
@@ -8154,7 +8212,10 @@ class BudgetService:
                 raise ValueError("Budgets can only be set for expense categories")
             if category.archived_at is not None:
                 raise ValueError(
-                    f"{category.name} is archived. Restore it to change its budget."
+                    translate(
+                        "{value} is archived. Restore it to change its budget.",
+                        value=category.name,
+                    )
                 )
 
         category_filter = (
@@ -8273,7 +8334,10 @@ class BudgetService:
                 raise ValueError("Budgets can only be set for expense categories")
             if category.archived_at is not None:
                 raise ValueError(
-                    f"{category.name} is archived. Restore it to change its budget."
+                    translate(
+                        "{value} is archived. Restore it to change its budget.",
+                        value=category.name,
+                    )
                 )
 
         stmt = select(BudgetOverride).where(
@@ -8406,7 +8470,11 @@ class BudgetService:
         for category_id in sorted(scopes, key=lambda v: (-1 if v is None else v)):
             override = overrides_by_scope.get(category_id)
             if override:
-                label = override.category.name if override.category else "Overall"
+                label = (
+                    override.category.name
+                    if override.category
+                    else translate("Overall")
+                )
                 effective.append(
                     BudgetService.EffectiveBudget(
                         scope_category_id=category_id,
@@ -8419,7 +8487,7 @@ class BudgetService:
                 continue
             tmpl = templates_latest.get(category_id)
             if tmpl:
-                label = tmpl.category.name if tmpl.category else "Overall"
+                label = tmpl.category.name if tmpl.category else translate("Overall")
                 effective.append(
                     BudgetService.EffectiveBudget(
                         scope_category_id=category_id,
@@ -8970,7 +9038,7 @@ class BudgetService:
             rows.append(
                 {
                     "category_id": category_id,
-                    "name": category.name if category else "Overall",
+                    "name": category.name if category else translate("Overall"),
                     "icon": category.icon if category else None,
                     "first_month": first_months.get(category_id),
                     "cells": [
@@ -9004,7 +9072,7 @@ class BudgetService:
             templates_latest.keys(), key=lambda v: (-1 if v is None else v)
         ):
             tmpl = templates_latest[category_id]
-            label = tmpl.category.name if tmpl.category else "Overall"
+            label = tmpl.category.name if tmpl.category else translate("Overall")
             effective.append(
                 BudgetService.EffectiveBudget(
                     scope_category_id=category_id,
@@ -9276,7 +9344,8 @@ class DigestService:
                     "transaction_id": txn.id,
                     "rule_id": txn.origin_rule_id,
                     "rule_name": (
-                        txn.origin_rule.name or txn.origin_rule.category.name
+                        txn.origin_rule.name
+                        or CategoryService.display_name(txn.origin_rule.category.name)
                         if txn.origin_rule
                         else ""
                     ),

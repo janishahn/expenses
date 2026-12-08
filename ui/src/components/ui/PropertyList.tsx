@@ -1,3 +1,4 @@
+import { t } from "../../i18n/messages"
 import { createContext, forwardRef, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react"
 import type { Icon } from "@phosphor-icons/react"
 import { Link } from "react-router-dom"
@@ -222,7 +223,7 @@ export function InlineText({
       <button
         ref={editButton}
         type="button"
-        aria-label={`Edit ${label}`}
+        aria-label={t("Edit {label}", { label })}
         className={clsx(className, s.ed, !value && s.faint)}
         onClick={() => setDraft(value)}
       >

@@ -116,13 +116,13 @@ struct LocalUnlockGate<Content: View>: View {
         _ = context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
         switch context.biometryType {
         case .faceID:
-            return "Face ID"
+            return AppLanguage.text("Face ID")
         case .touchID:
-            return "Touch ID"
+            return AppLanguage.text("Touch ID")
         case .opticID:
-            return "Optic ID"
+            return AppLanguage.text("Optic ID")
         default:
-            return "Passcode"
+            return AppLanguage.text("Passcode")
         }
     }
 
@@ -205,7 +205,7 @@ struct LocalUnlockGate<Content: View>: View {
         unlockState = .authenticating
 
         let context = LAContext()
-        context.localizedCancelTitle = "Cancel"
+        context.localizedCancelTitle = AppLanguage.text("Cancel")
         // Without a device passcode, only the account password unlocks the app.
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else {
             unlockState = .unavailable
@@ -215,9 +215,9 @@ struct LocalUnlockGate<Content: View>: View {
         do {
             let success = try await context.evaluatePolicy(
                 .deviceOwnerAuthentication,
-                localizedReason: "Unlock your expenses tracker."
+                localizedReason: AppLanguage.text("Unlock your expenses tracker.")
             )
-            unlockState = success ? .unlocked : .failed("Authentication failed.")
+            unlockState = success ? .unlocked : .failed(AppLanguage.text("Authentication failed."))
             if success {
                 lastProtectedAt = nil
             }
@@ -335,7 +335,7 @@ private struct LockedSignInView: View {
                 }
             }
         } actions: {
-            AuthPrimaryButton("Sign in") {
+            AuthPrimaryButton(AppLanguage.text("Sign in")) {
                 Task { await signIn() }
             }
             .disabled(!canSubmit)
@@ -378,10 +378,10 @@ private struct LockCover: View {
     }
 }
 
-#Preview("Locked") {
+#Preview(AppLanguage.text("Locked")) {
     LockedSignInView(
         model: AppModel(),
-        biometricLabel: "Face ID",
+        biometricLabel: AppLanguage.text("Face ID"),
         biometricSystemImage: "faceid",
         showsBiometricUnlock: true,
         isAuthenticating: false,

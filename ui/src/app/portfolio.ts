@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { useQueries, useQuery, type QueryClient } from "@tanstack/react-query"
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch } from "./api"
@@ -31,22 +32,22 @@ export function refreshAfterLookup(queryClient: QueryClient): void {
 }
 
 export const BOOKING_KIND_LABEL: Record<PortfolioTransactionKind, string> = {
-  buy: "Buy",
-  sell: "Sell",
-  dividend: "Dividend",
-  fee: "Fee",
-  tax: "Tax",
-  transfer_in: "Shares transferred in",
-  transfer_out: "Shares transferred out",
-  split: "Split",
+  buy: t("Buy"),
+  sell: t("Sell"),
+  dividend: t("Dividend"),
+  fee: t("Fee"),
+  tax: t("Tax"),
+  transfer_in: t("Shares transferred in"),
+  transfer_out: t("Shares transferred out"),
+  split: t("Split"),
 }
 
 export const INSTRUMENT_KIND_LABEL: Record<NonNullable<PortfolioInstrument["kind"]>, string> = {
-  stock: "Stock",
+  stock: t("Stock"),
   etf: "ETF",
-  fund: "Fund",
+  fund: t("Fund"),
   etc: "ETC",
-  other: "Other",
+  other: t("Other"),
 }
 
 // A security's name until symbol lookup finds one: its ISIN.
@@ -62,8 +63,8 @@ export function instrumentSlot(instrument: Pick<PortfolioInstrument, "id">): num
 // The name of a depot, or of a booking's depot; a paper depot says so wherever it is named.
 export function depotName(accounts: PortfolioAccount[] | undefined, accountId: number): string {
   const account = accounts?.find((entry) => entry.id === accountId)
-  if (!account) return "Depot"
-  return account.kind === "paper" ? `${account.name} (paper)` : account.name
+  if (!account) return t("Depot")
+  return account.kind === "paper" ? t("{name} (paper)", { name: account.name }) : account.name
 }
 
 // A booking's name in a list: its security, or for a fee or tax without one, its depot.
@@ -122,7 +123,7 @@ export function useOpenHolding(): (path: string) => void {
 // The portfolio view a holding was opened from, such as the closed list, else `fallback`.
 export function useHoldingParent(fallback = "/portfolio"): { label: string; to: string } {
   const from = (useLocation().state as { from?: unknown } | null)?.from
-  return { label: "Portfolio", to: typeof from === "string" && from.startsWith("/portfolio") ? from : fallback }
+  return { label: t("Portfolio"), to: typeof from === "string" && from.startsWith("/portfolio") ? from : fallback }
 }
 
 export function useDepots() {
@@ -196,7 +197,7 @@ export function dayChangePercent(holding: Pick<PortfolioHolding, "value_cents" |
 // market opens.
 export function changeDay(priceDates: string[]): string {
   const latest = priceDates.reduce((last, date) => (date > last ? date : last), "")
-  return !latest || latest === localIsoDate() ? "today" : `on ${shortDateLabel(latest)}`
+  return !latest || latest === localIsoDate() ? t("today") : t("on {date}", { date: shortDateLabel(latest) })
 }
 
 // A decimal typed by the user as an integer of `places` decimal places, exactly: "238,15" with 6
@@ -222,11 +223,11 @@ export function parseScaled(raw: string, places: number): number | null {
 
 // The comparison ETFs on offer. Each is accumulating, so its price includes its dividends.
 export const BENCHMARK_PRESETS = [
-  { isin: "IE00B4L5Y983", label: "MSCI World (EUNL)" },
-  { isin: "IE00B6R52259", label: "MSCI ACWI (IUSQ)" },
-  { isin: "IE00B5BMR087", label: "S&P 500 (SXR8)" },
-  { isin: "DE0005933931", label: "DAX (EXS1)" },
-  { isin: "IE00B53L3W79", label: "EURO STOXX 50 (SXRT)" },
+  { isin: "IE00B4L5Y983", label: t("MSCI World (EUNL)") },
+  { isin: "IE00B6R52259", label: t("MSCI ACWI (IUSQ)") },
+  { isin: "IE00B5BMR087", label: t("S&P 500 (SXR8)") },
+  { isin: "DE0005933931", label: t("DAX (EXS1)") },
+  { isin: "IE00B53L3W79", label: t("EURO STOXX 50 (SXRT)") },
 ] as const
 
 // The comparison security's name in a legend: its preset label, else its own name.
@@ -243,15 +244,15 @@ export function usePreferences() {
 }
 
 // Holdings without any price count as nothing in a total, so a figure that leaves them out says so.
-export const unpricedText = (count: number) => `Excludes ${count === 1 ? "1 unpriced holding" : `${formatCount(count)} unpriced holdings`}`
+export const unpricedText = (count: number) => count === 1 ? t("Excludes 1 unpriced holding") : t("Excludes {count} unpriced holdings", { count: formatCount(count) })
 
 // What the ledger derives from the bank's holdings files and from sales of shares never booked.
 // Derived entries are never stored or edited; a booking that explains one makes it go away.
 export const DERIVED_LABEL: Record<PortfolioDerivedEntry["reason"], string> = {
-  starting_balance: "Starting balance",
-  not_in_history: "Not in your history",
-  not_at_bank: "No longer at the bank",
-  missing_shares: "Shares missing before this sale",
+  starting_balance: t("Starting balance"),
+  not_in_history: t("Not in your history"),
+  not_at_bank: t("No longer at the bank"),
+  missing_shares: t("Shares missing before this sale"),
 }
 
 // The holdings files and derived entries of the given depots, one request per depot, so paper
@@ -295,4 +296,6 @@ export function missingBookings(entries: PortfolioDerivedEntry[]): PortfolioDeri
 }
 
 // A realized total leaves out sales of shares never booked, whose cost is unknown, and says so.
-export const unknownCostText = (count: number) => `Leaves out ${count === 1 ? "1 sale" : `${formatCount(count)} sales`} with unknown cost`
+export const unknownCostText = (count: number) => count === 1 ? t("Leaves out 1 sale with unknown cost") : t("Leaves out {count} sales with unknown cost", { count: formatCount(count) })
+
+export const salesCountText = (count: number) => count === 1 ? t("1 sale") : t("{count} sales", { count: formatCount(count) })

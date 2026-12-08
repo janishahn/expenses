@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { useState, type FormEvent, type ReactElement, type ReactNode } from "react"
 import { Button } from "./ui/Button"
 import { Popover, PopoverActions } from "./ui/Popover"
@@ -11,7 +12,7 @@ export function FormPopover({
   onOpen,
   onSubmit,
   error,
-  submitLabel = "Save",
+  submitLabel = t("Save"),
   extraAction,
   children,
 }: {

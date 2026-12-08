@@ -22,7 +22,10 @@ struct CategoryGlyph: View {
 
 struct CategoryIconOption: Identifiable {
     let key: String
-    let label: String
+    let untranslatedLabel: String
+    var label: String {
+        AppLanguage.bundle.localizedString(forKey: "category icon: \(untranslatedLabel)", value: untranslatedLabel, table: nil)
+    }
     let symbolName: String
 
     var id: String { key }
@@ -30,44 +33,51 @@ struct CategoryIconOption: Identifiable {
 
 let defaultCategoryIconKey = "currency-circle-dollar"
 
+extension String {
+    /// Only call this for category names. The reserved name is stored in English.
+    var categoryDisplayName: String {
+        lowercased() == "uncategorized" ? AppLanguage.text("Uncategorized") : self
+    }
+}
+
 let uncategorizedSymbolName = categorySymbolName(for: resolvedCategoryIconKey(nil, name: "Uncategorized"))
 
 let categoryIconOptions = [
-    CategoryIconOption(key: "house", label: "Housing", symbolName: "house"),
-    CategoryIconOption(key: "coffee", label: "Coffee", symbolName: "cup.and.saucer"),
-    CategoryIconOption(key: "car", label: "Car", symbolName: "car"),
-    CategoryIconOption(key: "heart", label: "Health", symbolName: "heart"),
-    CategoryIconOption(key: "music-notes", label: "Music", symbolName: "music.note"),
-    CategoryIconOption(key: "shopping-cart", label: "Shopping", symbolName: "cart"),
-    CategoryIconOption(key: "lightning", label: "Utilities", symbolName: "bolt"),
-    CategoryIconOption(key: "briefcase", label: "Work", symbolName: "briefcase"),
-    CategoryIconOption(key: "airplane", label: "Travel", symbolName: "airplane"),
-    CategoryIconOption(key: "fork-knife", label: "Dining", symbolName: "fork.knife"),
-    CategoryIconOption(key: "piggy-bank", label: "Savings", symbolName: "dollarsign.bank.building"),
-    CategoryIconOption(key: "graduation-cap", label: "Education", symbolName: "graduationcap"),
-    CategoryIconOption(key: "gift", label: "Gifts", symbolName: "gift"),
-    CategoryIconOption(key: "scissors", label: "Personal care", symbolName: "scissors"),
-    CategoryIconOption(key: "t-shirt", label: "Clothing", symbolName: "tshirt"),
-    CategoryIconOption(key: "barbell", label: "Fitness", symbolName: "dumbbell"),
-    CategoryIconOption(key: "film-strip", label: "Movies", symbolName: "film"),
-    CategoryIconOption(key: "game-controller", label: "Games", symbolName: "gamecontroller"),
-    CategoryIconOption(key: "book", label: "Books", symbolName: "book"),
-    CategoryIconOption(key: "wifi-high", label: "Internet", symbolName: "wifi"),
-    CategoryIconOption(key: "device-mobile", label: "Mobile", symbolName: "iphone"),
-    CategoryIconOption(key: "credit-card", label: "Card", symbolName: "creditcard"),
-    CategoryIconOption(key: "receipt", label: "Receipts", symbolName: "receipt"),
-    CategoryIconOption(key: "money", label: "Cash", symbolName: "banknote"),
-    CategoryIconOption(key: "trend-up", label: "Investments", symbolName: "chart.line.uptrend.xyaxis"),
-    CategoryIconOption(key: "buildings", label: "Buildings", symbolName: "building.2"),
-    CategoryIconOption(key: "baby", label: "Family", symbolName: "figure.child"),
-    CategoryIconOption(key: "dog", label: "Pets", symbolName: "dog"),
-    CategoryIconOption(key: "stethoscope", label: "Medical", symbolName: "stethoscope"),
-    CategoryIconOption(key: "palette", label: "Creative", symbolName: "paintpalette"),
-    CategoryIconOption(key: "bus", label: "Transit", symbolName: "bus"),
-    CategoryIconOption(key: "gas-pump", label: "Fuel", symbolName: "fuelpump"),
-    CategoryIconOption(key: "package", label: "Packages", symbolName: "shippingbox"),
-    CategoryIconOption(key: "globe", label: "Global", symbolName: "globe"),
-    CategoryIconOption(key: defaultCategoryIconKey, label: "General", symbolName: "dollarsign.circle"),
+    CategoryIconOption(key: "house", untranslatedLabel: "Housing", symbolName: "house"),
+    CategoryIconOption(key: "coffee", untranslatedLabel: "Coffee", symbolName: "cup.and.saucer"),
+    CategoryIconOption(key: "car", untranslatedLabel: "Car", symbolName: "car"),
+    CategoryIconOption(key: "heart", untranslatedLabel: "Health", symbolName: "heart"),
+    CategoryIconOption(key: "music-notes", untranslatedLabel: "Music", symbolName: "music.note"),
+    CategoryIconOption(key: "shopping-cart", untranslatedLabel: "Shopping", symbolName: "cart"),
+    CategoryIconOption(key: "lightning", untranslatedLabel: "Utilities", symbolName: "bolt"),
+    CategoryIconOption(key: "briefcase", untranslatedLabel: "Work", symbolName: "briefcase"),
+    CategoryIconOption(key: "airplane", untranslatedLabel: "Travel", symbolName: "airplane"),
+    CategoryIconOption(key: "fork-knife", untranslatedLabel: "Dining", symbolName: "fork.knife"),
+    CategoryIconOption(key: "piggy-bank", untranslatedLabel: "Savings", symbolName: "dollarsign.bank.building"),
+    CategoryIconOption(key: "graduation-cap", untranslatedLabel: "Education", symbolName: "graduationcap"),
+    CategoryIconOption(key: "gift", untranslatedLabel: "Gifts", symbolName: "gift"),
+    CategoryIconOption(key: "scissors", untranslatedLabel: "Personal care", symbolName: "scissors"),
+    CategoryIconOption(key: "t-shirt", untranslatedLabel: "Clothing", symbolName: "tshirt"),
+    CategoryIconOption(key: "barbell", untranslatedLabel: "Fitness", symbolName: "dumbbell"),
+    CategoryIconOption(key: "film-strip", untranslatedLabel: "Movies", symbolName: "film"),
+    CategoryIconOption(key: "game-controller", untranslatedLabel: "Games", symbolName: "gamecontroller"),
+    CategoryIconOption(key: "book", untranslatedLabel: "Books", symbolName: "book"),
+    CategoryIconOption(key: "wifi-high", untranslatedLabel: "Internet", symbolName: "wifi"),
+    CategoryIconOption(key: "device-mobile", untranslatedLabel: "Mobile", symbolName: "iphone"),
+    CategoryIconOption(key: "credit-card", untranslatedLabel: "Card", symbolName: "creditcard"),
+    CategoryIconOption(key: "receipt", untranslatedLabel: "Receipts", symbolName: "receipt"),
+    CategoryIconOption(key: "money", untranslatedLabel: "Cash", symbolName: "banknote"),
+    CategoryIconOption(key: "trend-up", untranslatedLabel: "Investments", symbolName: "chart.line.uptrend.xyaxis"),
+    CategoryIconOption(key: "buildings", untranslatedLabel: "Buildings", symbolName: "building.2"),
+    CategoryIconOption(key: "baby", untranslatedLabel: "Family", symbolName: "figure.child"),
+    CategoryIconOption(key: "dog", untranslatedLabel: "Pets", symbolName: "dog"),
+    CategoryIconOption(key: "stethoscope", untranslatedLabel: "Medical", symbolName: "stethoscope"),
+    CategoryIconOption(key: "palette", untranslatedLabel: "Creative", symbolName: "paintpalette"),
+    CategoryIconOption(key: "bus", untranslatedLabel: "Transit", symbolName: "bus"),
+    CategoryIconOption(key: "gas-pump", untranslatedLabel: "Fuel", symbolName: "fuelpump"),
+    CategoryIconOption(key: "package", untranslatedLabel: "Packages", symbolName: "shippingbox"),
+    CategoryIconOption(key: "globe", untranslatedLabel: "Global", symbolName: "globe"),
+    CategoryIconOption(key: defaultCategoryIconKey, untranslatedLabel: "General", symbolName: "dollarsign.circle"),
 ]
 
 private let additionalCategorySymbolNames: [String: String] = [
@@ -225,11 +235,15 @@ private let additionalCategorySymbolNames: [String: String] = [
 let allCategoryIconOptions = categoryIconOptions + additionalCategorySymbolNames.keys
     .filter { key in !categoryIconOptions.contains { $0.key == key } }
     .sorted()
-    .map { CategoryIconOption(key: $0, label: categoryIconLabel($0), symbolName: additionalCategorySymbolNames[$0]!) }
+    .map { key in
+        let words = key.replacingOccurrences(of: "-", with: " ")
+        let label = words.prefix(1).uppercased() + words.dropFirst()
+        return CategoryIconOption(key: key, untranslatedLabel: label, symbolName: additionalCategorySymbolNames[key]!)
+    }
 
 /// "Housing" for a curated icon, or "Shopping bag" from the key "shopping-bag".
 func categoryIconLabel(_ key: String) -> String {
-    if let option = categoryIconOption(for: key) {
+    if let option = allCategoryIconOptions.first(where: { $0.key == key }) {
         return option.label
     }
     let words = key.replacingOccurrences(of: "-", with: " ")

@@ -1,3 +1,4 @@
+import { t } from "../../i18n/messages"
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { Dialog as DialogPrimitive } from "radix-ui"
@@ -113,7 +114,7 @@ export function Dialog({
             <span className={s.sp} />
             {closable ? (
               <DialogPrimitive.Close asChild>
-                <IconButton icon={XIcon} label="Close" tooltip={false} />
+                <IconButton icon={XIcon} label={t("Close")} tooltip={false} />
               </DialogPrimitive.Close>
             ) : null}
           </div>
@@ -179,13 +180,13 @@ export function ConfirmDialogHost() {
         <>
           <span className={s.sp} />
           <Button variant="ghost" onClick={() => settle(false)}>
-            {request?.cancelLabel ?? "Cancel"}
+            {request?.cancelLabel ?? t("Cancel")}
           </Button>
           <Button
             variant={request?.tone === "primary" ? "primary" : "dangerFill"}
             onClick={() => settle(true)}
           >
-            {request?.confirmLabel ?? "Delete"}
+            {request?.confirmLabel ?? t("Delete")}
           </Button>
         </>
       }

@@ -26,17 +26,17 @@ struct AIUsageView: View {
         List {
             switch usage {
             case nil:
-                LoadingStateSection(title: "Loading usage")
+                LoadingStateSection(title: AppLanguage.text("Loading usage"))
             case .failure(let error) where error.statusCode == 403:
-                AdminUnlockSection(title: "Admin access expired") {
+                AdminUnlockSection(title: AppLanguage.text("Admin access expired")) {
                     await load()
                 }
             case .failure(let error):
-                UnavailableStateSection(title: "Usage is unavailable", systemImage: "exclamationmark.triangle", message: error.message) {
+                UnavailableStateSection(title: AppLanguage.text("Usage is unavailable"), systemImage: "exclamationmark.triangle", message: error.message) {
                     await load()
                 }
             case .success(let usage) where usage.totals.runs == 0:
-                UnavailableStateSection(title: "No AI usage", systemImage: "chart.bar")
+                UnavailableStateSection(title: AppLanguage.text("No AI usage"), systemImage: "chart.bar")
             case .success(let usage):
                 summary(usage.totals)
                 AIUsageChartSection(usage: usage)
@@ -48,7 +48,7 @@ struct AIUsageView: View {
                 }
             }
         }
-        .navigationTitle(scope?.model ?? "AI Usage")
+        .navigationTitle(scope?.model ?? AppLanguage.text("AI Usage"))
         .navigationSubtitle(scope.map { AIUsage.featureName($0.feature) } ?? period.title)
         .expensesScreenStyle()
         .toolbar {
@@ -86,32 +86,32 @@ struct AIUsageView: View {
         Section {
             MetricGrid {
                 GridRow {
-                    Metric("Cost") {
+                    Metric(AppLanguage.text("Cost")) {
                         Text(cost(totals.pricedRuns, totals.costUSD))
                     } detail: {
                         if totals.pricedRuns == 0 {
                             Text("No prices reported")
                         } else if totals.pricedRuns < totals.runs {
-                            Text("\(totals.pricedRuns.formatted()) of \(totals.runs.formatted()) runs priced")
+                            Text("\(totals.pricedRuns.formatted(.number.locale(AppLanguage.locale))) of \(totals.runs.formatted(.number.locale(AppLanguage.locale))) runs priced")
                         }
                     }
-                    Metric("Tokens") {
-                        Text(totals.totalTokens.formatted())
+                    Metric(AppLanguage.text("Tokens")) {
+                        Text(totals.totalTokens.formatted(.number.locale(AppLanguage.locale)))
                     } detail: {
-                        Text("\(totals.cachedInputTokens.formatted()) cached")
+                        Text("\(totals.cachedInputTokens.formatted(.number.locale(AppLanguage.locale))) cached")
                     }
                 }
                 GridRow {
-                    Metric("Runs") {
-                        Text(totals.runs.formatted())
+                    Metric(AppLanguage.text("Runs")) {
+                        Text(totals.runs.formatted(.number.locale(AppLanguage.locale)))
                     } detail: {
                         if totals.failedRuns > 0 {
-                            Text("\(totals.failedRuns.formatted()) failed")
+                            Text("\(totals.failedRuns.formatted(.number.locale(AppLanguage.locale))) failed")
                         }
                     }
                     if showsChats {
-                        Metric("Chats") {
-                            Text(totals.chats.formatted())
+                        Metric(AppLanguage.text("Chats")) {
+                            Text(totals.chats.formatted(.number.locale(AppLanguage.locale)))
                         } detail: {
                             Text("^[\(totals.turns) turn](inflect: true)")
                         }
@@ -134,7 +134,7 @@ struct AIUsageView: View {
     @ViewBuilder
     private func responseTime(_ totals: AIUsage.Totals) -> some View {
         if let p95 = totals.p95DurationMS {
-            Metric("Response time") {
+            Metric(AppLanguage.text("Response time")) {
                 Text(seconds(p95))
             } detail: {
                 Text("p95")
@@ -166,7 +166,7 @@ struct AIUsageView: View {
                     Text(
                         priced > 0
                             ? usd(group.reduce(0) { $0 + (Double($1.costUSD) ?? 0) })
-                            : "\(group.reduce(0) { $0 + $1.totalTokens }.formatted()) tokens"
+                            : tokenCount(group.reduce(0) { $0 + $1.totalTokens })
                     )
                     .font(.subheadline)
                     .monospacedDigit()
@@ -206,7 +206,7 @@ struct AIUsageView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Chats")
                 Spacer()
-                Text(usage.chatCount.formatted())
+                Text(usage.chatCount.formatted(.number.locale(AppLanguage.locale)))
                     .font(.subheadline)
                     .monospacedDigit()
             }
@@ -280,7 +280,7 @@ private struct AIUsageChartSection: View {
             .labelsHidden()
 
             if measure == .cost && usage.totals.pricedRuns == 0 {
-                ChartMessage(text: "No prices reported in this period.")
+                ChartMessage(text: AppLanguage.text("No prices reported in this period."))
             } else {
                 VStack(alignment: .leading, spacing: Spacing.m) {
                     chart(measure)
@@ -293,7 +293,7 @@ private struct AIUsageChartSection: View {
                 .padding(.vertical, Spacing.s)
             }
         } header: {
-            Text("By \(usage.bucket.rawValue)")
+            Text(bucketTitle(usage.bucket))
         }
         .expensesRowBackground()
     }
@@ -307,7 +307,7 @@ private struct AIUsageChartSection: View {
                 ForEach(usage.buckets.indices, id: \.self) { index in
                     let amount = value(slice, index, measure)
                     if amount > 0 {
-                        BarMark(x: .value("Period", keys[index]), y: .value(measure == .cost ? "Cost" : "Tokens", amount), width: .ratio(0.7))
+                        BarMark(x: .value(AppLanguage.text("Period"), keys[index]), y: .value(measure == .cost ? AppLanguage.text("Cost") : AppLanguage.text("Tokens"), amount), width: .ratio(0.7))
                             .foregroundStyle(
                                 ExpensesTheme.series(sliceIndex, for: scheme).opacity(selected == nil || selected == keys[index] ? 1 : 0.4)
                             )
@@ -346,7 +346,7 @@ private struct AIUsageChartSection: View {
                 AxisGridLine()
                 if let amount = value.as(Double.self) {
                     AxisValueLabel {
-                        Text(measure == .cost ? usd(amount) : amount.formatted(.number.notation(.compactName)))
+                        Text(measure == .cost ? usd(amount) : amount.formatted(.number.locale(AppLanguage.locale).notation(.compactName)))
                     }
                 }
             }
@@ -359,7 +359,7 @@ private struct AIUsageChartSection: View {
     }
 
     private func figure(_ slice: AIUsage.Slice, _ index: Int, _ measure: Measure) -> String {
-        measure == .cost ? usd(Double(slice.bucketCostUSD[index]) ?? 0) : slice.bucketTokens[index].formatted()
+        measure == .cost ? usd(Double(slice.bucketCostUSD[index]) ?? 0) : slice.bucketTokens[index].formatted(.number.locale(AppLanguage.locale))
     }
 
     // "qwen3 on local"; "for receipt items" joins it when the same model serves several features.
@@ -373,7 +373,7 @@ private struct AIUsageChartSection: View {
 
     // Buckets decode as UTC midnight, so they format in UTC.
     private func label(_ index: Int) -> String {
-        let style = Date.FormatStyle(timeZone: .gmt)
+        let style = Date.FormatStyle(locale: AppFormatters.displayLocale, timeZone: .gmt)
         let start = usage.buckets[index]
         switch usage.bucket {
         case .day:
@@ -386,17 +386,17 @@ private struct AIUsageChartSection: View {
     }
 
     private func title(_ index: Int) -> String {
-        let style = Date.FormatStyle(timeZone: .gmt)
+        let style = Date.FormatStyle(locale: AppFormatters.displayLocale, timeZone: .gmt)
         let start = usage.buckets[index]
         let title = switch usage.bucket {
         case .day:
             start.formatted(style.day().month(.abbreviated))
         case .week:
-            "Week of \(start.formatted(style.day().month(.abbreviated)))"
+            AppLanguage.text("Week of \(start.formatted(style.day().month(.abbreviated)))")
         case .month:
             start.formatted(style.month(.wide).year())
         }
-        return index == usage.buckets.count - 1 ? "\(title) so far" : title
+        return index == usage.buckets.count - 1 ? AppLanguage.text("\(title) so far") : title
     }
 }
 
@@ -414,19 +414,19 @@ struct AIUsageChatView: View {
         List {
             switch detail {
             case nil:
-                LoadingStateSection(title: "Loading chat usage")
+                LoadingStateSection(title: AppLanguage.text("Loading chat usage"))
             case .failure(let error) where error.statusCode == 403:
-                AdminUnlockSection(title: "Admin access expired") {
+                AdminUnlockSection(title: AppLanguage.text("Admin access expired")) {
                     await load()
                 }
             case .failure(let error):
-                UnavailableStateSection(title: "Chat usage is unavailable", systemImage: "exclamationmark.triangle", message: error.message) {
+                UnavailableStateSection(title: AppLanguage.text("Chat usage is unavailable"), systemImage: "exclamationmark.triangle", message: error.message) {
                     await load()
                 }
             case .success(let detail):
                 summary(detail)
                 // A long chat lists its latest turns, as the Assistant does.
-                Section(detail.runs.count < detail.chat.turns ? "Latest \(detail.runs.count) Turns" : "Turns") {
+                Section(detail.runs.count < detail.chat.turns ? AppLanguage.text("Latest \(detail.runs.count) Turns") : AppLanguage.text("Turns")) {
                     ForEach(Array(detail.runs.enumerated()), id: \.offset) { _, run in
                         TrailingRow {
                             VStack(alignment: .leading, spacing: Spacing.xxs) {
@@ -438,7 +438,7 @@ struct AIUsageChatView: View {
                                 }
                             }
                         } trailing: {
-                            Text(run.costUSD.map { usd($0) } ?? "\(run.totalTokens.formatted()) tokens")
+                            Text(run.costUSD.map { usd($0) } ?? tokenCount(run.totalTokens))
                                 .monospacedDigit()
                         }
                         .accessibilityElement(children: .combine)
@@ -477,20 +477,20 @@ struct AIUsageChatView: View {
         let models = detail.models.map { used in used.backend.map { "\(used.model) on \($0)" } ?? used.model }
         return Section {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
-                Text(chat.pricedRuns > 0 ? usd(Double(chat.costUSD) ?? 0) : "\(chat.totalTokens.formatted()) tokens")
+                Text(chat.pricedRuns > 0 ? usd(Double(chat.costUSD) ?? 0) : tokenCount(chat.totalTokens))
                     .font(.title2.weight(.semibold))
                 if chat.pricedRuns > 0 {
-                    Text("\(chat.totalTokens.formatted()) tokens")
+                    Text(tokenCount(chat.totalTokens))
                         .foregroundStyle(.secondary)
                 }
             }
             .monospacedDigit()
             .padding(.vertical, Spacing.xs)
-            LabeledContent("User", value: chat.username ?? "Removed user")
+            LabeledContent("User", value: chat.username ?? AppLanguage.text("Removed user"))
             LabeledContent("Started", value: AppFormatters.occurred(chat.startedAt))
-            LabeledContent("Turns", value: chat.turns.formatted())
+            LabeledContent("Turns", value: chat.turns.formatted(.number.locale(AppLanguage.locale)))
             LabeledContent("Model", value: models.joined(separator: ", "))
-            LabeledContent("Tool calls", value: detail.toolCalls.formatted())
+            LabeledContent("Tool calls", value: detail.toolCalls.formatted(.number.locale(AppLanguage.locale)))
         }
         .expensesRowBackground()
     }
@@ -498,13 +498,13 @@ struct AIUsageChatView: View {
     private func status(_ status: AIUsageChatDetail.Run.Status) -> String {
         switch status {
         case .running:
-            "Running"
+            AppLanguage.text("Running")
         case .completed:
-            "Completed"
+            AppLanguage.text("Completed")
         case .failed:
-            "Failed"
+            AppLanguage.text("Failed")
         case .stopped:
-            "Stopped"
+            AppLanguage.text("Stopped")
         }
     }
 
@@ -520,8 +520,16 @@ struct AIUsageChatView: View {
 
 /// "$0.0123", "$1.84": costs under a dollar keep three significant digits, so a fraction
 /// of a cent stays short.
+private func bucketTitle(_ bucket: AIUsage.Bucket) -> String {
+    switch bucket {
+    case .day: AppLanguage.text("By day")
+    case .week: AppLanguage.text("By week")
+    case .month: AppLanguage.text("By month")
+    }
+}
+
 private func usd(_ amount: Double) -> String {
-    let locale = Locale(identifier: "en_US")
+    let locale = AppLanguage.locale
     let figure = abs(amount) < 1
         ? amount.formatted(.number.precision(.significantDigits(1...3)).locale(locale))
         : amount.formatted(.number.precision(.fractionLength(2)).locale(locale))
@@ -532,9 +540,13 @@ private func usd(_ decimal: String) -> String {
     usd(Double(decimal) ?? 0)
 }
 
+private func tokenCount(_ count: Int) -> String {
+    count == 1 ? AppLanguage.text("1 token") : AppLanguage.text("\(count.formatted(.number.locale(AppLanguage.locale))) tokens")
+}
+
 // The cost, or the tokens when no backend priced the runs, as for a self-hosted model.
 private func usageFigure(_ pricedRuns: Int, _ costUSD: String, tokens: Int) -> String {
-    pricedRuns > 0 ? usd(costUSD) : "\(tokens.formatted()) tokens"
+    pricedRuns > 0 ? usd(costUSD) : tokenCount(tokens)
 }
 
 private func cost(_ pricedRuns: Int, _ costUSD: String) -> String {
@@ -542,5 +554,5 @@ private func cost(_ pricedRuns: Int, _ costUSD: String) -> String {
 }
 
 private func seconds(_ milliseconds: Int) -> String {
-    "\((Double(milliseconds) / 1000).formatted(.number.precision(.fractionLength(0...1)))) s"
+    "\((Double(milliseconds) / 1000).formatted(.number.locale(AppLanguage.locale).precision(.fractionLength(0...1)))) s"
 }

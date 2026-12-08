@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import type { ReactElement } from "react"
 import { Combobox } from "./ui/Combobox"
 
@@ -13,7 +14,7 @@ export function TagPicker({
   options,
   selected,
   onChange,
-  label = "Tags",
+  label = t("Tags"),
   align,
 }: {
   trigger: ReactElement

@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { useQuery } from "@tanstack/react-query"
 import { DotsThreeIcon } from "@phosphor-icons/react/DotsThree"
 import { DownloadSimpleIcon } from "@phosphor-icons/react/DownloadSimple"
@@ -8,8 +9,8 @@ import { apiFetch } from "../app/api"
 import type { PortfolioReturns, PortfolioYearSummary } from "../app/api-types"
 import { formatCount, formatDateRange } from "../app/format"
 import { setPrivacy, usePrivacy } from "../app/privacy"
-import { TERMS, term } from "../app/terms"
-import { INSTRUMENT_KIND_LABEL, PORTFOLIO_KEY, holdingPath, instrumentName, localIsoDate, unknownCostText } from "../app/portfolio"
+import { term } from "../app/terms"
+import { INSTRUMENT_KIND_LABEL, PORTFOLIO_KEY, holdingPath, instrumentName, localIsoDate, salesCountText, unknownCostText } from "../app/portfolio"
 import { Amount, Gain, PercentChange } from "../components/ui/Amount"
 import { IconButton } from "../components/ui/Button"
 import { InstrumentGlyph } from "../components/ui/CategoryGlyph"
@@ -35,28 +36,23 @@ const CLOSED_COLUMNS: Columns = {
   mobileColumns: "18px minmax(0, 1fr) auto",
 }
 
-const plural = (count: number, word: string) => `${formatCount(count)} ${word}${count === 1 ? "" : "s"}`
 
 function ByKind({ summary }: { summary: PortfolioYearSummary }) {
   return (
-    <Sheet title="By kind" body="flush">
+    <Sheet title={t("By kind")} body="flush">
       {summary.kinds.length ? (
         <>
           <ListHead {...KIND_COLUMNS}>
-            <span>Kind</span>
-            <Cell align="right" hide="mobile">
-              Sales
-            </Cell>
-            <Cell align="right">Realized gain</Cell>
-            <Cell align="right" hide="mobile">
-              Dividends, gross
-            </Cell>
-            <Cell align="right">Dividends</Cell>
+            <span>{t("Kind")}</span>
+            <Cell align="right" hide="mobile">{t("Sales")}</Cell>
+            <Cell align="right">{t("Realized gain")}</Cell>
+            <Cell align="right" hide="mobile">{t("Dividends, gross")}</Cell>
+            <Cell align="right">{t("Dividends")}</Cell>
           </ListHead>
-          <List flat label="By kind">
+          <List flat label={t("By kind")}>
             {summary.kinds.map((totals) => (
               <Row key={totals.kind ?? "unknown"} {...KIND_COLUMNS}>
-                <Cell strong>{totals.kind ? INSTRUMENT_KIND_LABEL[totals.kind] : "Unknown kind"}</Cell>
+                <Cell strong>{totals.kind ? INSTRUMENT_KIND_LABEL[totals.kind] : t("Unknown kind")}</Cell>
                 <Cell align="right" tone="muted" hide="mobile">
                   {formatCount(totals.sales)}
                 </Cell>
@@ -75,7 +71,7 @@ function ByKind({ summary }: { summary: PortfolioYearSummary }) {
           </List>
         </>
       ) : (
-        <EmptyState inline>No sales or dividends in {summary.year}</EmptyState>
+        <EmptyState inline>{t("No sales or dividends in {year}", { year: summary.year })}</EmptyState>
       )}
     </Sheet>
   )
@@ -85,25 +81,25 @@ function ByKind({ summary }: { summary: PortfolioYearSummary }) {
 // January is the one for the year before.
 function Taxes({ summary }: { summary: PortfolioYearSummary }) {
   const { taxes } = summary
-  const lines: Array<[string, number]> = [
-    ["On sales", taxes.on_sales_cents],
-    ["On dividends", taxes.on_dividends_cents],
-    ["On purchases", taxes.on_purchases_cents],
-    [`Vorabpauschale for ${summary.year - 1}`, taxes.vorabpauschale_cents],
-    ["Other tax", taxes.other_cents],
-    ["Refunds", taxes.refunds_cents],
+  const lines: Array<[string, number, boolean?]> = [
+    [t("On sales"), taxes.on_sales_cents, true],
+    [t("On dividends"), taxes.on_dividends_cents, true],
+    [t("On purchases"), taxes.on_purchases_cents],
+    [t("Vorabpauschale for {value}", { value: summary.year - 1 }), taxes.vorabpauschale_cents],
+    [t("Other tax"), taxes.other_cents],
+    [t("Refunds"), taxes.refunds_cents],
   ]
   return (
-    <Sheet title="Taxes">
+    <Sheet title={t("Taxes")}>
       <PropertyList wide keepRows>
         {lines
-          .filter(([label, cents]) => cents || label === "On sales" || label === "On dividends")
+          .filter(([, cents, alwaysShow]) => cents || alwaysShow)
           .map(([label, cents]) => (
             <Property key={label} label={label}>
               <Amount cents={cents} kind={cents < 0 ? "signed" : "balance"} />
             </Property>
           ))}
-        <Property label="Total" strong>
+        <Property label={t("Total")} strong>
           <Amount cents={taxes.total_cents} kind={taxes.total_cents < 0 ? "signed" : "balance"} />
         </Property>
       </PropertyList>
@@ -115,15 +111,15 @@ function Taxes({ summary }: { summary: PortfolioYearSummary }) {
 // and the money paid in between; the strip's Gain is the rest.
 function YearValue({ value }: { value: NonNullable<PortfolioYearSummary["value"]> }) {
   return (
-    <Sheet title="Value" meta={formatDateRange(value.start_on, value.end_on)}>
+    <Sheet title={t("Value")} meta={formatDateRange(value.start_on, value.end_on)}>
       <PropertyList wide keepRows>
-        <Property label="Opening value">
+        <Property label={t("Opening value")}>
           <Amount cents={value.start_value_cents} />
         </Property>
-        <Property label="Net invested" definition={TERMS["Net invested"]}>
+        <Property {...term("Net invested")}>
           <Amount cents={value.net_invested_cents} kind="signed" />
         </Property>
-        <Property label="Closing value">
+        <Property label={t("Closing value")}>
           <Amount cents={value.end_value_cents} />
         </Property>
       </PropertyList>
@@ -134,23 +130,23 @@ function YearValue({ value }: { value: NonNullable<PortfolioYearSummary["value"]
 // Fees on trades are already in the realized gains, in the cost or the proceeds.
 function Fees({ summary }: { summary: PortfolioYearSummary }) {
   const { fees } = summary
-  const lines: Array<[string, number]> = [
-    ["On purchases", fees.on_purchases_cents],
-    ["On sales", fees.on_sales_cents],
-    ["On dividends", fees.on_dividends_cents],
-    ["Depot fees", fees.standalone_cents],
+  const lines: Array<[string, number, boolean?]> = [
+    [t("On purchases"), fees.on_purchases_cents, true],
+    [t("On sales"), fees.on_sales_cents, true],
+    [t("On dividends"), fees.on_dividends_cents],
+    [t("Depot fees"), fees.standalone_cents],
   ]
   return (
-    <Sheet title="Fees">
+    <Sheet title={t("Fees")}>
       <PropertyList wide keepRows>
         {lines
-          .filter(([label, cents]) => cents || label === "On purchases" || label === "On sales")
+          .filter(([, cents, alwaysShow]) => cents || alwaysShow)
           .map(([label, cents]) => (
             <Property key={label} label={label}>
               <Amount cents={cents} />
             </Property>
           ))}
-        <Property label="Total" strong>
+        <Property label={t("Total")} strong>
           <Amount cents={fees.total_cents} />
         </Property>
       </PropertyList>
@@ -161,25 +157,19 @@ function Fees({ summary }: { summary: PortfolioYearSummary }) {
 function ClosedPositions({ summary }: { summary: PortfolioYearSummary }) {
   const navigate = useNavigate()
   return (
-    <Sheet title="Closed positions" meta={summary.closed.length ? "Whole time held" : undefined} body="flush">
+    <Sheet title={t("Closed positions")} meta={summary.closed.length ? t("Whole time held") : undefined} body="flush">
       {summary.closed.length ? (
         <>
           <ListHead {...CLOSED_COLUMNS}>
             <span />
-            <span>Security</span>
-            <Cell hide="narrow">Held</Cell>
-            <Cell align="right" hide="mobile">
-              Realized gain
-            </Cell>
-            <Cell align="right" hide="narrow">
-              Dividends
-            </Cell>
-            <Cell align="right" hide="mobile">
-              Tax on sales
-            </Cell>
-            <Cell align="right">Result</Cell>
+            <span>{t("Security")}</span>
+            <Cell hide="narrow">{t("Held")}</Cell>
+            <Cell align="right" hide="mobile">{t("Realized gain")}</Cell>
+            <Cell align="right" hide="narrow">{t("Dividends")}</Cell>
+            <Cell align="right" hide="mobile">{t("Tax on sales")}</Cell>
+            <Cell align="right">{t("Result")}</Cell>
           </ListHead>
-          <List flat label="Closed positions">
+          <List flat label={t("Closed positions")}>
             {summary.closed.map((position) => (
               <Row
                 key={`${position.instrument.id}-${position.closed_on}`}
@@ -209,7 +199,7 @@ function ClosedPositions({ summary }: { summary: PortfolioYearSummary }) {
           </List>
         </>
       ) : (
-        <EmptyState inline>No positions closed in {summary.year}</EmptyState>
+        <EmptyState inline>{t("No positions closed in {year}", { year: summary.year })}</EmptyState>
       )}
     </Sheet>
   )
@@ -240,14 +230,10 @@ function YearSummaryPage() {
 
   const actions = (
     <>
-      <IconButton icon={hidden ? EyeIcon : EyeSlashIcon} label={hidden ? "Show amounts" : "Hide amounts"} aria-pressed={hidden} onClick={() => setPrivacy(!hidden)} />
-      <Menu label="More actions" trigger={<IconButton icon={DotsThreeIcon} label="More actions" />}>
-        <MenuItem icon={DownloadSimpleIcon} onSelect={() => exportCsv("bookings")}>
-          Export bookings CSV
-        </MenuItem>
-        <MenuItem icon={DownloadSimpleIcon} onSelect={() => exportCsv("closed")}>
-          Export closed positions CSV
-        </MenuItem>
+      <IconButton icon={hidden ? EyeIcon : EyeSlashIcon} label={hidden ? t("Show amounts") : t("Hide amounts")} aria-pressed={hidden} onClick={() => setPrivacy(!hidden)} />
+      <Menu label={t("More actions")} trigger={<IconButton icon={DotsThreeIcon} label={t("More actions")} />}>
+        <MenuItem icon={DownloadSimpleIcon} onSelect={() => exportCsv("bookings")}>{t("Export bookings CSV")}</MenuItem>
+        <MenuItem icon={DownloadSimpleIcon} onSelect={() => exportCsv("closed")}>{t("Export closed positions CSV")}</MenuItem>
       </Menu>
     </>
   )
@@ -264,15 +250,15 @@ function YearSummaryPage() {
   )
   if (summary.isLoading) {
     return (
-      <Panel title="Year summary" actions={actions} viewRow={viewRow}>
-        <LoadingBody label="Loading the year…" />
+      <Panel title={t("Year summary")} actions={actions} viewRow={viewRow}>
+        <LoadingBody label={t("Loading the year…")} />
       </Panel>
     )
   }
   if (!summary.data) {
     return (
-      <Panel title="Year summary" actions={actions} viewRow={viewRow}>
-        <ErrorBody message="Unable to load the year summary." />
+      <Panel title={t("Year summary")} actions={actions} viewRow={viewRow}>
+        <ErrorBody message={t("Unable to load the year summary.")} />
       </Panel>
     )
   }
@@ -288,30 +274,29 @@ function YearSummaryPage() {
     detail:
       period?.ttwror != null ? (
         <>
-          <PercentChange percent={period.ttwror * 100} /> return{data.year === thisYear ? " so far" : ""}
+          <PercentChange percent={period.ttwror * 100} /> {t("return")}{data.year === thisYear ? t(" so far") : ""}
         </>
       ) : returns.data || returns.isLoading ? undefined : (
-        "Unavailable"
+        t("Unavailable")
       ),
   }
   const realized: Metric = {
     ...term("Realized gain"),
     value: sales && data.unknown_cost_sales === sales ? "–" : <Gain cents={data.realized_gain_cents} />,
-    detail: data.unknown_cost_sales ? unknownCostText(data.unknown_cost_sales) : plural(sales, "sale"),
+    detail: data.unknown_cost_sales ? unknownCostText(data.unknown_cost_sales) : salesCountText(sales),
   }
   const dividends: Metric = {
-    label: "Dividends",
+    label: t("Dividends"),
     value: <Amount cents={data.dividends_net_cents} />,
     detail: data.dividends_tax_cents ? (
-      <>
-        Tax <Amount cents={data.dividends_tax_cents} />
+      <>{t("Tax")} <Amount cents={data.dividends_tax_cents} />
       </>
     ) : undefined,
   }
-  const taxes: Metric = { label: "Taxes", value: <Amount cents={data.taxes.total_cents} kind={data.taxes.total_cents < 0 ? "signed" : "balance"} /> }
+  const taxes: Metric = { label: t("Taxes"), value: <Amount cents={data.taxes.total_cents} kind={data.taxes.total_cents < 0 ? "signed" : "balance"} /> }
 
   return (
-    <Panel title="Year summary" actions={actions} viewRow={viewRow}>
+    <Panel title={t("Year summary")} actions={actions} viewRow={viewRow}>
       {isDesktop ? <MetricStrip metrics={[gain, realized, dividends, taxes]} /> : <SummaryCard lead={gain} metrics={[realized, dividends, taxes]} details />}
       {data.value ? <YearValue value={data.value} /> : null}
       <ByKind summary={data} />

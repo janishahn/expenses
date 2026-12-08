@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { Component, Suspense, lazy, useEffect, useState, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Outlet, useLocation, useNavigate } from "react-router-dom"
@@ -41,13 +42,13 @@ function PageFailed({ pathname }: { pathname: string }) {
   }, [])
 
   const title = navLabel(pathname) ?? "Expenses"
-  if (server === "checking") return <PanelLoading title={title} label="Loading page…" />
+  if (server === "checking") return <PanelLoading title={title} label={t("Loading page…")} />
   return (
     <Panel title={title}>
       {server === "unreachable" ? (
         <ServerReceipt onAnswered={() => window.location.reload()} />
       ) : (
-        <ErrorBody message="Unable to load this page." />
+        <ErrorBody message={t("Unable to load this page.")} />
       )}
     </Panel>
   )
@@ -64,8 +65,8 @@ class AddTransactionBoundary extends Component<{ children: ReactNode }, { failed
 
   componentDidCatch() {
     showToast({
-      message: "Unable to open the add form.",
-      action: { label: "Reload", onClick: () => window.location.reload() },
+      message: t("Unable to open the add form."),
+      action: { label: t("Reload"), onClick: () => window.location.reload() },
     })
   }
 

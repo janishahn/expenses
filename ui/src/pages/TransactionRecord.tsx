@@ -1,3 +1,5 @@
+import { t } from "../i18n/messages"
+import { categoryLabel } from "../app/categories"
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowBendUpLeftIcon } from "@phosphor-icons/react/ArrowBendUpLeft"
@@ -61,15 +63,15 @@ import { usePrivacy } from "../app/privacy"
 type LinkTo = (transactionId: number) => string
 
 const LIFESPANS = [
-  { days: 182, label: "6 months" },
-  { days: 365, label: "1 year" },
-  { days: 730, label: "2 years" },
-  { days: 1095, label: "3 years" },
-  { days: 1825, label: "5 years" },
+  { days: 182, label: t("6 months") },
+  { days: 365, label: t("1 year") },
+  { days: 730, label: t("2 years") },
+  { days: 1095, label: t("3 years") },
+  { days: 1825, label: t("5 years") },
 ]
 
 function lifespanLabel(days: number): string {
-  return LIFESPANS.find((entry) => entry.days === days)?.label ?? `${days} days`
+  return LIFESPANS.find((entry) => entry.days === days)?.label ?? t("{days} days", { days })
 }
 
 // An item with an end date still to come is in use, as on the server.
@@ -94,14 +96,14 @@ export function TransactionHead({ record }: { record: TransactionRecordState }) 
     <>
       <InlineText
         variant="title"
-        label="Title"
+        label={t("Title")}
         value={view.title}
         error={record.errors.title}
         onCancel={() => record.setError("title", null)}
         onSave={(next) => {
           const title = next.trim()
           if (!title) {
-            record.setError("title", "Enter a title.")
+            record.setError("title", t("Enter a title."))
             return false
           }
           return record.save("title", { title })
@@ -109,7 +111,7 @@ export function TransactionHead({ record }: { record: TransactionRecordState }) 
       />
       <InlineText
         variant="amount"
-        label="Amount"
+        label={t("Amount")}
         inputMode="decimal"
         value={amountInput(view.amount_cents)}
         display={<Amount cents={view.amount_cents} kind={view.type === "income" ? "income" : "expense"} />}
@@ -118,7 +120,7 @@ export function TransactionHead({ record }: { record: TransactionRecordState }) 
         onSave={(next) => {
           const cents = parseAmountCents(next)
           if (!cents) {
-            record.setError("amount", "Enter a valid amount.")
+            record.setError("amount", t("Enter a valid amount."))
             return false
           }
           return record.save("amount", { amount_cents: cents })
@@ -142,10 +144,10 @@ function DateProperty({ record }: { record: TransactionRecordState }) {
     if (draft && (draft !== current || record.errors.date)) void record.save("date", { occurred_at: draft })
   }
   return (
-    <Property label="Date" editable error={record.errors.date}>
+    <Property label={t("Date")} editable error={record.errors.date}>
       <Popover
         form
-        label="Date"
+        label={t("Date")}
         open={open}
         onOpenChange={(next) => {
           if (next) setDraft(current)
@@ -155,7 +157,7 @@ function DateProperty({ record }: { record: TransactionRecordState }) {
       >
         <form onSubmit={submit}>
           <FieldGrid narrow>
-            <Field label="Date">
+            <Field label={t("Date")}>
               <TextField
                 type="datetime-local"
                 required
@@ -166,9 +168,7 @@ function DateProperty({ record }: { record: TransactionRecordState }) {
             </Field>
           </FieldGrid>
           <PopoverActions>
-            <Button type="submit" variant="primary" size="small" disabled={!draft}>
-              Save
-            </Button>
+            <Button type="submit" variant="primary" size="small" disabled={!draft}>{t("Save")}</Button>
           </PopoverActions>
         </form>
       </Popover>
@@ -206,15 +206,15 @@ function DurableForm({
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!validDays) {
-      setFormError("Expected lifespan must be greater than 0 days.")
+      setFormError(t("Expected lifespan must be greater than 0 days."))
       return
     }
     if (!acquiredOn) {
-      setFormError("Acquired date is required.")
+      setFormError(t("Acquired date is required."))
       return
     }
     if (endedOn && endedOn < acquiredOn) {
-      setFormError("End date must be on or after the acquired date.")
+      setFormError(t("End date must be on or after the acquired date."))
       return
     }
     setFormError(null)
@@ -224,18 +224,18 @@ function DurableForm({
   return (
     <form onSubmit={submit}>
       <FieldGrid narrow>
-        <Field label="Lifespan">
+        <Field label={t("Lifespan")}>
           <Select value={preset} onChange={(event) => setPreset(event.target.value)}>
             {LIFESPANS.map((entry) => (
               <option key={entry.days} value={entry.days}>
                 {entry.label}
               </option>
             ))}
-            <option value="custom">Custom</option>
+            <option value="custom">{t("Custom")}</option>
           </Select>
         </Field>
         {preset === "custom" ? (
-          <Field label="Days">
+          <Field label={t("Days")}>
             <TextField
               type="number"
               min={1}
@@ -245,30 +245,27 @@ function DurableForm({
             />
           </Field>
         ) : null}
-        <Field label="Acquired">
+        <Field label={t("Acquired")}>
           <TextField type="date" value={acquiredOn} onChange={(event) => setAcquiredOn(event.target.value)} />
         </Field>
-        <Field label="Ended">
+        <Field label={t("Ended")}>
           <TextField type="date" value={endedOn} onChange={(event) => setEndedOn(event.target.value)} />
         </Field>
       </FieldGrid>
       {validDays ? (
         <Status>
-          <Amount cents={costPerDay(view.net_amount_cents, days, acquiredOn, endedOn || null)} kind="expense" /> per day
-        </Status>
+          <Amount cents={costPerDay(view.net_amount_cents, days, acquiredOn, endedOn || null)} kind="expense" /> {t("per day")}</Status>
       ) : null}
       {formError ? <FieldError>{formError}</FieldError> : null}
       <PopoverActions
         start={
           durable ? (
-            <Button variant="danger" size="small" disabled={saving} onClick={() => void finish(null)}>
-              Stop tracking
-            </Button>
+            <Button variant="danger" size="small" disabled={saving} onClick={() => void finish(null)}>{t("Stop tracking")}</Button>
           ) : null
         }
       >
         <Button type="submit" variant="primary" size="small" disabled={saving}>
-          {durable ? "Save" : "Track"}
+          {durable ? t("Save") : t("Track")}
         </Button>
       </PopoverActions>
     </form>
@@ -283,23 +280,23 @@ function DurableProperty({ record }: { record: TransactionRecordState }) {
   if (!durable && !record.durableOpen && !record.errors.durable) return null
   return (
     <>
-      <Property label="Durable" editable error={record.errors.durable}>
+      <Property label={t("Durable")} editable error={record.errors.durable}>
         <Popover
           form
-          label="Durable purchase"
+          label={t("Durable purchase")}
           open={record.durableOpen}
           onOpenChange={record.setDurableOpen}
           trigger={
             <PropertyButton empty={!durable}>
               {durable ? (
                 <>
-                  {lifespanLabel(durable.expected_lifespan_days)} from {shortDateLabel(durable.acquired_on)}
+                  {lifespanLabel(durable.expected_lifespan_days)} {t("from")} {shortDateLabel(durable.acquired_on)}
                   {durable.ended_on
                     ? `, ${hasEnded(durable.ended_on) ? "ended" : "ends"} ${shortDateLabel(durable.ended_on)}`
                     : null}
                 </>
               ) : (
-                "Not tracked"
+                t("Not tracked")
               )}
             </PropertyButton>
           }
@@ -308,7 +305,7 @@ function DurableProperty({ record }: { record: TransactionRecordState }) {
         </Popover>
       </Property>
       {durable ? (
-        <Property label="Per day">
+        <Property label={t("Per day")}>
           <Amount
             cents={costPerDay(view.net_amount_cents, durable.expected_lifespan_days, durable.acquired_on, durable.ended_on)}
             kind="expense"
@@ -335,7 +332,7 @@ function ReimbursedProperty({
   const reimbursements = record.reimbursements
   return (
     <>
-      <Property label="Reimbursed">
+      <Property label={t("Reimbursed")}>
         {view.reimbursed_total_cents > 0 ? (
           variant === "peek" && reimbursements?.mode === "expense" ? (
             reimbursements.allocations_in.map((allocation) => (
@@ -346,7 +343,7 @@ function ReimbursedProperty({
                 iconTone="income"
                 end={<Amount cents={allocation.amount_cents} kind="income" />}
               >
-                {allocation.reimbursement_transaction.title || "Reimbursement"}
+                {allocation.reimbursement_transaction.title || t("Reimbursement")}
               </PropertyLink>
             ))
           ) : (
@@ -355,16 +352,16 @@ function ReimbursedProperty({
         ) : null}
         <Popover
           form
-          label="Add reimbursement"
+          label={t("Add reimbursement")}
           open={open}
           onOpenChange={setOpen}
-          trigger={<IconButton icon={PlusIcon} label="Add reimbursement" size="small" />}
+          trigger={<IconButton icon={PlusIcon} label={t("Add reimbursement")} size="small" />}
         >
           <OpenReimbursementForm record={record} onDone={() => setOpen(false)} />
         </Popover>
       </Property>
       {view.reimbursed_total_cents > 0 ? (
-        <Property label="Net" strong>
+        <Property label={t("Net")} strong>
           <Amount cents={view.net_amount_cents} kind="expense" />
         </Property>
       ) : null}
@@ -381,10 +378,10 @@ function OpenReimbursementForm({ record, onDone }: { record: TransactionRecordSt
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const view = record.view
   if (!view) return null
-  if (open.isError) return <FieldError>Unable to load reimbursements.</FieldError>
-  if (!open.data) return <Status>Loading…</Status>
+  if (open.isError) return <FieldError>{t("Unable to load reimbursements.")}</FieldError>
+  if (!open.data) return <Status>{t("Loading…")}</Status>
   const results = open.data.results
-  if (!results.length) return <Status>No reimbursements left to allocate.</Status>
+  if (!results.length) return <Status>{t("No reimbursements left to allocate.")}</Status>
   const selected = results.find((entry) => entry.reimbursement.id === selectedId) ?? results[0]
   return (
     <AllocateForm
@@ -395,19 +392,18 @@ function OpenReimbursementForm({ record, onDone }: { record: TransactionRecordSt
       maxCents={selected.allocated_to_this_cents + selected.suggested_amount_cents}
       onDone={onDone}
     >
-      <List flat label="Reimbursements">
+      <List flat label={t("Reimbursements")}>
         {results.map((entry) => (
           <Row
             key={entry.reimbursement.id}
             columns="minmax(0, 1fr) auto"
-            label={`${entry.reimbursement.title || "Reimbursement"}, ${shortDateLabel(entry.reimbursement.date)}, ${formatAmountPrivate(entry.remaining_to_allocate_cents)} left`}
+            label={t("{value}, {value2}, {amountprivate} left", { value: entry.reimbursement.title || t("Reimbursement"), value2: shortDateLabel(entry.reimbursement.date), amountprivate: formatAmountPrivate(entry.remaining_to_allocate_cents) })}
             selected={entry.reimbursement.id === selected.reimbursement.id}
             onOpen={() => setSelectedId(entry.reimbursement.id)}
           >
-            <Cell detail={shortDateLabel(entry.reimbursement.date)}>{entry.reimbursement.title || "Reimbursement"}</Cell>
+            <Cell detail={shortDateLabel(entry.reimbursement.date)}>{entry.reimbursement.title || t("Reimbursement")}</Cell>
             <Cell tone="muted" align="right">
-              <Amount cents={entry.remaining_to_allocate_cents} kind="income" /> left
-            </Cell>
+              <Amount cents={entry.remaining_to_allocate_cents} kind="income" /> {t("left")}</Cell>
           </Row>
         ))}
       </List>
@@ -444,28 +440,24 @@ export function TransactionProperties({
 
   return (
     <PropertyList>
-      <Property label="Type" editable error={record.errors.type}>
-        <Menu label="Type" align="start" trigger={<PropertyButton>{isExpense ? "Expense" : "Income"}</PropertyButton>}>
+      <Property label={t("Type")} editable error={record.errors.type}>
+        <Menu label={t("Type")} align="start" trigger={<PropertyButton>{isExpense ? t("Expense") : t("Income")}</PropertyButton>}>
           <MenuItem
             checked={isExpense}
             onSelect={() => {
               if (!isExpense || record.errors.type) switchType("expense")
             }}
-          >
-            Expense
-          </MenuItem>
+          >{t("Expense")}</MenuItem>
           <MenuItem
             checked={!isExpense}
             onSelect={() => {
               if (isExpense || record.errors.type) switchType("income")
             }}
-          >
-            Income
-          </MenuItem>
+          >{t("Income")}</MenuItem>
         </Menu>
       </Property>
       <DateProperty record={record} />
-      <Property label="Category" editable error={record.errors.category}>
+      <Property label={t("Category")} editable error={record.errors.category}>
         <CategoryPicker
           allowNone
           categories={pickable}
@@ -478,16 +470,16 @@ export function TransactionProperties({
               {category ? (
                 <>
                   <CategoryGlyph color={category.color} icon={category.icon} name={category.name} />
-                  {category.name}
+                  {categoryLabel(category.name)}
                 </>
               ) : (
-                "Uncategorized"
+                t("Uncategorized")
               )}
             </PropertyButton>
           }
         />
       </Property>
-      <Property label="Tags" error={record.errors.tags}>
+      <Property label={t("Tags")} error={record.errors.tags}>
         {view.tags.map((name) => (
           <TagChip
             key={name}
@@ -497,55 +489,55 @@ export function TransactionProperties({
           </TagChip>
         ))}
         <TagPicker
-          trigger={<IconButton icon={PlusIcon} label="Add tag" size="small" />}
+          trigger={<IconButton icon={PlusIcon} label={t("Add tag")} size="small" />}
           options={record.tagOptions}
           selected={view.tags}
           onChange={(tags) => void record.save("tags", { tags })}
         />
       </Property>
       {isExpense ? null : (
-        <Property label="Reimbursement" editable error={record.errors.reimbursement}>
+        <Property label={t("Reimbursement")} editable error={record.errors.reimbursement}>
           <Switch
-            label="Reimbursement"
+            label={t("Reimbursement")}
             checked={view.is_reimbursement}
             onCheckedChange={(checked) => void record.save("reimbursement", { is_reimbursement: checked })}
           />
         </Property>
       )}
-      <Property label="Location" empty={!hasLocation} icon={hasLocation ? MapPinIcon : undefined}>
-        {hasLocation ? `${formatCoordinate(view.latitude ?? 0)}, ${formatCoordinate(view.longitude ?? 0)}` : "None"}
+      <Property label={t("Location")} empty={!hasLocation} icon={hasLocation ? MapPinIcon : undefined}>
+        {hasLocation ? `${formatCoordinate(view.latitude ?? 0)}, ${formatCoordinate(view.longitude ?? 0)}` : t("None")}
       </Property>
       {isExpense ? <ReimbursedProperty record={record} linkTo={linkTo} variant={variant} /> : null}
       {!isExpense && view.is_reimbursement && reimbursements?.mode === "income" ? (
         <>
           {variant === "peek" && reimbursements.allocations_out.length ? (
-            <Property label="Allocated to">
+            <Property label={t("Allocated to")}>
               {reimbursements.allocations_out.map((allocation) => (
                 <PropertyLink
                   key={allocation.allocation_id}
                   to={linkTo(allocation.expense_transaction.id)}
                   end={<Amount cents={allocation.amount_cents} kind="expense" />}
                 >
-                  {allocation.expense_transaction.title || "Expense"}
+                  {allocation.expense_transaction.title || t("Expense")}
                 </PropertyLink>
               ))}
             </Property>
           ) : null}
-          <Property label="Remaining">
+          <Property label={t("Remaining")}>
             <Amount cents={reimbursements.remaining_to_allocate_cents} kind="expense" />
           </Property>
         </>
       ) : null}
       {isExpense ? <DurableProperty record={record} /> : null}
       {view.bank_row ? (
-        <Property label="Bank">
+        <Property label={t("Bank")}>
           <PropertyLink to="/reconciliation" icon={BankIcon}>
             {view.bank_row.account_label}
           </PropertyLink>
         </Property>
       ) : null}
       {view.bank_row && view.bank_row.booking_date !== view.date ? (
-        <Property label="Booked">{shortDateLabel(view.bank_row.booking_date)}</Property>
+        <Property label={t("Booked")}>{shortDateLabel(view.bank_row.booking_date)}</Property>
       ) : null}
     </PropertyList>
   )
@@ -568,7 +560,7 @@ export function TransactionLocation({ record }: { record: TransactionRecordState
   const view = record.view
   if (!view || view.latitude === null || view.longitude === null) return null
   return (
-    <PeekSection title="Location">
+    <PeekSection title={t("Location")}>
       <LocationMap latitude={view.latitude} longitude={view.longitude} />
     </PeekSection>
   )
@@ -626,24 +618,24 @@ function ReceiptItems({
     (attachment) => attachment.items_status !== "reading" && attachment.items_error !== null,
   )
   return (
-    <PeekSection title="Items">
+    <PeekSection title={t("Items")}>
       {items.length ? (
-        <List flat label="Receipt items">
+        <List flat label={t("Receipt items")}>
           {items.map((item) => (
             <Row key={item.id} columns="minmax(0, 1fr) auto">
               {/* The receipt's own label shows only when it says more than the product name. */}
               <Cell detail={item.label.toLowerCase() !== item.product.toLowerCase() ? item.label : undefined}>
                 <InlineText
-                  label={`product of ${item.label}`}
+                  label={t("product of {label}", { label: item.label })}
                   value={item.product}
-                  hint={`Used for ${item.label} on all receipts, past and future.`}
+                  hint={t("Used for {label} on all receipts, past and future.", { label: item.label })}
                   error={errors[item.id]}
                   onCancel={() => setErrors((current) => ({ ...current, [item.id]: null }))}
                   onSave={async (next) => {
                     const product = next.trim()
                     const error = product
                       ? await onRenameItem(item.attachmentId, item.id, product)
-                      : "Enter a product name."
+                      : t("Enter a product name.")
                     setErrors((current) => ({ ...current, [item.id]: error }))
                     return error === null
                   }}
@@ -670,11 +662,10 @@ function ReceiptItems({
         </List>
       ) : null}
       {items.length && !reading && itemsCents !== view.amount_cents ? (
-        <Status>
-          Items cover <Amount cents={itemsCents} /> of <Amount cents={view.amount_cents} />
+        <Status>{t("Items cover")} <Amount cents={itemsCents} /> {t("of")} <Amount cents={view.amount_cents} />
         </Status>
       ) : null}
-      {reading ? <Status icon={CircleNotchIcon}>Reading receipt…</Status> : null}
+      {reading ? <Status icon={CircleNotchIcon}>{t("Reading receipt…")}</Status> : null}
       {failed.map((attachment) => {
         const file = files.find((entry) => entry.id === attachment.id)
         return (
@@ -682,12 +673,10 @@ function ReceiptItems({
             <Status icon={WarningIcon} tone="bad" wrap>
               {view.attachments.length > 1 ? `${attachment.original_filename}: ` : ""}
               {attachment.items_error}
-              {attachment.items.length ? " Earlier items kept." : ""}
+              {attachment.items.length ? t(" Earlier items kept.") : ""}
             </Status>{" "}
             {onReadItems && file ? (
-              <Button variant="ghost" size="small" onClick={() => onReadItems(file)}>
-                Read again
-              </Button>
+              <Button variant="ghost" size="small" onClick={() => onReadItems(file)}>{t("Read again")}</Button>
             ) : null}
           </div>
         )
@@ -702,7 +691,7 @@ function PriceChange({ item }: { item: { previous_price_cents: number | null; un
   if (item.previous_price_cents === null) return null
   const price = item.unit_price_cents ?? item.amount_cents
   if (price === item.previous_price_cents) return null
-  const label = `Was ${formatAmountPrivate(item.previous_price_cents)}`
+  const label = t("Was {amountprivate}", { amountprivate: formatAmountPrivate(item.previous_price_cents) })
   const ArrowIcon = price > item.previous_price_cents ? ArrowUpIcon : ArrowDownIcon
   return (
     <Tooltip label={label}>
@@ -738,7 +727,7 @@ function AllocateForm({
     event.preventDefault()
     const cents = parseAmountCents(amount)
     if (!cents) {
-      setError("Enter a valid amount.")
+      setError(t("Enter a valid amount."))
       return
     }
     setSaving(true)
@@ -748,7 +737,7 @@ function AllocateForm({
         body: JSON.stringify({ expense_transaction_id: expenseId, amount_cents: cents } satisfies components["schemas"]["ReimbursementAllocationIn"]),
       })
     } catch (failure) {
-      setError(getApiErrorMessage(failure, "Unable to save allocation."))
+      setError(getApiErrorMessage(failure, t("Unable to save allocation.")))
       setSaving(false)
       return
     }
@@ -760,7 +749,7 @@ function AllocateForm({
     <form onSubmit={(event) => void submit(event)}>
       {children}
       <FieldGrid narrow>
-        <Field label="Amount" error={error}>
+        <Field label={t("Amount")} error={error}>
           <TextField
             autoFocus
             inputMode="decimal"
@@ -782,9 +771,7 @@ function AllocateForm({
           </>
         }
       >
-        <Button type="submit" variant="primary" size="small" disabled={saving}>
-          Allocate
-        </Button>
+        <Button type="submit" variant="primary" size="small" disabled={saving}>{t("Allocate")}</Button>
       </PopoverActions>
     </form>
   )
@@ -795,14 +782,12 @@ function AllocateButton({ record, result }: { record: TransactionRecordState; re
   return (
     <Popover
       form
-      label={`Allocate to ${result.expense.title || "expense"}`}
+      label={t("Allocate to {value}", { value: result.expense.title || t("Expense") })}
       align="end"
       open={open}
       onOpenChange={setOpen}
       trigger={
-        <Button variant="quiet" size="small" disabled={result.suggested_amount_cents <= 0}>
-          Allocate
-        </Button>
+        <Button variant="quiet" size="small" disabled={result.suggested_amount_cents <= 0}>{t("Allocate")}</Button>
       }
     >
       <AllocateForm
@@ -832,36 +817,35 @@ function AllocationSearch({ record }: { record: TransactionRecordState }) {
   })
   const results = search.data?.results ?? []
   return (
-    <PeekSection title="Allocate to an expense">
+    <PeekSection title={t("Allocate to an expense")}>
       <TextField
         type="search"
         icon={MagnifyingGlassIcon}
-        aria-label="Search expenses"
-        placeholder="Search"
+        aria-label={t("Search expenses")}
+        placeholder={t("Search")}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         onClear={() => setQuery("")}
       />
-      {search.isError ? <FieldError>{getApiErrorMessage(search.error, "Unable to search expenses.")}</FieldError> : null}
+      {search.isError ? <FieldError>{getApiErrorMessage(search.error, t("Unable to search expenses."))}</FieldError> : null}
       {results.length ? (
-        <List flat label="Expenses">
+        <List flat label={t("Expenses")}>
           {results.map((result) => (
             <Row key={result.expense.id} columns="minmax(0, 1fr) auto auto auto" mobileColumns="minmax(0, 1fr) auto">
               <Cell detail={shortDateLabel(result.expense.date)} detailOn="mobile">
-                {result.expense.title || result.expense.category?.name || "Expense"}
+                {result.expense.title || categoryLabel(result.expense.category?.name) || t("Expense")}
               </Cell>
               <Cell tone="muted" hide="mobile">
                 {shortDateLabel(result.expense.date)}
               </Cell>
               <Cell tone="muted" align="right" hide="mobile">
-                <Amount cents={result.remaining_unreimbursed_cents} kind="expense" /> left
-              </Cell>
+                <Amount cents={result.remaining_unreimbursed_cents} kind="expense" /> {t("left")}</Cell>
               <AllocateButton record={record} result={result} />
             </Row>
           ))}
         </List>
       ) : search.isSuccess ? (
-        <Status>No matching expenses</Status>
+        <Status>{t("No matching expenses")}</Status>
       ) : null}
     </PeekSection>
   )
@@ -876,8 +860,8 @@ export function TransactionReimbursements({ record, linkTo }: { record: Transact
   if (!view) return null
   if (record.reimbursementsQuery.isError) {
     return (
-      <PeekSection title="Reimbursements">
-        <FieldError>Unable to load reimbursements.</FieldError>
+      <PeekSection title={t("Reimbursements")}>
+        <FieldError>{t("Unable to load reimbursements.")}</FieldError>
       </PeekSection>
     )
   }
@@ -885,8 +869,8 @@ export function TransactionReimbursements({ record, linkTo }: { record: Transact
   if (reimbursements.mode === "expense") {
     if (!reimbursements.allocations_in.length) return null
     return (
-      <PeekSection title="Reimbursements">
-        <List flat label="Reimbursements">
+      <PeekSection title={t("Reimbursements")}>
+        <List flat label={t("Reimbursements")}>
           {reimbursements.allocations_in.map((allocation) => {
             const source = allocation.reimbursement_transaction
             return (
@@ -895,11 +879,11 @@ export function TransactionReimbursements({ record, linkTo }: { record: Transact
                 columns="14px minmax(0, 1fr) auto auto 28px"
                 mobileColumns="14px minmax(0, 1fr) auto 28px"
                 onOpen={() => navigate(linkTo(source.id))}
-                label={source.title || "Reimbursement"}
+                label={source.title || t("Reimbursement")}
               >
                 <ArrowBendUpLeftIcon aria-hidden="true" />
                 <Cell detail={shortDateLabel(source.date)} detailOn="mobile">
-                  {source.title || "Reimbursement"}
+                  {source.title || t("Reimbursement")}
                 </Cell>
                 <Cell tone="muted" hide="mobile">
                   {shortDateLabel(source.date)}
@@ -908,7 +892,7 @@ export function TransactionReimbursements({ record, linkTo }: { record: Transact
                 <RowActions reveal>
                   <IconButton
                     icon={XIcon}
-                    label="Remove allocation"
+                    label={t("Remove allocation")}
                     size="small"
                     onClick={() => void record.removeAllocation(allocation.allocation_id)}
                   />
@@ -938,16 +922,16 @@ function ReimbursementAllocations({
   return (
     <>
       <PeekSection
-        title="Allocated to"
+        title={t("Allocated to")}
         action={
           <Status>
-            <Amount cents={reimbursements.allocated_total_cents} kind="expense" /> of{" "}
+            <Amount cents={reimbursements.allocated_total_cents} kind="expense" /> {t("of")}{" "}
             <Amount cents={view.amount_cents} kind="expense" />
           </Status>
         }
       >
         {reimbursements.allocations_out.length ? (
-          <List flat label="Allocations">
+          <List flat label={t("Allocations")}>
             {reimbursements.allocations_out.map((allocation) => {
               const target = allocation.expense_transaction
               return (
@@ -956,10 +940,10 @@ function ReimbursementAllocations({
                   columns="minmax(0, 1fr) auto auto 28px"
                   mobileColumns="minmax(0, 1fr) auto 28px"
                   onOpen={() => navigate(linkTo(target.id))}
-                  label={target.title || "Expense"}
+                  label={target.title || t("Expense")}
                 >
                   <Cell detail={shortDateLabel(target.date)} detailOn="mobile">
-                    {target.title || target.category?.name || "Expense"}
+                    {target.title || categoryLabel(target.category?.name) || t("Expense")}
                   </Cell>
                   <Cell tone="muted" hide="mobile">
                     {shortDateLabel(target.date)}
@@ -968,7 +952,7 @@ function ReimbursementAllocations({
                   <RowActions reveal>
                     <IconButton
                       icon={XIcon}
-                      label="Remove allocation"
+                      label={t("Remove allocation")}
                       size="small"
                       onClick={() => void record.removeAllocation(allocation.allocation_id)}
                     />
@@ -978,7 +962,7 @@ function ReimbursementAllocations({
             })}
           </List>
         ) : (
-          <Status>Not allocated yet</Status>
+          <Status>{t("Not allocated yet")}</Status>
         )}
       </PeekSection>
       <AllocationSearch record={record} />
@@ -998,13 +982,9 @@ export function TransactionMenuItems({
   return (
     <>
       {view?.type === "expense" && !view.durable_purchase ? (
-        <MenuItem icon={PackageIcon} onSelect={() => record.setDurableOpen(true)}>
-          Track as durable…
-        </MenuItem>
+        <MenuItem icon={PackageIcon} onSelect={() => record.setDurableOpen(true)}>{t("Track as durable…")}</MenuItem>
       ) : null}
-      <MenuItem icon={LinkSimpleIcon} onSelect={() => void record.copyLink()}>
-        Copy link
-      </MenuItem>
+      <MenuItem icon={LinkSimpleIcon} onSelect={() => void record.copyLink()}>{t("Copy link")}</MenuItem>
       <MenuSeparator />
       <MenuItem
         icon={TrashIcon}
@@ -1014,9 +994,7 @@ export function TransactionMenuItems({
             if (deleted) onDeleted()
           })
         }}
-      >
-        Delete
-      </MenuItem>
+      >{t("Delete")}</MenuItem>
     </>
   )
 }
@@ -1028,7 +1006,7 @@ export function TransactionPeek({
   linkTo,
   fullViewTo,
   fullViewState,
-  parent = "Transactions",
+  parent = t("Transactions"),
   lead,
   seed,
 }: {
@@ -1049,7 +1027,7 @@ export function TransactionPeek({
   return (
     <Peek
       parent={parent}
-      title={view?.title ?? record.seed?.title ?? "Transaction"}
+      title={view?.title ?? record.seed?.title ?? t("Transaction")}
       onClose={onClose}
       fullViewTo={view ? fullViewTo : undefined}
       fullViewState={fullViewState}
@@ -1066,7 +1044,7 @@ export function TransactionPeek({
         </>
       ) : record.query.isError ? (
         <Status icon={ReceiptIcon}>
-          {isApiErrorStatus(record.query.error, 404) ? "Transaction not found." : "Unable to load transaction."}
+          {isApiErrorStatus(record.query.error, 404) ? t("Transaction not found.") : t("Unable to load transaction.")}
         </Status>
       ) : record.seed ? (
         <PeekHeadline
@@ -1074,7 +1052,7 @@ export function TransactionPeek({
           figure={<Amount cents={record.seed.amount_cents} kind={record.seed.type === "income" ? "income" : "expense"} />}
         />
       ) : (
-        <Status>Loading…</Status>
+        <Status>{t("Loading…")}</Status>
       )}
     </Peek>
   )

@@ -1,3 +1,5 @@
+import { t } from "../i18n/messages"
+import { categoryLabel } from "../app/categories"
 import type { ReactElement } from "react"
 import type { CategorySummary } from "../app/api-types"
 import { CategoryGlyph } from "./ui/CategoryGlyph"
@@ -14,7 +16,7 @@ export function CategoryPicker({
   onSelect,
   allowNone = false,
   grouped = false,
-  label = "Category",
+  label = t("Category"),
   align,
 }: {
   trigger: ReactElement
@@ -37,12 +39,12 @@ export function CategoryPicker({
     ? [...listed.filter((entry) => entry.type !== "income"), ...listed.filter((entry) => entry.type === "income")]
     : listed
   const options: ComboboxOption<number>[] = [
-    ...(allowNone ? [{ value: NONE, label: "Uncategorized" }] : []),
+    ...(allowNone ? [{ value: NONE, label: t("Uncategorized") }] : []),
     ...ordered.map((category) => ({
       value: category.id,
-      label: category.name,
+      label: categoryLabel(category.name),
       leading: <CategoryGlyph color={category.color} icon={category.icon} name={category.name} />,
-      group: grouped ? (category.type === "income" ? "Income" : "Expense") : undefined,
+      group: grouped ? (category.type === "income" ? t("Income") : t("Expense")) : undefined,
     })),
   ]
   const selectsNone =

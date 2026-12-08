@@ -50,7 +50,7 @@ struct TagDetailView: View {
                 ContentUnavailableView("This tag no longer exists", systemImage: "tag")
                     .listRowBackground(Color.clear)
             } else {
-                LoadingStateSection(title: "Loading tag")
+                LoadingStateSection(title: AppLanguage.text("Loading tag"))
             }
         }
         .detailTitle(nameDraft)
@@ -86,19 +86,19 @@ struct TagDetailView: View {
             if let tag {
                 MergeSheet(
                     sourceName: tag.name,
-                    noun: "tag",
+                    targetPrompt: AppLanguage.text("Choose a tag"),
                     targets: model.activeTags.filter { $0.id != tag.id }.map { MergeTarget(id: $0.id, name: $0.name) },
                     preview: { target in
                         await model.chart { try await $0.previewTagMerge(TagMergeRequest(sourceTagID: tagID, targetTagID: target), token: $1) }
                     },
                     countRows: { counts in
                         [
-                            ("Transactions", "\(counts["transaction_links"] ?? 0)"),
-                            ("Budget rules", "\(counts["budget_exclude_rules"] ?? 0)"),
+                            (AppLanguage.text("Transactions"), "\(counts["transaction_links"] ?? 0)"),
+                            (AppLanguage.text("Budget rules"), "\(counts["budget_exclude_rules"] ?? 0)"),
                         ]
                     },
                     merge: { target in
-                        await model.mergeTags(sourceID: tagID, targetID: target) ? nil : model.lastError?.message ?? "Unable to merge tags."
+                        await model.mergeTags(sourceID: tagID, targetID: target) ? nil : model.lastError?.message ?? AppLanguage.text("Unable to merge tags.")
                     },
                     onMerged: { dismiss() }
                 )
@@ -112,7 +112,7 @@ struct TagDetailView: View {
         } message: {
             Text("It is removed from all transactions.")
         }
-        .failureAlert("Couldn't change the tag", message: $actionError)
+        .failureAlert(AppLanguage.text("Couldn't change the tag"), message: $actionError)
         .onChange(of: nameFocused) { _, focused in
             if !focused {
                 commitName()
@@ -194,7 +194,7 @@ struct TagDetailView: View {
                 choosingAutoAdd = true
             } label: {
                 LabeledContent("Auto-add") {
-                    Text(shown.autoAttachPeriod.map(autoAddPhrase) ?? "Off")
+                    Text(shown.autoAttachPeriod.map(autoAddPhrase) ?? AppLanguage.text("Off"))
                         .foregroundStyle(shown.autoAttachPeriod == nil ? .secondary : .primary)
                 }
             }
@@ -202,7 +202,7 @@ struct TagDetailView: View {
             .popover(isPresented: $choosingAutoAdd) {
                 AutoAddPopover(
                     period: shown.autoAttachPeriod,
-                    confirm: "Save",
+                    confirm: AppLanguage.text("Save"),
                     onTurnOff: shown.autoAttachPeriod == nil ? nil : { save(.auto) { $0.autoAttachPeriod = nil } }
                 ) { period in
                     if period != shown.autoAttachPeriod || saves.errors[.auto] != nil {
@@ -245,7 +245,7 @@ struct TagDetailView: View {
             }
         } header: {
             if case .success(let data) = recent, data.total > data.items.count {
-                SectionLink(title: "Recent", destination: "all \(data.total) transactions") {
+                SectionLink(title: AppLanguage.text("Recent"), destination: AppLanguage.text("all \(data.total) transactions")) {
                     openTransactions(query)
                 }
             } else {
@@ -258,8 +258,8 @@ struct TagDetailView: View {
     @ViewBuilder
     private var breakdownSections: some View {
         if case .success(let data) = detail {
-            breakdown("Expenses by category", data.donut.expenseBreakdown)
-            breakdown("Income by category", data.donut.incomeBreakdown)
+            breakdown(AppLanguage.text("Expenses by category"), data.donut.expenseBreakdown)
+            breakdown(AppLanguage.text("Income by category"), data.donut.incomeBreakdown)
         }
     }
 
@@ -269,7 +269,7 @@ struct TagDetailView: View {
             let total = items.reduce(0) { $0 + $1.amountCents }
             Section(title) {
                 CategoryShareDonut(slices: items.map {
-                    CategoryShare(id: String($0.id), categoryID: $0.id, name: $0.name, color: model.categoryColor($0.id), cents: $0.amountCents, share: AppFormatters.percent($0.percent / 100))
+                    CategoryShare(id: String($0.id), categoryID: $0.id, name: $0.name.categoryDisplayName, color: model.categoryColor($0.id), cents: $0.amountCents, share: AppFormatters.percent($0.percent / 100))
                 }) {
                     AmountText(total, decimals: false)
                         .font(.footnote.weight(.semibold))
@@ -287,7 +287,7 @@ struct TagDetailView: View {
 
     private func save(_ field: Field, _ change: @escaping (inout TagMutationRequest) -> Void) {
         saves.save(field, stored: { tag.map { TagMutationRequest($0) } }, commit: { body in
-            await model.saveTag(id: tagID, body: body) ? nil : model.lastError?.message ?? "Unable to save the change."
+            await model.saveTag(id: tagID, body: body) ? nil : model.lastError?.message ?? AppLanguage.text("Unable to save the change.")
         }, change)
     }
 
@@ -297,7 +297,7 @@ struct TagDetailView: View {
         }
         let name = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else {
-            saves.errors[.name] = "Enter a tag name."
+            saves.errors[.name] = AppLanguage.text("Enter a tag name.")
             return
         }
         nameDraft = name
@@ -308,7 +308,7 @@ struct TagDetailView: View {
 
     private func setArchived(_ archived: Bool) async {
         if !(await model.setTagArchived(id: tagID, archived: archived)) {
-            actionError = model.lastError?.message ?? "Unable to \(archived ? "archive" : "restore") the tag."
+            actionError = model.lastError?.message ?? (archived ? AppLanguage.text("Unable to archive the tag.") : AppLanguage.text("Unable to restore the tag."))
         }
     }
 
@@ -316,7 +316,7 @@ struct TagDetailView: View {
         if await model.deleteTag(id: tagID) {
             dismiss()
         } else {
-            actionError = model.lastError?.message ?? "Unable to delete the tag."
+            actionError = model.lastError?.message ?? AppLanguage.text("Unable to delete the tag.")
         }
     }
 }

@@ -209,6 +209,7 @@ def test_true_admin_routes_require_auth_admin_and_elevation(
         "/api/admin/info", headers=_session_headers(member_token)
     )
     assert member_admin_info.status_code == 403
+    assert member_admin_info.headers["X-Error-Code"] == "admin_access_required"
 
     member_elevation = _elevate(anonymous_api_client, member_token, "member-pass")
     assert member_elevation["status_code"] == 403
@@ -217,6 +218,22 @@ def test_true_admin_routes_require_auth_admin_and_elevation(
         "/api/admin/info", headers=_session_headers(bootstrap_token)
     )
     assert admin_info_before_elevation.status_code == 403
+    assert (
+        admin_info_before_elevation.headers["X-Error-Code"]
+        == "admin_elevation_required"
+    )
+    assert admin_info_before_elevation.json()["detail"] == "Admin elevation required"
+
+    german = anonymous_api_client.get(
+        "/api/admin/info",
+        headers={
+            **_session_headers(bootstrap_token),
+            "Accept-Language": "en;q=0.5,de-DE;q=0.9",
+        },
+    )
+    assert german.status_code == 403
+    assert german.headers["X-Error-Code"] == "admin_elevation_required"
+    assert german.json()["detail"] == "Erneute Admin-Anmeldung erforderlich"
 
     wrong_password = _elevate(anonymous_api_client, bootstrap_token, "wrong-pass")
     assert wrong_password["status_code"] == 401

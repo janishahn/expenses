@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { useState } from "react"
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowClockwiseIcon } from "@phosphor-icons/react/ArrowClockwise"
@@ -24,25 +25,25 @@ type Model = { id: string; name: string }
 
 const settingsKey = ["admin", "ai-settings"]
 const THINKING: Array<{ value: Thinking; label: string }> = [
-  { value: "auto", label: "Model default" },
-  { value: "off", label: "Off" },
-  { value: "low", label: "Low" },
-  { value: "medium", label: "Medium" },
-  { value: "high", label: "High" },
+  { value: "auto", label: t("Model default") },
+  { value: "off", label: t("Off") },
+  { value: "low", label: t("Low") },
+  { value: "medium", label: t("Medium") },
+  { value: "high", label: t("High") },
 ]
 const FEATURE_COLUMNS: Columns = {
   // Backend and Thinking keep room for "Choose a backend" and "Model default".
   columns: "180px minmax(150px, 1fr) minmax(0, 1.4fr) minmax(136px, 1fr) 52px",
   mobileColumns: "minmax(0, 1fr) minmax(0, 1fr)",
 }
-const errorText = (error: unknown) => getApiErrorMessage(error, "Unable to update AI settings.")
+const errorText = (error: unknown) => getApiErrorMessage(error, t("Unable to update AI settings."))
 const choicesOf = (features: Feature[]): Record<string, Choice> =>
   Object.fromEntries(features.map(({ id, enabled, backend, model, thinking }) => [id, { enabled, backend, model, thinking }]))
 
 // Server-wide switches for each AI feature. The host defines the backends in EXPENSES_AI_BACKENDS.
 export default function AISettingsPanel() {
   const settings = useQuery({ queryKey: settingsKey, queryFn: () => apiFetch<AISettings>("/api/admin/ai/settings") })
-  if (settings.isPending) return <LoadingBody label="Loading AI settings…" />
+  if (settings.isPending) return <LoadingBody label={t("Loading AI settings…")} />
   if (settings.error) return <ErrorBody message={errorText(settings.error)} />
   return <FeatureSettings settings={settings.data} />
 }
@@ -93,13 +94,11 @@ function FeatureSettings({ settings }: { settings: AISettings }) {
 
   return (
     <Sheet
-      title="Features"
-      meta={save.isPending ? "Saving…" : undefined}
+      title={t("Features")}
+      meta={save.isPending ? t("Saving…") : undefined}
       actions={
         backendsInUse.length ? (
-          <Button variant="ghost" icon={ArrowClockwiseIcon} onClick={() => backendsInUse.forEach((name) => void catalogs[name].refetch())}>
-            Refresh models
-          </Button>
+          <Button variant="ghost" icon={ArrowClockwiseIcon} onClick={() => backendsInUse.forEach((name) => void catalogs[name].refetch())}>{t("Refresh models")}</Button>
         ) : undefined
       }
       body="flush"
@@ -107,21 +106,19 @@ function FeatureSettings({ settings }: { settings: AISettings }) {
       {settings.backends.length === 0 ? (
         <SettingRow
           label={
-            <Status icon={WarningCircleIcon} wrap>
-              No AI backends are configured. Set EXPENSES_AI_BACKENDS on the server to turn on AI features.
-            </Status>
+            <Status icon={WarningCircleIcon} wrap>{t("No AI backends are configured. Set EXPENSES_AI_BACKENDS on the server to turn on AI features.")}</Status>
           }
         />
       ) : null}
-      <List flat label="AI features">
+      <List flat label={t("AI features")}>
         {/* On mobile each row wraps to two lines, so the controls' own names stand in for column labels. */}
         {isDesktop ? (
           <ListHead {...FEATURE_COLUMNS}>
-            <span>Feature</span>
-            <span>Backend</span>
-            <span>Model</span>
-            <span>Thinking</span>
-            <span>On</span>
+            <span>{t("Feature")}</span>
+            <span>{t("Backend")}</span>
+            <span>{t("Model")}</span>
+            <span>{t("Thinking")}</span>
+            <span>{t("On")}</span>
           </ListHead>
         ) : null}
         {settings.features.map((feature) => {
@@ -134,7 +131,7 @@ function FeatureSettings({ settings }: { settings: AISettings }) {
           const disabled = save.isPending || settings.backends.length === 0
           const modelSelect = (
             <Select
-              aria-label="Model"
+              aria-label={t("Model")}
               disabled={disabled || !catalog}
               value={custom ? "__custom__" : selected.model}
               onChange={(event) => {
@@ -143,13 +140,13 @@ function FeatureSettings({ settings }: { settings: AISettings }) {
                 if (!isCustom) change(feature.id, { model: event.target.value })
               }}
             >
-              <option value="">{catalog?.isFetching ? "Loading models…" : "Choose a model"}</option>
+              <option value="">{catalog?.isFetching ? t("Loading models…") : t("Choose a model")}</option>
               {models.map((model) => (
                 <option key={model.id} value={model.id}>
                   {model.name}
                 </option>
               ))}
-              <option value="__custom__">Enter model ID…</option>
+              <option value="__custom__">{t("Enter model ID…")}</option>
             </Select>
           )
           return (
@@ -158,7 +155,7 @@ function FeatureSettings({ settings }: { settings: AISettings }) {
                 <span id={`ai-feature-${feature.id}`}>{feature.name}</span>
               </Cell>
               <Select
-                aria-label="Backend"
+                aria-label={t("Backend")}
                 disabled={disabled}
                 value={selected.backend}
                 onChange={(event) => {
@@ -166,8 +163,8 @@ function FeatureSettings({ settings }: { settings: AISettings }) {
                   change(feature.id, { backend: event.target.value, model: "" })
                 }}
               >
-                <option value="">Choose a backend</option>
-                {selected.backend && !catalog ? <option value={selected.backend}>{selected.backend} (not configured)</option> : null}
+                <option value="">{t("Choose a backend")}</option>
+                {selected.backend && !catalog ? <option value={selected.backend}>{t("{backend} (not configured)", { backend: selected.backend })}</option> : null}
                 {settings.backends.map((backend) => (
                   <option key={backend.name} value={backend.name}>
                     {backend.name}
@@ -178,8 +175,8 @@ function FeatureSettings({ settings }: { settings: AISettings }) {
                 <CellControls>
                   {catalog?.isError ? null : modelSelect}
                   <TextField
-                    aria-label="Model ID"
-                    placeholder="Model ID"
+                    aria-label={t("Model ID")}
+                    placeholder={t("Model ID")}
                     disabled={disabled || !catalog}
                     value={selected.model}
                     maxLength={200}
@@ -199,7 +196,7 @@ function FeatureSettings({ settings }: { settings: AISettings }) {
                 modelSelect
               )}
               <Select
-                aria-label="Thinking"
+                aria-label={t("Thinking")}
                 disabled={disabled}
                 value={selected.thinking}
                 onChange={(event) => change(feature.id, { thinking: event.target.value as Thinking })}
@@ -227,9 +224,7 @@ function FeatureSettings({ settings }: { settings: AISettings }) {
           <SettingRow
             key={name}
             label={
-              <FieldError>
-                {name}: {getApiErrorMessage(catalogs[name].error, "Unable to list models.")} Enter a model ID instead.
-              </FieldError>
+              <FieldError>{t("{name}: {value} Enter a model ID instead.", { name, value: getApiErrorMessage(catalogs[name].error, t("Unable to list models.")) })}</FieldError>
             }
           />
         ) : null

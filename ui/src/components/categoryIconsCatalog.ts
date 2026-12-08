@@ -1,3 +1,4 @@
+import { language, t } from "../i18n/messages"
 import type { PhosphorIcon } from "./phosphorUtils"
 import { HouseIcon } from "@phosphor-icons/react/House"
 import { CoffeeIcon } from "@phosphor-icons/react/Coffee"
@@ -75,13 +76,36 @@ export const CURATED_CATEGORY_ICONS: Record<string, PhosphorIcon> = {
   [DEFAULT_CATEGORY_ICON_KEY]: CurrencyCircleDollarIcon,
 }
 
-// "fork-knife" reads as "Fork knife".
+const germanLabels: Readonly<Record<string, string>> | null = language === "de"
+  ? (await import("./categoryIconLabels.de.json")).default
+  : null
+
+// Match the longest phrase first, so icon variants can share the same translated name.
 export function iconLabel(iconKey: string): string {
+  if (germanLabels) {
+    const parts = iconKey.split("-")
+    const translated: string[] = []
+    for (let start = 0; start < parts.length;) {
+      let end = parts.length
+      let label: string | undefined
+      while (end > start) {
+        const phrase = parts.slice(start, end).join("-")
+        if (Object.hasOwn(germanLabels, phrase)) {
+          label = germanLabels[phrase]
+          break
+        }
+        end--
+      }
+      translated.push(label ?? parts[start].toUpperCase())
+      start = label ? end : start + 1
+    }
+    return translated.join(", ")
+  }
   const words = iconKey.replace(/-/g, " ")
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
 // The default key lets the glyph follow the category name.
 export function categoryIconName(iconKey: string | null): string {
-  return !iconKey || iconKey === DEFAULT_CATEGORY_ICON_KEY ? "Automatic" : iconLabel(iconKey)
+  return !iconKey || iconKey === DEFAULT_CATEGORY_ICON_KEY ? t("Automatic") : iconLabel(iconKey)
 }

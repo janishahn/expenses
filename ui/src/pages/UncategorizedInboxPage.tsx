@@ -1,3 +1,5 @@
+import { t } from "../i18n/messages"
+import { categoryLabel } from "../app/categories"
 import { lazy, useMemo, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { CaretLeftIcon } from "@phosphor-icons/react/CaretLeft"
@@ -77,11 +79,11 @@ const CATEGORY_COLUMNS: Columns = {
 }
 
 function rowTitle(row: InboxItem): string {
-  return row.title || "Untitled"
+  return row.title || t("Untitled")
 }
 
 function countLabel(count: number): string {
-  return `${count} transaction${count === 1 ? "" : "s"}`
+  return (count === 1 ? t("{count} transaction", { count }) : t("{count} transactions", { count }))
 }
 
 // oxlint-disable-next-line complexity
@@ -156,7 +158,7 @@ function UncategorizedInboxPage() {
   const queueEmpty =
     settled !== undefined && settled.total === 0 && !settled.filters.query && settled.period.slug === "all" && !searchQuery
   // The breadcrumb and view row stay in every state, so the page does not move when the list arrives.
-  const parents = [{ label: "Transactions", to: "/transactions" }]
+  const parents = [{ label: t("Transactions"), to: "/transactions" }]
   const viewRow = (
     <ViewRow>
       <PeriodControl value={period} onChange={setPeriod} loading={isPlaceholderData} />
@@ -164,8 +166,8 @@ function UncategorizedInboxPage() {
         <TextField
           type="search"
           icon={MagnifyingGlassIcon}
-          aria-label="Search uncategorized transactions"
-          placeholder="Search"
+          aria-label={t("Search uncategorized transactions")}
+          placeholder={t("Search")}
           value={searchDraft ?? searchQuery}
           onChange={(event) => setSearch(event.target.value)}
           onClear={() => setSearch("")}
@@ -174,16 +176,16 @@ function UncategorizedInboxPage() {
     </ViewRow>
   )
   const loadingPanel = (
-    <Panel title="Uncategorized" parents={parents} viewRow={viewRow}>
-      <LoadingBody label="Loading uncategorized transactions…" />
+    <Panel title={t("Uncategorized")} parents={parents} viewRow={viewRow}>
+      <LoadingBody label={t("Loading uncategorized transactions…")} />
     </Panel>
   )
 
   if (isLoading || autoCategorization.isLoading) return loadingPanel
   if (error || !data) {
     return (
-      <Panel title="Uncategorized" parents={parents} viewRow={viewRow}>
-        <ErrorBody message="Unable to load uncategorized transactions." />
+      <Panel title={t("Uncategorized")} parents={parents} viewRow={viewRow}>
+        <ErrorBody message={t("Unable to load uncategorized transactions.")} />
       </Panel>
     )
   }
@@ -278,37 +280,37 @@ function UncategorizedInboxPage() {
     try {
       applied = await applyCategory([row.id], category.id, previousId ?? null)
     } catch (failure) {
-      showToast({ message: getApiErrorMessage(failure, "Unable to categorize the transaction.") })
+      showToast({ message: getApiErrorMessage(failure, t("Unable to categorize the transaction.")) })
       return
     } finally {
       setRowPending(row.id, false)
     }
     if (applied.eligible_count === 0 || applied.changes?.category_changed === 0) {
       invalidateTransactionData(queryClient)
-      showToast({ message: "The transaction changed since, so it was left as it is." })
+      showToast({ message: t("The transaction changed since, so it was left as it is.") })
       return
     }
     advancePeek(row)
     updateCachedList((data) => ({ ...data, items: data.items.filter((entry) => entry.id !== row.id), total: data.total - 1 }))
     invalidateTransactionData(queryClient)
     showToast({
-      message: `Moved to ${category.name}.`,
+      message: t("Moved to {name}.", { name: categoryLabel(category.name) }),
       action:
         previousId === undefined
           ? undefined
           : {
-              label: "Undo",
+              label: t("Undo"),
               onClick: async () => {
                 let result: BulkResponse
                 try {
                   result = await applyCategory([row.id], previousId, category.id)
                 } catch (failure) {
-                  showToast({ message: getApiErrorMessage(failure, "Unable to undo the change.") })
+                  showToast({ message: getApiErrorMessage(failure, t("Unable to undo the change.")) })
                   return
                 }
                 invalidateTransactionData(queryClient)
                 if (result.skipped_count) {
-                  showToast({ message: "The transaction changed since, so it was left as it is." })
+                  showToast({ message: t("The transaction changed since, so it was left as it is.") })
                 }
               },
             },
@@ -323,7 +325,7 @@ function UncategorizedInboxPage() {
         body: JSON.stringify({ category_id: category.id }),
       })
     } catch (failure) {
-      showToast({ message: getApiErrorMessage(failure, "Unable to reject the suggestion.") })
+      showToast({ message: getApiErrorMessage(failure, t("Unable to reject the suggestion.")) })
       return
     } finally {
       setRowPending(row.id, false)
@@ -334,7 +336,7 @@ function UncategorizedInboxPage() {
       items: data.items.map((entry) => (entry.id === row.id ? { ...entry, suggestion: null } : entry)),
     }))
     void queryClient.invalidateQueries({ queryKey: ["transactions", "uncategorized"] })
-    showToast({ message: `Stopped suggesting ${category.name}.` })
+    showToast({ message: t("Stopped suggesting {name}.", { name: categoryLabel(category.name) }) })
   }
 
   // Selection. Rows that left the list since they were checked drop out of it.
@@ -384,10 +386,10 @@ function UncategorizedInboxPage() {
         body: JSON.stringify(payload),
       })
       const confirmed = await confirmDialog({
-        title: `Change the category of ${countLabel(preview.eligible_count)}?`,
-        description: preview.skipped_count ? `${countLabel(preview.skipped_count)} will be skipped.` : undefined,
+        title: t("Change the category of {value}?", { value: countLabel(preview.eligible_count) }),
+        description: preview.skipped_count ? t("{value} will be skipped.", { value: countLabel(preview.skipped_count) }) : undefined,
         tone: "primary",
-        confirmLabel: "Apply",
+        confirmLabel: t("Apply"),
       })
       if (!confirmed) return
       const result = await apiFetch<BulkResponse>("/api/transactions/bulk/apply", {
@@ -396,9 +398,9 @@ function UncategorizedInboxPage() {
       })
       clearSelection()
       invalidateTransactionData(queryClient)
-      showToast({ message: `Updated ${countLabel(result.eligible_count)}.` })
+      showToast({ message: t("Updated {value}.", { value: countLabel(result.eligible_count) }) })
     } catch (failure) {
-      showToast({ message: getApiErrorMessage(failure, "Unable to apply the bulk change.") })
+      showToast({ message: getApiErrorMessage(failure, t("Unable to apply the bulk change.")) })
     } finally {
       setBulkPending(false)
     }
@@ -417,12 +419,12 @@ function UncategorizedInboxPage() {
         suggested ? (
           <Pill
             leading={<CategoryGlyph color={suggested.color} icon={suggested.icon} name={suggested.name} inline />}
-            aria-label={`Suggested category ${suggested.name}, change`}
+            aria-label={t("Suggested category {name}, change", { name: categoryLabel(suggested.name) })}
           >
-            {suggested.name}
+            {categoryLabel(suggested.name)}
           </Pill>
         ) : (
-          <Pill icon={ShapesIcon}>Category</Pill>
+          <Pill icon={ShapesIcon}>{t("Category")}</Pill>
         )
       }
     />
@@ -435,16 +437,14 @@ function UncategorizedInboxPage() {
 
   return (
     <Panel
-      title="Uncategorized"
+      title={t("Uncategorized")}
       parents={parents}
       peekOpen={peekId !== null}
       layout="fill"
       actions={
         isDesktop ? null : (
-          <Menu label="More actions" trigger={<IconButton icon={DotsThreeIcon} label="More actions" />}>
-            <MenuItem icon={CheckSquareIcon} onSelect={() => setSelectMode(true)}>
-              Select
-            </MenuItem>
+          <Menu label={t("More actions")} trigger={<IconButton icon={DotsThreeIcon} label={t("More actions")} />}>
+            <MenuItem icon={CheckSquareIcon} onSelect={() => setSelectMode(true)}>{t("Select")}</MenuItem>
           </Menu>
         )
       }
@@ -453,7 +453,7 @@ function UncategorizedInboxPage() {
       <PeekLayout
         main={
           <List
-            label="Uncategorized transactions"
+            label={t("Uncategorized transactions")}
             restoreScroll
             hasSelection={selectionCount > 0 || selecting}
             footer={
@@ -462,9 +462,9 @@ function UncategorizedInboxPage() {
                   {/* One page needs no range or paging, only the count. */}
                   {page > 1 || has_more ? (
                     <>
-                      {first}–{first + items.length - 1} of {total}
-                      <IconButton icon={CaretLeftIcon} label="Previous page" disabled={page <= 1} onClick={() => changePage(page - 1)} />
-                      <IconButton icon={CaretRightIcon} label="Next page" disabled={!has_more} onClick={() => changePage(page + 1)} />
+                      {first}–{first + items.length - 1} {t("of")} {total}
+                      <IconButton icon={CaretLeftIcon} label={t("Previous page")} disabled={page <= 1} onClick={() => changePage(page - 1)} />
+                      <IconButton icon={CaretRightIcon} label={t("Next page")} disabled={!has_more} onClick={() => changePage(page + 1)} />
                     </>
                   ) : (
                     countLabel(total)
@@ -474,28 +474,18 @@ function UncategorizedInboxPage() {
                 <EmptyState
                   action={
                     searchQuery ? (
-                      <Button variant="quiet" onClick={() => setSearch("")}>
-                        Clear search
-                      </Button>
+                      <Button variant="quiet" onClick={() => setSearch("")}>{t("Clear search")}</Button>
                     ) : (
-                      <Button variant="quiet" onClick={() => setPeriod(DEFAULT_PERIOD)}>
-                        Show all time
-                      </Button>
+                      <Button variant="quiet" onClick={() => setPeriod(DEFAULT_PERIOD)}>{t("Show all time")}</Button>
                     )
                   }
-                >
-                  No matching transactions
-                </EmptyState>
+                >{t("No matching transactions")}</EmptyState>
               ) : (
                 <EmptyState
                   action={
-                    <LinkButton variant="quiet" to="/transactions">
-                      Open transactions
-                    </LinkButton>
+                    <LinkButton variant="quiet" to="/transactions">{t("Open transactions")}</LinkButton>
                   }
-                >
-                  No uncategorized transactions
-                </EmptyState>
+                >{t("No uncategorized transactions")}</EmptyState>
               )
             }
           >
@@ -503,16 +493,16 @@ function UncategorizedInboxPage() {
               <ListHead {...columns}>
                 <Cell hide="mobile" />
                 <span />
-                <span>Title</span>
-                <Cell hide="narrow">Date</Cell>
-                <Cell hide="narrow">{suggestionsOn ? "Suggestion" : "Category"}</Cell>
+                <span>{t("Title")}</span>
+                <Cell hide="narrow">{t("Date")}</Cell>
+                <Cell hide="narrow">{suggestionsOn ? t("Suggestion") : t("Category")}</Cell>
                 {suggestionsOn ? (
                   <>
-                    <Cell align="right">Confidence</Cell>
+                    <Cell align="right">{t("Confidence")}</Cell>
                     <Cell hide="mobile" />
                   </>
                 ) : null}
-                <Cell align="right">Amount</Cell>
+                <Cell align="right">{t("Amount")}</Cell>
               </ListHead>
             ) : null}
             {items.map((row) => {
@@ -556,13 +546,13 @@ function UncategorizedInboxPage() {
                           <RowActions>
                             <IconButton
                               icon={CheckIcon}
-                              label="Accept"
+                              label={t("Accept")}
                               disabled={pendingIds.has(row.id)}
                               onClick={() => void categorize(row, suggestion.category)}
                             />
                             <IconButton
                               icon={XIcon}
-                              label="Reject"
+                              label={t("Reject")}
                               disabled={pendingIds.has(row.id)}
                               onClick={() => void reject(row, suggestion.category)}
                             />
@@ -581,16 +571,16 @@ function UncategorizedInboxPage() {
         }
         peek={
           peekId ? (
-            <PeekLoader parent="Uncategorized" title={peekRow ? rowTitle(peekRow) : "Transaction"} onClose={closePeek}>
+            <PeekLoader parent={t("Uncategorized")} title={peekRow ? rowTitle(peekRow) : t("Transaction")} onClose={closePeek}>
               <TransactionPeek
                 key={peekId}
                 id={peekId}
                 seed={peekRow ? { title: rowTitle(peekRow), amount_cents: peekRow.amount_cents, type: peekRow.type } : undefined}
-                parent="Uncategorized"
+                parent={t("Uncategorized")}
                 onClose={closePeek}
                 linkTo={peekLink}
                 fullViewTo={`/transactions/${peekId}`}
-                fullViewState={{ returnTo: listHref, returnLabel: "Uncategorized" }}
+                fullViewState={{ returnTo: listHref, returnLabel: t("Uncategorized") }}
                 lead={
                   peekRow && peekSuggestion ? (
                     <SuggestionBox
@@ -601,7 +591,7 @@ function UncategorizedInboxPage() {
                           name={peekSuggestion.category.name}
                         />
                       }
-                      name={peekSuggestion.category.name}
+                      name={categoryLabel(peekSuggestion.category.name)}
                       confidence={peekSuggestion.confidence}
                     >
                       <Button
@@ -610,15 +600,13 @@ function UncategorizedInboxPage() {
                         disabled={pendingIds.has(peekRow.id)}
                         onClick={() => void categorize(peekRow, peekSuggestion.category)}
                       >
-                        Accept
+                        {t("Accept")}
                       </Button>
                       <Button
                         variant="quiet"
                         disabled={pendingIds.has(peekRow.id)}
                         onClick={() => void reject(peekRow, peekSuggestion.category)}
-                      >
-                        Reject
-                      </Button>
+                      >{t("Reject")}</Button>
                     </SuggestionBox>
                   ) : null
                 }
@@ -634,25 +622,21 @@ function UncategorizedInboxPage() {
         selectionMenu={
           <>
             {selection.mode === "ids" && total > selectionCount ? (
-              <MenuItem icon={ChecksIcon} disabled={!settled} onSelect={() => setSelection({ mode: "query" })}>
-                Select all {total} matching
-              </MenuItem>
+              <MenuItem icon={ChecksIcon} disabled={!settled} onSelect={() => setSelection({ mode: "query" })}>{t("Select all {total} matching", { total })}</MenuItem>
             ) : null}
-            <MenuItem icon={XIcon} onSelect={clearSelection}>
-              Clear selection
-            </MenuItem>
+            <MenuItem icon={XIcon} onSelect={clearSelection}>{t("Clear selection")}</MenuItem>
           </>
         }
       >
         <CategoryPicker
           grouped
-          label="Set category"
+          label={t("Set category")}
           categories={targets}
           selectedId={undefined}
           onSelect={(categoryId) => void bulkCategory(categoryId)}
           trigger={
-            <Button icon={ShapesIcon} aria-label="Category" disabled={bulkPending || selectionCount === 0}>
-              {isDesktop ? "Category" : null}
+            <Button icon={ShapesIcon} aria-label={t("Category")} disabled={bulkPending || selectionCount === 0}>
+              {isDesktop ? t("Category") : null}
             </Button>
           }
         />

@@ -1,3 +1,5 @@
+import { t } from "../i18n/messages"
+import { categoryLabel } from "../app/categories"
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArchiveIcon } from "@phosphor-icons/react/Archive"
@@ -51,15 +53,15 @@ const DEFAULT_PERIOD: PeriodSelection = { slug: "all" }
 const CATEGORY_COLUMNS: Columns = { columns: "18px minmax(0, 1fr) 100px" }
 const RECENT_COLUMNS = "minmax(0, 1fr) auto auto"
 const SORT_KEYS: ReadonlyArray<SortKey<SortField>> = [
-  { key: "usage", label: "Usage", directions: { asc: "Least used first", desc: "Most used first" }, defaultDirection: "desc" },
-  { key: "name", label: "Name", directions: { asc: "A to Z", desc: "Z to A" }, defaultDirection: "asc" },
+  { key: "usage", label: t("Usage"), directions: { asc: t("Least used first"), desc: t("Most used first") }, defaultDirection: "desc" },
+  { key: "name", label: t("Name"), directions: { asc: t("A to Z"), desc: t("Z to A") }, defaultDirection: "asc" },
 ]
 
 function categoryPayload(category: CategoryListItem): CategoryPayload {
   return { name: category.name, icon: category.icon ?? DEFAULT_CATEGORY_ICON_KEY, color: category.color, order: category.order ?? 0 }
 }
 
-const ORDER_ERROR = "Enter a whole number."
+const ORDER_ERROR = t("Enter a whole number.")
 
 function parseOrder(raw: string): number | null {
   const value = Number(raw.trim())
@@ -67,7 +69,7 @@ function parseOrder(raw: string): number | null {
 }
 
 function usesText(count: number): string {
-  return count === 1 ? "1 use" : `${count} uses`
+  return (count === 1 ? t("{count} use", { count: count }) : t("{count} uses", { count: count }))
 }
 
 function sortCategories(rows: CategoryListItem[], field: SortField, direction: SortDirection): CategoryListItem[] {
@@ -112,11 +114,11 @@ function AddCategoryDialog({ onClose }: { onClose: () => void }) {
       invalidateCategories(queryClient)
       onClose()
     },
-    onError: (failure) => setError(getApiErrorMessage(failure, "Unable to create category.")),
+    onError: (failure) => setError(getApiErrorMessage(failure, t("Unable to create category."))),
   })
   const submit = () => {
     setError(null)
-    if (!name.trim()) return setError("Enter a category name.")
+    if (!name.trim()) return setError(t("Enter a category name."))
     // Before the options load, the server picks the same least-used slot.
     create.mutate({ name: name.trim(), type, icon, color: chosenColor ?? (options.data ? color : undefined), order })
   }
@@ -126,38 +128,38 @@ function AddCategoryDialog({ onClose }: { onClose: () => void }) {
       onOpenChange={(next) => {
         if (!next) onClose()
       }}
-      title="Add category"
+      title={t("Add category")}
       direction={
         <SegmentedControl
-          label="Type"
+          label={t("Type")}
           value={type}
           options={[
-            { value: "expense", label: "Expense" },
-            { value: "income", label: "Income" },
+            { value: "expense", label: t("Expense") },
+            { value: "income", label: t("Income") },
           ]}
           onChange={setType}
         />
       }
-      submitLabel="Add category"
+      submitLabel={t("Add category")}
       onSubmit={submit}
       pending={create.isPending}
       error={error}
     >
-      <EntryName autoFocus aria-label="Name" placeholder="Name" value={name} onChange={(event) => setName(event.target.value)} />
+      <EntryName autoFocus aria-label={t("Name")} placeholder={t("Name")} value={name} onChange={(event) => setName(event.target.value)} />
       <EntryChips>
         <IconPickerPopover
           value={icon}
           onChange={setIcon}
           trigger={
-            <Pill leading={<CategoryGlyph color={color} icon={icon} name={name} />} aria-label={`Icon ${categoryIconName(icon)}`}>
-              {icon === DEFAULT_CATEGORY_ICON_KEY ? "Icon" : categoryIconName(icon)}
+            <Pill leading={<CategoryGlyph color={color} icon={icon} name={name} />} aria-label={t("Icon {value}", { value: categoryIconName(icon) })}>
+              {icon === DEFAULT_CATEGORY_ICON_KEY ? t("Icon") : categoryIconName(icon)}
             </Pill>
           }
         />
         <ValuePopover
-          label="Order"
+          label={t("Order")}
           inputMode="numeric"
-          submitLabel="Done"
+          submitLabel={t("Done")}
           value={String(order)}
           onSave={(value) => {
             const next = parseOrder(value)
@@ -166,12 +168,10 @@ function AddCategoryDialog({ onClose }: { onClose: () => void }) {
             return null
           }}
           trigger={
-            <Pill icon={ListNumbersIcon} set={order !== 0} aria-label={`Order ${order}`}>
-              Order {order}
-            </Pill>
+            <Pill icon={ListNumbersIcon} set={order !== 0} aria-label={t("Order {order}", { order })}>{t("Order {order}", { order })}</Pill>
           }
         />
-        <PaletteRadio label="Color" value={color} onValueChange={setChosenColor} />
+        <PaletteRadio label={t("Color")} value={color} onValueChange={setChosenColor} />
       </EntryChips>
     </EntryDialog>
   )
@@ -179,18 +179,19 @@ function AddCategoryDialog({ onClose }: { onClose: () => void }) {
 
 function categoryMergeCounts(counts: Record<string, number>) {
   const count = (key: string) => counts[key] ?? 0
-  const plural = (value: number, word: string) => `${value} ${word}${value === 1 ? "" : "s"}`
+  const plans = count("budget_templates")
+  const adjustments = count("budget_overrides")
   return (
     <>
-      <Property label="Transactions">{count("transactions")}</Property>
-      <Property label="Recurring rules" empty={!count("recurring_rules")}>
+      <Property label={t("Transactions")}>{count("transactions")}</Property>
+      <Property label={t("Recurring rules")} empty={!count("recurring_rules")}>
         {count("recurring_rules")}
       </Property>
-      <Property label="Rule actions" empty={!count("rules_set_category")}>
+      <Property label={t("Rule actions")} empty={!count("rules_set_category")}>
         {count("rules_set_category")}
       </Property>
-      <Property label="Budgets" empty={!count("budget_templates") && !count("budget_overrides")}>
-        {plural(count("budget_templates"), "plan")}, {plural(count("budget_overrides"), "adjustment")}
+      <Property label={t("Budgets")} empty={!count("budget_templates") && !count("budget_overrides")}>
+        {(plans === 1 ? t("{count} plan", { count: plans }) : t("{count} plans", { count: plans }))}, {(adjustments === 1 ? t("{count} adjustment", { count: adjustments }) : t("{count} adjustments", { count: adjustments }))}
       </Property>
     </>
   )
@@ -202,15 +203,15 @@ function useCategoryLifecycle(category: CategoryListItem) {
   const restore = useMutation({
     mutationFn: () => apiFetch(`/api/categories/${category.id}/restore`, { method: "POST" }),
     onSuccess: () => invalidateCategories(queryClient),
-    onError: (failure) => showToast({ message: getApiErrorMessage(failure, "Unable to restore the category.") }),
+    onError: (failure) => showToast({ message: getApiErrorMessage(failure, t("Unable to restore the category.")) }),
   })
   const archive = useMutation({
     mutationFn: () => apiFetch(`/api/categories/${category.id}/archive`, { method: "POST" }),
     onSuccess: () => {
       invalidateCategories(queryClient)
-      showToast({ message: `Archived ${category.name}.`, action: { label: "Undo", onClick: () => restore.mutate() } })
+      showToast({ message: t("Archived {name}.", { name: category.name }), action: { label: t("Undo"), onClick: () => restore.mutate() } })
     },
-    onError: (failure) => showToast({ message: getApiErrorMessage(failure, "Unable to archive the category.") }),
+    onError: (failure) => showToast({ message: getApiErrorMessage(failure, t("Unable to archive the category.")) }),
   })
   return { archive: () => archive.mutate(), restore: () => restore.mutate() }
 }
@@ -235,21 +236,15 @@ function CategoryMenuItems({ category, onMerge }: { category: CategoryListItem; 
   const { archive, restore } = useCategoryLifecycle(category)
   if (category.archived_at) {
     return (
-      <MenuItem icon={ArrowCounterClockwiseIcon} onSelect={restore}>
-        Restore
-      </MenuItem>
+      <MenuItem icon={ArrowCounterClockwiseIcon} onSelect={restore}>{t("Restore")}</MenuItem>
     )
   }
   return (
     <>
       {onMerge ? (
-        <MenuItem icon={GitMergeIcon} onSelect={onMerge}>
-          Merge into…
-        </MenuItem>
+        <MenuItem icon={GitMergeIcon} onSelect={onMerge}>{t("Merge into…")}</MenuItem>
       ) : null}
-      <MenuItem icon={ArchiveIcon} onSelect={archive}>
-        Archive
-      </MenuItem>
+      <MenuItem icon={ArchiveIcon} onSelect={archive}>{t("Archive")}</MenuItem>
     </>
   )
 }
@@ -270,7 +265,7 @@ function CategoryMergeDialog({
       source={source}
       targets={targets}
       noun="category"
-      errorMessage="Unable to merge categories."
+      errorMessage={t("Unable to merge categories.")}
       endpoint="/api/categories/merge"
       body={(targetId) => ({ source_category_id: source.id, target_category_id: targetId })}
       invalidate={["categories", "transactions", "insights", "budgets", "recurring", "rules"]}
@@ -321,23 +316,23 @@ function CategoryPeek({
 
   return (
     <Peek
-      parent="Categories"
-      title={category.name}
+      parent={t("Categories")}
+      title={categoryLabel(category.name)}
       onClose={onClose}
       menu={categoryMenu(category, categories, onMerge)}
     >
       {fixed ? (
-        <PeekHeadline title={category.name} />
+        <PeekHeadline title={categoryLabel(category.name)} />
       ) : (
         <InlineText
           variant="title"
-          label="Name"
+          label={t("Name")}
           value={category.name}
           error={errors.name}
           onCancel={() => setError("name", null)}
           onSave={(next) => {
             if (!next.trim()) {
-              setError("name", "Enter a category name.")
+              setError("name", t("Enter a category name."))
               return false
             }
             return save("name", { name: next.trim() })
@@ -350,8 +345,8 @@ function CategoryPeek({
         detail={income ? "received" : "spent"}
       />
       <PropertyList>
-        <Property label="Type">{category.type === "income" ? "Income" : "Expense"}</Property>
-        <Property label="Icon" editable error={errors.icon}>
+        <Property label={t("Type")}>{category.type === "income" ? t("Income") : t("Expense")}</Property>
+        <Property label={t("Icon")} editable error={errors.icon}>
           <IconPickerPopover
             value={category.icon}
             onChange={(icon) => {
@@ -365,12 +360,12 @@ function CategoryPeek({
             }
           />
         </Property>
-        <Property label="Color" error={errors.color}>
-          <PaletteRadio label="Color" value={category.color} onValueChange={(color) => void save("color", { color })} />
+        <Property label={t("Color")} error={errors.color}>
+          <PaletteRadio label={t("Color")} value={category.color} onValueChange={(color) => void save("color", { color })} />
         </Property>
-        <Property label="Order" editable error={errors.order}>
+        <Property label={t("Order")} editable error={errors.order}>
           <ValuePopover
-            label="Order"
+            label={t("Order")}
             inputMode="numeric"
             value={String(category.order ?? 0)}
             onSave={(value) => {
@@ -382,29 +377,27 @@ function CategoryPeek({
             trigger={<PropertyButton>{category.order ?? 0}</PropertyButton>}
           />
         </Property>
-        <Property label="Uses">{formatCount(category.usage_count ?? 0)}</Property>
-        {category.archived_at ? <Property label="Archived">{formatShortDate(category.archived_at)}</Property> : null}
+        <Property label={t("Uses")}>{formatCount(category.usage_count ?? 0)}</Property>
+        {category.archived_at ? <Property label={t("Archived")}>{formatShortDate(category.archived_at)}</Property> : null}
       </PropertyList>
       <PeekSection
-        title="Recent"
+        title={t("Recent")}
         action={
           recent.data && recent.data.total > recentItems.length ? (
-            <Button variant="ghost" size="small" onClick={() => navigate(`/transactions?${fromParams.toString()}`)}>
-              All {recent.data.total}
-            </Button>
+            <Button variant="ghost" size="small" onClick={() => navigate(`/transactions?${fromParams.toString()}`)}>{t("All {total}", { total: recent.data.total })}</Button>
           ) : undefined
         }
       >
         {recentItems.length ? (
-          <List flat label="Recent transactions">
+          <List flat label={t("Recent transactions")}>
             {recentItems.map((item) => (
               <Row
                 key={item.id}
                 columns={RECENT_COLUMNS}
-                label={item.title ?? "Untitled"}
+                label={item.title ?? t("Untitled")}
                 onOpen={() => navigate(`/transactions/${item.id}`)}
               >
-                <Cell>{item.title ?? "Untitled"}</Cell>
+                <Cell>{item.title ?? t("Untitled")}</Cell>
                 <Cell tone="muted">{formatShortDate(item.date)}</Cell>
                 <AmountCell>
                   <TransactionAmount row={item} />
@@ -413,7 +406,7 @@ function CategoryPeek({
             ))}
           </List>
         ) : (
-          <EmptyState inline>{recent.isLoading ? "Loading…" : recent.isError ? "Unable to load transactions." : "None"}</EmptyState>
+          <EmptyState inline>{recent.isLoading ? t("Loading…") : recent.isError ? t("Unable to load transactions.") : t("None")}</EmptyState>
         )}
       </PeekSection>
     </Peek>
@@ -438,8 +431,8 @@ function CategoriesPage() {
   // The header and view row stay in every state, so the page does not move when the list arrives,
   // and a period that fails to load can be left.
   const addButton = (
-    <Button variant="primary" icon={PlusIcon} aria-label="Add category" onClick={() => setAdding(true)}>
-      {isDesktop ? "Add category" : "Add"}
+    <Button variant="primary" icon={PlusIcon} aria-label={t("Add category")} onClick={() => setAdding(true)}>
+      {isDesktop ? t("Add category") : t("Add")}
     </Button>
   )
   const viewRow = (
@@ -459,16 +452,16 @@ function CategoriesPage() {
   const addDialog = adding ? <AddCategoryDialog onClose={() => setAdding(false)} /> : null
   if (isLoading) {
     return (
-      <Panel title="Categories" actions={addButton} viewRow={viewRow}>
-        <LoadingBody label="Loading categories…" />
+      <Panel title={t("Categories")} actions={addButton} viewRow={viewRow}>
+        <LoadingBody label={t("Loading categories…")} />
         {addDialog}
       </Panel>
     )
   }
   if (error || !data) {
     return (
-      <Panel title="Categories" actions={addButton} viewRow={viewRow}>
-        <ErrorBody message="Unable to load categories." />
+      <Panel title={t("Categories")} actions={addButton} viewRow={viewRow}>
+        <ErrorBody message={t("Unable to load categories.")} />
         {addDialog}
       </Panel>
     )
@@ -478,9 +471,9 @@ function CategoriesPage() {
     setSearchParams(buildSearchParams(searchParams, values), { replace })
   const active = data.categories.filter((category) => !category.archived_at)
   const bands = [
-    { label: "Expenses", rows: sortCategories(active.filter((category) => category.type !== "income"), sort.field, sort.direction) },
-    { label: "Income", rows: sortCategories(active.filter((category) => category.type === "income"), sort.field, sort.direction) },
-    { label: "Archived", rows: sortCategories(data.categories.filter((category) => category.archived_at), "name", "asc") },
+    { label: t("Expenses"), rows: sortCategories(active.filter((category) => category.type !== "income"), sort.field, sort.direction) },
+    { label: t("Income"), rows: sortCategories(active.filter((category) => category.type === "income"), sort.field, sort.direction) },
+    { label: t("Archived"), rows: sortCategories(data.categories.filter((category) => category.archived_at), "name", "asc") },
   ].filter((band) => band.rows.length)
   const peekCategory = data.categories.find((category) => category.id === peekId)
   const peek = peekCategory ? (
@@ -495,24 +488,24 @@ function CategoriesPage() {
   ) : null
 
   const main = bands.length ? (
-    <List label="Categories" restoreScroll>
+    <List label={t("Categories")} restoreScroll>
       {bands.map((band) => [
         <DayBand key={`band-${band.label}`} label={band.label} end={band.rows.length} />,
         ...band.rows.map((category) => (
           <Row
             key={category.id}
             {...CATEGORY_COLUMNS}
-            label={category.name}
+            label={categoryLabel(category.name)}
             dim={Boolean(category.archived_at)}
             selected={category.id === peekId}
             onOpen={() => update({ peek: String(category.id) })}
             contextMenu={categoryMenu(category, data.categories, () => setMerging(category))}
           >
             <CategoryGlyph color={category.color} icon={category.icon} name={category.name} />
-            <Cell strong>{category.name}</Cell>
+            <Cell strong>{categoryLabel(category.name)}</Cell>
             <Cell align="right" tone="muted">
               {category.archived_at
-                ? `Archived ${formatShortDate(category.archived_at)}`
+                ? t("Archived {shortdate}", { shortdate: formatShortDate(category.archived_at) })
                 : usesText(category.usage_count ?? 0)}
             </Cell>
           </Row>
@@ -523,17 +516,13 @@ function CategoriesPage() {
     <EmptyState
       icon={ShapesIcon}
       action={
-        <Button variant="primary" icon={PlusIcon} onClick={() => setAdding(true)}>
-          Add category
-        </Button>
+        <Button variant="primary" icon={PlusIcon} onClick={() => setAdding(true)}>{t("Add category")}</Button>
       }
-    >
-      No categories yet.
-    </EmptyState>
+    >{t("No categories yet.")}</EmptyState>
   )
 
   return (
-    <Panel title="Categories" layout="fill" peekOpen={peek !== null} actions={addButton} viewRow={viewRow}>
+    <Panel title={t("Categories")} layout="fill" peekOpen={peek !== null} actions={addButton} viewRow={viewRow}>
       <PeekLayout peek={peek} main={main} />
       {addDialog}
       {merging ? (
@@ -543,7 +532,7 @@ function CategoriesPage() {
           onClose={() => setMerging(null)}
           onMerged={(target) => {
             setMerging(null)
-            showToast({ message: `Merged ${merging.name} into ${target.name}.` })
+            showToast({ message: t("Merged {name} into {name2}.", { name: merging.name, name2: target.name }) })
             // A merge from the open peek moves the peek to the target; one from a row leaves it.
             if (merging.id === peekId) update({ peek: String(target.id) }, true)
           }}

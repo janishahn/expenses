@@ -1,3 +1,5 @@
+import { formatLocale, t } from "../i18n/messages"
+import { categoryLabel } from "../app/categories"
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { ArrowRightIcon } from "@phosphor-icons/react/ArrowRight"
@@ -34,10 +36,10 @@ const BUDGET_COLUMNS: Columns = {
   mobileColumns: "18px minmax(0, 2fr) minmax(40px, 1fr) 104px",
 }
 const ROW_COLUMNS = "18px minmax(0, 1fr) auto auto"
-const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" })
+const WEEKDAY = new Intl.DateTimeFormat(formatLocale("en-GB"), { weekday: "short", timeZone: "UTC" })
 // en-US, because en-GB writes September as "Sept".
-const SHORT_MONTH = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" })
-const ABOVE_AVERAGE = `More than ${formatPercent(50)} above its average`
+const SHORT_MONTH = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "short", timeZone: "UTC" })
+const ABOVE_AVERAGE = t("More than {percent} above its average", { percent: formatPercent(50) })
 
 function shiftDays(isoDate: string, days: number): string {
   const date = new Date(`${isoDate}T00:00:00Z`)
@@ -93,15 +95,15 @@ function DigestPage() {
 
   if (isLoading) {
     return (
-      <Panel title="Digest" viewRow={viewRow}>
-        <LoadingBody label="Loading digest…" />
+      <Panel title={t("Digest")} viewRow={viewRow}>
+        <LoadingBody label={t("Loading digest…")} />
       </Panel>
     )
   }
   if (error || !data) {
     return (
-      <Panel title="Digest" viewRow={viewRow}>
-        <ErrorBody message="Unable to load digest." />
+      <Panel title={t("Digest")} viewRow={viewRow}>
+        <ErrorBody message={t("Unable to load digest.")} />
       </Panel>
     )
   }
@@ -130,48 +132,46 @@ function DigestPage() {
   const categoryIcons = new Map((categories.data?.categories ?? []).map((category) => [category.id, category.icon]))
 
   return (
-    <Panel title="Digest" viewRow={viewRow}>
+    <Panel title={t("Digest")} viewRow={viewRow}>
       <MetricStrip
         metrics={[
           {
-            label: "Spent",
+            label: t("Spent"),
             value: <Amount cents={headline.total_spent_cents} />,
-            detail: headline.transaction_count === 1 ? "1 transaction" : `${headline.transaction_count} transactions`,
+            detail: headline.transaction_count === 1 ? "1 transaction" : t("{transactionCount} transactions", { transactionCount: headline.transaction_count }),
           },
           {
             // A week in progress compares with the same days of the week before.
-            label: `Change vs ${formatComparisonWindow(headline.comparison_period.start, headline.comparison_period.end, Number(data.week_end.slice(0, 4)))}`,
+            label: t("Change vs {comparisonwindow}", { comparisonwindow: formatComparisonWindow(headline.comparison_period.start, headline.comparison_period.end, Number(data.week_end.slice(0, 4))) }),
             value: <Amount cents={headline.vs_last_week_cents} kind="signed" />,
             detail: (
               <>
-                <Amount cents={headline.total_spent_cents - headline.vs_last_week_cents} /> spent
-              </>
+                <Amount cents={headline.total_spent_cents - headline.vs_last_week_cents} /> {t("spent")}</>
             ),
           },
           {
-            label: "Change vs 4-week average",
+            label: t("Change vs 4-week average"),
             value: <Amount cents={headline.vs_four_week_avg_cents} kind="signed" />,
             detail: (
               <>
-                <Amount cents={headline.total_spent_cents - headline.vs_four_week_avg_cents} /> average
-              </>
+                <Amount cents={headline.total_spent_cents - headline.vs_four_week_avg_cents} /> {t("average")}</>
             ),
           },
           {
-            label: "Budgets on pace",
-            value: data.budget_pulse.length ? `${data.budget_pulse.length - overPace} of ${data.budget_pulse.length}` : "None",
-            detail: data.budget_pulse.length ? `${overPace} over pace` : undefined,
+            label: t("Budgets on pace"),
+            value: data.budget_pulse.length ? t("{count} of {total}", { count: data.budget_pulse.length - overPace, total: data.budget_pulse.length }) : t("None"),
+            detail: data.budget_pulse.length ? t("{overPace} over pace", { overPace }) : undefined,
           },
         ]}
       />
       <CardRow>
-        <Sheet title="Top categories">
+        <Sheet title={t("Top categories")}>
           {spentCategories.length ? (
-            <List flat label="Top categories">
+            <List flat label={t("Top categories")}>
               {spentCategories.map((category) => (
-                <Row key={category.category_id} {...TOP_COLUMNS} label={category.name} onOpen={() => openLedger(category.category_id)}>
+                <Row key={category.category_id} {...TOP_COLUMNS} label={categoryLabel(category.name)} onOpen={() => openLedger(category.category_id)}>
                   <CategoryGlyph color={category.color} icon={category.icon} name={category.name} />
-                  <Cell>{category.name}</Cell>
+                  <Cell>{categoryLabel(category.name)}</Cell>
                   <Cell hide="tight">
                     <BudgetBar ratio={category.bar_percent / 100} />
                   </Cell>
@@ -183,16 +183,15 @@ function DigestPage() {
                       <Tooltip label={ABOVE_AVERAGE}>
                         <ArrowUpRightIcon size={ICON_SIZE.chrome} role="img" aria-label={ABOVE_AVERAGE} />
                       </Tooltip>
-                    ) : null}{" "}
-                    avg{" "}
+                    ) : null}{" "}{t("avg")}{" "}
                     <Amount cents={category.trailing_weekly_avg_cents} decimals={false} />
                   </Cell>
                 </Row>
               ))}
               {otherCents > 0 ? (
-                <Row {...TOP_COLUMNS} label="Other">
+                <Row {...TOP_COLUMNS} label={t("Other")}>
                   <span />
-                  <Cell>Other</Cell>
+                  <Cell>{t("Other")}</Cell>
                   <Cell hide="tight" />
                   <AmountCell>
                     <Amount cents={otherCents} decimals={false} />
@@ -202,23 +201,23 @@ function DigestPage() {
               ) : null}
             </List>
           ) : (
-            <EmptyState inline>No spending this week</EmptyState>
+            <EmptyState inline>{t("No spending this week")}</EmptyState>
           )}
         </Sheet>
         <Sheet
-          title="Budgets"
+          title={t("Budgets")}
          
-          actions={<IconButton icon={ArrowRightIcon} label="Open budgets" onClick={() => navigate("/budgets")} />}
+          actions={<IconButton icon={ArrowRightIcon} label={t("Open budgets")} onClick={() => navigate("/budgets")} />}
         >
           {data.budget_pulse.length ? (
-            <List flat label="Budgets">
+            <List flat label={t("Budgets")}>
               {data.budget_pulse.map((budget) => {
                 const remaining = budget.amount_cents - budget.spent_cents
                 return (
                   <Row
                     key={`${budget.scope_category_id ?? "overall"}-${budget.scope_label}`}
                     {...BUDGET_COLUMNS}
-                    label={budget.scope_label}
+                    label={categoryLabel(budget.scope_label)}
                     onOpen={() => navigate("/budgets")}
                   >
                     <CategoryGlyph
@@ -226,17 +225,15 @@ function DigestPage() {
                       icon={categoryIcons.get(budget.scope_category_id ?? 0)}
                       name={budget.scope_label}
                     />
-                    <Cell>{budget.scope_label}</Cell>
+                    <Cell>{categoryLabel(budget.scope_label)}</Cell>
                     <BudgetBar ratio={budget.spent_cents / budget.amount_cents} over={remaining < 0} pace={pace} />
                     <Cell align="right" tone="muted">
                       {remaining < 0 ? (
                         <>
-                          <Amount cents={-remaining} decimals={false} tone="over" /> over
-                        </>
+                          <Amount cents={-remaining} decimals={false} tone="over" /> {t("over")}</>
                       ) : (
                         <>
-                          <Amount cents={remaining} decimals={false} /> left
-                        </>
+                          <Amount cents={remaining} decimals={false} /> {t("left")}</>
                       )}
                     </Cell>
                   </Row>
@@ -244,22 +241,21 @@ function DigestPage() {
               })}
             </List>
           ) : (
-            <EmptyState inline>No budgets this month</EmptyState>
+            <EmptyState inline>{t("No budgets this month")}</EmptyState>
           )}
         </Sheet>
       </CardRow>
       <CardRow>
-        <Sheet title="Unusual">
+        <Sheet title={t("Unusual")}>
           {data.unusual_transactions.length ? (
-            <List flat label="Unusual transactions">
+            <List flat label={t("Unusual transactions")}>
               {data.unusual_transactions.map((item) => {
-                const title = item.title || item.category?.name || "Untitled"
+                const title = item.title || categoryLabel(item.category?.name) || t("Untitled")
                 return (
                   <Row key={item.id} columns={ROW_COLUMNS} label={title} onOpen={() => navigate(`/transactions/${item.id}`)}>
-                    <CategoryGlyph color={item.category?.color} icon={item.category?.icon} name={item.category?.name ?? "Uncategorized"} />
+                    <CategoryGlyph color={item.category?.color} icon={item.category?.icon} name={item.category?.name ?? t("Uncategorized")} />
                     <Cell>{title}</Cell>
-                    <Cell tone="faint">
-                      avg <Amount cents={item.trailing_avg_cents} decimals={false} />
+                    <Cell tone="faint">{t("avg")} <Amount cents={item.trailing_avg_cents} decimals={false} />
                     </Cell>
                     <AmountCell>
                       <Amount cents={item.amount_cents} kind="expense" />
@@ -269,21 +265,21 @@ function DigestPage() {
               })}
             </List>
           ) : (
-            <EmptyState inline>Nothing unusual this week</EmptyState>
+            <EmptyState inline>{t("Nothing unusual this week")}</EmptyState>
           )}
         </Sheet>
-        <Sheet title="Auto-posted">
+        <Sheet title={t("Auto-posted")}>
           {data.recurring_postings.length ? (
-            <List flat label="Auto-posted transactions">
+            <List flat label={t("Auto-posted transactions")}>
               {data.recurring_postings.map((item) => (
                 <Row
                   key={item.transaction_id}
                   columns={ROW_COLUMNS}
-                  label={item.rule_name || "Recurring"}
+                  label={item.rule_name || t("Recurring")}
                   onOpen={() => navigate(item.rule_id ? `/recurring?peek=${item.rule_id}` : `/transactions/${item.transaction_id}`)}
                 >
-                  <CategoryGlyph color={item.category?.color} icon={item.category?.icon} name={item.category?.name ?? "Uncategorized"} />
-                  <Cell>{item.rule_name || "Recurring"}</Cell>
+                  <CategoryGlyph color={item.category?.color} icon={item.category?.icon} name={item.category?.name ?? t("Uncategorized")} />
+                  <Cell>{item.rule_name || t("Recurring")}</Cell>
                   <Cell tone="faint">{dayLabel(item.date)}</Cell>
                   <AmountCell>
                     <Amount cents={item.amount_cents} kind={item.type} />
@@ -292,7 +288,7 @@ function DigestPage() {
               ))}
             </List>
           ) : (
-            <EmptyState inline>Nothing auto-posted this week</EmptyState>
+            <EmptyState inline>{t("Nothing auto-posted this week")}</EmptyState>
           )}
         </Sheet>
       </CardRow>

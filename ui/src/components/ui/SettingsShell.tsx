@@ -1,3 +1,4 @@
+import { t } from "../../i18n/messages"
 import { useLayoutEffect, useRef, type FormEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import type { Icon } from "@phosphor-icons/react"
@@ -96,10 +97,8 @@ export function SettingsShell({
           ? createPortal(
               <>
                 <Link to="/" className={clsx(s.brand, s.brandBack)}>
-                  <CaretLeftIcon aria-hidden="true" />
-                  Back to app
-                </Link>
-                <nav aria-label={`${title} sections`} className={s.snav}>
+                  <CaretLeftIcon aria-hidden="true" />{t("Back to app")}</Link>
+                <nav aria-label={t("{title} sections", { title })} className={s.snav}>
                   <SectionLinks groups={groups} current={current} />
                 </nav>
               </>,
@@ -113,7 +112,7 @@ export function SettingsShell({
   return (
     <Panel title={page ?? title} parents={parents} actions={actions} layout="fill" peekOpen={Boolean(peek)}>
       <div className={s.settings}>
-        <nav ref={chipsRef} aria-label={`${title} sections`} className={s.snav}>
+        <nav ref={chipsRef} aria-label={t("{title} sections", { title })} className={s.snav}>
           <SectionLinks groups={groups} current={current} />
         </nav>
         {body}

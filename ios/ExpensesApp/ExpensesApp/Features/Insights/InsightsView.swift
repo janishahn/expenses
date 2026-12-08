@@ -40,9 +40,9 @@ struct InsightsView: View {
             List {
                 switch insights?.result {
                 case nil:
-                    LoadingStateSection(title: "Loading insights")
+                    LoadingStateSection(title: AppLanguage.text("Loading insights"))
                 case .failure(let error):
-                    UnavailableStateSection(title: "Couldn't load insights", systemImage: "exclamationmark.triangle", message: error.message) {
+                    UnavailableStateSection(title: AppLanguage.text("Couldn't load insights"), systemImage: "exclamationmark.triangle", message: error.message) {
                         await loadInsights()
                     }
                 case .success(let data):
@@ -59,7 +59,7 @@ struct InsightsView: View {
             }
             .environment(\.defaultMinListRowHeight, 28)
             .navigationTitle("Insights")
-            .navigationSubtitle(([query.period.title] + [query.tagSummary(tags), spreadDurables ? "durables spread" : nil].compactMap { $0 }).joined(separator: ", "))
+            .navigationSubtitle(([query.period.title] + [query.tagSummary(tags), spreadDurables ? AppLanguage.text("durables spread") : nil].compactMap { $0 }).joined(separator: ", "))
             .expensesScreenStyle()
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -209,7 +209,7 @@ private struct MetricsSection: View {
     }
 
     private var income: some View {
-        Metric("Income") {
+        Metric(AppLanguage.text("Income")) {
             AmountText(data.incomeCents)
         } detail: {
             if data.monthCount > 1 {
@@ -219,7 +219,7 @@ private struct MetricsSection: View {
     }
 
     private var spent: some View {
-        Metric("Spent") {
+        Metric(AppLanguage.text("Spent")) {
             AmountText(data.expenseCents)
         } detail: {
             // The month in progress would lower the average, so it covers full months only.
@@ -234,7 +234,7 @@ private struct MetricsSection: View {
 
     private var saved: some View {
         let saved = data.incomeCents - data.expenseCents
-        return Metric("Saved") {
+        return Metric(AppLanguage.text("Saved")) {
             AmountText(saved, signed: saved < 0)
                 .foregroundStyle(saved > 0 ? ExpensesTheme.income(for: scheme) : .primary)
         } detail: {
@@ -245,7 +245,7 @@ private struct MetricsSection: View {
     }
 
     private var recurring: some View {
-        Metric("Recurring") {
+        Metric(AppLanguage.text("Recurring")) {
             Text(data.expenseCents > 0 ? AppFormatters.percent(data.recurringCents, of: data.expenseCents) : "–")
         } detail: {
             if data.expenseCents > 0 {
@@ -267,16 +267,16 @@ private struct IncomeExpensesSection: View {
     var body: some View {
         Section("Income and expenses") {
             if series.isEmpty {
-                ChartMessage(text: "No transactions in this period.")
+                ChartMessage(text: AppLanguage.text("No transactions in this period."))
             } else {
                 VStack(alignment: .leading, spacing: Spacing.m) {
                     chart
                     ChartLegend {
-                        ChartLegendItem(title: "Income", color: ExpensesTheme.income(for: scheme), mark: .line)
+                        ChartLegendItem(title: AppLanguage.text("Income"), color: ExpensesTheme.income(for: scheme), mark: .line)
                         ChartLegendItem(title: "Expenses", color: .primary, mark: .line)
-                        ChartLegendItem(title: "Saved", color: savedColor, mark: .area)
+                        ChartLegendItem(title: AppLanguage.text("Saved"), color: savedColor, mark: .area)
                         if series[..<cut].contains(where: { $0.expenseCents > $0.incomeCents }) {
-                            ChartLegendItem(title: "Overspent", color: overspentColor, mark: .area)
+                            ChartLegendItem(title: AppLanguage.text("Overspent"), color: overspentColor, mark: .area)
                         }
                     }
                 }
@@ -335,38 +335,38 @@ private struct IncomeExpensesSection: View {
         return Chart {
             ForEach(bandPoints, id: \.x) { point in
                 AreaMark(
-                    x: .value("Month", point.x),
+                    x: .value(AppLanguage.text("Month"), point.x),
                     yStart: .value("Expenses", point.expenses),
-                    yEnd: .value("Income", max(point.income, point.expenses)),
-                    series: .value("Band", "Saved")
+                    yEnd: .value(AppLanguage.text("Income"), max(point.income, point.expenses)),
+                    series: .value(AppLanguage.text("Band"), AppLanguage.text("Saved"))
                 )
                 .foregroundStyle(savedColor)
                 .accessibilityHidden(true)
                 AreaMark(
-                    x: .value("Month", point.x),
-                    yStart: .value("Income", point.income),
+                    x: .value(AppLanguage.text("Month"), point.x),
+                    yStart: .value(AppLanguage.text("Income"), point.income),
                     yEnd: .value("Expenses", max(point.income, point.expenses)),
-                    series: .value("Band", "Overspent")
+                    series: .value(AppLanguage.text("Band"), AppLanguage.text("Overspent"))
                 )
                 .foregroundStyle(overspentColor)
                 .accessibilityHidden(true)
             }
-            line("Income", values: series.map(\.incomeCents), color: income, months: months)
+            line(AppLanguage.text("Income"), values: series.map(\.incomeCents), color: income, months: months)
             line("Expenses", values: series.map(\.expenseCents), color: .primary, months: months)
             ForEach(Array(series.enumerated()), id: \.offset) { index, point in
                 if series.count == 1 || index == selected {
-                    PointMark(x: .value("Month", index), y: .value("Amount", point.incomeCents))
+                    PointMark(x: .value(AppLanguage.text("Month"), index), y: .value(AppLanguage.text("Amount"), point.incomeCents))
                         .foregroundStyle(income)
                         .symbolSize(30)
                         .accessibilityHidden(true)
-                    PointMark(x: .value("Month", index), y: .value("Amount", point.expenseCents))
+                    PointMark(x: .value(AppLanguage.text("Month"), index), y: .value(AppLanguage.text("Amount"), point.expenseCents))
                         .foregroundStyle(Color.primary)
                         .symbolSize(30)
                         .accessibilityHidden(true)
                 }
             }
             if let selected {
-                RuleMark(x: .value("Month", selected))
+                RuleMark(x: .value(AppLanguage.text("Month"), selected))
                     .foregroundStyle(Color.secondary.opacity(0.5))
                     .lineStyle(StrokeStyle(lineWidth: 1))
                     .accessibilityHidden(true)
@@ -396,14 +396,14 @@ private struct IncomeExpensesSection: View {
     @ChartContentBuilder
     private func line(_ name: String, values: [Int], color: Color, months: [CalendarMonth]) -> some ChartContent {
         ForEach(0..<cut, id: \.self) { index in
-            LineMark(x: .value("Month", index), y: .value("Amount", values[index]), series: .value("Series", name))
+            LineMark(x: .value(AppLanguage.text("Month"), index), y: .value(AppLanguage.text("Amount"), values[index]), series: .value(AppLanguage.text("Series"), name))
                 .foregroundStyle(color)
                 .accessibilityLabel("\(months[index].title), \(name.lowercased())")
                 .accessibilityValue(model.amountString(values[index]))
         }
         if let partial {
             ForEach(max(partial - 1, 0)...partial, id: \.self) { index in
-                LineMark(x: .value("Month", index), y: .value("Amount", values[index]), series: .value("Series", "\(name) so far"))
+                LineMark(x: .value(AppLanguage.text("Month"), index), y: .value(AppLanguage.text("Amount"), values[index]), series: .value(AppLanguage.text("Series"), AppLanguage.text("\(name) so far")))
                     .foregroundStyle(color)
                     .lineStyle(StrokeStyle(lineWidth: 2, dash: [4, 4]))
                     .accessibilityLabel("\(months[index].title) so far, \(name.lowercased())")
@@ -416,8 +416,8 @@ private struct IncomeExpensesSection: View {
     private func tooltip(_ point: InsightsMonthlySeriesPoint, month: CalendarMonth, partial: Bool) -> some View {
         let saved = point.incomeCents - point.expenseCents
         let share = point.incomeCents > 0 ? " (\(AppFormatters.percent(abs(saved), of: point.incomeCents)))" : ""
-        return ChartTooltip(title: partial ? "\(month.title) so far" : month.title) {
-            TooltipRow(label: "Income", color: ExpensesTheme.income(for: scheme)) {
+        return ChartTooltip(title: partial ? AppLanguage.text("\(month.title) so far") : month.title) {
+            TooltipRow(label: AppLanguage.text("Income"), color: ExpensesTheme.income(for: scheme)) {
                 AmountText(point.incomeCents)
             }
             TooltipRow(label: "Expenses", color: .primary) {
@@ -441,15 +441,15 @@ private struct RecurringSection: View {
         Section {
             switch split {
             case nil:
-                ChartMessage(text: "Loading…")
+                ChartMessage(text: AppLanguage.text("Loading…"))
             case .failure:
-                ChartMessage(text: "Recurring spending is unavailable.")
+                ChartMessage(text: AppLanguage.text("Recurring spending is unavailable."))
             case .success(let data):
                 VStack(alignment: .leading, spacing: Spacing.m) {
                     chart(data.rows)
                     ChartLegend {
-                        ChartLegendItem(title: "Recurring", color: ExpensesTheme.recurring(for: scheme), mark: .area)
-                        ChartLegendItem(title: "Other", color: otherColor, mark: .area)
+                        ChartLegendItem(title: AppLanguage.text("Recurring"), color: ExpensesTheme.recurring(for: scheme), mark: .area)
+                        ChartLegendItem(title: AppLanguage.text("Other"), color: otherColor, mark: .area)
                     }
                 }
                 .padding(.vertical, Spacing.s)
@@ -470,11 +470,11 @@ private struct RecurringSection: View {
             ForEach(rows, id: \.month) { row in
                 let month = CalendarMonth(row.month)
                 let opacity = selected == nil || selected == row.month ? 1.0 : 0.4
-                BarMark(x: .value("Month", row.month), y: .value("Amount", row.recurringCents), width: .ratio(0.62))
+                BarMark(x: .value(AppLanguage.text("Month"), row.month), y: .value(AppLanguage.text("Amount"), row.recurringCents), width: .ratio(0.62))
                     .foregroundStyle(ExpensesTheme.recurring(for: scheme).opacity(opacity))
                     .accessibilityLabel("\(month.title), recurring")
                     .accessibilityValue(model.amountString(row.recurringCents))
-                BarMark(x: .value("Month", row.month), y: .value("Amount", row.otherCents), width: .ratio(0.62))
+                BarMark(x: .value(AppLanguage.text("Month"), row.month), y: .value(AppLanguage.text("Amount"), row.otherCents), width: .ratio(0.62))
                     .foregroundStyle(otherColor.opacity(opacity))
                     .accessibilityLabel("\(month.title), other")
                     .accessibilityValue(model.amountString(row.otherCents))
@@ -483,11 +483,11 @@ private struct RecurringSection: View {
         .chartTooltip(at: selected) {
             if let row = rows.first(where: { $0.month == selected }) {
                 let month = CalendarMonth(row.month)
-                ChartTooltip(title: row.month == current ? "\(month.title) so far" : month.title) {
-                    TooltipRow(label: "Recurring", color: ExpensesTheme.recurring(for: scheme)) {
+                ChartTooltip(title: row.month == current ? AppLanguage.text("\(month.title) so far") : month.title) {
+                    TooltipRow(label: AppLanguage.text("Recurring"), color: ExpensesTheme.recurring(for: scheme)) {
                         AmountText(row.recurringCents)
                     }
-                    TooltipRow(label: "Other", color: otherColor) {
+                    TooltipRow(label: AppLanguage.text("Other"), color: otherColor) {
                         AmountText(row.otherCents)
                     }
                 }
@@ -541,13 +541,13 @@ private struct MonthGridSection: View {
 
             switch grid {
             case nil:
-                ChartMessage(text: "Loading…")
+                ChartMessage(text: AppLanguage.text("Loading…"))
             case .failure:
-                ChartMessage(text: "The month grid is unavailable.")
+                ChartMessage(text: AppLanguage.text("The month grid is unavailable."))
             case .success(let data) where data.rows.isEmpty:
-                ChartMessage(text: kind == .tag ? "No tagged spending in these months." : "Nothing in these months.")
+                ChartMessage(text: kind == .tag ? AppLanguage.text("No tagged spending in these months.") : AppLanguage.text("Nothing in these months."))
             case .success(let data):
-                MonthHeads(months: data.months, total: "Total")
+                MonthHeads(months: data.months, total: AppLanguage.text("Total"))
                 ForEach(data.rows) { row in
                     NavigationLink(value: MonthGridRoute(kind: kind, months: data.months, row: row)) {
                         line(row, color: kind == .tag ? Color.primary : ExpensesTheme.category(model.categoryColor(row.id), for: scheme))
@@ -594,7 +594,7 @@ private struct MonthGridSection: View {
                         .foregroundStyle(color)
                         .glyphColumn(14, relativeTo: .caption2)
                 }
-                Text(row.name)
+                Text(kind == .tag ? row.name : row.name.categoryDisplayName)
                     .lineLimit(1)
             }
         } cell: { index in
@@ -653,7 +653,7 @@ private struct MonthGridRowView: View {
                         }
                         openTransactions(query)
                     } label: {
-                        LabeledContent(index == last ? "\(month.title) so far" : month.title) {
+                        LabeledContent(index == last ? AppLanguage.text("\(month.title) so far") : month.title) {
                             AmountText(values[index])
                                 .foregroundStyle(.primary)
                         }
@@ -690,9 +690,9 @@ private struct DailySpendingSection: View {
         Section {
             switch calendar {
             case nil:
-                ChartMessage(text: "Loading…")
+                ChartMessage(text: AppLanguage.text("Loading…"))
             case .failure:
-                ChartMessage(text: "Daily spending is unavailable.")
+                ChartMessage(text: AppLanguage.text("Daily spending is unavailable."))
             case .success(let data):
                 let days = DayGrid(data)
                 let index = days.dates.indices.first { days.dates[$0] == selected && days.amounts[$0] != nil } ?? days.today
@@ -737,8 +737,8 @@ private struct DailySpendingSection: View {
             VStack(alignment: .leading, spacing: Self.gap) {
                 Color.clear
                     .frame(height: 14)
-                ForEach(["Mon", "", "Wed", "", "Fri", "", ""].indices, id: \.self) { row in
-                    Text(["Mon", "", "Wed", "", "Fri", "", ""][row])
+                ForEach([AppLanguage.text("Mon"), "", AppLanguage.text("Wed"), "", AppLanguage.text("Fri"), "", ""].indices, id: \.self) { row in
+                    Text([AppLanguage.text("Mon"), "", AppLanguage.text("Wed"), "", AppLanguage.text("Fri"), "", ""][row])
                         .frame(height: Self.cell)
                 }
             }
@@ -806,7 +806,7 @@ private struct DailySpendingSection: View {
     }
 
     private func dayTitle(_ days: DayGrid, index: Int) -> String {
-        index == days.today ? "Today" : AppFormatters.bookingDay(days.dates[index])
+        index == days.today ? AppLanguage.text("Today") : AppFormatters.bookingDay(days.dates[index])
     }
 
     private func dayDescription(_ days: DayGrid, index: Int) -> String {
@@ -835,11 +835,11 @@ private struct DailySpendingSection: View {
 
     private var levelLegend: some View {
         let labels = [
-            "None",
-            "Under \(AppFormatters.euros(2500, decimals: false))",
+            AppLanguage.text("None"),
+            AppLanguage.text("Under \(AppFormatters.euros(2500, decimals: false))"),
             "\(AppFormatters.euros(2500, decimals: false))–\(AppFormatters.euros(6000, decimals: false))",
             "\(AppFormatters.euros(6000, decimals: false))–\(AppFormatters.euros(12000, decimals: false))",
-            "\(AppFormatters.euros(12000, decimals: false)) or more",
+            AppLanguage.text("\(AppFormatters.euros(12000, decimals: false)) or more"),
         ]
         return ChipFlow(spacing: Spacing.m) {
             ForEach(labels.indices, id: \.self) { level in
@@ -870,7 +870,7 @@ private struct DailySpendingSection: View {
             .font(.subheadline)
             Chart {
                 ForEach(names.indices, id: \.self) { index in
-                    BarMark(x: .value("Weekday", names[index]), y: .value("Average", data.weekdayAvgCents[index]), width: .ratio(0.7))
+                    BarMark(x: .value(AppLanguage.text("Weekday"), names[index]), y: .value(AppLanguage.text("Average"), data.weekdayAvgCents[index]), width: .ratio(0.7))
                         .foregroundStyle(index >= 5 ? Color.primary.opacity(0.55) : ExpensesTheme.recurring(for: scheme))
                         .clipShape(UnevenRoundedRectangle(topLeadingRadius: 3, topTrailingRadius: 3))
                         .accessibilityLabel(names[index])
@@ -944,7 +944,7 @@ private struct DayGrid {
         let dates = (0..<count).map { calendar.date(byAdding: .day, value: $0, to: first)! }
         var labels = [String?](repeating: nil, count: count / 7)
         for index in lead...span where calendar.component(.day, from: dates[index]) == 1 {
-            labels[index / 7] = dates[index].formatted(Date.FormatStyle(timeZone: .gmt).month(.abbreviated))
+            labels[index / 7] = dates[index].formatted(Date.FormatStyle(locale: AppFormatters.displayLocale, timeZone: .gmt).month(.abbreviated))
         }
         self.dates = dates
         self.amounts = amounts
@@ -969,14 +969,14 @@ private struct BudgetHistorySection: View {
         Section {
             switch history {
             case nil:
-                ChartMessage(text: "Loading…")
+                ChartMessage(text: AppLanguage.text("Loading…"))
             case .failure:
-                ChartMessage(text: "Budget history is unavailable.")
+                ChartMessage(text: AppLanguage.text("Budget history is unavailable."))
             case .success(let data) where data.rows.isEmpty:
-                ChartMessage(text: "No budgets yet.")
+                ChartMessage(text: AppLanguage.text("No budgets yet."))
             case .success(let data):
                 // The current month is not counted until it ends.
-                MonthHeads(months: data.months, total: "Past months\nwithin")
+                MonthHeads(months: data.months, total: AppLanguage.text("Past months\nwithin"))
                 ForEach(data.rows, id: \.categoryID) { row in
                     NavigationLink(value: BudgetHistoryRoute(categoryID: row.categoryID)) {
                         line(row)
@@ -985,10 +985,10 @@ private struct BudgetHistorySection: View {
                     .listRowInsets(gridRowInsets)
                 }
                 ChipFlow(spacing: Spacing.m) {
-                    legend("Within") { mark(over: false) }
-                    legend("Over") { mark(over: true) }
-                    legend("In progress") { InProgressMark() }
-                    legend("No budget") { noBudgetMark }
+                    legend(AppLanguage.text("Within")) { mark(over: false) }
+                    legend(AppLanguage.text("Over")) { mark(over: true) }
+                    legend(AppLanguage.text("In progress")) { InProgressMark() }
+                    legend(AppLanguage.text("No budget")) { noBudgetMark }
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -996,7 +996,7 @@ private struct BudgetHistorySection: View {
                 .accessibilityHidden(true)
             }
         } header: {
-            SectionLink(title: "Budget history", destination: "Budgets") {
+            SectionLink(title: AppLanguage.text("Budget history"), destination: AppLanguage.text("Budgets")) {
                 openBudgets(.current)
             }
         }
@@ -1016,7 +1016,7 @@ private struct BudgetHistorySection: View {
                         .foregroundStyle(ExpensesTheme.category(model.categoryColor(categoryID), for: scheme))
                         .glyphColumn(14, relativeTo: .caption2)
                 }
-                Text(row.name)
+                Text(row.name.categoryDisplayName)
                     .lineLimit(1)
             }
         } cell: { index in
@@ -1045,7 +1045,7 @@ private struct BudgetHistorySection: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.name)
         .accessibilityValue(row.cells.compactMap { cell in
-            cell.budgetCents.map { "\(CalendarMonth(cell.month).title): \(model.amountString(cell.spentCents, decimals: false)) of \(model.amountString($0, decimals: false))" }
+            cell.budgetCents.map { AppLanguage.text("\(CalendarMonth(cell.month).title): \(model.amountString(cell.spentCents, decimals: false)) of \(model.amountString($0, decimals: false))") }
         }.joined(separator: "; "))
     }
 
@@ -1080,7 +1080,7 @@ private struct BudgetHistoryRowView: View {
                 ForEach(row.cells.indices.reversed(), id: \.self) { index in
                     let cell = row.cells[index]
                     let month = CalendarMonth(cell.month)
-                    let title = index == last ? "\(month.title) so far" : month.title
+                    let title = index == last ? AppLanguage.text("\(month.title) so far") : month.title
                     if let budget = cell.budgetCents {
                         Button {
                             openBudgets(month)
@@ -1093,7 +1093,7 @@ private struct BudgetHistoryRowView: View {
                         .tint(.primary)
                         .accessibilityHint("Opens the budgets")
                     } else {
-                        LabeledContent(title, value: "No budget")
+                        LabeledContent(title, value: AppLanguage.text("No budget"))
                     }
                 }
             }

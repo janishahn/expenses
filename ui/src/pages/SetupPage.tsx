@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { useState, type FormEvent } from "react"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch } from "../app/api"
@@ -8,9 +9,9 @@ import { Field, FieldGrid, TextField } from "../components/ui/TextField"
 
 type ModuleChoice = "expenses" | "portfolio" | "both"
 const MODULE_OPTIONS: Array<{ value: ModuleChoice; label: string }> = [
-  { value: "expenses", label: "Expenses" },
-  { value: "portfolio", label: "Portfolio" },
-  { value: "both", label: "Both" },
+  { value: "expenses", label: t("Expenses") },
+  { value: "portfolio", label: t("Portfolio") },
+  { value: "both", label: t("Both") },
 ]
 
 function SetupPage() {
@@ -31,9 +32,9 @@ function SetupPage() {
     event.preventDefault()
     setErrorMessage("")
     const empty = {
-      username: username.trim() ? undefined : "Enter a username.",
-      setupToken: !setupTokenRequired || setupToken.trim() ? undefined : "Enter the setup token.",
-      password: password ? undefined : "Enter a password.",
+      username: username.trim() ? undefined : t("Enter a username."),
+      setupToken: !setupTokenRequired || setupToken.trim() ? undefined : t("Enter the setup token."),
+      password: password ? undefined : t("Enter a password."),
     }
     setFieldErrors(empty)
     if (empty.username || empty.setupToken || empty.password) return
@@ -41,7 +42,7 @@ function SetupPage() {
     try {
       await setup({ username, password, setupToken: setupToken.trim() })
     } catch (error) {
-      setErrorMessage(getApiErrorMessage(error, "Unable to complete setup."))
+      setErrorMessage(getApiErrorMessage(error, t("Unable to complete setup.")))
       setSubmitting(false)
       return
     }
@@ -62,14 +63,14 @@ function SetupPage() {
 
   return (
     <AuthCard
-      title="Create the admin account"
+      title={t("Create the admin account")}
       onSubmit={onSubmit}
-      submitLabel={submitting ? "Setting up…" : "Create account"}
+      submitLabel={submitting ? t("Setting up…") : t("Create account")}
       submitting={submitting}
       error={errorMessage}
     >
       <FieldGrid stacked>
-        <Field label="Username" error={fieldErrors.username}>
+        <Field label={t("Username")} error={fieldErrors.username}>
           <TextField
             value={username}
             onChange={(event) => setUsername(event.target.value)}
@@ -82,7 +83,7 @@ function SetupPage() {
           />
         </Field>
         {setupTokenRequired ? (
-          <Field label="Setup token" error={fieldErrors.setupToken}>
+          <Field label={t("Setup token")} error={fieldErrors.setupToken}>
             <TextField
               type="password"
               value={setupToken}
@@ -92,7 +93,7 @@ function SetupPage() {
             />
           </Field>
         ) : null}
-        <Field label="Password" error={fieldErrors.password}>
+        <Field label={t("Password")} error={fieldErrors.password}>
           <TextField
             type="password"
             value={password}
@@ -101,8 +102,8 @@ function SetupPage() {
             required
           />
         </Field>
-        <Field label="Track">
-          <SegmentedControl label="Track" value={modules} options={MODULE_OPTIONS} onChange={setModules} fullWidth />
+        <Field label={t("Track")}>
+          <SegmentedControl label={t("Track")} value={modules} options={MODULE_OPTIONS} onChange={setModules} fullWidth />
         </Field>
       </FieldGrid>
     </AuthCard>

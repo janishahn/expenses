@@ -92,14 +92,14 @@ struct BudgetsView: View {
                 content(budgets)
             } else if model.showsBudgetsLoadFailed {
                 UnavailableStateSection(
-                    title: "Couldn't load budgets",
+                    title: AppLanguage.text("Couldn't load budgets"),
                     systemImage: "exclamationmark.triangle",
                     message: model.lastError?.message
                 ) {
                     await model.loadBudgets(month: month.value)
                 }
             } else {
-                LoadingStateSection(title: "Loading budgets")
+                LoadingStateSection(title: AppLanguage.text("Loading budgets"))
             }
         }
         .refreshable {
@@ -148,7 +148,7 @@ struct BudgetsView: View {
             }
         }
         .alert(
-            "Remove the \(removing.map(Self.label) ?? "") budget?",
+            AppLanguage.text("Remove the \(removing.map(Self.label) ?? "") budget?"),
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
             presenting: removing
         ) { template in
@@ -156,12 +156,12 @@ struct BudgetsView: View {
             Button("Remove", role: .destructive) {
                 Task {
                     if !(await model.deleteBudgetTemplate(id: template.id)) {
-                        failure = model.lastError?.message ?? "Unable to remove the budget."
+                        failure = model.lastError?.message ?? AppLanguage.text("Unable to remove the budget.")
                     }
                 }
             }
         }
-        .failureAlert("Couldn't remove the budget", message: $failure)
+        .failureAlert(AppLanguage.text("Couldn't remove the budget"), message: $failure)
         .task(id: month) {
             await model.loadBudgets(month: month.value)
         }
@@ -222,10 +222,10 @@ struct BudgetsView: View {
                             PaceChart(data: data, month: budgets.budgetMonth, height: 150)
                                 .padding(.vertical, Spacing.s)
                         case .failure:
-                            ChartMessage(text: "The pace chart is unavailable.", minHeight: PaceChart.slotHeight)
+                            ChartMessage(text: AppLanguage.text("The pace chart is unavailable."), minHeight: PaceChart.slotHeight)
                         }
                     } else {
-                        ChartMessage(text: "Loading…", minHeight: PaceChart.slotHeight)
+                        ChartMessage(text: AppLanguage.text("Loading…"), minHeight: PaceChart.slotHeight)
                     }
                 }
                 .expensesRowBackground()
@@ -249,7 +249,7 @@ struct BudgetsView: View {
         let allocation = overall?.amountCents ?? categoryBudgets.reduce(0) { $0 + $1.amountCents }
         let spent = budgets.progress(nil)?.spentCents ?? categoryBudgets.reduce(0) { $0 + budgets.spent(.month, $1) }
         let head = VStack(alignment: .leading, spacing: 0) {
-            Text(overall == nil ? "Category budgets" : "Overall budget")
+            Text(overall == nil ? AppLanguage.text("Category budgets") : AppLanguage.text("Overall budget"))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             // Budgets are whole euros, so every figure on this screen is too.
@@ -296,7 +296,7 @@ struct BudgetsView: View {
         let period = kind == .month ? budgets.budgetMonth.title : String(budgets.yearValue)
         return Section {
             if rows.isEmpty {
-                Text(kind == .month ? "No category budgets for \(period)" : "No annual budgets for \(period)")
+                Text(kind == .month ? AppLanguage.text("No category budgets for \(period)") : AppLanguage.text("No annual budgets for \(period)"))
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(rows) { budget in
@@ -305,7 +305,7 @@ struct BudgetsView: View {
                         TrailingRow {
                             ScopeGlyph(categoryID: budget.scopeCategoryID, iconKey: category?.icon, color: category?.color, name: budget.scopeLabel)
                         } content: {
-                            Text(budget.scopeLabel)
+                            Text(budget.scopeLabel.categoryDisplayName)
                         } trailing: {
                             SpentAgainst(spentCents: budgets.spent(kind, budget), budgetCents: budget.amountCents)
                                 .font(.subheadline)
@@ -324,7 +324,7 @@ struct BudgetsView: View {
             }
         } header: {
             AdaptiveRow {
-                Text(kind == .month ? "Monthly" : "Annual")
+                Text(kind == .month ? AppLanguage.text("Monthly") : AppLanguage.text("Annual"))
             } trailing: {
                 if !rows.isEmpty {
                     SpentAgainst(
@@ -341,7 +341,7 @@ struct BudgetsView: View {
     private func inactiveRow(_ template: BudgetTemplateRow) -> some View {
         let yearly = template.frequency == "yearly"
         let period = { (date: Date) in
-            date.formatted(yearly ? Date.FormatStyle(timeZone: .gmt).year() : Date.FormatStyle(timeZone: .gmt).month(.abbreviated).year())
+            date.formatted(yearly ? Date.FormatStyle(locale: AppFormatters.displayLocale, timeZone: .gmt).year() : Date.FormatStyle(locale: AppFormatters.displayLocale, timeZone: .gmt).month(.abbreviated).year())
         }
         return TrailingRow {
             ScopeGlyph(categoryID: template.category?.id, iconKey: template.category?.icon, color: template.category?.color, name: Self.label(template))
@@ -374,7 +374,7 @@ struct BudgetsView: View {
     }
 
     private static func label(_ template: BudgetTemplateRow) -> String {
-        template.category?.name ?? "All expense categories"
+        template.category?.name.categoryDisplayName ?? AppLanguage.text("All expense categories")
     }
 }
 
@@ -440,11 +440,11 @@ struct PaceChart: View {
     var body: some View {
         let elapsed = month.daysElapsed
         let even = (1...data.daysInMonth).map { day in
-            Point(series: "Even pace", day: day, cents: Int((Double(data.budgetAmountCents) * Double(day) / Double(data.daysInMonth)).rounded()))
+            Point(series: AppLanguage.text("Even pace"), day: day, cents: Int((Double(data.budgetAmountCents) * Double(day) / Double(data.daysInMonth)).rounded()))
         }
-        let actual = data.dailySeries.filter { $0.day <= elapsed }.map { Point(series: "Actual", day: $0.day, cents: $0.cumulativeCents) }
+        let actual = data.dailySeries.filter { $0.day <= elapsed }.map { Point(series: AppLanguage.text("Actual"), day: $0.day, cents: $0.cumulativeCents) }
         let previous = data.compareDailySeries.filter { $0.day <= data.daysInMonth }.map {
-            Point(series: "Previous month", day: $0.day, cents: $0.cumulativeCents)
+            Point(series: AppLanguage.text("Previous month"), day: $0.day, cents: $0.cumulativeCents)
         }
         VStack(alignment: .leading, spacing: Spacing.m) {
             Chart {
@@ -464,7 +464,7 @@ struct PaceChart: View {
                         .lineStyle(StrokeStyle(lineWidth: 2))
                 }
                 if elapsed > 0 && elapsed < data.daysInMonth {
-                    RuleMark(x: .value("Day", elapsed))
+                    RuleMark(x: .value(AppLanguage.text("Day"), elapsed))
                         .foregroundStyle(Color.secondary.opacity(0.6))
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
                 }
@@ -484,18 +484,18 @@ struct PaceChart: View {
             .frame(height: height)
 
             ChartLegend {
-                ChartLegendItem(title: "Actual", color: .primary, mark: .line)
-                ChartLegendItem(title: "Even pace", color: .secondary, mark: .dash)
+                ChartLegendItem(title: AppLanguage.text("Actual"), color: .primary, mark: .line)
+                ChartLegendItem(title: AppLanguage.text("Even pace"), color: .secondary, mark: .dash)
                 if !previous.isEmpty {
-                    ChartLegendItem(title: "Previous month", color: .secondary, mark: .line)
+                    ChartLegendItem(title: AppLanguage.text("Previous month"), color: .secondary, mark: .line)
                 }
             }
         }
     }
 
     private func line(_ point: Point) -> some ChartContent {
-        LineMark(x: .value("Day", point.day), y: .value("Amount", point.cents), series: .value("Series", point.series))
-            .accessibilityLabel("\(point.series), \(month.day(point.day).formatted(Date.FormatStyle(timeZone: .gmt).month(.abbreviated).day()))")
+        LineMark(x: .value(AppLanguage.text("Day"), point.day), y: .value(AppLanguage.text("Amount"), point.cents), series: .value(AppLanguage.text("Series"), point.series))
+            .accessibilityLabel("\(point.series), \(month.day(point.day).formatted(Date.FormatStyle(locale: AppFormatters.displayLocale, timeZone: .gmt).month(.abbreviated).day()))")
             .accessibilityValue(model.amountString(point.cents))
     }
 }

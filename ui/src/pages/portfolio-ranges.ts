@@ -1,15 +1,17 @@
+import { formatDayOfMonth } from "../app/format"
+import { formatLocale, t } from "../i18n/messages"
 import { localIsoDate } from "../app/portfolio"
 
 // The portfolio's chart ranges. 1D and 1W draw delayed intraday points; the others daily values.
 export type ChartRange = "1d" | "1w" | "1m" | "ytd" | "1y" | "max"
 
 export const RANGE_OPTIONS: Array<{ value: ChartRange; label: string }> = [
-  { value: "1d", label: "1D" },
-  { value: "1w", label: "1W" },
-  { value: "1m", label: "1M" },
-  { value: "ytd", label: "YTD" },
-  { value: "1y", label: "1Y" },
-  { value: "max", label: "Max" },
+  { value: "1d", label: t("1D") },
+  { value: "1w", label: t("1W") },
+  { value: "1m", label: t("1M") },
+  { value: "ytd", label: t("YTD") },
+  { value: "1y", label: t("1Y") },
+  { value: "max", label: t("Max") },
 ]
 
 export function parseRange(value: string | null, fallback: ChartRange): ChartRange {
@@ -18,7 +20,7 @@ export function parseRange(value: string | null, fallback: ChartRange): ChartRan
 
 // The portfolio's value also takes a custom window of two dates.
 export type ValueRange = ChartRange | "custom"
-export const VALUE_RANGE_OPTIONS: Array<{ value: ValueRange; label: string }> = [...RANGE_OPTIONS, { value: "custom", label: "Custom" }]
+export const VALUE_RANGE_OPTIONS: Array<{ value: ValueRange; label: string }> = [...RANGE_OPTIONS, { value: "custom", label: t("Custom") }]
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -83,15 +85,15 @@ export function rangeStart(range: ChartRange, today = new Date()): string | null
 }
 
 // en-US months, because en-GB writes September as "Sept".
-const MONTH = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" })
-const LOCAL_MONTH = new Intl.DateTimeFormat("en-US", { month: "short" })
-const WEEKDAY = new Intl.DateTimeFormat("en-US", { weekday: "short" })
-const HOUR = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit" })
+const MONTH = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "short", timeZone: "UTC" })
+const LOCAL_MONTH = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "short" })
+const WEEKDAY = new Intl.DateTimeFormat(formatLocale("en-US"), { weekday: "short" })
+const HOUR = new Intl.DateTimeFormat(formatLocale("en-GB"), { hour: "2-digit", minute: "2-digit" })
 
 // An intraday point's time in the browser's time zone: "Fri 6 Sep, 14:20".
 export function formatPointTime(iso: string): string {
   const date = new Date(iso)
-  return `${WEEKDAY.format(date)} ${date.getDate()} ${LOCAL_MONTH.format(date)}, ${HOUR.format(date)}`
+  return `${WEEKDAY.format(date)} ${formatDayOfMonth(date.getDate())} ${LOCAL_MONTH.format(date)}, ${HOUR.format(date)}`
 }
 
 // Axis labels for daily dates: years across long ranges, months across a few months, else days.
@@ -107,7 +109,7 @@ export function dayAxis(dates: string[]): { labels: string[]; ticks: number[] } 
     if (unit === "year") return String(parsed.getUTCFullYear())
     // Past a year, January names its year so repeated months stay apart.
     if (unit === "month") return spanDays > 366 && parsed.getUTCMonth() === 0 ? String(parsed.getUTCFullYear()) : MONTH.format(parsed)
-    return `${parsed.getUTCDate()} ${MONTH.format(parsed)}`
+    return `${formatDayOfMonth(parsed.getUTCDate())} ${MONTH.format(parsed)}`
   })
   // Days every week from the first, or every day across a week or so; months and years where a new
   // one starts.

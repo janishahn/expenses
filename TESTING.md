@@ -9,7 +9,7 @@ uv run fast-tests
 uv run full-tests
 ```
 
-`fast-tests` is the gate for feature work, shared code or configuration changes, and code changes prepared for a pull request. Docs-only and isolated low-risk local changes may use focused checks. The gate runs Ruff, the ty type checker, the import layer check, the backend test suite, frontend lint, and the TypeScript/Vite production build concurrently, with the backend tests distributed across CPU cores by pytest-xdist.
+`fast-tests` is the gate for feature work, shared code or configuration changes, and code changes prepared for a pull request. Docs-only and isolated low-risk local changes may use focused checks. The gate runs Ruff, the ty type checker, the import layer check, catalog validation, the backend test suite, frontend lint, and the TypeScript/Vite production build concurrently, with the backend tests distributed across CPU cores by pytest-xdist.
 
 When web behavior or layout changes, pair the gate with focused Playwright specs for each materially distinct affected layout. Do not escalate to the complete matrix because a diff is large or a page was redesigned. After checks pass, repeat or broaden them only for relevant changes, failures, or unresolved concerns.
 
@@ -48,6 +48,7 @@ Expenses keeps a small test suite. A check that a static tool can make belongs i
 - ast-grep checks project rules from `lint-rules/` that the other linters cannot express, such as dividing cents with `/`.
 - `lint-imports` keeps the backend layers `cli`, `app`, `api`, `services`, `db`, and `core` in that order: a module never imports from a layer above it.
 - Oxlint, TypeScript strict mode, and the local design rules check the web app. Oxlint runs with type information, so it also flags unhandled promises and switches that miss a case. It also checks keyboard access, import cycles, and branching; the same limit of 25 applies, and older components above it carry a disable comment.
+- Localization checks require German entries for literal backend `translate()` calls, HTTP error details, and registered iOS catalog keys, and check that web, backend, and iOS translations preserve placeholders. TypeScript checks web message keys and variables, and Oxlint checks literal JSX copy in visible text and named accessible or display props. The Linux gate also checks simple iOS UI literals in `AppLanguage.text`, `Text`, `Label`, `Button`, `navigationTitle`, and `accessibilityLabel` against the catalog. Build iOS in Xcode to register new keys, including interpolated and other complex Swift expressions.
 - Ruff and Oxlint reject skipped, expected-to-fail, and focused tests. Fix a failing test, or delete it when the policy below no longer keeps it.
 - Do not write a test that only repeats what these checks enforce, such as response shapes, argument wiring, or that a removed feature stays removed. Write a test for a removed feature only when the application keeps a live route or code path that blocks it.
 

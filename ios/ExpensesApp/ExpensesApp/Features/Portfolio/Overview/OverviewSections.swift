@@ -36,7 +36,7 @@ struct OverviewMissingSection: View {
             Image(systemName: "exclamationmark.triangle")
                 .glyphColumn()
                 .accessibilityHidden(true)
-            Text(count == 1 ? "1 missing booking" : "\(count.formatted()) missing bookings")
+            Text(count == 1 ? AppLanguage.text("1 missing booking") : AppLanguage.text("\(count.formatted(.number.locale(AppLanguage.locale))) missing bookings"))
         }
     }
 
@@ -128,7 +128,7 @@ struct OverviewSummarySection: View {
         let before = holdings.holdings
             .filter { $0.price.on == holdings.dayChangeOn && $0.dayChangeCents != nil }
             .reduce(0) { $0 + $1.valueCents - ($1.dayChangeCents ?? 0) }
-        return Metric("Today") {
+        return Metric(AppLanguage.text("Today")) {
             // No earlier price to compare with.
             if holdings.dayChangeOn == nil {
                 Text("–")
@@ -147,7 +147,7 @@ struct OverviewSummarySection: View {
     }
 
     private var unrealized: some View {
-        Metric("Unrealized gain") {
+        Metric(AppLanguage.text("Unrealized gain")) {
             if holdings.holdings.isEmpty {
                 Text("–")
             } else {
@@ -175,7 +175,7 @@ struct OverviewSummarySection: View {
     }
 
     private var gain: some View {
-        Metric("Gain") {
+        Metric(AppLanguage.text("Gain")) {
             if case .success(let data) = performance {
                 FittingAmount {
                     GainText(data.gainCents)
@@ -218,17 +218,17 @@ private enum HoldingSort: CaseIterable, Hashable {
 
     func label(_ range: PortfolioRange) -> String {
         switch self {
-        case .value: "Value"
-        case .day: "Day"
+        case .value: AppLanguage.text("Value")
+        case .day: AppLanguage.text("Day")
         case .range: range.label
-        case .unrealized: "Unrealized"
-        case .name: "Name"
+        case .unrealized: AppLanguage.text("Unrealized")
+        case .name: AppLanguage.text("Name")
         }
     }
 
     /// The order's names, descending first.
     var orders: (descending: String, ascending: String) {
-        self == .name ? ("Z to A", "A to Z") : ("Highest First", "Lowest First")
+        self == .name ? (AppLanguage.text("Z to A"), AppLanguage.text("A to Z")) : (AppLanguage.text("Highest First"), AppLanguage.text("Lowest First"))
     }
 }
 
@@ -283,7 +283,7 @@ struct OverviewHoldingsSection: View {
             HStack(spacing: Spacing.s) {
                 Text("Holdings")
                 if let count {
-                    Text(count.formatted())
+                    Text(count.formatted(.number.locale(AppLanguage.locale)))
                         .monospacedDigit()
                 }
             }
@@ -521,7 +521,7 @@ struct OverviewUnpricedSection: View {
         } header: {
             HStack(spacing: Spacing.s) {
                 Text("Unpriced")
-                Text(unpriced.count.formatted())
+                Text(unpriced.count.formatted(.number.locale(AppLanguage.locale)))
                     .monospacedDigit()
             }
         }
@@ -532,8 +532,8 @@ struct OverviewUnpricedSection: View {
     // found without prices yet.
     private func symbolState(_ status: SymbolStatus) -> String {
         switch status {
-        case .pending: "Looking up"
-        case .unresolved: "No symbol"
+        case .pending: AppLanguage.text("Looking up")
+        case .unresolved: AppLanguage.text("No symbol")
         case .resolved: "–"
         }
     }
@@ -638,7 +638,7 @@ struct OverviewTagsSection: View {
             let share = data.valueCents > 0 ? Double(row.valueCents) / Double(data.valueCents) : nil
             return Line(
                 id: row.tag ?? "\u{0}untagged",
-                name: row.tag ?? "No tag",
+                name: row.tag ?? AppLanguage.text("No tag"),
                 muted: row.tag == nil,
                 valueCents: row.valueCents,
                 share: share.map(AppFormatters.share) ?? "–",
@@ -649,7 +649,7 @@ struct OverviewTagsSection: View {
             )
         }
         if investing && data.unassignedCents > 0 {
-            lines.append(Line(id: "\u{0}unassigned", name: "Without a target", muted: true, valueCents: nil, share: "", target: "", deviation: "", nextCents: data.unassignedCents, members: []))
+            lines.append(Line(id: "\u{0}unassigned", name: AppLanguage.text("Without a target"), muted: true, valueCents: nil, share: "", target: "", deviation: "", nextCents: data.unassignedCents, members: []))
         }
         return lines
     }
@@ -768,7 +768,7 @@ struct OverviewTagsSection: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(member.displayName)
-        .accessibilityValue(values[member.id].map { model.amountString($0) } ?? "No price")
+        .accessibilityValue(values[member.id].map { model.amountString($0) } ?? AppLanguage.text("No price"))
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Opens the holding")
     }
@@ -833,7 +833,7 @@ private extension View {
         accessibilityLabel(name)
             .accessibilityValue(value)
             .accessibilityAddTraits(opens ? .isButton : [])
-            .accessibilityHint(opens ? expanded ? "Hides its holdings" : "Shows its holdings" : "")
+            .accessibilityHint(opens ? expanded ? AppLanguage.text("Hides its holdings") : AppLanguage.text("Shows its holdings") : "")
     }
 }
 
@@ -856,26 +856,26 @@ struct OverviewPeriodSection: View {
                 Text("Figures are unavailable")
                     .foregroundStyle(.secondary)
             case .success(let data):
-                row("Opening value") {
+                row(AppLanguage.text("Opening value")) {
                     AmountText(data.startValueCents)
                 }
-                row("Net invested") {
+                row(AppLanguage.text("Net invested")) {
                     AmountText(data.flowCents, signed: true)
                 }
-                row("Price gain") {
+                row(AppLanguage.text("Price gain")) {
                     AmountText(data.priceGainCents, signed: true)
                 }
-                row("Dividends") {
+                row(AppLanguage.text("Dividends")) {
                     AmountText(data.dividendsCents, signed: true)
                 }
                 // Paid, so negative; a net refund reads positive.
-                row("Taxes") {
+                row(AppLanguage.text("Taxes")) {
                     AmountText(-data.taxesCents, signed: true)
                 }
-                row("Fees") {
+                row(AppLanguage.text("Fees")) {
                     AmountText(-data.feesCents, signed: true)
                 }
-                row("Money-weighted return") {
+                row(AppLanguage.text("Money-weighted return")) {
                     if let irr = data.irr {
                         // "a year" goes below the figure when both don't fit on one line.
                         ViewThatFits(in: .horizontal) {
@@ -891,7 +891,7 @@ struct OverviewPeriodSection: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: Spacing.xxs) {
-                    row("Max drawdown") {
+                    row(AppLanguage.text("Max drawdown")) {
                         Text(data.maxDrawdown.map(AppFormatters.percentChange) ?? "–")
                     }
                     Group {

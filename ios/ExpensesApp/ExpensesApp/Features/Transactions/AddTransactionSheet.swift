@@ -122,21 +122,21 @@ struct AddTransactionSheet: View {
                                 picker = .category
                             } label: {
                                 if let category {
-                                    EntryChip(category.name, isSet: true) {
+                                    EntryChip(category.name.categoryDisplayName, isSet: true) {
                                         CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                                             .glyphColumn(18)
                                     }
                                 } else {
-                                    EntryChip("Category", systemImage: "square.on.circle", isSet: false)
+                                    EntryChip(AppLanguage.text("Category"), systemImage: "square.on.circle", isSet: false)
                                 }
                             }
                             .accessibilityLabel("Category")
-                            .accessibilityValue(category?.name ?? "")
+                            .accessibilityValue(category?.name.categoryDisplayName ?? "")
 
                             Button {
                                 picker = .tags
                             } label: {
-                                EntryChip(tags.isEmpty ? "Tags" : tags.joined(separator: ", "), systemImage: "tag", isSet: !tags.isEmpty)
+                                EntryChip(tags.isEmpty ? AppLanguage.text("Tags") : tags.joined(separator: ", "), systemImage: "tag", isSet: !tags.isEmpty)
                             }
                             .accessibilityLabel("Tags")
                             .accessibilityValue(tags.joined(separator: ", "))
@@ -145,7 +145,7 @@ struct AddTransactionSheet: View {
                                 Button {
                                     isReimbursement.toggle()
                                 } label: {
-                                    EntryChip("Reimbursement", systemImage: "arrow.uturn.backward", isSet: isReimbursement)
+                                    EntryChip(AppLanguage.text("Reimbursement"), systemImage: "arrow.uturn.backward", isSet: isReimbursement)
                                 }
                                 .accessibilityAddTraits(isReimbursement ? .isSelected : [])
                             }
@@ -158,7 +158,7 @@ struct AddTransactionSheet: View {
                                     }
                                 }
                             } label: {
-                                EntryChip(receipt?.name ?? "Receipt", systemImage: "paperclip", isSet: receipt != nil)
+                                EntryChip(receipt?.name ?? AppLanguage.text("Receipt"), systemImage: "paperclip", isSet: receipt != nil)
                             }
                             .accessibilityLabel("Receipt")
                             .accessibilityValue(receipt?.name ?? "")
@@ -171,7 +171,7 @@ struct AddTransactionSheet: View {
                                 }
                             } label: {
                                 EntryChip(
-                                    locating ? "Locating…" : "Location",
+                                    locating ? AppLanguage.text("Locating…") : AppLanguage.text("Location"),
                                     systemImage: coordinate == nil ? "location" : "location.fill",
                                     isSet: coordinate != nil
                                 )
@@ -225,7 +225,7 @@ struct AddTransactionSheet: View {
                 switch picker {
                 case .category:
                     CategoryPickerSheet(
-                        title: "Category",
+                        title: AppLanguage.text("Category"),
                         categories: model.activeKnownCategories.filter { ($0.type ?? "expense") == type.rawValue },
                         selectedID: categoryID,
                         onSelectNone: { categoryID = nil }
@@ -233,7 +233,7 @@ struct AddTransactionSheet: View {
                         categoryID = category.id
                     }
                 case .tags:
-                    TagPickerSheet(title: "Tags", options: model.activeTags.map(\.name), selected: tags, onApply: changeTags)
+                    TagPickerSheet(title: AppLanguage.text("Tags"), options: model.activeTags.map(\.name), selected: tags, onApply: changeTags)
                 }
             }
             .receiptPicker($receiptSource) { picked in
@@ -242,7 +242,7 @@ struct AddTransactionSheet: View {
                 formError = message
             }
             .alert(
-                "Couldn't upload the receipt",
+                AppLanguage.text("Couldn't upload the receipt"),
                 isPresented: Binding(get: { failedReceipt != nil }, set: { if !$0 { failedReceipt = nil } }),
                 presenting: failedReceipt
             ) { failed in
@@ -354,10 +354,10 @@ struct AddTransactionSheet: View {
         let cents = AppFormatters.parseAmountCents(amount)
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         amountError = amount.trimmingCharacters(in: .whitespaces).isEmpty
-            ? "Enter an amount."
-            : cents == nil || cents == 0 ? "Enter a valid amount." : nil
-        titleError = trimmedTitle.isEmpty ? "Enter a title." : nil
-        formError = tagsLoaded ? nil : "Wait for tags to load before adding the transaction"
+            ? AppLanguage.text("Enter an amount.")
+            : cents == nil || cents == 0 ? AppLanguage.text("Enter a valid amount.") : nil
+        titleError = trimmedTitle.isEmpty ? AppLanguage.text("Enter a title.") : nil
+        formError = tagsLoaded ? nil : AppLanguage.text("Wait for tags to load before adding the transaction")
         if !tagsLoaded {
             Task { tagsLoaded = await model.loadOrganizeData() }
         }
@@ -382,7 +382,7 @@ struct AddTransactionSheet: View {
             tags: tags
         )
         guard let id = await model.createTransaction(body) else {
-            formError = model.lastError?.message ?? "Unable to add transaction."
+            formError = model.lastError?.message ?? AppLanguage.text("Unable to add transaction.")
             return
         }
         added += 1

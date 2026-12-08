@@ -1,3 +1,4 @@
+import { t } from "../../i18n/messages"
 import { forwardRef, useEffect, useId, useImperativeHandle, useRef, type FormEvent, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react"
 import clsx from "clsx"
 import { confirmDialog } from "../confirm"
@@ -46,9 +47,9 @@ export function EntryDialog({
       if (asking.current) return
       asking.current = true
       const discard = await confirmDialog({
-        title: "Discard this entry?",
-        confirmLabel: "Discard",
-        cancelLabel: "Keep editing",
+        title: t("Discard this entry?"),
+        confirmLabel: t("Discard"),
+        cancelLabel: t("Keep editing"),
       })
       asking.current = false
       if (!discard) return
@@ -70,9 +71,7 @@ export function EntryDialog({
       header={direction}
       footer={
         <>
-          <Button variant="ghost" disabled={pending} onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
+          <Button variant="ghost" disabled={pending} onClick={() => onOpenChange(false)}>{t("Cancel")}</Button>
           <Button type="submit" form={formId} variant="primary" disabled={pending || submitDisabled} aria-busy={pending || undefined}>
             {submitLabel}
           </Button>
@@ -102,7 +101,7 @@ export const EntryAmount = forwardRef<HTMLInputElement, EntryInputProps>(functio
         ref={ref}
         inputMode="decimal"
         autoComplete="off"
-        aria-label="Amount"
+        aria-label={t("Amount")}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
         className={clsx(s.dgAmt, income && s.dgAmtIn)}
@@ -151,5 +150,5 @@ export function EntryPreview({ children }: { children: ReactNode }) {
 }
 
 export function EntryNotes(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea rows={2} aria-label="Notes" placeholder="Notes" className={s.dgNotes} {...props} />
+  return <textarea rows={2} aria-label={t("Notes")} placeholder={t("Notes")} className={s.dgNotes} {...props} />
 }

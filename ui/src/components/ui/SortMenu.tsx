@@ -1,3 +1,4 @@
+import { t } from "../../i18n/messages"
 import { useState } from "react"
 import { ArrowDownIcon } from "@phosphor-icons/react/ArrowDown"
 import { ArrowUpIcon } from "@phosphor-icons/react/ArrowUp"
@@ -37,9 +38,9 @@ export function SortMenu<K extends string>({
   const DirectionIcon = direction === "asc" ? ArrowUpIcon : ArrowDownIcon
   return (
     <Menu
-      label="Sort"
+      label={t("Sort")}
       trigger={
-        <Pill icon={DirectionIcon} aria-label={`Sort by ${active.label}, ${active.directions[direction]}`}>
+        <Pill icon={DirectionIcon} aria-label={t("Sort by {label}, {value}", { label: active.label, value: active.directions[direction] })}>
           {active.label}
         </Pill>
       }

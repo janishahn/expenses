@@ -11,33 +11,33 @@ struct AdminHealthView: View {
         List {
             switch health {
             case nil:
-                LoadingStateSection(title: "Loading server health")
+                LoadingStateSection(title: AppLanguage.text("Loading server health"))
             case .failure(let error) where error.statusCode == 403:
-                AdminUnlockSection(title: "Admin access expired") {
+                AdminUnlockSection(title: AppLanguage.text("Admin access expired")) {
                     await load()
                 }
             case .failure(let error):
-                UnavailableStateSection(title: "Couldn't load server health", systemImage: "exclamationmark.triangle", message: error.message) {
+                UnavailableStateSection(title: AppLanguage.text("Couldn't load server health"), systemImage: "exclamationmark.triangle", message: error.message) {
                     await load()
                 }
             case .success(let health):
                 Section {
                     MetricGrid {
                         GridRow {
-                            Metric("CPU temperature") {
-                                Text(health.cpuTempCelsius.map { "\($0.formatted(.number.precision(.fractionLength(0...1)))) °C" } ?? "Not available")
+                            Metric(AppLanguage.text("CPU temperature")) {
+                                Text(health.cpuTempCelsius.map { "\($0.formatted(.number.locale(AppLanguage.locale).precision(.fractionLength(0...1)))) °C" } ?? AppLanguage.text("Not available"))
                             } detail: {}
-                            Metric("Load") {
+                            Metric(AppLanguage.text("Load")) {
                                 Text(AppFormatters.percent(health.cpuLoadPercent / 100, decimals: 1))
                             } detail: {}
                         }
                         GridRow {
-                            Metric("Memory") {
+                            Metric(AppLanguage.text("Memory")) {
                                 Text(gigabytes(health.ramUsedBytes))
                             } detail: {
                                 Text("of \(gigabytes(health.ramTotalBytes))")
                             }
-                            Metric("Disk") {
+                            Metric(AppLanguage.text("Disk")) {
                                 Text(gigabytes(health.diskUsedBytes))
                             } detail: {
                                 Text("of \(gigabytes(health.diskTotalBytes))")

@@ -2,7 +2,7 @@
 
 Usage:
     uv run ui-shots [--out DIR] [--routes SUBSTR ...] [--layout desktop|mobile]
-                    [--scheme light|dark] [--build] [--worst-case]
+                    [--scheme light|dark] [--language en|de] [--build] [--worst-case]
 """
 
 import argparse
@@ -31,6 +31,7 @@ def main() -> int:
     parser.add_argument("--routes", nargs="+", default=[], metavar="SUBSTR")
     parser.add_argument("--layout", choices=["desktop", "mobile"])
     parser.add_argument("--scheme", choices=["light", "dark"])
+    parser.add_argument("--language", choices=["en", "de"])
     parser.add_argument("--build", action="store_true")
     parser.add_argument("--worst-case", action="store_true")
     args = parser.parse_args()
@@ -88,6 +89,7 @@ def main() -> int:
                     "SHOTS_ROUTES": "\n".join(args.routes),
                     "SHOTS_LAYOUT": args.layout or "",
                     "SHOTS_SCHEME": args.scheme or "",
+                    "SHOTS_LANGUAGE": args.language or "",
                 },
             )
             return shots.returncode

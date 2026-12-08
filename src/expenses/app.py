@@ -4,10 +4,12 @@ from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from expenses.ai.assistant import stop_turns
 from expenses.api import (
@@ -31,6 +33,12 @@ from expenses.core.app_logging import (
 )
 from expenses.core.body_limit import BodySizeLimitMiddleware
 from expenses.core.config import get_settings
+from expenses.core.localization import (
+    language,
+    request_language,
+    translate,
+    validation_message,
+)
 from expenses.recurrence.scheduling import SchedulerManager
 
 app = FastAPI(title="Expense Tracker")
@@ -116,7 +124,9 @@ _SENSITIVE_VALIDATION_FIELDS = {
 def _frontend_index_response() -> Response:
     if not FRONTEND_INDEX_PATH.exists():
         return Response(
-            "Frontend build not found. Build it with `cd ui && npm run build`.",
+            translate(
+                "Frontend build not found. Build it with `cd ui && npm run build`."
+            ),
             media_type="text/plain",
             status_code=503,
         )
@@ -153,10 +163,20 @@ async def request_logging_middleware(request: Request, call_next):
         route=route,
         client_ip=client_ip,
     )
+    locale_token = language.set(
+        request_language(request.headers.get("Accept-Language", ""))
+    )
     start = perf_counter()
     response: Response | None = None
     try:
         response = await call_next(request)
+        if response is None:
+            response = JSONResponse(
+                status_code=500, content={"detail": translate("Internal Server Error")}
+            )
+        if request.url.path.startswith("/api/"):
+            response.headers["Content-Language"] = language.get()
+            response.headers.add_vary_header("Accept-Language")
     finally:
         duration_ms = round((perf_counter() - start) * 1000, 2)
         status_code = response.status_code if response is not None else 500
@@ -179,13 +199,21 @@ async def request_logging_middleware(request: Request, call_next):
                 duration_ms=duration_ms,
                 client_ip=client_ip,
             )
+        language.reset(locale_token)
         reset_request_context(tokens)
-    if response is None:
-        response = JSONResponse(
-            status_code=500, content={"detail": "Internal Server Error"}
-        )
     response.headers["X-Request-ID"] = request_id
     return response
+
+
+@app.exception_handler(StarletteHTTPException)
+async def localized_http_error(
+    request: Request, exc: StarletteHTTPException
+) -> Response:
+    if isinstance(exc.detail, str):
+        exc = StarletteHTTPException(
+            exc.status_code, translate(exc.detail), exc.headers
+        )
+    return await http_exception_handler(request, exc)
 
 
 @app.exception_handler(RequestValidationError)
@@ -219,6 +247,8 @@ async def request_validation_exception_handler(
     )
     if tokens is not None:
         reset_request_context(tokens)
+    for error in validation_errors:
+        error["msg"] = validation_message(error)
     response = JSONResponse(status_code=422, content={"detail": validation_errors})
     if request_id:
         response.headers["X-Request-ID"] = request_id
@@ -242,9 +272,16 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
             exc.__traceback__,
         ),
     )
-    response = JSONResponse(
-        status_code=500, content={"detail": "Internal Server Error"}
+    # Starlette's 500 handler runs after the request middleware resets its context.
+    locale_token = language.set(
+        request_language(request.headers.get("Accept-Language", ""))
     )
+    try:
+        response = JSONResponse(
+            status_code=500, content={"detail": translate("Internal Server Error")}
+        )
+    finally:
+        language.reset(locale_token)
     request_id = current_request_id()
     if request_id:
         response.headers["X-Request-ID"] = request_id

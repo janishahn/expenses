@@ -70,11 +70,11 @@ enum LocationProviderError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .locationServicesDisabled:
-            "Location services are disabled."
+            AppLanguage.text("Location services are disabled.")
         case .permissionDenied:
-            "Location permission is not enabled for Expenses."
+            AppLanguage.text("Location permission is not enabled for Expenses.")
         case .locationUnavailable:
-            "Current location is unavailable."
+            AppLanguage.text("Current location is unavailable.")
         }
     }
 }

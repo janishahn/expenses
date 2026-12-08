@@ -41,15 +41,15 @@ enum PeriodSelection: Hashable {
     /// "October 2026" for one calendar month, "All time", or the custom range.
     var title: String {
         if self == .all {
-            return "All time"
+            return AppLanguage.text("All time")
         }
         if let offset = monthOffset {
-            return Self.monthStart(offset: offset).formatted(.dateTime.month(.wide).year())
+            return CalendarMonth.current.adding(offset).title
         }
         guard case let .custom(start, end) = self else {
             return ""
         }
-        return (min(start, end)..<max(start, end)).formatted(.interval.day().month(.abbreviated).year())
+        return (min(start, end)..<max(start, end)).formatted(.interval.locale(AppFormatters.displayLocale).day().month(.abbreviated).year())
     }
 
     /// "Oct 2026" for one calendar month, otherwise the full title.
@@ -137,17 +137,17 @@ struct CalendarMonth: Hashable, Comparable {
 
     /// "October 2026".
     var title: String {
-        start.formatted(Date.FormatStyle(timeZone: .gmt).month(.wide).year())
+        start.formatted(Date.FormatStyle(locale: AppFormatters.displayLocale, timeZone: .gmt).month(.wide).year())
     }
 
     /// "Oct 2026".
     var abbreviatedTitle: String {
-        start.formatted(Date.FormatStyle(timeZone: .gmt).month(.abbreviated).year())
+        start.formatted(Date.FormatStyle(locale: AppFormatters.displayLocale, timeZone: .gmt).month(.abbreviated).year())
     }
 
     /// "Oct".
     var shortTitle: String {
-        start.formatted(Date.FormatStyle(timeZone: .gmt).month(.abbreviated))
+        start.formatted(Date.FormatStyle(locale: AppFormatters.displayLocale, timeZone: .gmt).month(.abbreviated))
     }
 
     /// The month as a page period, as a ledger opens on it.

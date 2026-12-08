@@ -1,3 +1,4 @@
+import { t } from "./i18n/messages"
 import { Suspense, lazy, useEffect, useState } from "react"
 import {
   Navigate,
@@ -155,10 +156,10 @@ function AdminLoading({ label }: { label: string }) {
   const current = adminSectionOf(elevating ? (searchParams.get("redirect") ?? "/admin") : pathname)
   return (
     <SettingsShell
-      title="Admin"
+      title={t("Admin")}
       groups={groups}
       current={current}
-      page={pathname === "/admin/import" ? "Legacy SQLite import" : undefined}
+      page={pathname === "/admin/import" ? t("Legacy SQLite import") : undefined}
       peek={!elevating && (current === "logs" || current === "usage") ? null : undefined}
     >
       <LoadingBody label={label} />
@@ -169,7 +170,7 @@ function AdminLoading({ label }: { label: string }) {
 function AdminPages() {
   const outletContext = useOutletContext<AppShellOutletContext>()
   return (
-    <Suspense fallback={<AdminLoading label="Loading page…" />}>
+    <Suspense fallback={<AdminLoading label={t("Loading page…")} />}>
       <Outlet context={outletContext} />
     </Suspense>
   )
@@ -217,7 +218,7 @@ function AdminRoute() {
   }
 
   if (checking) {
-    return <AdminLoading label="Checking admin access…" />
+    return <AdminLoading label={t("Checking admin access…")} />
   }
 
   // The shell stays while the password page loads; navigations wait for it in a transition.
@@ -228,7 +229,7 @@ function AdminRoute() {
           to={toRedirectRoute("/admin/elevate", currentDestination(location))}
           replace
         />
-        <AdminLoading label="Checking admin access…" />
+        <AdminLoading label={t("Checking admin access…")} />
       </>
     )
   }

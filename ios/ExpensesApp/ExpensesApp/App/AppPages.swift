@@ -93,38 +93,38 @@ enum AppDestination: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .dashboard: "Dashboard"
-        case .transactions: "Transactions"
-        case .budgets: "Budgets"
-        case .insights: "Insights"
-        case .more: "More"
-        case .forecast: "Forecast"
-        case .portfolio: "Portfolio"
-        case .portfolioActivity: "Activity"
-        case .portfolioDividends: "Dividends"
-        case .portfolioYear: "Year Summary"
-        case .uncategorized: "Uncategorized"
-        case .whatIf: "What If"
-        case .digest: "Digest"
-        case .reports: "Reports"
-        case .reconcile: "Reconcile"
-        case .admin: "Admin"
-        case .recurring: "Recurring"
-        case .templates: "Templates"
-        case .rules: "Rules"
-        case .categories: "Categories"
-        case .tags: "Tags"
-        case .settings: "Settings"
-        case .assistant: "Assistant"
+        case .dashboard: AppLanguage.text("Dashboard")
+        case .transactions: AppLanguage.text("Transactions")
+        case .budgets: AppLanguage.text("Budgets")
+        case .insights: AppLanguage.text("Insights")
+        case .more: AppLanguage.text("More")
+        case .forecast: AppLanguage.text("Forecast")
+        case .portfolio: AppLanguage.text("Portfolio")
+        case .portfolioActivity: AppLanguage.text("Activity")
+        case .portfolioDividends: AppLanguage.text("Dividends")
+        case .portfolioYear: AppLanguage.text("Year Summary")
+        case .uncategorized: AppLanguage.text("Uncategorized")
+        case .whatIf: AppLanguage.text("What If")
+        case .digest: AppLanguage.text("Digest")
+        case .reports: AppLanguage.text("Reports")
+        case .reconcile: AppLanguage.text("Reconcile")
+        case .admin: AppLanguage.text("Admin")
+        case .recurring: AppLanguage.text("Recurring")
+        case .templates: AppLanguage.text("Templates")
+        case .rules: AppLanguage.text("Rules")
+        case .categories: AppLanguage.text("Categories")
+        case .tags: AppLanguage.text("Tags")
+        case .settings: AppLanguage.text("Settings")
+        case .assistant: AppLanguage.text("Assistant")
         }
     }
 
     /// The name where a portfolio sub-page stands without Portfolio, as in the tab picker.
     var fullTitle: String {
         switch self {
-        case .portfolioActivity: "Portfolio Activity"
-        case .portfolioDividends: "Portfolio Dividends"
-        case .portfolioYear: "Portfolio Year"
+        case .portfolioActivity: AppLanguage.text("Portfolio Activity")
+        case .portfolioDividends: AppLanguage.text("Portfolio Dividends")
+        case .portfolioYear: AppLanguage.text("Portfolio Year")
         default: title
         }
     }

@@ -23,7 +23,7 @@ struct BudgetDetailView: View {
             if let budgets = model.budgets, let budget {
                 content(budgets, budget)
             } else {
-                UnavailableStateSection(title: "This budget was removed", systemImage: "target")
+                UnavailableStateSection(title: AppLanguage.text("This budget was removed"), systemImage: "target")
             }
         }
         .refreshable {
@@ -56,7 +56,7 @@ struct BudgetDetailView: View {
         } message: {
             Text("It is removed from every period it applies to.")
         }
-        .failureAlert("Couldn't change the budget", message: $failure)
+        .failureAlert(AppLanguage.text("Couldn't change the budget"), message: $failure)
         .task(id: burndownRequest) {
             guard let burndownRequest else {
                 return
@@ -146,7 +146,7 @@ struct BudgetDetailView: View {
             }
 
             LabeledContent("Repeats") {
-                Text(key.kind == .year ? "Every year" : budget.source == "override" && template == nil ? "Only \(month.title)" : "Every month")
+                Text(key.kind == .year ? AppLanguage.text("Every year") : budget.source == "override" && template == nil ? AppLanguage.text("Only \(month.title)") : AppLanguage.text("Every month"))
                     .foregroundStyle(.primary)
             }
             if let template {
@@ -179,7 +179,7 @@ struct BudgetDetailView: View {
             }
             if key.kind == .year {
                 let remaining = budget.amountCents - spent
-                LabeledContent(remaining < 0 ? "Over" : "Left") {
+                LabeledContent(remaining < 0 ? AppLanguage.text("Over") : AppLanguage.text("Left")) {
                     AmountText(abs(remaining))
                         .foregroundStyle(remaining < 0 ? ExpensesTheme.expense(for: scheme) : .primary)
                 }
@@ -191,9 +191,9 @@ struct BudgetDetailView: View {
             Section("Pace") {
                 switch burndown {
                 case nil:
-                    ChartMessage(text: "Loading…", minHeight: PaceChart.slotHeight)
+                    ChartMessage(text: AppLanguage.text("Loading…"), minHeight: PaceChart.slotHeight)
                 case .failure:
-                    ChartMessage(text: "The pace chart is unavailable.", minHeight: PaceChart.slotHeight)
+                    ChartMessage(text: AppLanguage.text("The pace chart is unavailable."), minHeight: PaceChart.slotHeight)
                 case .success(let data):
                     PaceChart(data: data, month: month, height: 150)
                         .padding(.vertical, Spacing.s)
@@ -210,7 +210,7 @@ struct BudgetDetailView: View {
                         ForEach(data.topSpendingDays) { day in
                             TrailingRow {
                                 VStack(alignment: .leading, spacing: Spacing.xxs) {
-                                    Text(day.transactions.map { $0.title.isEmpty ? "Untitled" : $0.title }.joined(separator: ", "))
+                                    Text(day.transactions.map { $0.title.isEmpty ? AppLanguage.text("Untitled") : $0.title }.joined(separator: ", "))
                                     Text(AppFormatters.bookingDay(month.day(day.day)))
                                         .font(.subheadline)
                                         .foregroundStyle(.secondary)
@@ -254,13 +254,13 @@ struct BudgetDetailView: View {
     }
 
     private func period(_ day: Date) -> String {
-        let style = Date.FormatStyle(timeZone: .gmt)
+        let style = Date.FormatStyle(locale: AppFormatters.displayLocale, timeZone: .gmt)
         return day.formatted(key.kind == .year ? style.year() : style.month(.abbreviated).year())
     }
 
     private func change(_ action: () async -> Bool) async {
         if !(await action()) {
-            failure = model.lastError?.message ?? "Unable to change the budget."
+            failure = model.lastError?.message ?? AppLanguage.text("Unable to change the budget.")
         }
     }
 
@@ -268,7 +268,7 @@ struct BudgetDetailView: View {
         if await action() {
             dismiss()
         } else {
-            failure = model.lastError?.message ?? "Unable to remove the budget."
+            failure = model.lastError?.message ?? AppLanguage.text("Unable to remove the budget.")
         }
     }
 }
@@ -345,7 +345,7 @@ private struct BudgetAmountSheet: View {
 
     private func save() async {
         guard let cents = AppFormatters.parseAmountCents(amount) else {
-            error = "Enter a valid amount."
+            error = AppLanguage.text("Enter a valid amount.")
             return
         }
         saving = true
@@ -368,7 +368,7 @@ private struct BudgetAmountSheet: View {
         if saved {
             dismiss()
         } else {
-            error = model.lastError?.message ?? "Could not save the budget."
+            error = model.lastError?.message ?? AppLanguage.text("Could not save the budget.")
         }
     }
 }

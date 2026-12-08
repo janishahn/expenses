@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 export type ConfirmOptions = {
   title: string
   description?: string
@@ -20,7 +21,7 @@ export function registerConfirmHost(
 
 export function confirmDialog(options: ConfirmOptions): Promise<boolean> {
   if (!host) {
-    throw new Error("ConfirmDialogHost is not mounted")
+    throw new Error(t("ConfirmDialogHost is not mounted"))
   }
   const push = host
   return new Promise((resolve) => push({ ...options, resolve }))

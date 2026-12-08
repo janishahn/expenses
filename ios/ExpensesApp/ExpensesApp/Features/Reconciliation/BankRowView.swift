@@ -50,7 +50,7 @@ struct BankRowView: View {
                     if resolved, let resolution = row.resolution {
                         LabeledContent("Outcome", value: resolution.title)
                         if resolution == .ignored {
-                            LabeledContent("Reason", value: row.ignoreReason ?? "None")
+                            LabeledContent("Reason", value: row.ignoreReason ?? AppLanguage.text("None"))
                         }
                         if let resolvedAt = row.resolvedAt {
                             LabeledContent("Resolved", value: AppFormatters.day(resolvedAt))
@@ -97,7 +97,7 @@ struct BankRowView: View {
         .detailTitle(row.title)
         .navigationBarTitleDisplayMode(.inline)
         .expensesScreenStyle()
-        .modifier(CandidateSearch(enabled: !resolved, text: $search, isPresented: $searching, prompt: row.candidates.isEmpty ? "Find a transaction" : "Find another transaction"))
+        .modifier(CandidateSearch(enabled: !resolved, text: $search, isPresented: $searching, prompt: row.candidates.isEmpty ? AppLanguage.text("Find a transaction") : AppLanguage.text("Find another transaction")))
         .toolbar {
             if resolved {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -105,7 +105,7 @@ struct BankRowView: View {
                         if row.resolution == .created {
                             prompt = .reopen(row)
                         } else {
-                            Task { await run("Couldn't reopen the row") { await model.reopenBankRow(row, trashCreatedTransaction: false) } }
+                            Task { await run(AppLanguage.text("Couldn't reopen the row")) { await model.reopenBankRow(row, trashCreatedTransaction: false) } }
                         }
                     }
                     .disabled(pending)
@@ -119,7 +119,7 @@ struct BankRowView: View {
                             }
                         }
                         BankRowIgnoreMenu { reason in
-                            Task { await run("Couldn't ignore the row") { await model.ignoreBankRow(row, reason: reason) } }
+                            Task { await run(AppLanguage.text("Couldn't ignore the row")) { await model.ignoreBankRow(row, reason: reason) } }
                         } otherReason: {
                             prompt = .ignore(row)
                         }
@@ -250,16 +250,16 @@ struct BankRowView: View {
         case let .success(items):
             found = items.filter { item in !row.candidates.contains { $0.id == item.id } }
         case let .failure(error):
-            failure = BankRowFailure(title: "Couldn't search transactions", message: error.message)
+            failure = BankRowFailure(title: AppLanguage.text("Couldn't search transactions"), message: error.message)
         }
     }
 
     private func match() async {
         guard let selected else {
-            selectionError = "Choose a transaction."
+            selectionError = AppLanguage.text("Choose a transaction.")
             return
         }
-        await run("Couldn't match the row") {
+        await run(AppLanguage.text("Couldn't match the row")) {
             await model.matchBankRow(row, transactionID: selected.id, updateAmountToBank: canSetAmount && setAmount)
         }
     }
@@ -271,7 +271,7 @@ struct BankRowView: View {
             await onChange()
             dismiss()
         } else {
-            failure = BankRowFailure(title: failedTitle, message: model.lastError?.message ?? "The bank row could not be updated.")
+            failure = BankRowFailure(title: failedTitle, message: model.lastError?.message ?? AppLanguage.text("The bank row could not be updated."))
         }
     }
 }

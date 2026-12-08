@@ -6,6 +6,7 @@ from typing import Literal
 
 import pypdfium2 as pdfium
 
+from expenses.core.localization import translate
 from expenses.services.portfolio.imports import consorsbank, ing
 from expenses.services.portfolio.imports._common import Draft, SkipDocument, wkn_of
 
@@ -49,7 +50,13 @@ def read_statement(content: bytes) -> Statement:
     except SkipDocument as exc:
         return Statement(source, number, exc)
     except ValueError as exc:  # such as a date that doesn't exist
-        return Statement(source, number, SkipDocument(f"Unrecognized values: {exc}"))
+        return Statement(
+            source,
+            number,
+            SkipDocument(
+                translate("Unrecognized values: {error}", error=translate(str(exc)))
+            ),
+        )
     except ArithmeticError:  # such as a zero quantity or an absurd number
         return Statement(source, number, SkipDocument("Unrecognized values"))
 
@@ -63,7 +70,10 @@ def _text(content: bytes) -> str:
         try:
             if len(pdf) > MAX_PAGES:
                 raise SkipDocument(
-                    f"More than {MAX_PAGES} pages; not a single statement"
+                    translate(
+                        "More than {pages} pages; not a single statement",
+                        pages=MAX_PAGES,
+                    )
                 )
             pages = []
             for index in range(len(pdf)):

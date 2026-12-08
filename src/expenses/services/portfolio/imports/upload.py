@@ -14,6 +14,7 @@ from functools import partial
 from pathlib import PurePosixPath
 from typing import BinaryIO
 
+from expenses.core.localization import translate
 from expenses.services.portfolio.imports._common import SkipDocument
 
 # Consorsbank's archive hands out 50 documents per ZIP; a depot's whole
@@ -52,18 +53,25 @@ def documents(files: list[tuple[str, BinaryIO]]) -> list[Document]:
             directories += directory_bytes
             if directories > _MAX_DIRECTORY_BYTES:
                 raise UploadRefusedError(
-                    "These archives hold too many files. Upload fewer at once."
+                    translate(
+                        "These archives hold too many files. Upload fewer at once."
+                    )
                 )
         elif lower.endswith(".pdf"):
             found.append(Document(_base_name(name), partial(_read_file, file)))
         else:
             raise UploadRefusedError(
-                f"{name} is not a CSV, PDF or ZIP file. Upload the bank's statements "
-                "(PDF), ZIP archives of them, or a CSV file."
+                translate(
+                    "{name} is not a CSV, PDF or ZIP file. Upload the bank's statements (PDF), ZIP archives of them, or a CSV file.",
+                    name=name,
+                )
             )
         if len(found) > MAX_DOCUMENTS:
             raise UploadRefusedError(
-                f"Upload at most {MAX_DOCUMENTS} documents at once."
+                translate(
+                    "Upload at most {MAX_DOCUMENTS} documents at once.",
+                    MAX_DOCUMENTS=MAX_DOCUMENTS,
+                )
             )
     return found
 
@@ -114,7 +122,9 @@ def _check_directory(name: str, file: BinaryIO) -> int:
         zip64 = file.read(4) == _ZIP64_LOCATOR
     if zip64 or directory_bytes > _MAX_DIRECTORY_BYTES:
         raise UploadRefusedError(
-            f"{name} holds too many files. Upload smaller archives."
+            translate(
+                "{name} holds too many files. Upload smaller archives.", name=name
+            )
         )
     file.seek(0)
     return directory_bytes
@@ -123,7 +133,12 @@ def _check_directory(name: str, file: BinaryIO) -> int:
 def _read_file(file: BinaryIO) -> bytes:
     content = file.read(MAX_PDF_BYTES + 1)
     if len(content) > MAX_PDF_BYTES:
-        raise SkipDocument(_TOO_LARGE)
+        raise SkipDocument(
+            translate(
+                "Larger than {size} MB; not a single statement",
+                size=MAX_PDF_BYTES // (1024 * 1024),
+            )
+        )
     return content
 
 
@@ -136,7 +151,12 @@ def _read_entry(archive: zipfile.ZipFile, info: zipfile.ZipInfo) -> bytes:
     except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError) as exc:
         raise SkipDocument("Damaged in the archive") from exc
     if len(content) > MAX_PDF_BYTES:
-        raise SkipDocument(_TOO_LARGE)
+        raise SkipDocument(
+            translate(
+                "Larger than {size} MB; not a single statement",
+                size=MAX_PDF_BYTES // (1024 * 1024),
+            )
+        )
     return content
 
 
@@ -146,6 +166,3 @@ def _skip(reason: str) -> bytes:
 
 def _base_name(name: str) -> str:
     return PurePosixPath(name.replace("\\", "/")).name
-
-
-_TOO_LARGE = f"Larger than {MAX_PDF_BYTES // (1024 * 1024)} MB; not a single statement"

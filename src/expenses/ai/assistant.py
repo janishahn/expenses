@@ -84,6 +84,7 @@ from expenses.ai.usage import (
 from expenses.core.app_logging import get_logger, log_event
 from expenses.core.body_limit import ASSISTANT_IMAGES
 from expenses.core.config import get_settings
+from expenses.core.localization import language, translate
 from expenses.core.response_model import OutModel
 from expenses.db.models import (
     AssistantAction,
@@ -498,7 +499,12 @@ def _agent(model: AssistantModel) -> Agent[AssistantReader, str | DeferredToolRe
                 )
             )
         ],
-        instructions=INSTRUCTIONS,
+        instructions=INSTRUCTIONS
+        + (
+            "\nWrite user-facing replies in German. In replies, call the built-in Uncategorized category „Ohne Kategorie“. Keep the stored name in tool calls."
+            if language.get() == "de"
+            else ""
+        ),
     )
 
 
@@ -753,8 +759,9 @@ class AssistantService:
                     content={
                         "ok": False,
                         "status": "dismissed",
-                        "message": "The user moved on without approving this. "
-                        "Nothing changed.",
+                        "message": translate(
+                            "The user moved on without approving this. Nothing changed."
+                        ),
                     },
                     tool_call_id=action.tool_call_id,
                 ),
@@ -858,14 +865,14 @@ class AssistantService:
             except ActionConflict as exc:
                 action.status = "failed"
                 item.state = "failed"
-                item.message = exc.message
-                content = {"ok": False, "status": "conflict", "message": exc.message}
+                item.message = translate(exc.message)
+                content = {"ok": False, "status": "conflict", "message": item.message}
         else:
             item.state = "dismissed"
             content = {
                 "ok": False,
                 "status": "dismissed",
-                "message": "The user dismissed this. Nothing changed.",
+                "message": translate("The user dismissed this. Nothing changed."),
             }
         turn.items_json = ITEMS.dump_json(items).decode()
         turn.messages_json = _with_tool_return(
@@ -1287,7 +1294,7 @@ async def _run_turn(
         for event in stream.finish(status):
             put(event)
         failure = (
-            _failure_message(stream.error, images_from=images_from)
+            translate(_failure_message(stream.error, images_from=images_from))
             if stream.error is not None
             else None
         )
@@ -1324,7 +1331,9 @@ async def _run_turn(
             {
                 "type": "end",
                 "status": "failed",
-                "message": "The Assistant couldn't finish this answer. Try again.",
+                "message": translate(
+                    "The Assistant couldn't finish this answer. Try again."
+                ),
             }
         )
     finally:

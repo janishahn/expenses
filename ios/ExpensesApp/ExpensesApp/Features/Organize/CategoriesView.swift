@@ -7,15 +7,15 @@ private enum CategorySort: String, ListSortKey {
     var id: Self { self }
 
     var title: String {
-        self == .usage ? "Usage" : "Name"
+        self == .usage ? AppLanguage.text("Usage") : AppLanguage.text("Name")
     }
 
     var ascendingTitle: String {
-        self == .usage ? "Least Used First" : "A to Z"
+        self == .usage ? AppLanguage.text("Least Used First") : AppLanguage.text("A to Z")
     }
 
     var descendingTitle: String {
-        self == .usage ? "Most Used First" : "Z to A"
+        self == .usage ? AppLanguage.text("Most Used First") : AppLanguage.text("Z to A")
     }
 
     var startsAscending: Bool {
@@ -48,15 +48,15 @@ struct CategoriesView: View {
                 } else {
                     let active = categories.filter { $0.archivedAt == nil }
                     band("Expenses", sorted(active.filter { $0.type == .expense }, by: sort))
-                    band("Income", sorted(active.filter { $0.type == .income }, by: sort))
-                    band("Archived", sorted(categories.filter { $0.archivedAt != nil }, by: ListSort(key: .name, ascending: true)))
+                    band(AppLanguage.text("Income"), sorted(active.filter { $0.type == .income }, by: sort))
+                    band(AppLanguage.text("Archived"), sorted(categories.filter { $0.archivedAt != nil }, by: ListSort(key: .name, ascending: true)))
                 }
             } else if loadFailed {
-                UnavailableStateSection(title: "Couldn't load categories", systemImage: "exclamationmark.triangle", message: model.lastError?.message) {
+                UnavailableStateSection(title: AppLanguage.text("Couldn't load categories"), systemImage: "exclamationmark.triangle", message: model.lastError?.message) {
                     loadFailed = !(await model.loadCategories())
                 }
             } else {
-                LoadingStateSection(title: "Loading categories")
+                LoadingStateSection(title: AppLanguage.text("Loading categories"))
             }
         }
         .refreshable {
@@ -93,10 +93,10 @@ struct CategoriesView: View {
                         TrailingRow {
                             CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                         } content: {
-                            Text(category.name)
+                            Text(category.name.categoryDisplayName)
                                 .foregroundStyle(category.archivedAt == nil ? .primary : .secondary)
                         } trailing: {
-                            Text(category.archivedAt.map { "Archived \(AppFormatters.shortDay($0))" } ?? usesText(category.usageCount))
+                            Text(category.archivedAt.map { AppLanguage.text("Archived \(AppFormatters.shortDay($0))") } ?? usesText(category.usageCount))
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
@@ -159,7 +159,7 @@ private struct AddCategorySheet: View {
                         Button {
                             choosingIcon = true
                         } label: {
-                            EntryChip(icon == defaultCategoryIconKey ? "Icon" : categoryIconLabel(icon), isSet: icon != defaultCategoryIconKey) {
+                            EntryChip(icon == defaultCategoryIconKey ? AppLanguage.text("Icon") : categoryIconLabel(icon), isSet: icon != defaultCategoryIconKey) {
                                 Image(systemName: categorySymbolName(for: icon))
                             }
                         }
@@ -169,12 +169,12 @@ private struct AddCategorySheet: View {
                         Button {
                             choosingOrder = true
                         } label: {
-                            EntryChip("Order \(order)", systemImage: "list.number", isSet: order != 0)
+                            EntryChip(AppLanguage.text("Order \(order)"), systemImage: "list.number", isSet: order != 0)
                         }
                         .popover(isPresented: $choosingOrder) {
-                            ValuePopover(title: "Order", text: String(order), keyboard: .numbersAndPunctuation, confirm: "Done") { raw in
+                            ValuePopover(title: AppLanguage.text("Order"), text: String(order), keyboard: .numbersAndPunctuation, confirm: AppLanguage.text("Done")) { raw in
                                 guard let value = Int(raw.trimmingCharacters(in: .whitespaces)) else {
-                                    return "Enter a whole number."
+                                    return AppLanguage.text("Enter a whole number.")
                                 }
                                 order = value
                                 return nil
@@ -231,7 +231,7 @@ private struct AddCategorySheet: View {
 
     private func submit() async {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        nameError = trimmed.isEmpty ? "Enter a category name." : nil
+        nameError = trimmed.isEmpty ? AppLanguage.text("Enter a category name.") : nil
         formError = nil
         guard !trimmed.isEmpty else {
             return
@@ -241,7 +241,7 @@ private struct AddCategorySheet: View {
         if await model.createCategory(CategoryCreateRequest(name: trimmed, type: type, icon: icon, color: color, order: order)) {
             dismiss()
         } else {
-            formError = model.lastError?.message ?? "Unable to create category."
+            formError = model.lastError?.message ?? AppLanguage.text("Unable to create category.")
         }
     }
 }
