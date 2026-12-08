@@ -682,7 +682,10 @@ struct OverviewTagsSection: View {
                 if expanded.contains(line.id) {
                     ForEach(line.members) { member in
                         GridRow {
+                            // No ideal width of its own, so a long name wraps here rather than
+                            // sending the whole card to the stacked layout.
                             memberRow(member)
+                                .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
                                 .gridCellColumns(investing ? 4 : 3)
                         }
                     }
