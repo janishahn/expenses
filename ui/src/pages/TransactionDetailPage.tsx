@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { DotsThreeIcon } from "@phosphor-icons/react/DotsThree"
 import { useLocation, useNavigate, useParams } from "react-router-dom"
 import { isApiErrorStatus } from "../app/api"
@@ -30,7 +31,7 @@ function TransactionDetail({ id }: { id: number }) {
   const location = useLocation()
   const routeState = location.state as TransactionRouteState | null
   const returnTo = routeState?.returnTo ?? "/transactions"
-  const parents = [{ label: routeState?.returnLabel ?? "Transactions", to: returnTo }]
+  const parents = [{ label: routeState?.returnLabel ?? t("Transactions"), to: returnTo }]
   const record = useTransactionRecord(id)
   const view = record.view
   const linkTo = (otherId: number) => `/transactions/${otherId}`
@@ -40,14 +41,14 @@ function TransactionDetail({ id }: { id: number }) {
       const missing = isApiErrorStatus(record.query.error, 404)
       return (
         <PanelError
-          title="Transaction"
+          title={t("Transaction")}
           parents={parents}
-          message={missing ? "Transaction not found." : "Unable to load transaction."}
-          returnTo={missing ? { label: "Back to transactions", to: returnTo } : undefined}
+          message={missing ? t("Transaction not found.") : t("Unable to load transaction.")}
+          returnTo={missing ? { label: t("Back to transactions"), to: returnTo } : undefined}
         />
       )
     }
-    return <PanelLoading title="Transaction" parents={parents} label="Loading transaction…" />
+    return <PanelLoading title={t("Transaction")} parents={parents} label={t("Loading transaction…")} />
   }
 
   return (
@@ -56,7 +57,7 @@ function TransactionDetail({ id }: { id: number }) {
       parents={parents}
       layout="fill"
       actions={
-        <Menu label="More actions" trigger={<IconButton icon={DotsThreeIcon} label="More actions" />}>
+        <Menu label={t("More actions")} trigger={<IconButton icon={DotsThreeIcon} label={t("More actions")} />}>
           <TransactionMenuItems record={record} onDeleted={() => navigate(returnTo, { replace: true })} />
         </Menu>
       }

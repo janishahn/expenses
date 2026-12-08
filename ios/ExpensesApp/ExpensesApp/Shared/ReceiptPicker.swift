@@ -20,7 +20,7 @@ enum ReceiptUpload {
         case let .file(url):
             url.lastPathComponent
         case .photo:
-            "Photo"
+            AppLanguage.text("Photo")
         }
     }
 }
@@ -85,7 +85,7 @@ private struct ReceiptPicker: ViewModifier {
                         if let data = await ReceiptImageProcessor.jpegData(from: image) {
                             onPick(.photo(data))
                         } else {
-                            onFailure("The photo could not be prepared.")
+                            onFailure(AppLanguage.text("The photo could not be prepared."))
                         }
                     }
                 }
@@ -104,7 +104,7 @@ private struct ReceiptPicker: ViewModifier {
                     {
                         onPick(.photo(jpeg))
                     } else {
-                        onFailure("The photo could not be read.")
+                        onFailure(AppLanguage.text("The photo could not be read."))
                     }
                 }
             }

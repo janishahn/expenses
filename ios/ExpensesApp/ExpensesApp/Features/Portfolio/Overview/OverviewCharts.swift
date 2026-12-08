@@ -123,10 +123,10 @@ struct OverviewValueSection: View {
 
     private var emptyText: String {
         if asReturn && daily != nil {
-            return "No return in this range"
+            return AppLanguage.text("No return in this range")
         }
         if loadingIntraday || performance == nil {
-            return "Loading…"
+            return AppLanguage.text("Loading…")
         }
         let failed: Bool = if range.range == .oneDay || !intradayPoints.isEmpty {
             (try? intraday?.get()) == nil
@@ -134,9 +134,9 @@ struct OverviewValueSection: View {
             (try? performance?.get()) == nil
         }
         if failed {
-            return "Values are unavailable"
+            return AppLanguage.text("Values are unavailable")
         }
-        return range.range == .oneDay ? "No prices today yet" : "No values in this range"
+        return range.range == .oneDay ? AppLanguage.text("No prices today yet") : AppLanguage.text("No values in this range")
     }
 
     // MARK: Value chart
@@ -187,25 +187,25 @@ struct OverviewValueSection: View {
         return Chart {
             ForEach(Array(bandPoints(points).enumerated()), id: \.offset) { _, point in
                 AreaMark(
-                    x: .value("Date", point.date),
-                    yStart: .value("Invested", point.invested),
-                    yEnd: .value("Value", max(point.value, point.invested)),
-                    series: .value("Band", "Above")
+                    x: .value(AppLanguage.text("Date"), point.date),
+                    yStart: .value(AppLanguage.text("Invested"), point.invested),
+                    yEnd: .value(AppLanguage.text("Value"), max(point.value, point.invested)),
+                    series: .value(AppLanguage.text("Band"), AppLanguage.text("Above"))
                 )
                 .foregroundStyle(aboveColor)
                 .accessibilityHidden(true)
                 AreaMark(
-                    x: .value("Date", point.date),
-                    yStart: .value("Value", point.value),
-                    yEnd: .value("Invested", max(point.value, point.invested)),
-                    series: .value("Band", "Below")
+                    x: .value(AppLanguage.text("Date"), point.date),
+                    yStart: .value(AppLanguage.text("Value"), point.value),
+                    yEnd: .value(AppLanguage.text("Invested"), max(point.value, point.invested)),
+                    series: .value(AppLanguage.text("Band"), AppLanguage.text("Below"))
                 )
                 .foregroundStyle(belowColor)
                 .accessibilityHidden(true)
             }
             ForEach(points) { point in
                 if let invested = point.investedCents {
-                    LineMark(x: .value("Date", point.date), y: .value("Amount", invested), series: .value("Series", "Invested"))
+                    LineMark(x: .value(AppLanguage.text("Date"), point.date), y: .value(AppLanguage.text("Amount"), invested), series: .value(AppLanguage.text("Series"), AppLanguage.text("Invested")))
                         .interpolationMethod(.stepEnd)
                         .foregroundStyle(Color.secondary)
                         .lineStyle(StrokeStyle(lineWidth: 1.25))
@@ -213,7 +213,7 @@ struct OverviewValueSection: View {
                 }
             }
             ForEach(points) { point in
-                LineMark(x: .value("Date", point.date), y: .value("Amount", point.valueCents), series: .value("Series", "Value"))
+                LineMark(x: .value(AppLanguage.text("Date"), point.date), y: .value(AppLanguage.text("Amount"), point.valueCents), series: .value(AppLanguage.text("Series"), AppLanguage.text("Value")))
                     .foregroundStyle(Color.primary)
                     .lineStyle(StrokeStyle(lineWidth: 2))
                     .accessibilityLabel(pointTitle(point.date, daily: daily))
@@ -221,16 +221,16 @@ struct OverviewValueSection: View {
             }
             // A single point draws no line, so it shows as a dot.
             if points.count == 1, let point = points.first {
-                PointMark(x: .value("Date", point.date), y: .value("Amount", point.valueCents))
+                PointMark(x: .value(AppLanguage.text("Date"), point.date), y: .value(AppLanguage.text("Amount"), point.valueCents))
                     .foregroundStyle(Color.primary)
                     .accessibilityHidden(true)
             }
             if let shown {
-                RuleMark(x: .value("Date", shown.date))
+                RuleMark(x: .value(AppLanguage.text("Date"), shown.date))
                     .foregroundStyle(Color.secondary.opacity(0.5))
                     .lineStyle(StrokeStyle(lineWidth: 1))
                     .accessibilityHidden(true)
-                PointMark(x: .value("Date", shown.date), y: .value("Amount", shown.valueCents))
+                PointMark(x: .value(AppLanguage.text("Date"), shown.date), y: .value(AppLanguage.text("Amount"), shown.valueCents))
                     .foregroundStyle(Color.primary)
                     .symbolSize(30)
                     .accessibilityHidden(true)
@@ -240,7 +240,7 @@ struct OverviewValueSection: View {
         .chartTooltip(at: shown?.date) {
             if let shown {
                 ChartTooltip(title: pointTitle(shown.date, daily: daily)) {
-                    TooltipRow(label: "Value", color: .primary) {
+                    TooltipRow(label: AppLanguage.text("Value"), color: .primary) {
                         if unknown(shown) {
                             Text("–")
                         } else {
@@ -248,7 +248,7 @@ struct OverviewValueSection: View {
                         }
                     }
                     if let invested = shown.investedCents {
-                        TooltipRow(label: "Invested", color: .secondary) {
+                        TooltipRow(label: AppLanguage.text("Invested"), color: .secondary) {
                             AmountText(invested)
                         }
                     }
@@ -269,15 +269,15 @@ struct OverviewValueSection: View {
 
     private func valueLegend(_ points: [Point]) -> some View {
         ChartLegend {
-            ChartLegendItem(title: "Value", color: .primary, mark: .line)
+            ChartLegendItem(title: AppLanguage.text("Value"), color: .primary, mark: .line)
             if points.first?.investedCents != nil {
-                ChartLegendItem(title: "Invested", color: .secondary, mark: .line)
+                ChartLegendItem(title: AppLanguage.text("Invested"), color: .secondary, mark: .line)
                 // A side only once the range reaches it.
                 if points.contains(where: { $0.valueCents > $0.investedCents ?? 0 }) {
-                    ChartLegendItem(title: "Above invested", color: aboveColor, mark: .area)
+                    ChartLegendItem(title: AppLanguage.text("Above invested"), color: aboveColor, mark: .area)
                 }
                 if points.contains(where: { $0.valueCents < $0.investedCents ?? 0 }) {
-                    ChartLegendItem(title: "Below invested", color: belowColor, mark: .area)
+                    ChartLegendItem(title: AppLanguage.text("Below invested"), color: belowColor, mark: .area)
                 }
             }
         }
@@ -288,8 +288,8 @@ struct OverviewValueSection: View {
     }
 
     private func accessibilityValue(_ point: Point) -> String {
-        let value = unknown(point) ? "Unknown" : model.amountString(point.valueCents)
-        return point.investedCents.map { "\(value), invested \(model.amountString($0))" } ?? value
+        let value = unknown(point) ? AppLanguage.text("Unknown") : model.amountString(point.valueCents)
+        return point.investedCents.map { AppLanguage.text("\(value), invested \(model.amountString($0))") } ?? value
     }
 
     // MARK: Return chart
@@ -318,7 +318,7 @@ struct OverviewValueSection: View {
     }
 
     private func benchmarkName(_ data: PortfolioPerformance) -> String? {
-        data.benchmark.map { "\(BenchmarkPreset.name($0.instrument)), price" }
+        data.benchmark.map { AppLanguage.text("\(BenchmarkPreset.name($0.instrument)), price") }
     }
 
     // The returns at the range's end, which the chart's axis alone would round.
@@ -351,13 +351,13 @@ struct OverviewValueSection: View {
         let name = benchmarkName(data)
         let shown = selected.flatMap { date in points.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) } }
         return Chart {
-            RuleMark(y: .value("Return", 0))
+            RuleMark(y: .value(AppLanguage.text("Return"), 0))
                 .foregroundStyle(Color.secondary.opacity(0.5))
                 .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
                 .accessibilityHidden(true)
             ForEach(points) { point in
                 if let portfolio = point.portfolio {
-                    LineMark(x: .value("Date", point.date), y: .value("Return", portfolio), series: .value("Series", "Portfolio"))
+                    LineMark(x: .value(AppLanguage.text("Date"), point.date), y: .value(AppLanguage.text("Return"), portfolio), series: .value(AppLanguage.text("Series"), AppLanguage.text("Portfolio")))
                         .foregroundStyle(Color.primary)
                         .lineStyle(StrokeStyle(lineWidth: 2))
                         .accessibilityLabel("\(AppFormatters.portfolioDate(point.date)), time-weighted return")
@@ -367,7 +367,7 @@ struct OverviewValueSection: View {
             if let name {
                 ForEach(points) { point in
                     if let benchmark = point.benchmark {
-                        LineMark(x: .value("Date", point.date), y: .value("Return", benchmark), series: .value("Series", "Comparison"))
+                        LineMark(x: .value(AppLanguage.text("Date"), point.date), y: .value(AppLanguage.text("Return"), benchmark), series: .value(AppLanguage.text("Series"), AppLanguage.text("Comparison")))
                             .foregroundStyle(benchmarkColor)
                             .lineStyle(StrokeStyle(lineWidth: 1.5))
                             .accessibilityLabel("\(AppFormatters.portfolioDate(point.date)), \(name)")
@@ -378,18 +378,18 @@ struct OverviewValueSection: View {
             // A single point draws no line, so it shows as a dot.
             if points.count == 1, let point = points.first {
                 if let portfolio = point.portfolio {
-                    PointMark(x: .value("Date", point.date), y: .value("Return", portfolio))
+                    PointMark(x: .value(AppLanguage.text("Date"), point.date), y: .value(AppLanguage.text("Return"), portfolio))
                         .foregroundStyle(Color.primary)
                         .accessibilityHidden(true)
                 }
                 if name != nil, let benchmark = point.benchmark {
-                    PointMark(x: .value("Date", point.date), y: .value("Return", benchmark))
+                    PointMark(x: .value(AppLanguage.text("Date"), point.date), y: .value(AppLanguage.text("Return"), benchmark))
                         .foregroundStyle(benchmarkColor)
                         .accessibilityHidden(true)
                 }
             }
             if let shown {
-                RuleMark(x: .value("Date", shown.date))
+                RuleMark(x: .value(AppLanguage.text("Date"), shown.date))
                     .foregroundStyle(Color.secondary.opacity(0.5))
                     .lineStyle(StrokeStyle(lineWidth: 1))
                     .accessibilityHidden(true)
@@ -399,7 +399,7 @@ struct OverviewValueSection: View {
         .chartTooltip(at: shown?.date) {
             if let shown {
                 ChartTooltip(title: AppFormatters.portfolioDate(shown.date)) {
-                    TooltipRow(label: "Time-weighted return", color: .primary) {
+                    TooltipRow(label: AppLanguage.text("Time-weighted return"), color: .primary) {
                         Text(percentText(shown.portfolio))
                             .monospacedDigit()
                     }
@@ -434,7 +434,7 @@ struct OverviewValueSection: View {
         // The comparison is set where it shows.
         AdaptiveRow(alignment: .firstTextBaseline) {
             ChartLegend {
-                ChartLegendItem(title: "Time-weighted return", color: .primary, mark: .line)
+                ChartLegendItem(title: AppLanguage.text("Time-weighted return"), color: .primary, mark: .line)
                 if let data, let name = benchmarkName(data) {
                     ChartLegendItem(title: name, color: benchmarkColor, mark: .line)
                 }
@@ -449,7 +449,7 @@ struct OverviewValueSection: View {
 
     // The presets and None save at once; only another ISIN opens a sheet.
     private func compareMenu(_ current: PortfolioInstrument?) -> some View {
-        Menu("Compare With…") {
+        Menu(AppLanguage.text("Compare With…")) {
             Picker("Compare With", selection: Binding(get: { current?.isin }, set: compareWith)) {
                 ForEach(BenchmarkPreset.all) { preset in
                     Text(preset.label).tag(Optional(preset.isin))
@@ -475,9 +475,9 @@ private enum AllocationBy: Hashable {
 
     var label: String {
         switch self {
-        case .holding: "Holding"
-        case .kind: "Kind"
-        case .depot: "Depot"
+        case .holding: AppLanguage.text("Holding")
+        case .kind: AppLanguage.text("Kind")
+        case .depot: AppLanguage.text("Depot")
         }
     }
 }
@@ -530,11 +530,11 @@ struct OverviewAllocationSection: View {
             .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
 
             if total <= 0 {
-                ChartMessage(text: "No priced holdings", minHeight: diameter)
+                ChartMessage(text: AppLanguage.text("No priced holdings"), minHeight: diameter)
             } else {
                 let shown = shown
                 Chart(shown) { slice in
-                    SectorMark(angle: .value("Value", slice.cents), innerRadius: .ratio(0.66), angularInset: 1)
+                    SectorMark(angle: .value(AppLanguage.text("Value"), slice.cents), innerRadius: .ratio(0.66), angularInset: 1)
                         .foregroundStyle(ExpensesTheme.category(slice.slot, for: scheme))
                         .accessibilityLabel(slice.label)
                         .accessibilityValue("\(share(slice.cents, of: total)), \(accessibilityAmount(slice))")
@@ -647,7 +647,7 @@ struct OverviewAllocationSection: View {
             }
         case .kind:
             holdings.kinds.map { entry in
-                Slice(id: "k\(entry.kind?.rawValue ?? "unknown")", label: entry.kind?.label ?? "Unknown", cents: entry.valueCents, slot: kindSlot(entry.kind), instrumentID: nil)
+                Slice(id: "k\(entry.kind?.rawValue ?? "unknown")", label: entry.kind?.label ?? AppLanguage.text("Unknown"), cents: entry.valueCents, slot: kindSlot(entry.kind), instrumentID: nil)
             }
         case .depot:
             holdings.accounts.sorted { $0.valueCents > $1.valueCents }.enumerated().map { index, entry in
@@ -663,7 +663,7 @@ struct OverviewAllocationSection: View {
             return slices
         }
         let other = slices.dropFirst(chartCategoryLimit).reduce(0) { $0 + $1.cents }
-        return Array(slices.prefix(chartCategoryLimit)) + [Slice(id: otherID, label: "Other", cents: other, slot: nil, instrumentID: nil)]
+        return Array(slices.prefix(chartCategoryLimit)) + [Slice(id: otherID, label: AppLanguage.text("Other"), cents: other, slot: nil, instrumentID: nil)]
     }
 
     // Other names what it holds, with each amount.
@@ -694,7 +694,7 @@ func overviewPeriodTitle(_ period: PortfolioPeriodReturn) -> String {
     guard let month = period.month else {
         return String(period.year)
     }
-    return "\(DateFormatter.englishSymbols.shortMonthSymbols[month - 1]) \(period.year)"
+    return "\(DateFormatter.localizedSymbols.shortMonthSymbols[month - 1]) \(period.year)"
 }
 
 /// The time-weighted return per month (the latest twelve) or year as signed columns, the
@@ -728,17 +728,17 @@ struct OverviewReturnsSection: View {
 
             switch returns {
             case nil:
-                ChartMessage(text: "Loading…", minHeight: chartHeight)
+                ChartMessage(text: AppLanguage.text("Loading…"), minHeight: chartHeight)
             case .failure:
-                ChartMessage(text: "Returns are unavailable", minHeight: chartHeight)
+                ChartMessage(text: AppLanguage.text("Returns are unavailable"), minHeight: chartHeight)
             case .success where periods.isEmpty:
-                ChartMessage(text: "No returns yet", minHeight: chartHeight)
+                ChartMessage(text: AppLanguage.text("No returns yet"), minHeight: chartHeight)
             case .success:
                 VStack(alignment: .leading, spacing: Spacing.m) {
                     chart(by == .month ? Array(periods.suffix(12)) : periods)
                     ChartLegend {
-                        ChartLegendItem(title: "Time-weighted return", color: ExpensesTheme.income(for: scheme), mark: .area)
-                        ChartLegendItem(title: "In progress", color: .secondary, mark: .outline)
+                        ChartLegendItem(title: AppLanguage.text("Time-weighted return"), color: ExpensesTheme.income(for: scheme), mark: .area)
+                        ChartLegendItem(title: AppLanguage.text("In progress"), color: .secondary, mark: .outline)
                     }
                 }
                 .padding(.vertical, Spacing.s)
@@ -758,7 +758,7 @@ struct OverviewReturnsSection: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityHint(by == .month ? "Opens every month's return" : "Opens every year's return")
+                .accessibilityHint(by == .month ? AppLanguage.text("Opens every month's return") : AppLanguage.text("Opens every year's return"))
             }
         }
         .expensesRowBackground()
@@ -790,12 +790,12 @@ struct OverviewReturnsSection: View {
             ForEach(shown, id: \.self) { period in
                 let percent = (period.ttwror ?? 0) * 100
                 let opacity = selected == nil || selected == key(period) ? 1.0 : 0.4
-                BarMark(x: .value("Period", key(period)), y: .value("Return", percent), width: .ratio(0.62))
+                BarMark(x: .value(AppLanguage.text("Period"), key(period)), y: .value(AppLanguage.text("Return"), percent), width: .ratio(0.62))
                     .foregroundStyle((percent >= 0 ? ExpensesTheme.income(for: scheme) : negativeColor).opacity(opacity))
                     .accessibilityLabel(title(period, inProgress: key(period) == last))
                     .accessibilityValue("\(period.ttwror.map(AppFormatters.percentChange) ?? "No return"), gain \(model.signedAmountString(period.gainCents))")
             }
-            RuleMark(y: .value("Return", 0))
+            RuleMark(y: .value(AppLanguage.text("Return"), 0))
                 .foregroundStyle(Color.secondary.opacity(0.5))
                 .lineStyle(StrokeStyle(lineWidth: 1))
                 .accessibilityHidden(true)
@@ -819,10 +819,10 @@ struct OverviewReturnsSection: View {
         .chartTooltip(at: selected) {
             if let selected, let period = shown.first(where: { key($0) == selected }) {
                 ChartTooltip(title: title(period, inProgress: selected == last)) {
-                    TooltipRow(label: "Gain", color: nil) {
+                    TooltipRow(label: AppLanguage.text("Gain"), color: nil) {
                         GainText(period.gainCents)
                     }
-                    TooltipRow(label: "Return", color: nil) {
+                    TooltipRow(label: AppLanguage.text("Return"), color: nil) {
                         if let ttwror = period.ttwror {
                             PercentChangeText(ttwror)
                         } else {
@@ -870,11 +870,11 @@ struct OverviewReturnsSection: View {
         guard let month = period.month else {
             return String(period.year)
         }
-        return crossesYear && month == 1 ? String(period.year) : DateFormatter.englishSymbols.shortMonthSymbols[month - 1]
+        return crossesYear && month == 1 ? String(period.year) : DateFormatter.localizedSymbols.shortMonthSymbols[month - 1]
     }
 
     // The period in progress counts so far.
     private func title(_ period: PortfolioPeriodReturn, inProgress: Bool) -> String {
-        inProgress ? "\(overviewPeriodTitle(period)) so far" : overviewPeriodTitle(period)
+        inProgress ? AppLanguage.text("\(overviewPeriodTitle(period)) so far") : overviewPeriodTitle(period)
     }
 }

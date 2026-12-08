@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { useEffect, useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { CheckCircleIcon } from "@phosphor-icons/react/CheckCircle"
@@ -43,7 +44,10 @@ const PREVIEW_ROWS = 3
 const PREVIEW_ERRORS = 5
 const NEW_DEPOT = "new"
 
-const plural = (count: number, word: string, words = `${word}s`) => `${formatCount(count)} ${count === 1 ? word : words}`
+const bookingsLabel = (count: number) => (count === 1 ? t("1 booking") : t("{count} bookings", { count: formatCount(count) }))
+const moreSkippedLabel = (count: number) => (count === 1 ? t("Show 1 more skipped file") : t("Show {count} more skipped files", { count: formatCount(count) }))
+const moreProblemsLabel = (count: number) => (count === 1 ? t("1 more problem") : t("{count} more problems", { count: formatCount(count) }))
+const moreBookingsLabel = (count: number) => (count === 1 ? t("1 more booking") : t("{count} more bookings", { count: formatCount(count) }))
 
 // "2 ZIP archives and 5 PDFs", or the CSV file's name.
 function filesLabel(files: File[]): string {
@@ -53,19 +57,19 @@ function filesLabel(files: File[]): string {
   const pdfs = files.length - csv.length - zips
   const parts = [
     ...csv.map((file) => file.name),
-    zips ? plural(zips, "ZIP archive") : null,
-    pdfs ? plural(pdfs, "PDF") : null,
+    zips ? (zips === 1 ? t("1 ZIP archive") : t("{count} ZIP archives", { count: formatCount(zips) })) : null,
+    pdfs ? (pdfs === 1 ? t("1 PDF") : t("{count} PDFs", { count: formatCount(pdfs) })) : null,
   ].filter((part): part is string => part !== null)
-  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]
+  return parts.length > 1 ? t("{first} and {last}", { first: parts.slice(0, -1).join(", "), last: parts[parts.length - 1] }) : parts[0]
 }
 
 // The server's reason. A proxy may answer 413 with a page of its own, so that fallback names the cause.
 function failureMessage(previewError: Error | null, commitError: Error | null, undoError: Error | null): string | null {
-  if (undoError) return getApiErrorMessage(undoError, "Unable to undo the import.")
+  if (undoError) return getApiErrorMessage(undoError, t("Unable to undo the import."))
   const failed = previewError ?? commitError
   if (!failed) return null
-  if (isApiErrorStatus(failed, 413)) return getApiErrorMessage(failed, "These files are too large to upload at once. Import fewer files.")
-  return getApiErrorMessage(failed, previewError ? "Unable to read these files." : "Unable to import these files.")
+  if (isApiErrorStatus(failed, 413)) return getApiErrorMessage(failed, t("These files are too large to upload at once. Import fewer files."))
+  return getApiErrorMessage(failed, previewError ? t("Unable to read these files.") : t("Unable to import these files."))
 }
 
 type ImportRow = PortfolioImportPreview["rows"][number]
@@ -75,7 +79,7 @@ function PreviewRow({ row, names }: { row: ImportRow; names: Map<string, string>
     <Row {...PREVIEW_COLUMNS}>
       <Cell tone="muted">{shortDateLabel(row.occurred_on)}</Cell>
       <Cell wrap>
-        {row.isin ? (names.get(row.isin) ?? row.isin) : "No security"}
+        {row.isin ? (names.get(row.isin) ?? row.isin) : t("No security")}
         {row.quantity_e8 && row.price_micros ? (
           <>
             <br />
@@ -115,7 +119,7 @@ function HoldingRow({ holding, typed, onIsin }: { holding: Holding; typed: strin
         <Row {...ISIN_COLUMNS} controls>
           <CellControls>
             <TextField
-              aria-label={`ISIN of ${holding.file_name}`}
+              aria-label={t("ISIN of {fileName}", { fileName: holding.file_name })}
               placeholder="ISIN"
               value={typed ?? ""}
               maxLength={12}
@@ -138,16 +142,16 @@ function IsinLookupLines({ positions, onRetry }: { positions: Holding[]; onRetry
       {unreachable ? (
         <>
           <Status icon={WarningIcon} tone="bad" wrap>
-            {`Consorsbank didn't answer for ${plural(unreachable, "security", "securities")}`}
+            {unreachable === 1 ? t("Consorsbank didn't answer for 1 security") : t("Consorsbank didn't answer for {count} securities", { count: formatCount(unreachable) })}
           </Status>
-          <Button onClick={onRetry}>Try again</Button>
+          <Button onClick={onRetry}>{t("Try again")}</Button>
         </>
       ) : null}
       {unknown ? (
         <Status tone="ink" wrap>
           {unknown === 1
-            ? "Consorsbank doesn't know 1 WKN. Enter its ISIN from a statement."
-            : `Consorsbank doesn't know ${formatCount(unknown)} WKNs. Enter their ISINs from a statement.`}
+            ? t("Consorsbank doesn't know 1 WKN. Enter its ISIN from a statement.")
+            : t("Consorsbank doesn't know {count} WKNs. Enter their ISINs from a statement.", { count: formatCount(unknown) })}
         </Status>
       ) : null}
     </>
@@ -162,16 +166,16 @@ function DerivedLines({ derived }: { derived: NonNullable<PortfolioImportPreview
     <>
       {differences ? (
         <Status tone="ink" wrap>
-          {differences === 1 ? "1 holding differs from your bookings" : `${formatCount(differences)} holdings differ from your bookings`}
+          {differences === 1 ? t("1 holding differs from your bookings") : t("{count} holdings differ from your bookings", { count: formatCount(differences) })}
         </Status>
       ) : null}
       {missing ? (
         <Status tone="ink" wrap>
-          {missing === 1 ? "1 booking has missing shares" : `${formatCount(missing)} bookings have missing shares`}
+          {missing === 1 ? t("1 booking has missing shares") : t("{count} bookings have missing shares", { count: formatCount(missing) })}
         </Status>
       ) : null}
       {starting ? (
-        <Status wrap>{starting === 1 ? "1 security starts from the holdings file" : `${formatCount(starting)} securities start from the holdings file`}</Status>
+        <Status wrap>{starting === 1 ? t("1 security starts from the holdings file") : t("{count} securities start from the holdings file", { count: formatCount(starting) })}</Status>
       ) : null}
     </>
   )
@@ -186,7 +190,9 @@ function SkippedFiles({ data }: { data: PortfolioImportPreview }) {
     <>
       {data.other_depots.map((other) => (
         <Status key={other.number_ending} icon={WarningIcon} tone="bad" wrap>
-          {`${plural(other.document_count, "document")} ${other.document_count === 1 ? "belongs" : "belong"} to another depot (${other.number_ending})`}
+          {other.document_count === 1
+            ? t("1 document belongs to another depot ({numberEnding})", { numberEnding: other.number_ending })
+            : t("{count} documents belong to another depot ({numberEnding})", { count: formatCount(other.document_count), numberEnding: other.number_ending })}
         </Status>
       ))}
       {skipped.map((document, index) => (
@@ -196,10 +202,10 @@ function SkippedFiles({ data }: { data: PortfolioImportPreview }) {
       ))}
       {data.skipped.length > skipped.length ? (
         <Button variant="ghost" onClick={() => setAllSkipped(true)}>
-          {`Show ${plural(data.skipped.length - skipped.length, "more skipped file")}`}
+          {moreSkippedLabel(data.skipped.length - skipped.length)}
         </Button>
       ) : null}
-      {data.not_booking_count ? <Status wrap>{`Skipped ${plural(data.not_booking_count, "document")} without bookings, such as account statements`}</Status> : null}
+      {data.not_booking_count ? <Status wrap>{data.not_booking_count === 1 ? t("Skipped 1 document without bookings, such as account statements") : t("Skipped {count} documents without bookings, such as account statements", { count: formatCount(data.not_booking_count) })}</Status> : null}
     </>
   )
 }
@@ -216,9 +222,9 @@ function ImportDone({ data, files, result, typedName }: { data: PortfolioImportP
         {importedMessage(result)}
       </Status>
       <PropertyList>
-        <Property label="Depot">{result.depot_created ? `${depot} (new)` : depot}</Property>
-        <Property label="Files">{filesLabel(files)}</Property>
-        {dates.length ? <Property label="Dates">{formatDateRange(dates[0], dates[dates.length - 1])}</Property> : null}
+        <Property label={t("Depot")}>{result.depot_created ? t("{depot} (new)", { depot }) : depot}</Property>
+        <Property label={t("Files")}>{filesLabel(files)}</Property>
+        {dates.length ? <Property label={t("Dates")}>{formatDateRange(dates[0], dates[dates.length - 1])}</Property> : null}
       </PropertyList>
       <SkippedFiles data={data} />
       {data.derived ? <DerivedLines derived={data.derived} /> : null}
@@ -251,13 +257,13 @@ function ImportPreview({
   return (
     <>
       <PropertyList>
-        {data.depot.number_ending ? <Property label="Depot number">{data.depot.number_ending}</Property> : null}
-        <Property label="Files">{filesLabel(files)}</Property>
-        {dates.length ? <Property label="Dates">{formatDateRange(dates[0], dates[dates.length - 1])}</Property> : null}
+        {data.depot.number_ending ? <Property label={t("Depot number")}>{data.depot.number_ending}</Property> : null}
+        <Property label={t("Files")}>{filesLabel(files)}</Property>
+        {dates.length ? <Property label={t("Dates")}>{formatDateRange(dates[0], dates[dates.length - 1])}</Property> : null}
         {data.errors.length ? null : (
           <>
-            {data.duplicate_count ? <Property label="Already imported">{formatCount(data.duplicate_count)}</Property> : null}
-            {data.matched_count ? <Property label="Already booked">{formatCount(data.matched_count)}</Property> : null}
+            {data.duplicate_count ? <Property label={t("Already imported")}>{formatCount(data.duplicate_count)}</Property> : null}
+            {data.matched_count ? <Property label={t("Already booked")}>{formatCount(data.matched_count)}</Property> : null}
           </>
         )}
       </PropertyList>
@@ -266,20 +272,20 @@ function ImportPreview({
           {message}
         </Status>
       ))}
-      {data.errors.length > PREVIEW_ERRORS ? <Status>{plural(data.errors.length - PREVIEW_ERRORS, "more problem")}</Status> : null}
+      {data.errors.length > PREVIEW_ERRORS ? <Status>{moreProblemsLabel(data.errors.length - PREVIEW_ERRORS)}</Status> : null}
       <SkippedFiles data={data} />
       {data.derived && !data.errors.length ? <DerivedLines derived={data.derived} /> : null}
-      {data.holdings?.already_imported ? <Status wrap>These holdings were imported before.</Status> : null}
+      {data.holdings?.already_imported ? <Status wrap>{t("These holdings were imported before.")}</Status> : null}
       {data.holdings && !data.holdings.already_imported && !data.errors.length ? (
         <>
           <IsinLookupLines positions={data.holdings.positions} onRetry={onRetry} />
-          <List flat label="Holdings">
-            <DayBand label={`Holdings on ${formatDateRange(data.holdings.taken_on, data.holdings.taken_on)}`} end={formatCount(data.holdings.positions.length)} />
+          <List flat label={t("Holdings")}>
+            <DayBand label={t("Holdings on {daterange}", { daterange: formatDateRange(data.holdings.taken_on, data.holdings.taken_on) })} end={formatCount(data.holdings.positions.length)} />
             <ListHead flat {...HOLDING_COLUMNS}>
-              <span>Security</span>
+              <span>{t("Security")}</span>
               <Cell hide="mobile">ISIN</Cell>
-              <Cell align="right">Shares</Cell>
-              <Cell align="right">Cost</Cell>
+              <Cell align="right">{t("Shares")}</Cell>
+              <Cell align="right">{t("Cost")}</Cell>
             </ListHead>
             {data.holdings.positions.map((holding) => (
               <HoldingRow key={holding.wkn} holding={holding} typed={typed[holding.wkn]} onIsin={(isin) => onIsin(holding.wkn, isin)} />
@@ -290,20 +296,20 @@ function ImportPreview({
       {data.errors.length ? null : fresh.length ? (
         <List
           flat
-          label="New bookings"
-          footer={fresh.length > PREVIEW_ROWS ? <ListFooter>{plural(fresh.length - PREVIEW_ROWS, "more booking")}</ListFooter> : null}
+          label={t("New bookings")}
+          footer={fresh.length > PREVIEW_ROWS ? <ListFooter>{moreBookingsLabel(fresh.length - PREVIEW_ROWS)}</ListFooter> : null}
         >
-          <DayBand label="New" end={formatCount(fresh.length)} />
+          <DayBand label={t("New")} end={formatCount(fresh.length)} />
           {fresh.slice(0, PREVIEW_ROWS).map((row, index) => (
             <PreviewRow key={index} row={row} names={names} />
           ))}
         </List>
       ) : data.duplicate_count && !booked.length ? (
-        <Status>Every booking in these files was imported before.</Status>
+        <Status>{t("Every booking in these files was imported before.")}</Status>
       ) : null}
       {booked.length ? (
-        <List flat label="Already booked">
-          <DayBand label="Already booked" end={formatCount(booked.length)} />
+        <List flat label={t("Already booked")}>
+          <DayBand label={t("Already booked")} end={formatCount(booked.length)} />
           {booked.map((row, index) => (
             <PreviewRow key={index} row={row} names={names} />
           ))}
@@ -331,17 +337,20 @@ function upload<T>(path: "preview" | "commit", { files, choice }: Batch, isins?:
 // "Imported 3 bookings, skipped 1 already imported and 2 files".
 function importedMessage(result: PortfolioImportResult): string {
   const skipped = [
-    result.duplicate_count ? `${formatCount(result.duplicate_count)} already imported` : null,
-    result.matched_count ? `${formatCount(result.matched_count)} already booked` : null,
-    result.skipped.length ? plural(result.skipped.length, "file") : null,
+    result.duplicate_count ? t("{count} already imported", { count: formatCount(result.duplicate_count) }) : null,
+    result.matched_count ? t("{count} already booked", { count: formatCount(result.matched_count) }) : null,
+    result.skipped.length ? (result.skipped.length === 1 ? t("1 file") : t("{count} files", { count: formatCount(result.skipped.length) })) : null,
   ].filter((part): part is string => part !== null)
-  const listed = skipped.length > 1 ? `${skipped.slice(0, -1).join(", ")} and ${skipped[skipped.length - 1]}` : skipped[0]
+  const listed = skipped.length > 1 ? t("{first} and {last}", { first: skipped.slice(0, -1).join(", "), last: skipped[skipped.length - 1] }) : skipped[0]
+  const bookings = bookingsLabel(result.imported_count)
   const imported = result.holdings_imported
-    ? `holdings${result.imported_count ? ` and ${plural(result.imported_count, "booking")}` : ""}`
-    : plural(result.imported_count, "booking")
+    ? result.imported_count ? t("holdings and {bookings}", { bookings }) : t("holdings")
+    : bookings
   // Holdings alone are a complete start; statements can add the history before them later.
-  if (result.holdings_imported && !result.imported_count && !listed && result.depot_created) return "Imported holdings. Add order statements any time for the history before them."
-  return `Imported ${imported}${listed ? `, skipped ${listed}` : ""}`
+  if (result.holdings_imported && !result.imported_count && !listed && result.depot_created) return t("Imported holdings. Add order statements any time for the history before them.")
+  return listed
+    ? t("Imported {imported}, skipped {skipped}", { imported, skipped: listed })
+    : t("Imported {imported}", { imported })
 }
 
 // Consorsbank or ING statements (PDF), ZIP archives of them, or one CSV file: choose (or start with
@@ -397,7 +406,7 @@ export function PortfolioImportDialog({
       }),
     onSuccess: async () => {
       await invalidatePortfolio(queryClient)
-      showToast({ message: "Import undone" })
+      showToast({ message: t("Import undone") })
       onClose()
     },
   })
@@ -471,7 +480,7 @@ export function PortfolioImportDialog({
       onOpenChange={(next) => {
         if (!next && !storing) onClose()
       }}
-      title="Import bookings"
+      title={t("Import bookings")}
       size="wide"
       footerStart={<FooterStart stage={stage} data={data} disabled={pending} onOther={chooseOther} />}
       footer={
@@ -572,9 +581,9 @@ function Outcome({
   return (
     <>
       <PropertyList>
-        <Property label="Files">{filesLabel(files)}</Property>
+        <Property label={t("Files")}>{filesLabel(files)}</Property>
       </PropertyList>
-      <Status wrap>{stage === "importing" ? "Importing…" : "Reading the files and looking up their securities…"}</Status>
+      <Status wrap>{stage === "importing" ? t("Importing…") : t("Reading the files and looking up their securities…")}</Status>
     </>
   )
 }
@@ -583,12 +592,10 @@ function Outcome({
 function NothingNew({ data, files }: { data: PortfolioImportPreview; files: File[] }) {
   return (
     <>
-      <Status icon={CheckCircleIcon} tone="ok" wrap>
-        Everything in these files was imported before.
-      </Status>
+      <Status icon={CheckCircleIcon} tone="ok" wrap>{t("Everything in these files was imported before.")}</Status>
       <PropertyList>
-        <Property label="Depot">{data.depot.name}</Property>
-        <Property label="Files">{filesLabel(files)}</Property>
+        <Property label={t("Depot")}>{data.depot.name}</Property>
+        <Property label={t("Files")}>{filesLabel(files)}</Property>
       </PropertyList>
       <SkippedFiles data={data} />
     </>
@@ -620,20 +627,14 @@ function ReviewFooter({
 }) {
   return (
     <>
-      <Button variant="ghost" disabled={importing} onClick={onCancel}>
-        Cancel
-      </Button>
+      <Button variant="ghost" disabled={importing} onClick={onCancel}>{t("Cancel")}</Button>
       {!data ? null : !importable(data) ? (
-        <Button variant="primary" onClick={onOther}>
-          Choose other files
-        </Button>
+        <Button variant="primary" onClick={onOther}>{t("Choose other files")}</Button>
       ) : stale ? (
-        <Button variant="primary" disabled={pending} onClick={onPreviewAgain}>
-          Preview again
-        </Button>
+        <Button variant="primary" disabled={pending} onClick={onPreviewAgain}>{t("Preview again")}</Button>
       ) : (
         <Button variant="primary" disabled={!ready || pending} aria-busy={importing || undefined} onClick={onImport}>
-          {importing ? "Importing…" : importLabel(data)}
+          {importing ? t("Importing…") : importLabel(data)}
         </Button>
       )}
     </>
@@ -656,12 +657,10 @@ function DoneFooter({
     <>
       {result ? (
         <Button variant="ghost" disabled={undoing} onClick={() => onUndo(result)}>
-          {undoing ? "Undoing…" : "Undo"}
+          {undoing ? t("Undoing…") : t("Undo")}
         </Button>
       ) : null}
-      <Button variant="primary" disabled={undoing} onClick={onDone}>
-        Done
-      </Button>
+      <Button variant="primary" disabled={undoing} onClick={onDone}>{t("Done")}</Button>
     </>
   )
 }
@@ -672,15 +671,11 @@ function FooterStart({ stage, data, disabled, onOther }: { stage: Stage; data: P
   if (stage !== "review" && stage !== "choose") return null
   if (data) {
     return importable(data) ? (
-      <Button variant="ghost" disabled={disabled} onClick={onOther}>
-        Other files
-      </Button>
+      <Button variant="ghost" disabled={disabled} onClick={onOther}>{t("Other files")}</Button>
     ) : null
   }
   return (
-    <Button variant="ghost" icon={FileCsvIcon} onClick={() => window.location.assign("/api/portfolio/imports/template.csv")}>
-      CSV template
-    </Button>
+    <Button variant="ghost" icon={FileCsvIcon} onClick={() => window.location.assign("/api/portfolio/imports/template.csv")}>{t("CSV template")}</Button>
   )
 }
 
@@ -704,18 +699,18 @@ function DepotChoice({
   const shown = (depots.data ?? []).filter((depot) => !depot.archived_at || depot.id === data.depot.account_id)
   return (
     <FieldGrid narrow>
-      <Field label="Depot">
+      <Field label={t("Depot")}>
         <Select value={data.depot.account_id ?? NEW_DEPOT} disabled={disabled} onChange={(event) => onDepot(event.target.value)}>
           {shown.map((depot) => (
             <option key={depot.id} value={depot.id}>
               {depotName(shown, depot.id)}
             </option>
           ))}
-          <option value={NEW_DEPOT}>New depot</option>
+          <option value={NEW_DEPOT}>{t("New depot")}</option>
         </Select>
       </Field>
       {newDepot(data) ? (
-        <Field label="Name" error={nameError}>
+        <Field label={t("Name")} error={nameError}>
           <TextField value={name} maxLength={120} disabled={disabled} onChange={(event) => onName(event.target.value)} />
         </Field>
       ) : null}
@@ -741,8 +736,8 @@ function canImport(data: PortfolioImportPreview | undefined, name: string, typed
 
 // "Import holdings and 3 bookings", "Import holdings", or "Import 3 bookings".
 function importLabel(data: PortfolioImportPreview): string {
-  if (!newHoldings(data)) return `Import ${plural(data.new_count, "booking")}`
-  return data.new_count ? `Import holdings and ${plural(data.new_count, "booking")}` : "Import holdings"
+  if (!newHoldings(data)) return t("Import {bookings}", { bookings: bookingsLabel(data.new_count) })
+  return data.new_count ? t("Import holdings and {bookings}", { bookings: bookingsLabel(data.new_count) }) : t("Import holdings")
 }
 
 const newDepot = (data: PortfolioImportPreview | undefined) => data !== undefined && data.depot.account_id === null

@@ -27,7 +27,7 @@ struct LegacyImportView: View {
                     choosingFile = true
                 } label: {
                     HStack {
-                        Label(fileName ?? "Choose database file", systemImage: "doc.badge.plus")
+                        Label(fileName ?? AppLanguage.text("Choose database file"), systemImage: "doc.badge.plus")
                         Spacer()
                         if reading {
                             ProgressView()
@@ -58,7 +58,7 @@ struct LegacyImportView: View {
         .toolbar {
             if preview != nil {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(importing ? "Importing…" : "Import") {
+                    Button(importing ? AppLanguage.text("Importing…") : AppLanguage.text("Import")) {
                         confirmingImport = true
                     }
                     .disabled(importing)
@@ -89,27 +89,27 @@ struct LegacyImportView: View {
         Section {
             MetricGrid {
                 GridRow {
-                    Metric("Transactions") {
-                        Text(data.transactionsCount.formatted())
+                    Metric(AppLanguage.text("Transactions")) {
+                        Text(data.transactionsCount.formatted(.number.locale(AppLanguage.locale)))
                     } detail: {
                         if data.nonMidnightTransactionTimes > 0 {
-                            Text("\(data.nonMidnightTransactionTimes.formatted()) with a time of day")
+                            Text("\(data.nonMidnightTransactionTimes.formatted(.number.locale(AppLanguage.locale))) with a time of day")
                         }
                     }
-                    Metric("Recurring rules") {
-                        Text(data.recurringCount.formatted())
+                    Metric(AppLanguage.text("Recurring rules")) {
+                        Text(data.recurringCount.formatted(.number.locale(AppLanguage.locale)))
                     } detail: {}
                 }
                 GridRow {
-                    Metric("Dates") {
-                        Text(data.minTransactionDate.map(day) ?? "None")
+                    Metric(AppLanguage.text("Dates")) {
+                        Text(data.minTransactionDate.map(day) ?? AppLanguage.text("None"))
                     } detail: {
                         if let last = data.maxTransactionDate, last != data.minTransactionDate {
                             Text("to \(day(last))")
                         }
                     }
-                    Metric("Categories") {
-                        Text(data.mappingRows.count.formatted())
+                    Metric(AppLanguage.text("Categories")) {
+                        Text(data.mappingRows.count.formatted(.number.locale(AppLanguage.locale)))
                     } detail: {}
                 }
             }
@@ -144,12 +144,12 @@ struct LegacyImportView: View {
                     Text("Discard all").tag("discard")
                     Text("Create “\(row.legacyCategory)”").tag("create")
                     ForEach(preview.categories.filter { $0.type == row.legacyType }) { category in
-                        Text(category.id == row.suggestedCategoryID ? "\(category.name) (suggested)" : category.name)
+                        Text(category.id == row.suggestedCategoryID ? AppLanguage.text("\(category.name.categoryDisplayName) (suggested)") : category.name.categoryDisplayName)
                             .tag("existing:\(category.id)")
                     }
                 } label: {
                     Text(row.legacyCategory)
-                    Text("\(row.transactionCount.formatted()) \(row.legacyType == "income" ? "income" : "expense") \(row.transactionCount == 1 ? "transaction" : "transactions")")
+                    Text("\(row.transactionCount.formatted(.number.locale(AppLanguage.locale))) \(row.legacyType == "income" ? "income" : "expense") \(row.transactionCount == 1 ? "transaction" : "transactions")")
                 } currentValueLabel: {
                     Text(target(row, in: preview.categories))
                 }
@@ -183,33 +183,33 @@ struct LegacyImportView: View {
     private func target(_ row: LegacySQLiteMappingRow, in categories: [LegacySQLiteCategory]) -> String {
         switch mapping[row.idx] ?? "create" {
         case "discard":
-            "Discard"
+            AppLanguage.text("Discard")
         case "create":
-            "New category"
+            AppLanguage.text("New category")
         case let value:
-            categories.first { "existing:\($0.id)" == value }?.name ?? "New category"
+            categories.first { "existing:\($0.id)" == value }?.name.categoryDisplayName ?? AppLanguage.text("New category")
         }
     }
 
     private var importTitle: String {
         let count = preview?.preview.transactionsCount ?? 0
-        return count == 1 ? "Import 1 transaction?" : "Import \(count.formatted()) transactions?"
+        return count == 1 ? AppLanguage.text("Import 1 transaction?") : AppLanguage.text("Import \(count.formatted(.number.locale(AppLanguage.locale))) transactions?")
     }
 
     /// "Imported 4 transactions and 2 recurring rules.", plus a sentence for what was left out, only when something was.
     private static func resultText(_ counts: [String: Int]) -> String {
         func phrase(_ key: String, _ one: String, _ many: String) -> String? {
             let count = counts[key] ?? 0
-            return count == 0 ? nil : "\(count.formatted()) \(count == 1 ? one : many)"
+            return count == 0 ? nil : "\(count.formatted(.number.locale(AppLanguage.locale))) \(count == 1 ? one : many)"
         }
         let transactions = counts["inserted_transactions"] ?? 0
-        let imported = ["\(transactions.formatted()) \(transactions == 1 ? "transaction" : "transactions")",
-                        phrase("imported_recurring_rules", "recurring rule", "recurring rules")].compactMap { $0 }
+        let imported = ["\(transactions.formatted(.number.locale(AppLanguage.locale))) \(transactions == 1 ? "transaction" : "transactions")",
+                        phrase("imported_recurring_rules", AppLanguage.text("recurring rule"), AppLanguage.text("recurring rules"))].compactMap { $0 }
         let discarded = [phrase("discarded_transactions", "transaction", "transactions"),
-                         phrase("discarded_recurring_rules", "recurring rule", "recurring rules")].compactMap { $0 }
+                         phrase("discarded_recurring_rules", AppLanguage.text("recurring rule"), AppLanguage.text("recurring rules"))].compactMap { $0 }
         let leftOut = [discarded.isEmpty ? nil : "discarded \(discarded.joined(separator: " and "))",
-                       phrase("skipped_recurring_duplicates", "duplicate transaction", "duplicate transactions").map { "skipped \($0)" }].compactMap { $0 }
-        let first = "Imported \(imported.joined(separator: " and "))."
+                       phrase("skipped_recurring_duplicates", AppLanguage.text("duplicate transaction"), AppLanguage.text("duplicate transactions")).map { "skipped \($0)" }].compactMap { $0 }
+        let first = AppLanguage.text("Imported \(imported.joined(separator: " and ")).")
         guard !leftOut.isEmpty else { return first }
         let second = leftOut.joined(separator: " and ")
         return "\(first) \(second.prefix(1).uppercased())\(second.dropFirst())."
@@ -226,16 +226,19 @@ struct LegacyImportView: View {
 
     /// "Next 1 Jan, then every month". This preview checks schedules, so the category stays out.
     private func recurringDetail(_ row: LegacySQLiteRecurringRow) -> String {
-        let unit = switch row.recurrenceType.lowercased() {
-        case "monthly": "month"
-        case "yearly": "year"
-        default: row.recurrenceType.lowercased()
+        let type = row.recurrenceType.lowercased()
+        let unit: IntervalUnit? = switch type {
+        case "daily": .day
+        case "weekly": .week
+        case "monthly": .month
+        case "yearly": .year
+        default: IntervalUnit(rawValue: type)
         }
-        let repeats = row.interval == 1 ? "every \(unit)" : "every \(row.interval) \(unit)s"
+        let repeats = unit?.repeats(row.interval) ?? row.recurrenceType
         guard let next = row.computedNextOccurrence else {
             return repeats.prefix(1).uppercased() + repeats.dropFirst()
         }
-        return "Next \(day(next)), then \(repeats)"
+        return AppLanguage.text("Next \(day(next)), then \(repeats.prefix(1).lowercased() + repeats.dropFirst())")
     }
 
     private func read(_ url: URL) async {
@@ -246,7 +249,7 @@ struct LegacyImportView: View {
         reading = true
         defer { reading = false }
         guard let loaded = await model.previewLegacySQLite(fileURL: url) else {
-            error = model.lastError?.message ?? "Couldn't read the database."
+            error = model.lastError?.message ?? AppLanguage.text("Couldn't read the database.")
             return
         }
         importRecurringRules = loaded.preview.recurringCount > 0
@@ -286,7 +289,7 @@ struct LegacyImportView: View {
             }
         )
         guard let response = await model.commitLegacySQLite(request) else {
-            error = model.lastError?.message ?? "Couldn't import the database."
+            error = model.lastError?.message ?? AppLanguage.text("Couldn't import the database.")
             return
         }
         imported = response.result

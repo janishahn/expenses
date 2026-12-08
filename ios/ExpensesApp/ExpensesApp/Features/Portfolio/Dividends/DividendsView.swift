@@ -16,9 +16,9 @@ struct DividendsView: View {
         List {
             switch loaded {
             case nil:
-                LoadingStateSection(title: "Loading dividends")
+                LoadingStateSection(title: AppLanguage.text("Loading dividends"))
             case .failure(let error):
-                UnavailableStateSection(title: "Couldn't load dividends", systemImage: "exclamationmark.triangle", message: error.message) {
+                UnavailableStateSection(title: AppLanguage.text("Couldn't load dividends"), systemImage: "exclamationmark.triangle", message: error.message) {
                     await load()
                 }
             case .success(let page):

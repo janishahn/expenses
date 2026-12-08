@@ -222,40 +222,28 @@ struct ActivityMonth: Identifiable {
 
     /// "December", or "December 2025" outside the current year.
     var title: String {
-        let name = activityMonthNames[month.month - 1]
-        return month.year == Calendar.gregorianDays.component(.year, from: .now) ? name : "\(name) \(month.year)"
+        if month.year != Calendar.gregorianDays.component(.year, from: .now) {
+            return month.title
+        }
+        return month.start.formatted(Date.FormatStyle(locale: AppFormatters.displayLocale, timeZone: .gmt).month(.wide))
     }
 }
 
-let activitySnapshotTitle = "Holdings from the bank file"
-
-// English, as the web names months whatever the device's region.
-private let activityMonthNames: [String] = {
-    let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    return formatter.monthSymbols
-}()
-
-private let activityShortMonthNames: [String] = {
-    let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    return formatter.shortMonthSymbols
-}()
+var activitySnapshotTitle: String { AppLanguage.text("Holdings from the bank file") }
 
 /// "3 Dec": a row's day, under a section that names the month and year.
 func activityDay(_ day: Date) -> String {
-    let parts = CalendarMonth.calendar.dateComponents([.month, .day], from: day)
-    return "\(parts.day!) \(activityShortMonthNames[parts.month! - 1])"
+    day.formatted(Date.FormatStyle(locale: AppFormatters.displayLocale, timeZone: .gmt).day().month(.abbreviated))
 }
 
 /// "Delete the buy on 28 Oct?": the confirmation names the booking.
 func bookingDeleteTitle(_ booking: PortfolioTransaction) -> String {
-    "Delete the \(booking.kind.label.lowercased()) on \(AppFormatters.portfolioShortDate(booking.occurredOn))?"
+    AppLanguage.text("Delete the \(booking.kind.label.lowercased()) on \(AppFormatters.portfolioShortDate(booking.occurredOn))?")
 }
 
 /// "Buy on 2 Dec", or "Buy in Long-term on 2 Dec" where the list shows several depots.
 private func activityLine(_ what: String, depot: String?, on day: Date) -> String {
-    depot.map { "\(what) in \($0) on \(activityDay(day))" } ?? "\(what) on \(activityDay(day))"
+    depot.map { AppLanguage.text("\(what) in \($0) on \(activityDay(day))") } ?? AppLanguage.text("\(what) on \(activityDay(day))")
 }
 
 /// "4 shares", "1 share".
@@ -344,8 +332,8 @@ struct ActivityBookingRow: View {
         switch booking.source {
         case .manual: nil
         // Unlike the holdings file's table glyph, so an imported booking never reads as one.
-        case .csv: ("arrow.down.doc", "Imported from a CSV file")
-        case .consorsbankPDF, .ingPDF: ("arrow.down.doc", "Imported from a PDF")
+        case .csv: ("arrow.down.doc", AppLanguage.text("Imported from a CSV file"))
+        case .consorsbankPDF, .ingPDF: ("arrow.down.doc", AppLanguage.text("Imported from a PDF"))
         }
     }
 }
@@ -376,7 +364,7 @@ struct ActivityDerivedRow: View {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(entry.instrument.displayName)
                     .foregroundStyle(.secondary)
-                let kind = transfer ? "Shares missing before this transfer" : entry.reason.label
+                let kind = transfer ? AppLanguage.text("Shares missing before this transfer") : entry.reason.label
                 Text(alone ? activityLine(kind, depot: depot, on: entry.occurredOn) : kind)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -404,7 +392,7 @@ struct ActivitySnapshotRow: View {
         } content: {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(activitySnapshotTitle)
-                Text(activityLine("\(count.formatted()) \(count == 1 ? "security" : "securities")", depot: depot, on: snapshot.takenOn))
+                Text(activityLine(count == 1 ? AppLanguage.text("1 security") : AppLanguage.text("\(count.formatted(.number.locale(AppLanguage.locale))) securities"), depot: depot, on: snapshot.takenOn))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(nil)
@@ -488,7 +476,7 @@ struct ActivityMissingSection: View {
                         expanded = true
                     } label: {
                         HStack(spacing: Spacing.xs) {
-                            Text(entries.count.formatted())
+                            Text(entries.count.formatted(.number.locale(AppLanguage.locale)))
                                 .monospacedDigit()
                             Image(systemName: "chevron.down")
                                 .font(.subheadline.weight(.semibold))
@@ -497,9 +485,9 @@ struct ActivityMissingSection: View {
                         .expandedTouchArea()
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Show all \(entries.count.formatted()) missing bookings")
+                    .accessibilityLabel("Show all \(entries.count.formatted(.number.locale(AppLanguage.locale))) missing bookings")
                 } else {
-                    Text(entries.count.formatted())
+                    Text(entries.count.formatted(.number.locale(AppLanguage.locale)))
                         .monospacedDigit()
                 }
             }
@@ -519,16 +507,15 @@ struct ActivityMissingSection: View {
             quantityE8: entry.quantityE8
         )
         if entry.reason == .missingShares {
-            let moved = entry.saleID.map(transfersOut.contains) == true ? "Transferred out" : "Sold"
+            let moved = entry.saleID.map(transfersOut.contains) == true ? AppLanguage.text("Transferred out") : AppLanguage.text("Sold")
             draft.kind = .transferIn
-            return ("\(moved) \(shares) more shares than booked on \(day)", "Add the Purchase", draft)
+            return (AppLanguage.text("\(moved) \(shares) more shares than booked on \(day)"), AppLanguage.text("Add the Purchase"), draft)
         }
         // A forward split the depot has not booked leaves the file with more shares: booking
         // it explains them.
         if entry.reason == .notInHistory, let split = splits[entry.instrument.id], split.on <= entry.occurredOn,
            split.accountIDs.contains(entry.accountID) {
-            let text = "The bank file of \(day) shows \(shares) more shares than booked, as the \(split.ratio) split on "
-                + "\(AppFormatters.portfolioShortDate(split.on)) is not booked"
+            let text = AppLanguage.text("The bank file of \(day) shows \(shares) more shares than booked, as the \(split.ratio) split on \(AppFormatters.portfolioShortDate(split.on)) is not booked")
             let splitDraft = BookingDraft(
                 kind: .split,
                 depot: .id(entry.accountID),
@@ -537,13 +524,13 @@ struct ActivityMissingSection: View {
                 splitNumerator: split.parts?.numerator,
                 splitDenominator: split.parts?.denominator
             )
-            return (text, "Book the Split", splitDraft)
+            return (text, AppLanguage.text("Book the Split"), splitDraft)
         }
         if entry.kind == .transferIn {
             draft.kind = .transferIn
-            return ("The bank file of \(day) shows \(shares) more shares than booked", "Add the Purchase", draft)
+            return (AppLanguage.text("The bank file of \(day) shows \(shares) more shares than booked"), AppLanguage.text("Add the Purchase"), draft)
         }
         draft.kind = .sell
-        return ("The bank file of \(day) shows \(shares) fewer shares than booked", "Add the Sale", draft)
+        return (AppLanguage.text("The bank file of \(day) shows \(shares) fewer shares than booked"), AppLanguage.text("Add the Sale"), draft)
     }
 }

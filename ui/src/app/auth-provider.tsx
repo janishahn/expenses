@@ -1,3 +1,4 @@
+import { language, t } from "../i18n/messages"
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { apiFetch, resetApiClientState } from "./api"
@@ -48,20 +49,6 @@ function toAuthState(
   }
 }
 
-function errorDetail(responseText: string): string {
-  if (!responseText.trim()) {
-    return ""
-  }
-  try {
-    const payload = JSON.parse(responseText) as { detail?: string }
-    return typeof payload.detail === "string" ? payload.detail : responseText
-  } catch (error) {
-    if (!(error instanceof SyntaxError)) {
-      throw error
-    }
-    return responseText
-  }
-}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
@@ -191,16 +178,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return "elevated"
       }
 
-      const response = await fetch("/api/admin/info")
+      const response = await fetch("/api/admin/info", { headers: { "Accept-Language": language } })
       if (response.ok) {
         setState((previous) => ({ ...previous, adminElevation: "elevated" }))
         return "elevated"
       }
 
       const text = await response.text()
-      const detail = errorDetail(text)
+      const code = response.headers.get("X-Error-Code")
 
-      if (response.status === 403 && detail.includes("Admin elevation required")) {
+      if (response.status === 403 && code === "admin_elevation_required") {
         clearAdminClientState()
         setState((previous) => ({ ...previous, adminElevation: "required" }))
         return "required"
@@ -219,12 +206,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return "required"
       }
 
-      if (response.status === 403 && detail.includes("Admin access required")) {
+      if (response.status === 403 && code === "admin_access_required") {
         setState((previous) => ({ ...previous, adminElevation: "required" }))
         return "required"
       }
 
-      throw new Error(text || `Request failed (${response.status})`)
+      throw new Error(text || t("Request failed ({status})", { status: response.status }))
     },
     [clearAdminClientState, clearClientState, state.adminElevation, state.authenticated, state.user]
   )

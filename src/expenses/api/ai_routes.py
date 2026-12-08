@@ -21,6 +21,7 @@ from expenses.api.routes import (
     get_db,
 )
 from expenses.core.config import get_settings
+from expenses.core.localization import translate
 
 
 def no_store(response: Response) -> None:
@@ -74,7 +75,10 @@ def models(backend: str):
         return {"models": backends.list_models(configured)}
     except (anthropic.APIError, openai.APIError) as exc:
         raise HTTPException(
-            502, detail=f"The {backend} backend did not list its models."
+            502,
+            detail=translate(
+                "The {backend} backend did not list its models.", backend=backend
+            ),
         ) from exc
 
 

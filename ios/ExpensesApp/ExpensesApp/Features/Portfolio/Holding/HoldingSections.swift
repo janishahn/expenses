@@ -204,11 +204,11 @@ struct HoldingMetricView: View {
 
     private var label: String {
         switch metric {
-        case .value: "Value"
-        case .unrealized: "Unrealized gain"
-        case .averageCost: "Average cost"
-        case .dividends: "Dividends"
-        case .realized: "Realized gain"
+        case .value: AppLanguage.text("Value")
+        case .unrealized: AppLanguage.text("Unrealized gain")
+        case .averageCost: AppLanguage.text("Average cost")
+        case .dividends: AppLanguage.text("Dividends")
+        case .realized: AppLanguage.text("Realized gain")
         }
     }
 
@@ -281,11 +281,11 @@ struct HoldingMetricView: View {
                 }
             }
         case .dividends:
-            Text(facts.dividendCount == 1 ? "1 payment" : "\(facts.dividendCount.formatted()) payments")
+            Text(facts.dividendCount == 1 ? AppLanguage.text("1 payment") : AppLanguage.text("\(facts.dividendCount.formatted(.number.locale(AppLanguage.locale))) payments"))
         case .realized:
             let unknown = facts.sales.count { $0.gainCents == nil }
             // Wraps in full at large text sizes; the metric's two lines would cut it.
-            Text(unknown > 0 ? unknownCostText(unknown) : facts.sales.count == 1 ? "1 sale" : "\(facts.sales.count.formatted()) sales")
+            Text(unknown > 0 ? unknownCostText(unknown) : facts.sales.count == 1 ? AppLanguage.text("1 sale") : AppLanguage.text("\(facts.sales.count.formatted(.number.locale(AppLanguage.locale))) sales"))
                 .lineLimit(nil)
         }
     }
@@ -306,7 +306,7 @@ struct HoldingWarningsSection: View {
         if let split = facts.holding?.pendingSplit {
             Section {
                 VStack(alignment: .leading, spacing: Spacing.s) {
-                    warning("A \(split.ratio) split on \(AppFormatters.portfolioShortDate(split.on)) is not booked, so shares and gains do not match the price")
+                    warning(AppLanguage.text("A \(split.ratio) split on \(AppFormatters.portfolioShortDate(split.on)) is not booked, so shares and gains do not match the price"))
                     Button("Book Split") {
                         bookSplit(split)
                     }
@@ -319,7 +319,7 @@ struct HoldingWarningsSection: View {
         if facts.unpriced != nil {
             Section {
                 VStack(alignment: .leading, spacing: Spacing.s) {
-                    warning("No price for this security yet")
+                    warning(AppLanguage.text("No price for this security yet"))
                     // Each button acts on its own; the row itself does nothing.
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: Spacing.l) {
@@ -339,7 +339,7 @@ struct HoldingWarningsSection: View {
 
     @ViewBuilder
     private var actions: some View {
-        Button(facts.instrument.yahooSymbol == nil ? "Set Symbol" : "Change Symbol", action: setSymbol)
+        Button(facts.instrument.yahooSymbol == nil ? AppLanguage.text("Set Symbol") : AppLanguage.text("Change Symbol"), action: setSymbol)
         Button("Set Price", action: setPrice)
     }
 
@@ -365,7 +365,7 @@ struct HoldingLotsSection: View {
         let lots = facts.lots
         Section {
             if lots.isEmpty {
-                Text(facts.unpriced == nil ? "No open lots" : "Lots show once the security has a price")
+                Text(facts.unpriced == nil ? AppLanguage.text("No open lots") : AppLanguage.text("Lots show once the security has a price"))
                     .foregroundStyle(.secondary)
             }
             ForEach(lots.prefix(3)) { lot in
@@ -374,7 +374,7 @@ struct HoldingLotsSection: View {
             if lots.count > 3 {
                 Button(action: showAll) {
                     HStack {
-                        Text("All \(lots.count.formatted()) Lots")
+                        Text("All \(lots.count.formatted(.number.locale(AppLanguage.locale))) Lots")
                         Spacer()
                         Image(systemName: "chevron.forward")
                             .font(.subheadline.weight(.semibold))
@@ -385,7 +385,7 @@ struct HoldingLotsSection: View {
                 .tint(.primary)
             }
         } header: {
-            HoldingColumnHeader(title: "Lots", figure: lots.isEmpty ? nil : "Value")
+            HoldingColumnHeader(title: AppLanguage.text("Lots"), figure: lots.isEmpty ? nil : AppLanguage.text("Value"))
         }
         .expensesRowBackground()
     }
@@ -420,7 +420,7 @@ struct HoldingLotsList: View {
                     HoldingLotRow(lot: lot, depots: depots)
                 }
             } header: {
-                HoldingColumnHeader(title: "Acquired", figure: "Value")
+                HoldingColumnHeader(title: AppLanguage.text("Acquired"), figure: AppLanguage.text("Value"))
             }
             .expensesRowBackground()
         }
@@ -454,11 +454,11 @@ private struct HoldingLotRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue([
-            "Value \(model.amountString(lot.lot.valueCents))",
-            "unrealized gain \(model.signedAmountString(gain))",
+            AppLanguage.text("Value \(model.amountString(lot.lot.valueCents))"),
+            AppLanguage.text("unrealized gain \(model.signedAmountString(gain))"),
             "\(AppFormatters.shares(lot.lot.quantityE8)) shares",
-            "cost \(model.amountString(lot.lot.costCents))",
-            "in \(depots.depotName(lot.accountID))",
+            AppLanguage.text("cost \(model.amountString(lot.lot.costCents))"),
+            AppLanguage.text("in \(depots.depotName(lot.accountID))"),
         ].joined(separator: ", "))
     }
 }
@@ -501,13 +501,13 @@ struct HoldingSalesSection: View {
                     .disabled(booking == nil)
                     .accessibilityLabel("Sale on \(AppFormatters.portfolioDate(sale.occurredOn))")
                     .accessibilityValue([
-                        "Proceeds \(model.amountString(sale.proceedsCents))",
-                        "gain \(sale.gainCents.map { model.signedAmountString($0) } ?? "unknown")",
+                        AppLanguage.text("Proceeds \(model.amountString(sale.proceedsCents))"),
+                        sale.gainCents.map { AppLanguage.text("gain \(model.signedAmountString($0))") } ?? AppLanguage.text("gain unknown"),
                     ].joined(separator: ", "))
                     .accessibilityHint("Opens the booking")
                 }
             } header: {
-                HoldingColumnHeader(title: "Realized", figure: "Proceeds")
+                HoldingColumnHeader(title: AppLanguage.text("Realized"), figure: AppLanguage.text("Proceeds"))
             }
             .expensesRowBackground()
         }
@@ -536,7 +536,7 @@ struct HoldingBookingsSection: View {
             }
         } header: {
             if facts.bookings.count > 3 {
-                SectionLink(title: "Bookings", destination: "all \(facts.bookings.count) bookings in Activity", action: showAll)
+                SectionLink(title: AppLanguage.text("Bookings"), destination: AppLanguage.text("all \(facts.bookings.count) bookings in Activity"), action: showAll)
             } else {
                 Text("Bookings")
             }
@@ -612,13 +612,13 @@ struct HoldingSecuritySection: View {
                 }
             }
             .tint(.primary)
-            .accessibilityHint(instrument.yahooSymbol == nil ? "Sets the symbol" : "Changes the symbol")
+            .accessibilityHint(instrument.yahooSymbol == nil ? AppLanguage.text("Sets the symbol") : AppLanguage.text("Changes the symbol"))
             LabeledContent("Kind") {
-                Text(instrument.kind?.label ?? "Unknown")
+                Text(instrument.kind?.label ?? AppLanguage.text("Unknown"))
                     .foregroundStyle(instrument.kind == nil ? .secondary : .primary)
             }
             if let holding = facts.holding {
-                LabeledContent(holding.accounts.count > 1 ? "Depots" : "Depot") {
+                LabeledContent(holding.accounts.count > 1 ? AppLanguage.text("Depots") : AppLanguage.text("Depot")) {
                     Text(holding.accounts.map { depots.depotName($0.accountID) }.formatted(.list(type: .and)))
                         .foregroundStyle(.primary)
                 }
@@ -683,7 +683,7 @@ struct HoldingSecuritySection: View {
         Button(action: chooseTag) {
             LabeledContent("Tag") {
                 EditableValue(opens: .sheet) {
-                    Text(settings.tag ?? "None")
+                    Text(settings.tag ?? AppLanguage.text("None"))
                         .foregroundStyle(settings.tag == nil ? .secondary : .primary)
                 }
             }
@@ -700,8 +700,8 @@ struct HoldingSecuritySection: View {
             return symbol
         }
         return switch instrument.symbolStatus {
-        case .pending: "Looking up"
-        case .resolved, .unresolved: "Not found"
+        case .pending: AppLanguage.text("Looking up")
+        case .resolved, .unresolved: AppLanguage.text("Not found")
         }
     }
 
@@ -716,14 +716,14 @@ struct HoldingSecuritySection: View {
                         Text(option.label)
                         Text(AppFormatters.percent(Double(option.exemptPercent) / 100))
                     } else {
-                        Text(etf ? "Equity fund, as an ETF" : "Not a fund")
+                        Text(etf ? AppLanguage.text("Equity fund, as an ETF") : AppLanguage.text("Not a fund"))
                     }
                 }
             }
         } label: {
             LabeledContent("Fund type") {
                 EditableValue(opens: .menu) {
-                    Text(type?.label ?? (etf ? "Equity fund" : "None"))
+                    Text(type?.label ?? (etf ? AppLanguage.text("Equity fund") : AppLanguage.text("None")))
                         .foregroundStyle(type == nil && !etf ? .secondary : .primary)
                 }
             }

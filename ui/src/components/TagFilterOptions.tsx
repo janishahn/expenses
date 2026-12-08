@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { CheckboxField, CheckGroup } from "./ui/Checkbox"
 import { SegmentedControl } from "./ui/SegmentedControl"
 
@@ -18,16 +19,16 @@ export function TagFilterOptions({
   return (
     <>
       <SegmentedControl
-        label="Tag filter mode"
+        label={t("Tag filter mode")}
         fullWidth
         value={mode}
         options={[
-          { value: "include", label: "Only include" },
-          { value: "exclude", label: "Exclude" },
+          { value: "include", label: t("Only include") },
+          { value: "exclude", label: t("Exclude") },
         ]}
         onChange={(next) => onChange(next, ids)}
       />
-      <CheckGroup label="Tags">
+      <CheckGroup label={t("Tags")}>
         {tags.map((tag) => (
           <CheckboxField
             key={tag.id}

@@ -2,8 +2,10 @@ from datetime import date, datetime
 from html import escape
 from typing import cast
 
+from expenses.core.localization import language, translate
 from expenses.db.models import CurrencyCode, TransactionType
 from expenses.schemas import ReportOptions
+from expenses.services import CategoryService
 
 # A true minus sign, attached to the figure: −4,20.
 MINUS = "\u2212"
@@ -47,18 +49,23 @@ def _scope(
     if not (options.transaction_type or categories or tags or excluded_tags):
         return None
     kind = {
-        None: "Transactions",
-        TransactionType.expense: "Expenses",
-        TransactionType.income: "Income",
+        None: translate("Transactions"),
+        TransactionType.expense: translate("Expenses"),
+        TransactionType.income: translate("Income"),
     }[options.transaction_type]
     parts = [kind]
     if categories:
-        parts.append(f"in {_listed(categories, 'and')}")
+        parts.append(
+            translate("in {names}", names=_listed(categories, translate("and")))
+        )
     if tags:
-        parts.append(f"tagged {_listed(tags, 'or')}")
+        parts.append(translate("tagged {names}", names=_listed(tags, translate("or"))))
     if excluded_tags:
         parts.append(
-            f"{'and ' if tags else ''}not tagged {_listed(excluded_tags, 'or')}"
+            translate(
+                "and not tagged {names}" if tags else "not tagged {names}",
+                names=_listed(excluded_tags, translate("or")),
+            )
         )
     return " ".join(parts)
 
@@ -66,14 +73,17 @@ def _scope(
 def render_report_html(data: dict[str, object]) -> str:
     options = cast(ReportOptions, data["options"])
     period = data["period"]
-    generated_at = data.get("generated_at")
+    generated_at = cast(datetime | None, data.get("generated_at"))
     app_version = str(data.get("app_version") or "unknown")
     include_cents = options.include_cents
 
     title_period = f"{_format_eurodate(period.start)} - {_format_eurodate(period.end)}"
     scope = _scope(
         options,
-        cast(list[str], data.get("category_names", [])),
+        [
+            CategoryService.display_name(name)
+            for name in cast(list[str], data.get("category_names", []))
+        ],
         cast(list[str], data.get("tag_names", [])),
         cast(list[str], data.get("excluded_tag_names", [])),
     )
@@ -89,7 +99,7 @@ def render_report_html(data: dict[str, object]) -> str:
     ]
 
     parts = [
-        "<!DOCTYPE html><html><head><meta charset='utf-8'>"
+        f"<!DOCTYPE html><html lang='{language.get()}'><head><meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width, initial-scale=1'>"
         "<style>"
         "@page{size:A4;margin:14mm 12mm 14mm;}"
@@ -143,8 +153,8 @@ def render_report_html(data: dict[str, object]) -> str:
 
     parts.append("<header class='report-header'>")
     parts.append("<div>")
-    parts.append("<div class='eyebrow'>Financial Report</div>")
-    parts.append("<h1>Expense Report</h1>")
+    parts.append(f"<div class='eyebrow'>{translate('Financial Report')}</div>")
+    parts.append(f"<h1>{translate('Expense Report')}</h1>")
     parts.append(f"<p class='period mono'>{title_period}</p>")
     if scope:
         parts.append(f"<p class='period'>{escape(scope)}</p>")
@@ -152,7 +162,7 @@ def render_report_html(data: dict[str, object]) -> str:
     parts.append("<div class='meta-stack'>")
     if generated_at:
         parts.append(
-            f"<div class='meta-pill mono'>Generated {_format_eurodatetime(generated_at)}</div>"
+            f"<div class='meta-pill mono'>{translate('Generated')} {_format_eurodatetime(generated_at)}</div>"
         )
     if app_version != "unknown":
         parts.append(f"<div class='meta-pill'>Version {escape(app_version)}</div>")
@@ -162,7 +172,7 @@ def render_report_html(data: dict[str, object]) -> str:
     if options.notes:
         parts.append("<section class='section panel'>")
         parts.append(
-            "<div class='section-head'><h2>Notes</h2><span class='section-sub'>Included in report metadata</span></div>"
+            f"<div class='section-head'><h2>{translate('Notes')}</h2><span class='section-sub'>{translate('Included in report metadata')}</span></div>"
         )
         parts.append(f"<p class='notes-copy'>{escape(options.notes)}</p>")
         parts.append("</section>")
@@ -173,25 +183,25 @@ def render_report_html(data: dict[str, object]) -> str:
         closing_balance = summary.get("closing_balance")
         parts.append("<section class='section panel'>")
         parts.append(
-            "<div class='section-head'><h2>Summary</h2><span class='section-sub'>Core period performance</span></div>"
+            f"<div class='section-head'><h2>{translate('Summary')}</h2><span class='section-sub'>{translate('Core period performance')}</span></div>"
         )
         parts.append("<div class='kpi-grid'>")
         parts.append(
-            "<div class='kpi-card'><div class='kpi-label'>Total Income</div>"
+            f"<div class='kpi-card'><div class='kpi-label'>{translate('Total Income')}</div>"
             f"<div class='kpi-value positive mono'>{_format_currency(int(summary['total_income']), include_cents)} €</div></div>"
         )
         parts.append(
-            "<div class='kpi-card'><div class='kpi-label'>Total Expenses</div>"
+            f"<div class='kpi-card'><div class='kpi-label'>{translate('Total Expenses')}</div>"
             f"<div class='kpi-value negative mono'>{_format_currency(int(summary['total_expenses']), include_cents)} €</div></div>"
         )
         parts.append(
-            "<div class='kpi-card'><div class='kpi-label'>Net Change</div>"
+            f"<div class='kpi-card'><div class='kpi-label'>{translate('Net Change')}</div>"
             f"<div class='kpi-value {'positive' if net_change >= 0 else 'negative'} mono'>{_format_currency(net_change, include_cents)} €</div></div>"
         )
         if closing_balance is not None:
             closing_cents = int(closing_balance)
             parts.append(
-                "<div class='kpi-card'><div class='kpi-label'>Closing Balance</div>"
+                f"<div class='kpi-card'><div class='kpi-label'>{translate('Closing Balance')}</div>"
                 f"<div class='kpi-value {'positive' if closing_cents >= 0 else 'negative'} mono'>{_format_currency(closing_cents, include_cents)} €</div></div>"
             )
         parts.append("</div></section>")
@@ -200,7 +210,7 @@ def render_report_html(data: dict[str, object]) -> str:
     if category_breakdown:
         parts.append("<section class='section panel'>")
         parts.append(
-            "<div class='section-head'><h2>Category Breakdown</h2><span class='section-sub'>Share by category</span></div>"
+            f"<div class='section-head'><h2>{translate('Category Breakdown')}</h2><span class='section-sub'>{translate('Share by category')}</span></div>"
         )
         parts.append("<div class='split'>")
         parts.append("<div class='bar-list'>")
@@ -210,7 +220,7 @@ def render_report_html(data: dict[str, object]) -> str:
             parts.append(
                 "<div class='bar-row'>"
                 "<div class='bar-top'>"
-                f"<div class='bar-name'>{escape(str(row['name']))} <span class='bar-meta mono'>({_format_percent(percent)})</span></div>"
+                f"<div class='bar-name'>{escape(CategoryService.display_name(str(row['name'])))} <span class='bar-meta mono'>({_format_percent(percent)})</span></div>"
                 f"<div class='bar-amount mono'>{_format_currency(int(row['amount_cents']), include_cents)} €</div>"
                 "</div>"
                 "<div class='bar-track'><div class='bar-fill' style='width:"
@@ -219,12 +229,12 @@ def render_report_html(data: dict[str, object]) -> str:
             )
         parts.append("</div>")
         parts.append(
-            "<div class='table-wrap'><table><thead><tr><th>Category</th><th class='right'>Amount</th><th class='right'>Share</th></tr></thead><tbody>"
+            f"<div class='table-wrap'><table><thead><tr><th>{translate('Category')}</th><th class='right'>{translate('Amount')}</th><th class='right'>{translate('Share')}</th></tr></thead><tbody>"
         )
         for row in category_breakdown:
             parts.append(
                 "<tr>"
-                f"<td>{escape(str(row['name']))}</td>"
+                f"<td>{escape(CategoryService.display_name(str(row['name'])))}</td>"
                 f"<td class='right mono'>{_format_currency(int(row['amount_cents']), include_cents)} €</td>"
                 f"<td class='right mono'>{_format_percent(float(row['percent']))}</td>"
                 "</tr>"
@@ -236,15 +246,15 @@ def render_report_html(data: dict[str, object]) -> str:
     if top_categories:
         parts.append("<section class='section panel'>")
         parts.append(
-            "<div class='section-head'><h2>Top Categories</h2><span class='section-sub'>Highest contributors in period</span></div>"
+            f"<div class='section-head'><h2>{translate('Top Categories')}</h2><span class='section-sub'>{translate('Highest contributors in period')}</span></div>"
         )
         parts.append(
-            "<div class='table-wrap'><table><thead><tr><th>Category</th><th class='right'>Amount</th><th class='right'>Share</th></tr></thead><tbody>"
+            f"<div class='table-wrap'><table><thead><tr><th>{translate('Category')}</th><th class='right'>{translate('Amount')}</th><th class='right'>{translate('Share')}</th></tr></thead><tbody>"
         )
         for row in top_categories:
             parts.append(
                 "<tr>"
-                f"<td>{escape(str(row['name']))}</td>"
+                f"<td>{escape(CategoryService.display_name(str(row['name'])))}</td>"
                 f"<td class='right mono'>{_format_currency(int(row['amount_cents']), include_cents)} €</td>"
                 f"<td class='right mono'>{_format_percent(float(row['percent']))}</td>"
                 "</tr>"
@@ -255,10 +265,10 @@ def render_report_html(data: dict[str, object]) -> str:
     if trend:
         parts.append("<section class='section panel'>")
         parts.append(
-            "<div class='section-head'><h2>Trend</h2><span class='section-sub'>Daily net movement</span></div>"
+            f"<div class='section-head'><h2>{translate('Trend')}</h2><span class='section-sub'>{translate('Daily net movement')}</span></div>"
         )
         parts.append(
-            "<div class='table-wrap'><table><thead><tr><th>Date</th><th class='right'>Amount</th></tr></thead><tbody>"
+            f"<div class='table-wrap'><table><thead><tr><th>{translate('Date')}</th><th class='right'>{translate('Amount')}</th></tr></thead><tbody>"
         )
         for row in trend:
             parts.append(
@@ -273,20 +283,20 @@ def render_report_html(data: dict[str, object]) -> str:
     if recent_transactions:
         parts.append("<section class='section panel'>")
         parts.append(
-            "<div class='section-head'><h2>Transactions</h2><span class='section-sub'>Detailed ledger slice</span></div>"
+            f"<div class='section-head'><h2>{translate('Transactions')}</h2><span class='section-sub'>{translate('Detailed ledger slice')}</span></div>"
         )
         parts.append("<div class='table-wrap'><table><thead><tr>")
         parts.append(
-            "<th>Date</th><th>Type</th><th>Category</th><th>Title</th><th class='right'>Amount</th>"
+            f"<th>{translate('Date')}</th><th>{translate('Type')}</th><th>{translate('Category')}</th><th>{translate('Title')}</th><th class='right'>{translate('Amount')}</th>"
         )
         if options.show_running_balance:
-            parts.append("<th class='right'>Running</th>")
+            parts.append(f"<th class='right'>{translate('Running')}</th>")
         parts.append("</tr></thead><tbody>")
         if options.show_running_balance and "opening_balance_cents" in data:
             opening = int(data["opening_balance_cents"])
             colspan = 6
             parts.append(
-                f"<tr><td colspan='{colspan}'><strong>Opening balance:</strong> <span class='mono'>{_format_currency(opening, include_cents)} €</span></td></tr>"
+                f"<tr><td colspan='{colspan}'><strong>{translate('Opening balance:')}</strong> <span class='mono'>{_format_currency(opening, include_cents)} €</span></td></tr>"
             )
         for txn in recent_transactions:
             is_income = txn.type == TransactionType.income
@@ -301,10 +311,10 @@ def render_report_html(data: dict[str, object]) -> str:
             parts.append("<tr>")
             parts.append(f"<td>{_format_eurodatetime(txn.occurred_at)}</td>")
             parts.append(
-                f"<td><span class='pill {type_badge}'>{escape(type_label)}</span></td>"
+                f"<td><span class='pill {type_badge}'>{escape(translate(type_label))}</span></td>"
             )
             parts.append(
-                f"<td>{escape(txn.category.name if txn.category else 'Uncategorized')}</td>"
+                f"<td>{escape(CategoryService.display_name(txn.category.name if txn.category else None))}</td>"
             )
             parts.append(f"<td>{escape(txn.title or '-')}</td>")
             parts.append(
@@ -322,17 +332,17 @@ def render_report_html(data: dict[str, object]) -> str:
     if category_subtotals:
         parts.append("<section class='section panel'>")
         parts.append(
-            "<div class='section-head'><h2>Category Subtotals</h2><span class='section-sub'>Aggregated within selected transactions</span></div>"
+            f"<div class='section-head'><h2>{translate('Category Subtotals')}</h2><span class='section-sub'>{translate('Aggregated within selected transactions')}</span></div>"
         )
         parts.append(
-            "<div class='table-wrap'><table><thead><tr><th>Category</th><th>Type</th><th class='right'>Amount</th></tr></thead><tbody>"
+            f"<div class='table-wrap'><table><thead><tr><th>{translate('Category')}</th><th>{translate('Type')}</th><th class='right'>{translate('Amount')}</th></tr></thead><tbody>"
         )
         for row in category_subtotals:
             row_type = cast(TransactionType, row["type"]).value
             parts.append(
                 "<tr>"
-                f"<td>{escape(str(row['name']))}</td>"
-                f"<td>{escape(row_type)}</td>"
+                f"<td>{escape(CategoryService.display_name(str(row['name'])))}</td>"
+                f"<td>{escape(translate(row_type))}</td>"
                 f"<td class='right mono'>{_format_currency(int(row['amount_cents']), include_cents)} €</td>"
                 "</tr>"
             )
@@ -342,25 +352,25 @@ def render_report_html(data: dict[str, object]) -> str:
     if recurring_upcoming:
         parts.append("<section class='section panel'>")
         parts.append(
-            "<div class='section-head'><h2>Upcoming Recurring</h2><span class='section-sub'>Next 30 days</span></div>"
+            f"<div class='section-head'><h2>{translate('Upcoming Recurring')}</h2><span class='section-sub'>{translate('Next 30 days')}</span></div>"
         )
         parts.append(
-            "<div class='table-wrap'><table><thead><tr><th>Name</th><th>Type</th><th class='right'>Amount</th><th>Next occurrence</th><th>Interval</th></tr></thead><tbody>"
+            f"<div class='table-wrap'><table><thead><tr><th>{translate('Name')}</th><th>{translate('Type')}</th><th class='right'>{translate('Amount')}</th><th>{translate('Next occurrence')}</th><th>{translate('Interval')}</th></tr></thead><tbody>"
         )
         for rule in recurring_upcoming:
             # Rule amounts are in the rule's own currency, not converted.
             symbol = "$" if rule.currency_code == CurrencyCode.usd else "€"
             parts.append(
                 "<tr>"
-                f"<td>{escape(rule.name or 'Untitled')}</td>"
-                f"<td>{escape(rule.type.value)}</td>"
+                f"<td>{escape(rule.name or translate('Untitled'))}</td>"
+                f"<td>{escape(translate(rule.type.value))}</td>"
                 f"<td class='right mono'>{_format_currency(int(rule.amount_cents), include_cents)} {symbol}</td>"
                 f"<td>{_format_eurodate(rule.next_occurrence)}</td>"
-                f"<td>{rule.interval_count} {escape(rule.interval_unit.value)}</td>"
+                f"<td>{rule.interval_count} {escape(translate(rule.interval_unit.value))}</td>"
                 "</tr>"
             )
         parts.append("</tbody></table></div></section>")
 
-    parts.append("<div class='footer'>Generated by Expenses</div>")
+    parts.append(f"<div class='footer'>{translate('Generated by Expenses')}</div>")
     parts.append("</main></body></html>")
     return "".join(parts)

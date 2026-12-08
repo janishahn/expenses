@@ -56,7 +56,7 @@ struct TemplatesView: View {
                         .onMove { source, destination in
                             Task {
                                 if !(await model.moveTemplate(from: source, to: destination)) {
-                                    reorderError = model.lastError?.message ?? "Unable to reorder templates."
+                                    reorderError = model.lastError?.message ?? AppLanguage.text("Unable to reorder templates.")
                                 }
                             }
                         }
@@ -64,11 +64,11 @@ struct TemplatesView: View {
                     .expensesRowBackground()
                 }
             } else if loadFailed {
-                UnavailableStateSection(title: "Couldn't load templates", systemImage: "exclamationmark.triangle", message: model.lastError?.message) {
+                UnavailableStateSection(title: AppLanguage.text("Couldn't load templates"), systemImage: "exclamationmark.triangle", message: model.lastError?.message) {
                     loadFailed = !(await model.loadTemplates())
                 }
             } else {
-                LoadingStateSection(title: "Loading templates")
+                LoadingStateSection(title: AppLanguage.text("Loading templates"))
             }
         }
         .refreshable {
@@ -89,7 +89,7 @@ struct TemplatesView: View {
         .sheet(isPresented: $adding) {
             AddTemplateSheet()
         }
-        .failureAlert("Couldn't reorder the templates", message: $reorderError)
+        .failureAlert(AppLanguage.text("Couldn't reorder the templates"), message: $reorderError)
         .task {
             loadFailed = !(await model.loadTemplates())
         }
@@ -154,7 +154,7 @@ private struct AddTemplateSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.xl) {
-                    EntryAmountField(text: $amount, income: type == .income, prompt: "Variable amount")
+                    EntryAmountField(text: $amount, income: type == .income, prompt: AppLanguage.text("Variable amount"))
                         .fieldError(amountError)
 
                     TextField("Name", text: $name)
@@ -173,7 +173,7 @@ private struct AddTemplateSheet: View {
                         Button {
                             choosingTags = true
                         } label: {
-                            EntryChip(tags.isEmpty ? "Tags" : tags.joined(separator: ", "), systemImage: "tag", isSet: !tags.isEmpty)
+                            EntryChip(tags.isEmpty ? AppLanguage.text("Tags") : tags.joined(separator: ", "), systemImage: "tag", isSet: !tags.isEmpty)
                         }
                         .accessibilityLabel("Tags")
                         .accessibilityValue(tags.joined(separator: ", "))
@@ -209,7 +209,7 @@ private struct AddTemplateSheet: View {
                 }
             }
             .sheet(isPresented: $choosingTags) {
-                TagPickerSheet(title: "Tags", options: model.activeTags.map(\.name), selected: tags) { tags = $0 }
+                TagPickerSheet(title: AppLanguage.text("Tags"), options: model.activeTags.map(\.name), selected: tags) { tags = $0 }
             }
         }
         .interactiveDismissDisabled(hasInput || saving)
@@ -243,30 +243,30 @@ private struct AddTemplateSheet: View {
         return Menu {
             Picker("Category", selection: $categoryID) {
                 ForEach(typed) { category in
-                    Label(category.name, systemImage: categorySymbolName(for: resolvedCategoryIconKey(category.icon, name: category.name)))
+                    Label(category.name.categoryDisplayName, systemImage: categorySymbolName(for: resolvedCategoryIconKey(category.icon, name: category.name)))
                         .tag(Optional(category.id))
                 }
             }
         } label: {
             if let category {
-                EntryChip(category.name, isSet: true) {
+                EntryChip(category.name.categoryDisplayName, isSet: true) {
                     CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                         .glyphColumn(18)
                 }
             } else {
-                EntryChip("Category", systemImage: "square.on.circle", isSet: false)
+                EntryChip(AppLanguage.text("Category"), systemImage: "square.on.circle", isSet: false)
             }
         }
         .accessibilityLabel("Category")
-        .accessibilityValue(category?.name ?? "")
+        .accessibilityValue(category?.name.categoryDisplayName ?? "")
     }
 
     private func submit() async {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let defaultAmount = DefaultAmount(amount)
-        nameError = trimmedName.isEmpty ? "Name is required." : nil
-        amountError = defaultAmount == .invalid ? "Default amount must be a valid number." : nil
-        formError = categoryID == nil ? "Category is required." : nil
+        nameError = trimmedName.isEmpty ? AppLanguage.text("Name is required.") : nil
+        amountError = defaultAmount == .invalid ? AppLanguage.text("Default amount must be a valid number.") : nil
+        formError = categoryID == nil ? AppLanguage.text("Category is required.") : nil
         guard !trimmedName.isEmpty, defaultAmount != .invalid, let categoryID else {
             return
         }
@@ -284,7 +284,7 @@ private struct AddTemplateSheet: View {
         if await model.saveTemplate(id: nil, body: body) {
             dismiss()
         } else {
-            formError = model.lastError?.message ?? "Unable to create template."
+            formError = model.lastError?.message ?? AppLanguage.text("Unable to create template.")
         }
     }
 }

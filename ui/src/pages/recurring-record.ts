@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiFetch } from "../app/api"
 import { useQueuedSave } from "../app/queued-save"
@@ -52,7 +53,7 @@ export function useRuleRecord(stored: RecurringRule) {
         queryClient.setQueryData(["recurring"], fresh)
       }
       const saved = fresh.rules.find((entry) => entry.id === stored.id)
-      if (!saved) throw new Error("Rule not found")
+      if (!saved) throw new Error(t("Rule not found"))
       return saved
     },
     onSaved: () => void queryClient.invalidateQueries({ queryKey: ["recurring", stored.id] }),

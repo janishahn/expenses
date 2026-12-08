@@ -1,3 +1,4 @@
+import { t } from "../../i18n/messages"
 import { useId, useLayoutEffect, useRef, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 import clsx from "clsx"
 import { usePrivacy } from "../../app/privacy"
@@ -590,7 +591,7 @@ export function Donut({
       {compact ? (
         <div className={s.dlCompactWrap}>
           <ShareList items={items.slice(0, 5)} focus={focus} onLeave={leave} onSelect={onSelect} />
-          {items.length > 5 ? <div className={s.dlMore}>{items.length - 5} more</div> : null}
+          {items.length > 5 ? <div className={s.dlMore}>{t("{value} more", { value: items.length - 5 })}</div> : null}
         </div>
       ) : (
         <ShareList items={items} focus={focus} onLeave={leave} onSelect={onSelect} />
@@ -969,7 +970,7 @@ export function ChartLoading(
           props.children
         )}
       </div>
-      <EmptyState inline>Loading…</EmptyState>
+      <EmptyState inline>{t("Loading…")}</EmptyState>
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { t } from "../../i18n/messages"
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { CaretRightIcon } from "@phosphor-icons/react/CaretRight"
 import { useQueryClient } from "@tanstack/react-query"
@@ -73,7 +74,7 @@ export function Panel({
     <div className={clsx(s.page, peekOpen && s.peekOpen)}>
       <header className={s.bar}>
         {parents?.length ? (
-          <nav aria-label="Breadcrumb" className={s.crumb}>
+          <nav aria-label={t("Breadcrumb")} className={s.crumb}>
             {parents.map((crumb) => (
               <Fragment key={crumb.to}>
                 <Link to={crumb.to}>{crumb.label}</Link>
@@ -182,9 +183,7 @@ export function ErrorBody({ message, returnTo }: { message: string; returnTo?: C
               {returnTo.label}
             </LinkButton>
           ) : (
-            <Button variant="quiet" onClick={() => window.location.reload()}>
-              Retry
-            </Button>
+            <Button variant="quiet" onClick={() => window.location.reload()}>{t("Retry")}</Button>
           )
         }
       >

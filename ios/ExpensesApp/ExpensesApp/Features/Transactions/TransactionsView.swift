@@ -36,14 +36,14 @@ struct TransactionsView: View {
                     }
                 } else if model.showsTransactionsLoadFailed {
                     UnavailableStateSection(
-                        title: "Couldn't load transactions",
+                        title: AppLanguage.text("Couldn't load transactions"),
                         systemImage: "exclamationmark.triangle",
                         message: model.lastError?.message
                     ) {
                         await model.loadTransactions()
                     }
                 } else {
-                    LoadingStateSection(title: "Loading transactions")
+                    LoadingStateSection(title: AppLanguage.text("Loading transactions"))
                 }
             }
             .refreshable {
@@ -52,7 +52,7 @@ struct TransactionsView: View {
             .checkedTint()
             .quickAddButton(shown: !selecting)
             .environment(\.editMode, .constant(selecting ? .active : .inactive))
-            .navigationTitle(selecting ? "\(selectionCount) Selected" : "Transactions")
+            .navigationTitle(selecting ? AppLanguage.text("\(selectionCount) Selected") : AppLanguage.text("Transactions"))
             .navigationSubtitle(selecting ? "" : subtitle)
             .expensesScreenStyle()
             .ledgerSearch(text: $search, shown: !selecting)
@@ -66,7 +66,7 @@ struct TransactionsView: View {
                             presentingFilters = true
                         } label: {
                             Label(
-                                "Filter",
+                                AppLanguage.text("Filter"),
                                 systemImage: model.transactionQuery.hasFilters
                                     ? "line.3.horizontal.decrease.circle.fill"
                                     : "line.3.horizontal.decrease"
@@ -133,12 +133,12 @@ struct TransactionsView: View {
             .sheet(item: $bulkSheet) { sheet in
                 switch sheet {
                 case .category:
-                    CategoryPickerSheet(title: "Set Category", categories: model.activeKnownCategories) { category in
+                    CategoryPickerSheet(title: AppLanguage.text("Set Category"), categories: model.activeKnownCategories) { category in
                         Task {
                             await prepareBulk(
                                 BulkOperationRequest(setCategoryID: category.id, tagPatch: nil, lifecycle: "none"),
-                                verb: "Change the category of",
-                                confirmLabel: "Apply"
+                                verb: AppLanguage.text("Change the category of"),
+                                confirmLabel: AppLanguage.text("Apply")
                             )
                         }
                     }
@@ -148,7 +148,7 @@ struct TransactionsView: View {
                             await prepareBulk(
                                 BulkOperationRequest(setCategoryID: nil, tagPatch: BulkTagPatchRequest(mode: mode.rawValue, tags: names), lifecycle: "none"),
                                 verb: mode.verb,
-                                confirmLabel: "Apply"
+                                confirmLabel: AppLanguage.text("Apply")
                             )
                         }
                     }
@@ -166,7 +166,7 @@ struct TransactionsView: View {
             ) { _ in
                 export = nil
             }
-            .failureAlert("Couldn't complete the action", message: $failure)
+            .failureAlert(AppLanguage.text("Couldn't complete the action"), message: $failure)
             .navigationDestination(for: TransactionsRoute.self) { route in
                 switch route {
                 case let .transaction(id):
@@ -181,7 +181,7 @@ struct TransactionsView: View {
     @ToolbarContentBuilder
     private var selectionToolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
-            Button(selectsAllMatching ? "Deselect All" : "Select All") {
+            Button(selectsAllMatching ? AppLanguage.text("Deselect All") : AppLanguage.text("Select All")) {
                 if selectsAllMatching {
                     clearSelection()
                 } else {
@@ -213,8 +213,8 @@ struct TransactionsView: View {
                     Task {
                         await prepareBulk(
                             BulkOperationRequest(setCategoryID: nil, tagPatch: BulkTagPatchRequest(mode: "clear", tags: []), lifecycle: "none"),
-                            verb: "Clear tags on",
-                            confirmLabel: "Clear Tags"
+                            verb: AppLanguage.text("Clear tags on"),
+                            confirmLabel: AppLanguage.text("Clear Tags")
                         )
                     }
                 }
@@ -227,8 +227,8 @@ struct TransactionsView: View {
                 Task {
                     await prepareBulk(
                         BulkOperationRequest(setCategoryID: nil, tagPatch: nil, lifecycle: "soft_delete"),
-                        verb: "Delete",
-                        confirmLabel: "Delete"
+                        verb: AppLanguage.text("Delete"),
+                        confirmLabel: AppLanguage.text("Delete")
                     )
                 }
             }
@@ -280,7 +280,7 @@ struct TransactionsView: View {
                 ContentUnavailableView {
                     Label("No matching transactions", systemImage: "magnifyingglass")
                 } actions: {
-                    Button(query.hasFilters ? "Clear filters" : "Clear search") {
+                    Button(query.hasFilters ? AppLanguage.text("Clear filters") : AppLanguage.text("Clear search")) {
                         search = ""
                         model.transactionQuery = TransactionQuery(period: query.period)
                     }
@@ -308,7 +308,7 @@ struct TransactionsView: View {
             parts.append(type == .income ? "income" : "expenses")
         }
         if let categoryID = query.categoryID {
-            parts.append(model.knownCategories.first { $0.id == categoryID }?.name ?? "1 category")
+            parts.append(model.knownCategories.first { $0.id == categoryID }?.name.categoryDisplayName ?? AppLanguage.text("1 category"))
         }
         if let tags = query.tagSummary(model.transactions?.tags ?? []) {
             parts.append(tags)
@@ -348,7 +348,7 @@ struct TransactionsView: View {
             operation: operation
         )
         guard let preview = await model.previewBulkEdit(request) else {
-            failure = model.lastError?.message ?? "The change could not be previewed."
+            failure = model.lastError?.message ?? AppLanguage.text("The change could not be previewed.")
             return
         }
         pendingBulk = PendingBulkEdit(
@@ -362,7 +362,7 @@ struct TransactionsView: View {
 
     private func applyBulk(_ pending: PendingBulkEdit) async {
         guard await model.applyBulkEdit(pending.request) != nil else {
-            failure = model.lastError?.message ?? "The change could not be applied."
+            failure = model.lastError?.message ?? AppLanguage.text("The change could not be applied.")
             return
         }
         appliedBulk += 1
@@ -371,7 +371,7 @@ struct TransactionsView: View {
 
     private func exportCSV() async {
         guard let download = await model.exportTransactionsCSV() else {
-            failure = model.lastError?.message ?? "The export could not be created."
+            failure = model.lastError?.message ?? AppLanguage.text("The export could not be created.")
             return
         }
         export = CSVFile(data: download.data, filename: download.filename)
@@ -450,7 +450,7 @@ struct PendingBulkEdit {
     init(request: BulkEditRequest, preview: BulkEditResponse, verb: String, confirmLabel: String, destructive: Bool) {
         self.request = request
         title = "\(verb) \(transactionCount(preview.eligibleCount))?"
-        message = preview.skippedCount > 0 ? "\(transactionCount(preview.skippedCount)) will be skipped." : nil
+        message = preview.skippedCount > 0 ? AppLanguage.text("\(transactionCount(preview.skippedCount)) will be skipped.") : nil
         self.confirmLabel = confirmLabel
         self.destructive = destructive
     }
@@ -477,7 +477,7 @@ extension View {
 
 /// "1 transaction", "3 transactions".
 func transactionCount(_ count: Int) -> String {
-    "\(count) transaction\(count == 1 ? "" : "s")"
+    count == 1 ? AppLanguage.text("1 transaction") : AppLanguage.text("\(count) transactions")
 }
 
 private enum BulkSheet: Identifiable {
@@ -504,22 +504,22 @@ private enum TagPatchMode: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .add:
-            "Add Tags"
+            AppLanguage.text("Add Tags")
         case .remove:
-            "Remove Tags"
+            AppLanguage.text("Remove Tags")
         case .replace:
-            "Replace Tags"
+            AppLanguage.text("Replace Tags")
         }
     }
 
     var verb: String {
         switch self {
         case .add:
-            "Add tags to"
+            AppLanguage.text("Add tags to")
         case .remove:
-            "Remove tags from"
+            AppLanguage.text("Remove tags from")
         case .replace:
-            "Replace tags on"
+            AppLanguage.text("Replace tags on")
         }
     }
 
@@ -578,7 +578,7 @@ private struct TransactionFilterSheet: View {
                     Text("All categories").tag(Int?.none)
                     ForEach(categories) { category in
                         Label {
-                            Text(category.name)
+                            Text(category.name.categoryDisplayName)
                         } icon: {
                             CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                         }

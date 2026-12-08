@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { ArrowsDownUpIcon } from "@phosphor-icons/react/ArrowsDownUp"
 import { BankIcon } from "@phosphor-icons/react/Bank"
 import { ChartBarIcon } from "@phosphor-icons/react/ChartBar"
@@ -35,38 +36,38 @@ export function useSettingsGroups(): SettingsGroup[] {
   const groups: SettingsGroup[] = [
     {
       sections: [
-        { key: "account", label: "Account", icon: UserIcon, to: "/settings" },
-        { key: "appearance", label: "Appearance", icon: PaletteIcon, to: "/settings/appearance" },
-        { key: "modules", label: "Modules", icon: SquaresFourIcon, to: "/settings/modules" },
+        { key: "account", label: t("Account"), icon: UserIcon, to: "/settings" },
+        { key: "appearance", label: t("Appearance"), icon: PaletteIcon, to: "/settings/appearance" },
+        { key: "modules", label: t("Modules"), icon: SquaresFourIcon, to: "/settings/modules" },
       ],
     },
     {
-      label: "Data",
+      label: t("Data"),
       sections: [
         ...(modules.expenses
-          ? [{ key: "categorization" as const, label: "Categorization", icon: ShapesIcon, to: "/settings/categorization" }]
+          ? [{ key: "categorization" as const, label: t("Categorization"), icon: ShapesIcon, to: "/settings/categorization" }]
           : []),
         ...(modules.expenses && aiFeatures.includes("spending_chat")
-          ? [{ key: "assistant" as const, label: "Assistant", icon: ChatsIcon, to: "/settings/assistant" }]
+          ? [{ key: "assistant" as const, label: t("Assistant"), icon: ChatsIcon, to: "/settings/assistant" }]
           : []),
         ...(modules.expenses
-          ? [{ key: "snapshots" as const, label: "Balance snapshots", icon: ScalesIcon, to: "/settings/snapshots" }]
+          ? [{ key: "snapshots" as const, label: t("Balance snapshots"), icon: ScalesIcon, to: "/settings/snapshots" }]
           : []),
-        ...(modules.portfolio ? [{ key: "depots" as const, label: "Depots", icon: BankIcon, to: "/settings/depots" }] : []),
-        { key: "data", label: "Import and export", icon: ArrowsDownUpIcon, to: "/settings/data" },
+        ...(modules.portfolio ? [{ key: "depots" as const, label: t("Depots"), icon: BankIcon, to: "/settings/depots" }] : []),
+        { key: "data", label: t("Import and export"), icon: ArrowsDownUpIcon, to: "/settings/data" },
       ],
     },
   ]
   if (user?.is_admin) {
     groups.push({
-      label: "Server",
+      label: t("Server"),
       sections: [
-        { key: "health", label: "Health", icon: PulseIcon, to: "/admin" },
-        { key: "maintenance", label: "Maintenance", icon: WrenchIcon, to: "/admin/maintenance" },
-        { key: "ai", label: "AI", icon: CpuIcon, to: "/admin/ai" },
-        { key: "usage", label: "AI usage", icon: ChartBarIcon, to: "/admin/usage" },
-        { key: "logs", label: "Logs", icon: FileMagnifyingGlassIcon, to: "/admin/logs" },
-        { key: "system", label: "System", icon: InfoIcon, to: "/admin/system" },
+        { key: "health", label: t("Health"), icon: PulseIcon, to: "/admin" },
+        { key: "maintenance", label: t("Maintenance"), icon: WrenchIcon, to: "/admin/maintenance" },
+        { key: "ai", label: t("AI"), icon: CpuIcon, to: "/admin/ai" },
+        { key: "usage", label: t("AI usage"), icon: ChartBarIcon, to: "/admin/usage" },
+        { key: "logs", label: t("Logs"), icon: FileMagnifyingGlassIcon, to: "/admin/logs" },
+        { key: "system", label: t("System"), icon: InfoIcon, to: "/admin/system" },
       ],
     })
   }

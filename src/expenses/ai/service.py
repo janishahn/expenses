@@ -37,6 +37,7 @@ from expenses.ai.schemas import (
 from expenses.ai.usage import apply_usage_metadata
 from expenses.core.app_logging import get_logger, log_event
 from expenses.core.config import get_settings
+from expenses.core.localization import translate
 from expenses.core.safe_regex import RegexRejected, safe_regex_search
 from expenses.db.models import (
     Category,
@@ -549,8 +550,10 @@ class LLMAssistantService:
             and suggestion.set_category.archived_at is not None
         ):
             raise ValueError(
-                f"{suggestion.set_category.name} is archived. Restore it or reject "
-                "this suggestion."
+                translate(
+                    "{value} is archived. Restore it or reject this suggestion.",
+                    value=suggestion.set_category.name,
+                )
             )
         rule = RuleService(self.session, self.user_id).create(
             RuleIn(

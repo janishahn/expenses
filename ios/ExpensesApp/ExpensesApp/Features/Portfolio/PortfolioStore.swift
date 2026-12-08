@@ -231,7 +231,7 @@ extension Array where Element == PortfolioAccount {
     /// A depot's name wherever it is named; a paper depot says so: "Ideas (paper)".
     func depotName(_ id: Int) -> String {
         guard let depot = depot(id) else {
-            return "Depot"
+            return AppLanguage.text("Depot")
         }
         return depot.isPaper ? "\(depot.name) (paper)" : depot.name
     }
@@ -295,19 +295,19 @@ extension PortfolioHolding {
 /// before the market opens.
 func changeDay(_ priceDays: [Date]) -> String {
     guard let latest = priceDays.max(), latest != PortfolioDay.today else {
-        return "today"
+        return AppLanguage.text("today")
     }
-    return "on \(AppFormatters.portfolioShortDate(latest))"
+    return AppLanguage.text("on \(AppFormatters.portfolioShortDate(latest))")
 }
 
 /// A figure that leaves out holdings without any price says so: "Excludes 1 unpriced holding".
 func unpricedText(_ count: Int) -> String {
-    count == 1 ? "Excludes 1 unpriced holding" : "Excludes \(count.formatted()) unpriced holdings"
+    count == 1 ? AppLanguage.text("Excludes 1 unpriced holding") : AppLanguage.text("Excludes \(count.formatted(.number.locale(AppLanguage.locale))) unpriced holdings")
 }
 
 /// A realized total leaves out sales of shares never booked: "Leaves out 1 sale with unknown cost".
 func unknownCostText(_ count: Int) -> String {
-    "Leaves out \(count == 1 ? "1 sale" : "\(count.formatted()) sales") with unknown cost"
+    count == 1 ? AppLanguage.text("Leaves out 1 sale with unknown cost") : AppLanguage.text("Leaves out \(count) sales with unknown cost")
 }
 
 /// The comparison ETFs on offer. Each is accumulating, so its price includes its dividends.
@@ -317,11 +317,11 @@ struct BenchmarkPreset: Identifiable {
     var id: String { isin }
 
     static let all = [
-        BenchmarkPreset(isin: "IE00B4L5Y983", label: "MSCI World (EUNL)"),
-        BenchmarkPreset(isin: "IE00B6R52259", label: "MSCI ACWI (IUSQ)"),
+        BenchmarkPreset(isin: "IE00B4L5Y983", label: AppLanguage.text("MSCI World (EUNL)")),
+        BenchmarkPreset(isin: "IE00B6R52259", label: AppLanguage.text("MSCI ACWI (IUSQ)")),
         BenchmarkPreset(isin: "IE00B5BMR087", label: "S&P 500 (SXR8)"),
-        BenchmarkPreset(isin: "DE0005933931", label: "DAX (EXS1)"),
-        BenchmarkPreset(isin: "IE00B53L3W79", label: "EURO STOXX 50 (SXRT)"),
+        BenchmarkPreset(isin: "DE0005933931", label: AppLanguage.text("DAX (EXS1)")),
+        BenchmarkPreset(isin: "IE00B53L3W79", label: AppLanguage.text("EURO STOXX 50 (SXRT)")),
     ]
 
     /// The comparison security's name in a legend: its preset label, else its own name.
@@ -350,13 +350,13 @@ enum PortfolioRange: String, CaseIterable, Identifiable, Hashable {
 
     var label: String {
         switch self {
-        case .oneDay: "1D"
-        case .oneWeek: "1W"
-        case .oneMonth: "1M"
-        case .yearToDate: "YTD"
-        case .oneYear: "1Y"
-        case .max: "Max"
-        case .custom: "Custom"
+        case .oneDay: AppLanguage.text("1D")
+        case .oneWeek: AppLanguage.text("1W")
+        case .oneMonth: AppLanguage.text("1M")
+        case .yearToDate: AppLanguage.text("YTD")
+        case .oneYear: AppLanguage.text("1Y")
+        case .max: AppLanguage.text("Max")
+        case .custom: AppLanguage.text("Custom")
         }
     }
 

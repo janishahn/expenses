@@ -1,6 +1,41 @@
 import Foundation
 
+enum AppLanguage: String {
+    case system, english = "en", german = "de"
+
+    static let preferenceKey = "expenses.language"
+
+    private static var selected: Self {
+        UserDefaults.standard.string(forKey: preferenceKey).flatMap(Self.init(rawValue:)) ?? .system
+    }
+
+    static var code: String {
+        selected == .system ? (Bundle.main.preferredLocalizations.first ?? "en") : selected.rawValue
+    }
+
+    static var locale: Locale {
+        selected == .system ? .current : Locale(identifier: code == "de" ? "de_DE" : "en_GB")
+    }
+
+    private static let englishBundle = Bundle(url: Bundle.main.bundleURL.appendingPathComponent("en.lproj"))
+    private static let germanBundle = Bundle(url: Bundle.main.bundleURL.appendingPathComponent("de.lproj"))
+
+    static func text(_ value: String.LocalizationValue) -> String {
+        String(localized: value, bundle: bundle, locale: locale)
+    }
+
+    static var bundle: Bundle {
+        switch selected {
+        case .system: .main
+        case .english: englishBundle ?? .main
+        case .german: germanBundle ?? .main
+        }
+    }
+}
+
 enum AppFormatters {
+    static var displayLocale: Locale { AppLanguage.locale }
+
     static func euros(_ cents: Int, decimals: Bool = true) -> String {
         let amount = NSDecimalNumber(value: Double(cents) / 100.0)
         let formatter = decimals ? currencyFormatter : wholeCurrencyFormatter
@@ -42,7 +77,7 @@ enum AppFormatters {
         let currentYear = Calendar.gregorianDays.component(.year, from: .now)
         let first = calendar.dateComponents([.year, .month, .day], from: start)
         let last = calendar.dateComponents([.year, .month, .day], from: end)
-        let month = Date.FormatStyle(timeZone: .gmt).month(.abbreviated)
+        let month = Date.FormatStyle(locale: AppFormatters.displayLocale, timeZone: .gmt).month(.abbreviated)
         let year = { (parts: DateComponents) in parts.year == currentYear ? "" : " \(parts.year!)" }
         let monthLength = calendar.range(of: .day, in: .month, for: start)!.count
         if first.year == last.year && first.month == last.month {
@@ -70,8 +105,14 @@ enum AppFormatters {
         return formatter.string(from: amount) ?? "\(currencyCode) \(cents)"
     }
 
+    static func list(_ parts: [String]) -> String {
+        let formatter = ListFormatter()
+        formatter.locale = displayLocale
+        return formatter.string(from: parts) ?? parts.joined(separator: ", ")
+    }
+
     static func day(_ date: Date) -> String {
-        date.formatted(date: .abbreviated, time: .omitted)
+        date.formatted(Date.FormatStyle(date: .abbreviated, locale: displayLocale))
     }
 
     /// "Today", "Yesterday", or "Thu 22 Oct" for a booking day, with the year outside the
@@ -79,12 +120,12 @@ enum AppFormatters {
     static func bookingDay(_ date: Date) -> String {
         let day = localDay(date)
         if Calendar.current.isDateInToday(day) {
-            return "Today"
+            return AppLanguage.text("Today")
         }
         if Calendar.current.isDateInYesterday(day) {
-            return "Yesterday"
+            return AppLanguage.text("Yesterday")
         }
-        let style = Date.FormatStyle(timeZone: .gmt).weekday(.abbreviated).day().month(.abbreviated)
+        let style = Date.FormatStyle(locale: AppFormatters.displayLocale, timeZone: .gmt).weekday(.abbreviated).day().month(.abbreviated)
         let year = Calendar(identifier: .gregorian).dateComponents(in: .gmt, from: date).year
         return date.formatted(year == Calendar.gregorianDays.component(.year, from: .now) ? style : style.year())
     }
@@ -92,14 +133,14 @@ enum AppFormatters {
     /// "Today, 14:32", "Yesterday, 14:32", or "Thu 22 Oct, 20:15".
     static func occurred(_ date: Date) -> String {
         let calendar = Calendar.current
-        let time = date.formatted(date: .omitted, time: .shortened)
+        let time = date.formatted(Date.FormatStyle(time: .shortened, locale: displayLocale))
         if calendar.isDateInToday(date) {
-            return "Today, \(time)"
+            return AppLanguage.text("Today, \(time)")
         }
         if calendar.isDateInYesterday(date) {
-            return "Yesterday, \(time)"
+            return AppLanguage.text("Yesterday, \(time)")
         }
-        let style = Date.FormatStyle().weekday(.abbreviated).day().month(.abbreviated)
+        let style = Date.FormatStyle(locale: AppFormatters.displayLocale).weekday(.abbreviated).day().month(.abbreviated)
         let sameYear = calendar.isDate(date, equalTo: .now, toGranularity: .year)
         return "\(date.formatted(sameYear ? style : style.year())), \(time)"
     }
@@ -113,7 +154,7 @@ enum AppFormatters {
 
     /// "12,34" for an amount field: the locale's decimal separator and no grouping.
     static func amountInput(_ cents: Int) -> String {
-        (Double(cents) / 100).formatted(.number.precision(.fractionLength(2)).grouping(.never))
+        (Double(cents) / 100).formatted(.number.locale(AppLanguage.locale).precision(.fractionLength(2)).grouping(.never))
     }
 
     /// Accepts "12,34", "12.34", and "1 234,56"; nil for anything else.
@@ -128,7 +169,7 @@ enum AppFormatters {
 
     /// "22 Oct", with the year outside the current one.
     static func shortDay(_ date: Date) -> String {
-        let style = Date.FormatStyle().day().month(.abbreviated)
+        let style = Date.FormatStyle(locale: AppFormatters.displayLocale).day().month(.abbreviated)
         let sameYear = Calendar.current.isDate(date, equalTo: .now, toGranularity: .year)
         return date.formatted(sameYear ? style : style.year())
     }
@@ -153,11 +194,11 @@ enum AppFormatters {
     }
 
     static func dateTime(_ date: Date, in timeZone: TimeZone) -> String {
-        date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: timeZone))
+        date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: AppFormatters.displayLocale, timeZone: timeZone))
     }
 
     static func time(_ date: Date) -> String {
-        date.formatted(date: .omitted, time: .shortened)
+        date.formatted(Date.FormatStyle(time: .shortened, locale: displayLocale))
     }
 
     // Euros read "1 234,56 €" and "−4,20 €" on every device, as the web and the Assistant's
@@ -274,19 +315,12 @@ extension AppFormatters {
 
     /// "6 Dec" for an API day, whatever the device's region writes, as the web names days.
     private static func dayMonth(_ day: Date) -> String {
-        let parts = CalendarMonth.calendar.dateComponents([.month, .day], from: day)
-        return "\(parts.day!) \(englishMonths[parts.month! - 1])"
+        day.formatted(Date.FormatStyle(locale: displayLocale, timeZone: .gmt).day().month(.abbreviated))
     }
-
-    private static let englishMonths: [String] = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        return formatter.shortMonthSymbols
-    }()
 
     /// A window in words: "from 3 Mar 2026 to 9 Apr 2026", or "on 3 Mar 2026" for one day.
     static func fromTo(_ start: Date, _ end: Date) -> String {
-        start == end ? "on \(portfolioDate(start))" : "from \(portfolioDate(start)) to \(portfolioDate(end))"
+        start == end ? AppLanguage.text("on \(portfolioDate(start))") : AppLanguage.text("from \(portfolioDate(start)) to \(portfolioDate(end))")
     }
 
     /// A window as one label: "1 – 20 Apr 2026", "28 Mar – 3 Apr 2026",
@@ -315,7 +349,7 @@ extension AppFormatters {
 
     /// An intraday point's time: "Fri 6 Sep, 14:20".
     static func pointTime(_ date: Date) -> String {
-        "\(date.formatted(Date.FormatStyle().weekday(.abbreviated).day().month(.abbreviated))), \(clockTime(date))"
+        "\(date.formatted(Date.FormatStyle(locale: AppFormatters.displayLocale).weekday(.abbreviated).day().month(.abbreviated))), \(clockTime(date))"
     }
 
     /// Units of 10^-places as a field value that `parseScaled` reads back the same:

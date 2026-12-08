@@ -39,7 +39,7 @@ struct CategoryShareDonut<Center: View>: View {
         let shown = shownSlices
         layout {
             Chart(shown) { slice in
-                SectorMark(angle: .value("Amount", slice.cents), innerRadius: .ratio(0.64), angularInset: 1)
+                SectorMark(angle: .value(AppLanguage.text("Amount"), slice.cents), innerRadius: .ratio(0.64), angularInset: 1)
                     .foregroundStyle(ExpensesTheme.category(slice.color, for: scheme))
                     .accessibilityLabel(slice.name)
                     .accessibilityValue(accessibilityValue(slice))
@@ -82,7 +82,7 @@ struct CategoryShareDonut<Center: View>: View {
         }
         let total = sorted.reduce(0) { $0 + $1.cents }
         let otherCents = sorted.dropFirst(chartCategoryLimit).reduce(0) { $0 + $1.cents }
-        let other = CategoryShare(id: otherShareID, categoryID: nil, name: "Other", color: nil, cents: otherCents, share: AppFormatters.percent(otherCents, of: total))
+        let other = CategoryShare(id: otherShareID, categoryID: nil, name: AppLanguage.text("Other"), color: nil, cents: otherCents, share: AppFormatters.percent(otherCents, of: total))
         return Array(sorted.prefix(chartCategoryLimit)) + [other]
     }
 
@@ -140,7 +140,7 @@ struct AmountText: View {
 extension AppModel {
     /// An amount for accessibility values and other plain strings, hidden in privacy mode.
     func amountString(_ cents: Int, decimals: Bool = true) -> String {
-        amountsHidden ? "Hidden amount" : AppFormatters.euros(cents, decimals: decimals)
+        amountsHidden ? AppLanguage.text("Hidden amount") : AppFormatters.euros(cents, decimals: decimals)
     }
 }
 
@@ -412,7 +412,7 @@ struct LedgerRow: View {
 
     init(transaction: TransactionListItem, category: CategorySummary?, detail: String? = nil) {
         self.init(
-            title: transaction.title ?? category?.name ?? "Untitled",
+            title: transaction.title ?? category?.name.categoryDisplayName ?? AppLanguage.text("Untitled"),
             detail: detail,
             categoryID: category?.id,
             iconKey: category?.icon,
@@ -453,7 +453,7 @@ struct LedgerRow: View {
             CategoryGlyph(categoryID: categoryID, iconKey: iconKey, name: categoryName, color: color)
                 // The glyph is the row's only sign of its category.
                 .accessibilityRepresentation {
-                    Text(categoryName ?? "Uncategorized")
+                    Text(categoryName?.categoryDisplayName ?? AppLanguage.text("Uncategorized"))
                 }
         } content: {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
@@ -495,8 +495,8 @@ struct LedgerRow: View {
 
     private func markLabel(_ reimbursement: Reimbursement) -> String {
         switch reimbursement {
-        case .reimbursed(let chargedCents): "Reimbursed, \(model.amountString(chargedCents)) charged"
-        case .reimbursement: "Reimbursement"
+        case .reimbursed(let chargedCents): AppLanguage.text("Reimbursed, \(model.amountString(chargedCents)) charged")
+        case .reimbursement: AppLanguage.text("Reimbursement")
         }
     }
 }
@@ -626,7 +626,7 @@ struct HideAmountsButton: View {
                 model.amountsHidden.toggle()
             }
         } label: {
-            Label(model.amountsHidden ? "Show Amounts" : "Hide Amounts", systemImage: model.amountsHidden ? "eye" : "eye.slash")
+            Label(model.amountsHidden ? AppLanguage.text("Show Amounts") : AppLanguage.text("Hide Amounts"), systemImage: model.amountsHidden ? "eye" : "eye.slash")
         }
     }
 }

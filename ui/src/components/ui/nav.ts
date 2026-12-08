@@ -1,3 +1,4 @@
+import { t } from "../../i18n/messages"
 import type { Icon } from "@phosphor-icons/react"
 import type { PhoneTab } from "../../app/api-types"
 import type { AIFeature, Modules } from "../../app/auth-context"
@@ -27,40 +28,40 @@ export type NavItem = { to: string; label: string; fullLabel?: string; icon: Ico
 export type { Modules }
 
 export const PRIMARY: NavItem[] = [
-  { to: "/", label: "Dashboard", icon: SquaresFourIcon, tab: "dashboard" },
-  { to: "/transactions", label: "Transactions", icon: ListBulletsIcon, tab: "transactions" },
-  { to: "/budgets", label: "Budgets", icon: TargetIcon, tab: "budgets" },
-  { to: "/insights", label: "Insights", icon: ChartLineIcon, tab: "insights" },
-  { to: "/forecast", label: "Forecast", icon: TrendUpIcon, tab: "forecast" },
+  { to: "/", label: t("Dashboard"), icon: SquaresFourIcon, tab: "dashboard" },
+  { to: "/transactions", label: t("Transactions"), icon: ListBulletsIcon, tab: "transactions" },
+  { to: "/budgets", label: t("Budgets"), icon: TargetIcon, tab: "budgets" },
+  { to: "/insights", label: t("Insights"), icon: ChartLineIcon, tab: "insights" },
+  { to: "/forecast", label: t("Forecast"), icon: TrendUpIcon, tab: "forecast" },
 ]
 export const UNCATEGORIZED = "/transactions/inbox"
 export const PORTFOLIO = "/portfolio"
 // Portfolio, then its sub-pages: top-level items without expenses, sub-items after Forecast with them.
 export const PORTFOLIO_ITEMS: NavItem[] = [
-  { to: PORTFOLIO, label: "Portfolio", icon: ChartPieSliceIcon, tab: "portfolio" },
-  { to: "/portfolio/activity", label: "Activity", fullLabel: "Portfolio activity", icon: ArrowsLeftRightIcon, tab: "portfolio-activity" },
-  { to: "/portfolio/dividends", label: "Dividends", fullLabel: "Portfolio dividends", icon: CoinsIcon, tab: "portfolio-dividends" },
-  { to: "/portfolio/year", label: "Year summary", fullLabel: "Portfolio year", icon: CalendarCheckIcon, tab: "portfolio-year" },
+  { to: PORTFOLIO, label: t("Portfolio"), icon: ChartPieSliceIcon, tab: "portfolio" },
+  { to: "/portfolio/activity", label: t("Activity"), fullLabel: t("Portfolio activity"), icon: ArrowsLeftRightIcon, tab: "portfolio-activity" },
+  { to: "/portfolio/dividends", label: t("Dividends"), fullLabel: t("Portfolio dividends"), icon: CoinsIcon, tab: "portfolio-dividends" },
+  { to: "/portfolio/year", label: t("Year summary"), fullLabel: t("Portfolio year"), icon: CalendarCheckIcon, tab: "portfolio-year" },
 ]
 export const GROUPS: Array<{ label: string; items: NavItem[] }> = [
   {
-    label: "Manage",
+    label: t("Manage"),
     items: [
-      { to: "/recurring", label: "Recurring", icon: RepeatIcon, tab: "recurring" },
-      { to: "/templates", label: "Templates", icon: LayoutIcon, tab: "templates" },
-      { to: "/rules", label: "Rules", icon: MagicWandIcon, tab: "rules" },
-      { to: "/categories", label: "Categories", icon: ShapesIcon, tab: "categories" },
-      { to: "/tags", label: "Tags", icon: TagIcon, tab: "tags" },
+      { to: "/recurring", label: t("Recurring"), icon: RepeatIcon, tab: "recurring" },
+      { to: "/templates", label: t("Templates"), icon: LayoutIcon, tab: "templates" },
+      { to: "/rules", label: t("Rules"), icon: MagicWandIcon, tab: "rules" },
+      { to: "/categories", label: t("Categories"), icon: ShapesIcon, tab: "categories" },
+      { to: "/tags", label: t("Tags"), icon: TagIcon, tab: "tags" },
     ],
   },
   {
-    label: "Tools",
+    label: t("Tools"),
     items: [
-      { to: "/scenarios", label: "What If", icon: FlaskIcon, tab: "what-if" },
-      { to: "/reconciliation", label: "Reconcile", icon: ChecksIcon, tab: "reconcile" },
-      { to: "/reports/builder", label: "Reports", icon: FileTextIcon, tab: "reports" },
-      { to: "/digest", label: "Digest", icon: CalendarDotsIcon, tab: "digest" },
-      { to: "/assistant", label: "Assistant", icon: ChatsIcon, tab: "assistant", feature: "spending_chat" },
+      { to: "/scenarios", label: t("What If"), icon: FlaskIcon, tab: "what-if" },
+      { to: "/reconciliation", label: t("Reconcile"), icon: ChecksIcon, tab: "reconcile" },
+      { to: "/reports/builder", label: t("Reports"), icon: FileTextIcon, tab: "reports" },
+      { to: "/digest", label: t("Digest"), icon: CalendarDotsIcon, tab: "digest" },
+      { to: "/assistant", label: t("Assistant"), icon: ChatsIcon, tab: "assistant", feature: "spending_chat" },
     ],
   },
 ]
@@ -105,9 +106,9 @@ export function isActive(to: string, pathname: string): boolean {
 
 // The navigation label of the page at a path, for a page that failed before it could show its title.
 export function navLabel(pathname: string): string | undefined {
-  if (pathname.startsWith(UNCATEGORIZED)) return "Uncategorized"
-  if (pathname.startsWith("/transactions/deleted")) return "Trash"
-  if (pathname.startsWith("/settings")) return "Settings"
-  if (pathname.startsWith("/admin")) return "Admin"
+  if (pathname.startsWith(UNCATEGORIZED)) return t("Uncategorized")
+  if (pathname.startsWith("/transactions/deleted")) return t("Trash")
+  if (pathname.startsWith("/settings")) return t("Settings")
+  if (pathname.startsWith("/admin")) return t("Admin")
   return [...PRIMARY, ...PORTFOLIO_ITEMS, ...GROUPS.flatMap((group) => group.items)].find((item) => isActive(item.to, pathname))?.label
 }

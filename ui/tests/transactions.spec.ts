@@ -54,6 +54,19 @@ async function selectRow(page: Page, title: string) {
 }
 
 test.describe("Transactions Page", () => {
+  test("translates the reserved category while preserving transaction titles", async ({ page, request }) => {
+    const token = await getCsrfToken(request)
+    await createUncategorizedExpense(request, token, "Uncategorized")
+
+    await page.addInitScript(() => localStorage.setItem("expenses.language", "de"))
+    await page.goto("/transactions")
+
+    const ledger = page.getByRole("list", { name: "Transaktionen" })
+    const titled = ledger.getByRole("listitem", { name: "Uncategorized", exact: true })
+    await expect(titled).toBeVisible()
+    await expect(titled.getByText("Ohne Kategorie", { exact: true })).toBeVisible()
+  })
+
   test("exports the filtered transactions as CSV from the more actions menu", async ({
     page,
     request,

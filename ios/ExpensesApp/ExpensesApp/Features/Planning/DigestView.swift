@@ -16,9 +16,9 @@ struct DigestView: View {
         List {
             switch digest {
             case nil:
-                LoadingStateSection(title: "Loading digest")
+                LoadingStateSection(title: AppLanguage.text("Loading digest"))
             case .failure(let error):
-                UnavailableStateSection(title: "Couldn't load the digest", systemImage: "exclamationmark.triangle", message: error.message) {
+                UnavailableStateSection(title: AppLanguage.text("Couldn't load the digest"), systemImage: "exclamationmark.triangle", message: error.message) {
                     await load()
                 }
             case .success(let data):
@@ -64,7 +64,7 @@ struct DigestView: View {
 
     private var weekTitle: String {
         guard let weekStart else {
-            return "This week"
+            return AppLanguage.text("This week")
         }
         let end = CalendarMonth.calendar.date(byAdding: .day, value: 6, to: weekStart)!
         return "\(AppFormatters.shortDay(AppFormatters.localDay(weekStart))) – \(AppFormatters.shortDay(AppFormatters.localDay(end)))"
@@ -103,10 +103,10 @@ struct DigestView: View {
         return Section {
             MetricGrid {
                 GridRow {
-                    Metric("Spent") {
+                    Metric(AppLanguage.text("Spent")) {
                         AmountText(headline.totalSpentCents)
                     } detail: {
-                        Text(headline.transactionCount == 1 ? "1 transaction" : "\(headline.transactionCount) transactions")
+                        Text(headline.transactionCount == 1 ? AppLanguage.text("1 transaction") : AppLanguage.text("\(headline.transactionCount) transactions"))
                     }
                     Metric("vs \(AppFormatters.comparisonWindow(start: headline.comparisonPeriod.start, end: headline.comparisonPeriod.end))") {
                         AmountText(headline.vsLastWeekCents, signed: true)
@@ -118,7 +118,7 @@ struct DigestView: View {
                     }
                 }
                 GridRow {
-                    Metric("vs 4-week average") {
+                    Metric(AppLanguage.text("vs 4-week average")) {
                         AmountText(headline.vsFourWeekAvgCents, signed: true)
                     } detail: {
                         HStack(spacing: Spacing.xs) {
@@ -126,8 +126,8 @@ struct DigestView: View {
                             Text("average")
                         }
                     }
-                    Metric("Budgets on pace") {
-                        Text(budgets == 0 ? "None" : "\(budgets - overPace) of \(budgets)")
+                    Metric(AppLanguage.text("Budgets on pace")) {
+                        Text(budgets == 0 ? AppLanguage.text("None") : "\(budgets - overPace) of \(budgets)")
                     } detail: {
                         if budgets > 0 {
                             Text("\(overPace) over pace")
@@ -158,7 +158,7 @@ struct DigestView: View {
                             CategoryGlyph(categoryID: category.categoryID, iconKey: category.icon, name: category.name, color: category.color)
                         } content: {
                             VStack(alignment: .leading, spacing: Spacing.xxs) {
-                                Text(category.name)
+                                Text(category.name.categoryDisplayName)
                                 HStack(spacing: Spacing.xs) {
                                     if category.isAboveTrailing50 {
                                         Image(systemName: "arrow.up.right")
@@ -206,7 +206,7 @@ struct DigestView: View {
                 .tint(.primary)
             }
         } header: {
-            SectionLink(title: "Budgets", destination: "Budgets", action: openBudgets)
+            SectionLink(title: AppLanguage.text("Budgets"), destination: AppLanguage.text("Budgets"), action: openBudgets)
         }
         .expensesRowBackground()
     }
@@ -225,7 +225,7 @@ struct DigestView: View {
                         CategoryGlyph(categoryID: item.category?.id, iconKey: item.category?.icon, name: item.category?.name, color: item.category?.color)
                     } content: {
                         VStack(alignment: .leading, spacing: Spacing.xxs) {
-                            Text(item.title.isEmpty ? item.category?.name ?? "Untitled" : item.title)
+                            Text(item.title.isEmpty ? item.category?.name.categoryDisplayName ?? AppLanguage.text("Untitled") : item.title)
                             HStack(spacing: Spacing.xs) {
                                 Text("avg")
                                 AmountText(item.trailingAvgCents, decimals: false)
@@ -258,7 +258,7 @@ struct DigestView: View {
                     }
                 } label: {
                     LedgerRow(
-                        title: item.ruleName.isEmpty ? "Recurring" : item.ruleName,
+                        title: item.ruleName.isEmpty ? AppLanguage.text("Recurring") : item.ruleName,
                         detail: AppFormatters.bookingDay(item.date),
                         categoryID: item.category?.id,
                         iconKey: item.category?.icon,
@@ -292,8 +292,8 @@ private struct WeekShareBar: View {
     var body: some View {
         let top = categories.reduce(0) { $0 + $1.amountCents }
         let total = max(totalCents, top)
-        let segments = categories.map { Segment(id: $0.categoryID, name: $0.name, color: $0.color, cents: $0.amountCents) }
-            + (total > top ? [Segment(id: nil, name: "Other", color: nil, cents: total - top)] : [])
+        let segments = categories.map { Segment(id: $0.categoryID, name: $0.name.categoryDisplayName, color: $0.color, cents: $0.amountCents) }
+            + (total > top ? [Segment(id: nil, name: AppLanguage.text("Other"), color: nil, cents: total - top)] : [])
         // A week whose spending was all reimbursed has nothing to split.
         if total > 0 {
             GeometryReader { geometry in

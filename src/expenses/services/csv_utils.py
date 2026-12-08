@@ -4,6 +4,7 @@ from datetime import datetime
 from io import StringIO
 from typing import Iterable, Iterator, Sequence
 
+from expenses.core.localization import translate
 from expenses.db.models import Transaction, TransactionType
 from expenses.schemas import MAX_AMOUNT_CENTS, CSVRow
 
@@ -40,10 +41,12 @@ def sanitize_csv_value(value: str) -> str:
 
 def parse_date(value: str):
     value = value.strip()
-    try:
-        return datetime.strptime(value, "%Y-%m-%d").date()
-    except ValueError:
-        return datetime.strptime(value, "%d.%m.%Y").date()
+    for fmt in ("%Y-%m-%d", "%d.%m.%Y"):
+        try:
+            return datetime.strptime(value, fmt).date()
+        except ValueError:
+            continue
+    raise ValueError("Invalid date")
 
 
 # Decimals past the cents may only be trailing zeros, as in 1234,5600.
@@ -64,7 +67,10 @@ def unsigned_amount_cents(value: str) -> int:
         value = "0" + value
     if _AMBIGUOUS_AMOUNT.fullmatch(value):
         raise ValueError(
-            f"Ambiguous amount '{value}': write it with decimals, such as 1000,00"
+            translate(
+                "Ambiguous amount '{value}': write it with decimals, such as 1000,00",
+                value=value,
+            )
         )
     for pattern in (_PLAIN_AMOUNT, _GERMAN_GROUPED_AMOUNT, _ENGLISH_GROUPED_AMOUNT):
         match = pattern.fullmatch(value)
@@ -103,12 +109,17 @@ def parse_csv(
     errors: list[str] = []
     for idx, raw in enumerate(reader, start=1):
         if max_rows is not None and idx > max_rows:
-            errors.append(f"CSV row limit exceeded (max {max_rows})")
+            errors.append(
+                translate("CSV row limit exceeded (max {max_rows})", max_rows=max_rows)
+            )
             break
         try:
             date_value = parse_date((raw.get("Date") or "").strip())
             type_raw = (raw.get("Type") or "").strip().lower()
-            type_value = TransactionType(type_raw)
+            try:
+                type_value = TransactionType(type_raw)
+            except ValueError as exc:
+                raise ValueError("Invalid transaction type") from exc
             is_reimbursement_raw = (raw.get("IsReimbursement") or "").strip().lower()
             is_reimbursement_value = is_reimbursement_raw in {
                 "1",
@@ -137,7 +148,9 @@ def parse_csv(
                 )
             )
         except ValueError as exc:
-            errors.append(f"Row {idx}: {exc}")
+            errors.append(
+                translate("Row {idx}: {exc}", idx=idx, exc=translate(str(exc)))
+            )
     return rows, errors
 
 

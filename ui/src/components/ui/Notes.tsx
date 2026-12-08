@@ -1,3 +1,4 @@
+import { t } from "../../i18n/messages"
 import { lazy, Suspense, useRef, useState, type KeyboardEvent, type MouseEvent } from "react"
 import { PencilSimpleIcon } from "@phosphor-icons/react/PencilSimple"
 import Markdown from "react-markdown"
@@ -6,6 +7,7 @@ import clsx from "clsx"
 import { confirmDialog } from "../confirm"
 import { IconButton } from "./Button"
 import { PeekSection } from "./Peek"
+import { MARKDOWN_FOOTNOTES } from "./markdown"
 import s from "./kit.module.css"
 
 const NotesEditor = lazy(() => import("./NotesEditor"))
@@ -64,9 +66,9 @@ export function Notes({
       // The editor blurs as the confirmation opens; holding the edit keeps that blur from saving.
       open.current = false
       void confirmDialog({
-        title: "Discard changes to notes?",
-        confirmLabel: "Discard",
-        cancelLabel: "Keep editing",
+        title: t("Discard changes to notes?"),
+        confirmLabel: t("Discard"),
+        cancelLabel: t("Keep editing"),
       }).then((discard) => {
         if (discard) close()
         else open.current = true
@@ -84,10 +86,10 @@ export function Notes({
 
   return (
     <PeekSection
-      title="Notes"
+      title={t("Notes")}
       action={
         editing || !value ? null : (
-          <IconButton icon={PencilSimpleIcon} label="Edit notes" size="small" onClick={() => edit(value)} />
+          <IconButton icon={PencilSimpleIcon} label={t("Edit notes")} size="small" onClick={() => edit(value)} />
         )
       }
     >
@@ -95,7 +97,7 @@ export function Notes({
         // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Keys from the editor inside bubble up to this wrapper.
         <div className={clsx(s.notes, s.notesEditing)} onKeyDown={onKeyDown}>
           <Suspense fallback={<div className={s.md}>{draft}</div>}>
-            <NotesEditor value={draft} label="Notes" onChange={edit} onBlur={() => void commit()} />
+            <NotesEditor value={draft} label={t("Notes")} onChange={edit} onBlur={() => void commit()} />
           </Suspense>
         </div>
       ) : value ? (
@@ -103,6 +105,7 @@ export function Notes({
         <div className={clsx(s.notes, s.md, s.notesText)} onClick={onTextClick}>
           <Markdown
             remarkPlugins={[remarkGfm]}
+            remarkRehypeOptions={MARKDOWN_FOOTNOTES}
             disallowedElements={NO_IMAGES}
             components={{
               a: ({ node, ...props }) => {
@@ -116,9 +119,7 @@ export function Notes({
           </Markdown>
         </div>
       ) : (
-        <button type="button" className={clsx(s.notes, s.ed, s.faint)} onClick={() => edit("")}>
-          Add notes
-        </button>
+        <button type="button" className={clsx(s.notes, s.ed, s.faint)} onClick={() => edit("")}>{t("Add notes")}</button>
       )}
       {error ? (
         <span role="alert" className={s.errText}>

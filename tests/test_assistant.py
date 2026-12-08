@@ -59,6 +59,7 @@ from expenses.ai.assistant_actions import (
 from expenses.ai.assistant_tools import AssistantReader
 from expenses.api import assistant_routes
 from expenses.core.config import get_settings
+from expenses.core.localization import language
 from expenses.db.models import (
     AIFeatureSetting,
     AssistantAction,
@@ -2194,6 +2195,37 @@ def test_assistant_changes_untitled_transactions_and_keeps_them_untitled() -> No
         assert untitled.deleted_at is not None
         _apply_proposal(session, propose_undo(reader, trashed.id))
         assert (untitled.deleted_at, untitled.title) == (None, None)
+
+
+def test_assistant_trash_approval_can_be_applied_in_another_language() -> None:
+    with make_session() as session:
+        session.add(User(id=1, username="owner", password_hash="unused"))
+        session.flush()
+        category = CategoryService(session, user_id=1).get_or_create_uncategorized(
+            TransactionType.expense
+        )
+        txn = Transaction(
+            user_id=1,
+            date=date(2026, 8, 5),
+            occurred_at=datetime(2026, 8, 5, 12),
+            type=TransactionType.expense,
+            amount_cents=1000,
+            category_id=category.id,
+        )
+        session.add(txn)
+        session.commit()
+
+        token = language.set("de")
+        try:
+            proposal = propose_trash(_reader(session), [txn.id])
+            [row] = proposal.card.rows
+            assert row.title == row.detail == "Ohne Kategorie"
+        finally:
+            language.reset(token)
+
+        _apply_proposal(session, proposal)
+        assert txn.deleted_at is not None
+        assert category.name == "Uncategorized"
 
 
 def test_assistant_adds_and_renames_categories_and_undoes_both() -> None:

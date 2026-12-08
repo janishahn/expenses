@@ -46,10 +46,10 @@ struct ReconciliationView: View {
 
             switch rows {
             case nil:
-                LoadingStateSection(title: "Loading bank rows")
+                LoadingStateSection(title: AppLanguage.text("Loading bank rows"))
             case let .failure(error):
                 UnavailableStateSection(
-                    title: "Couldn't load bank rows",
+                    title: AppLanguage.text("Couldn't load bank rows"),
                     systemImage: "exclamationmark.triangle",
                     message: error.message
                 ) {
@@ -125,7 +125,7 @@ struct ReconciliationView: View {
             }
         }
         .alert(
-            "Match \(rowCount(matchingAll?.count ?? 0))?",
+            AppLanguage.text("Match \(rowCount(matchingAll?.count ?? 0))?"),
             isPresented: Binding(get: { matchingAll != nil }, set: { if !$0 { matchingAll = nil } }),
             presenting: matchingAll
         ) { band in
@@ -135,12 +135,13 @@ struct ReconciliationView: View {
             }
         }
         .alert(
-            "Ignore \(rowCount(openTotal)) to review\(account.map { " in \($0)" } ?? "")?",
+            account.map { AppLanguage.text("Ignore \(rowCount(openTotal)) to review in \($0)?") }
+                ?? AppLanguage.text("Ignore \(rowCount(openTotal)) to review?"),
             isPresented: $ignoringRemaining
         ) {
             Button("Cancel", role: .cancel) {}
             Button("Ignore All") {
-                Task { await run("Couldn't ignore the rows") { await model.ignoreOpenBankRows(account: account) } }
+                Task { await run(AppLanguage.text("Couldn't ignore the rows")) { await model.ignoreOpenBankRows(account: account) } }
             }
         } message: {
             Text("They move to Resolved, where you can reopen them.")
@@ -189,7 +190,7 @@ struct ReconciliationView: View {
             }
         } label: {
             Label(
-                "Filter",
+                AppLanguage.text("Filter"),
                 systemImage: account == nil && outcome == nil ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill"
             )
         }
@@ -299,7 +300,7 @@ struct ReconciliationView: View {
                 }
             } else {
                 ContentUnavailableView(
-                    outcome.map { "No \($0.title.lowercased()) rows" } ?? "No resolved rows",
+                    outcome.map { AppLanguage.text("No \($0.title.lowercased()) rows") } ?? AppLanguage.text("No resolved rows"),
                     systemImage: "tray"
                 )
             }
@@ -313,7 +314,7 @@ struct ReconciliationView: View {
         case .suggested:
             return row.suggestedTransaction.map(transactionLine) ?? day
         case .ambiguous:
-            return "\(row.candidateCount) possible matches on \(day)"
+            return AppLanguage.text("\(row.candidateCount) possible matches on \(day)")
         case .missing:
             return day
         }
@@ -332,7 +333,7 @@ struct ReconciliationView: View {
             return row.suggestedTransaction.map(transactionLine) ?? day
         case .ignored:
             // The eye-slash glyph already says Ignored, so the line gives the reason.
-            return row.ignoreReason.map { "\($0) on \(day)" } ?? "Ignored"
+            return row.ignoreReason.map { "\($0) on \(day)" } ?? AppLanguage.text("Ignored")
         }
     }
 
@@ -388,23 +389,23 @@ struct ReconciliationView: View {
             loaded.pages = page
             rows = .success(loaded)
         case let .failure(error):
-            failure = BankRowFailure(title: "Couldn't load more rows", message: error.message)
+            failure = BankRowFailure(title: AppLanguage.text("Couldn't load more rows"), message: error.message)
         }
     }
 
     private func matchSuggestion(_ row: BankStatementRow) async {
-        await run("Couldn't match the row") { await model.acceptBankRowSuggestion(row) }
+        await run(AppLanguage.text("Couldn't match the row")) { await model.acceptBankRowSuggestion(row) }
     }
 
     private func matchAll(_ band: [BankStatementRow]) async {
-        await run("Couldn't match the rows") {
+        await run(AppLanguage.text("Couldn't match the rows")) {
             guard let matched = await model.acceptBankRowSuggestions(band) else {
                 return false
             }
             if matched < band.count {
                 failure = BankRowFailure(
-                    title: "Matched \(matched) of \(rowCount(band.count))",
-                    message: "The others no longer have a single suggested match."
+                    title: AppLanguage.text("Matched \(matched) of \(rowCount(band.count))"),
+                    message: AppLanguage.text("The others no longer have a single suggested match.")
                 )
             }
             return matched > 0
@@ -412,11 +413,11 @@ struct ReconciliationView: View {
     }
 
     private func ignore(_ row: BankStatementRow, reason: String) async {
-        await run("Couldn't ignore the row") { await model.ignoreBankRow(row, reason: reason) }
+        await run(AppLanguage.text("Couldn't ignore the row")) { await model.ignoreBankRow(row, reason: reason) }
     }
 
     private func reopen(_ row: BankStatementRow) async {
-        await run("Couldn't reopen the row") { await model.reopenBankRow(row, trashCreatedTransaction: false) }
+        await run(AppLanguage.text("Couldn't reopen the row")) { await model.reopenBankRow(row, trashCreatedTransaction: false) }
     }
 
     // One action at a time, so a second tap can't send it again before the rows reload.
@@ -430,7 +431,7 @@ struct ReconciliationView: View {
             changed += 1
         } else if failure == nil {
             // An action may have set a more specific failure already.
-            failure = BankRowFailure(title: failedTitle, message: model.lastError?.message ?? "The bank row could not be updated.")
+            failure = BankRowFailure(title: failedTitle, message: model.lastError?.message ?? AppLanguage.text("The bank row could not be updated."))
         }
         await reload()
     }
@@ -457,11 +458,11 @@ private enum OpenBand: CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .suggested:
-            "Suggested match"
+            AppLanguage.text("Suggested match")
         case .ambiguous:
-            "Several matches"
+            AppLanguage.text("Several matches")
         case .missing:
-            "No match"
+            AppLanguage.text("No match")
         }
     }
 
@@ -481,11 +482,11 @@ extension BankRowResolution {
     var title: String {
         switch self {
         case .matched:
-            "Matched"
+            AppLanguage.text("Matched")
         case .created:
-            "Created"
+            AppLanguage.text("Created")
         case .ignored:
-            "Ignored"
+            AppLanguage.text("Ignored")
         }
     }
 
@@ -519,26 +520,29 @@ extension BankStatementPreviewRow {
 
 extension BankReconciliationTransaction {
     var displayTitle: String {
-        title.flatMap { $0.isEmpty ? nil : $0 } ?? "Untitled transaction"
+        title.flatMap { $0.isEmpty ? nil : $0 } ?? AppLanguage.text("Untitled transaction")
     }
 
     /// How far the transaction's date is from the booking: "same day", "2 days earlier".
     var dayDistance: String {
         if dateDeltaDays == 0 {
-            return "Same day"
+            return AppLanguage.text("Same day")
         }
         let count = abs(dateDeltaDays)
-        return "\(count) \(count == 1 ? "day" : "days") \(dateDeltaDays > 0 ? "earlier" : "later")"
+        if dateDeltaDays > 0 {
+            return count == 1 ? AppLanguage.text("1 day earlier") : AppLanguage.text("\(count) days earlier")
+        }
+        return count == 1 ? AppLanguage.text("1 day later") : AppLanguage.text("\(count) days later")
     }
 }
 
 /// A bank row's name: the payee, else the booking text or purpose.
 private func bankRowTitle(payee: String?, bookingText: String?, purpose: String?) -> String {
-    [payee, bookingText, purpose].compactMap { $0 }.first { !$0.isEmpty } ?? "Bank transaction"
+    [payee, bookingText, purpose].compactMap { $0 }.first { !$0.isEmpty } ?? AppLanguage.text("Bank transaction")
 }
 
 func rowCount(_ count: Int) -> String {
-    "\(count) row\(count == 1 ? "" : "s")"
+    count == 1 ? AppLanguage.text("1 row") : AppLanguage.text("\(count) rows")
 }
 
 /// A bank amount in its own currency; income is green with a plus.
@@ -598,11 +602,11 @@ struct BankRowIgnoreMenu: View {
     }
 
     // The values match the web's, so a reason reads the same everywhere.
-    private static let reasons = [
-        Reason(title: "Cash Withdrawal", value: "Cash withdrawal", symbol: "banknote"),
-        Reason(title: "Transfer Between My Accounts", value: "Transfer between my accounts", symbol: "arrow.left.arrow.right"),
-        Reason(title: "Not Something I Track", value: "Not something I track", symbol: "eye.slash"),
-    ]
+    private static var reasons: [Reason] { [
+        Reason(title: AppLanguage.text("Cash Withdrawal"), value: "Cash withdrawal", symbol: "banknote"),
+        Reason(title: AppLanguage.text("Transfer Between My Accounts"), value: "Transfer between my accounts", symbol: "arrow.left.arrow.right"),
+        Reason(title: AppLanguage.text("Not Something I Track"), value: "Not something I track", symbol: "eye.slash"),
+    ] }
 
     var body: some View {
         Menu {
@@ -680,7 +684,7 @@ private struct BankRowPromptModifier: ViewModifier {
                 }
             }
             .alert(
-                "Ignore \(ignoring.wrappedValue?.title ?? "")",
+                AppLanguage.text("Ignore \(ignoring.wrappedValue?.title ?? "")"),
                 isPresented: isPresented(ignoring),
                 presenting: ignoring.wrappedValue
             ) { row in
@@ -688,21 +692,21 @@ private struct BankRowPromptModifier: ViewModifier {
                 Button("Cancel", role: .cancel) {}
                 Button("Ignore") {
                     let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
-                    Task { await run("Couldn't ignore the row", model.ignoreBankRow(row, reason: trimmed)) }
+                    Task { await run(AppLanguage.text("Couldn't ignore the row"), model.ignoreBankRow(row, reason: trimmed)) }
                 }
                 .disabled(reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .confirmationDialog(
-                "Reopen this row?",
+                AppLanguage.text("Reopen this row?"),
                 isPresented: isPresented(reopening),
                 titleVisibility: .visible,
                 presenting: reopening.wrappedValue
             ) { row in
                 Button("Keep Transaction") {
-                    Task { await run("Couldn't reopen the row", model.reopenBankRow(row, trashCreatedTransaction: false)) }
+                    Task { await run(AppLanguage.text("Couldn't reopen the row"), model.reopenBankRow(row, trashCreatedTransaction: false)) }
                 }
                 Button("Move Transaction to Trash", role: .destructive) {
-                    Task { await run("Couldn't reopen the row", model.reopenBankRow(row, trashCreatedTransaction: true)) }
+                    Task { await run(AppLanguage.text("Couldn't reopen the row"), model.reopenBankRow(row, trashCreatedTransaction: true)) }
                 }
             } message: { row in
                 Text("The transaction “\(row.suggestedTransaction?.displayTitle ?? row.title)” was created from it.")
@@ -740,7 +744,7 @@ private struct BankRowPromptModifier: ViewModifier {
 
     private func run(_ failedTitle: String, _ succeeded: Bool) async {
         if !succeeded {
-            failure = BankRowFailure(title: failedTitle, message: model.lastError?.message ?? "The bank row could not be updated.")
+            failure = BankRowFailure(title: failedTitle, message: model.lastError?.message ?? AppLanguage.text("The bank row could not be updated."))
         }
         await onDone(succeeded)
     }

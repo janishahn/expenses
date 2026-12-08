@@ -24,6 +24,7 @@ from pydantic import ValidationError
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from expenses.core.localization import translate
 from expenses.db.models import (
     Instrument,
     PortfolioAccount,
@@ -233,7 +234,7 @@ def read_csv(content: bytes, *, account_id: int, max_rows: int) -> ParsedImport:
                 _imported(f"Row {number}", "csv", account_id, draft, occurrences)
             )
         except ValueError as exc:
-            errors.append(f"Row {number}: {exc}")
+            errors.append(translate("Row {number}: {exc}", number=number, exc=exc))
     return ParsedImport(account_id, bookings, [], errors)
 
 
@@ -250,13 +251,13 @@ def read_upload(csvs: list[bytes], files: list[tuple[str, BinaryIO]]) -> Upload:
     held = [content for content in csvs if is_holdings_file(content)]
     plain = [content for content in csvs if not is_holdings_file(content)]
     if len(held) > 1:
-        raise UploadRefusedError("Upload one holdings file at a time.")
+        raise UploadRefusedError(translate("Upload one holdings file at a time."))
     if len(plain) > 1:
-        raise UploadRefusedError("Upload one CSV file at a time.")
+        raise UploadRefusedError(translate("Upload one CSV file at a time."))
     # Its rows and the statements may be the same trades, which only stored
     # bookings are matched against.
     if plain and files:
-        raise UploadRefusedError("Upload a CSV file of bookings on its own.")
+        raise UploadRefusedError(translate("Upload a CSV file of bookings on its own."))
     try:
         holdings = parse_holdings(held[0]) if held else None
     except HoldingsFileError as exc:
@@ -279,7 +280,9 @@ def read_upload(csvs: list[bytes], files: list[tuple[str, BinaryIO]]) -> Upload:
             continue
         if kind in consorsbank.UNSUPPORTED:
             found: Statement | SkippedDocument = SkippedDocument(
-                document.file_name, consorsbank.UNSUPPORTED[kind], name_number
+                document.file_name,
+                translate(consorsbank.UNSUPPORTED[kind]),
+                name_number,
             )
         else:
             try:
@@ -410,9 +413,9 @@ def _refusal(file_name: str, source: ImportSource, draft: Draft) -> str | None:
         txn.instrument_id = 0 if draft.isin else None
         check_fields(txn)
     except LedgerError as exc:
-        return f"{exc} Enter it by hand."
+        return translate("{error} Enter it by hand.", error=translate(str(exc)))
     except ValueError as exc:
-        return f"Unrecognized values: {exc}"
+        return translate("Unrecognized values: {error}", error=translate(str(exc)))
     return None
 
 
@@ -444,8 +447,10 @@ def bind(
             skipped.append(
                 SkippedDocument(
                     document.file_name,
-                    f"{_BANKS[document.source]} statement, not of this depot. "
-                    "Upload it on its own.",
+                    translate(
+                        "{bank} statement, not of this depot. Upload it on its own.",
+                        bank=_BANKS[document.source],
+                    ),
                 )
             )
             continue
@@ -611,7 +616,7 @@ def commit_import(
     for row in holdings.rows if holdings else []:
         isin = (isins or {}).get(row.wkn)
         if isin is None:
-            errors.append(f"{row.name}: enter its ISIN")
+            errors.append(translate("{value}: enter its ISIN", value=row.name))
             continue
         try:
             positions.append(

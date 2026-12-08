@@ -1,3 +1,5 @@
+import { formatLocale, t } from "../i18n/messages"
+import { categoryLabel } from "../app/categories"
 import { useEffect, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { DownloadSimpleIcon } from "@phosphor-icons/react/DownloadSimple"
@@ -27,15 +29,15 @@ type DateRange = { start: string; end: string }
 type GeneratedFile = { url: string; filename: string; at: Date }
 
 const SECTIONS: ReadonlyArray<{ key: SectionKey; label: string }> = [
-  { key: "summary", label: "Summary" },
-  { key: "category_breakdown", label: "Category breakdown" },
-  { key: "top_categories", label: "Top categories" },
-  { key: "trend", label: "Trend" },
-  { key: "recent_transactions", label: "Transactions" },
-  { key: "recurring_upcoming", label: "Upcoming recurring" },
+  { key: "summary", label: t("Summary") },
+  { key: "category_breakdown", label: t("Category breakdown") },
+  { key: "top_categories", label: t("Top categories") },
+  { key: "trend", label: t("Trend") },
+  { key: "recent_transactions", label: t("Transactions") },
+  { key: "recurring_upcoming", label: t("Upcoming recurring") },
 ]
 const DEFAULT_SECTIONS: ReadonlyArray<SectionKey> = ["summary", "category_breakdown", "recent_transactions"]
-const TIME = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" })
+const TIME = new Intl.DateTimeFormat(formatLocale("en-GB"), { hour: "2-digit", minute: "2-digit" })
 
 function isoDate(value: Date): string {
   return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`
@@ -63,9 +65,9 @@ const NOTHING_MISSING: Missing = { sections: null, categories: null, tags: null 
 // The choices a report needs before it can be generated, as the message for each group.
 function missingChoices(sections: number, categoryMode: "all" | "selected", categories: number, tagMode: "all" | "include" | "exclude", tags: number): Missing {
   return {
-    sections: sections ? null : "Select at least one report section.",
-    categories: categoryMode === "selected" && !categories ? "Select at least one category." : null,
-    tags: tagMode !== "all" && !tags ? "Select at least one tag." : null,
+    sections: sections ? null : t("Select at least one report section."),
+    categories: categoryMode === "selected" && !categories ? t("Select at least one category.") : null,
+    tags: tagMode !== "all" && !tags ? t("Select at least one tag.") : null,
   }
 }
 
@@ -80,17 +82,17 @@ function RangePopover({ value, onChange }: { value: DateRange; onChange: (next: 
   return (
     <Popover
       form
-      label="Date range"
+      label={t("Date range")}
       onOpenChange={(open) => {
         if (open) setDraft(value)
       }}
       trigger={<PropertyButton>{formatDateRange(value.start, value.end)}</PropertyButton>}
     >
       <FieldGrid narrow>
-        <Field label="From">
+        <Field label={t("From")}>
           <TextField type="date" autoFocus value={draft.start} onChange={(event) => edit({ ...draft, start: event.target.value })} />
         </Field>
-        <Field label="Until" error={reversed ? "The end must not be before the start." : null}>
+        <Field label={t("Until")} error={reversed ? t("The end must not be before the start.") : null}>
           <TextField type="date" value={draft.end} onChange={(event) => edit({ ...draft, end: event.target.value })} />
         </Field>
       </FieldGrid>
@@ -196,7 +198,7 @@ function ReportBuilderPage() {
       }
     } catch (failure) {
       popup?.close()
-      setError(getApiErrorMessage(failure, "Unable to generate report."))
+      setError(getApiErrorMessage(failure, t("Unable to generate report.")))
     } finally {
       setGenerating(false)
     }
@@ -214,17 +216,17 @@ function ReportBuilderPage() {
 
   return (
     <Panel
-      title="Reports"
+      title={t("Reports")}
       actions={
         <Button
           variant="primary"
           icon={FilePdfIcon}
-          aria-label="Generate PDF"
+          aria-label={t("Generate PDF")}
           disabled={generating}
           aria-busy={generating || undefined}
           onClick={() => void generate()}
         >
-          {isDesktop ? "Generate PDF" : "Generate"}
+          {isDesktop ? t("Generate PDF") : t("Generate")}
         </Button>
       }
     >
@@ -236,10 +238,10 @@ function ReportBuilderPage() {
                 <FileRow
                   icon={FilePdfIcon}
                   name={file.filename}
-                  meta={`Generated ${TIME.format(file.at)}`}
+                  meta={t("Generated {time}", { time: TIME.format(file.at) })}
                   action={
                     <Button variant="ghost" size="small" icon={DownloadSimpleIcon} onClick={download}>
-                      Download
+                      {t("Download")}
                     </Button>
                   }
                 />
@@ -250,50 +252,46 @@ function ReportBuilderPage() {
         }
         main={
           <PropertyList wide keepRows>
-            <Property label="Date range" editable>
+            <Property label={t("Date range")} editable>
               <RangePopover value={range} onChange={setRange} />
             </Property>
-            <Property label="Type">
+            <Property label={t("Type")}>
               <SegmentedControl
-                label="Type"
+                label={t("Type")}
                 value={transactionType}
                 options={[
-                  { value: "all", label: "All" },
-                  { value: "income", label: "Income" },
-                  { value: "expense", label: "Expense" },
+                  { value: "all", label: t("All") },
+                  { value: "income", label: t("Income") },
+                  { value: "expense", label: t("Expense") },
                 ]}
                 onChange={setTransactionType}
               />
             </Property>
             {runningBalance ? (
-              <Property label="Sort">Oldest first, for the running balance</Property>
+              <Property label={t("Sort")}>{t("Oldest first, for the running balance")}</Property>
             ) : (
-              <Property label="Sort" editable>
-                <Menu label="Sort" align="start" trigger={<PropertyButton>{sort === "newest" ? "Newest first" : "Oldest first"}</PropertyButton>}>
-                  <MenuItem checked={sort === "newest"} onSelect={() => setSort("newest")}>
-                    Newest first
-                  </MenuItem>
-                  <MenuItem checked={sort === "oldest"} onSelect={() => setSort("oldest")}>
-                    Oldest first
-                  </MenuItem>
+              <Property label={t("Sort")} editable>
+                <Menu label={t("Sort")} align="start" trigger={<PropertyButton>{sort === "newest" ? t("Newest first") : t("Oldest first")}</PropertyButton>}>
+                  <MenuItem checked={sort === "newest"} onSelect={() => setSort("newest")}>{t("Newest first")}</MenuItem>
+                  <MenuItem checked={sort === "oldest"} onSelect={() => setSort("oldest")}>{t("Oldest first")}</MenuItem>
                 </Menu>
               </Property>
             )}
-            <Property label="Running balance">
-              <Switch label="Running balance" checked={runningBalance} onCheckedChange={setRunningBalance} />
+            <Property label={t("Running balance")}>
+              <Switch label={t("Running balance")} checked={runningBalance} onCheckedChange={setRunningBalance} />
             </Property>
-            <Property label="Category subtotals">
-              <Switch label="Category subtotals" checked={categorySubtotals} onCheckedChange={setCategorySubtotals} />
+            <Property label={t("Category subtotals")}>
+              <Switch label={t("Category subtotals")} checked={categorySubtotals} onCheckedChange={setCategorySubtotals} />
             </Property>
-            <Property label="Cents in tables">
-              <Switch label="Cents in tables" checked={includeCents} onCheckedChange={setIncludeCents} />
+            <Property label={t("Cents in tables")}>
+              <Switch label={t("Cents in tables")} checked={includeCents} onCheckedChange={setIncludeCents} />
             </Property>
           </PropertyList>
         }
         side={
           <>
-            <PeekSection title="Sections">
-              <CheckGroup label="Sections">
+            <PeekSection title={t("Sections")}>
+              <CheckGroup label={t("Sections")}>
                 {SECTIONS.map((section) => (
                   <CheckboxField
                     key={section.key}
@@ -306,58 +304,58 @@ function ReportBuilderPage() {
               </CheckGroup>
               {shownMissing.sections ? <FieldError>{shownMissing.sections}</FieldError> : null}
             </PeekSection>
-            <PeekSection title="Scope">
+            <PeekSection title={t("Scope")}>
               <PropertyList wide keepRows>
-                <Property label="Categories" error={shownMissing.categories}>
+                <Property label={t("Categories")} error={shownMissing.categories}>
                   <SegmentedControl
-                    label="Categories"
+                    label={t("Categories")}
                     value={categoryMode}
                     options={[
-                      { value: "all", label: "All" },
-                      { value: "selected", label: "Selected" },
+                      { value: "all", label: t("All") },
+                      { value: "selected", label: t("Selected") },
                     ]}
                     onChange={setCategoryMode}
                   />
                   {categoryMode === "selected" ? (
                     <Combobox
                       multiple
-                      label="Categories"
+                      label={t("Categories")}
                       selected={categoryIds}
                       onSelect={(id) => setCategoryIds(toggle(categoryIds, id))}
                       options={activeCategories.map((category) => ({
                         value: category.id,
-                        label: category.name,
-                        group: category.type === "income" ? "Income" : "Expense",
+                        label: categoryLabel(category.name),
+                        group: category.type === "income" ? t("Income") : t("Expense"),
                       }))}
                       trigger={
-                        <Pill set={categoryIds.length > 0} aria-label={`Choose categories, ${categoryIds.length} chosen`}>
-                          {categoryIds.length ? `${categoryIds.length} chosen` : "Choose"}
+                        <Pill set={categoryIds.length > 0} aria-label={t("Choose categories, {length} chosen", { length: categoryIds.length })}>
+                          {categoryIds.length ? t("{count} chosen", { count: categoryIds.length }) : t("Choose")}
                         </Pill>
                       }
                     />
                   ) : null}
                 </Property>
-                <Property label="Tags" error={shownMissing.tags}>
+                <Property label={t("Tags")} error={shownMissing.tags}>
                   <SegmentedControl
-                    label="Tags"
+                    label={t("Tags")}
                     value={tagMode}
                     options={[
-                      { value: "all", label: "All" },
-                      { value: "include", label: "Only include" },
-                      { value: "exclude", label: "Exclude" },
+                      { value: "all", label: t("All") },
+                      { value: "include", label: t("Only include") },
+                      { value: "exclude", label: t("Exclude") },
                     ]}
                     onChange={setTagMode}
                   />
                   {tagMode === "all" ? null : (
                     <Combobox
                       multiple
-                      label="Tags"
+                      label={t("Tags")}
                       selected={tagIds}
                       onSelect={(id) => setTagIds(toggle(tagIds, id))}
-                      options={filterTags.map((tag) => ({ value: tag.id, label: tag.name, end: tag.archived_at ? "Archived" : undefined }))}
+                      options={filterTags.map((tag) => ({ value: tag.id, label: tag.name, end: tag.archived_at ? t("Archived") : undefined }))}
                       trigger={
-                        <Pill set={tagIds.length > 0} aria-label={`Choose tags, ${tagIds.length} chosen`}>
-                          {tagIds.length ? `${tagIds.length} chosen` : "Choose"}
+                        <Pill set={tagIds.length > 0} aria-label={t("Choose tags, {length} chosen", { length: tagIds.length })}>
+                          {tagIds.length ? t("{count} chosen", { count: tagIds.length }) : t("Choose")}
                         </Pill>
                       }
                     />
@@ -368,8 +366,8 @@ function ReportBuilderPage() {
           </>
         }
         wide={
-          <PeekSection title="Notes">
-            <TextArea aria-label="Notes" placeholder="Tax year 2026, prepared for my accountant" rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} />
+          <PeekSection title={t("Notes")}>
+            <TextArea aria-label={t("Notes")} placeholder={t("Tax year 2026, prepared for my accountant")} rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} />
           </PeekSection>
         }
       />

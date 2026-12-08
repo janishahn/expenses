@@ -50,7 +50,7 @@ struct RuleDetailView: View {
                 ContentUnavailableView("This rule no longer exists", systemImage: "arrow.triangle.branch")
                     .listRowBackground(Color.clear)
             } else {
-                LoadingStateSection(title: "Loading rule")
+                LoadingStateSection(title: AppLanguage.text("Loading rule"))
             }
         }
         .detailTitle(nameDraft)
@@ -73,10 +73,10 @@ struct RuleDetailView: View {
             if let rule, let rules = model.rules {
                 let shown = shown(rule)
                 CategoryPickerSheet(
-                    title: "Category",
+                    title: AppLanguage.text("Category"),
                     categories: rules.categories.filter { category in shown.transactionType.map { category.type == $0.rawValue } ?? true },
                     selectedID: shown.setCategoryID,
-                    noneTitle: "Keep category",
+                    noneTitle: AppLanguage.text("Keep category"),
                     noneSymbol: "minus",
                     onSelectNone: { changeCategory(nil, shown) }
                 ) { category in
@@ -87,7 +87,7 @@ struct RuleDetailView: View {
         .sheet(isPresented: $choosingTags) {
             if let rule, let rules = model.rules {
                 let shown = shown(rule)
-                TagPickerSheet(title: "Tags", options: rules.tags.filter { !$0.isHiddenFromBudget }.map(\.name), selected: shown.addTags) { names in
+                TagPickerSheet(title: AppLanguage.text("Tags"), options: rules.tags.filter { !$0.isHiddenFromBudget }.map(\.name), selected: shown.addTags) { names in
                     if names != shown.addTags || saves.errors[.tags] != nil {
                         save(.tags) { $0.addTags = names }
                     }
@@ -100,7 +100,7 @@ struct RuleDetailView: View {
                 Task { await delete() }
             }
         }
-        .failureAlert("Couldn't delete the rule", message: $deleteError)
+        .failureAlert(AppLanguage.text("Couldn't delete the rule"), message: $deleteError)
         .onChange(of: nameFocused) { _, focused in
             if !focused {
                 commitName()
@@ -160,7 +160,7 @@ struct RuleDetailView: View {
             }
             .tint(.primary)
             .popover(isPresented: $choosingPriority) {
-                ValuePopover(title: "Priority", text: String(shown.priority), keyboard: .numberPad, confirm: "Save") { raw in
+                ValuePopover(title: AppLanguage.text("Priority"), text: String(shown.priority), keyboard: .numberPad, confirm: AppLanguage.text("Save")) { raw in
                     switch parsePriority(raw) {
                     case .success(let priority):
                         if priority != shown.priority || saves.errors[.priority] != nil {
@@ -198,7 +198,7 @@ struct RuleDetailView: View {
             }
             .tint(.primary)
             .popover(isPresented: $choosingTitle) {
-                TitlePopover(matchType: shown.matchType, value: shown.matchValue, confirm: "Save") { matchType, value in
+                TitlePopover(matchType: shown.matchType, value: shown.matchValue, confirm: AppLanguage.text("Save")) { matchType, value in
                     if matchType != shown.matchType || value != shown.matchValue || saves.errors[.title] != nil {
                         save(.title) {
                             $0.matchType = matchType
@@ -219,7 +219,7 @@ struct RuleDetailView: View {
             }
             .tint(.primary)
             .popover(isPresented: $choosingAmount) {
-                AmountRangePopover(min: shown.minAmountCents, max: shown.maxAmountCents, confirm: "Save") { min, max in
+                AmountRangePopover(min: shown.minAmountCents, max: shown.maxAmountCents, confirm: AppLanguage.text("Save")) { min, max in
                     if min != shown.minAmountCents || max != shown.maxAmountCents || saves.errors[.amount] != nil {
                         save(.amount) {
                             $0.minAmountCents = min
@@ -244,7 +244,7 @@ struct RuleDetailView: View {
                     if let category {
                         HStack(spacing: Spacing.xs) {
                             CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
-                            Text(category.name)
+                            Text(category.name.categoryDisplayName)
                                 .foregroundStyle(.primary)
                         }
                     } else {
@@ -259,7 +259,7 @@ struct RuleDetailView: View {
                 choosingTags = true
             } label: {
                 LabeledContent("Add tags") {
-                    Text(shown.addTags.isEmpty ? "None" : shown.addTags.joined(separator: ", "))
+                    Text(shown.addTags.isEmpty ? AppLanguage.text("None") : shown.addTags.joined(separator: ", "))
                         .foregroundStyle(shown.addTags.isEmpty ? .secondary : .primary)
                         .lineLimit(1)
                 }
@@ -268,7 +268,7 @@ struct RuleDetailView: View {
             .fieldError(saves.errors[.tags])
 
             if hiddenTags.isEmpty && shown.budgetExcludeTagID == nil {
-                LabeledContent("Budgets", value: "Included")
+                LabeledContent("Budgets", value: AppLanguage.text("Included"))
             } else {
                 Picker("Budgets", selection: Binding(get: { shown.budgetExcludeTagID }, set: { tagID in
                     save(.budgets) { $0.budgetExcludeTagID = tagID }
@@ -330,7 +330,7 @@ struct RuleDetailView: View {
 
     private func save(_ field: Field, _ change: @escaping (inout RuleMutationRequest) -> Void) {
         saves.save(field, stored: { rule.map { RuleMutationRequest($0) } }, commit: { body in
-            await model.saveRule(id: ruleID, body: body) ? nil : model.lastError?.message ?? "Unable to save the change."
+            await model.saveRule(id: ruleID, body: body) ? nil : model.lastError?.message ?? AppLanguage.text("Unable to save the change.")
         }, change)
     }
 
@@ -361,7 +361,7 @@ struct RuleDetailView: View {
         }
         let name = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else {
-            saves.errors[.name] = "Enter a rule name."
+            saves.errors[.name] = AppLanguage.text("Enter a rule name.")
             return
         }
         nameDraft = name
@@ -374,7 +374,7 @@ struct RuleDetailView: View {
         if await model.deleteRule(id: ruleID) {
             dismiss()
         } else {
-            deleteError = model.lastError?.message ?? "Unable to delete the rule."
+            deleteError = model.lastError?.message ?? AppLanguage.text("Unable to delete the rule.")
         }
     }
 }
@@ -388,7 +388,7 @@ private struct MatchRow: View {
     var body: some View {
         TrailingRow {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
-                Text(match.title ?? "Untitled")
+                Text(match.title ?? AppLanguage.text("Untitled"))
                 if match.beforeCategory != match.afterCategory {
                     HStack(spacing: Spacing.xs) {
                         Text(match.beforeCategory)

@@ -1,3 +1,4 @@
+import { t } from "../../i18n/messages"
 import { useRef, useState, type DragEvent, type SyntheticEvent } from "react"
 import { ArrowsClockwiseIcon } from "@phosphor-icons/react/ArrowsClockwise"
 import { CameraIcon } from "@phosphor-icons/react/Camera"
@@ -116,20 +117,18 @@ export function ReceiptSection({
         }}
       />
       <PeekSection
-        title="Receipts"
+        title={t("Receipts")}
         action={
           files.length ? (
             <>
               {uploading ? (
-                <span className={s.muted}>Uploading…</span>
+                <span className={s.muted}>{t("Uploading…")}</span>
               ) : files.length > 1 ? (
-                <span className={clsx(s.muted, s.tab)}>
-                  {index + 1} of {files.length}
-                </span>
+                <span className={clsx(s.muted, s.tab)}>{t("{value} of {length}", { value: index + 1, length: files.length })}</span>
               ) : null}
               <IconButton
                 icon={UploadSimpleIcon}
-                label={uploading ? "Uploading receipt" : "Add receipt"}
+                label={uploading ? t("Uploading receipt") : t("Add receipt")}
                 size="small"
                 disabled={uploading}
                 onClick={() => choose(null)}
@@ -144,7 +143,7 @@ export function ReceiptSection({
               type="button"
               className={clsx(s.rprev, dragging && s.dropActive)}
               style={{ aspectRatio: showsImage(file) ? String(ratios[file.id] ?? 0.75) : "2 / 1" }}
-              aria-label={`Open ${file.name}`}
+              aria-label={t("Open {name}", { name: file.name })}
               onClick={() => setViewerOpen(true)}
             >
               {showsImage(file) && file.previewUrl ? (
@@ -156,22 +155,16 @@ export function ReceiptSection({
             <div className={s.rcap}>
               <span className={s.rcapName}>{file.name}</span>
               <span className={s.sz}>{formatFileSize(file.sizeBytes)}</span>
-              <Menu label={file.name} trigger={<IconButton icon={DotsThreeIcon} label="Receipt actions" size="small" />}>
-                <MenuItem icon={DownloadSimpleIcon} onSelect={() => downloadFile(file)}>
-                  Download
-                </MenuItem>
-                <MenuItem icon={ArrowsClockwiseIcon} disabled={uploading} onSelect={() => choose(file)}>
-                  Replace
-                </MenuItem>
+              <Menu label={file.name} trigger={<IconButton icon={DotsThreeIcon} label={t("Receipt actions")} size="small" />}>
+                <MenuItem icon={DownloadSimpleIcon} onSelect={() => downloadFile(file)}>{t("Download")}</MenuItem>
+                <MenuItem icon={ArrowsClockwiseIcon} disabled={uploading} onSelect={() => choose(file)}>{t("Replace")}</MenuItem>
                 {onReadItems && !file.pdf && file.itemsStatus !== "reading" ? (
                   <MenuItem icon={ListBulletsIcon} onSelect={() => onReadItems(file)}>
-                    {file.itemsStatus === null ? "Read items" : "Read again"}
+                    {file.itemsStatus === null ? t("Read items") : t("Read again")}
                   </MenuItem>
                 ) : null}
                 <MenuSeparator />
-                <MenuItem icon={TrashIcon} danger onSelect={() => onRemove(file)}>
-                  Remove
-                </MenuItem>
+                <MenuItem icon={TrashIcon} danger onSelect={() => onRemove(file)}>{t("Remove")}</MenuItem>
               </Menu>
             </div>
             {files.length > 1 ? (
@@ -203,12 +196,11 @@ export function ReceiptSection({
             onClick={() => choose(null)}
           >
             {isDesktop ? <UploadSimpleIcon aria-hidden="true" /> : <CameraIcon aria-hidden="true" />}
-            {uploading ? "Uploading…" : isDesktop ? (
-              <span>
-                Drop a receipt or <span className={s.link}>choose a file</span>
+            {uploading ? t("Uploading…") : isDesktop ? (
+              <span>{t("Drop a receipt or")} <span className={s.link}>{t("choose a file")}</span>
               </span>
             ) : (
-              "Add a receipt"
+              t("Add a receipt")
             )}
           </button>
         )}

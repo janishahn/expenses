@@ -15,6 +15,7 @@ from pydantic import (
     model_validator,
 )
 
+from expenses.core.localization import translate
 from expenses.core.response_model import OutModel
 from expenses.db.models import (
     CATEGORY_COLOR_SLOTS,
@@ -1154,11 +1155,21 @@ class TransactionIn(BaseModel):
             if value is None:
                 continue
             if isinstance(value, bool):
-                raise ValueError(f"{field_name} must be a number")
+                raise ValueError(
+                    translate("{field_name} must be a number", field_name=field_name)
+                )
             if isinstance(value, float) and not math.isfinite(value):
-                raise ValueError(f"{field_name} must be a finite number")
+                raise ValueError(
+                    translate(
+                        "{field_name} must be a finite number", field_name=field_name
+                    )
+                )
             if isinstance(value, Decimal) and not value.is_finite():
-                raise ValueError(f"{field_name} must be a finite number")
+                raise ValueError(
+                    translate(
+                        "{field_name} must be a finite number", field_name=field_name
+                    )
+                )
         return data
 
     @model_validator(mode="after")
@@ -1181,7 +1192,11 @@ class TransactionIn(BaseModel):
     def validate_occurred_at(self):
         if not MIN_LEDGER_DATE <= self.occurred_at.date() <= MAX_LEDGER_DATE:
             raise ValueError(
-                f"occurred_at must fall between {MIN_LEDGER_DATE} and {MAX_LEDGER_DATE}"
+                translate(
+                    "occurred_at must fall between {MIN_LEDGER_DATE} and {MAX_LEDGER_DATE}",
+                    MIN_LEDGER_DATE=MIN_LEDGER_DATE,
+                    MAX_LEDGER_DATE=MAX_LEDGER_DATE,
+                )
             )
         return self
 
@@ -1583,7 +1598,11 @@ class BalanceAnchorIn(BaseModel):
     def validate_as_of_at(self):
         if not MIN_LEDGER_DATE <= self.as_of_at.date() <= MAX_LEDGER_DATE:
             raise ValueError(
-                f"as_of_at must fall between {MIN_LEDGER_DATE} and {MAX_LEDGER_DATE}"
+                translate(
+                    "as_of_at must fall between {MIN_LEDGER_DATE} and {MAX_LEDGER_DATE}",
+                    MIN_LEDGER_DATE=MIN_LEDGER_DATE,
+                    MAX_LEDGER_DATE=MAX_LEDGER_DATE,
+                )
             )
         return self
 
@@ -2128,7 +2147,7 @@ class PortfolioPreferencesIn(BaseModel):
     def check(self):
         for name in ("expenses_enabled", "portfolio_enabled"):
             if name in self.model_fields_set and getattr(self, name) is None:
-                raise ValueError(f"{name} can't be null")
+                raise ValueError(translate("{name} can't be null", name=name))
         if self.phone_tabs is not None and len(set(self.phone_tabs)) != len(
             self.phone_tabs
         ):

@@ -1,3 +1,4 @@
+import { t } from "../../i18n/messages"
 import type { FormEvent, ReactNode } from "react"
 import { WalletIcon } from "@phosphor-icons/react/Wallet"
 import clsx from "clsx"
@@ -22,9 +23,7 @@ export function BareLoading() {
     <BarePage>
       <div data-testid="app-loading-fallback">
         {visible ? (
-          <p role="status" className={s.barePath}>
-            Loading…
-          </p>
+          <p role="status" className={s.barePath}>{t("Loading…")}</p>
         ) : null}
       </div>
     </BarePage>

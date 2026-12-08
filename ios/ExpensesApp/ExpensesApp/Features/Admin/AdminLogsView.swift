@@ -20,17 +20,17 @@ struct AdminLogsView: View {
         List {
             switch logs {
             case nil:
-                LoadingStateSection(title: "Loading logs")
+                LoadingStateSection(title: AppLanguage.text("Loading logs"))
             case .failure(let error) where error.statusCode == 403:
-                AdminUnlockSection(title: "Admin access expired") {
+                AdminUnlockSection(title: AppLanguage.text("Admin access expired")) {
                     await load()
                 }
             case .failure(let error):
-                UnavailableStateSection(title: "Couldn't load logs", systemImage: "exclamationmark.triangle", message: error.message) {
+                UnavailableStateSection(title: AppLanguage.text("Couldn't load logs"), systemImage: "exclamationmark.triangle", message: error.message) {
                     await load()
                 }
             case .success(let logs) where logs.entries.isEmpty:
-                UnavailableStateSection(title: "No matching log entries", systemImage: "doc.text.magnifyingglass")
+                UnavailableStateSection(title: AppLanguage.text("No matching log entries"), systemImage: "doc.text.magnifyingglass")
             case .success(let logs):
                 Section {
                     ForEach(logs.entries) { entry in
@@ -65,7 +65,7 @@ struct AdminLogsView: View {
         .navigationTitle("Logs")
         .navigationSubtitle(query.filter.label)
         .expensesScreenStyle()
-        .searchable(text: $search, prompt: "Request ID, event, text")
+        .searchable(text: $search, prompt: AppLanguage.text("Request ID, event, text"))
         // Searching reads the log files, so it runs on submit, not on every key.
         .onSubmit(of: .search) {
             query.search = search
@@ -159,12 +159,12 @@ private struct AdminLogEntryView: View {
     var body: some View {
         List {
             Section {
-                LabeledContent("Time", value: entry.timestamp.map { $0.formatted(date: .abbreviated, time: .standard) } ?? "Unknown")
+                LabeledContent("Time", value: entry.timestamp.map { $0.formatted(Date.FormatStyle(date: .abbreviated, time: .standard, locale: AppFormatters.displayLocale)) } ?? AppLanguage.text("Unknown"))
                 LabeledContent("Level", value: entry.levelLabel)
                 if let logger = entry.logger {
                     LabeledContent("Logger", value: logger)
                 }
-                LabeledContent("Request ID", value: entry.requestID ?? "None")
+                LabeledContent("Request ID", value: entry.requestID ?? AppLanguage.text("None"))
                     .textSelection(.enabled)
                 if entry.method != nil || entry.path != nil {
                     LabeledContent("Request", value: [entry.method, entry.path].compactMap { $0 }.joined(separator: " "))
@@ -173,7 +173,7 @@ private struct AdminLogEntryView: View {
                     LabeledContent("Status", value: String(statusCode))
                 }
                 if let duration = entry.durationMS {
-                    LabeledContent("Duration", value: "\(Int(duration.rounded()).formatted()) ms")
+                    LabeledContent("Duration", value: "\(Int(duration.rounded()).formatted(.number.locale(AppLanguage.locale))) ms")
                 }
             }
             .expensesRowBackground()
@@ -228,11 +228,11 @@ private extension AdminLogEntry {
     var levelLabel: String {
         switch level {
         case "ERROR", "CRITICAL":
-            "Error"
+            AppLanguage.text("Error")
         case "WARNING":
-            "Warning"
+            AppLanguage.text("Warning")
         case "INFO":
-            "Info"
+            AppLanguage.text("Info")
         default:
             level
         }

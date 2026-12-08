@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { BankIcon } from "@phosphor-icons/react/Bank"
 import { useNavigate } from "react-router-dom"
 import type { PortfolioAccount } from "../app/api-types"
@@ -19,22 +20,20 @@ export function DepotScope({ depots, depotId, onChange }: { depots: PortfolioAcc
   )
   return (
     <Menu
-      label="Depot"
+      label={t("Depot")}
       align="start"
       trigger={
-        <Pill icon={BankIcon} set={depotId !== null} onClear={depotId !== null ? () => onChange(null) : undefined} clearLabel="Show all depots">
-          {depotId === null ? "All depots" : depotName(depots, depotId)}
+        <Pill icon={BankIcon} set={depotId !== null} onClear={depotId !== null ? () => onChange(null) : undefined} clearLabel={t("Show all depots")}>
+          {depotId === null ? t("All depots") : depotName(depots, depotId)}
         </Pill>
       }
     >
-      <MenuItem checked={depotId === null} onSelect={() => onChange(null)}>
-        All depots
-      </MenuItem>
+      <MenuItem checked={depotId === null} onSelect={() => onChange(null)}>{t("All depots")}</MenuItem>
       {real.map(item)}
       {paper.length ? <MenuSeparator /> : null}
       {paper.map(item)}
       <MenuSeparator />
-      <MenuItem onSelect={() => navigate("/settings/depots")}>Manage depots…</MenuItem>
+      <MenuItem onSelect={() => navigate("/settings/depots")}>{t("Manage depots…")}</MenuItem>
     </Menu>
   )
 }

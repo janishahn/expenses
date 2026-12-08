@@ -1,3 +1,4 @@
+import { t } from "../../i18n/messages"
 import { Component, Suspense, useEffect, useRef, type ReactNode } from "react"
 import { ArrowsOutSimpleIcon } from "@phosphor-icons/react/ArrowsOutSimple"
 import { CaretLeftIcon } from "@phosphor-icons/react/CaretLeft"
@@ -126,17 +127,17 @@ export function Peek({
         {fullViewTo ? (
           <IconButton
             icon={ArrowsOutSimpleIcon}
-            label="Open full view"
+            label={t("Open full view")}
             onClick={() => navigate(fullViewTo, { state: fullViewState })}
             className={s.hideMobile}
           />
         ) : null}
         {menu ? (
-          <Menu label="More actions" trigger={<IconButton icon={DotsThreeIcon} label="More actions" />}>
+          <Menu label={t("More actions")} trigger={<IconButton icon={DotsThreeIcon} label={t("More actions")} />}>
             {menu}
           </Menu>
         ) : null}
-        <IconButton icon={XIcon} label="Close" onClick={onClose} className={s.hideMobile} />
+        <IconButton icon={XIcon} label={t("Close")} onClick={onClose} className={s.hideMobile} />
       </div>
       <div className={s.pkBody}>{children}</div>
       {footer || footerEnd ? (
@@ -246,7 +247,7 @@ class PeekErrorBoundary extends Component<
     if (!this.state.failed) return this.props.children
     return (
       <Peek parent={this.props.parent} title={this.props.title} onClose={this.props.onClose}>
-        <Status tone="bad">Couldn’t load this view.</Status>
+        <Status tone="bad">{t("Couldn’t load this view.")}</Status>
       </Peek>
     )
   }
@@ -269,7 +270,7 @@ export function PeekLoader({
       <Suspense
         fallback={
           <Peek parent={parent} title={title} onClose={onClose}>
-            <Status>Loading…</Status>
+            <Status>{t("Loading…")}</Status>
           </Peek>
         }
       >

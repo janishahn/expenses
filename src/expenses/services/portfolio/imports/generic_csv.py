@@ -8,6 +8,7 @@ import re
 from datetime import date, datetime
 from io import StringIO
 
+from expenses.core.localization import translate
 from expenses.schemas import PortfolioTransactionKind
 from expenses.services.portfolio.imports._common import Draft, exact, parse_decimal
 from expenses.services.portfolio.instruments import normalize_isin
@@ -101,13 +102,16 @@ def parse_csv(
     try:
         for number, cells in enumerate(rows, start=2):
             if number - 1 > max_rows:
-                errors.append(f"More than {max_rows} rows")
+                errors.append(translate("More than {max_rows} rows", max_rows=max_rows))
                 break
             # An unquoted 1,005.00 in a comma-separated file splits into cells.
             if len(cells) > len(header):
                 errors.append(
-                    f"Row {number}: more cells than columns; "
-                    f"quote values that contain '{delimiter}'"
+                    translate(
+                        "Row {number}: more cells than columns; quote values that contain '{delimiter}'",
+                        number=number,
+                        delimiter=delimiter,
+                    )
                 )
                 continue
             values = {
@@ -117,20 +121,20 @@ def parse_csv(
             try:
                 drafts.append((number, _draft(values)))
             except ValueError as exc:
-                errors.append(f"Row {number}: {exc}")
+                errors.append(translate("Row {number}: {exc}", number=number, exc=exc))
     except csv.Error as exc:
-        errors.append(f"Row {number + 1}: {exc}")
+        errors.append(translate("Row {value}: {exc}", value=number + 1, exc=exc))
     if not drafts and not errors:
-        errors.append("The CSV file has no rows")
+        errors.append(translate("The CSV file has no rows"))
     return drafts, errors
 
 
 def _draft(values: dict[str, str]) -> Draft:
     kind = _KINDS.get(_normalize(values["kind"]))
     if kind is None:
-        raise ValueError(f"Unknown kind '{values['kind']}'")
+        raise ValueError(translate("Unknown kind '{value}'", value=values["kind"]))
     if kind in ("buy", "sell", "dividend") and not values.get("gross"):
-        raise ValueError(f"A {kind} needs its gross amount")
+        raise ValueError(translate("A {kind} needs its gross amount", kind=kind))
     quantity, price = values.get("quantity", ""), values.get("price", "")
     tax = _amount(values.get("tax", ""), "tax")
     net = exact(parse_decimal(values["net"], "net amount"), 2, "net amount")
@@ -138,12 +142,19 @@ def _draft(values: dict[str, str]) -> Draft:
     signed = values["net"].strip()[:1] in ("-", "+")
     if kind in ("buy", "fee"):
         if signed and net > 0:
-            raise ValueError(f"A {kind}'s net amount is paid, so it cannot be positive")
+            raise ValueError(
+                translate(
+                    "A {kind}'s net amount is paid, so it cannot be positive", kind=kind
+                )
+            )
         net = -abs(net)
     elif kind in ("sell", "dividend"):
         if signed and net < 0:
             raise ValueError(
-                f"A {kind}'s net amount is received, so it cannot be negative"
+                translate(
+                    "A {kind}'s net amount is received, so it cannot be negative",
+                    kind=kind,
+                )
             )
         net = abs(net)
     elif kind == "tax" and abs(net) == abs(tax):
@@ -181,10 +192,12 @@ def _date(value: str) -> date:
     try:
         parsed = datetime.strptime(value, "%d/%m/%Y").date()
     except ValueError:
-        raise ValueError(f"Invalid date '{value}'") from None
+        raise ValueError(translate("Invalid date '{value}'", value=value)) from None
     # 03/08/2026 is March or August depending on who wrote it.
     if parsed.day <= 12 and parsed.day != parsed.month:
-        raise ValueError(f"Ambiguous date '{value}'; write it as YYYY-MM-DD")
+        raise ValueError(
+            translate("Ambiguous date '{value}'; write it as YYYY-MM-DD", value=value)
+        )
     return parsed
 
 

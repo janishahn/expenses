@@ -1,3 +1,5 @@
+import { t } from "../i18n/messages"
+import { categoryLabel } from "../app/categories"
 import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react/ArrowCounterClockwise"
@@ -43,7 +45,7 @@ const COLUMNS: Columns = {
 }
 
 function countLabel(count: number): string {
-  return `${count} transaction${count === 1 ? "" : "s"}`
+  return (count === 1 ? t("{count} transaction", { count }) : t("{count} transactions", { count }))
 }
 
 function DeletedTransactionsPage() {
@@ -60,10 +62,10 @@ function DeletedTransactionsPage() {
   })
 
   if (isLoading) {
-    return <PanelLoading title="Trash" parents={[{ label: "Transactions", to: "/transactions" }]} label="Loading trash…" />
+    return <PanelLoading title={t("Trash")} parents={[{ label: t("Transactions"), to: "/transactions" }]} label={t("Loading trash…")} />
   }
   if (error || !data) {
-    return <PanelError title="Trash" message="Unable to load deleted transactions." />
+    return <PanelError title={t("Trash")} message={t("Unable to load deleted transactions.")} />
   }
 
   const rows = data.transactions
@@ -74,7 +76,7 @@ function DeletedTransactionsPage() {
     return (
       <>
         <Navigate replace to={{ search: buildSearchParams(searchParams, { page: lastPage > 1 ? String(lastPage) : null }).toString() }} />
-        <PanelLoading title="Trash" parents={[{ label: "Transactions", to: "/transactions" }]} label="Loading trash…" />
+        <PanelLoading title={t("Trash")} parents={[{ label: t("Transactions"), to: "/transactions" }]} label={t("Loading trash…")} />
       </>
     )
   }
@@ -103,9 +105,9 @@ function DeletedTransactionsPage() {
       })
       afterRemoval(result.restored)
       invalidateTransactionData(queryClient)
-      showToast({ message: `Restored ${countLabel(result.restored)}.` })
+      showToast({ message: t("Restored {value}.", { value: countLabel(result.restored) }) })
     } catch (failure) {
-      showToast({ message: getApiErrorMessage(failure, "Unable to restore the transactions.") })
+      showToast({ message: getApiErrorMessage(failure, t("Unable to restore the transactions.")) })
     } finally {
       setPending(false)
     }
@@ -113,9 +115,9 @@ function DeletedTransactionsPage() {
 
   const purge = async (ids: number[]) => {
     const confirmed = await confirmDialog({
-      title: `Delete ${countLabel(ids.length)} forever?`,
-      description: "This cannot be undone.",
-      confirmLabel: "Delete forever",
+      title: t("Delete {value} forever?", { value: countLabel(ids.length) }),
+      description: t("This cannot be undone."),
+      confirmLabel: t("Delete forever"),
     })
     if (!confirmed) return
     setPending(true)
@@ -126,41 +128,41 @@ function DeletedTransactionsPage() {
       })
       afterRemoval(result.deleted)
       void queryClient.invalidateQueries({ queryKey: ["transactions", "deleted"] })
-      showToast({ message: `Deleted ${countLabel(result.deleted)} forever.` })
+      showToast({ message: t("Deleted {value} forever.", { value: countLabel(result.deleted) }) })
     } catch (failure) {
-      showToast({ message: getApiErrorMessage(failure, "Unable to delete the transactions.") })
+      showToast({ message: getApiErrorMessage(failure, t("Unable to delete the transactions.")) })
     } finally {
       setPending(false)
     }
   }
 
   return (
-    <Panel title="Trash" parents={[{ label: "Transactions", to: "/transactions" }]}>
+    <Panel title={t("Trash")} parents={[{ label: t("Transactions"), to: "/transactions" }]}>
       <List
-        label="Deleted transactions"
+        label={t("Deleted transactions")}
         scroll={false}
         hasSelection={selected.length > 0}
         footer={
           rows.length ? (
             total > LIMIT ? (
               <ListFooter>
-                {first}–{first + rows.length - 1} of {total}
-                <IconButton icon={CaretLeftIcon} label="Previous page" disabled={page <= 1} onClick={() => changePage(page - 1)} />
+                {first}–{first + rows.length - 1} {t("of")} {total}
+                <IconButton icon={CaretLeftIcon} label={t("Previous page")} disabled={page <= 1} onClick={() => changePage(page - 1)} />
                 <IconButton
                   icon={CaretRightIcon}
-                  label="Next page"
+                  label={t("Next page")}
                   disabled={first + rows.length - 1 >= total}
                   onClick={() => changePage(page + 1)}
                 />
               </ListFooter>
             ) : null
           ) : isPlaceholderData ? null : (
-            <EmptyState>Trash is empty</EmptyState>
+            <EmptyState>{t("Trash is empty")}</EmptyState>
           )
         }
       >
         {rows.map((row) => {
-          const title = row.title || "Untitled"
+          const title = row.title || t("Untitled")
           return (
             <Row
               key={row.id}
@@ -170,13 +172,9 @@ function DeletedTransactionsPage() {
               onOpen={() => setChecked(row.id, !isChecked(row.id))}
               contextMenu={
                 <>
-                  <MenuItem icon={ArrowCounterClockwiseIcon} disabled={pending} onSelect={() => void restore([row.id])}>
-                    Restore
-                  </MenuItem>
+                  <MenuItem icon={ArrowCounterClockwiseIcon} disabled={pending} onSelect={() => void restore([row.id])}>{t("Restore")}</MenuItem>
                   <MenuSeparator />
-                  <MenuItem icon={TrashIcon} danger disabled={pending} onSelect={() => void purge([row.id])}>
-                    Delete forever
-                  </MenuItem>
+                  <MenuItem icon={TrashIcon} danger disabled={pending} onSelect={() => void purge([row.id])}>{t("Delete forever")}</MenuItem>
                 </>
               }
             >
@@ -200,9 +198,9 @@ function DeletedTransactionsPage() {
                 {shortDateLabel(row.date)}
               </Cell>
               <Cell tone="muted" hide="narrow">
-                {row.category?.name}
+                {categoryLabel(row.category?.name)}
               </Cell>
-              <Cell tone="muted">{row.deleted_at ? `Deleted ${shortDateLabel(row.deleted_at)}` : null}</Cell>
+              <Cell tone="muted">{row.deleted_at ? t("Deleted {value}", { value: shortDateLabel(row.deleted_at) }) : null}</Cell>
               <AmountCell>
                 <Amount cents={row.amount_cents} kind={row.type} />
               </AmountCell>
@@ -214,17 +212,11 @@ function DeletedTransactionsPage() {
         count={selected.length}
         onClear={() => setSelectedIds([])}
         selectionMenu={
-          <MenuItem icon={XIcon} onSelect={() => setSelectedIds([])}>
-            Clear selection
-          </MenuItem>
+          <MenuItem icon={XIcon} onSelect={() => setSelectedIds([])}>{t("Clear selection")}</MenuItem>
         }
       >
-        <Button icon={ArrowCounterClockwiseIcon} disabled={pending} onClick={() => void restore(selected)}>
-          Restore
-        </Button>
-        <Button variant="danger" icon={TrashIcon} disabled={pending} onClick={() => void purge(selected)}>
-          Delete forever
-        </Button>
+        <Button icon={ArrowCounterClockwiseIcon} disabled={pending} onClick={() => void restore(selected)}>{t("Restore")}</Button>
+        <Button variant="danger" icon={TrashIcon} disabled={pending} onClick={() => void purge(selected)}>{t("Delete forever")}</Button>
       </BulkBar>
     </Panel>
   )

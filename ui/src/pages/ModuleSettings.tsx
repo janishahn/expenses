@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { useMutation } from "@tanstack/react-query"
 import { useNavigate } from "react-router-dom"
 import { apiFetch, getApiErrorMessage } from "../app/api"
@@ -30,18 +31,18 @@ export function ModulesCard() {
   const pending = save.isPending ? save.variables : {}
   return (
     <Sheet body="flush">
-      <SettingRow label="Expenses">
+      <SettingRow label={t("Expenses")}>
         <Switch
-          label="Expenses"
+          label={t("Expenses")}
           checked={pending.expenses_enabled ?? modules.expenses}
           // One module always stays on.
           disabled={save.isPending || !modules.portfolio}
           onCheckedChange={(checked) => save.mutate({ expenses_enabled: checked })}
         />
       </SettingRow>
-      <SettingRow label="Portfolio">
+      <SettingRow label={t("Portfolio")}>
         <Switch
-          label="Portfolio"
+          label={t("Portfolio")}
           checked={pending.portfolio_enabled ?? modules.portfolio}
           disabled={save.isPending || !modules.expenses}
           onCheckedChange={(checked) =>
@@ -49,14 +50,14 @@ export function ModulesCard() {
               { portfolio_enabled: checked },
               {
                 onSuccess: () => {
-                  if (checked) showToast({ message: "Portfolio is on", action: { label: "Open", onClick: () => void navigate("/portfolio") } })
+                  if (checked) showToast({ message: t("Portfolio is on"), action: { label: t("Open"), onClick: () => void navigate("/portfolio") } })
                 },
               }
             )
           }
         />
       </SettingRow>
-      {save.error ? <SettingRow label={<FieldError>{getApiErrorMessage(save.error, "Unable to save the modules.")}</FieldError>} /> : null}
+      {save.error ? <SettingRow label={<FieldError>{getApiErrorMessage(save.error, t("Unable to save the modules."))}</FieldError>} /> : null}
     </Sheet>
   )
 }
@@ -85,27 +86,25 @@ export function TabBarCard() {
   const custom = Boolean(user?.phone_tabs)
   return (
     <Sheet
-      title="Phone tab bar"
+      title={t("Phone tab bar")}
       actions={
         custom ? (
-          <Button variant="quiet" disabled={save.isPending} onClick={() => save.mutate({ phone_tabs: null })}>
-            Reset
-          </Button>
+          <Button variant="quiet" disabled={save.isPending} onClick={() => save.mutate({ phone_tabs: null })}>{t("Reset")}</Button>
         ) : undefined
       }
       body="flush"
     >
       {[0, 1, 2, 3].map((slot) => (
-        <SettingRow key={slot} label={`Tab ${slot + 1}`}>
+        <SettingRow key={slot} label={t("Tab {value}", { value: slot + 1 })}>
           <Select
-            aria-label={`Tab ${slot + 1}`}
+            aria-label={t("Tab {value}", { value: slot + 1 })}
             value={shown[slot] ?? NO_TAB}
             // Tabs fill from the left, so only the first empty slot can take a page.
             disabled={save.isPending || slot > shown.length}
             onChange={(event) => choose(slot, event.target.value as PhoneTab | typeof NO_TAB)}
           >
             {/* The first tab is never empty. */}
-            {slot > 0 ? <option value={NO_TAB}>None</option> : null}
+            {slot > 0 ? <option value={NO_TAB}>{t("None")}</option> : null}
             {available.map((item) => (
               <option key={item.tab} value={item.tab}>
                 {item.fullLabel ?? item.label}
@@ -114,7 +113,7 @@ export function TabBarCard() {
           </Select>
         </SettingRow>
       ))}
-      {save.error ? <SettingRow label={<FieldError>{getApiErrorMessage(save.error, "Unable to save the tab bar.")}</FieldError>} /> : null}
+      {save.error ? <SettingRow label={<FieldError>{getApiErrorMessage(save.error, t("Unable to save the tab bar."))}</FieldError>} /> : null}
     </Sheet>
   )
 }

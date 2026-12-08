@@ -1,3 +1,4 @@
+import { formatLocale, t } from "../i18n/messages"
 import { Fragment, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { EyeIcon } from "@phosphor-icons/react/Eye"
@@ -32,8 +33,8 @@ type Grouping = "month" | "year"
 
 // Charts name the seven largest securities and fold the rest into Other.
 const NAMED = 7
-const SHORT_MONTH = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" })
-const LONG_MONTH = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" })
+const SHORT_MONTH = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "short", timeZone: "UTC" })
+const LONG_MONTH = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "long", timeZone: "UTC" })
 const MONTHS = Array.from({ length: 12 }, (_, index) => new Date(Date.UTC(2000, index, 1)))
 const PAYMENT_COLUMNS: Columns = {
   columns: "18px minmax(0, 1fr) 120px 64px 120px 120px",
@@ -132,10 +133,10 @@ function DividendChart({
   const other = data.keys.map((_, index) => rest.reduce((sum, row) => sum + row.values[index], 0))
   const legend: LegendEntry[] = [
     ...named.map((row) => ({ key: String(row.instrument.id), label: instrumentName(row.instrument), color: color(row) })),
-    ...(rest.length ? [{ key: "other", label: "Other", color: categoryColor(null) }] : []),
+    ...(rest.length ? [{ key: "other", label: t("Other"), color: categoryColor(null) }] : []),
     // An empty period in progress draws no outline, so the legend leaves it out.
     ...(data.partial !== undefined && data.totals[data.partial]
-      ? [{ key: "partial", label: "In progress", color: "var(--ink-2)", mark: "partial" as const }]
+      ? [{ key: "partial", label: t("In progress"), color: "var(--ink-2)", mark: "partial" as const }]
       : []),
   ]
   // Series stack top to bottom: Other on top, the largest at the base.
@@ -148,27 +149,27 @@ function DividendChart({
     })),
   ]
   const periodTitle = (index: number) =>
-    `${grouping === "month" ? `${data.labels[index]} ${year}` : data.labels[index]}${index === data.partial ? " so far" : ""}`
+    `${grouping === "month" ? `${data.labels[index]} ${year}` : data.labels[index]}${index === data.partial ? t(" so far") : ""}`
   return (
     <ChartCard
-      title={grouping === "month" ? "By month" : "By year"}
+      title={grouping === "month" ? t("By month") : t("By year")}
       controls={
         <SegmentedControl
-          label="Group by"
+          label={t("Group by")}
           value={grouping}
           options={[
-            { value: "month", label: "Month" },
-            { value: "year", label: "Year" },
+            { value: "month", label: t("Month") },
+            { value: "year", label: t("Year") },
           ]}
           onChange={onGrouping}
         />
       }
       legend={legend}
-      empty={data.rows.length ? undefined : grouping === "month" ? `No dividends in ${year}` : "No dividends yet"}
+      empty={data.rows.length ? undefined : grouping === "month" ? t("No dividends in {year}", { year }) : t("No dividends yet")}
       table={
         <ChartTable
-          label={grouping === "month" ? `Dividends by month in ${year}` : "Dividends by year"}
-          columns={["Security", ...data.labels, "Total"]}
+          label={grouping === "month" ? t("Dividends by month in {year}", { year }) : t("Dividends by year")}
+          columns={[t("Security"), ...data.labels, t("Total")]}
           rows={[
             ...data.rows.map((row) => ({
               key: String(row.instrument.id),
@@ -180,7 +181,7 @@ function DividendChart({
             })),
             {
               key: "total",
-              cells: ["Total", ...data.totals.map((total) => (total ? <Amount cents={total} /> : "–")), <Amount cents={data.totals.reduce((sum, total) => sum + total, 0)} />],
+              cells: [t("Total"), ...data.totals.map((total) => (total ? <Amount cents={total} /> : "–")), <Amount cents={data.totals.reduce((sum, total) => sum + total, 0)} />],
             },
           ]}
         />
@@ -206,8 +207,8 @@ function DividendChart({
                     value: <Amount cents={row.values[index]} />,
                     color: color(row),
                   })),
-                ...(other[index] ? [{ key: "other", label: "Other", value: <Amount cents={other[index]} />, color: categoryColor(null) }] : []),
-                { key: "total", label: "Total", value: <Amount cents={data.totals[index]} /> },
+                ...(other[index] ? [{ key: "other", label: t("Other"), value: <Amount cents={other[index]} />, color: categoryColor(null) }] : []),
+                { key: "total", label: t("Total"), value: <Amount cents={data.totals[index]} /> },
               ]}
             />
           )}
@@ -239,9 +240,9 @@ function Payments({
     else months.push({ month, rows: [booking] })
   }
   return (
-    <Sheet title="Payments" meta={payments.length ? formatCount(payments.length) : undefined} body="flush">
+    <Sheet title={t("Payments")} meta={payments.length ? formatCount(payments.length) : undefined} body="flush">
       {payments.length ? (
-        <List flat label="Payments">
+        <List flat label={t("Payments")}>
           {months.map((group) => (
             <Fragment key={group.month}>
               <DayBand
@@ -268,8 +269,7 @@ function Payments({
                     </Cell>
                     <Cell align="right" tone="faint" hide="mobile">
                       {booking.tax_cents ? (
-                        <>
-                          Tax <Amount cents={booking.tax_cents} />
+                        <>{t("Tax")} <Amount cents={booking.tax_cents} />
                         </>
                       ) : null}
                     </Cell>
@@ -286,13 +286,9 @@ function Payments({
         <EmptyState
           inline
           action={
-            <Button variant="quiet" onClick={onAdd}>
-              Add dividend
-            </Button>
+            <Button variant="quiet" onClick={onAdd}>{t("Add dividend")}</Button>
           }
-        >
-          No dividends in {year}
-        </EmptyState>
+        >{t("No dividends in {year}", { year })}</EmptyState>
       )}
     </Sheet>
   )
@@ -325,7 +321,7 @@ function DividendsPage() {
   const year = Math.min(Math.max(Number(searchParams.get("year")) || thisYear, firstYear), lastYear)
 
   const privacyToggle = (
-    <IconButton icon={hidden ? EyeIcon : EyeSlashIcon} label={hidden ? "Show amounts" : "Hide amounts"} aria-pressed={hidden} onClick={() => setPrivacy(!hidden)} />
+    <IconButton icon={hidden ? EyeIcon : EyeSlashIcon} label={hidden ? t("Show amounts") : t("Hide amounts")} aria-pressed={hidden} onClick={() => setPrivacy(!hidden)} />
   )
   const viewRow = (
     <ViewRow>
@@ -340,15 +336,15 @@ function DividendsPage() {
   )
   if (dividends.isLoading || feesTaxes.isLoading || bookings.isLoading || depots.isLoading) {
     return (
-      <Panel title="Dividends" actions={privacyToggle} viewRow={viewRow}>
-        <LoadingBody label="Loading dividends…" />
+      <Panel title={t("Dividends")} actions={privacyToggle} viewRow={viewRow}>
+        <LoadingBody label={t("Loading dividends…")} />
       </Panel>
     )
   }
   if (!dividends.data || !feesTaxes.data || !bookings.data || !depots.data) {
     return (
-      <Panel title="Dividends" actions={privacyToggle} viewRow={viewRow}>
-        <ErrorBody message="Unable to load dividends." />
+      <Panel title={t("Dividends")} actions={privacyToggle} viewRow={viewRow}>
+        <ErrorBody message={t("Unable to load dividends.")} />
       </Panel>
     )
   }
@@ -367,13 +363,13 @@ function DividendsPage() {
   // The change compares equal windows, so a payment booked ahead of today stays out of it.
   const current = netBetween(`${year}-01-01`, year === Number(today.slice(0, 4)) ? today : `${year}-12-31`)
   const dividendsMetric: Metric = {
-    label: "Dividends",
+    label: t("Dividends"),
     value: <Amount cents={net} />,
     // Nothing in either window has no change to show.
     detail:
       current || previous ? (
         <>
-          <Amount cents={current - previous} kind="signed" decimals={false} /> vs{" "}
+          <Amount cents={current - previous} kind="signed" decimals={false} /> {t("vs")}{" "}
           {/* A whole year names just the year, as a whole month names just the month. */}
           {compared.start.endsWith("-01-01") && compared.end.endsWith("-12-31")
             ? compared.start.slice(0, 4)
@@ -388,8 +384,7 @@ function DividendsPage() {
     ...term("Gross dividends"),
     value: <Amount cents={yearMonths.reduce((sum, month) => sum + month.gross_cents, 0)} />,
     detail: (
-      <>
-        Tax <Amount cents={dividendTax} />
+      <>{t("Tax")} <Amount cents={dividendTax} />
       </>
     ),
   }
@@ -397,11 +392,11 @@ function DividendsPage() {
   const estimateMetric: Metric = {
     ...term("Next 12 months, estimate"),
     value: income.data ? <Amount cents={income.data.projected_gross_cents} /> : "–",
-    detail: income.data ? "Before tax" : income.isLoading ? undefined : "Unavailable",
+    detail: income.data ? t("Before tax") : income.isLoading ? undefined : t("Unavailable"),
   }
 
   return (
-    <Panel title="Dividends" actions={privacyToggle} viewRow={viewRow}>
+    <Panel title={t("Dividends")} actions={privacyToggle} viewRow={viewRow}>
       {isDesktop ? (
         <MetricStrip metrics={[dividendsMetric, grossMetric, estimateMetric]} />
       ) : (

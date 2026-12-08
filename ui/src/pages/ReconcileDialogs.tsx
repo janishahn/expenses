@@ -1,3 +1,5 @@
+import { t } from "../i18n/messages"
+import { categoryLabel } from "../app/categories"
 import { useRef, useState, type FormEvent } from "react"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { CalendarBlankIcon } from "@phosphor-icons/react/CalendarBlank"
@@ -47,28 +49,26 @@ function DayChip({ value, onChange }: { value: string; onChange: (value: string)
   return (
     <Popover
       form
-      label="Date"
+      label={t("Date")}
       open={open}
       onOpenChange={(next) => {
         if (next) setDraft(value)
         setOpen(next)
       }}
       trigger={
-        <Pill icon={CalendarBlankIcon} set aria-label={`Date ${formatShortDate(value)}`}>
+        <Pill icon={CalendarBlankIcon} set aria-label={t("Date {shortdate}", { shortdate: formatShortDate(value) })}>
           {formatShortDate(value)}
         </Pill>
       }
     >
       <form onSubmit={submit}>
         <FieldGrid narrow>
-          <Field label="Date">
+          <Field label={t("Date")}>
             <TextField type="date" required autoFocus value={draft} onChange={(event) => setDraft(event.target.value)} />
           </Field>
         </FieldGrid>
         <PopoverActions>
-          <Button type="submit" variant="primary" size="small" disabled={!draft}>
-            Done
-          </Button>
+          <Button type="submit" variant="primary" size="small" disabled={!draft}>{t("Done")}</Button>
         </PopoverActions>
       </form>
     </Popover>
@@ -115,7 +115,7 @@ export function CreateFromRowDialog({
 
   const submit = () => {
     if (!title.trim()) {
-      setTitleError("Enter a title.")
+      setTitleError(t("Enter a title."))
       return
     }
     onSubmit(
@@ -136,16 +136,16 @@ export function CreateFromRowDialog({
       onOpenChange={(next) => {
         if (!next) onClose()
       }}
-      title="Create transaction"
-      submitLabel="Create and match"
+      title={t("Create transaction")}
+      submitLabel={t("Create and match")}
       onSubmit={submit}
       pending={pending}
       error={error}
     >
       <EntryAmount readOnly income={type === "income"} value={formatAmountPrivate(Math.abs(row.amount_cents), type)} />
       <EntryName
-        aria-label="Title"
-        placeholder="Title"
+        aria-label={t("Title")}
+        placeholder={t("Title")}
         autoFocus
         value={title}
         error={titleError}
@@ -166,9 +166,9 @@ export function CreateFromRowDialog({
               icon={category ? undefined : ShapesIcon}
               leading={category ? <CategoryGlyph color={category.color} icon={category.icon} name={category.name} /> : undefined}
               set={Boolean(category)}
-              aria-label={category ? `Category ${category.name}` : undefined}
+              aria-label={category ? t("Category {name}", { name: categoryLabel(category.name) }) : undefined}
             >
-              {category?.name ?? "Category"}
+              {categoryLabel(category?.name) ?? t("Category")}
             </Pill>
           }
         />
@@ -177,8 +177,8 @@ export function CreateFromRowDialog({
           selected={tagNames}
           onChange={setTagNames}
           trigger={
-            <Pill icon={TagIcon} set={tagNames.length > 0} aria-label={tagNames.length ? `Tags ${tagNames.join(", ")}` : undefined}>
-              {tagNames.length ? tagNames.join(", ") : "Tags"}
+            <Pill icon={TagIcon} set={tagNames.length > 0} aria-label={tagNames.length ? t("Tags {value}", { value: tagNames.join(", ") }) : undefined}>
+              {tagNames.length ? tagNames.join(", ") : t("Tags")}
             </Pill>
           }
         />
@@ -187,10 +187,10 @@ export function CreateFromRowDialog({
           set={Boolean(receipt)}
           onClick={() => fileRef.current?.click()}
           onClear={receipt ? () => setReceipt(null) : undefined}
-          clearLabel="Remove receipt"
-          aria-label={receipt ? `Receipt ${receipt.name}` : undefined}
+          clearLabel={t("Remove receipt")}
+          aria-label={receipt ? t("Receipt {name}", { name: receipt.name }) : undefined}
         >
-          {receipt?.name ?? "Receipt"}
+          {receipt?.name ?? t("Receipt")}
         </Pill>
         <input
           ref={fileRef}
@@ -232,21 +232,17 @@ export function IgnoreReasonDialog({
       onOpenChange={(next) => {
         if (!next && !pending) onClose()
       }}
-      title={`Ignore ${bankRowTitle(row)}`}
+      title={t("Ignore {value}", { value: bankRowTitle(row) })}
       size="narrow"
       footer={
         <>
-          <Button variant="ghost" disabled={pending} onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" form="ignore-reason" variant="primary" disabled={pending || !reason.trim()}>
-            Ignore
-          </Button>
+          <Button variant="ghost" disabled={pending} onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" form="ignore-reason" variant="primary" disabled={pending || !reason.trim()}>{t("Ignore")}</Button>
         </>
       }
     >
       <form id="ignore-reason" onSubmit={submit}>
-        <TextField aria-label="Reason" placeholder="Reason" autoFocus maxLength={200} value={reason} onChange={(event) => setReason(event.target.value)} />
+        <TextField aria-label={t("Reason")} placeholder={t("Reason")} autoFocus maxLength={200} value={reason} onChange={(event) => setReason(event.target.value)} />
         {error ? <FieldError>{error}</FieldError> : null}
       </form>
     </Dialog>
@@ -271,21 +267,15 @@ export function ReopenCreatedDialog({
       onOpenChange={(next) => {
         if (!next && !pending) onClose()
       }}
-      title="Reopen this row?"
+      title={t("Reopen this row?")}
       size="narrow"
       closable={false}
-      warning={`The transaction “${transactionTitle}” was created from it.`}
+      warning={t("The transaction “{transactionTitle}” was created from it.", { transactionTitle })}
       footer={
         <>
-          <Button variant="ghost" disabled={pending} onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="quiet" disabled={pending} onClick={() => onReopen(true)}>
-            Move transaction to Trash
-          </Button>
-          <Button variant="primary" disabled={pending} onClick={() => onReopen(false)}>
-            Keep transaction
-          </Button>
+          <Button variant="ghost" disabled={pending} onClick={onClose}>{t("Cancel")}</Button>
+          <Button variant="quiet" disabled={pending} onClick={() => onReopen(true)}>{t("Move transaction to Trash")}</Button>
+          <Button variant="primary" disabled={pending} onClick={() => onReopen(false)}>{t("Keep transaction")}</Button>
         </>
       }
     />
@@ -297,7 +287,7 @@ const PREVIEW_COLUMNS: Columns = { columns: "56px minmax(0, 1fr) auto" }
 const PREVIEW_ROWS = 3
 const PREVIEW_ERRORS = 5
 
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`
+
 
 // Choose an account, drop a Commerzbank CSV, check the preview, then import the new rows.
 // A file with an invalid row imports nothing.
@@ -338,7 +328,7 @@ export function ImportStatementDialog({
 
   const chooseFile = (chosen: File) => {
     if (!accountLabel) {
-      setNameError("Enter an account name.")
+      setNameError(t("Enter an account name."))
       return
     }
     setFile(chosen)
@@ -351,9 +341,9 @@ export function ImportStatementDialog({
     commit.reset()
   }
   const failure = preview.error
-    ? getApiErrorMessage(preview.error, "Unable to read this file.")
+    ? getApiErrorMessage(preview.error, t("Unable to read this file."))
     : commit.error
-      ? getApiErrorMessage(commit.error, "Unable to import this file.")
+      ? getApiErrorMessage(commit.error, t("Unable to import this file."))
       : null
 
   return (
@@ -362,24 +352,18 @@ export function ImportStatementDialog({
       onOpenChange={(next) => {
         if (!next && !pending) onClose()
       }}
-      title="Import statement"
+      title={t("Import statement")}
       size="narrow"
       footerStart={
         data && !data.errors.length ? (
-          <Button variant="ghost" disabled={pending} onClick={chooseAnother}>
-            Choose another file
-          </Button>
+          <Button variant="ghost" disabled={pending} onClick={chooseAnother}>{t("Choose another file")}</Button>
         ) : undefined
       }
       footer={
         <>
-          <Button variant="ghost" disabled={pending} onClick={onClose}>
-            Cancel
-          </Button>
+          <Button variant="ghost" disabled={pending} onClick={onClose}>{t("Cancel")}</Button>
           {data?.errors.length ? (
-            <Button variant="primary" onClick={chooseAnother}>
-              Choose another file
-            </Button>
+            <Button variant="primary" onClick={chooseAnother}>{t("Choose another file")}</Button>
           ) : (
             <Button
               variant="primary"
@@ -387,7 +371,7 @@ export function ImportStatementDialog({
               aria-busy={commit.isPending || undefined}
               onClick={() => file && commit.mutate(file)}
             >
-              {data ? `Import ${plural(data.new_count, "row")}` : "Import"}
+              {data ? (data.new_count === 1 ? t("Import {count} row", { count: data.new_count }) : t("Import {count} rows", { count: data.new_count })) : t("Import")}
             </Button>
           )}
         </>
@@ -396,14 +380,14 @@ export function ImportStatementDialog({
       {data && file ? (
         <>
           <PropertyList>
-            <Property label="Account">{data.account_label}</Property>
-            <Property label="File">{file.name}</Property>
+            <Property label={t("Account")}>{data.account_label}</Property>
+            <Property label={t("File")}>{file.name}</Property>
             {data.errors.length ? null : (
               <>
-                <Property label="Rows">{data.rows.length}</Property>
-                {dates.length ? <Property label="Dates">{formatDateRange(dates[0], dates[dates.length - 1])}</Property> : null}
-                <Property label="New">{data.new_count}</Property>
-                {data.duplicate_count ? <Property label="Already imported">{data.duplicate_count}</Property> : null}
+                <Property label={t("Rows")}>{data.rows.length}</Property>
+                {dates.length ? <Property label={t("Dates")}>{formatDateRange(dates[0], dates[dates.length - 1])}</Property> : null}
+                <Property label={t("New")}>{data.new_count}</Property>
+                {data.duplicate_count ? <Property label={t("Already imported")}>{data.duplicate_count}</Property> : null}
               </>
             )}
           </PropertyList>
@@ -415,14 +399,14 @@ export function ImportStatementDialog({
                 </Status>
               ))}
               {data.errors.length > PREVIEW_ERRORS ? (
-                <Status>{plural(data.errors.length - PREVIEW_ERRORS, "more problem")}</Status>
+                <Status>{((data.errors.length - PREVIEW_ERRORS) === 1 ? t("{count} more problem", { count: (data.errors.length - PREVIEW_ERRORS) }) : t("{count} more problems", { count: (data.errors.length - PREVIEW_ERRORS) }))}</Status>
               ) : null}
             </>
           ) : fresh.length ? (
             <List
               flat
-              label="New rows"
-              footer={fresh.length > PREVIEW_ROWS ? <ListFooter>{plural(fresh.length - PREVIEW_ROWS, "more row")}</ListFooter> : null}
+              label={t("New rows")}
+              footer={fresh.length > PREVIEW_ROWS ? <ListFooter>{((fresh.length - PREVIEW_ROWS) === 1 ? t("{count} more row", { count: (fresh.length - PREVIEW_ROWS) }) : t("{count} more rows", { count: (fresh.length - PREVIEW_ROWS) }))}</ListFooter> : null}
             >
               {fresh.slice(0, PREVIEW_ROWS).map((row, index) => (
                 <Row key={index} {...PREVIEW_COLUMNS}>
@@ -439,12 +423,12 @@ export function ImportStatementDialog({
               ))}
             </List>
           ) : (
-            <Status>Every row in this file was imported before.</Status>
+            <Status>{t("Every row in this file was imported before.")}</Status>
           )}
         </>
       ) : (
         <FieldGrid narrow>
-          <Field label="Account">
+          <Field label={t("Account")}>
             <Select
               value={choice}
               disabled={pending}
@@ -458,11 +442,11 @@ export function ImportStatementDialog({
                   {account.label}
                 </option>
               ))}
-              <option value={NEW_ACCOUNT}>New account…</option>
+              <option value={NEW_ACCOUNT}>{t("New account…")}</option>
             </Select>
           </Field>
           {choice === NEW_ACCOUNT ? (
-            <Field label="Name" error={nameError}>
+            <Field label={t("Name")} error={nameError}>
               <TextField
                 autoFocus
                 maxLength={120}
@@ -474,9 +458,9 @@ export function ImportStatementDialog({
               />
             </Field>
           ) : null}
-          <Field label="File">
-            <FileDrop accept=".csv,text/csv" label="Commerzbank CSV file" disabled={pending} onFile={chooseFile}>
-              {preview.isPending ? "Reading the file…" : "Drop a Commerzbank CSV file or choose one"}
+          <Field label={t("File")}>
+            <FileDrop accept=".csv,text/csv" label={t("Commerzbank CSV file")} disabled={pending} onFile={chooseFile}>
+              {preview.isPending ? t("Reading the file…") : t("Drop a Commerzbank CSV file or choose one")}
             </FileDrop>
           </Field>
         </FieldGrid>

@@ -7,6 +7,7 @@ differently from the printed page.
 import re
 from datetime import date
 
+from expenses.core.localization import translate
 from expenses.services.portfolio.imports._common import (
     DATE,
     NUMBER,
@@ -229,7 +230,9 @@ def _taxes(text: str, end: int) -> int:
                 break
         else:
             if not _TAX_INFO.search(line):
-                raise SkipDocument(f"Unrecognized tax line: {line[:80]}")
+                raise SkipDocument(
+                    translate("Unrecognized tax line: {line}", line=line[:80])
+                )
     # A tax printed after the booked amount would otherwise count as a fee.
     for line in text[end:].splitlines()[1:]:
         if any(pattern.match(line.strip()) for pattern in _TAX_LINES):

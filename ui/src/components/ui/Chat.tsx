@@ -1,3 +1,5 @@
+import { formatLocale, t } from "../../i18n/messages"
+import { formatDayOfMonth } from "../../app/format"
 import {
   forwardRef,
   Fragment,
@@ -40,6 +42,7 @@ import { TagChips } from "./TagChip"
 import { Menu, MenuItem } from "./Menu"
 import { ErrorBody } from "./Panel"
 import { Tooltip } from "./Tooltip"
+import { MARKDOWN_FOOTNOTES } from "./markdown"
 import s from "./kit.module.css"
 
 // The Assistant: one conversation column above a bottom-fixed composer.
@@ -54,7 +57,7 @@ export const ChatThread = forwardRef<
         ref={ref}
         role={empty ? undefined : "log"}
         aria-live={empty ? undefined : "off"}
-        aria-label={empty ? undefined : "Conversation"}
+        aria-label={empty ? undefined : t("Conversation")}
         className={s.thread}
         onScroll={onScroll}
       >
@@ -72,7 +75,7 @@ export function ChatTurn({ id, from, reserve, children }: { id: string; from: "u
   return (
     <article
       data-turn-id={id}
-      aria-label={from === "user" ? "You" : "Assistant"}
+      aria-label={from === "user" ? t("You") : t("Assistant")}
       className={clsx(s.turn, from === "user" && s.turnUser)}
       style={reserve ? { minHeight: reserve } : undefined}
     >
@@ -95,7 +98,7 @@ export function ChatImages({ sources }: { sources: string[] }) {
     <div className={s.chatImages}>
       {sources.map((src, index) => (
         <a key={src} href={src} target="_blank" rel="noreferrer">
-          <img src={src} alt={`Attachment ${index + 1}`} loading="lazy" />
+          <img src={src} alt={t("Attachment {value}", { value: index + 1 })} loading="lazy" />
         </a>
       ))}
     </div>
@@ -114,7 +117,7 @@ export function PrivateText({ text }: { text: string }) {
             <span className={s.mask} aria-hidden="true">
               {part.text}
             </span>
-            <span className="sr-only">Hidden amount</span>
+            <span className="sr-only">{t("Hidden amount")}</span>
           </Fragment>
         ) : (
           part.text
@@ -143,7 +146,7 @@ function maskAmounts(node: Root | Element) {
       }
       children.push(
         { type: "element", tagName: "span", properties: { className: [s.mask], ariaHidden: "true" }, children: [{ type: "text", value: part.text }] },
-        { type: "element", tagName: "span", properties: { className: ["sr-only"] }, children: [{ type: "text", value: "Hidden amount" }] }
+        { type: "element", tagName: "span", properties: { className: ["sr-only"] }, children: [{ type: "text", value: t("Hidden amount") }] }
       )
     }
   }
@@ -295,6 +298,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
     <div className={clsx(s.md, s.chatMd)}>
       <Markdown
         remarkPlugins={REMARK_PLUGINS}
+        remarkRehypeOptions={MARKDOWN_FOOTNOTES}
         rehypePlugins={privacy ? (fadeWords ? MASK_WORD_PLUGINS : MASK_PLUGINS) : fadeWords ? WORD_PLUGINS : undefined}
         components={MARKDOWN_COMPONENTS}
         urlTransform={urlTransform}
@@ -315,19 +319,19 @@ type ActivityItem = Exclude<AssistantItem, { kind: "text" } | { kind: "approval"
 type ApprovalItem = Extract<AssistantItem, { kind: "approval" }>
 
 function liveLabel(item: ActivityItem): string {
-  if (item.kind === "thinking") return "Thinking"
+  if (item.kind === "thinking") return t("Thinking")
   if (item.kind === "note") return item.text
   return item.label
 }
 
 function doneLabel(items: ActivityItem[]): string {
   const reads = items.filter((item) => item.kind === "tool").filter((item) => item.state === "done")
-  if (reads.length > 1) return `Reviewed ${reads.length} ledger views`
+  if (reads.length > 1) return t("Reviewed {length} ledger views", { length: reads.length })
   if (reads.length === 1) return reads[0].label
   const seconds = items.reduce((total, item) => total + (item.kind === "thinking" ? (item.seconds ?? 0) : 0), 0)
-  if (seconds > 0) return `Thought for ${seconds}s`
+  if (seconds > 0) return t("Thought for {seconds}s", { seconds })
   const last = items[items.length - 1]
-  return !last || last.kind === "thinking" ? "Thought" : liveLabel(last)
+  return !last || last.kind === "thinking" ? t("Thought") : liveLabel(last)
 }
 
 // A new label rises in while the old one leaves upward. A note that grows, or a step that
@@ -361,15 +365,15 @@ function ActivityLabel({ labelKey, text, working }: { labelKey: string; text: st
 function StepLead({ item }: { item: ActivityItem }) {
   if (item.kind === "note") return <span className={s.stepLead} />
   if ((item.kind === "tool" && item.state === "running") || (item.kind === "thinking" && item.state === "active")) {
-    return <span role="img" aria-label="Running" className={s.stepLead} />
+    return <span role="img" aria-label={t("Running")} className={s.stepLead} />
   }
   if (item.kind === "tool" && item.state === "failed") {
-    return <WarningCircleIcon role="img" aria-label="Failed" className={clsx(s.stepLead, s.stepFailed)} />
+    return <WarningCircleIcon role="img" aria-label={t("Failed")} className={clsx(s.stepLead, s.stepFailed)} />
   }
   if (item.kind === "tool" && item.state === "stopped") {
-    return <MinusCircleIcon role="img" aria-label="Stopped" className={s.stepLead} />
+    return <MinusCircleIcon role="img" aria-label={t("Stopped")} className={s.stepLead} />
   }
-  return <CheckCircleIcon role="img" aria-label="Done" className={s.stepLead} />
+  return <CheckCircleIcon role="img" aria-label={t("Done")} className={s.stepLead} />
 }
 
 function ActivityStep({ item, enter, working }: { item: ActivityItem; enter: boolean; working: boolean }) {
@@ -380,7 +384,7 @@ function ActivityStep({ item, enter, working }: { item: ActivityItem; enter: boo
   const privacy = usePrivacy()
   let label: ReactNode
   if (item.kind !== "thinking") label = <PrivateText text={liveLabel(item)} />
-  else label = item.state === "active" ? "Thinking" : item.seconds === null ? "Thought" : `Thought for ${item.seconds}s`
+  else label = item.state === "active" ? t("Thinking") : item.seconds === null ? t("Thought") : t("Thought for {seconds}s", { seconds: item.seconds })
   if (item.kind === "thinking" && item.text) {
     label = (
       <button type="button" className={s.stepToggle} aria-expanded={summaryOpen} onClick={() => setSummaryOpen((open) => !open)}>
@@ -403,6 +407,7 @@ function ActivityStep({ item, enter, working }: { item: ActivityItem; enter: boo
           <div className={clsx(s.md, s.stepDetail, s.stepSummary)}>
             <Markdown
               remarkPlugins={REMARK_PLUGINS}
+              remarkRehypeOptions={MARKDOWN_FOOTNOTES}
               rehypePlugins={privacy ? MASK_PLUGINS : undefined}
               components={MARKDOWN_COMPONENTS}
               urlTransform={urlTransform}
@@ -426,7 +431,7 @@ export function ChatActivity({ items, working }: { items: ActivityItem[]; workin
   const [openedWith, setOpenedWith] = useState<ReadonlySet<string>>(new Set())
   const last = items[items.length - 1]
   const labelKey = working ? (last?.id ?? "start") : "done"
-  const text = working ? (last ? liveLabel(last) : "Thinking") : doneLabel(items)
+  const text = working ? (last ? liveLabel(last) : t("Thinking")) : doneLabel(items)
   const expandable = items.length > 1 || (last?.kind === "thinking" && last.text !== "") || last?.kind === "tool"
   // A retried answer starts over in the same line, closed.
   if (open && items.length === 0) setOpen(false)
@@ -465,12 +470,12 @@ export function ChatActivity({ items, working }: { items: ActivityItem[]; workin
 }
 
 // en-US, because en-GB writes September as "Sept".
-const CARD_MONTH = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" })
+const CARD_MONTH = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "short", timeZone: "UTC" })
 
 // "15 Oct", or "15 Oct 2025" outside the current year.
 function cardDate(isoDate: string): string {
   const date = new Date(`${isoDate}T00:00:00Z`)
-  const dayMonth = `${date.getUTCDate()} ${CARD_MONTH.format(date)}`
+  const dayMonth = `${formatDayOfMonth(date.getUTCDate())} ${CARD_MONTH.format(date)}`
   return date.getUTCFullYear() === new Date().getFullYear() ? dayMonth : `${dayMonth} ${date.getUTCFullYear()}`
 }
 
@@ -509,11 +514,11 @@ export function ChatApproval({
       </Status>
     )
   } else if (item.state === "dismissed") {
-    outcome = <Status icon={MinusCircleIcon}>Dismissed</Status>
+    outcome = <Status icon={MinusCircleIcon}>{t("Dismissed")}</Status>
   } else if (item.state === "failed") {
     outcome = (
       <Status icon={WarningCircleIcon} tone="bad" wrap>
-        <PrivateText text={item.message ?? "Not applied"} />
+        <PrivateText text={item.message ?? t("Not applied")} />
       </Status>
     )
   }
@@ -563,7 +568,7 @@ export function ChatApproval({
               {row.amount_cents !== null ? <Amount cents={row.amount_cents} kind={row.income ? "income" : "expense"} /> : null}
               {row.of_cents !== null ? (
                 <span className={s.approvalOf}>
-                  {" of "}
+                  {t(" of ")}
                   <Amount cents={row.of_cents} kind="expense" />
                 </span>
               ) : null}
@@ -572,9 +577,7 @@ export function ChatApproval({
         ))}
         {rows.length < card.rows.length ? (
           <div className={s.approvalMore}>
-            <Button variant="ghost" size="small" onClick={() => setAllRows(true)}>
-              Show {card.rows.length - rows.length} more
-            </Button>
+            <Button variant="ghost" size="small" onClick={() => setAllRows(true)}>{t("Show {value} more", { value: card.rows.length - rows.length })}</Button>
           </div>
         ) : null}
       </div>
@@ -586,7 +589,7 @@ export function ChatApproval({
                 <Amount cents={card.total_cents} kind="expense" />
               </b>
               <span className={s.approvalOf}>
-                {" of "}
+                {t(" of ")}
                 <Amount cents={card.total_of_cents} kind="expense" />
               </span>
             </>
@@ -594,9 +597,7 @@ export function ChatApproval({
         </span>
         {item.state === "pending" ? (
           <div className={s.approvalChoices}>
-            <Button variant="ghost" disabled={disabled} onClick={() => onDecide(false)}>
-              Dismiss
-            </Button>
+            <Button variant="ghost" disabled={disabled} onClick={() => onDecide(false)}>{t("Dismiss")}</Button>
             <Button variant="primary" disabled={disabled} onClick={() => onDecide(true)}>
               {card.verb}
             </Button>
@@ -617,9 +618,7 @@ export function ChatRecent({ chats, onOpen }: { chats: ChatRecentEntry[]; onOpen
     <div className={s.chatEmpty}>
       {chats.length > 0 ? (
         <section aria-labelledby="chat-recent-title" className={s.recent}>
-          <h2 id="chat-recent-title" className={s.recentTitle}>
-            Recent chats
-          </h2>
+          <h2 id="chat-recent-title" className={s.recentTitle}>{t("Recent chats")}</h2>
           {chats.map((chat) => (
             <button key={chat.id} type="button" className={s.recentRow} onClick={() => onOpen(chat.id)}>
               <span className={s.recentText}>
@@ -638,7 +637,7 @@ export function ChatRecent({ chats, onOpen }: { chats: ChatRecentEntry[]; onOpen
 export function ChatLoadError({ message, missing }: { message: string; missing: boolean }) {
   return (
     <div className={s.chatEmpty}>
-      <ErrorBody message={message} returnTo={missing ? { label: "New chat", to: "/assistant" } : undefined} />
+      <ErrorBody message={message} returnTo={missing ? { label: t("New chat"), to: "/assistant" } : undefined} />
     </div>
   )
 }
@@ -654,11 +653,11 @@ export function ChatRecentMenu({
   onOpen: (id: string) => void
   trigger: ReactElement
 }) {
-  let placeholder = "No chats yet"
-  if (status === "loading") placeholder = "Loading chats"
-  else if (status === "failed") placeholder = "Couldn't load chats"
+  let placeholder = t("No chats yet")
+  if (status === "loading") placeholder = t("Loading chats")
+  else if (status === "failed") placeholder = t("Couldn't load chats")
   return (
-    <Menu label="Recent chats" trigger={trigger}>
+    <Menu label={t("Recent chats")} trigger={trigger}>
       {chats.length > 0 ? (
         chats.map((chat) => (
           <MenuItem key={chat.id} end={<span className={s.tab}>{chat.when}</span>} onSelect={() => onOpen(chat.id)}>
@@ -719,8 +718,8 @@ export const ChatComposer = forwardRef<
       }}
     >
       {onScrollToLatest ? (
-        <Tooltip label="Scroll to latest message" side="top">
-          <button type="button" aria-label="Scroll to latest message" className={s.toLatest} onClick={onScrollToLatest}>
+        <Tooltip label={t("Scroll to latest message")} side="top">
+          <button type="button" aria-label={t("Scroll to latest message")} className={s.toLatest} onClick={onScrollToLatest}>
             <ArrowDownIcon aria-hidden="true" />
           </button>
         </Tooltip>
@@ -730,11 +729,11 @@ export const ChatComposer = forwardRef<
           <div className={s.cmpImages}>
             {images.sources.map((src, index) => (
               <div key={src} className={s.cmpImage}>
-                <img src={src} alt={`Attachment ${index + 1}`} />
+                <img src={src} alt={t("Attachment {value}", { value: index + 1 })} />
                 <IconButton
                   icon={XIcon}
                   size="small"
-                  label={`Remove attachment ${index + 1}`}
+                  label={t("Remove attachment {value}", { value: index + 1 })}
                   className={s.cmpRemove}
                   onClick={() => images.onRemove(index)}
                 />
@@ -756,7 +755,7 @@ export const ChatComposer = forwardRef<
                 event.target.value = ""
               }}
             />
-            <IconButton icon={ImageIcon} label="Attach images" disabled={disabled || images.full} onClick={() => fileRef.current?.click()} />
+            <IconButton icon={ImageIcon} label={t("Attach images")} disabled={disabled || images.full} onClick={() => fileRef.current?.click()} />
           </>
         ) : null}
         <textarea
@@ -780,10 +779,10 @@ export const ChatComposer = forwardRef<
             }
           }}
         />
-        <Tooltip label={busy ? "Stop" : "Send"} side="top">
+        <Tooltip label={busy ? t("Stop") : t("Send")} side="top">
           <button
             type={busy ? "button" : "submit"}
-            aria-label={busy ? "Stop" : "Send"}
+            aria-label={busy ? t("Stop") : t("Send")}
             data-busy={busy}
             className={s.send}
             disabled={!busy && !canSend}

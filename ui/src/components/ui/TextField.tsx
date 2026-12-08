@@ -1,3 +1,4 @@
+import { t } from "../../i18n/messages"
 import {
   createContext,
   forwardRef,
@@ -60,7 +61,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
       {onClear ? (
         <IconButton
           icon={XIcon}
-          label="Clear"
+          label={t("Clear")}
           size="small"
           onClick={onClear}
           className={props.value ? undefined : s.inputClearIdle}

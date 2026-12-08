@@ -10,16 +10,16 @@ struct AdminView: View {
         List {
             if isElevated {
                 Section {
-                    link("Health", systemImage: "waveform.path.ecg") { AdminHealthView() }
-                    link("Maintenance", systemImage: "wrench.and.screwdriver") { AdminMaintenanceView() }
+                    link(AppLanguage.text("Health"), systemImage: "waveform.path.ecg") { AdminHealthView() }
+                    link(AppLanguage.text("Maintenance"), systemImage: "wrench.and.screwdriver") { AdminMaintenanceView() }
                     link("AI", systemImage: "cpu") { AdminAIView() }
-                    link("AI Usage", systemImage: "chart.bar") { AIUsageView() }
-                    link("Logs", systemImage: "doc.text.magnifyingglass") { AdminLogsView() }
-                    link("System", systemImage: "info.circle") { AdminSystemView() }
+                    link(AppLanguage.text("AI Usage"), systemImage: "chart.bar") { AIUsageView() }
+                    link(AppLanguage.text("Logs"), systemImage: "doc.text.magnifyingglass") { AdminLogsView() }
+                    link(AppLanguage.text("System"), systemImage: "info.circle") { AdminSystemView() }
                 }
                 .expensesRowBackground()
             } else {
-                AdminUnlockSection(title: "Enter your password")
+                AdminUnlockSection(title: AppLanguage.text("Enter your password"))
             }
         }
         .navigationTitle("Admin")
@@ -83,7 +83,7 @@ struct AdminUnlockSection: View {
                 }
                 .fieldError(unlockError)
                 .task { focused = true }
-            Button(unlocking ? "Checking…" : "Unlock") {
+            Button(unlocking ? AppLanguage.text("Checking…") : AppLanguage.text("Unlock")) {
                 Task { await unlock() }
             }
             .fontWeight(.semibold)
@@ -94,7 +94,7 @@ struct AdminUnlockSection: View {
 
     private func unlock() async {
         guard !password.isEmpty else {
-            unlockError = "Enter your password."
+            unlockError = AppLanguage.text("Enter your password.")
             focused = true
             return
         }
@@ -107,7 +107,7 @@ struct AdminUnlockSection: View {
         if await model.elevateAdmin(password: password) {
             await onUnlock()
         } else {
-            unlockError = model.lastError?.message ?? "Couldn't unlock admin access."
+            unlockError = model.lastError?.message ?? AppLanguage.text("Couldn't unlock admin access.")
             focused = true
         }
     }

@@ -1,3 +1,4 @@
+import { t } from "../../i18n/messages"
 import { useMemo, type CSSProperties, type ReactNode, type RefObject } from "react"
 import clsx from "clsx"
 import { formatPercent } from "../../app/format"
@@ -106,17 +107,11 @@ export function MonthGrid({
     <div ref={root} className={s.chartWrap} onPointerDown={down} onPointerLeave={leave}>
       {cells}
       <div className={s.scale} aria-hidden="true">
-        <span className={s.scaleItem}>
-          Lowest
-          {[10, 26, 42, 58, 75].map((share) => (
+        <span className={s.scaleItem}>{t("Lowest")}{[10, 26, 42, 58, 75].map((share) => (
             <i key={share} style={{ background: `color-mix(in srgb, var(--ink-2) ${share}%, var(--sheet))` }} />
-          ))}
-          Highest month in each row
-        </span>
+          ))}{t("Highest month in each row")}</span>
         <span className={s.scaleItem}>
-          <i className={s.hmNow} />
-          In progress
-        </span>
+          <i className={s.hmNow} />{t("In progress")}</span>
       </div>
       {tip ? (
         <PointerTip at={tip.at} open={open}>
@@ -188,24 +183,16 @@ export function BudgetGrid({
       {cells}
       <div className={s.scale} aria-hidden="true">
         <span className={s.scaleItem}>
-          <i className={s.bc} />
-          Within
-        </span>
+          <i className={s.bc} />{t("Within")}</span>
         {rows.some((row) => row.cells.some((cell) => cell.state === "over")) ? (
           <span className={s.scaleItem}>
-            <i className={clsx(s.bc, s.bcOver)} />
-            Over
-          </span>
+            <i className={clsx(s.bc, s.bcOver)} />{t("Over")}</span>
         ) : null}
         <span className={s.scaleItem}>
-          <i className={clsx(s.bc, s.hmNow)} />
-          In progress
-        </span>
+          <i className={clsx(s.bc, s.hmNow)} />{t("In progress")}</span>
         {rows.some((row) => row.cells.some((cell) => cell.state === "none")) ? (
           <span className={s.scaleItem}>
-            <i className={clsx(s.bc, s.bcNone)} />
-            No budget
-          </span>
+            <i className={clsx(s.bc, s.bcNone)} />{t("No budget")}</span>
         ) : null}
       </div>
       {tip ? (
@@ -258,7 +245,7 @@ export function ReturnGrid({ months, rows, totalLabel }: { months: string[]; row
 
 export type CalendarLevel = 0 | 1 | 2 | 3 | 4
 
-const WEEKDAY_LABELS = ["Mon", "", "Wed", "", "Fri", "", ""]
+const WEEKDAY_LABELS = [t("Mon"), "", t("Wed"), "", t("Fri"), "", ""]
 const LEVEL_CLASS = [s.calL0, s.calL1, s.calL2, s.calL3, s.calL4]
 
 // Each week fills in after the one before it, top to bottom.

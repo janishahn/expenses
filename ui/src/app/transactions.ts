@@ -1,8 +1,10 @@
+import { formatLocale, t } from "../i18n/messages"
+import { categoryLabel } from "./categories"
 import { useEffect, useState } from "react"
 import type { QueryClient } from "@tanstack/react-query"
 import type { ReceiptFile } from "../components/ui/receipt-file"
 import type { ReceiptAttachment, TransactionDetail, TransactionListItem } from "./api-types"
-import { formatCurrency } from "./format"
+import { formatDayOfMonth, formatCurrency } from "./format"
 import type { components } from "./api-schema"
 
 export type TransactionType = "expense" | "income"
@@ -237,9 +239,9 @@ export function receiptFiles(attachments: ReceiptAttachment[]): ReceiptFile[] {
   }))
 }
 
-const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "short" })
-const SHORT_MONTH = new Intl.DateTimeFormat("en-US", { month: "short" })
-const TIME = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" })
+const WEEKDAY = new Intl.DateTimeFormat(formatLocale("en-GB"), { weekday: "short" })
+const SHORT_MONTH = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "short" })
+const TIME = new Intl.DateTimeFormat(formatLocale("en-GB"), { hour: "2-digit", minute: "2-digit" })
 
 function localDate(iso: string): Date {
   const [year, month, day] = iso.slice(0, 10).split("-").map(Number)
@@ -248,7 +250,7 @@ function localDate(iso: string): Date {
 
 // "22 Oct"; en-GB would write "Sept".
 function dayMonth(date: Date): string {
-  return `${date.getDate()} ${SHORT_MONTH.format(date)}`
+  return `${formatDayOfMonth(date.getDate())} ${SHORT_MONTH.format(date)}`
 }
 
 function sameDay(a: Date, b: Date): boolean {
@@ -281,7 +283,7 @@ export function occurredLabel(occurredAt: string): string {
 export function relativeDayLabel(isoDate: string, today = new Date()): string {
   const date = localDate(isoDate)
   const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
-  return sameDay(date, today) ? "Today" : sameDay(date, yesterday) ? "Yesterday" : dayLabel(isoDate, today)
+  return sameDay(date, today) ? t("Today") : sameDay(date, yesterday) ? t("Yesterday") : dayLabel(isoDate, today)
 }
 
 // "Today, 14:32", "Yesterday, 09:10", or "Thu 22 Oct, 20:15" for the entry dialog's date chip.
@@ -296,7 +298,7 @@ export function currentLocalDateTime(): string {
 }
 
 export function rowTitle(row: TransactionListItem): string {
-  return row.title || row.category?.name || "Untitled"
+  return row.title || categoryLabel(row.category?.name) || t("Untitled")
 }
 
 // Rows by booking date, in the order each date first appears. The list is ordered by time,

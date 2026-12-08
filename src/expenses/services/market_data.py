@@ -37,6 +37,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, aliased
 
 from expenses.core.app_logging import get_logger, log_event
+from expenses.core.localization import translate
 from expenses.db.models import (
     Instrument,
     InstrumentSplit,
@@ -147,7 +148,9 @@ def resolve_instrument(
     status, symbol = instrument.symbol_status, instrument.yahoo_symbol
     listings = openfigi.map_isins(client, [instrument.isin]).get(instrument.isin)
     if listings is None:
-        raise MarketDataError(f"OpenFIGI could not map {instrument.isin}")
+        raise MarketDataError(
+            translate("OpenFIGI could not map {value}", value=instrument.isin)
+        )
     found = _find_symbol(
         client, instrument.isin, listings, _latest_buy(db, instrument.id)
     )
@@ -228,26 +231,42 @@ def _validate(client: httpx.Client, symbol: str, buy: _Buy | None) -> yahoo.Dail
     since = min(buy.on, today) if buy is not None else today
     chart = yahoo.fetch_daily_chart(client, symbol, since - _RECENT, today)
     if chart is None:
-        raise SymbolValidationError(f"Yahoo has no data for {symbol}.")
+        raise SymbolValidationError(
+            translate("Yahoo has no data for {symbol}.", symbol=symbol)
+        )
     if chart.currency != "EUR":
         raise SymbolValidationError(
-            f"{symbol} is quoted in {chart.currency or 'an unknown currency'}, not EUR."
+            translate(
+                "{symbol} is quoted in {value}, not EUR.",
+                symbol=symbol,
+                value=chart.currency or "an unknown currency",
+            )
         )
     if chart.market_time is None or chart.market_time < now - _RECENT:
-        raise SymbolValidationError(f"{symbol} has not traded in the last 7 days.")
+        raise SymbolValidationError(
+            translate("{symbol} has not traded in the last 7 days.", symbol=symbol)
+        )
     if buy is not None:
         close_on = max((day for day in chart.closes if day <= buy.on), default=None)
         if close_on is None:
             raise SymbolValidationError(
-                f"{symbol} has no price for {_day(buy.on)}, the latest buy."
+                translate(
+                    "{symbol} has no price for {value}, the latest buy.",
+                    symbol=symbol,
+                    value=_day(buy.on),
+                )
             )
         close = chart.closes[close_on]
         # Catches a wrong listing or unit, such as pence.
         if abs(close - buy.price_micros) * 4 > buy.price_micros:
             raise SymbolValidationError(
-                f"{symbol} closed at {_euros(close)} on {_day(close_on)}, "
-                f"more than 25 % away from the latest buy at "
-                f"{_euros(buy.price_micros)}."
+                translate(
+                    "{symbol} closed at {value} on {value3}, more than 25 % away from the latest buy at {value4}.",
+                    symbol=symbol,
+                    value=_euros(close),
+                    value3=_day(close_on),
+                    value4=_euros(buy.price_micros),
+                )
             )
     return chart
 
@@ -761,10 +780,18 @@ def _fetch_history(client: httpx.Client, symbol: str, start: date) -> _History:
     # runs through today to include the events of today's splits as well.
     chart = yahoo.fetch_daily_chart(client, symbol, start, now.date())
     if chart is None:
-        raise MarketDataError(f"Yahoo has no data for {symbol}")
+        raise MarketDataError(
+            translate("Yahoo has no data for {symbol}", symbol=symbol)
+        )
     # A listing whose currency changed since validation must not store as EUR.
     if chart.currency != "EUR":
-        raise MarketDataError(f"Yahoo quotes {symbol} in {chart.currency}, not EUR")
+        raise MarketDataError(
+            translate(
+                "Yahoo quotes {symbol} in {value}, not EUR",
+                symbol=symbol,
+                value=chart.currency,
+            )
+        )
     return _History(
         closes={day: close for day, close in chart.closes.items() if day <= through},
         splits=chart.splits,

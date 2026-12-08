@@ -17,12 +17,12 @@ struct ReportsView: View {
 
         var title: String {
             switch self {
-            case .summary: "Summary"
-            case .categoryBreakdown: "Category breakdown"
-            case .topCategories: "Top categories"
-            case .trend: "Trend"
-            case .transactions: "Transactions"
-            case .upcomingRecurring: "Upcoming recurring"
+            case .summary: AppLanguage.text("Summary")
+            case .categoryBreakdown: AppLanguage.text("Category breakdown")
+            case .topCategories: AppLanguage.text("Top categories")
+            case .trend: AppLanguage.text("Trend")
+            case .transactions: AppLanguage.text("Transactions")
+            case .upcomingRecurring: AppLanguage.text("Upcoming recurring")
             }
         }
     }
@@ -51,10 +51,10 @@ struct ReportsView: View {
 
         var message: String {
             switch self {
-            case .range: "The end must not be before the start."
-            case .sections: "Select at least one report section."
-            case .categories: "Select at least one category."
-            case .tags: "Select at least one tag."
+            case .range: AppLanguage.text("The end must not be before the start.")
+            case .sections: AppLanguage.text("Select at least one report section.")
+            case .categories: AppLanguage.text("Select at least one category.")
+            case .tags: AppLanguage.text("Select at least one tag.")
             }
         }
     }
@@ -111,7 +111,7 @@ struct ReportsView: View {
                             .tint(.primary)
                             Spacer(minLength: 8)
                             ShareLink(item: file.url) {
-                                Label("Share", systemImage: "square.and.arrow.up")
+                                Label("Share Report", systemImage: "square.and.arrow.up")
                                     .labelStyle(.iconOnly)
                             }
                             .buttonStyle(.borderless)
@@ -130,7 +130,7 @@ struct ReportsView: View {
                         Text("Expense").tag(TransactionKind?.some(.expense))
                     }
                     if runningBalance {
-                        LabeledContent("Sort", value: "Oldest first")
+                        LabeledContent("Sort", value: AppLanguage.text("Oldest first"))
                     } else {
                         Picker("Sort", selection: $sort) {
                             Text("Newest first").tag(Sort.newest)
@@ -180,7 +180,7 @@ struct ReportsView: View {
                         notesFocused = false
                     }
                 } else {
-                    Button(generating ? "Generating…" : "Generate") {
+                    Button(generating ? AppLanguage.text("Generating…") : AppLanguage.text("Generate")) {
                         Task { await generate() }
                     }
                     .disabled(generating)
@@ -205,7 +205,7 @@ struct ReportsView: View {
         .onChange(of: tagIDs) { clear(.tags) }
         .onChange(of: tagScope) { clear(.tags) }
         .quickLookPreview($previewURL)
-        .failureAlert("Couldn't generate the report", message: $error)
+        .failureAlert(AppLanguage.text("Couldn't generate the report"), message: $error)
     }
 
     private var scopeSection: some View {
@@ -216,7 +216,7 @@ struct ReportsView: View {
             }
             if categoryScope == .selected {
                 NavigationLink {
-                    ChoiceList(title: "Categories", groups: categoryGroups, selection: $categoryIDs)
+                    ChoiceList(title: AppLanguage.text("Categories"), groups: categoryGroups, selection: $categoryIDs)
                 } label: {
                     LabeledContent("Categories to include", value: count(categoryIDs))
                 }
@@ -238,7 +238,7 @@ struct ReportsView: View {
                     FieldError(failure.message)
                 case .success:
                     NavigationLink {
-                        ChoiceList(title: "Tags", groups: [(nil, tagChoices)], selection: $tagIDs)
+                        ChoiceList(title: AppLanguage.text("Tags"), groups: [(nil, tagChoices)], selection: $tagIDs)
                     } label: {
                         LabeledContent(tagChoiceTitle, value: count(tagIDs))
                     }
@@ -261,7 +261,7 @@ struct ReportsView: View {
     private var categoryGroups: [(String?, [ChoiceList.Choice])] {
         let groups: [(String?, [ChoiceList.Choice])] = [TransactionKind.expense, .income].map { kind in
             let choices = activeCategories.filter { $0.type == kind }.map { ChoiceList.Choice(id: $0.id, name: $0.name, detail: nil) }
-            return (kind == .income ? "Income" : "Expense", choices)
+            return (kind == .income ? AppLanguage.text("Income") : AppLanguage.text("Expense"), choices)
         }
         return groups.filter { !$0.1.isEmpty }
     }
@@ -278,15 +278,15 @@ struct ReportsView: View {
     }
 
     private var tagChoices: [ChoiceList.Choice] {
-        filterTags.map { ChoiceList.Choice(id: $0.id, name: $0.name, detail: $0.archivedAt == nil ? nil : "Archived") }
+        filterTags.map { ChoiceList.Choice(id: $0.id, name: $0.name, detail: $0.archivedAt == nil ? nil : AppLanguage.text("Archived")) }
     }
 
     private var tagChoiceTitle: String {
-        tagScope == .exclude ? "Tags to exclude" : "Tags to include"
+        tagScope == .exclude ? AppLanguage.text("Tags to exclude") : AppLanguage.text("Tags to include")
     }
 
     private func count(_ ids: Set<Int>) -> String {
-        ids.isEmpty ? "None" : ids.count.formatted()
+        ids.isEmpty ? AppLanguage.text("None") : ids.count.formatted(.number.locale(AppLanguage.locale))
     }
 
     private func clear(_ cleared: Problem) {
@@ -332,7 +332,7 @@ struct ReportsView: View {
             includeCategorySubtotals: categorySubtotals
         )
         guard let download = await model.generateReportPDF(request) else {
-            error = model.lastError?.message ?? "The server didn't return a report."
+            error = model.lastError?.message ?? AppLanguage.text("The server didn't return a report.")
             return
         }
         do {

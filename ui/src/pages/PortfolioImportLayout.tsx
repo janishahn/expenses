@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { Suspense, lazy, useEffect, useState } from "react"
 import { Outlet, useOutletContext, useSearchParams } from "react-router-dom"
 import type { AppShellOutletContext } from "../app/AppShell"
@@ -63,7 +64,7 @@ export function PortfolioImportLayout() {
   return (
     <OpenImport.Provider value={(files) => setImporting({ files })}>
       <Outlet context={outletContext} />
-      {dragging ? <PageDropCue>Drop to import</PageDropCue> : null}
+      {dragging ? <PageDropCue>{t("Drop to import")}</PageDropCue> : null}
       {importing ? (
         <Suspense fallback={null}>
           <PortfolioImportDialog

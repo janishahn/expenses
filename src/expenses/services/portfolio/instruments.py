@@ -3,6 +3,7 @@ import re
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from expenses.core.localization import translate
 from expenses.db.models import Instrument
 
 _ISIN_PATTERN = re.compile(r"[A-Z]{2}[A-Z0-9]{9}[0-9]")
@@ -16,7 +17,7 @@ def normalize_isin(value: str) -> str:
     """Return the ISIN in upper case, or raise when its format or check digit is wrong."""
     isin = value.strip().upper()
     if not _ISIN_PATTERN.fullmatch(isin):
-        raise InvalidIsinError(f"{value!r} is not an ISIN")
+        raise InvalidIsinError(translate("{value} is not an ISIN", value=f"{value!r}"))
     # Letters count as two digits (A=10 … Z=35); then the Luhn check runs over the
     # digits from the right, doubling every second one.
     digits = "".join(str(int(char, 36)) for char in isin)
@@ -29,7 +30,7 @@ def normalize_isin(value: str) -> str:
                 digit -= 9
         total += digit
     if total % 10 != 0:
-        raise InvalidIsinError(f"{isin} has a wrong check digit")
+        raise InvalidIsinError(translate("{isin} has a wrong check digit", isin=isin))
     return isin
 
 

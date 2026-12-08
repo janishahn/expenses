@@ -1,3 +1,4 @@
+import { t } from "../../i18n/messages"
 import { useId, useMemo, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react"
 import { CheckIcon } from "@phosphor-icons/react/Check"
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/MagnifyingGlass"
@@ -42,10 +43,10 @@ export function Combobox<T extends string | number>({
   selected,
   onSelect,
   multiple = false,
-  placeholder = "Search",
+  placeholder = t("Search"),
   onCreate,
   onQueryChange,
-  emptyText = "No matches",
+  emptyText = t("No matches"),
   align = "start",
   open,
   onOpenChange,
@@ -163,8 +164,7 @@ export function Combobox<T extends string | number>({
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => pick(filtered.length)}
                 >
-                  <PlusIcon aria-hidden="true" />
-                  Create “{trimmed}”
+                  <PlusIcon aria-hidden="true" />{t("Create “{value}”", { value: trimmed })}
                 </div>
               ) : null}
               {!count ? <div className={s.mhead}>{emptyText}</div> : null}

@@ -1,3 +1,4 @@
+import { language, t } from "../i18n/messages"
 import type {
   AssistantCapabilities,
   AssistantChat,
@@ -123,7 +124,7 @@ export async function getCsrfToken(forceRefresh = false): Promise<string> {
     csrfPromise = fetch("/api/csrf")
       .then((response) => {
         if (!response.ok) {
-          throw new Error("Failed to fetch CSRF token")
+          throw new Error(t("Failed to fetch CSRF token"))
         }
         return response.json() as Promise<{ token: string }>
       })
@@ -158,6 +159,7 @@ async function apiRequest<T>(
   const maxAttempts = includeCsrfHeader ? 2 : 1
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     const headers = new Headers(init.headers)
+    headers.set("Accept-Language", language)
     if (includeCsrfHeader) {
       headers.set("X-CSRF-Token", await getCsrfToken(attempt === 1))
     }
@@ -182,14 +184,14 @@ async function apiRequest<T>(
       includeCsrfHeader &&
       attempt === 0 &&
       response.status === 400 &&
-      text.includes("Invalid CSRF token")
+      response.headers.get("X-Error-Code") === "invalid_csrf"
     ) {
       invalidateCsrfToken()
       continue
     }
-    throw new ApiError(text || `Request failed (${response.status})`, response.status)
+    throw new ApiError(text || t("Request failed ({status})", { status: response.status }), response.status)
   }
-  throw new Error("Request failed due to CSRF token validation")
+  throw new Error(t("Request failed due to CSRF token validation"))
 }
 
 export async function apiFetch<T>(
@@ -247,7 +249,7 @@ function streamErrorMessage(text: string, status: number): string {
     }
     return trimmed
   }
-  return `Request failed (${status})`
+  return t("Request failed ({status})", { status })
 }
 
 export function fetchAssistantChats(): Promise<AssistantChatSummary[]> {
@@ -274,6 +276,7 @@ async function openAssistantStream(path: string, body: FormData | object | undef
         // The browser sets a form's content type with its boundary.
         ...(body instanceof FormData ? {} : { "Content-Type": "application/json" }),
         Accept: "application/x-ndjson",
+        "Accept-Language": language,
         "X-CSRF-Token": await getCsrfToken(attempt === 1),
       },
       body: body === undefined || body instanceof FormData ? body : JSON.stringify(body),
@@ -283,18 +286,18 @@ async function openAssistantStream(path: string, body: FormData | object | undef
       return response
     }
     const text = await response.text().catch(() => "")
-    if (attempt === 0 && response.status === 400 && text.includes("Invalid CSRF token")) {
+    if (attempt === 0 && response.status === 400 && response.headers.get("X-Error-Code") === "invalid_csrf") {
       invalidateCsrfToken()
       continue
     }
     throw new Error(streamErrorMessage(text, response.status))
   }
-  throw new Error("Request failed due to CSRF token validation")
+  throw new Error(t("Request failed due to CSRF token validation"))
 }
 
 async function* readAssistantStream(response: Response): AsyncGenerator<AssistantStreamEvent> {
   if (!response.body) {
-    throw new Error("The Assistant stream returned no body")
+    throw new Error(t("The Assistant stream returned no body"))
   }
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
@@ -350,7 +353,7 @@ export async function* streamAssistantRetry(chatId: string, signal: AbortSignal)
 // Follows the chat's running answer from what it has so far. Yields nothing when no
 // answer is running.
 export async function* followAssistantTurn(chatId: string, signal: AbortSignal): AsyncGenerator<AssistantStreamEvent> {
-  const response = await fetch(`/api/assistant/chats/${chatId}/stream`, { headers: { Accept: "application/x-ndjson" }, signal })
+  const response = await fetch(`/api/assistant/chats/${chatId}/stream`, { headers: { Accept: "application/x-ndjson", "Accept-Language": language }, signal })
   if (!response.ok) throw new Error(streamErrorMessage(await response.text().catch(() => ""), response.status))
   if (response.status === 204) return
   yield* readAssistantStream(response)

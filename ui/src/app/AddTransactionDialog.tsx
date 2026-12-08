@@ -1,3 +1,5 @@
+import { t } from "../i18n/messages"
+import { categoryLabel } from "./categories"
 import { useRef, useState, type FormEvent } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowBendUpLeftIcon } from "@phosphor-icons/react/ArrowBendUpLeft"
@@ -47,28 +49,26 @@ function DateChip({ value, onChange }: { value: string; onChange: (value: string
   return (
     <Popover
       form
-      label="Date"
+      label={t("Date")}
       open={open}
       onOpenChange={(next) => {
         if (next) setDraft(value)
         setOpen(next)
       }}
       trigger={
-        <Pill icon={CalendarBlankIcon} aria-label={`Date ${occurredChipLabel(value)}`}>
+        <Pill icon={CalendarBlankIcon} aria-label={t("Date {value}", { value: occurredChipLabel(value) })}>
           {occurredChipLabel(value)}
         </Pill>
       }
     >
       <form onSubmit={submit}>
         <FieldGrid narrow>
-          <Field label="Date">
+          <Field label={t("Date")}>
             <TextField type="datetime-local" required autoFocus value={draft} onChange={(event) => setDraft(event.target.value)} />
           </Field>
         </FieldGrid>
         <PopoverActions>
-          <Button type="submit" variant="primary" size="small" disabled={!draft}>
-            Done
-          </Button>
+          <Button type="submit" variant="primary" size="small" disabled={!draft}>{t("Done")}</Button>
         </PopoverActions>
       </form>
     </Popover>
@@ -158,11 +158,11 @@ function AddTransactionDialog({ open, onClose }: { open: boolean; onClose: () =>
   const submit = async () => {
     const next: FieldErrors = {}
     const amountCents = parseAmountCents(amount)
-    if (!amount.trim()) next.amount = "Enter an amount."
-    else if (!amountCents) next.amount = "Enter a valid amount."
-    if (!title.trim()) next.title = "Enter a title."
-    if (!occurredAt) next.form = "Date and time are required"
-    else if (!tagsData || tagsLoading || tagsFailed) next.form = "Wait for tags to load before adding the transaction"
+    if (!amount.trim()) next.amount = t("Enter an amount.")
+    else if (!amountCents) next.amount = t("Enter a valid amount.")
+    if (!title.trim()) next.title = t("Enter a title.")
+    if (!occurredAt) next.form = t("Date and time are required")
+    else if (!tagsData || tagsLoading || tagsFailed) next.form = t("Wait for tags to load before adding the transaction")
     setErrors(next)
     if (next.amount || next.title || next.form || !amountCents) return
 
@@ -185,7 +185,7 @@ function AddTransactionDialog({ open, onClose }: { open: boolean; onClose: () =>
       })
       createdId = created.id
     } catch (error) {
-      setErrors({ form: getApiErrorMessage(error, "Unable to add transaction.") })
+      setErrors({ form: getApiErrorMessage(error, t("Unable to add transaction.")) })
       setPending(false)
       return
     }
@@ -202,8 +202,8 @@ function AddTransactionDialog({ open, onClose }: { open: boolean; onClose: () =>
     setPending(false)
     invalidateTransactionData(queryClient)
     showToast({
-      message: receiptFailed ? "Transaction added, but the receipt could not be uploaded." : "Transaction added.",
-      action: { label: "Open", onClick: () => navigate(`/transactions?peek=${createdId}`) },
+      message: receiptFailed ? t("Transaction added, but the receipt could not be uploaded.") : t("Transaction added."),
+      action: { label: t("Open"), onClick: () => navigate(`/transactions?peek=${createdId}`) },
     })
     onClose()
   }
@@ -214,14 +214,14 @@ function AddTransactionDialog({ open, onClose }: { open: boolean; onClose: () =>
       onOpenChange={(next) => {
         if (!next) onClose()
       }}
-      title="Add transaction"
+      title={t("Add transaction")}
       direction={
         <SegmentedControl
-          label="Transaction type"
+          label={t("Transaction type")}
           value={type}
           options={[
-            { value: "expense", label: "Expense" },
-            { value: "income", label: "Income" },
+            { value: "expense", label: t("Expense") },
+            { value: "income", label: t("Income") },
           ]}
           onChange={(next) => {
             setType(next)
@@ -254,13 +254,11 @@ function AddTransactionDialog({ open, onClose }: { open: boolean; onClose: () =>
                 onClose()
                 navigate("/templates")
               }}
-            >
-              Manage
-            </Button>
+            >{t("Manage")}</Button>
           </>
         ) : null
       }
-      submitLabel="Add transaction"
+      submitLabel={t("Add transaction")}
       onSubmit={() => void submit()}
       pending={pending}
       error={errors.form}
@@ -275,8 +273,8 @@ function AddTransactionDialog({ open, onClose }: { open: boolean; onClose: () =>
         onChange={(event) => setAmount(event.target.value)}
       />
       <EntryName
-        aria-label="Title"
-        placeholder="Title"
+        aria-label={t("Title")}
+        placeholder={t("Title")}
         value={title}
         error={errors.title}
         onChange={(event) => setTitle(event.target.value)}
@@ -293,9 +291,9 @@ function AddTransactionDialog({ open, onClose }: { open: boolean; onClose: () =>
               icon={category ? undefined : ShapesIcon}
               leading={category ? <CategoryGlyph color={category.color} icon={category.icon} name={category.name} /> : undefined}
               set={Boolean(category)}
-              aria-label={category ? `Category ${category.name}` : undefined}
+              aria-label={category ? t("Category {name}", { name: categoryLabel(category.name) }) : undefined}
             >
-              {category?.name ?? "Category"}
+              {categoryLabel(category?.name) ?? t("Category")}
             </Pill>
           }
         />
@@ -304,8 +302,8 @@ function AddTransactionDialog({ open, onClose }: { open: boolean; onClose: () =>
           selected={tags}
           onChange={changeTags}
           trigger={
-            <Pill icon={TagIcon} set={tags.length > 0} aria-label={tags.length ? `Tags ${tags.join(", ")}` : undefined}>
-              {tags.length === 1 ? tags[0] : tags.length ? `${tags.length} tags` : "Tags"}
+            <Pill icon={TagIcon} set={tags.length > 0} aria-label={tags.length ? t("Tags {value}", { value: tags.join(", ") }) : undefined}>
+              {tags.length === 1 ? tags[0] : tags.length ? t("{length} tags", { length: tags.length }) : t("Tags")}
             </Pill>
           }
         />
@@ -315,19 +313,17 @@ function AddTransactionDialog({ open, onClose }: { open: boolean; onClose: () =>
             set={isReimbursement}
             aria-pressed={isReimbursement}
             onClick={() => setIsReimbursement(!isReimbursement)}
-          >
-            Reimbursement
-          </Pill>
+          >{t("Reimbursement")}</Pill>
         ) : null}
         <Pill
           icon={PaperclipIcon}
           set={Boolean(receipt)}
           onClick={() => fileRef.current?.click()}
           onClear={receipt ? () => setReceipt(null) : undefined}
-          clearLabel="Remove receipt"
-          aria-label={receipt ? `Receipt ${receipt.name}` : undefined}
+          clearLabel={t("Remove receipt")}
+          aria-label={receipt ? t("Receipt {name}", { name: receipt.name }) : undefined}
         >
-          {receipt?.name ?? "Receipt"}
+          {receipt?.name ?? t("Receipt")}
         </Pill>
         <input
           ref={fileRef}

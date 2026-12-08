@@ -1,3 +1,4 @@
+import { formatLocale, t } from "../i18n/messages"
 import { useState } from "react"
 import { useLocation } from "react-router-dom"
 import { BareMessage } from "../components/ui/Bare"
@@ -11,7 +12,7 @@ const DIGITS: Array<[number, string[]]> = [
   [7, ["111", "101", "101", "101", "111"]],
   [11, ["101", "101", "111", "001", "001"]],
 ]
-const MONTH = new Intl.DateTimeFormat("en-US", { month: "short" })
+const MONTH = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "short" })
 
 // A made-up spending calendar for the 17 weeks up to today; the busiest days spell 404.
 // The same seed draws the same light days on every visit.
@@ -71,16 +72,14 @@ function NotFoundPage() {
           months={calendar.months}
           today={calendar.today}
           twinkle={calendar.twinkle}
-          legend={["Less", "More"]}
+          legend={[t("Less"), t("More")]}
           entrance
         />
       }
-      title="This page does not exist"
+      title={t("This page does not exist")}
       detail={`${location.pathname}${location.search}`}
       action={
-        <LinkButton variant="primary" to="/">
-          Go to dashboard
-        </LinkButton>
+        <LinkButton variant="primary" to="/">{t("Go to dashboard")}</LinkButton>
       }
     />
   )

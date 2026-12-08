@@ -35,9 +35,9 @@ struct PortfolioActivityView: View {
         List {
             switch ledger {
             case nil:
-                LoadingStateSection(title: "Loading bookings")
+                LoadingStateSection(title: AppLanguage.text("Loading bookings"))
             case .failure(let error):
-                UnavailableStateSection(title: "Couldn't load bookings", systemImage: "exclamationmark.triangle", message: error.message) {
+                UnavailableStateSection(title: AppLanguage.text("Couldn't load bookings"), systemImage: "exclamationmark.triangle", message: error.message) {
                     await load()
                 }
             case .success(let ledger):
@@ -109,7 +109,7 @@ struct PortfolioActivityView: View {
                 await remove(removing)
             }
         }
-        .failureAlert("Couldn't complete the action", message: $failure)
+        .failureAlert(AppLanguage.text("Couldn't complete the action"), message: $failure)
         .sensoryFeedback(.success, trigger: committed)
     }
 
@@ -275,7 +275,7 @@ struct PortfolioActivityView: View {
 
     // "All time, Buy, Trading, Meridian World Equity UCITS ETF": what the list is filtered to.
     private var subtitle: String {
-        var parts = [filter.year.map(String.init) ?? "All time"]
+        var parts = [filter.year.map(String.init) ?? AppLanguage.text("All time")]
         if let kind = filter.kind {
             parts.append(kind.label)
         }

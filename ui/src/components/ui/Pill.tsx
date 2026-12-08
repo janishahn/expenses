@@ -1,3 +1,4 @@
+import { t } from "../../i18n/messages"
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react"
 import type { Icon } from "@phosphor-icons/react"
 import { XIcon } from "@phosphor-icons/react/X"
@@ -40,7 +41,7 @@ export const Pill = forwardRef<HTMLButtonElement, PillProps>(function Pill(
         {IconComponent ? <IconComponent aria-hidden="true" /> : leading}
         <span className={s.pillLabel}>{children}</span>
       </button>
-      <button type="button" className={s.pillX} aria-label={clearLabel ?? "Clear"} onClick={onClear}>
+      <button type="button" className={s.pillX} aria-label={clearLabel ?? t("Clear")} onClick={onClear}>
         <XIcon aria-hidden="true" />
       </button>
     </span>

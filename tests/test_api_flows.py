@@ -71,7 +71,7 @@ def test_transactions_reimbursements_and_deleted_lifecycle(
         txn_date=date.today(),
         txn_type="expense",
         amount_cents=2_500,
-        category_id=expense_category_id,
+        category_id=None,
         title="Lunch API flow",
         description="**Office** lunch with client",
         tags=["Office", "office"],
@@ -94,6 +94,16 @@ def test_transactions_reimbursements_and_deleted_lifecycle(
     assert response.status_code == 200
     results = response.json()["results"]
     assert any(row["expense"]["id"] == expense_txn_id for row in results)
+
+    response = api_client.get(
+        f"/api/reimbursements/{income_txn_id}/expense-search",
+        params={"q": "Ohne Kategorie"},
+        headers={"Accept-Language": "de"},
+    )
+    assert response.status_code == 200
+    assert any(
+        row["expense"]["id"] == expense_txn_id for row in response.json()["results"]
+    )
 
     response = api_client.post(
         f"/api/reimbursements/{income_txn_id}/allocations",

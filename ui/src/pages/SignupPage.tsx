@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { useState, type FormEvent } from "react"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { getApiErrorMessage, useAuth } from "../app/auth"
@@ -22,8 +23,8 @@ function SignupPage() {
     event.preventDefault()
     setErrorMessage("")
     const empty = {
-      username: username.trim() ? undefined : "Enter a username.",
-      password: password ? undefined : "Enter a password.",
+      username: username.trim() ? undefined : t("Enter a username."),
+      password: password ? undefined : t("Enter a password."),
     }
     setFieldErrors(empty)
     if (empty.username || empty.password) return
@@ -38,7 +39,7 @@ function SignupPage() {
       }
       navigate(`/login?${nextParams.toString()}`, { replace: true })
     } catch (error) {
-      setErrorMessage(getApiErrorMessage(error, "Unable to create account."))
+      setErrorMessage(getApiErrorMessage(error, t("Unable to create account.")))
     } finally {
       setSubmitting(false)
     }
@@ -46,19 +47,17 @@ function SignupPage() {
 
   return (
     <AuthCard
-      title="Create account"
+      title={t("Create account")}
       onSubmit={onSubmit}
-      submitLabel={submitting ? "Creating account…" : "Create account"}
+      submitLabel={submitting ? t("Creating account…") : t("Create account")}
       submitting={submitting}
       error={errorMessage}
       footer={
-        <LinkButton variant="ghost" to={loginHref}>
-          Sign in instead
-        </LinkButton>
+        <LinkButton variant="ghost" to={loginHref}>{t("Sign in instead")}</LinkButton>
       }
     >
       <FieldGrid stacked>
-        <Field label="Username" error={fieldErrors.username}>
+        <Field label={t("Username")} error={fieldErrors.username}>
           <TextField
             value={username}
             onChange={(event) => setUsername(event.target.value)}
@@ -70,7 +69,7 @@ function SignupPage() {
             autoFocus
           />
         </Field>
-        <Field label="Password" error={fieldErrors.password}>
+        <Field label={t("Password")} error={fieldErrors.password}>
           <TextField
             type="password"
             value={password}

@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { useId, useRef, useState, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { PencilSimpleIcon } from "@phosphor-icons/react/PencilSimple"
@@ -31,7 +32,7 @@ import { MenuItem, MenuSeparator } from "../components/ui/Menu"
 import { Field, FieldError, FieldGrid, Select, TextArea, TextField } from "../components/ui/TextField"
 import { Term } from "../components/ui/Term"
 import { showToast } from "../components/ui/toast-store"
-import { TERMS } from "../app/terms"
+import { term } from "../app/terms"
 import { DepotDialog } from "./DepotSettings"
 
 // Fields a new booking starts with, such as the security and kind when booking a split from a holding.
@@ -64,7 +65,7 @@ const SHARE_PLACES = 8
 const PRICE_PLACES = 6
 const RATIO = /^\s*(\d+)\s*[:/]\s*(\d+)\s*$/
 const ISIN = /^[A-Z]{2}[A-Z0-9]{9}\d$/
-const AMOUNT_ERROR = "Enter an amount, such as 12,50."
+const AMOUNT_ERROR = t("Enter an amount, such as 12,50.")
 
 // The typed values, kept as entered so a refused save loses nothing.
 type Form = {
@@ -136,7 +137,7 @@ function readDecimal(raw: string, places: number, rule: Rule, missing: string): 
   if (rule === "forbidden" || (rule === "optional" && !raw.trim())) return { value: null }
   if (!raw.trim()) return { value: null, error: missing }
   const parsed = parseScaled(raw, places)
-  return parsed ? { value: parsed } : { value: null, error: `Enter a number above 0 with at most ${places} decimals, such as 1,5.` }
+  return parsed ? { value: parsed } : { value: null, error: t("Enter a number above 0 with at most {places} decimals, such as 1,5.", { places }) }
 }
 
 function readAmount(raw: string, missing: string | null): Read<number> {
@@ -147,10 +148,10 @@ function readAmount(raw: string, missing: string | null): Read<number> {
 
 // A tax is signed on every kind: a refund is a negative tax.
 function readTax(raw: string, required: boolean): Read<number> {
-  if (!raw.trim()) return { value: 0, error: required ? "Enter the tax." : undefined }
+  if (!raw.trim()) return { value: 0, error: required ? t("Enter the tax.") : undefined }
   const cents = parseSignedAmountCents(raw)
   if (cents === null) return { value: 0, error: AMOUNT_ERROR }
-  return required && cents === 0 ? { value: 0, error: "Enter the tax." } : { value: cents }
+  return required && cents === 0 ? { value: 0, error: t("Enter the tax.") } : { value: cents }
 }
 
 // The cash fields; kinds without cash send zeros. The net is a figure signed by the kind: money
@@ -159,10 +160,10 @@ function readTax(raw: string, required: boolean): Read<number> {
 function readCash(kind: Kind, form: Form, grossText: string, netText: string) {
   if (!CASH.has(kind)) return { amounts: { gross_cents: 0, fee_cents: 0, tax_cents: 0, net_cents: 0 }, errors: {} }
   const gross = TRADE_AMOUNTS.has(kind) ? readAmount(grossText, null) : { value: 0 }
-  const fee = kind === "tax" ? { value: 0 } : readAmount(form.fee, kind === "fee" ? "Enter the fee." : null)
+  const fee = kind === "tax" ? { value: 0 } : readAmount(form.fee, kind === "fee" ? t("Enter the fee.") : null)
   // A fee may carry tax, as brokers' fee rows do; only a tax booking requires it.
   const tax = readTax(form.tax, kind === "tax")
-  const net: Read<number> = kind === "tax" ? { value: -tax.value } : readAmount(netText, "Enter the net amount.")
+  const net: Read<number> = kind === "tax" ? { value: -tax.value } : readAmount(netText, t("Enter the net amount."))
   const outgoing = kind === "buy" || kind === "fee"
   return {
     amounts: { gross_cents: gross.value, fee_cents: fee.value, tax_cents: tax.value, net_cents: outgoing ? -net.value : net.value },
@@ -175,20 +176,18 @@ function TaxDirection({ form }: { form: Form }) {
   const tax = parseSignedAmountCents(form.tax)
   if (!tax) return null
   return tax > 0 ? (
-    <Status>
-      Tax paid <Amount cents={tax} kind="expense" />
+    <Status>{t("Tax paid")} <Amount cents={tax} kind="expense" />
     </Status>
   ) : (
-    <Status>
-      Tax refund <Amount cents={-tax} kind="income" />
+    <Status>{t("Tax refund")} <Amount cents={-tax} kind="income" />
     </Status>
   )
 }
 
 function readSplit(ratio: string): Read<[number, number] | null> {
   const match = RATIO.exec(ratio)
-  if (!match || !Number(match[1]) || !Number(match[2])) return { value: null, error: "Enter a ratio such as 4:1." }
-  if (Number(match[1]) === Number(match[2])) return { value: null, error: "A split needs a ratio other than 1:1." }
+  if (!match || !Number(match[1]) || !Number(match[2])) return { value: null, error: t("Enter a ratio such as 4:1.") }
+  if (Number(match[1]) === Number(match[2])) return { value: null, error: t("A split needs a ratio other than 1:1.") }
   return { value: [Number(match[1]), Number(match[2])] }
 }
 
@@ -196,10 +195,10 @@ function readSecurity(kind: Kind, choice: string, isin: string, instruments: Por
   if (choice === OTHER_ISIN) {
     if (isin.trim()) return { value: isin.trim().toUpperCase() }
     // With nothing booked the ISIN field stands alone; a fee or tax may leave it empty.
-    return !instruments.length && SECURITY_OPTIONAL.has(kind) ? { value: null } : { value: null, error: "Enter an ISIN." }
+    return !instruments.length && SECURITY_OPTIONAL.has(kind) ? { value: null } : { value: null, error: t("Enter an ISIN.") }
   }
   if (choice) return { value: instruments.find((instrument) => String(instrument.id) === choice)?.isin ?? null }
-  return SECURITY_OPTIONAL.has(kind) ? { value: null } : { value: null, error: "Choose a security." }
+  return SECURITY_OPTIONAL.has(kind) ? { value: null } : { value: null, error: t("Choose a security.") }
 }
 
 // The booking as the API takes it, built from the kind's shape: fields the kind forbids go out
@@ -214,15 +213,15 @@ function readBooking(
   netText: string
 ): { payload: PortfolioTransactionIn | null; errors: Errors } {
   const shape = SHAPES[kind]
-  const quantity = readDecimal(form.shares, SHARE_PLACES, shape.quantity, "Enter the shares.")
-  const price = readDecimal(form.price, PRICE_PLACES, shape.price, "Enter the price.")
+  const quantity = readDecimal(form.shares, SHARE_PLACES, shape.quantity, t("Enter the shares."))
+  const price = readDecimal(form.price, PRICE_PLACES, shape.price, t("Enter the price."))
   const cash = readCash(kind, form, grossText, netText)
   const split: Read<[number, number] | null> = shape.split ? readSplit(form.ratio) : { value: null }
-  const carriedCost: Read<number> = shape.carried ? readAmount(form.carriedCost, "Enter the original cost.") : { value: 0 }
-  const acquired = shape.carried && !form.acquired ? "Enter the date it was bought." : undefined
+  const carriedCost: Read<number> = shape.carried ? readAmount(form.carriedCost, t("Enter the original cost.")) : { value: 0 }
+  const acquired = shape.carried && !form.acquired ? t("Enter the date it was bought.") : undefined
   const errors: Errors = {
-    depot: accountId === null ? "Choose a depot." : undefined,
-    date: date ? undefined : "Enter a date.",
+    depot: accountId === null ? t("Choose a depot.") : undefined,
+    date: date ? undefined : t("Enter a date."),
     security: security.error,
     shares: quantity.error,
     price: price.error,
@@ -265,7 +264,7 @@ export function BookingAmount({
     return `${formatCount(booking.split_numerator)}:${formatCount(booking.split_denominator)}`
   }
   if (booking.quantity_e8) {
-    return formatSigned(booking.kind === "transfer_out" ? -1 : 1, `${formatQuantity(booking.quantity_e8)} shares`)
+    return formatSigned(booking.kind === "transfer_out" ? -1 : 1, t("{quantity} shares", { quantity: formatQuantity(booking.quantity_e8) }))
   }
   return null
 }
@@ -275,24 +274,20 @@ export function BookingAmount({
 export function BookingMenuItems({ booking, onEdit }: { booking: PortfolioTransaction; onEdit: () => void }) {
   const queryClient = useQueryClient()
   const remove = async () => {
-    if (!(await confirmDialog({ title: "Delete this booking?", description: "This cannot be undone." }))) return
+    if (!(await confirmDialog({ title: t("Delete this booking?"), description: t("This cannot be undone.") }))) return
     try {
       await apiFetch(`/api/portfolio/transactions/${booking.id}`, { method: "DELETE" })
     } catch (failure) {
-      showToast({ message: getApiErrorMessage(failure, "Unable to delete the booking.") })
+      showToast({ message: getApiErrorMessage(failure, t("Unable to delete the booking.")) })
       return
     }
     await invalidatePortfolio(queryClient)
   }
   return (
     <>
-      <MenuItem icon={PencilSimpleIcon} onSelect={onEdit}>
-        Edit
-      </MenuItem>
+      <MenuItem icon={PencilSimpleIcon} onSelect={onEdit}>{t("Edit")}</MenuItem>
       <MenuSeparator />
-      <MenuItem icon={TrashIcon} danger onSelect={() => void remove()}>
-        Delete
-      </MenuItem>
+      <MenuItem icon={TrashIcon} danger onSelect={() => void remove()}>{t("Delete")}</MenuItem>
     </>
   )
 }
@@ -356,11 +351,11 @@ function KindFields({
   return (
     <>
       {shape.quantity !== "forbidden" ? (
-        <InputField label="Shares" error={errors.shares} value={form.shares} onChange={(value) => set("shares", value)} />
+        <InputField label={t("Shares")} error={errors.shares} value={form.shares} onChange={(value) => set("shares", value)} />
       ) : null}
       {shape.price !== "forbidden" ? (
         <InputField
-          label={kind === "dividend" ? "Per share" : "Price"}
+          label={kind === "dividend" ? t("Per share") : t("Price")}
           euro
           error={errors.price}
           value={form.price}
@@ -369,7 +364,7 @@ function KindFields({
       ) : null}
       {TRADE_AMOUNTS.has(kind) ? (
         <InputField
-          label={<Term label="Gross" definition={TERMS.Gross} />}
+          label={<Term {...term("Gross")} />}
           euro
           error={errors.gross}
           value={grossText}
@@ -377,15 +372,15 @@ function KindFields({
         />
       ) : null}
       {CASH.has(kind) && kind !== "tax" ? (
-        <InputField label="Fee" euro error={errors.fee} value={form.fee} onChange={(value) => set("fee", value)} />
+        <InputField label={t("Fee")} euro error={errors.fee} value={form.fee} onChange={(value) => set("fee", value)} />
       ) : null}
       {CASH.has(kind) ? (
-        <InputField label="Tax" euro error={errors.tax} value={form.tax} onChange={(value) => set("tax", value)} />
+        <InputField label={t("Tax")} euro error={errors.tax} value={form.tax} onChange={(value) => set("tax", value)} />
       ) : null}
       {/* A tax booking's net is its tax. */}
       {CASH.has(kind) && kind !== "tax" ? (
         <InputField
-          label={<Term label="Net" definition={TERMS.Net} />}
+          label={<Term {...term("Net")} />}
           euro
           error={errors.net}
           value={netText}
@@ -397,7 +392,7 @@ function KindFields({
       ) : null}
       {shape.split ? (
         <InputField
-          label="Ratio"
+          label={t("Ratio")}
           inputMode="text"
           placeholder="4:1"
           error={errors.ratio}
@@ -408,14 +403,14 @@ function KindFields({
       {shape.carried ? (
         <>
           <InputField
-            label={<Term label="Original cost" definition={TERMS["Original cost"]} />}
+            label={<Term {...term("Original cost")} />}
             euro
             error={errors.carriedCost}
             value={form.carriedCost}
             onChange={(value) => set("carriedCost", value)}
           />
           <InputField
-            label={<Term label="Originally bought" definition={TERMS["Originally bought"]} />}
+            label={<Term {...term("Originally bought")} />}
             type="date"
             error={errors.acquired}
             value={form.acquired}
@@ -452,7 +447,7 @@ export function DepotField({
   const depots = useDepots()
   const shown = (depots.data ?? []).filter((depot) => !depot.archived_at || depot.id === accountId)
   return (
-    <Field label="Depot" error={error}>
+    <Field label={t("Depot")} error={error}>
       <Select
         value={accountId ?? ""}
         onChange={(event) => {
@@ -461,16 +456,14 @@ export function DepotField({
         }}
       >
         {shown.some((depot) => depot.id === accountId) ? null : (
-          <option value={accountId ?? ""} disabled>
-            No depot
-          </option>
+          <option value={accountId ?? ""} disabled>{t("No depot")}</option>
         )}
         {shown.map((depot) => (
           <option key={depot.id} value={depot.id}>
             {depotName(shown, depot.id)}
           </option>
         ))}
-        <option value={NEW_DEPOT}>New depot…</option>
+        <option value={NEW_DEPOT}>{t("New depot…")}</option>
       </Select>
     </Field>
   )
@@ -493,17 +486,17 @@ function SecurityField({
   onChange: (value: string) => void
 }) {
   return (
-    <Field label="Security" error={error}>
+    <Field label={t("Security")} error={error}>
       <Select value={value} onChange={(event) => onChange(event.target.value)}>
         <option value="" disabled={!SECURITY_OPTIONAL.has(kind)}>
-          {SECURITY_OPTIONAL.has(kind) ? "No security" : ""}
+          {SECURITY_OPTIONAL.has(kind) ? t("No security") : ""}
         </option>
         {instruments.map((instrument) => (
           <option key={instrument.id} value={instrument.id}>
             {instrumentName(instrument)}
           </option>
         ))}
-        <option value={OTHER_ISIN}>Other ISIN…</option>
+        <option value={OTHER_ISIN}>{t("Other ISIN…")}</option>
       </Select>
     </Field>
   )
@@ -624,17 +617,17 @@ export function BookingDialog({
     if (edited.current) {
       if (asking.current) return
       asking.current = true
-      const discard = await confirmDialog({ title: "Discard this entry?", confirmLabel: "Discard", cancelLabel: "Keep editing" })
+      const discard = await confirmDialog({ title: t("Discard this entry?"), confirmLabel: t("Discard"), cancelLabel: t("Keep editing") })
       asking.current = false
       if (!discard) return
     }
     onClose()
   }
   const deleteBooking = async () => {
-    if (await confirmDialog({ title: "Delete this booking?", description: "This cannot be undone." })) remove.mutate()
+    if (await confirmDialog({ title: t("Delete this booking?"), description: t("This cannot be undone.") })) remove.mutate()
   }
 
-  const title = booking ? "Edit booking" : kind === "split" ? "Book split" : "Add booking"
+  const title = booking ? t("Edit booking") : kind === "split" ? t("Book split") : t("Add booking")
 
   return (
     <>
@@ -646,18 +639,14 @@ export function BookingDialog({
         title={title}
         footerStart={
           booking ? (
-            <Button variant="danger" disabled={pending} onClick={() => void deleteBooking()}>
-              Delete
-            </Button>
+            <Button variant="danger" disabled={pending} onClick={() => void deleteBooking()}>{t("Delete")}</Button>
           ) : undefined
         }
         footer={
           <>
-            <Button variant="ghost" disabled={pending} onClick={onClose}>
-              Cancel
-            </Button>
+            <Button variant="ghost" disabled={pending} onClick={onClose}>{t("Cancel")}</Button>
             <Button variant="primary" type="submit" form={formId} disabled={pending} aria-busy={save.isPending || undefined}>
-              {booking ? "Save" : title}
+              {booking ? t("Save") : title}
             </Button>
           </>
         }
@@ -672,7 +661,7 @@ export function BookingDialog({
           }}
         >
           <FieldGrid>
-            <Field label="Type">
+            <Field label={t("Type")}>
               <Select
                 value={kind}
                 onChange={(event) => {
@@ -697,7 +686,7 @@ export function BookingDialog({
               onNew={() => setAddingDepot(true)}
             />
             <InputField
-              label="Date"
+              label={t("Date")}
               type="date"
               error={errors.date}
               value={date}
@@ -737,13 +726,13 @@ export function BookingDialog({
               set={set}
               followNet={() => setForm((current) => ({ ...current, net: null }))}
             />
-            <Field label="Note">
+            <Field label={t("Note")}>
               <TextArea rows={2} maxLength={2000} value={form.note} onChange={(event) => set("note", event.target.value)} />
             </Field>
           </FieldGrid>
           {kind === "tax" ? <TaxDirection form={form} /> : null}
         </form>
-        {failure ? <FieldError>{getApiErrorMessage(failure, "Unable to save the booking.")}</FieldError> : null}
+        {failure ? <FieldError>{getApiErrorMessage(failure, t("Unable to save the booking."))}</FieldError> : null}
       </Dialog>
       {addingDepot ? (
         <DepotDialog

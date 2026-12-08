@@ -28,8 +28,8 @@ struct ImportExportView: View {
     var body: some View {
         List {
             Section("Export") {
-                exportButton("Transactions as CSV", systemImage: "tablecells", export: .csv)
-                exportButton("Portable archive", systemImage: "archivebox", export: .archive)
+                exportButton(AppLanguage.text("Transactions as CSV"), systemImage: "tablecells", export: .csv)
+                exportButton(AppLanguage.text("Portable archive"), systemImage: "archivebox", export: .archive)
                 if let exportError {
                     FieldError(exportError)
                 }
@@ -50,12 +50,12 @@ struct ImportExportView: View {
                     Button {
                         choosingFile = true
                     } label: {
-                        Label(file?.lastPathComponent ?? "Choose CSV file", systemImage: "doc.badge.plus")
+                        Label(file?.lastPathComponent ?? AppLanguage.text("Choose CSV file"), systemImage: "doc.badge.plus")
                     }
                     .disabled(previewing || importing)
 
                     if let file, let rows = preview?.rows, !rows.isEmpty {
-                        Button(importing ? "Importing…" : "Import \(rows.count) \(rows.count == 1 ? "transaction" : "transactions")") {
+                        Button(importing ? AppLanguage.text("Importing…") : (rows.count == 1 ? AppLanguage.text("Import 1 transaction") : AppLanguage.text("Import \(rows.count) transactions"))) {
                             Task { await commit(file) }
                         }
                         .fontWeight(.semibold)
@@ -72,7 +72,7 @@ struct ImportExportView: View {
                     }
                     if let importedCount {
                         Label {
-                            Text("Imported \(importedCount) \(importedCount == 1 ? "transaction" : "transactions")")
+                            Text(importedCount == 1 ? AppLanguage.text("Imported 1 transaction") : AppLanguage.text("Imported \(importedCount) transactions"))
                         } icon: {
                             Image(systemName: "checkmark.circle")
                                 .foregroundStyle(ExpensesTheme.income(for: scheme))
@@ -102,7 +102,7 @@ struct ImportExportView: View {
                             let category = model.knownCategories.first { $0.id == row.categoryID }
                             LedgerRow(
                                 title: row.title,
-                                detail: row.category ?? "Uncategorized",
+                                detail: row.category ?? AppLanguage.text("Uncategorized"),
                                 categoryID: row.categoryID,
                                 iconKey: category?.icon,
                                 categoryName: row.category,
@@ -176,7 +176,7 @@ struct ImportExportView: View {
         switch export {
         case .csv:
             guard let download = await model.exportUserCSV() else {
-                exportError = model.lastError?.message ?? "Couldn't export the transactions."
+                exportError = model.lastError?.message ?? AppLanguage.text("Couldn't export the transactions.")
                 return
             }
             let url = FileManager.default.temporaryDirectory.appendingPathComponent(download.filename)
@@ -188,7 +188,7 @@ struct ImportExportView: View {
             }
         case .archive:
             guard let url = await model.downloadPortableArchive() else {
-                exportError = model.lastError?.message ?? "Couldn't export the archive."
+                exportError = model.lastError?.message ?? AppLanguage.text("Couldn't export the archive.")
                 return
             }
             exportedFile = url
@@ -204,7 +204,7 @@ struct ImportExportView: View {
         defer { previewing = false }
         preview = await model.previewCSV(fileURL: url)
         if preview == nil {
-            importError = model.lastError?.message ?? "Couldn't read the file."
+            importError = model.lastError?.message ?? AppLanguage.text("Couldn't read the file.")
         }
     }
 
@@ -213,7 +213,7 @@ struct ImportExportView: View {
         importing = true
         defer { importing = false }
         guard let response = await model.commitCSV(fileURL: url) else {
-            importError = model.lastError?.message ?? "Couldn't import the file."
+            importError = model.lastError?.message ?? AppLanguage.text("Couldn't import the file.")
             return
         }
         importedCount = response.importedCount

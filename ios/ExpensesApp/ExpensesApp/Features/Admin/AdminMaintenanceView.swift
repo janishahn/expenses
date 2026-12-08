@@ -29,16 +29,16 @@ struct AdminMaintenanceView: View {
     var body: some View {
         List {
             if case .failure(let error) = purgeCount, error.statusCode == 403 {
-                AdminUnlockSection(title: "Admin access expired") {
+                AdminUnlockSection(title: AppLanguage.text("Admin access expired")) {
                     await loadPurgeCount()
                 }
             }
 
             Section {
-                jobButton("Database backup", systemImage: "externaldrive", job: .backup)
-                jobButton("All users’ transactions as CSV", systemImage: "tablecells", job: .csv)
-                jobButton("Rebuild monthly totals", systemImage: "arrow.triangle.2.circlepath", job: .rebuild)
-                jobButton("Post overdue recurring transactions", systemImage: "repeat", job: .catchUp)
+                jobButton(AppLanguage.text("Database backup"), systemImage: "externaldrive", job: .backup)
+                jobButton(AppLanguage.text("All users’ transactions as CSV"), systemImage: "tablecells", job: .csv)
+                jobButton(AppLanguage.text("Rebuild monthly totals"), systemImage: "arrow.triangle.2.circlepath", job: .rebuild)
+                jobButton(AppLanguage.text("Post overdue recurring transactions"), systemImage: "repeat", job: .catchUp)
                 NavigationLink {
                     LegacyImportView()
                 } label: {
@@ -59,16 +59,16 @@ struct AdminMaintenanceView: View {
                     choosingDays = true
                 } label: {
                     LabeledContent("Older than") {
-                        Text(days == 1 ? "1 day" : "\(days) days")
+                        Text(days == 1 ? AppLanguage.text("1 day") : AppLanguage.text("\(days) days"))
                             .monospacedDigit()
                             .foregroundStyle(.primary)
                     }
                 }
                 .tint(.primary)
                 .popover(isPresented: $choosingDays) {
-                    ValuePopover(title: "Days", text: String(days), keyboard: .numberPad, confirm: "Done") { raw in
+                    ValuePopover(title: AppLanguage.text("Days"), text: String(days), keyboard: .numberPad, confirm: AppLanguage.text("Done")) { raw in
                         guard let value = Int(raw.trimmingCharacters(in: .whitespaces)), (1...99_999).contains(value) else {
-                            return "Enter a whole number of days, at least 1."
+                            return AppLanguage.text("Enter a whole number of days, at least 1.")
                         }
                         days = value
                         purgeResult = nil
@@ -140,7 +140,7 @@ struct AdminMaintenanceView: View {
                 Task { await purge() }
             }
         } message: {
-            Text("Deleted more than \(days == 1 ? "1 day" : "\(days) days") ago. This cannot be undone.")
+            Text(days == 1 ? AppLanguage.text("Deleted more than 1 day ago. This cannot be undone.") : AppLanguage.text("Deleted more than \(days) days ago. This cannot be undone."))
         }
     }
 
@@ -155,16 +155,16 @@ struct AdminMaintenanceView: View {
     private var purgeTitle: String {
         switch purgeCount {
         case .success(0):
-            "No deleted transactions to purge"
+            AppLanguage.text("No deleted transactions to purge")
         case .success(let count):
-            count == 1 ? "Purge 1 transaction" : "Purge \(count) transactions"
+            count == 1 ? AppLanguage.text("Purge 1 transaction") : AppLanguage.text("Purge \(count) transactions")
         default:
-            "Purge"
+            AppLanguage.text("Purge")
         }
     }
 
     private var purgeConfirmTitle: String {
-        purgeableCount == 1 ? "Purge 1 deleted transaction?" : "Purge \(purgeableCount) deleted transactions?"
+        purgeableCount == 1 ? AppLanguage.text("Purge 1 deleted transaction?") : AppLanguage.text("Purge \(purgeableCount) deleted transactions?")
     }
 
     private func jobButton(_ title: String, systemImage: String, job: Job) -> some View {
@@ -203,7 +203,7 @@ struct AdminMaintenanceView: View {
         switch job {
         case .backup, .csv:
             guard let download = await (job == .backup ? model.downloadAdminDatabase() : model.exportAdminCSV()) else {
-                jobError = model.lastError?.message ?? "Couldn't download the file."
+                jobError = model.lastError?.message ?? AppLanguage.text("Couldn't download the file.")
                 return
             }
             let url = FileManager.default.temporaryDirectory.appendingPathComponent(download.filename)
@@ -215,22 +215,22 @@ struct AdminMaintenanceView: View {
             }
         case .rebuild:
             guard await model.rebuildRollups() != nil else {
-                jobError = model.lastError?.message ?? "Couldn't rebuild monthly totals."
+                jobError = model.lastError?.message ?? AppLanguage.text("Couldn't rebuild monthly totals.")
                 return
             }
-            jobResult = "Monthly totals rebuilt"
+            jobResult = AppLanguage.text("Monthly totals rebuilt")
         case .catchUp:
             guard let result = await model.recurringCatchUp() else {
-                jobError = model.lastError?.message ?? "Catch-up failed."
+                jobError = model.lastError?.message ?? AppLanguage.text("Catch-up failed.")
                 return
             }
-            let rules = { (count: Int) in count == 1 ? "1 rule" : "\(count) rules" }
+            let rules = { (count: Int) in count == 1 ? AppLanguage.text("1 rule") : AppLanguage.text("\(count) rules") }
             if result.updated {
-                jobResult = "Catch-up ran. Updated \(rules(result.advancedRules))"
+                jobResult = AppLanguage.text("Catch-up ran. Updated \(rules(result.advancedRules))")
             } else if result.overdueRules > 0 {
-                jobResult = "Catch-up ran. No updates. \(result.overdueRules == 1 ? "1 overdue rule remains" : "\(result.overdueRules) overdue rules remain")"
+                jobResult = result.overdueRules == 1 ? AppLanguage.text("Catch-up ran. No updates. 1 overdue rule remains") : AppLanguage.text("Catch-up ran. No updates. \(result.overdueRules) overdue rules remain")
             } else {
-                jobResult = "Catch-up ran. No updates needed"
+                jobResult = AppLanguage.text("Catch-up ran. No updates needed")
             }
         }
     }
@@ -250,10 +250,10 @@ struct AdminMaintenanceView: View {
         purging = true
         defer { purging = false }
         guard let result = await model.purgeDeleted(days: days) else {
-            purgeError = model.lastError?.message ?? "Couldn't purge deleted transactions."
+            purgeError = model.lastError?.message ?? AppLanguage.text("Couldn't purge deleted transactions.")
             return
         }
-        purgeResult = result.count == 1 ? "Purged 1 deleted transaction" : "Purged \(result.count) deleted transactions"
+        purgeResult = result.count == 1 ? AppLanguage.text("Purged 1 deleted transaction") : AppLanguage.text("Purged \(result.count) deleted transactions")
         await loadPurgeCount()
     }
 }

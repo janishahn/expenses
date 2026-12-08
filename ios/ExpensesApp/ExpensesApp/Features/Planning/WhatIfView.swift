@@ -14,15 +14,15 @@ private enum AdjustmentKind: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .removeRule:
-            "Remove Recurring Rule"
+            AppLanguage.text("Remove Recurring Rule")
         case .addRule:
-            "Add Recurring Rule"
+            AppLanguage.text("Add Recurring Rule")
         case .modifyRule:
-            "Change Recurring Rule"
+            AppLanguage.text("Change Recurring Rule")
         case .oneTime:
-            "One-Time Event"
+            AppLanguage.text("One-Time Event")
         case .adjustCategory:
-            "Category Estimate"
+            AppLanguage.text("Category Estimate")
         }
     }
 
@@ -52,11 +52,11 @@ private enum Repeat: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .monthly:
-            "Every month"
+            AppLanguage.text("Every month")
         case .yearly:
-            "Every year"
+            AppLanguage.text("Every year")
         case .weekly:
-            "Every week"
+            AppLanguage.text("Every week")
         }
     }
 }
@@ -96,9 +96,9 @@ struct WhatIfView: View {
         List {
             switch baseline?.result {
             case nil:
-                LoadingStateSection(title: "Loading forecast")
+                LoadingStateSection(title: AppLanguage.text("Loading forecast"))
             case .failure(let error):
-                UnavailableStateSection(title: "Couldn't load the forecast", systemImage: "exclamationmark.triangle", message: error.message) {
+                UnavailableStateSection(title: AppLanguage.text("Couldn't load the forecast"), systemImage: "exclamationmark.triangle", message: error.message) {
                     await loadBaseline()
                 }
             case .success(let data):
@@ -278,7 +278,7 @@ private struct WhatIfMetricsSection: View {
         Section {
             MetricGrid {
                 GridRow {
-                    Metric("Difference") {
+                    Metric(AppLanguage.text("Difference")) {
                         if let differenceCents {
                             AmountText(differenceCents, signed: true)
                                 .foregroundStyle(differenceCents > 0 ? ExpensesTheme.income(for: scheme) : .primary)
@@ -291,15 +291,15 @@ private struct WhatIfMetricsSection: View {
                     .gridCellColumns(2)
                 }
                 GridRow {
-                    Metric(lastMonth.map { "Baseline in \($0)" } ?? "Baseline") {
+                    Metric(lastMonth.map { AppLanguage.text("Baseline in \($0)") } ?? AppLanguage.text("Baseline")) {
                         AmountText(baselineCents)
                     } detail: {
                         Text("current rules and spending")
                     }
-                    Metric(lastMonth.map { "Scenario in \($0)" } ?? "Scenario") {
+                    Metric(lastMonth.map { AppLanguage.text("Scenario in \($0)") } ?? AppLanguage.text("Scenario")) {
                         AmountText(scenarioCents ?? baselineCents)
                     } detail: {
-                        Text(adjustmentCount == 0 ? "no adjustments" : adjustmentCount == 1 ? "after 1 adjustment" : "after \(adjustmentCount) adjustments")
+                        Text(adjustmentCount == 0 ? AppLanguage.text("no adjustments") : adjustmentCount == 1 ? AppLanguage.text("after 1 adjustment") : AppLanguage.text("after \(adjustmentCount) adjustments"))
                     }
                 }
             }
@@ -328,11 +328,11 @@ private struct WhatIfBalanceSection: View {
                 chart
                 ChartLegend {
                     if scenario != nil {
-                        ChartLegendItem(title: "Scenario", color: .primary, mark: .line)
-                        ChartLegendItem(title: "Baseline", color: .secondary, mark: .dash)
-                        ChartLegendItem(title: "Difference", color: differenceColor, mark: .area)
+                        ChartLegendItem(title: AppLanguage.text("Scenario"), color: .primary, mark: .line)
+                        ChartLegendItem(title: AppLanguage.text("Baseline"), color: .secondary, mark: .dash)
+                        ChartLegendItem(title: AppLanguage.text("Difference"), color: differenceColor, mark: .area)
                     } else {
-                        ChartLegendItem(title: "Baseline", color: .primary, mark: .line)
+                        ChartLegendItem(title: AppLanguage.text("Baseline"), color: .primary, mark: .line)
                     }
                 }
             }
@@ -342,26 +342,26 @@ private struct WhatIfBalanceSection: View {
     }
 
     private func title(_ index: Int) -> String {
-        index == 0 ? "Today" : CalendarMonth(months[index - 1].month).abbreviatedTitle
+        index == 0 ? AppLanguage.text("Today") : CalendarMonth(months[index - 1].month).abbreviatedTitle
     }
 
     private var chart: some View {
         let last = baseline.count - 1
-        let labels = ["Today"] + months.map { CalendarMonth($0.month).shortTitle }
+        let labels = [AppLanguage.text("Today")] + months.map { CalendarMonth($0.month).shortTitle }
         return Chart {
             if let scenario {
                 ForEach(baseline.indices, id: \.self) { index in
                     AreaMark(
-                        x: .value("Month", index),
-                        yStart: .value("Low", min(baseline[index], scenario[index])),
-                        yEnd: .value("High", max(baseline[index], scenario[index]))
+                        x: .value(AppLanguage.text("Month"), index),
+                        yStart: .value(AppLanguage.text("Low"), min(baseline[index], scenario[index])),
+                        yEnd: .value(AppLanguage.text("High"), max(baseline[index], scenario[index]))
                     )
                     .foregroundStyle(differenceColor)
                     .accessibilityHidden(true)
                 }
             }
             ForEach(baseline.indices, id: \.self) { index in
-                LineMark(x: .value("Month", index), y: .value("Balance", baseline[index]), series: .value("Series", "Baseline"))
+                LineMark(x: .value(AppLanguage.text("Month"), index), y: .value(AppLanguage.text("Balance"), baseline[index]), series: .value(AppLanguage.text("Series"), AppLanguage.text("Baseline")))
                     .foregroundStyle(scenario == nil ? Color.primary : Color.secondary)
                     .lineStyle(scenario == nil ? StrokeStyle(lineWidth: 2) : StrokeStyle(lineWidth: 1.25, dash: [4, 3]))
                     .accessibilityLabel("\(title(index)), baseline")
@@ -369,14 +369,14 @@ private struct WhatIfBalanceSection: View {
             }
             if let scenario {
                 ForEach(scenario.indices, id: \.self) { index in
-                    LineMark(x: .value("Month", index), y: .value("Balance", scenario[index]), series: .value("Series", "Scenario"))
+                    LineMark(x: .value(AppLanguage.text("Month"), index), y: .value(AppLanguage.text("Balance"), scenario[index]), series: .value(AppLanguage.text("Series"), AppLanguage.text("Scenario")))
                         .foregroundStyle(Color.primary)
                         .accessibilityLabel("\(title(index)), scenario")
                         .accessibilityValue(model.amountString(scenario[index]))
                 }
             }
             if let selected {
-                RuleMark(x: .value("Month", selected))
+                RuleMark(x: .value(AppLanguage.text("Month"), selected))
                     .foregroundStyle(Color.secondary.opacity(0.5))
                     .lineStyle(StrokeStyle(lineWidth: 1))
                     .accessibilityHidden(true)
@@ -386,17 +386,17 @@ private struct WhatIfBalanceSection: View {
             if let selected {
                 ChartTooltip(title: title(selected)) {
                     if let scenario {
-                        TooltipRow(label: "Scenario", color: .primary) {
+                        TooltipRow(label: AppLanguage.text("Scenario"), color: .primary) {
                             AmountText(scenario[selected])
                         }
-                        TooltipRow(label: "Baseline", color: .secondary) {
+                        TooltipRow(label: AppLanguage.text("Baseline"), color: .secondary) {
                             AmountText(baseline[selected])
                         }
-                        TooltipRow(label: "Difference", color: nil) {
+                        TooltipRow(label: AppLanguage.text("Difference"), color: nil) {
                             AmountText(scenario[selected] - baseline[selected], signed: true)
                         }
                     } else {
-                        TooltipRow(label: "Baseline", color: .primary) {
+                        TooltipRow(label: AppLanguage.text("Baseline"), color: .primary) {
                             AmountText(baseline[selected])
                         }
                     }
@@ -452,19 +452,19 @@ private struct AdjustmentRow: View {
     }
 
     private func ruleName(_ id: Int?) -> String {
-        rules.first { $0.id == id }?.name ?? "Recurring rule"
+        rules.first { $0.id == id }?.name ?? AppLanguage.text("Recurring rule")
     }
 
     private func title(_ kind: AdjustmentKind) -> String {
         switch kind {
         case .removeRule:
-            "Cancel \(ruleName(adjustment.ruleID))"
+            AppLanguage.text("Cancel \(ruleName(adjustment.ruleID))")
         case .modifyRule:
             ruleName(adjustment.ruleID)
         case .addRule, .oneTime:
             adjustment.name ?? ""
         case .adjustCategory:
-            categories.first { $0.id == adjustment.categoryID }?.name ?? "Category"
+            categories.first { $0.id == adjustment.categoryID }?.name.categoryDisplayName ?? AppLanguage.text("Category")
         }
     }
 
@@ -559,7 +559,7 @@ private struct AdjustmentSheet: View {
                                     }
                                 }
                             } label: {
-                                EntryChip(kind == .modifyRule ? "From \(month.abbreviatedTitle)" : month.abbreviatedTitle, systemImage: "calendar", isSet: true)
+                                EntryChip(kind == .modifyRule ? AppLanguage.text("From \(month.abbreviatedTitle)") : month.abbreviatedTitle, systemImage: "calendar", isSet: true)
                             }
                         }
                         if kind == .adjustCategory {
@@ -623,18 +623,18 @@ private struct AdjustmentSheet: View {
                     if rule.id == ruleID {
                         Image(systemName: "checkmark")
                     }
-                    Text(rule.name ?? "Recurring rule")
-                    Text(model.amountsHidden ? "Hidden amount" : AppFormatters.amount(rule.amountCents, currencyCode: rule.currencyCode))
+                    Text(rule.name ?? AppLanguage.text("Recurring rule"))
+                    Text(model.amountsHidden ? AppLanguage.text("Hidden amount") : AppFormatters.amount(rule.amountCents, currencyCode: rule.currencyCode))
                 }
             }
         } label: {
             if let rule {
-                EntryChip(rule.name ?? "Recurring rule", isSet: true) {
+                EntryChip(rule.name ?? AppLanguage.text("Recurring rule"), isSet: true) {
                     CategoryGlyph(categoryID: rule.categoryID, iconKey: rule.category?.icon, name: rule.category?.name, color: rule.category?.color)
                         .glyphColumn(18)
                 }
             } else {
-                EntryChip("Rule", systemImage: "repeat", isSet: false)
+                EntryChip(AppLanguage.text("Rule"), systemImage: "repeat", isSet: false)
             }
         }
         .accessibilityLabel("Rule")
@@ -646,34 +646,34 @@ private struct AdjustmentSheet: View {
         return Menu {
             Picker("Category", selection: $categoryID) {
                 ForEach(categories) { category in
-                    Label(category.name, systemImage: categorySymbolName(for: resolvedCategoryIconKey(category.icon, name: category.name)))
+                    Label(category.name.categoryDisplayName, systemImage: categorySymbolName(for: resolvedCategoryIconKey(category.icon, name: category.name)))
                         .tag(Optional(category.id))
                 }
             }
         } label: {
             if let category {
-                EntryChip(category.name, isSet: true) {
+                EntryChip(category.name.categoryDisplayName, isSet: true) {
                     CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                         .glyphColumn(18)
                 }
             } else {
-                EntryChip("Category", systemImage: "square.on.circle", isSet: false)
+                EntryChip(AppLanguage.text("Category"), systemImage: "square.on.circle", isSet: false)
             }
         }
         .accessibilityLabel("Category")
-        .accessibilityValue(category?.name ?? "")
+        .accessibilityValue(category?.name.categoryDisplayName ?? "")
     }
 
     private func submit() {
         let cents = AppFormatters.parseAmountCents(amount)
         let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        amountError = kind != .removeRule && cents == nil ? "Enter a valid amount." : nil
-        nameError = named && title.isEmpty ? "Enter a name." : nil
+        amountError = kind != .removeRule && cents == nil ? AppLanguage.text("Enter a valid amount.") : nil
+        nameError = named && title.isEmpty ? AppLanguage.text("Enter a name.") : nil
         choiceError = switch kind {
         case .removeRule, .modifyRule:
-            ruleID == nil ? "Choose a rule." : nil
+            ruleID == nil ? AppLanguage.text("Choose a rule.") : nil
         case .adjustCategory:
-            categoryID == nil ? "Choose a category." : nil
+            categoryID == nil ? AppLanguage.text("Choose a category.") : nil
         case .addRule, .oneTime:
             nil
         }

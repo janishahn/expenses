@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { useState, type FormEvent } from "react"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { getApiErrorMessage, getSafeRedirectTarget, useAuth } from "../app/auth"
@@ -22,8 +23,8 @@ function LoginPage() {
     event.preventDefault()
     setErrorMessage("")
     const empty = {
-      username: username.trim() ? undefined : "Enter your username.",
-      password: password ? undefined : "Enter your password.",
+      username: username.trim() ? undefined : t("Enter your username."),
+      password: password ? undefined : t("Enter your password."),
     }
     setFieldErrors(empty)
     if (empty.username || empty.password) return
@@ -32,7 +33,7 @@ function LoginPage() {
       await login({ username, password })
       navigate(getSafeRedirectTarget(redirectTarget, "/"), { replace: true })
     } catch (error) {
-      setErrorMessage(getApiErrorMessage(error, "Unable to sign in."))
+      setErrorMessage(getApiErrorMessage(error, t("Unable to sign in.")))
     } finally {
       setSubmitting(false)
     }
@@ -40,22 +41,20 @@ function LoginPage() {
 
   return (
     <AuthCard
-      title="Sign in"
+      title={t("Sign in")}
       onSubmit={onSubmit}
-      submitLabel={submitting ? "Signing in…" : "Sign in"}
+      submitLabel={submitting ? t("Signing in…") : t("Sign in")}
       submitting={submitting}
       error={errorMessage}
-      notice={searchParams.get("signup") === "success" ? "Account created. Sign in to continue." : undefined}
+      notice={searchParams.get("signup") === "success" ? t("Account created. Sign in to continue.") : undefined}
       footer={
         signupAllowed ? (
-          <LinkButton variant="ghost" to={signupHref}>
-            Create account
-          </LinkButton>
+          <LinkButton variant="ghost" to={signupHref}>{t("Create account")}</LinkButton>
         ) : null
       }
     >
       <FieldGrid stacked>
-        <Field label="Username" error={fieldErrors.username}>
+        <Field label={t("Username")} error={fieldErrors.username}>
           <TextField
             value={username}
             onChange={(event) => setUsername(event.target.value)}
@@ -67,7 +66,7 @@ function LoginPage() {
             autoFocus
           />
         </Field>
-        <Field label="Password" error={fieldErrors.password}>
+        <Field label={t("Password")} error={fieldErrors.password}>
           <TextField
             type="password"
             value={password}

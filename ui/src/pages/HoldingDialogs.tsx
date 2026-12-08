@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { useId, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiFetch, getApiErrorMessage } from "../app/api"
@@ -28,7 +29,7 @@ export function ManualPriceDialog({ instrument, onClose }: { instrument: Portfol
   const submit = () => {
     const micros = parseScaled(price, 6)
     if (micros === null || micros <= 0) {
-      setPriceError("Enter a price above 0, such as 238,15.")
+      setPriceError(t("Enter a price above 0, such as 238,15."))
       return
     }
     save.mutate(micros)
@@ -39,16 +40,12 @@ export function ManualPriceDialog({ instrument, onClose }: { instrument: Portfol
       onOpenChange={(next) => {
         if (!next && !save.isPending) onClose()
       }}
-      title="Set price"
+      title={t("Set price")}
       size="narrow"
       footer={
         <>
-          <Button variant="ghost" disabled={save.isPending} onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="primary" type="submit" form={formId} disabled={save.isPending || !date}>
-            Set price
-          </Button>
+          <Button variant="ghost" disabled={save.isPending} onClick={onClose}>{t("Cancel")}</Button>
+          <Button variant="primary" type="submit" form={formId} disabled={save.isPending || !date}>{t("Set price")}</Button>
         </>
       }
     >
@@ -61,10 +58,10 @@ export function ManualPriceDialog({ instrument, onClose }: { instrument: Portfol
         }}
       >
         <FieldGrid narrow>
-          <Field label="Date">
+          <Field label={t("Date")}>
             <TextField type="date" required value={date} max={localIsoDate()} onChange={(event) => setDate(event.target.value)} />
           </Field>
-          <Field label="Price" error={priceError}>
+          <Field label={t("Price")} error={priceError}>
             <TextField
               autoFocus
               inputMode="decimal"
@@ -78,7 +75,7 @@ export function ManualPriceDialog({ instrument, onClose }: { instrument: Portfol
           </Field>
         </FieldGrid>
       </form>
-      {save.error ? <FieldError>{getApiErrorMessage(save.error, "Unable to save the price.")}</FieldError> : null}
+      {save.error ? <FieldError>{getApiErrorMessage(save.error, t("Unable to save the price."))}</FieldError> : null}
     </Dialog>
   )
 }
@@ -105,16 +102,14 @@ export function SymbolDialog({ instrument, onClose }: { instrument: PortfolioIns
       onOpenChange={(next) => {
         if (!next && !save.isPending) onClose()
       }}
-      title="Change symbol"
+      title={t("Change symbol")}
       size="narrow"
-      warning="The symbol and its prices change for everyone who holds this security."
+      warning={t("The symbol and its prices change for everyone who holds this security.")}
       footer={
         <>
-          <Button variant="ghost" disabled={save.isPending} onClick={onClose}>
-            Cancel
-          </Button>
+          <Button variant="ghost" disabled={save.isPending} onClick={onClose}>{t("Cancel")}</Button>
           <Button variant="primary" type="submit" form={formId} disabled={save.isPending || !symbol.trim()}>
-            {save.isPending ? "Checking…" : "Change symbol"}
+            {save.isPending ? t("Checking…") : t("Change symbol")}
           </Button>
         </>
       }
@@ -128,21 +123,21 @@ export function SymbolDialog({ instrument, onClose }: { instrument: PortfolioIns
         }}
       >
         <FieldGrid narrow>
-          <Field label="Yahoo symbol">
+          <Field label={t("Yahoo symbol")}>
             <TextField
               autoFocus
               maxLength={32}
               autoCapitalize="characters"
               autoCorrect="off"
               spellCheck={false}
-              placeholder="EXS1.DE"
+              placeholder={t("EXS1.DE")}
               value={symbol}
               onChange={(event) => setSymbol(event.target.value)}
             />
           </Field>
         </FieldGrid>
       </form>
-      {save.error ? <FieldError>{getApiErrorMessage(save.error, "Unable to change the symbol.")}</FieldError> : null}
+      {save.error ? <FieldError>{getApiErrorMessage(save.error, t("Unable to change the symbol."))}</FieldError> : null}
     </Dialog>
   )
 }

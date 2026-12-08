@@ -49,9 +49,9 @@ struct AssistantView: View {
             } else {
                 List {
                     UnavailableStateSection(
-                        title: "Assistant unavailable",
+                        title: AppLanguage.text("Assistant unavailable"),
                         systemImage: "bubble.left",
-                        message: "The Assistant is turned off on this server."
+                        message: AppLanguage.text("The Assistant is turned off on this server.")
                     )
                 }
                 .expensesScreenStyle()
@@ -87,7 +87,7 @@ struct AssistantView: View {
         guard let turn = model.assistantTurns.last else { return }
         if streaming {
             itemsBeforeStream = Set(turn.items.map(\.id))
-            AccessibilityNotification.Announcement("Thinking").post()
+            AccessibilityNotification.Announcement(AppLanguage.text("Thinking")).post()
             return
         }
         let message: String
@@ -95,7 +95,7 @@ struct AssistantView: View {
         case .streaming:
             return
         case .stopped:
-            message = "Stopped"
+            message = AppLanguage.text("Stopped")
         case let .failed(error):
             message = error
         case .completed:
@@ -174,11 +174,11 @@ struct AssistantView: View {
                 Group {
                     switch model.assistantChatState {
                     case .loading:
-                        LoadingStateSection(title: "Loading chat")
+                        LoadingStateSection(title: AppLanguage.text("Loading chat"))
                             .containerRelativeFrame(.vertical)
                     case let .failed(message):
                         UnavailableStateSection(
-                            title: "Couldn't load the chat",
+                            title: AppLanguage.text("Couldn't load the chat"),
                             systemImage: "exclamationmark.triangle",
                             message: message,
                             retry: model.assistantChatID.map { id in { await model.openAssistantChat(id) } }
@@ -518,7 +518,7 @@ private struct AssistantComposer: View {
             .opacity(model.isAssistantStreaming || canSend ? 1 : 0.45)
             .animation(.easeOut(duration: 0.15), value: model.isAssistantStreaming)
             .disabled(!model.isAssistantStreaming && !canSend)
-            .accessibilityLabel(model.isAssistantStreaming ? "Stop" : "Send")
+            .accessibilityLabel(model.isAssistantStreaming ? AppLanguage.text("Stop") : AppLanguage.text("Send"))
             .accessibilityIdentifier(model.isAssistantStreaming ? "assistant.stop" : "assistant.send")
         }
     }
@@ -535,14 +535,14 @@ private let questionGap: CGFloat = 18
 // "Today", "Yesterday", a weekday within the week, then the date.
 private func chatWhen(_ date: Date, now: Date = .now) -> String {
     let calendar = Calendar.current
-    if calendar.isDateInToday(date) { return "Today" }
-    if calendar.isDateInYesterday(date) { return "Yesterday" }
+    if calendar.isDateInToday(date) { return AppLanguage.text("Today") }
+    if calendar.isDateInYesterday(date) { return AppLanguage.text("Yesterday") }
     let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0
-    if days < 7 { return date.formatted(.dateTime.weekday(.abbreviated)) }
+    if days < 7 { return date.formatted(Date.FormatStyle(locale: AppFormatters.displayLocale).weekday(.abbreviated)) }
     if calendar.isDate(date, equalTo: now, toGranularity: .year) {
-        return date.formatted(.dateTime.day().month(.abbreviated))
+        return date.formatted(Date.FormatStyle(locale: AppFormatters.displayLocale).day().month(.abbreviated))
     }
-    return date.formatted(.dateTime.day().month(.abbreviated).year())
+    return date.formatted(Date.FormatStyle(locale: AppFormatters.displayLocale).day().month(.abbreviated).year())
 }
 
 // Amounts in free text, masked like the web's: "€1,234.56", "1 234,56 €", "-12 EUR".
@@ -793,7 +793,7 @@ private struct AssistantAnswer: View {
     private var actions: some View {
         HStack(spacing: Spacing.xs) {
             if !turn.answer.isEmpty {
-                Button(copied ? "Copied" : "Copy Response", systemImage: copied ? "checkmark" : "doc.on.doc") {
+                Button(copied ? AppLanguage.text("Copied") : AppLanguage.text("Copy Response"), systemImage: copied ? "checkmark" : "doc.on.doc") {
                     UIPasteboard.general.string = turn.answer
                     copied = true
                 }
@@ -1130,7 +1130,7 @@ private struct AssistantApprovalCardView: View {
             .foregroundStyle(.secondary)
         case .failed:
             Label {
-                Text(shown(item.message ?? "Not applied", amountsHidden: model.amountsHidden))
+                Text(shown(item.message ?? AppLanguage.text("Not applied"), amountsHidden: model.amountsHidden))
                     .fixedSize(horizontal: false, vertical: true)
             } icon: {
                 Image(systemName: "exclamationmark.circle")
@@ -1159,21 +1159,21 @@ private struct AssistantActivity: View {
     private var label: String {
         let text: String
         if working {
-            text = items.last.map(Self.liveLabel) ?? "Thinking"
+            text = items.last.map(Self.liveLabel) ?? AppLanguage.text("Thinking")
         } else {
             // Only reads that finished count; a stopped turn's reasoning reads "Thought".
             let reads = items.filter { $0.kind == .tool && $0.state == .done }
             let seconds = items.reduce(0) { $0 + ($1.kind == .thinking ? $1.seconds ?? 0 : 0) }
             if reads.count > 1 {
-                text = "Reviewed \(reads.count) ledger views"
+                text = AppLanguage.text("Reviewed \(reads.count) ledger views")
             } else if let read = reads.first {
                 text = read.label
             } else if seconds > 0 {
-                text = "Thought for \(seconds)s"
+                text = AppLanguage.text("Thought for \(seconds)s")
             } else if let last = items.last, last.kind != .thinking {
                 text = Self.liveLabel(last)
             } else {
-                text = "Thought"
+                text = AppLanguage.text("Thought")
             }
         }
         return shown(text, amountsHidden: model.amountsHidden)
@@ -1186,7 +1186,7 @@ private struct AssistantActivity: View {
 
     static func liveLabel(_ item: AssistantItem) -> String {
         switch item.kind {
-        case .thinking: "Thinking"
+        case .thinking: AppLanguage.text("Thinking")
         case .note, .text: item.text
         case .tool: item.label
         case .approval: item.card?.title ?? ""
@@ -1205,7 +1205,7 @@ private struct AssistantActivity: View {
                         .expandedTouchArea(8)
                 }
                 .buttonStyle(.plain)
-                .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+                .accessibilityValue(expanded ? AppLanguage.text("Expanded") : AppLanguage.text("Collapsed"))
             } else {
                 head
             }
@@ -1309,7 +1309,7 @@ private struct AssistantStep: View {
                             .expandedTouchArea(4)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityValue(summaryShown ? "Expanded" : "Collapsed")
+                    .accessibilityValue(summaryShown ? AppLanguage.text("Expanded") : AppLanguage.text("Collapsed"))
                 } else {
                     WorkingLabel(text: title, working: running)
                 }
@@ -1338,8 +1338,8 @@ private struct AssistantStep: View {
     private var title: String {
         switch item.kind {
         case .thinking:
-            if item.state == .active { return "Thinking" }
-            return item.seconds.map { "Thought for \($0)s" } ?? "Thought"
+            if item.state == .active { return AppLanguage.text("Thinking") }
+            return item.seconds.map { AppLanguage.text("Thought for \($0)s") } ?? AppLanguage.text("Thought")
         case .note, .text:
             return shown(item.text, amountsHidden: model.amountsHidden)
         case .tool:

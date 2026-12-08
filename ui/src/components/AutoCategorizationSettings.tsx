@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { useState } from "react"
 import { useMutation } from "@tanstack/react-query"
 import { CheckCircleIcon } from "@phosphor-icons/react/CheckCircle"
@@ -26,31 +27,25 @@ const toPercent = (threshold: number) => String(Number((threshold * 100).toPreci
 
 function TrainingStatus({ settings }: { settings: AutoCategorizationSettingsData }) {
   const { training_status, trained_at, min_history } = settings
-  const previous = trained_at ? `Using the model from ${formatShortDate(trained_at)}` : null
-  const needs = `Needs ${min_history} categorized expenses with titles in 2 categories`
+  const previous = trained_at ? t("Using the model from {shortdate}", { shortdate: formatShortDate(trained_at) }) : null
+  const needs = t("Needs {minHistory} categorized expenses with titles in 2 categories", { minHistory: min_history })
   switch (training_status) {
     case "ready":
       return (
-        <Status icon={CheckCircleIcon} tone="ok" lines={trained_at ? [`Trained ${formatShortDateTime(trained_at)}`] : []}>
-          Active
-        </Status>
+        <Status icon={CheckCircleIcon} tone="ok" lines={trained_at ? [t("Trained {shortdatetime}", { shortdatetime: formatShortDateTime(trained_at) })] : []}>{t("Active")}</Status>
       )
     case "training":
-      return <Status icon={CircleNotchIcon}>{previous ? "Retraining" : "Training"}</Status>
+      return <Status icon={CircleNotchIcon}>{previous ? t("Retraining") : t("Training")}</Status>
     case "insufficient_data":
       return (
-        <Status icon={WarningCircleIcon} lines={previous ? [needs, previous] : [needs]}>
-          Not enough history
-        </Status>
+        <Status icon={WarningCircleIcon} lines={previous ? [needs, previous] : [needs]}>{t("Not enough history")}</Status>
       )
     case "failed":
       return (
-        <Status icon={WarningIcon} tone="bad" lines={[previous ?? "Retries at the next weekly check"]}>
-          Training failed
-        </Status>
+        <Status icon={WarningIcon} tone="bad" lines={[previous ?? t("Retries at the next weekly check")]}>{t("Training failed")}</Status>
       )
     case "untrained":
-      return <Status icon={HourglassIcon}>Waiting for the first training</Status>
+      return <Status icon={HourglassIcon}>{t("Waiting for the first training")}</Status>
   }
 }
 
@@ -88,8 +83,8 @@ export default function AutoCategorizationSettings({
   }
 
   return (
-    <Sheet title="Automatic categorization" body="flush">
-      <SettingRow label={<label htmlFor="auto-categorization-enabled">Categorize new expenses</label>}>
+    <Sheet title={t("Automatic categorization")} body="flush">
+      <SettingRow label={<label htmlFor="auto-categorization-enabled">{t("Categorize new expenses")}</label>}>
         <Switch
           id="auto-categorization-enabled"
           checked={enabled}
@@ -106,7 +101,7 @@ export default function AutoCategorizationSettings({
           }
         />
       ) : null}
-      <SettingRow label={<label htmlFor="auto-categorization-threshold">Minimum confidence</label>}>
+      <SettingRow label={<label htmlFor="auto-categorization-threshold">{t("Minimum confidence")}</label>}>
         <TextField
           id="auto-categorization-threshold"
           short
@@ -131,9 +126,9 @@ export default function AutoCategorizationSettings({
           }}
         />
       </SettingRow>
-      {invalid ? <SettingRow label={<FieldError>Enter a whole number from 0 to 100.</FieldError>} /> : null}
+      {invalid ? <SettingRow label={<FieldError>{t("Enter a whole number from 0 to 100.")}</FieldError>} /> : null}
       {save.error ? (
-        <SettingRow label={<FieldError>{getApiErrorMessage(save.error, "Unable to save automatic categorization.")}</FieldError>} />
+        <SettingRow label={<FieldError>{getApiErrorMessage(save.error, t("Unable to save automatic categorization."))}</FieldError>} />
       ) : null}
     </Sheet>
   )

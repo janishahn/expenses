@@ -1,3 +1,4 @@
+import { t } from "../../i18n/messages"
 import { useEffect, type ReactNode } from "react"
 import { CaretDownIcon } from "@phosphor-icons/react/CaretDown"
 import { XIcon } from "@phosphor-icons/react/X"
@@ -35,16 +36,15 @@ export function BulkBar({
   }, [shown])
   if (!shown) return null
   return (
-    <div role="toolbar" aria-label="Selected rows" className={clsx(s.floatLayer, s.bulk)}>
+    <div role="toolbar" aria-label={t("Selected rows")} className={clsx(s.floatLayer, s.bulk)}>
       {selectionMenu ? (
         <Menu
-          label="Selection"
+          label={t("Selection")}
           align="start"
           trigger={
             <button type="button" className={clsx(s.btn, s.btnGhost, s.bulkN)}>
               <span>
-                <span className={s.bulkCount}>{count}</span> selected
-              </span>
+                <span className={s.bulkCount}>{count}</span> {t("selected")}</span>
               <CaretDownIcon aria-hidden="true" />
             </button>
           }
@@ -53,11 +53,10 @@ export function BulkBar({
         </Menu>
       ) : (
         <span className={s.bulkN}>
-          <span className={s.bulkCount}>{count}</span> selected
-        </span>
+          <span className={s.bulkCount}>{count}</span> {t("selected")}</span>
       )}
       {children}
-      <IconButton icon={XIcon} label="Clear selection" onClick={onClear} />
+      <IconButton icon={XIcon} label={t("Clear selection")} onClick={onClear} />
     </div>
   )
 }

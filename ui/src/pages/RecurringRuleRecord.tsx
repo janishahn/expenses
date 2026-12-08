@@ -1,3 +1,5 @@
+import { language, t } from "../i18n/messages"
+import { categoryLabel } from "../app/categories"
 import { useState, type FormEvent, type ReactElement } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { TrashIcon } from "@phosphor-icons/react/Trash"
@@ -39,10 +41,10 @@ import { ruleFullView, useRuleRecord, useUpcoming, type Schedule } from "./recur
 
 const POSTED_COLUMNS: Columns = { columns: "110px minmax(0, 1fr) auto" }
 const UNITS: Array<{ value: IntervalUnit; label: string }> = [
-  { value: "day", label: "Days" },
-  { value: "week", label: "Weeks" },
-  { value: "month", label: "Months" },
-  { value: "year", label: "Years" },
+  { value: "day", label: t("Days") },
+  { value: "week", label: t("Weeks") },
+  { value: "month", label: t("Months") },
+  { value: "year", label: t("Years") },
 ]
 
 export function DatePopover({
@@ -141,7 +143,7 @@ export function RepeatsPopover({
   return (
     <Popover
       form
-      label="Repeats"
+      label={t("Repeats")}
       open={open}
       onOpenChange={(next) => {
         if (next) {
@@ -155,10 +157,10 @@ export function RepeatsPopover({
     >
       <form onSubmit={submit}>
         <FieldGrid narrow>
-          <Field label="Every">
+          <Field label={t("Every")}>
             <TextField type="number" inputMode="numeric" min={1} step={1} autoFocus value={count} onChange={(event) => setCount(event.target.value)} />
           </Field>
-          <Field label="Unit">
+          <Field label={t("Unit")}>
             <Select value={unit} onChange={(event) => setUnit(event.target.value as IntervalUnit)}>
               {UNITS.map((entry) => (
                 <option key={entry.value} value={entry.value}>
@@ -168,7 +170,7 @@ export function RepeatsPopover({
             </Select>
           </Field>
           {anchor && needsMonthDayPolicy(unit, anchor) ? (
-            <Field label="Short months">
+            <Field label={t("Short months")}>
               <Select value={policy} onChange={(event) => setPolicy(event.target.value as MonthDayPolicy)}>
                 {MONTH_DAY_POLICIES.map((entry) => (
                   <option key={entry.value} value={entry.value}>
@@ -191,13 +193,9 @@ export function RepeatsPopover({
 
 export function CurrencyMenu({ value, trigger, onSelect }: { value: Currency; trigger: ReactElement; onSelect: (value: Currency) => void }) {
   return (
-    <Menu label="Currency" align="start" trigger={trigger}>
-      <MenuItem checked={value === "EUR"} onSelect={() => onSelect("EUR")}>
-        Euro (€)
-      </MenuItem>
-      <MenuItem checked={value === "USD"} onSelect={() => onSelect("USD")}>
-        US dollar ($)
-      </MenuItem>
+    <Menu label={t("Currency")} align="start" trigger={trigger}>
+      <MenuItem checked={value === "EUR"} onSelect={() => onSelect("EUR")}>{t("Euro (€)")}</MenuItem>
+      <MenuItem checked={value === "USD"} onSelect={() => onSelect("USD")}>{t("US dollar ($)")}</MenuItem>
     </Menu>
   )
 }
@@ -207,18 +205,20 @@ type RuleRecord = ReturnType<typeof useRuleRecord>
 // The rule's name and amount, both edited in place.
 export function RuleHead({ record }: { record: RuleRecord }) {
   const { view: rule, errors, setError, save } = record
+  const frequency = repeatsText(rule.interval_unit, rule.interval_count)
+
   return (
     <>
       <InlineText
         variant="title"
-        label="Name"
+        label={t("Name")}
         value={rule.name ?? ""}
-        placeholder={rule.category?.name ?? "Untitled"}
+        placeholder={categoryLabel(rule.category?.name) ?? t("Untitled")}
         error={errors.name}
         onCancel={() => setError("name", null)}
         onSave={(next) => {
           if (!next.trim()) {
-            setError("name", "Enter a name.")
+            setError("name", t("Enter a name."))
             return false
           }
           return save("name", { name: next.trim() })
@@ -226,17 +226,17 @@ export function RuleHead({ record }: { record: RuleRecord }) {
       />
       <InlineText
         variant="amount"
-        label="Amount"
+        label={t("Amount")}
         inputMode="decimal"
         value={amountInput(rule.amount_cents)}
         display={<Amount cents={rule.amount_cents} kind={rule.type} currency={rule.currency_code} />}
-        detail={repeatsText(rule.interval_unit, rule.interval_count).toLowerCase()}
+        detail={language === "en" ? frequency.toLowerCase() : frequency}
         error={errors.amount}
         onCancel={() => setError("amount", null)}
         onSave={(next) => {
           const cents = parseAmountCents(next, rule.currency_code)
           if (cents === null) {
-            setError("amount", "Enter a valid amount.")
+            setError("amount", t("Enter a valid amount."))
             return false
           }
           return save("amount", { amount_cents: cents })
@@ -252,8 +252,8 @@ export function RuleProperties({ record, categories }: { record: RuleRecord; cat
   const category = categories.find((entry) => entry.id === rule.category_id) ?? rule.category
   return (
     <PropertyList>
-      <Property label="Type" editable error={errors.type}>
-        <Menu label="Type" align="start" trigger={<PropertyButton>{rule.type === "expense" ? "Expense" : "Income"}</PropertyButton>}>
+      <Property label={t("Type")} editable error={errors.type}>
+        <Menu label={t("Type")} align="start" trigger={<PropertyButton>{rule.type === "expense" ? t("Expense") : t("Income")}</PropertyButton>}>
           {(["expense", "income"] as const).map((next) => (
             <MenuItem
               key={next}
@@ -262,18 +262,18 @@ export function RuleProperties({ record, categories }: { record: RuleRecord; cat
                 if (rule.type === next) return
                 const fallback = categories.find((entry) => entry.type === next)
                 if (!fallback) {
-                  setError("type", `Add an ${next} category first.`)
+                  setError("type", t("Add an {next} category first.", { next }))
                   return
                 }
                 void save("type", { type: next, category_id: fallback.id })
               }}
             >
-              {next === "expense" ? "Expense" : "Income"}
+              {next === "expense" ? t("Expense") : t("Income")}
             </MenuItem>
           ))}
         </Menu>
       </Property>
-      <Property label="Category" editable error={errors.category}>
+      <Property label={t("Category")} editable error={errors.category}>
         <CategoryPicker
           categories={categories.filter((entry) => entry.type === rule.type)}
           selectedId={rule.category_id}
@@ -285,60 +285,60 @@ export function RuleProperties({ record, categories }: { record: RuleRecord; cat
               {category ? (
                 <>
                   <CategoryGlyph color={category.color} icon={category.icon} name={category.name} />
-                  {category.name}
+                  {categoryLabel(category.name)}
                 </>
               ) : (
-                "Uncategorized"
+                t("Uncategorized")
               )}
             </PropertyButton>
           }
         />
       </Property>
-      <Property label="Repeats" editable error={errors.repeats}>
+      <Property label={t("Repeats")} editable error={errors.repeats}>
         <RepeatsPopover
           value={schedule}
           anchor={rule.anchor_date}
-          submitLabel="Save"
+          submitLabel={t("Save")}
           onSave={(next) => void save("repeats", { interval_unit: next.unit, interval_count: next.count, month_day_policy: next.policy })}
           trigger={<PropertyButton>{scheduleText(rule.interval_unit, rule.interval_count, rule.anchor_date)}</PropertyButton>}
         />
       </Property>
-      <Property label="Starts" editable error={errors.starts}>
+      <Property label={t("Starts")} editable error={errors.starts}>
         <DatePopover
-          label="Starts"
+          label={t("Starts")}
           value={rule.anchor_date}
-          submitLabel="Save"
+          submitLabel={t("Save")}
           onSave={(next) => void save("starts", { anchor_date: next })}
           trigger={<PropertyButton>{fullDate(rule.anchor_date)}</PropertyButton>}
         />
       </Property>
-      <Property label="Ends" editable error={errors.ends}>
+      <Property label={t("Ends")} editable error={errors.ends}>
         <DatePopover
-          label="Ends"
+          label={t("Ends")}
           value={rule.end_date ?? rule.next_occurrence}
-          submitLabel="Save"
+          submitLabel={t("Save")}
           onSave={(next) => void save("ends", { end_date: next })}
-          clearLabel="No end"
+          clearLabel={t("No end")}
           onClear={rule.end_date ? () => void save("ends", { end_date: null }) : undefined}
-          trigger={<PropertyButton empty={!rule.end_date}>{rule.end_date ? fullDate(rule.end_date) : "Never"}</PropertyButton>}
+          trigger={<PropertyButton empty={!rule.end_date}>{rule.end_date ? fullDate(rule.end_date) : t("Never")}</PropertyButton>}
         />
       </Property>
-      <Property label="Currency" editable error={errors.currency}>
+      <Property label={t("Currency")} editable error={errors.currency}>
         <CurrencyMenu
           value={rule.currency_code}
           onSelect={(next) => {
             if (next !== rule.currency_code || errors.currency) void save("currency", { currency_code: next })
           }}
-          trigger={<PropertyButton>{rule.currency_code === "USD" ? "US dollar ($)" : "Euro (€)"}</PropertyButton>}
+          trigger={<PropertyButton>{rule.currency_code === "USD" ? t("US dollar ($)") : t("Euro (€)")}</PropertyButton>}
         />
       </Property>
-      <Property label="Post" error={errors.post}>
-        <Switch label="Post automatically" checked={rule.auto_post} onCheckedChange={(checked) => void save("post", { auto_post: checked })} />
-        {rule.auto_post ? "Automatically" : "Manually"}
+      <Property label={t("Post")} error={errors.post}>
+        <Switch label={t("Post automatically")} checked={rule.auto_post} onCheckedChange={(checked) => void save("post", { auto_post: checked })} />
+        {rule.auto_post ? t("Automatically") : t("Manually")}
       </Property>
-      <Property label="Weekends" error={errors.weekends}>
-        <Switch label="Skip weekends" checked={rule.skip_weekends} onCheckedChange={(checked) => void save("weekends", { skip_weekends: checked })} />
-        {rule.skip_weekends ? "Moved to Monday" : "Kept as scheduled"}
+      <Property label={t("Weekends")} error={errors.weekends}>
+        <Switch label={t("Skip weekends")} checked={rule.skip_weekends} onCheckedChange={(checked) => void save("weekends", { skip_weekends: checked })} />
+        {rule.skip_weekends ? t("Moved to Monday") : t("Kept as scheduled")}
       </Property>
     </PropertyList>
   )
@@ -349,15 +349,15 @@ export function RuleCost({ rule }: { rule: RecurringRule }) {
   if (rule.type !== "expense") return null
   const perYear = rule.monthly_equivalent_cents * 12
   return (
-    <PeekSection title="Cost">
+    <PeekSection title={t("Cost")}>
       <PropertyList>
-        <Property label="Per day">
+        <Property label={t("Per day")}>
           <Amount cents={Math.round(perYear / 365)} />
         </Property>
-        <Property label="Per year">
+        <Property label={t("Per year")}>
           <Amount cents={perYear} />
         </Property>
-        <Property label="5 years">
+        <Property label={t("5 years")}>
           <Amount cents={rule.monthly_equivalent_cents * 60} />
         </Property>
       </PropertyList>
@@ -374,11 +374,11 @@ export function RuleUpcoming({ rule }: { rule: RecurringRule }) {
   )
   const dates = (upcoming.data?.error ? [] : (upcoming.data?.occurrences ?? [])).filter((date) => !rule.end_date || date <= rule.end_date)
   return (
-    <PeekSection title="Upcoming">
+    <PeekSection title={t("Upcoming")}>
       {dates.length ? (
         <Status wrap>{nextDatesText(dates, now)}</Status>
       ) : (
-        <EmptyState inline>{upcoming.isLoading ? "Loading…" : "None"}</EmptyState>
+        <EmptyState inline>{upcoming.isLoading ? t("Loading…") : t("None")}</EmptyState>
       )}
     </PeekSection>
   )
@@ -396,17 +396,15 @@ export function RulePosted({ rule, limit }: { rule: RecurringRule; limit?: numbe
   const label = ruleLabel(rule)
   return (
     <PeekSection
-      title="Posted"
+      title={t("Posted")}
       action={
         limit !== undefined && occurrences.length > limit ? (
-          <Button variant="ghost" size="small" onClick={() => navigate(ruleFullView(rule.id))}>
-            All {occurrences.length}
-          </Button>
+          <Button variant="ghost" size="small" onClick={() => navigate(ruleFullView(rule.id))}>{t("All {length}", { length: occurrences.length })}</Button>
         ) : undefined
       }
     >
       {occurrences.length ? (
-        <List flat label="Posted">
+        <List flat label={t("Posted")}>
           {occurrences.slice(0, limit).map((occurrence) => {
             const date = occurrence.occurrence_date ? fullDate(occurrence.occurrence_date) : "–"
             const title = occurrence.title && occurrence.title !== label ? occurrence.title : null
@@ -414,7 +412,7 @@ export function RulePosted({ rule, limit }: { rule: RecurringRule; limit?: numbe
               <Row
                 key={occurrence.id}
                 {...POSTED_COLUMNS}
-                label={title ? `${title} on ${date}` : date}
+                label={title ? t("{title} on {date}", { title, date }) : date}
                 onOpen={() => navigate(`/transactions/${occurrence.id}`)}
               >
                 <Cell tone="muted">{date}</Cell>
@@ -428,7 +426,7 @@ export function RulePosted({ rule, limit }: { rule: RecurringRule; limit?: numbe
         </List>
       ) : (
         <EmptyState inline>
-          {posted.isLoading ? "Loading…" : posted.isError ? getApiErrorMessage(posted.error, "Unable to load posted transactions.") : "None yet"}
+          {posted.isLoading ? t("Loading…") : posted.isError ? getApiErrorMessage(posted.error, t("Unable to load posted transactions.")) : t("None yet")}
         </EmptyState>
       )}
     </PeekSection>
@@ -444,19 +442,17 @@ export function RuleMenuItems({ rule, onDeleted }: { rule: RecurringRule; onDele
       icon={TrashIcon}
       danger
       onSelect={async () => {
-        if (!(await confirmDialog({ title: `Delete recurring rule "${label}"?`, confirmLabel: "Delete", tone: "danger" }))) return
+        if (!(await confirmDialog({ title: t("Delete recurring rule \"{label}\"?", { label }), confirmLabel: t("Delete"), tone: "danger" }))) return
         try {
           await apiFetch(`/api/recurring/${rule.id}`, { method: "DELETE" })
         } catch (failure) {
-          showToast({ message: getApiErrorMessage(failure, "Unable to delete the rule.") })
+          showToast({ message: getApiErrorMessage(failure, t("Unable to delete the rule.")) })
           return
         }
         onDeleted()
         queryClient.removeQueries({ queryKey: ["recurring", rule.id] })
         void queryClient.invalidateQueries({ queryKey: ["recurring"], exact: true })
       }}
-    >
-      Delete recurring rule
-    </MenuItem>
+    >{t("Delete recurring rule")}</MenuItem>
   )
 }

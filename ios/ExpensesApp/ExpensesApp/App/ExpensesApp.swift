@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct ExpensesApp: App {
+    @AppStorage(AppLanguage.preferenceKey) private var language = AppLanguage.system
     @State private var model = AppModel()
 
     init() {
@@ -15,6 +16,7 @@ struct ExpensesApp: App {
                 RootView()
                     .environment(model)
             }
+            .environment(\.locale, language == .system ? .current : AppLanguage.locale)
             .protectSensitiveSnapshots()
         }
     }

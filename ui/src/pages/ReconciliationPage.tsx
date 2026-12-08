@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { useRef, useState, type ReactElement } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { Icon } from "@phosphor-icons/react"
@@ -64,20 +65,24 @@ type View = "open" | "resolved"
 type OpenStatus = "suggested" | "ambiguous" | "missing"
 
 const PAGE_SIZE = 50
-const IGNORE_REASONS: Array<{ label: string; icon: Icon }> = [
-  { label: "Cash withdrawal", icon: MoneyIcon },
-  { label: "Transfer between my accounts", icon: ArrowsLeftRightIcon },
-  { label: "Not something I track", icon: EyeSlashIcon },
+const IGNORE_REASONS: Array<{ value: string; label: string; icon: Icon }> = [
+  { value: "Cash withdrawal", label: t("Cash withdrawal"), icon: MoneyIcon },
+  { value: "Transfer between my accounts", label: t("Transfer between my accounts"), icon: ArrowsLeftRightIcon },
+  { value: "Not something I track", label: t("Not something I track"), icon: EyeSlashIcon },
 ]
+function ignoreReasonText(reason: string): string {
+  return IGNORE_REASONS.find((entry) => entry.value === reason)?.label ?? reason
+}
+
 const BANDS: Array<{ status: OpenStatus; label: string; icon: Icon }> = [
-  { status: "suggested", label: "Suggested match", icon: SealCheckIcon },
-  { status: "ambiguous", label: "Several matches", icon: GitForkIcon },
-  { status: "missing", label: "No match", icon: CircleDashedIcon },
+  { status: "suggested", label: t("Suggested match"), icon: SealCheckIcon },
+  { status: "ambiguous", label: t("Several matches"), icon: GitForkIcon },
+  { status: "missing", label: t("No match"), icon: CircleDashedIcon },
 ]
-const OUTCOMES: Record<BankRowResolution, { label: string; icon: Icon }> = {
-  matched: { label: "Matched", icon: LinkSimpleIcon },
-  created: { label: "Created", icon: PlusCircleIcon },
-  ignored: { label: "Ignored", icon: EyeSlashIcon },
+const OUTCOMES: Record<BankRowResolution, { label: string; empty: string; icon: Icon }> = {
+  matched: { label: t("Matched"), empty: t("No matched rows"), icon: LinkSimpleIcon },
+  created: { label: t("Created"), empty: t("No created rows"), icon: PlusCircleIcon },
+  ignored: { label: t("Ignored"), empty: t("No ignored rows"), icon: EyeSlashIcon },
 }
 
 // The match cell drops beside the peek, and the row actions too when the list is tight, since the
@@ -97,7 +102,7 @@ const RESOLVED_COLUMNS: Columns = {
 }
 const CANDIDATE_COLUMNS: Columns = { columns: "16px 18px minmax(0, 1fr) auto auto" }
 
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`
+const rowCount = (count: number) => (count === 1 ? t("{count} row", { count: count }) : t("{count} rows", { count: count }))
 const rowKind = (row: BankStatementRow) => (row.amount_cents > 0 ? "income" : "expense")
 
 function BankAmount({ row }: { row: BankStatementRow }) {
@@ -114,25 +119,21 @@ function IgnoreMenu({
   onOtherReason: () => void
 }) {
   return (
-    <Menu label="Ignore" trigger={trigger}>
+    <Menu label={t("Ignore")} trigger={trigger}>
       {IGNORE_REASONS.map((reason) => (
-        <MenuItem key={reason.label} icon={reason.icon} onSelect={() => onIgnore(reason.label)}>
+        <MenuItem key={reason.value} icon={reason.icon} onSelect={() => onIgnore(reason.value)}>
           {reason.label}
         </MenuItem>
       ))}
       <MenuSeparator />
-      <MenuItem icon={PencilSimpleIcon} onSelect={onOtherReason}>
-        Other reason…
-      </MenuItem>
+      <MenuItem icon={PencilSimpleIcon} onSelect={onOtherReason}>{t("Other reason…")}</MenuItem>
     </Menu>
   )
 }
 
 function ignoreTrigger(disabled = false) {
   return (
-    <Button variant="ghost" disabled={disabled}>
-      Ignore
-      <CaretDownIcon aria-hidden="true" />
+    <Button variant="ghost" disabled={disabled}>{t("Ignore")}<CaretDownIcon aria-hidden="true" />
     </Button>
   )
 }
@@ -183,7 +184,7 @@ function OpenRowPeek({
 
   return (
     <Peek
-      parent="Reconcile"
+      parent={t("Reconcile")}
       title={title}
       onClose={onClose}
       footer={
@@ -192,45 +193,39 @@ function OpenRowPeek({
             variant={hasCandidates ? "primary" : "quiet"}
             disabled={!selected || pending}
             onClick={() => selected && onMatch(selected, canSetAmount && setAmount)}
-          >
-            Match
-          </Button>
-          <Button variant={hasCandidates ? "quiet" : "primary"} disabled={pending} onClick={onCreate}>
-            Create…
-          </Button>
+          >{t("Match")}</Button>
+          <Button variant={hasCandidates ? "quiet" : "primary"} disabled={pending} onClick={onCreate}>{t("Create…")}</Button>
         </>
       }
       footerEnd={<IgnoreMenu trigger={ignoreTrigger(pending)} onIgnore={onIgnore} onOtherReason={onOtherReason} />}
     >
       <PeekHeadline title={title} figure={<BankAmount row={row} />} />
       <PropertyList>
-        <Property label="Booked">{formatShortDate(row.booking_date)}</Property>
-        <Property label="Account">{row.account_label}</Property>
-        {row.payee && row.booking_text ? <Property label="Booking text">{row.booking_text}</Property> : null}
-        {row.purpose ? <Property label="Purpose">{row.purpose}</Property> : null}
+        <Property label={t("Booked")}>{formatShortDate(row.booking_date)}</Property>
+        <Property label={t("Account")}>{row.account_label}</Property>
+        {row.payee && row.booking_text ? <Property label={t("Booking text")}>{row.booking_text}</Property> : null}
+        {row.purpose ? <Property label={t("Purpose")}>{row.purpose}</Property> : null}
       </PropertyList>
-      <PeekSection title="Match">
+      <PeekSection title={t("Match")}>
         {hasCandidates ? null : (
-          <EmptyState inline>
-            No transaction with <BankAmount row={row} /> within 5 days.
-          </EmptyState>
+          <EmptyState inline>{t("No transaction with")} <BankAmount row={row} /> {t("within 5 days.")}</EmptyState>
         )}
         <TextField
           type="search"
           icon={MagnifyingGlassIcon}
-          aria-label="Find a transaction"
-          placeholder={hasCandidates ? "Find another transaction" : "Find a transaction"}
+          aria-label={t("Find a transaction")}
+          placeholder={hasCandidates ? t("Find another transaction") : t("Find a transaction")}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onClear={() => setQuery("")}
         />
         {listed.length ? (
           <RadioGroup
-            label="Transactions"
+            label={t("Transactions")}
             value={selected ? String(selected.id) : null}
             onValueChange={(value) => setSelected(listed.find((item) => String(item.id) === value) ?? null)}
           >
-            <List flat label="Transactions">
+            <List flat label={t("Transactions")}>
               {listed.map((item) => (
                 <Row
                   key={item.id}
@@ -251,13 +246,12 @@ function OpenRowPeek({
             </List>
           </RadioGroup>
         ) : search && results.isSuccess ? (
-          <EmptyState inline>No matching transactions</EmptyState>
+          <EmptyState inline>{t("No matching transactions")}</EmptyState>
         ) : null}
         {selected && canSetAmount ? (
           <PropertyList>
-            <Property label="Amount">
-              <Switch label="Set the amount to the bank amount" checked={setAmount} onCheckedChange={setSetAmount} />
-              Change <Amount cents={selected.amount_cents} kind={selected.type} /> to <BankAmount row={row} />
+            <Property label={t("Amount")}>
+              <Switch label={t("Set the amount to the bank amount")} checked={setAmount} onCheckedChange={setSetAmount} />{t("Change")} <Amount cents={selected.amount_cents} kind={selected.type} /> {t("to")} <BankAmount row={row} />
             </Property>
           </PropertyList>
         ) : null}
@@ -282,36 +276,34 @@ function ResolvedRowPeek({
   const title = bankRowTitle(row)
   return (
     <Peek
-      parent="Reconcile"
+      parent={t("Reconcile")}
       title={title}
       onClose={onClose}
       footer={
-        <Button variant="quiet" icon={ArrowCounterClockwiseIcon} disabled={pending} onClick={onReopen}>
-          Reopen
-        </Button>
+        <Button variant="quiet" icon={ArrowCounterClockwiseIcon} disabled={pending} onClick={onReopen}>{t("Reopen")}</Button>
       }
     >
       <PeekHeadline title={title} figure={<BankAmount row={row} />} />
       <PropertyList>
-        <Property label="Booked">{formatShortDate(row.booking_date)}</Property>
-        <Property label="Account">{row.account_label}</Property>
-        <Property label="Outcome" icon={outcome.icon}>
+        <Property label={t("Booked")}>{formatShortDate(row.booking_date)}</Property>
+        <Property label={t("Account")}>{row.account_label}</Property>
+        <Property label={t("Outcome")} icon={outcome.icon}>
           {outcome.label}
         </Property>
         {row.resolution === "ignored" ? (
-          <Property label="Reason" empty={!row.ignore_reason}>
-            {row.ignore_reason ?? "None"}
+          <Property label={t("Reason")} empty={!row.ignore_reason}>
+            {row.ignore_reason ? ignoreReasonText(row.ignore_reason) : t("None")}
           </Property>
         ) : transaction ? (
-          <Property label="Transaction">
+          <Property label={t("Transaction")}>
             <PropertyLink to={`/transactions/${transaction.id}`} end={<Amount cents={transaction.amount_cents} kind={transaction.type} />}>
               {candidateTitle(transaction)}
             </PropertyLink>
           </Property>
         ) : null}
-        {row.resolved_at ? <Property label="Resolved">{formatShortDate(row.resolved_at)}</Property> : null}
-        {row.payee && row.booking_text ? <Property label="Booking text">{row.booking_text}</Property> : null}
-        {row.purpose ? <Property label="Purpose">{row.purpose}</Property> : null}
+        {row.resolved_at ? <Property label={t("Resolved")}>{formatShortDate(row.resolved_at)}</Property> : null}
+        {row.payee && row.booking_text ? <Property label={t("Booking text")}>{row.booking_text}</Property> : null}
+        {row.purpose ? <Property label={t("Purpose")}>{row.purpose}</Property> : null}
       </PropertyList>
     </Peek>
   )
@@ -383,29 +375,27 @@ function ReconciliationPage() {
     .sort((a, b) => (b.last_import_at ?? "").localeCompare(a.last_import_at ?? ""))[0]
   // The view row stays in every state, so the page does not move when the rows arrive.
   const viewRow = (
-    <ViewRow end={isDesktop && latestImport?.last_import_at ? `${latestImport.label} last imported ${shortDateLabel(latestImport.last_import_at.slice(0, 10))}` : null}>
+    <ViewRow end={isDesktop && latestImport?.last_import_at ? t("{label} last imported {value}", { label: latestImport.label, value: shortDateLabel(latestImport.last_import_at.slice(0, 10)) }) : null}>
       <SegmentedControl
-        label="Reconcile view"
+        label={t("Reconcile view")}
         value={view}
         options={[
-          { value: "open", label: "To review", count: openTotal || undefined },
-          { value: "resolved", label: "Resolved" },
+          { value: "open", label: t("To review"), count: openTotal || undefined },
+          { value: "resolved", label: t("Resolved") },
         ]}
         onChange={(next) => update({ view: next === "open" ? null : next, outcome: null, page: null, peek: null })}
       />
       {accounts.length ? (
         <Menu
-          label="Account"
+          label={t("Account")}
           align="start"
           trigger={
             <Pill icon={BankIcon} set={account !== null}>
-              {account ?? "All accounts"}
+              {account ?? t("All accounts")}
             </Pill>
           }
         >
-          <MenuItem checked={account === null} onSelect={() => update({ account: null, page: null, peek: null })}>
-            All accounts
-          </MenuItem>
+          <MenuItem checked={account === null} onSelect={() => update({ account: null, page: null, peek: null })}>{t("All accounts")}</MenuItem>
           {accounts.map((entry) => (
             <MenuItem
               key={entry.label}
@@ -419,17 +409,15 @@ function ReconciliationPage() {
       ) : null}
       {view === "resolved" ? (
         <Menu
-          label="Outcome"
+          label={t("Outcome")}
           align="start"
           trigger={
-            <Pill icon={FunnelIcon} set={outcome !== null} aria-label={`Outcome: ${outcome ? OUTCOMES[outcome].label : "All outcomes"}`}>
-              {isDesktop || outcome ? (outcome ? OUTCOMES[outcome].label : "All outcomes") : null}
+            <Pill icon={FunnelIcon} set={outcome !== null} aria-label={t("Outcome: {value}", { value: outcome ? OUTCOMES[outcome].label : t("All outcomes") })}>
+              {isDesktop || outcome ? (outcome ? OUTCOMES[outcome].label : t("All outcomes")) : null}
             </Pill>
           }
         >
-          <MenuItem checked={outcome === null} onSelect={() => update({ outcome: null, page: null, peek: null })}>
-            All outcomes
-          </MenuItem>
+          <MenuItem checked={outcome === null} onSelect={() => update({ outcome: null, page: null, peek: null })}>{t("All outcomes")}</MenuItem>
           {(Object.keys(OUTCOMES) as BankRowResolution[]).map((key) => (
             <MenuItem
               key={key}
@@ -444,29 +432,29 @@ function ReconciliationPage() {
       ) : null}
     </ViewRow>
   )
-  const importLabel = isDesktop ? "Import statement" : "Import"
+  const importLabel = isDesktop ? t("Import statement") : t("Import")
   const loadingPanel = (
     <Panel
-      title="Reconcile"
+      title={t("Reconcile")}
       actions={
         <>
-          <Button variant="primary" icon={UploadSimpleIcon} aria-label="Import statement" disabled>
+          <Button variant="primary" icon={UploadSimpleIcon} aria-label={t("Import statement")} disabled>
             {importLabel}
           </Button>
-          <IconButton icon={DotsThreeIcon} label="More actions" disabled />
+          <IconButton icon={DotsThreeIcon} label={t("More actions")} disabled />
         </>
       }
       viewRow={viewRow}
     >
-      <LoadingBody label="Loading bank rows…" />
+      <LoadingBody label={t("Loading bank rows…")} />
     </Panel>
   )
 
   if (rows.isLoading || accountsQuery.isLoading) return loadingPanel
   if (rows.error || accountsQuery.error || !rows.data || !accountsQuery.data) {
     return (
-      <Panel title="Reconcile" viewRow={viewRow}>
-        <ErrorBody message="Unable to load bank rows." />
+      <Panel title={t("Reconcile")} viewRow={viewRow}>
+        <ErrorBody message={t("Unable to load bank rows.")} />
       </Panel>
     )
   }
@@ -627,7 +615,7 @@ function ReconciliationPage() {
         leaving.current -= 1
         refresh(false)
       }
-      return getApiErrorMessage(failure, "Unable to update this bank row.")
+      return getApiErrorMessage(failure, t("Unable to update this bank row."))
     } finally {
       setPendingIds((current) => new Set([...current].filter((id) => !ids.includes(id))))
     }
@@ -638,12 +626,12 @@ function ReconciliationPage() {
       message: finalMessage,
       action: undo
         ? {
-            label: "Undo",
+            label: t("Undo"),
             onClick: async () => {
               try {
                 await enqueue(undo)
               } catch (failure) {
-                showToast({ message: getApiErrorMessage(failure, "Unable to undo the change.") })
+                showToast({ message: getApiErrorMessage(failure, t("Unable to undo the change.")) })
               }
               refresh(transactions)
             },
@@ -665,7 +653,7 @@ function ReconciliationPage() {
         run: async () => {
           matchedId = (await post(`${row.id}/accept-suggestion`)).transaction_id ?? undefined
         },
-        message: `Matched with ${candidate ? candidateTitle(candidate) : bankRowTitle(row)}.`,
+        message: t("Matched with {value}.", { value: candidate ? candidateTitle(candidate) : bankRowTitle(row) }),
         undo: () => reopen(row.id, { resolution: "matched", transactionId: matchedId }, false),
       })
     )
@@ -682,9 +670,9 @@ function ReconciliationPage() {
             body: JSON.stringify({ row_ids: band.map((row) => row.id) }),
           })
           matches = result.matches
-          return `Matched ${plural(matches.length, "row")}.`
+          return t("Matched {value}.", { value: rowCount(matches.length) })
         },
-        message: "Matched.",
+        message: t("Matched."),
         resolved: () => matches.map((match) => match.row_id),
         undo: () =>
           reopenMany(
@@ -699,10 +687,13 @@ function ReconciliationPage() {
   }
   // Every row to review in the account filter, on every page.
   const ignoreRemaining = async () => {
+    const rows = rowCount(openTotal ?? 0)
     const confirmed = await confirmDialog({
-      title: `Ignore ${plural(openTotal ?? 0, "row")} to review${account ? ` in ${account}` : ""}?`,
-      description: "They move to Resolved, where you can reopen them.",
-      confirmLabel: "Ignore all",
+      title: account
+        ? t("Ignore {rows} to review in {account}?", { rows, account })
+        : t("Ignore {rows} to review?", { rows }),
+      description: t("They move to Resolved, where you can reopen them."),
+      confirmLabel: t("Ignore all"),
       tone: "primary",
     })
     if (!confirmed) return
@@ -716,9 +707,9 @@ function ReconciliationPage() {
             body: JSON.stringify({ account }),
           })
           rowIds = result.row_ids
-          return `Ignored ${plural(rowIds.length, "row")}.`
+          return t("Ignored {value}.", { value: rowCount(rowIds.length) })
         },
-        message: "Ignored.",
+        message: t("Ignored."),
         // Rows on other pages, or in the Resolved view, are not on this list.
         resolved: () => (view === "open" ? rowIds : []),
         undo: () => reopenMany(rowIds.map((id) => ({ row_id: id, expected_resolution: "ignored" as const }))),
@@ -737,7 +728,7 @@ function ReconciliationPage() {
           })
           replacedAmount = result.previous_amount_cents ?? undefined
         },
-        message: `Matched with ${candidateTitle(transaction)}.`,
+        message: t("Matched with {value}.", { value: candidateTitle(transaction) }),
         undo: () =>
           reopen(row.id, { resolution: "matched", transactionId: transaction.id, restoreAmountCents: replacedAmount }, false),
         // Matched from the peek, the row stays until the server confirms, so a failure keeps the search and choices made there.
@@ -750,7 +741,7 @@ function ReconciliationPage() {
     act({
       rows: [row],
       run: () => post(`${row.id}/ignore`, { reason }).then(() => {}),
-      message: "Ignored.",
+      message: t("Ignored."),
       undo: () => reopen(row.id, { resolution: "ignored" }, false),
     })
   // Undoing a create moves the new transaction to Trash.
@@ -768,10 +759,10 @@ function ReconciliationPage() {
           form.append("file", receipt)
           await apiFetchFormData(`/api/transactions/${created.transaction_id}/attachments`, { method: "POST", body: form })
         } catch {
-          return `Created ${payload.title}, but the receipt could not be uploaded.`
+          return t("Created {title}, but the receipt could not be uploaded.", { title: payload.title })
         }
       },
-      message: `Created ${payload.title}.`,
+      message: t("Created {title}.", { title: payload.title }),
       undo: () => reopen(row.id, { resolution: "created", transactionId: createdId }, true),
       transactions: true,
     })
@@ -788,7 +779,7 @@ function ReconciliationPage() {
         reopen(row.id, resolution ? { resolution, transactionId: transaction?.id } : undefined, trashCreatedTransaction).then(
           () => {}
         ),
-      message: trashCreatedTransaction ? "Moved back to review. The transaction is in Trash." : "Moved back to review.",
+      message: trashCreatedTransaction ? t("Moved back to review. The transaction is in Trash.") : t("Moved back to review."),
       undo:
         resolution === "ignored"
           ? () => post(`${row.id}/ignore`, { reason })
@@ -814,11 +805,11 @@ function ReconciliationPage() {
   const footer = items.length ? (
     total > items.length || page > 1 ? (
       <ListFooter>
-        {first}–{first + items.length - 1} of {total}
-        <IconButton icon={CaretLeftIcon} label="Previous page" disabled={page <= 1} onClick={() => update({ page: String(page - 1), peek: null })} />
+        {first}–{first + items.length - 1} {t("of")} {total}
+        <IconButton icon={CaretLeftIcon} label={t("Previous page")} disabled={page <= 1} onClick={() => update({ page: String(page - 1), peek: null })} />
         <IconButton
           icon={CaretRightIcon}
-          label="Next page"
+          label={t("Next page")}
           disabled={first + items.length - 1 >= total}
           onClick={() => update({ page: String(page + 1), peek: null })}
         />
@@ -828,26 +819,18 @@ function ReconciliationPage() {
     <EmptyState
       icon={BankIcon}
       action={
-        <Button variant="quiet" icon={UploadSimpleIcon} onClick={() => setImporting(true)}>
-          Import statement
-        </Button>
+        <Button variant="quiet" icon={UploadSimpleIcon} onClick={() => setImporting(true)}>{t("Import statement")}</Button>
       }
-    >
-      Import a bank statement to check it against your transactions
-    </EmptyState>
+    >{t("Import a bank statement to check it against your transactions")}</EmptyState>
   ) : view === "open" ? (
     <EmptyState
       icon={CheckCircleIcon}
       action={
-        <Button variant="quiet" onClick={() => update({ view: "resolved", page: null, peek: null })}>
-          Show resolved
-        </Button>
+        <Button variant="quiet" onClick={() => update({ view: "resolved", page: null, peek: null })}>{t("Show resolved")}</Button>
       }
-    >
-      Nothing to review
-    </EmptyState>
+    >{t("Nothing to review")}</EmptyState>
   ) : (
-    <EmptyState>{outcome ? `No ${OUTCOMES[outcome].label.toLowerCase()} rows` : "No resolved rows"}</EmptyState>
+    <EmptyState>{outcome ? OUTCOMES[outcome].empty : t("No resolved rows")}</EmptyState>
   )
 
   const openRow = (row: BankStatementRow, status: OpenStatus) => (
@@ -871,13 +854,9 @@ function ReconciliationPage() {
           {candidateTitle(row.suggested_transaction)}
         </Cell>
       ) : status === "ambiguous" ? (
-        <Cell tone="muted" hide="narrow">
-          {row.candidate_count} possible matches
-        </Cell>
+        <Cell tone="muted" hide="narrow">{t("{candidateCount} possible matches", { candidateCount: row.candidate_count })}</Cell>
       ) : (
-        <Cell tone="faint" hide="narrow">
-          No transaction with this amount
-        </Cell>
+        <Cell tone="faint" hide="narrow">{t("No transaction with this amount")}</Cell>
       )}
       <Cell hide="tight">
         <RowActions>
@@ -887,17 +866,11 @@ function ReconciliationPage() {
             onOtherReason={() => startIgnore(row)}
           />
           {status === "suggested" ? (
-            <Button variant="quiet" disabled={pendingIds.has(row.id)} onClick={() => void matchSuggestion(row)}>
-              Match
-            </Button>
+            <Button variant="quiet" disabled={pendingIds.has(row.id)} onClick={() => void matchSuggestion(row)}>{t("Match")}</Button>
           ) : status === "ambiguous" ? (
-            <Button variant="quiet" onClick={() => openPeek(row.id)}>
-              Choose
-            </Button>
+            <Button variant="quiet" onClick={() => openPeek(row.id)}>{t("Choose")}</Button>
           ) : (
-            <Button variant="quiet" disabled={pendingIds.has(row.id)} onClick={() => startCreate(row)}>
-              Create…
-            </Button>
+            <Button variant="quiet" disabled={pendingIds.has(row.id)} onClick={() => startCreate(row)}>{t("Create…")}</Button>
           )}
         </RowActions>
       </Cell>
@@ -919,7 +892,7 @@ function ReconciliationPage() {
         </Cell>
         {resolution === "ignored" || !transaction ? (
           <Cell tone="muted" hide="narrow">
-            {row.ignore_reason || OUTCOMES[resolution].label}
+            {row.ignore_reason ? ignoreReasonText(row.ignore_reason) : OUTCOMES[resolution].label}
           </Cell>
         ) : (
           <Cell hide="narrow">
@@ -936,23 +909,21 @@ function ReconciliationPage() {
 
   return (
     <Panel
-      title="Reconcile"
+      title={t("Reconcile")}
       peekOpen={peekRow !== null}
       layout="fill"
       actions={
         <>
-          <Button variant="primary" icon={UploadSimpleIcon} aria-label="Import statement" onClick={() => setImporting(true)}>
+          <Button variant="primary" icon={UploadSimpleIcon} aria-label={t("Import statement")} onClick={() => setImporting(true)}>
             {importLabel}
           </Button>
-          <Menu label="More actions" trigger={<IconButton icon={DotsThreeIcon} label="More actions" />}>
+          <Menu label={t("More actions")} trigger={<IconButton icon={DotsThreeIcon} label={t("More actions")} />}>
             <MenuItem
               icon={EyeSlashIcon}
               disabled={!openTotal || pendingIds.size > 0 || rows.isPlaceholderData}
               end={openTotal || undefined}
               onSelect={() => void ignoreRemaining()}
-            >
-              Ignore remaining rows…
-            </MenuItem>
+            >{t("Ignore remaining rows…")}</MenuItem>
           </Menu>
         </>
       }
@@ -960,7 +931,7 @@ function ReconciliationPage() {
     >
       <PeekLayout
         main={
-          <List label={view === "open" ? "Bank rows to review" : "Resolved bank rows"} footer={footer} restoreScroll>
+          <List label={view === "open" ? t("Bank rows to review") : t("Resolved bank rows")} footer={footer} restoreScroll>
             {view === "open"
               ? BANDS.map((band) => {
                   const bandRows = items.filter((row) => row.status === band.status)
@@ -977,9 +948,7 @@ function ReconciliationPage() {
                             icon={ChecksIcon}
                             disabled={bandRows.some((row) => pendingIds.has(row.id))}
                             onClick={() => void matchAll(bandRows)}
-                          >
-                            Match all
-                          </Button>
+                          >{t("Match all")}</Button>
                         ) : undefined
                       }
                     />,
@@ -1024,8 +993,8 @@ function ReconciliationPage() {
             update({ view: null, outcome: null, page: null, peek: null })
             showToast({
               message: duplicates
-                ? `Imported ${plural(imported, "row")} and skipped ${duplicates} already imported.`
-                : `Imported ${plural(imported, "row")}.`,
+                ? t("Imported {value} and skipped {duplicates} already imported.", { value: rowCount(imported), duplicates })
+                : t("Imported {value}.", { value: rowCount(imported) }),
             })
           }}
         />

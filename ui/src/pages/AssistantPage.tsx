@@ -1,3 +1,4 @@
+import { formatLocale, t } from "../i18n/messages"
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useSearchParams } from "react-router-dom"
@@ -76,8 +77,8 @@ type Segment =
 const CHATS_KEY = ["assistant", "chats"]
 // The most images one question carries, as the server allows.
 const MAX_IMAGES = 4
-const SAVED_FAILURE = "This answer didn't finish."
-const LOST_CONNECTION = "The connection to the server was lost. Try again."
+const SAVED_FAILURE = t("This answer didn't finish.")
+const LOST_CONNECTION = t("The connection to the server was lost. Try again.")
 
 let turnCounter = 0
 function scrollBehavior(): ScrollBehavior {
@@ -193,9 +194,9 @@ function changedData(items: AssistantItem[]): boolean {
   return items.some((item) => item.kind === "approval" && item.state === "applied")
 }
 
-const WEEKDAY = new Intl.DateTimeFormat("en-US", { weekday: "short" })
+const WEEKDAY = new Intl.DateTimeFormat(formatLocale("en-US"), { weekday: "short" })
 // en-US, because en-GB writes September as "Sept".
-const SHORT_MONTH = new Intl.DateTimeFormat("en-US", { month: "short" })
+const SHORT_MONTH = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "short" })
 
 // "Today", "Yesterday", "Mon", "8 Oct", "8 Oct 2025". The server stores UTC without a zone.
 function chatWhen(updatedAt: string, now: Date): string {
@@ -205,8 +206,8 @@ function chatWhen(updatedAt: string, now: Date): string {
       new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()) /
       86_400_000
   )
-  if (days <= 0) return "Today"
-  if (days === 1) return "Yesterday"
+  if (days <= 0) return t("Today")
+  if (days === 1) return t("Yesterday")
   if (days < 7) return WEEKDAY.format(date)
   const dayMonth = `${date.getDate()} ${SHORT_MONTH.format(date)}`
   return date.getFullYear() === now.getFullYear() ? dayMonth : `${dayMonth} ${date.getFullYear()}`
@@ -218,7 +219,7 @@ function recentEntries(chats: AssistantChatSummary[] | undefined): ChatRecentEnt
 }
 
 function CopyButton({ copied, label, onCopy }: { copied: boolean; label: string; onCopy: () => void }) {
-  return <IconButton icon={copied ? CheckIcon : CopyIcon} size="small" label={copied ? "Copied" : label} onClick={onCopy} />
+  return <IconButton icon={copied ? CheckIcon : CopyIcon} size="small" label={copied ? t("Copied") : label} onClick={onCopy} />
 }
 
 // One chat. The page remounts it to open another chat, so its state never mixes two chats.
@@ -295,7 +296,7 @@ function Conversation({
       })
       .catch((error: unknown) => {
         if (!cancelled) {
-          setLoadError({ message: getApiErrorMessage(error, "This chat couldn't be loaded."), missing: isApiErrorStatus(error, 404) })
+          setLoadError({ message: getApiErrorMessage(error, t("This chat couldn't be loaded.")), missing: isApiErrorStatus(error, 404) })
         }
       })
       .finally(() => {
@@ -374,7 +375,7 @@ function Conversation({
       stopRef.current = false
       lostRef.current = false
       setBusy(true)
-      setAnnouncement("Thinking")
+      setAnnouncement(t("Thinking"))
       const fresh: Turn = { key: "", userText: "", images: [], items: [], status: "streaming", error: null, live: true, received: true }
       // A copy of the turn's events, for the announcement once it ends.
       let local = fresh
@@ -460,7 +461,7 @@ function Conversation({
         )
       )
       if (status === "completed") setAnnouncement(announcedAnswer(local.items))
-      else if (status === "stopped") setAnnouncement("Stopped")
+      else if (status === "stopped") setAnnouncement(t("Stopped"))
       else setAnnouncement(error)
       return local
     },
@@ -599,7 +600,7 @@ function Conversation({
   const lastIndex = turns.length - 1
   let body: ReactNode
   if (loading) {
-    body = <LoadingBody label="Loading chat" />
+    body = <LoadingBody label={t("Loading chat")} />
   } else if (loadError) {
     body = <ChatLoadError message={loadError.message} missing={loadError.missing} />
   } else if (empty) {
@@ -622,7 +623,7 @@ function Conversation({
             <PrivateText text={turn.userText} />
           </ChatBubble>
           <ChatActions>
-            <CopyButton copied={copiedKey === `${turn.key}-q`} label="Copy message" onCopy={() => handleCopy(`${turn.key}-q`, turn.userText)} />
+            <CopyButton copied={copiedKey === `${turn.key}-q`} label={t("Copy message")} onCopy={() => handleCopy(`${turn.key}-q`, turn.userText)} />
           </ChatActions>
         </ChatTurn>,
         <ChatTurn key={turn.key} id={turn.key} from="assistant" reserve={answerReserve?.key === turn.key ? answerReserve.px : undefined}>
@@ -642,7 +643,7 @@ function Conversation({
               <ChatMarkdown key={part.key} content={part.item.text} animate={turn.live} partial={part.item.state === "streaming"} />
             )
           )}
-          {turn.status === "stopped" ? <Status icon={MinusCircleIcon}>Stopped</Status> : null}
+          {turn.status === "stopped" ? <Status icon={MinusCircleIcon}>{t("Stopped")}</Status> : null}
           {turn.status === "failed" ? (
             <Status icon={WarningCircleIcon} tone="bad" wrap>
               {turn.error ?? SAVED_FAILURE}
@@ -651,14 +652,12 @@ function Conversation({
           {!streaming && (answer || canRetry) ? (
             <ChatActions>
               {answer ? (
-                <CopyButton copied={copiedKey === turn.key} label="Copy response" onCopy={() => handleCopy(turn.key, answer)} />
+                <CopyButton copied={copiedKey === turn.key} label={t("Copy response")} onCopy={() => handleCopy(turn.key, answer)} />
               ) : null}
               {canRetry && turn.status === "failed" ? (
-                <Button variant="ghost" size="small" icon={ArrowClockwiseIcon} disabled={busy} onClick={retryLast}>
-                  Retry
-                </Button>
+                <Button variant="ghost" size="small" icon={ArrowClockwiseIcon} disabled={busy} onClick={retryLast}>{t("Retry")}</Button>
               ) : canRetry ? (
-                <IconButton icon={ArrowClockwiseIcon} size="small" label="Retry" disabled={busy} onClick={retryLast} />
+                <IconButton icon={ArrowClockwiseIcon} size="small" label={t("Retry")} disabled={busy} onClick={retryLast} />
               ) : null}
             </ChatActions>
           ) : null}
@@ -680,8 +679,8 @@ function Conversation({
         onStop={stop}
         busy={busy}
         disabled={blocked}
-        label="Message the Assistant"
-        placeholder="Ask anything"
+        label={t("Message the Assistant")}
+        placeholder={t("Ask anything")}
         onScrollToLatest={showScrollToBottom ? scrollToBottom : undefined}
         images={
           capabilities.data?.images
@@ -754,7 +753,7 @@ function AssistantPage() {
 
   return (
     <Panel
-      title="Assistant"
+      title={t("Assistant")}
       layout="fill"
       peekOpen={peekId !== null}
       actions={
@@ -763,9 +762,9 @@ function AssistantPage() {
             chats={recent}
             status={recentStatus}
             onOpen={open}
-            trigger={<IconButton icon={ClockCounterClockwiseIcon} label="Recent chats" />}
+            trigger={<IconButton icon={ClockCounterClockwiseIcon} label={t("Recent chats")} />}
           />
-          <IconButton icon={NotePencilIcon} label="New chat" onClick={() => open(null)} />
+          <IconButton icon={NotePencilIcon} label={t("New chat")} onClick={() => open(null)} />
         </>
       }
     >
@@ -781,8 +780,8 @@ function AssistantPage() {
                 onClose={closePeek}
                 linkTo={peekLink}
                 fullViewTo={`/transactions/${peekId}`}
-                fullViewState={{ returnTo: chatHref, returnLabel: "Assistant" }}
-                parent="Assistant"
+                fullViewState={{ returnTo: chatHref, returnLabel: t("Assistant") }}
+                parent={t("Assistant")}
               />
             </Suspense>
           ) : null

@@ -77,7 +77,7 @@ test.describe.serial("Settings and ordinary-user flows", () => {
     await expect(label).toContainText("No token")
   })
 
-  test("exports data and imports a CSV file", async ({ page, request }) => {
+  test("exports data, switches languages, and imports a CSV file in German", async ({ page, request }) => {
     await signInOrdinaryUser(page, request, "/settings")
     await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Import and export" }).click()
     await expect(page).toHaveURL("/settings/data")
@@ -91,35 +91,57 @@ test.describe.serial("Settings and ordinary-user flows", () => {
       "/api/export/portable.zip"
     )
 
+    await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Appearance" }).click()
+    await page.getByRole("radiogroup", { name: "Language" }).getByRole("radio", { name: "Deutsch" }).click()
+    const language = page.getByRole("radiogroup", { name: "Sprache" })
+    await expect(language.getByRole("radio", { name: "Deutsch" })).toBeChecked()
+    await page.reload()
+    await expect(page.locator("html")).toHaveAttribute("lang", "de")
+    await expect(language.getByRole("radio", { name: "Deutsch" })).toBeChecked()
+    await page.getByRole("link", { name: "Import und Export", exact: true }).click()
+    await expect(page).toHaveURL("/settings/data")
+
     const csrfToken = await getCsrfToken(page.request)
-    const csvCategory = `Settings Import ${Date.now()}`
+    const csvCategory = "Appearance"
     const createCategoryResponse = await page.request.post("/api/categories", {
       headers: { "X-CSRF-Token": csrfToken },
       data: { name: csvCategory, type: "expense", order: 0 },
     })
     expect(createCategoryResponse.ok()).toBeTruthy()
 
-    const csvTitle = `Settings CSV ${Date.now()}`
+    const csvTitle = "Download transactions as CSV"
     const csvContent = [
       "Date,Type,IsReimbursement,Amount,Category,Title",
       `${new Date().toISOString().slice(0, 10)},expense,0,10.00,${csvCategory},${csvTitle}`,
     ].join("\n")
 
-    await page.getByLabel("CSV file").setInputFiles({
+    await page.getByLabel("CSV-Datei").setInputFiles({
       name: "settings-import.csv",
       mimeType: "text/csv",
       buffer: Buffer.from(csvContent),
     })
-    const preview = page.getByRole("list", { name: "Preview" })
+    const preview = page.getByRole("list", { name: "Vorschau" })
     const previewRow = preview.getByRole("listitem", { name: csvTitle })
     await expect(previewRow).toContainText(csvCategory)
     await expect(previewRow).toContainText("10,00 €")
 
-    await page.getByRole("button", { name: "Import 1 transaction" }).click()
-    await expect(page.getByRole("status").filter({ hasText: "Imported 1 transaction." })).toBeVisible()
+    await page.getByRole("button", { name: "1 Transaktion importieren" }).click()
+    await expect(page.getByRole("status").filter({ hasText: "1 Transaktion importiert." })).toBeVisible()
     await expect(preview).toHaveCount(0)
 
     const imported = await page.request.get(`/api/transactions?period=all&q=${encodeURIComponent(csvTitle)}`)
     expect(JSON.stringify(await imported.json())).toContain(csvTitle)
+
+    await page.goto(`/transactions?q=${encodeURIComponent(csvTitle)}`)
+    const ledger = page.getByRole("list", { name: "Transaktionen" })
+    const row = ledger.getByRole("listitem", { name: csvTitle })
+    await expect(row).toContainText("10,00 €")
+    await row.click()
+    await expect(page.getByRole("complementary", { name: csvTitle })).toContainText(csvCategory)
+
+    await page.goto("/settings/appearance")
+    await language.getByRole("radio", { name: "English" }).click()
+    await expect(page.locator("html")).toHaveAttribute("lang", "en")
+    await expect(page.getByRole("radiogroup", { name: "Language" }).getByRole("radio", { name: "English" })).toBeChecked()
   })
 })

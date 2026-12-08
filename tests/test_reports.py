@@ -5,6 +5,7 @@ from pydantic import ValidationError
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
+from expenses.core.localization import language
 from expenses.db.models import (
     BalanceAnchor,
     Category,
@@ -293,6 +294,43 @@ def test_report_category_breakdown_lists_every_category() -> None:
     assert len(breakdown) == 10
     assert sum(row["amount_cents"] for row in breakdown) == 55_000
     assert data["summary"]["total_expenses"] == 55_000
+
+
+def test_report_localizes_uncategorized_category_and_keeps_transaction_title() -> None:
+    session = make_session()
+    category = Category(user_id=1, name="Uncategorized", type=TransactionType.expense)
+    session.add(category)
+    session.commit()
+    TransactionService(session).create(
+        TransactionIn(
+            date=date(2026, 8, 5),
+            occurred_at=datetime(2026, 8, 5, 12),
+            type=TransactionType.expense,
+            amount_cents=1000,
+            category_id=category.id,
+            title="Uncategorized",
+        )
+    )
+    data = ReportService(session).gather_data(
+        ReportOptions(
+            start=date(2026, 8, 1),
+            end=date(2026, 8, 31),
+            category_ids=[category.id],
+            sections=["category_breakdown", "recent_transactions"],
+            include_category_subtotals=True,
+        )
+    )
+
+    token = language.set("de")
+    try:
+        html = render_report_html(data)
+    finally:
+        language.reset(token)
+
+    assert "in Ohne Kategorie" in html
+    assert html.count("<td>Ohne Kategorie</td>") == 3
+    assert html.count("<td>Uncategorized</td>") == 1
+    assert data["category_names"] == ["Uncategorized"]
 
 
 def test_report_prints_recurring_amounts_in_their_own_currency() -> None:

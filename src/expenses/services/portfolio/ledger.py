@@ -15,6 +15,7 @@ from typing import Literal
 from sqlalchemy import delete, false, or_, select, true
 from sqlalchemy.orm import Session, selectinload
 
+from expenses.core.localization import translate
 from expenses.db.models import (
     Instrument,
     PortfolioAccount,
@@ -114,7 +115,7 @@ def check_fields(txn: PortfolioTransaction) -> None:
     """Check that a booking holds what its kind needs, with the plan's signs."""
     kind = txn.kind
     if txn.instrument_id is None and kind not in _WITHOUT_INSTRUMENT:
-        raise LedgerError(f"A {kind} needs an ISIN.")
+        raise LedgerError(translate("A {kind} needs an ISIN.", kind=kind))
     values = (
         ("a quantity", (txn.quantity_e8,)),
         ("a price", (txn.price_micros,)),
@@ -127,18 +128,32 @@ def check_fields(txn: PortfolioTransaction) -> None:
     for rule, (label, fields) in zip(_SHAPES[kind], values, strict=True):
         present = [value is not None for value in fields]
         if rule == _REQUIRED and not all(present):
-            raise LedgerError(f"A {kind} needs {label}.")
+            raise LedgerError(
+                translate("A {kind} needs {label}.", kind=kind, label=label)
+            )
         if rule == _FORBIDDEN and any(present):
-            raise LedgerError(f"A {kind} has no {label.removeprefix('a ')}.")
+            raise LedgerError(
+                translate(
+                    "A {kind} has no {value}.",
+                    kind=kind,
+                    value=label.removeprefix("a "),
+                )
+            )
 
     net = txn.net_cents
     if kind in _WITHOUT_CASH:
         if net or txn.gross_cents or txn.fee_cents or txn.tax_cents:
-            raise LedgerError(f"A {kind} moves no cash; its amounts must be 0.")
+            raise LedgerError(
+                translate("A {kind} moves no cash; its amounts must be 0.", kind=kind)
+            )
     elif kind in ("buy", "fee") and net >= 0:
-        raise LedgerError(f"A {kind}'s net amount must be negative.")
+        raise LedgerError(
+            translate("A {kind}'s net amount must be negative.", kind=kind)
+        )
     elif kind in ("sell", "dividend") and net <= 0:
-        raise LedgerError(f"A {kind}'s net amount must be positive.")
+        raise LedgerError(
+            translate("A {kind}'s net amount must be positive.", kind=kind)
+        )
     if kind == "fee" and (txn.gross_cents or txn.fee_cents <= 0):
         raise LedgerError("A fee needs its amount as the fee, with no gross amount.")
     if kind == "tax":
@@ -267,9 +282,14 @@ def _take_fifo(lots: deque[Lot], txn: PortfolioTransaction, quantity: int) -> in
         assert txn.quantity_e8 is not None
         isin = txn.instrument.isin if txn.instrument is not None else "?"
         raise LedgerError(
-            f"The {txn.kind} of {format_quantity(txn.quantity_e8)} {isin} on "
-            f"{txn.occurred_on.isoformat()} exceeds the {format_quantity(held)} "
-            "held in this depot then."
+            translate(
+                "The {value} of {value2} {isin} on {value4} exceeds the {value5} held in this depot then.",
+                value=txn.kind,
+                value2=format_quantity(txn.quantity_e8),
+                isin=isin,
+                value4=txn.occurred_on.isoformat(),
+                value5=format_quantity(held),
+            )
         )
     cost = 0
     remaining = quantity
@@ -660,10 +680,14 @@ def _check_depots(
                     assert sale.quantity_e8 is not None
                     isin = sale.instrument.isin if sale.instrument else "?"
                     raise LedgerError(
-                        f"The {sale.kind} of {format_quantity(sale.quantity_e8)} "
-                        f"{isin} on {sale.occurred_on.isoformat()} exceeds the "
-                        f"{format_quantity(sale.quantity_e8 - short)} held in "
-                        "this depot then."
+                        translate(
+                            "The {value} of {value2} {isin} on {value4} exceeds the {value5} held in this depot then.",
+                            value=sale.kind,
+                            value2=format_quantity(sale.quantity_e8),
+                            isin=isin,
+                            value4=sale.occurred_on.isoformat(),
+                            value5=format_quantity(sale.quantity_e8 - short),
+                        )
                     )
         _check_transfers(db, account_id, transactions, written_ids)
         # Booked twice, as from the ex-date notice and the statement, a split
@@ -687,8 +711,10 @@ def _check_depots(
                 for other in splits
             ):
                 raise LedgerError(
-                    "This depot already has this split within "
-                    f"{SAME_SPLIT.days} days of this one."
+                    translate(
+                        "This depot already has this split within {value} days of this one.",
+                        value=SAME_SPLIT.days,
+                    )
                 )
             splits.append(split)
 
@@ -726,11 +752,14 @@ def _check_transfers(
         if split is not None:
             booked_on = split.booked[account_id]
             raise LedgerError(
-                f"This depot books the {split.ratio.numerator}:"
-                f"{split.ratio.denominator} split of {split.on.isoformat()} on "
-                f"{booked_on.isoformat()}, so its shares are in other units than "
-                f"the market's in between. Book the transfer outside those days, "
-                f"or the split on {split.on.isoformat()}."
+                translate(
+                    "This depot books the {value}:{value2} split of {value3} on {value4}, so its shares are in other units than the market's in between. Book the transfer outside those days, or the split on {value5}.",
+                    value=split.ratio.numerator,
+                    value2=split.ratio.denominator,
+                    value3=split.on.isoformat(),
+                    value4=booked_on.isoformat(),
+                    value5=split.on.isoformat(),
+                )
             )
 
 
@@ -900,7 +929,9 @@ def create_snapshot(
     for position in positions:
         instrument = ensure_instrument(db, position.isin)
         if any(known.instrument_id == instrument.id for known in snapshot.positions):
-            raise LedgerError(f"The holdings list {instrument.isin} twice.")
+            raise LedgerError(
+                translate("The holdings list {value} twice.", value=instrument.isin)
+            )
         snapshot.positions.append(
             PortfolioHoldingSnapshotPosition(
                 instrument_id=instrument.id,

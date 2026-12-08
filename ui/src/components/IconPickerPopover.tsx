@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { lazy, Suspense, type ReactElement } from "react"
 import { EmptyState } from "./ui/EmptyState"
 import { Popover } from "./ui/Popover"
@@ -15,9 +16,9 @@ export function IconPickerPopover({
   trigger: ReactElement
 }) {
   return (
-    <Popover form label="Icon" trigger={trigger}>
+    <Popover form label={t("Icon")} trigger={trigger}>
       {(close) => (
-        <Suspense fallback={<EmptyState inline>Loading icons…</EmptyState>}>
+        <Suspense fallback={<EmptyState inline>{t("Loading icons…")}</EmptyState>}>
           <IconPicker
             value={value}
             onPick={(iconKey) => {

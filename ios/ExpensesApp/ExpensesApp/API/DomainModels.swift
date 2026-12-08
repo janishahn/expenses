@@ -163,13 +163,13 @@ enum MatchType: String, Codable, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .contains:
-            "Contains"
+            AppLanguage.text("Contains")
         case .startsWith:
-            "Starts with"
+            AppLanguage.text("Starts with")
         case .equals:
-            "Equals"
+            AppLanguage.text("Equals")
         case .regex:
-            "Regex"
+            AppLanguage.text("Regex")
         }
     }
 }
@@ -1841,8 +1841,8 @@ struct TransactionQuery: Equatable {
         if tagIDs.isEmpty {
             return nil
         }
-        let names = tagIDs.count == 1 ? tags.first { tagIDs.contains($0.id) }?.name ?? "1 tag" : "\(tagIDs.count) tags"
-        return tagMode == .include ? "only \(names)" : "excluding \(names)"
+        let names = tagIDs.count == 1 ? tags.first { tagIDs.contains($0.id) }?.name ?? AppLanguage.text("1 tag") : AppLanguage.text("\(tagIDs.count) tags")
+        return tagMode == .include ? AppLanguage.text("only \(names)") : AppLanguage.text("excluding \(names)")
     }
 
     var queryItems: [URLQueryItem] {
@@ -1959,7 +1959,7 @@ struct TransactionMutationRequest: Encodable, Equatable {
             try container.encode(AppFormatters.isoDay(occurredAt, in: timeZone), forKey: .date)
             try container.encode(AppFormatters.isoDateTime(occurredAt, in: timeZone), forKey: .occurredAt)
         } else {
-            throw EncodingError.invalidValue(occurredAt, EncodingError.Context(codingPath: [CodingKeys.occurredAt], debugDescription: "A changed time needs the server's time zone."))
+            throw EncodingError.invalidValue(occurredAt, EncodingError.Context(codingPath: [CodingKeys.occurredAt], debugDescription: AppLanguage.text("A changed time needs the server's time zone.")))
         }
         try container.encode(type.rawValue, forKey: .type)
         try container.encode(type == .income && isReimbursement, forKey: .isReimbursement)
@@ -2767,15 +2767,15 @@ enum AdminLogFilter: String, CaseIterable, Equatable, Identifiable {
     var label: String {
         switch self {
         case .errors:
-            "Errors"
+            AppLanguage.text("Errors")
         case .ingest:
-            "Ingest"
+            AppLanguage.text("Ingest")
         case .imports:
-            "Imports"
+            AppLanguage.text("Imports")
         case .scheduler:
-            "Scheduler"
+            AppLanguage.text("Scheduler")
         case .all:
-            "All"
+            AppLanguage.text("All")
         }
     }
 }
@@ -2892,11 +2892,11 @@ struct AIUsage: Decodable, Equatable {
         var title: String {
             switch self {
             case .week:
-                "Week"
+                AppLanguage.text("Week")
             case .month:
-                "Month"
+                AppLanguage.text("Month")
             case .all:
-                "All Time"
+                AppLanguage.text("All Time")
             }
         }
     }
@@ -2981,13 +2981,13 @@ struct AIUsage: Decodable, Equatable {
     static func featureName(_ feature: String) -> String {
         switch feature {
         case "spending_chat":
-            "Assistant"
+            AppLanguage.text("Assistant")
         case "transaction_triage":
-            "Categorization suggestions"
+            AppLanguage.text("Categorization suggestions")
         case "rule_mining":
-            "Rule suggestions"
+            AppLanguage.text("Rule suggestions")
         case "receipt_items":
-            "Receipt items"
+            AppLanguage.text("Receipt items")
         default:
             feature
         }
@@ -3037,11 +3037,11 @@ struct AIUsageChat: Decodable, Equatable, Identifiable {
     var name: String {
         switch access {
         case .own:
-            title ?? "Deleted chat"
+            title ?? AppLanguage.text("Deleted chat")
         case .private:
-            "Chat by \(username ?? "a removed user")"
+            username.map { AppLanguage.text("Chat by \($0)") } ?? AppLanguage.text("Chat by a removed user")
         case .deleted:
-            "Deleted chat"
+            AppLanguage.text("Deleted chat")
         }
     }
 }

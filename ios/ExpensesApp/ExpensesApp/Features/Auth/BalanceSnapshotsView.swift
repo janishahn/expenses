@@ -33,7 +33,7 @@ struct BalanceSnapshotsView: View {
                 .expensesRowBackground()
 
                 if settings.balanceAnchors.isEmpty {
-                    UnavailableStateSection(title: "No balance snapshots", systemImage: "scalemass")
+                    UnavailableStateSection(title: AppLanguage.text("No balance snapshots"), systemImage: "scalemass")
                 } else {
                     Section {
                         ForEach(settings.balanceAnchors) { anchor in
@@ -60,11 +60,11 @@ struct BalanceSnapshotsView: View {
                     .expensesRowBackground()
                 }
             } else if let loadError {
-                UnavailableStateSection(title: "Couldn't load balance snapshots", systemImage: "exclamationmark.triangle", message: loadError) {
+                UnavailableStateSection(title: AppLanguage.text("Couldn't load balance snapshots"), systemImage: "exclamationmark.triangle", message: loadError) {
                     await load()
                 }
             } else {
-                LoadingStateSection(title: "Loading balance snapshots")
+                LoadingStateSection(title: AppLanguage.text("Loading balance snapshots"))
             }
         }
         .refreshable {
@@ -94,7 +94,7 @@ struct BalanceSnapshotsView: View {
 
     private func load() async {
         await model.loadAccountSettings()
-        loadError = model.settings == nil ? model.lastError?.message ?? "The server didn't respond." : nil
+        loadError = model.settings == nil ? model.lastError?.message ?? AppLanguage.text("The server didn't respond.") : nil
     }
 }
 
@@ -170,14 +170,14 @@ private struct SnapshotSheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .background(ExpensesTheme.surface(for: scheme))
-            .navigationTitle(anchor == nil ? "New Snapshot" : "Edit Snapshot")
+            .navigationTitle(anchor == nil ? AppLanguage.text("New Snapshot") : AppLanguage.text("Edit Snapshot"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     DiscardButton(hasChanges: hasChanges)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(anchor == nil ? "Add" : "Save", role: .confirm) {
+                    Button(anchor == nil ? AppLanguage.text("Add") : AppLanguage.text("Save"), role: .confirm) {
                         Task { await submit() }
                     }
                     .disabled(saving)
@@ -212,7 +212,7 @@ private struct SnapshotSheet: View {
             || anchor.map { asOf != $0.asOfAt } == true
     }
 
-    private static let zoneUnavailable = "Couldn't read the server's time zone, so the snapshot can't be saved yet. Check the connection and try again."
+    private static var zoneUnavailable: String { AppLanguage.text("Couldn't read the server's time zone, so the snapshot can't be saved yet. Check the connection and try again.") }
 
     /// "1234,56" or "-1234,56"; a balance can be overdrawn.
     private static func balanceInput(_ cents: Int) -> String {
@@ -223,7 +223,7 @@ private struct SnapshotSheet: View {
         let trimmed = balance.trimmingCharacters(in: .whitespaces)
         let negative = trimmed.hasPrefix("-") || trimmed.hasPrefix("−")
         let cents = AppFormatters.parseAmountCents(negative ? String(trimmed.dropFirst()) : trimmed).map { negative ? -$0 : $0 }
-        balanceError = cents == nil ? "Enter a valid balance." : nil
+        balanceError = cents == nil ? AppLanguage.text("Enter a valid balance.") : nil
         formError = nil
         guard let cents else {
             return
@@ -244,7 +244,7 @@ private struct SnapshotSheet: View {
         if await model.saveBalanceAnchor(id: anchor?.id, body: request) {
             dismiss()
         } else {
-            formError = model.lastError?.message ?? "Couldn't save the snapshot."
+            formError = model.lastError?.message ?? AppLanguage.text("Couldn't save the snapshot.")
         }
     }
 
@@ -258,7 +258,7 @@ private struct SnapshotSheet: View {
         if await model.deleteBalanceAnchor(anchor) {
             dismiss()
         } else {
-            formError = model.lastError?.message ?? "Couldn't delete the snapshot."
+            formError = model.lastError?.message ?? AppLanguage.text("Couldn't delete the snapshot.")
         }
     }
 }

@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { useState, type ReactElement, type ReactNode } from "react"
 import { ArchiveIcon } from "@phosphor-icons/react/Archive"
 import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react/ArrowCounterClockwise"
@@ -27,20 +28,20 @@ export function AutoAddPopover({
   const [error, setError] = useState<string | null>(null)
   return (
     <FormPopover
-      label="Auto-add"
+      label={t("Auto-add")}
       error={error}
-      extraAction={value ? { label: "Turn off", onClick: () => onSave(null) } : undefined}
+      extraAction={value ? { label: t("Turn off"), onClick: () => onSave(null) } : undefined}
       onOpen={() => {
         setDraft(value ?? { start: "", end: "" })
         setError(null)
       }}
       onSubmit={() => {
         if (!draft.start || !draft.end) {
-          setError("Choose a start and an end date.")
+          setError(t("Choose a start and an end date."))
           return false
         }
         if (draft.end < draft.start) {
-          setError("The end must not be before the start.")
+          setError(t("The end must not be before the start."))
           return false
         }
         if (draft.start !== value?.start || draft.end !== value?.end) onSave(draft)
@@ -48,10 +49,10 @@ export function AutoAddPopover({
       }}
       trigger={trigger}
     >
-      <Field label="From">
+      <Field label={t("From")}>
         <TextField type="date" autoFocus value={draft.start} onChange={(event) => setDraft({ ...draft, start: event.target.value })} />
       </Field>
-      <Field label="Until">
+      <Field label={t("Until")}>
         <TextField type="date" value={draft.end} onChange={(event) => setDraft({ ...draft, end: event.target.value })} />
       </Field>
     </FormPopover>
@@ -75,29 +76,29 @@ export function TagSettingsList({
   return (
     <PropertyList>
       {lead}
-      <Property label="Budgets" error={errors.budgets}>
+      <Property label={t("Budgets")} error={errors.budgets}>
         <Switch
-          label="Count in budgets"
+          label={t("Count in budgets")}
           checked={!tag.is_hidden_from_budget}
           onCheckedChange={(checked) => void save("budgets", { is_hidden_from_budget: !checked })}
         />
-        {tag.is_hidden_from_budget ? "Excluded" : "Included"}
+        {tag.is_hidden_from_budget ? t("Excluded") : t("Included")}
       </Property>
-      <Property label="Filter menus" error={errors.filters}>
+      <Property label={t("Filter menus")} error={errors.filters}>
         <Switch
-          label="Show in filter menus"
+          label={t("Show in filter menus")}
           checked={!tag.is_hidden_from_filters}
           onCheckedChange={(checked) => void save("filters", { is_hidden_from_filters: !checked })}
         />
-        {tag.is_hidden_from_filters ? "Hidden" : "Shown"}
+        {tag.is_hidden_from_filters ? t("Hidden") : t("Shown")}
       </Property>
-      <Property label="Auto-add" editable error={errors.auto}>
+      <Property label={t("Auto-add")} editable error={errors.auto}>
         <AutoAddPopover
           value={tag.auto_attach_period}
           onSave={(next) => void save("auto", { auto_attach_period: next })}
           trigger={
             <PropertyButton empty={!tag.auto_attach_period}>
-              {tag.auto_attach_period ? formatDateRange(tag.auto_attach_period.start, tag.auto_attach_period.end) : "Off"}
+              {tag.auto_attach_period ? formatDateRange(tag.auto_attach_period.start, tag.auto_attach_period.end) : t("Off")}
             </PropertyButton>
           }
         />
@@ -124,25 +125,17 @@ export function TagMenuItems({
   return (
     <>
       {archived ? (
-        <MenuItem icon={ArrowCounterClockwiseIcon} onSelect={onRestore}>
-          Restore
-        </MenuItem>
+        <MenuItem icon={ArrowCounterClockwiseIcon} onSelect={onRestore}>{t("Restore")}</MenuItem>
       ) : (
         <>
           {onMerge ? (
-            <MenuItem icon={GitMergeIcon} onSelect={onMerge}>
-              Merge into…
-            </MenuItem>
+            <MenuItem icon={GitMergeIcon} onSelect={onMerge}>{t("Merge into…")}</MenuItem>
           ) : null}
-          <MenuItem icon={ArchiveIcon} onSelect={onArchive}>
-            Archive
-          </MenuItem>
+          <MenuItem icon={ArchiveIcon} onSelect={onArchive}>{t("Archive")}</MenuItem>
         </>
       )}
       <MenuSeparator />
-      <MenuItem icon={TrashIcon} danger onSelect={onDelete}>
-        Delete
-      </MenuItem>
+      <MenuItem icon={TrashIcon} danger onSelect={onDelete}>{t("Delete")}</MenuItem>
     </>
   )
 }
@@ -163,14 +156,14 @@ export function TagMergeDialog({
       source={source}
       targets={targets}
       noun="tag"
-      errorMessage="Unable to merge tags."
+      errorMessage={t("Unable to merge tags.")}
       endpoint="/api/tags/merge"
       body={(targetId) => ({ source_tag_id: source.id, target_tag_id: targetId })}
       invalidate={["tags", "tag", "transactions", "rules", "insights", "dashboard"]}
       renderCounts={(counts) => (
         <>
-          <Property label="Transactions">{counts.transaction_links ?? 0}</Property>
-          <Property label="Budget rules" empty={!counts.budget_exclude_rules}>
+          <Property label={t("Transactions")}>{counts.transaction_links ?? 0}</Property>
+          <Property label={t("Budget rules")} empty={!counts.budget_exclude_rules}>
             {counts.budget_exclude_rules ?? 0}
           </Property>
         </>

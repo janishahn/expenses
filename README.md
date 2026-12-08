@@ -14,7 +14,7 @@ Expenses keeps transactions, budgets, receipts, reports, and bank reconciliation
 
 ## Highlights
 
-- A responsive web app and a native SwiftUI app use the same backend.
+- A responsive web app and a native SwiftUI app use the same backend. Both follow the device language and support English and German. Set a device-specific override in **Settings → Appearance → Language** on the web or **Settings → Language** on iOS.
 - Transactions support search, filters, tags, categories, receipts, locations, soft deletion, and CSV export.
 - Monthly and annual budgets sit alongside recurring income and expenses, forecasts, and what-if plans.
 - Dashboards, insights, digests, and PDF reports help explain where money went without hiding exact values.
@@ -231,7 +231,7 @@ uv run dev
 
 Create the sample database with `uv run mock-db`. It adds a local demo user with the username and password `test`.
 
-Run `uv run ui-shots` to save light and dark, desktop and mobile screenshots of every web route to `test-results/ui-shots` (needs `npm --prefix ui run build` or `--build`). Pass `--worst-case` to either command to replace the demo names and amounts with the longest and oddest values real data produces.
+Run `uv run ui-shots` to save light and dark, desktop and mobile screenshots of every web route to `test-results/ui-shots` (needs `npm --prefix ui run build` or `--build`). Pass `--language en` or `--language de` to set the browser language for the screenshots. Pass `--worst-case` to either command to replace the demo names and amounts with the longest and oddest values real data produces.
 
 For a private preview on your current Tailscale network, run `uv run dev --tailnet`. Add `--detach` to keep it running after the terminal closes, then stop it with `uv run dev --tailnet --stop`.
 

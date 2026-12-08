@@ -1,3 +1,5 @@
+import { t } from "../i18n/messages"
+import { categoryLabel } from "../app/categories"
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { LightningIcon } from "@phosphor-icons/react/Lightning"
@@ -45,7 +47,7 @@ const TEMPLATE_COLUMNS: Columns = {
   narrowColumns: "16px 18px minmax(0, 1fr) 100px",
   mobileColumns: "16px 18px minmax(0, 1fr) auto",
 }
-const AMOUNT_ERROR = "Default amount must be a valid number."
+const AMOUNT_ERROR = t("Default amount must be a valid number.")
 
 function templatePayload(template: TemplateRow): TemplatePayload {
   return {
@@ -111,13 +113,13 @@ function AddTemplateDialog({
       invalidateTemplates(queryClient)
       onClose()
     },
-    onError: (failure) => setError(getApiErrorMessage(failure, "Unable to create template.")),
+    onError: (failure) => setError(getApiErrorMessage(failure, t("Unable to create template."))),
   })
 
   const submit = () => {
     setError(null)
-    if (!name.trim()) return setError("Enter a template name.")
-    if (categoryId === null) return setError("Select a category.")
+    if (!name.trim()) return setError(t("Enter a template name."))
+    if (categoryId === null) return setError(t("Select a category."))
     const cents = parseDefaultAmount(amount)
     if (cents === "invalid") return setError(AMOUNT_ERROR)
     create.mutate({
@@ -136,14 +138,14 @@ function AddTemplateDialog({
       onOpenChange={(next) => {
         if (!next) onClose()
       }}
-      title="Add template"
+      title={t("Add template")}
       direction={
         <SegmentedControl
-          label="Type"
+          label={t("Type")}
           value={type}
           options={[
-            { value: "expense", label: "Expense" },
-            { value: "income", label: "Income" },
+            { value: "expense", label: t("Expense") },
+            { value: "income", label: t("Income") },
           ]}
           onChange={(next) => {
             setType(next)
@@ -151,22 +153,22 @@ function AddTemplateDialog({
           }}
         />
       }
-      submitLabel="Add template"
+      submitLabel={t("Add template")}
       onSubmit={submit}
       pending={create.isPending}
       error={error}
     >
       <EntryAmount
-        aria-label="Default amount"
+        aria-label={t("Default amount")}
         income={type === "income"}
-        placeholder="Variable amount"
+        placeholder={t("Variable amount")}
         value={amount}
         onChange={(event) => setAmount(event.target.value)}
       />
-      <EntryName autoFocus aria-label="Name" placeholder="Name" value={name} onChange={(event) => setName(event.target.value)} />
+      <EntryName autoFocus aria-label={t("Name")} placeholder={t("Name")} value={name} onChange={(event) => setName(event.target.value)} />
       <EntryName
-        aria-label="Transaction title"
-        placeholder="Transaction title"
+        aria-label={t("Transaction title")}
+        placeholder={t("Transaction title")}
         value={title}
         onChange={(event) => setTitle(event.target.value)}
       />
@@ -180,9 +182,9 @@ function AddTemplateDialog({
               icon={category ? undefined : ShapesIcon}
               leading={category ? <CategoryGlyph color={category.color} icon={category.icon} name={category.name} /> : undefined}
               set={Boolean(category)}
-              aria-label={`Category ${category?.name ?? "none"}`}
+              aria-label={t("Category {value}", { value: categoryLabel(category?.name) ?? t("None") })}
             >
-              {category?.name ?? "Category"}
+              {categoryLabel(category?.name) ?? t("Category")}
             </Pill>
           }
         />
@@ -191,8 +193,8 @@ function AddTemplateDialog({
           selected={tags}
           onChange={setTags}
           trigger={
-            <Pill icon={TagIcon} set={tags.length > 0} aria-label={tags.length ? `Tags ${tags.join(", ")}` : undefined}>
-              {tags.length ? tags.join(", ") : "Tags"}
+            <Pill icon={TagIcon} set={tags.length > 0} aria-label={tags.length ? t("Tags {value}", { value: tags.join(", ") }) : undefined}>
+              {tags.length ? tags.join(", ") : t("Tags")}
             </Pill>
           }
         />
@@ -209,19 +211,17 @@ function TemplateMenuItems({ template, onDeleted }: { template: TemplateRow; onD
       icon={TrashIcon}
       danger
       onSelect={async () => {
-        if (!(await confirmDialog({ title: `Delete template "${template.name}"?`, confirmLabel: "Delete", tone: "danger" }))) return
+        if (!(await confirmDialog({ title: t("Delete template \"{name}\"?", { name: template.name }), confirmLabel: t("Delete"), tone: "danger" }))) return
         try {
           await apiFetch(`/api/templates/${template.id}`, { method: "DELETE" })
         } catch (failure) {
-          showToast({ message: getApiErrorMessage(failure, "Unable to delete template.") })
+          showToast({ message: getApiErrorMessage(failure, t("Unable to delete template.")) })
           return
         }
         onDeleted()
         invalidateTemplates(queryClient)
       }}
-    >
-      Delete template
-    </MenuItem>
+    >{t("Delete template")}</MenuItem>
   )
 }
 
@@ -253,20 +253,20 @@ function TemplatePeek({
 
   return (
     <Peek
-      parent="Templates"
+      parent={t("Templates")}
       title={template.name}
       onClose={onClose}
       menu={<TemplateMenuItems template={template} onDeleted={onClose} />}
     >
       <InlineText
         variant="title"
-        label="Name"
+        label={t("Name")}
         value={template.name}
         error={errors.name}
         onCancel={() => setError("name", null)}
         onSave={(next) => {
           if (!next.trim()) {
-            setError("name", "Enter a template name.")
+            setError("name", t("Enter a template name."))
             return false
           }
           return save("name", { name: next.trim() })
@@ -274,10 +274,10 @@ function TemplatePeek({
       />
       <InlineText
         variant="amount"
-        label="Default amount"
+        label={t("Default amount")}
         inputMode="decimal"
         value={template.default_amount_cents === null ? "" : amountInput(template.default_amount_cents)}
-        placeholder="Variable"
+        placeholder={t("Variable")}
         display={
           template.default_amount_cents === null ? undefined : (
             <Amount cents={template.default_amount_cents} kind={template.type === "income" ? "income" : "expense"} />
@@ -295,8 +295,8 @@ function TemplatePeek({
         }}
       />
       <PropertyList>
-        <Property label="Type" editable error={errors.type}>
-          <Menu label="Type" align="start" trigger={<PropertyButton>{template.type === "income" ? "Income" : "Expense"}</PropertyButton>}>
+        <Property label={t("Type")} editable error={errors.type}>
+          <Menu label={t("Type")} align="start" trigger={<PropertyButton>{template.type === "income" ? t("Income") : t("Expense")}</PropertyButton>}>
             {(["expense", "income"] as const).map((next) => (
               <MenuItem
                 key={next}
@@ -305,18 +305,18 @@ function TemplatePeek({
                   if (template.type === next) return
                   const fallback = categories.find((entry) => entry.type === next)
                   if (!fallback) {
-                    setError("type", `Add an ${next} category first.`)
+                    setError("type", t("Add an {next} category first.", { next }))
                     return
                   }
                   void save("type", { type: next, category_id: fallback.id })
                 }}
               >
-                {next === "expense" ? "Expense" : "Income"}
+                {next === "expense" ? t("Expense") : t("Income")}
               </MenuItem>
             ))}
           </Menu>
         </Property>
-        <Property label="Category" editable error={errors.category}>
+        <Property label={t("Category")} editable error={errors.category}>
           <CategoryPicker
             categories={categories.filter((entry) => entry.type === template.type)}
             selectedId={template.category_id}
@@ -328,34 +328,34 @@ function TemplatePeek({
                 {category ? (
                   <>
                     <CategoryGlyph color={category.color} icon={category.icon} name={category.name} />
-                    {category.name}
+                    {categoryLabel(category.name)}
                   </>
                 ) : (
-                  "Unknown category"
+                  t("Unknown category")
                 )}
               </PropertyButton>
             }
           />
         </Property>
-        <Property label="Title" editable error={errors.title}>
+        <Property label={t("Title")} editable error={errors.title}>
           <ValuePopover
-            label="Transaction title"
+            label={t("Transaction title")}
             value={template.title ?? ""}
             onSave={(next) => {
               void save("title", { title: next.trim() || null })
               return null
             }}
-            trigger={<PropertyButton empty={!template.title}>{template.title ?? "None"}</PropertyButton>}
+            trigger={<PropertyButton empty={!template.title}>{template.title ?? t("None")}</PropertyButton>}
           />
         </Property>
-        <Property label="Tags" error={errors.tags}>
+        <Property label={t("Tags")} error={errors.tags}>
           {template.tags.map((name) => (
             <TagChip key={name} onRemove={() => void save("tags", { tags: template.tags.filter((entry) => entry !== name) })}>
               {name}
             </TagChip>
           ))}
           <TagPicker
-            trigger={<IconButton icon={PlusIcon} label="Add tag" size="small" />}
+            trigger={<IconButton icon={PlusIcon} label={t("Add tag")} size="small" />}
             options={tagOptions}
             selected={template.tags}
             onChange={(tags) => void save("tags", { tags })}
@@ -414,21 +414,21 @@ function TemplatesPage() {
 
   // The header stays in every state, so the page does not move when the templates arrive.
   const addButton = (
-    <Button variant="primary" icon={PlusIcon} aria-label="Add template" disabled={!data} onClick={() => setAdding(true)}>
-      {isDesktop ? "Add template" : "Add"}
+    <Button variant="primary" icon={PlusIcon} aria-label={t("Add template")} disabled={!data} onClick={() => setAdding(true)}>
+      {isDesktop ? t("Add template") : t("Add")}
     </Button>
   )
   if (isLoading) {
     return (
-      <Panel title="Templates" actions={addButton}>
-        <LoadingBody label="Loading templates…" />
+      <Panel title={t("Templates")} actions={addButton}>
+        <LoadingBody label={t("Loading templates…")} />
       </Panel>
     )
   }
   if (error || !data) {
     return (
-      <Panel title="Templates" actions={addButton}>
-        <ErrorBody message="Unable to load templates." />
+      <Panel title={t("Templates")} actions={addButton}>
+        <ErrorBody message={t("Unable to load templates.")} />
       </Panel>
     )
   }
@@ -447,7 +447,7 @@ function TemplatesPage() {
   ) : null
 
   const main = templates.length ? (
-    <SortableList ids={templates.map((template) => template.id)} onReorder={(ids) => reorder.mutate(ids)} label="Templates">
+    <SortableList ids={templates.map((template) => template.id)} onReorder={(ids) => reorder.mutate(ids)} label={t("Templates")}>
       {templates.map((template) => (
         <SortableRow
           key={template.id}
@@ -475,9 +475,7 @@ function TemplatesPage() {
             <TagChips names={template.tags} max={2} />
           </Cell>
           {template.default_amount_cents === null ? (
-            <Cell align="right" tone="faint">
-              Variable
-            </Cell>
+            <Cell align="right" tone="faint">{t("Variable")}</Cell>
           ) : (
             <AmountCell>
               <Amount cents={template.default_amount_cents} kind={template.type === "income" ? "income" : "expense"} />
@@ -492,24 +490,20 @@ function TemplatesPage() {
         icon={LightningIcon}
         inline
         action={
-          <Button variant="primary" icon={PlusIcon} onClick={() => setAdding(true)}>
-            Add template
-          </Button>
+          <Button variant="primary" icon={PlusIcon} onClick={() => setAdding(true)}>{t("Add template")}</Button>
         }
-      >
-        No templates yet.
-      </EmptyState>
+      >{t("No templates yet.")}</EmptyState>
     </Sheet>
   )
 
   return (
     <Panel
-      title="Templates"
+      title={t("Templates")}
       layout="fill"
       peekOpen={peek !== null}
       actions={addButton}
     >
-      {reorder.isError ? <FieldError>{getApiErrorMessage(reorder.error, "Unable to reorder templates.")}</FieldError> : null}
+      {reorder.isError ? <FieldError>{getApiErrorMessage(reorder.error, t("Unable to reorder templates."))}</FieldError> : null}
       <PeekLayout peek={peek} main={main} />
       {adding ? <AddTemplateDialog categories={categories} tagOptions={tagOptions} onClose={() => setAdding(false)} /> : null}
     </Panel>

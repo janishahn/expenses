@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { Fragment, useState } from "react"
 import { CaretDownIcon } from "@phosphor-icons/react/CaretDown"
 import { CaretRightIcon } from "@phosphor-icons/react/CaretRight"
@@ -7,7 +8,7 @@ import type { PortfolioHoldings, PortfolioTagAllocation, PortfolioTagTargets } f
 import { formatPercent, formatPoints } from "../app/format"
 import { PORTFOLIO_KEY, decimalUnitsInput, holdingPath, instrumentName, invalidatePortfolio, parseScaled, useOpenHolding } from "../app/portfolio"
 import { useAllInstrumentSettings, useTagTargets } from "../app/portfolio-reports"
-import { TERMS } from "../app/terms"
+import { term } from "../app/terms"
 import { Amount } from "../components/ui/Amount"
 import { Button, IconButton } from "../components/ui/Button"
 import { InstrumentGlyph } from "../components/ui/CategoryGlyph"
@@ -58,22 +59,18 @@ function TargetsDialog({ tags, targets, onClose }: { tags: string[]; targets: Po
     <Dialog
       open
       onOpenChange={(open) => (open ? null : onClose())}
-      title="Targets"
+      title={t("Targets")}
       size="narrow"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="primary" disabled={save.isPending || invalid.length > 0 || total > 10_000} onClick={() => save.mutate()}>
-            Save targets
-          </Button>
+          <Button variant="ghost" onClick={onClose}>{t("Cancel")}</Button>
+          <Button variant="primary" disabled={save.isPending || invalid.length > 0 || total > 10_000} onClick={() => save.mutate()}>{t("Save targets")}</Button>
         </>
       }
     >
       <FieldGrid narrow>
         {tags.map((tag) => (
-          <Field key={tag} label={tag} error={invalid.includes(tag) ? "Enter a share from 0 to 100" : null}>
+          <Field key={tag} label={tag} error={invalid.includes(tag) ? t("Enter a share from 0 to 100") : null}>
             <TextField
               short
               inputMode="decimal"
@@ -83,12 +80,12 @@ function TargetsDialog({ tags, targets, onClose }: { tags: string[]; targets: Po
             />
           </Field>
         ))}
-        <Field label="Total">
+        <Field label={t("Total")}>
           <span>{formatPercent(total / 100)}</span>
         </Field>
       </FieldGrid>
-      {total > 10_000 ? <FieldError>Targets add up to more than 100 %</FieldError> : null}
-      {save.isError ? <FieldError>{getApiErrorMessage(save.error, "Unable to save the targets.")}</FieldError> : null}
+      {total > 10_000 ? <FieldError>{t("Targets add up to more than 100 %")}</FieldError> : null}
+      {save.isError ? <FieldError>{getApiErrorMessage(save.error, t("Unable to save the targets."))}</FieldError> : null}
     </Dialog>
   )
 }
@@ -128,41 +125,35 @@ export function TagAllocation({ holdings }: { holdings: PortfolioHoldings }) {
     })
   return (
     <Sheet
-      title="Tags"
+      title={t("Tags")}
       actions={
         <>
-          <Term label="Invest" definition={TERMS.Invest} />
+          <Term {...term("Invest")} />
           <TextField
             short
             inputMode="decimal"
             suffix="€"
             placeholder="500"
-            aria-label="Amount to invest"
+            aria-label={t("Amount to invest")}
             value={investInput}
             invalid={investInput.trim() !== "" && parseScaled(investInput, 2) === null}
             onChange={(event) => setInvestInput(event.target.value)}
           />
-          <Button variant="ghost" size="small" disabled={!targets.data} onClick={() => setEditing(true)}>
-            Targets
-          </Button>
+          <Button variant="ghost" size="small" disabled={!targets.data} onClick={() => setEditing(true)}>{t("Targets")}</Button>
         </>
       }
       body="flush"
     >
       <ListHead {...columns}>
         <span />
-        <span>Tag</span>
-        <Cell align="right" hide="mobile">
-          Value
-        </Cell>
-        <Cell align="right">Share</Cell>
-        <Cell align="right" hide="mobile">
-          Target
-        </Cell>
-        <Cell align="right">Deviation</Cell>
-        {investing ? <Cell align="right">Next</Cell> : null}
+        <span>{t("Tag")}</span>
+        <Cell align="right" hide="mobile">{t("Value")}</Cell>
+        <Cell align="right">{t("Share")}</Cell>
+        <Cell align="right" hide="mobile">{t("Target")}</Cell>
+        <Cell align="right">{t("Deviation")}</Cell>
+        {investing ? <Cell align="right">{t("Next")}</Cell> : null}
       </ListHead>
-      <List flat label="Value by tag">
+      <List flat label={t("Value by tag")}>
         {data.rows.map((row) => {
           // Named tags never take the key of No tag.
           const key = row.tag === null ? "none" : `tag:${row.tag}`
@@ -170,11 +161,11 @@ export function TagAllocation({ holdings }: { holdings: PortfolioHoldings }) {
           const members = [...row.instruments].sort((a, b) => (valueOf.get(b.id) ?? 0) - (valueOf.get(a.id) ?? 0))
           return (
             <Fragment key={key}>
-              <Row {...columns} label={row.tag ?? "No tag"}>
+              <Row {...columns} label={row.tag ?? t("No tag")}>
                 {members.length ? (
                   <IconButton
                     icon={open ? CaretDownIcon : CaretRightIcon}
-                    label={`${open ? "Hide" : "Show"} holdings of ${row.tag ?? "No tag"}`}
+                    label={open ? t("Hide holdings of {tag}", { tag: row.tag ?? t("No tag") }) : t("Show holdings of {tag}", { tag: row.tag ?? t("No tag") })}
                     aria-expanded={open}
                     tooltip={false}
                     onClick={() => toggle(key)}
@@ -183,7 +174,7 @@ export function TagAllocation({ holdings }: { holdings: PortfolioHoldings }) {
                   <span />
                 )}
                 <Cell strong={row.tag != null} tone={row.tag == null ? "muted" : undefined}>
-                  {row.tag ?? "No tag"}
+                  {row.tag ?? t("No tag")}
                 </Cell>
                 <Cell align="right" hide="mobile">
                   <Amount cents={row.value_cents} />
@@ -225,7 +216,7 @@ export function TagAllocation({ holdings }: { holdings: PortfolioHoldings }) {
         {investing && data.unassigned_cents ? (
           <Row {...columns}>
             <span />
-            <Cell tone="muted">Without a target</Cell>
+            <Cell tone="muted">{t("Without a target")}</Cell>
             <Cell hide="mobile" />
             <Cell />
             <Cell hide="mobile" />

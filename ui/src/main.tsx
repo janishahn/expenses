@@ -1,3 +1,4 @@
+import { language } from "./i18n/messages"
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { BrowserRouter } from "react-router-dom"
@@ -24,6 +25,7 @@ const queryClient = new QueryClient({
   },
 })
 
+document.documentElement.lang = language
 initThemeRuntime()
 syncDataAcrossTabs(queryClient)
 

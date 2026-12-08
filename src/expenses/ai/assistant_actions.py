@@ -19,6 +19,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from expenses.ai.assistant_tools import AssistantReader, _eur, _invalid
+from expenses.core.localization import language, translate
 from expenses.core.response_model import OutModel
 from expenses.db.models import (
     AssistantAction,
@@ -374,11 +375,15 @@ class Proposal(BaseModel):
 def _category_card(category: Category | None) -> ApprovalCategory | None:
     if category is None:
         return None
-    return ApprovalCategory(id=category.id, name=category.name, icon=category.icon)
+    return ApprovalCategory(
+        id=category.id,
+        name=CategoryService.display_name(category.name),
+        icon=category.icon,
+    )
 
 
 def _plural(count: int, noun: str) -> str:
-    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
+    return f"{count} {translate(noun if count == 1 else noun + 's')}"
 
 
 def _categories(session: Session, user_id: int) -> dict[int, Category]:
@@ -473,13 +478,15 @@ def _sorted_tags(names: list[str]) -> list[str]:
 
 def _shown_title(txn: Transaction) -> str:
     # Postings of rules saved without a name were stored without a title.
-    return txn.title if (txn.title or "").strip() else txn.category.name
+    title = txn.title or ""
+    return title if title.strip() else CategoryService.display_name(txn.category.name)
 
 
 def _trash_row(txn: Transaction) -> TrashRow:
+    title = txn.title or ""
     return TrashRow(
         transaction_id=txn.id,
-        title=_shown_title(txn),
+        title=title if title.strip() else txn.category.name,
         date=txn.date,
         amount_cents=txn.amount_cents,
         category_id=txn.category_id,
@@ -571,7 +578,9 @@ def propose_create(
         rows.append(
             ApprovalRow(
                 title=title,
-                detail=category.name if category else "Uncategorized",
+                detail=CategoryService.display_name(
+                    category.name if category else None
+                ),
                 tags=tags,
                 lines=[notes] if notes else [],
                 category=_category_card(category),
@@ -582,11 +591,11 @@ def propose_create(
         )
     count = len(plans)
     return Proposal(
-        summary=f"Added {_plural(count, 'transaction')}",
+        summary=translate("Added {items}", items=_plural(count, "transaction")),
         card=ApprovalCard(
-            title=f"Add {_plural(count, 'transaction')}",
-            verb="Add",
-            done="Added",
+            title=translate("Add {items}", items=_plural(count, "transaction")),
+            verb=translate("Add"),
+            done=translate("Added"),
             rows=rows,
         ),
         plan=CreatePlan(transactions=plans),
@@ -598,19 +607,37 @@ def _edit_lines(categories: dict[int, Category], row: EditRow) -> list[str]:
     lines: list[str] = []
     if before.category_id != after.category_id:
         lines.append(
-            f"Category: {categories[before.category_id].name} → {categories[after.category_id].name}"
+            translate(
+                "Category: {before} → {after}",
+                before=CategoryService.display_name(
+                    categories[before.category_id].name
+                ),
+                after=CategoryService.display_name(categories[after.category_id].name),
+            )
         )
     before_tags = {tag.lower() for tag in before.tags}
     after_tags = {tag.lower() for tag in after.tags}
-    lines += [f"Add tag {tag}" for tag in after.tags if tag.lower() not in before_tags]
     lines += [
-        f"Remove tag {tag}" for tag in before.tags if tag.lower() not in after_tags
+        translate("Add tag {tag}", tag=tag)
+        for tag in after.tags
+        if tag.lower() not in before_tags
+    ]
+    lines += [
+        translate("Remove tag {tag}", tag=tag)
+        for tag in before.tags
+        if tag.lower() not in after_tags
     ]
     if before.title != after.title:
-        lines.append(f"Title: {after.title}" if after.title else "Title removed")
+        lines.append(
+            translate("Title: {title}", title=after.title)
+            if after.title
+            else translate("Title removed")
+        )
     if row.notes is not None:
         lines.append(
-            f"Notes: {row.notes.after}" if row.notes.after else "Notes removed"
+            translate("Notes: {notes}", notes=row.notes.after)
+            if row.notes.after
+            else translate("Notes removed")
         )
     return lines
 
@@ -718,11 +745,11 @@ def propose_edit(reader: AssistantReader, edits: list[TransactionEdit]) -> Propo
     rows.sort(key=lambda row: (row.date, row.transaction_id), reverse=True)
     count = len(rows)
     return Proposal(
-        summary=f"Updated {_plural(count, 'transaction')}",
+        summary=translate("Updated {items}", items=_plural(count, "transaction")),
         card=ApprovalCard(
-            title=f"Update {_plural(count, 'transaction')}",
-            verb="Update",
-            done="Updated",
+            title=translate("Update {items}", items=_plural(count, "transaction")),
+            verb=translate("Update"),
+            done=translate("Updated"),
             rows=_edit_rows(categories, transactions, rows),
         ),
         plan=EditPlan(rows=rows),
@@ -851,14 +878,22 @@ def propose_allocate(
             f"of {_shown_title(reimbursement)} is unallocated.",
         )
     return Proposal(
-        summary=f"Allocated {_eur(total)} from {_shown_title(reimbursement)}",
+        summary=translate(
+            "Allocated {amount} from {title}",
+            amount=_eur(total),
+            title=_shown_title(reimbursement),
+        ),
         card=ApprovalCard(
-            title=f"Allocate {_eur(total)} from {_shown_title(reimbursement)}",
+            title=translate(
+                "Allocate {amount} from {title}",
+                amount=_eur(total),
+                title=_shown_title(reimbursement),
+            ),
             meta=None
             if reimbursement.is_reimbursement
-            else "Marks it as a reimbursement",
-            verb="Allocate",
-            done="Allocated",
+            else translate("Marks it as a reimbursement"),
+            verb=translate("Allocate"),
+            done=translate("Allocated"),
             rows=[
                 ApprovalRow(
                     title=_shown_title(txn),
@@ -926,8 +961,12 @@ def propose_budgets(reader: AssistantReader, budgets: list[BudgetRequest]) -> Pr
             ),
             None,
         )
-        when = f"{date(year, month, 1):%b %Y}"
-        span = f"From {when} on" if budget.applies == "onward" else f"{when} only"
+        when = _display_month(date(year, month, 1))
+        span = (
+            translate("From {month} on", month=when)
+            if budget.applies == "onward"
+            else translate("{month} only", month=when)
+        )
         changes.append(
             BudgetChange(
                 category_id=budget.category_id,
@@ -942,25 +981,29 @@ def propose_budgets(reader: AssistantReader, budgets: list[BudgetRequest]) -> Pr
         )
         rows.append(
             ApprovalRow(
-                title=category.name if category else "Overall budget",
-                detail=f"{span}, replacing {_eur(previous)}"
+                title=CategoryService.display_name(category.name)
+                if category
+                else translate("Overall budget"),
+                detail=translate(
+                    "{span}, replacing {amount}", span=span, amount=_eur(previous)
+                )
                 if previous is not None
-                else f"New from {when} on"
+                else translate("New from {when} on", when=when)
                 if budget.applies == "onward"
-                else f"New for {when} only",
+                else translate("New for {when} only", when=when),
                 category=_category_card(category),
                 amount_cents=budget.amount_cents,
             )
         )
     count = len(changes)
     return Proposal(
-        summary=f"Set the {rows[0].title} budget"
+        summary=translate("Set the {title} budget", title=rows[0].title)
         if count == 1
-        else f"Set {count} budgets",
+        else translate("Set {count} budgets", count=count),
         card=ApprovalCard(
-            title=f"Save {_plural(count, 'budget')}",
-            verb="Save",
-            done="Saved",
+            title=translate("Save {items}", items=_plural(count, "budget")),
+            verb=translate("Save"),
+            done=translate("Saved"),
             rows=rows,
         ),
         plan=BudgetsPlan(changes=changes),
@@ -1018,7 +1061,11 @@ def propose_remove_budgets(
                 raise InvalidProposal(
                     "unknown_category", f"Category {budget.category_id} doesn't exist."
                 )
-        label = category.name if category else "Overall budget"
+        label = (
+            CategoryService.display_name(category.name)
+            if category
+            else translate("Overall budget")
+        )
         before = _budget_state(reader.session, reader.user_id, budget.category_id)
         if _without_budget(before, start) == before:
             raise InvalidProposal(
@@ -1032,7 +1079,7 @@ def propose_remove_budgets(
         rows.append(
             ApprovalRow(
                 title=label,
-                detail=f"From {start:%b %Y} on",
+                detail=translate("From {month} on", month=_display_month(start)),
                 category=_category_card(category),
                 amount_cents=next(
                     (
@@ -1048,13 +1095,13 @@ def propose_remove_budgets(
         )
     count = len(changes)
     return Proposal(
-        summary=f"Removed the {rows[0].title} budget"
+        summary=translate("Removed the {title} budget", title=rows[0].title)
         if count == 1
-        else f"Removed {count} budgets",
+        else translate("Removed {count} budgets", count=count),
         card=ApprovalCard(
-            title=f"Remove {_plural(count, 'budget')}",
-            verb="Remove",
-            done="Removed",
+            title=translate("Remove {items}", items=_plural(count, "budget")),
+            verb=translate("Remove"),
+            done=translate("Removed"),
             rows=rows,
         ),
         plan=RemoveBudgetsPlan(changes=changes),
@@ -1087,12 +1134,19 @@ def propose_trash(reader: AssistantReader, transaction_ids: list[int]) -> Propos
     )
     count = len(transactions)
     return Proposal(
-        summary=f"Moved {_plural(count, 'transaction')} to Trash",
+        summary=translate(
+            "Moved {items} to Trash", items=_plural(count, "transaction")
+        ),
         card=ApprovalCard(
-            title=f"Move {_plural(count, 'transaction')} to Trash",
-            verb="Move to Trash",
-            done="Moved to Trash",
-            rows=[_transaction_row(txn, txn.category.name) for txn in transactions],
+            title=translate(
+                "Move {items} to Trash", items=_plural(count, "transaction")
+            ),
+            verb=translate("Move to Trash"),
+            done=translate("Moved to Trash"),
+            rows=[
+                _transaction_row(txn, CategoryService.display_name(txn.category.name))
+                for txn in transactions
+            ],
         ),
         plan=TrashPlan(rows=[_trash_row(txn) for txn in transactions]),
     )
@@ -1101,10 +1155,12 @@ def propose_trash(reader: AssistantReader, transaction_ids: list[int]) -> Propos
 def _archive_noun(categories: int, tags: int) -> str:
     parts = []
     if categories:
-        parts.append(f"{categories} {'category' if categories == 1 else 'categories'}")
+        parts.append(
+            f"{categories} {translate('category' if categories == 1 else 'categories')}"
+        )
     if tags:
         parts.append(_plural(tags, "tag"))
-    return " and ".join(parts)
+    return translate(" and ").join(parts)
 
 
 def _tags(session: Session, user_id: int, ids: list[int]) -> dict[int, Tag]:
@@ -1147,7 +1203,11 @@ def propose_archive(
         rows.append(
             ApprovalRow(
                 title=category.name,
-                detail=f"{category.type.value.capitalize()} category",
+                detail=translate(
+                    "Income category"
+                    if category.type == TransactionType.income
+                    else "Expense category"
+                ),
                 category=_category_card(category),
             )
         )
@@ -1159,19 +1219,21 @@ def propose_archive(
             raise InvalidProposal(
                 "already_archived", f"{tag.name} is already archived."
             )
-        rows.append(ApprovalRow(title=tag.name, detail="Tag"))
+        rows.append(ApprovalRow(title=tag.name, detail=translate("Tag")))
     name = (
         rows[0].title
         if len(rows) == 1
         else _archive_noun(len(category_ids), len(tag_ids))
     )
     return Proposal(
-        summary=f"Archived {name}",
+        summary=translate("Archived {name}", name=name),
         card=ApprovalCard(
-            title=f"Archive {_archive_noun(len(category_ids), len(tag_ids))}",
-            meta="Existing transactions keep them",
-            verb="Archive",
-            done="Archived",
+            title=translate(
+                "Archive {items}", items=_archive_noun(len(category_ids), len(tag_ids))
+            ),
+            meta=translate("Existing transactions keep them"),
+            verb=translate("Archive"),
+            done=translate("Archived"),
             rows=rows,
         ),
         plan=ArchivePlan(category_ids=category_ids, tag_ids=tag_ids, archived=True),
@@ -1247,14 +1309,21 @@ def propose_create_categories(
         planned.append(NewCategoryPlan(name=name, type=kind))
     noun = _archive_noun(len(planned), 0)
     return Proposal(
-        summary=f"Added {planned[0].name if len(planned) == 1 else noun}",
+        summary=translate(
+            "Added {items}", items=planned[0].name if len(planned) == 1 else noun
+        ),
         card=ApprovalCard(
-            title=f"Add {noun}",
-            verb="Add",
-            done="Added",
+            title=translate("Add {items}", items=noun),
+            verb=translate("Add"),
+            done=translate("Added"),
             rows=[
                 ApprovalRow(
-                    title=row.name, detail=f"{row.type.value.capitalize()} category"
+                    title=row.name,
+                    detail=translate(
+                        "Income category"
+                        if row.type == TransactionType.income
+                        else "Expense category"
+                    ),
                 )
                 for row in planned
             ],
@@ -1272,7 +1341,11 @@ def _rename_row(category: Category, name: str) -> ApprovalRow:
     return ApprovalRow(
         title=category.name,
         # The type tells apart an income and an expense category with the same name.
-        detail=f"{category.type.value.capitalize()} category",
+        detail=translate(
+            "Income category"
+            if category.type == TransactionType.income
+            else "Expense category"
+        ),
         lines=[f"Renamed to {name}"],
         category=_category_card(category),
     )
@@ -1320,27 +1393,47 @@ def propose_rename_categories(
     noun = _archive_noun(len(rows), 0)
     return Proposal(
         summary=(
-            f"Renamed {rows[0].before} to {rows[0].after}"
+            translate(
+                "Renamed {before} to {after}",
+                before=rows[0].before,
+                after=rows[0].after,
+            )
             if len(rows) == 1
-            else f"Renamed {noun}"
+            else translate("Renamed {items}", items=noun)
         ),
         card=ApprovalCard(
-            title=f"Rename {noun}",
-            verb="Rename",
-            done="Renamed",
+            title=translate("Rename {items}", items=noun),
+            verb=translate("Rename"),
+            done=translate("Renamed"),
             rows=[_rename_row(categories[row.category_id], row.after) for row in rows],
         ),
         plan=RenameCategoriesPlan(rows=rows),
     )
 
 
+def _display_month(day: date) -> str:
+    if language.get() == "de":
+        return f"{day:%m.%Y}"
+    return f"{day:%b %Y}"
+
+
+def _display_day(day: date) -> str:
+    if language.get() == "de":
+        return f"{day:%d.%m.%Y}"
+    return f"{day.day} {day:%b %Y}"
+
+
 def _last_on(day: date | None) -> str:
-    return "No end date" if day is None else f"Last on {day.day} {day:%b %Y}"
+    return (
+        translate("No end date")
+        if day is None
+        else translate("Last on {date}", date=_display_day(day))
+    )
 
 
 def _recurring_row(rule: RecurringRule, detail: str) -> ApprovalRow:
     return ApprovalRow(
-        title=rule.name or rule.category.name,
+        title=rule.name or CategoryService.display_name(rule.category.name),
         detail=detail,
         category=_category_card(rule.category),
         # The card shows euros, so a dollar amount stays off it.
@@ -1382,7 +1475,7 @@ def propose_end_recurring(
     plan_rows: list[RecurringEndRow] = []
     rows: list[ApprovalRow] = []
     for rule in (rules[rule_id] for rule_id in ids):
-        name = rule.name or rule.category.name
+        name = rule.name or CategoryService.display_name(rule.category.name)
         if end_date < rule.anchor_date:
             raise InvalidProposal(
                 "invalid_date",
@@ -1399,16 +1492,20 @@ def propose_end_recurring(
         )
         detail = _last_on(end_date)
         if rule.end_date is not None:
-            detail += f" instead of {rule.end_date.day} {rule.end_date:%b %Y}"
+            detail += translate(" instead of {date}", date=_display_day(rule.end_date))
         rows.append(_recurring_row(rule, detail))
     count = len(rows)
-    name = rows[0].title if count == 1 else f"{count} recurring payments"
+    name = (
+        rows[0].title
+        if count == 1
+        else translate("{count} recurring payments", count=count)
+    )
     return Proposal(
-        summary=f"Ended {name}",
+        summary=translate("Ended {name}", name=name),
         card=ApprovalCard(
-            title=f"End {_plural(count, 'recurring payment')}",
-            verb="End",
-            done="Ended",
+            title=translate("End {items}", items=_plural(count, "recurring payment")),
+            verb=translate("End"),
+            done=translate("Ended"),
             rows=rows,
         ),
         plan=EndRecurringPlan(rows=plan_rows),
@@ -1417,15 +1514,23 @@ def propose_end_recurring(
 
 def _span(row: TemplateRow) -> str:
     if row.ends_on is None:
-        return f"From {row.starts_on:%b %Y} on"
-    return f"{row.starts_on:%b %Y} – {row.ends_on:%b %Y}"
+        return translate("From {month} on", month=_display_month(row.starts_on))
+    return translate(
+        "{start} – {end}",
+        start=_display_month(row.starts_on),
+        end=_display_month(row.ends_on),
+    )
 
 
 def _span_phrase(row: TemplateRow) -> str:
     """The span after a verb: "Removes the budget from Dec 2026 on"."""
     if row.ends_on is None:
-        return f"from {row.starts_on:%b %Y} on"
-    return f"for {row.starts_on:%b %Y} – {row.ends_on:%b %Y}"
+        return translate("from {month} on", month=_display_month(row.starts_on))
+    return translate(
+        "for {start} – {end}",
+        start=_display_month(row.starts_on),
+        end=_display_month(row.ends_on),
+    )
 
 
 def _restore_rows(
@@ -1438,7 +1543,9 @@ def _restore_rows(
 
     def row(detail: str, amount_cents: int) -> ApprovalRow:
         return ApprovalRow(
-            title=category.name if category else "Overall budget",
+            title=CategoryService.display_name(category.name)
+            if category
+            else translate("Overall budget"),
             detail=detail,
             category=_category_card(category),
             amount_cents=amount_cents,
@@ -1449,32 +1556,49 @@ def _restore_rows(
     for target in scope.target.templates:
         if target.id not in current:
             rows.append(
-                row(f"Restores the budget {_span_phrase(target)}", target.amount_cents)
+                row(
+                    translate(
+                        "Restores the budget {period}", period=_span_phrase(target)
+                    ),
+                    target.amount_cents,
+                )
             )
             continue
         was = current[target.id]
         if was.ends_on != target.ends_on:
             amount = (
-                f" at {_eur(was.amount_cents)}"
+                translate(" at {amount}", amount=_eur(was.amount_cents))
                 if was.amount_cents != target.amount_cents
                 else ""
             )
             rows.append(
                 row(
-                    f"{_span(target)} instead of {_span(was)}{amount}",
+                    translate(
+                        "{new_period} instead of {old_period}{amount}",
+                        new_period=_span(target),
+                        old_period=_span(was),
+                        amount=amount,
+                    ),
                     target.amount_cents,
                 )
             )
         elif was.amount_cents != target.amount_cents:
             rows.append(
                 row(
-                    f"Changes the budget {_span_phrase(target)} back from {_eur(was.amount_cents)}",
+                    translate(
+                        "Changes the budget {period} back from {amount}",
+                        period=_span_phrase(target),
+                        amount=_eur(was.amount_cents),
+                    ),
                     target.amount_cents,
                 )
             )
     kept = {template.id for template in scope.target.templates}
     rows += [
-        row(f"Removes the budget {_span_phrase(template)}", template.amount_cents)
+        row(
+            translate("Removes the budget {period}", period=_span_phrase(template)),
+            template.amount_cents,
+        )
         for template in scope.current.templates
         if template.id not in kept
     ]
@@ -1482,18 +1606,32 @@ def _restore_rows(
     now = {(o.year, o.month): o for o in scope.current.overrides}
     before = {(o.year, o.month): o for o in scope.target.overrides}
     for (year, month), target in before.items():
-        month_name = f"{date(year, month, 1):%b %Y}"
+        month_name = _display_month(date(year, month, 1))
         if (year, month) not in now:
-            rows.append(row(f"Restores {month_name} only", target.amount_cents))
+            rows.append(
+                row(
+                    translate("Restores {month} only", month=month_name),
+                    target.amount_cents,
+                )
+            )
         elif now[year, month].amount_cents != target.amount_cents:
             rows.append(
                 row(
-                    f"Changes {month_name} back from {_eur(now[year, month].amount_cents)}",
+                    translate(
+                        "Changes {month} back from {amount}",
+                        month=month_name,
+                        amount=_eur(now[year, month].amount_cents),
+                    ),
                     target.amount_cents,
                 )
             )
     rows += [
-        row(f"Removes the {date(year, month, 1):%b %Y} change", override.amount_cents)
+        row(
+            translate(
+                "Removes the {month} change", month=_display_month(date(year, month, 1))
+            ),
+            override.amount_cents,
+        )
         for (year, month), override in now.items()
         if (year, month) not in before
     ]
@@ -1582,16 +1720,24 @@ def propose_undo(reader: AssistantReader, action_id: int) -> Proposal:  # noqa: 
             plan = inverse.model_copy(
                 update={"category_ids": category_ids, "tag_ids": tag_ids}
             )
-            verb = "Archives" if inverse.archived else "Restores"
             rows = [
                 ApprovalRow(
                     title=categories[category_id].name,
-                    detail=f"{verb} the category",
+                    detail=translate(
+                        "Archives the category"
+                        if inverse.archived
+                        else "Restores the category"
+                    ),
                     category=_category_card(categories[category_id]),
                 )
                 for category_id in category_ids
             ] + [
-                ApprovalRow(title=tags[tag_id].name, detail=f"{verb} the tag")
+                ApprovalRow(
+                    title=tags[tag_id].name,
+                    detail=translate(
+                        "Archives the tag" if inverse.archived else "Restores the tag"
+                    ),
+                )
                 for tag_id in tag_ids
             ]
         case RenameCategoriesPlan():
@@ -1648,7 +1794,10 @@ def propose_undo(reader: AssistantReader, action_id: int) -> Proposal:  # noqa: 
                     "Those transactions changed since, so there is nothing to undo safely.",
                 )
             if skipped := len(inverse.rows) - len(safe):
-                meta = f"{_plural(skipped, 'transaction')} changed since and stay as they are"
+                meta = translate(
+                    "{items} changed since and stay as they are",
+                    items=_plural(skipped, "transaction"),
+                )
             plan = EditPlan(rows=safe)
             rows = _edit_rows(categories, transactions, safe)
         case AllocatePlan():
@@ -1668,14 +1817,16 @@ def propose_undo(reader: AssistantReader, action_id: int) -> Proposal:  # noqa: 
             if not shown:
                 raise InvalidProposal("nothing_to_undo", "Those expenses are in Trash.")
             if skipped := len(inverse.allocations) - len(shown):
-                meta = f"Skips {_plural(skipped, 'expense')} in Trash"
+                meta = translate(
+                    "Skips {items} in Trash", items=_plural(skipped, "expense")
+                )
             plan = inverse.model_copy(update={"allocations": shown})
             rows = [
                 ApprovalRow(
                     title=_shown_title(expenses[row.expense_id]),
-                    detail="Removes the allocation"
+                    detail=translate("Removes the allocation")
                     if row.cents is None
-                    else f"Back to {_eur(row.cents)}",
+                    else translate("Back to {amount}", amount=_eur(row.cents)),
                     category=_category_card(expenses[row.expense_id].category),
                     date=expenses[row.expense_id].date,
                     amount_cents=row.previous_cents,
@@ -1699,12 +1850,12 @@ def propose_undo(reader: AssistantReader, action_id: int) -> Proposal:  # noqa: 
                 for row in _restore_rows(categories, scope)
             ]
     return Proposal(
-        summary=f"Undid: {action.summary}"[:200],
+        summary=translate("Undid: {summary}", summary=action.summary)[:200],
         card=ApprovalCard(
-            title=f"Undo: {action.summary}",
+            title=translate("Undo: {summary}", summary=action.summary),
             meta=meta,
-            verb="Undo",
-            done="Undone",
+            verb=translate("Undo"),
+            done=translate("Undone"),
             rows=rows,
         ),
         plan=UndoPlan(action_id=action.id, plan=plan),
@@ -1958,7 +2109,11 @@ def _apply_create(
         if row.category_id is not None:
             category = session.get(Category, row.category_id)
             if category is None or category.archived_at is not None:
-                raise ActionConflict(f"{row.title} can't go in that category anymore.")
+                raise ActionConflict(
+                    translate(
+                        "{value} can't go in that category anymore.", value=row.title
+                    )
+                )
         try:
             created.append(
                 service.create(
@@ -1978,7 +2133,7 @@ def _apply_create(
                 )
             )
         except ValueError as exc:
-            raise ActionConflict(f"{row.title}: {exc}") from exc
+            raise ActionConflict(f"{row.title}: {translate(str(exc))}") from exc
     return (
         {
             "created": [
@@ -2002,7 +2157,9 @@ def _apply_trash(session: Session, user_id: int, plan: TrashPlan) -> dict[str, A
         raise ActionConflict("A transaction this would remove is already in Trash.")
     for row in plan.rows:
         if _trash_row(alive[row.transaction_id]) != row:
-            raise ActionConflict(f"{row.title} changed since this was proposed.")
+            raise ActionConflict(
+                translate("{value} changed since this was proposed.", value=row.title)
+            )
     service = TransactionService(session, user_id)
     for row in plan.rows:
         service.soft_delete(row.transaction_id, commit=False)
@@ -2015,7 +2172,9 @@ def _apply_restore(session: Session, user_id: int, plan: RestorePlan) -> dict[st
         raise ActionConflict("A transaction this would restore is no longer in Trash.")
     for row in plan.rows:
         if _trash_row(trashed[row.transaction_id]) != row:
-            raise ActionConflict(f"{row.title} changed since this was proposed.")
+            raise ActionConflict(
+                translate("{value} changed since this was proposed.", value=row.title)
+            )
     service = TransactionService(session, user_id)
     for row in plan.rows:
         try:
@@ -2037,7 +2196,9 @@ def _apply_archive(session: Session, user_id: int, plan: ArchivePlan) -> dict[st
     ]
     for item in items:
         if (item.archived_at is not None) == plan.archived:
-            raise ActionConflict(f"{item.name} changed since this was proposed.")
+            raise ActionConflict(
+                translate("{value} changed since this was proposed.", value=item.name)
+            )
     for category_id in plan.category_ids:
         categories[category_id].archived_at = (
             datetime.utcnow() if plan.archived else None
@@ -2055,7 +2216,9 @@ def _apply_create_categories(
     created: list[Category] = []
     for row in plan.categories:
         if _same_name(categories, row.name, row.type):
-            raise ActionConflict(f"A category named {row.name} exists now.")
+            raise ActionConflict(
+                translate("A category named {value} exists now.", value=row.name)
+            )
         created.append(Category(user_id=user_id, name=row.name, type=row.type))
     session.add_all(created)
     session.flush()
@@ -2081,9 +2244,13 @@ def _apply_rename_categories(
     for row in plan.rows:
         category = categories.get(row.category_id)
         if category is None or category.name != row.before:
-            raise ActionConflict(f"{row.before} changed since this was proposed.")
+            raise ActionConflict(
+                translate("{value} changed since this was proposed.", value=row.before)
+            )
         if _same_name(categories, row.after, category.type, category.id):
-            raise ActionConflict(f"Another category is named {row.after} now.")
+            raise ActionConflict(
+                translate("Another category is named {value} now.", value=row.after)
+            )
     for row in plan.rows:
         categories[row.category_id].name = row.after
     session.flush()
@@ -2100,7 +2267,10 @@ def _apply_end_recurring(
             raise ActionConflict("A recurring payment in this change was deleted.")
         if rule.end_date != row.before:
             raise ActionConflict(
-                f"{rule.name or rule.category.name} changed since this was proposed."
+                translate(
+                    "{value} changed since this was proposed.",
+                    value=rule.name or CategoryService.display_name(rule.category.name),
+                )
             )
     for row in plan.rows:
         rules[row.rule_id].end_date = row.after
@@ -2126,7 +2296,9 @@ def _apply_edit(
             or txn.amount_cents != row.amount_cents
         ):
             raise ActionConflict(
-                f"{_shown_title(txn)} changed since this was proposed."
+                translate(
+                    "{value} changed since this was proposed.", value=_shown_title(txn)
+                )
             )
         if row.after.category_id != txn.category_id:
             category = categories.get(row.after.category_id)
@@ -2136,7 +2308,10 @@ def _apply_edit(
                 or category.type != txn.type
             ):
                 raise ActionConflict(
-                    f"{_shown_title(txn)} can't move to that category anymore."
+                    translate(
+                        "{value} can't move to that category anymore.",
+                        value=_shown_title(txn),
+                    )
                 )
             txn.category_id = category.id
             txn.auto_category_confidence = None

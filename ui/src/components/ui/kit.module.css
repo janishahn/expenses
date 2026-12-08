@@ -1373,6 +1373,7 @@ button.actHead { cursor: pointer; }
     flex: none; display: grid; grid-template-columns: repeat(var(--tabs, 5), minmax(0, 1fr)); height: calc(56px + env(safe-area-inset-bottom));
     padding-bottom: env(safe-area-inset-bottom); background: var(--panel);
   }
+  .tabbar:lang(de) { grid-template-columns: repeat(var(--tabs, 5), minmax(44px, auto)); }
   .frame[data-bottom-layer] .tabbar { display: none; }
   .bar { padding-left: 16px; }
   .cardRow, .cardRowWide { grid-template-columns: minmax(0, 1fr); }

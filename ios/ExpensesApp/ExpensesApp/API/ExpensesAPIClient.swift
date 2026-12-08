@@ -17,7 +17,7 @@ struct ExpensesAPIClient {
             }
             throw DecodingError.dataCorruptedError(
                 in: container,
-                debugDescription: "Invalid backend date: \(value)"
+                debugDescription: AppLanguage.text("Invalid backend date: \(value)")
             )
         }
         return decoder
@@ -391,9 +391,10 @@ struct ExpensesAPIClient {
                 do {
                     let baseURL = try validatedBaseURL()
                     guard let url = URL(string: path, relativeTo: baseURL) else {
-                        throw APIErrorInfo(message: "Request URL is invalid.")
+                        throw APIErrorInfo(message: AppLanguage.text("Request URL is invalid."))
                     }
                     var request = URLRequest(url: url)
+                    request.setValue(AppLanguage.code, forHTTPHeaderField: "Accept-Language")
                     request.httpMethod = method
                     request.setValue("application/x-ndjson", forHTTPHeaderField: "Accept")
                     request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -404,7 +405,7 @@ struct ExpensesAPIClient {
 
                     let (bytes, response) = try await session.bytes(for: request)
                     guard let http = response as? HTTPURLResponse else {
-                        throw APIErrorInfo(message: "Backend returned an invalid response.")
+                        throw APIErrorInfo(message: AppLanguage.text("Backend returned an invalid response."))
                     }
                     guard (200..<300).contains(http.statusCode) else {
                         var data = Data()
@@ -412,7 +413,7 @@ struct ExpensesAPIClient {
                             data.append(byte)
                         }
                         throw APIErrorInfo(
-                            message: parseErrorMessage(data) ?? "Request failed.",
+                            message: parseErrorMessage(data) ?? AppLanguage.text("Request failed."),
                             statusCode: http.statusCode,
                             requestID: http.value(forHTTPHeaderField: "X-Request-ID")
                         )
@@ -615,17 +616,18 @@ struct ExpensesAPIClient {
     func downloadPortableArchive(token: String) async throws -> URL {
         let baseURL = try validatedBaseURL()
         guard let url = URL(string: "/api/export/portable.zip", relativeTo: baseURL) else {
-            throw APIErrorInfo(message: "Request URL is invalid.")
+            throw APIErrorInfo(message: AppLanguage.text("Request URL is invalid."))
         }
         var request = URLRequest(url: url)
+        request.setValue(AppLanguage.code, forHTTPHeaderField: "Accept-Language")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         let (location, response) = try await session.download(for: request)
         guard let http = response as? HTTPURLResponse else {
-            throw APIErrorInfo(message: "Backend returned an invalid response.")
+            throw APIErrorInfo(message: AppLanguage.text("Backend returned an invalid response."))
         }
         guard (200..<300).contains(http.statusCode) else {
             throw APIErrorInfo(
-                message: parseErrorMessage((try? Data(contentsOf: location)) ?? Data()) ?? "Request failed.",
+                message: parseErrorMessage((try? Data(contentsOf: location)) ?? Data()) ?? AppLanguage.text("Request failed."),
                 statusCode: http.statusCode,
                 requestID: http.value(forHTTPHeaderField: "X-Request-ID")
             )
@@ -1359,10 +1361,12 @@ struct ExpensesAPIClient {
         let baseURL = try validatedBaseURL()
         // URLQueryItem leaves "+" as is, which the server reads as a space.
         guard let url = URL(string: path.replacingOccurrences(of: "+", with: "%2B"), relativeTo: baseURL) else {
-            throw APIErrorInfo(message: "Request URL is invalid.")
+            throw APIErrorInfo(message: AppLanguage.text("Request URL is invalid."))
         }
 
         var request = URLRequest(url: url)
+
+        request.setValue(AppLanguage.code, forHTTPHeaderField: "Accept-Language")
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let bearerToken {
@@ -1378,11 +1382,11 @@ struct ExpensesAPIClient {
 
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else {
-            throw APIErrorInfo(message: "Backend returned an invalid response.")
+            throw APIErrorInfo(message: AppLanguage.text("Backend returned an invalid response."))
         }
         guard (200..<300).contains(http.statusCode) else {
             throw APIErrorInfo(
-                message: parseErrorMessage(data) ?? "Request failed.",
+                message: parseErrorMessage(data) ?? AppLanguage.text("Request failed."),
                 statusCode: http.statusCode,
                 requestID: http.value(forHTTPHeaderField: "X-Request-ID")
             )
@@ -1403,10 +1407,12 @@ struct ExpensesAPIClient {
         let baseURL = try validatedBaseURL()
         // URLQueryItem leaves "+" as is, which the server reads as a space.
         guard let url = URL(string: path.replacingOccurrences(of: "+", with: "%2B"), relativeTo: baseURL) else {
-            throw APIErrorInfo(message: "Request URL is invalid.")
+            throw APIErrorInfo(message: AppLanguage.text("Request URL is invalid."))
         }
 
         var request = URLRequest(url: url)
+
+        request.setValue(AppLanguage.code, forHTTPHeaderField: "Accept-Language")
         request.httpMethod = method
         request.setValue("Bearer \(bearerToken)", forHTTPHeaderField: "Authorization")
         if let bodyData {
@@ -1415,11 +1421,11 @@ struct ExpensesAPIClient {
         }
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else {
-            throw APIErrorInfo(message: "Backend returned an invalid response.")
+            throw APIErrorInfo(message: AppLanguage.text("Backend returned an invalid response."))
         }
         guard (200..<300).contains(http.statusCode) else {
             throw APIErrorInfo(
-                message: parseErrorMessage(data) ?? "Request failed.",
+                message: parseErrorMessage(data) ?? AppLanguage.text("Request failed."),
                 statusCode: http.statusCode,
                 requestID: http.value(forHTTPHeaderField: "X-Request-ID")
             )
@@ -1429,20 +1435,20 @@ struct ExpensesAPIClient {
 
     private func validatedBaseURL() throws -> URL {
         guard let baseURL else {
-            throw APIErrorInfo(message: "Backend URL is invalid.")
+            throw APIErrorInfo(message: AppLanguage.text("Backend URL is invalid."))
         }
         let scheme = baseURL.scheme?.lowercased()
         if scheme == "https" {
             return baseURL
         }
         guard scheme == "http" else {
-            throw APIErrorInfo(message: "Backend URL must use HTTPS or local HTTP.")
+            throw APIErrorInfo(message: AppLanguage.text("Backend URL must use HTTPS or local HTTP."))
         }
         let host = baseURL.host?.lowercased() ?? ""
         if host == "localhost" || host == "127.0.0.1" || host == "::1" {
             return baseURL
         }
-        throw APIErrorInfo(message: "HTTPS is required for non-local backend URLs.")
+        throw APIErrorInfo(message: AppLanguage.text("HTTPS is required for non-local backend URLs."))
     }
 
     func filename(from response: HTTPURLResponse) -> String? {

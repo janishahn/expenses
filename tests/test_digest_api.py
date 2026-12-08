@@ -304,7 +304,7 @@ def test_digest_recurring_postings_report_their_type(
 def test_digest_lists_postings_of_a_rule_stored_without_a_name(
     api_client: TestClient, csrf_headers: dict[str, str], db_session
 ) -> None:
-    from expenses.db.models import RecurringRule
+    from expenses.db.models import Category, RecurringRule
 
     category_id = _create_category(api_client, csrf_headers, "Streaming", "expense")
     rule = api_client.post(
@@ -346,3 +346,22 @@ def test_digest_lists_postings_of_a_rule_stored_without_a_name(
     assert [(row["transaction_id"], row["rule_name"]) for row in postings] == [
         (posted, "Streaming")
     ]
+
+    db_session.execute(
+        update(Category).where(Category.id == category_id).values(name="Uncategorized")
+    )
+    db_session.commit()
+    german = api_client.get("/api/digest", headers={"Accept-Language": "de"})
+    [posting] = german.json()["recurring_postings"]
+    assert posting["rule_name"] == "Ohne Kategorie"
+    assert posting["category"]["name"] == "Uncategorized"
+
+    db_session.execute(
+        update(RecurringRule)
+        .where(RecurringRule.id == rule["id"])
+        .values(name="Uncategorized")
+    )
+    db_session.commit()
+    german = api_client.get("/api/digest", headers={"Accept-Language": "de"})
+    [posting] = german.json()["recurring_postings"]
+    assert posting["rule_name"] == "Uncategorized"

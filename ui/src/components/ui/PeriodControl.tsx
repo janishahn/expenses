@@ -1,3 +1,4 @@
+import { formatLocale, t } from "../../i18n/messages"
 import { useState } from "react"
 import { CalendarBlankIcon } from "@phosphor-icons/react/CalendarBlank"
 import { CaretLeftIcon } from "@phosphor-icons/react/CaretLeft"
@@ -48,11 +49,11 @@ export function PeriodControl({
   const applyCustom = () => {
     if (!draft) return
     if (!draft.start || !draft.end) {
-      setDraft({ ...draft, error: "Select a start and end date." })
+      setDraft({ ...draft, error: t("Select a start and end date.") })
       return
     }
     if (draft.end < draft.start) {
-      setDraft({ ...draft, error: "End date must be after start date." })
+      setDraft({ ...draft, error: t("End date must be after start date.") })
       return
     }
     onChange({ slug: "custom", start: draft.start, end: draft.end })
@@ -60,17 +61,17 @@ export function PeriodControl({
   }
 
   return (
-    <span role="group" aria-label="Period" aria-busy={loading || undefined} className={clsx(s.pill, s.pillStepper)}>
+    <span role="group" aria-label={t("Period")} aria-busy={loading || undefined} className={clsx(s.pill, s.pillStepper)}>
       {previous ? (
-        <button type="button" className={s.pillStep} aria-label="Previous month" onClick={() => onChange(previous)}>
+        <button type="button" className={s.pillStep} aria-label={t("Previous month")} onClick={() => onChange(previous)}>
           <CaretLeftIcon aria-hidden="true" />
         </button>
       ) : null}
       <Menu
-        label="Period"
+        label={t("Period")}
         align="start"
         trigger={
-          <button type="button" className={s.pillInner} aria-label={`Period: ${label}`}>
+          <button type="button" className={s.pillInner} aria-label={t("Period: {label}", { label })}>
             <span className={s.pillLabel} data-sizer={previous || next ? MONTH_SIZER : undefined}>
               {label}
             </span>
@@ -87,12 +88,10 @@ export function PeriodControl({
           </MenuItem>
         ))}
         <MenuSeparator />
-        <MenuItem icon={CalendarBlankIcon} onSelect={openCustom}>
-          Custom range…
-        </MenuItem>
+        <MenuItem icon={CalendarBlankIcon} onSelect={openCustom}>{t("Custom range…")}</MenuItem>
       </Menu>
       {next ? (
-        <button type="button" className={s.pillStep} aria-label="Next month" onClick={() => onChange(next)}>
+        <button type="button" className={s.pillStep} aria-label={t("Next month")} onClick={() => onChange(next)}>
           <CaretRightIcon aria-hidden="true" />
         </button>
       ) : null}
@@ -101,29 +100,25 @@ export function PeriodControl({
         onOpenChange={(open) => {
           if (!open) setDraft(null)
         }}
-        title="Custom range"
+        title={t("Custom range")}
         size="narrow"
         footer={
           <>
             <span className={s.sp} />
-            <Button variant="ghost" onClick={() => setDraft(null)}>
-              Cancel
-            </Button>
-            <Button variant="primary" onClick={applyCustom}>
-              Apply
-            </Button>
+            <Button variant="ghost" onClick={() => setDraft(null)}>{t("Cancel")}</Button>
+            <Button variant="primary" onClick={applyCustom}>{t("Apply")}</Button>
           </>
         }
       >
         <FieldGrid narrow>
-          <Field label="Start" error={draft?.error}>
+          <Field label={t("Start")} error={draft?.error}>
             <TextField
               type="date"
               value={draft?.start ?? ""}
               onChange={(event) => draft && setDraft({ ...draft, start: event.target.value, error: null })}
             />
           </Field>
-          <Field label="End">
+          <Field label={t("End")}>
             <TextField
               type="date"
               value={draft?.end ?? ""}
@@ -136,8 +131,8 @@ export function PeriodControl({
   )
 }
 
-const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-const MONTH_LABEL = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })
+const MONTH_NAMES = [t("Jan"), t("Feb"), t("Mar"), t("Apr"), t("May"), t("Jun"), t("Jul"), t("Aug"), t("Sep"), t("Oct"), t("Nov"), t("Dec")]
+const MONTH_LABEL = new Intl.DateTimeFormat(formatLocale("en-GB"), { month: "long", year: "numeric", timeZone: "UTC" })
 // Every label a stepper can show, one per line; the label reserves the widest so ‹ › hold still.
 const MONTH_SIZER = Array.from({ length: 12 }, (_, month) => MONTH_LABEL.format(new Date(Date.UTC(2000, month, 1)))).join("\n")
 // December 28 runs into the next year, so the widest label spans two years.
@@ -166,18 +161,18 @@ export function MonthPicker({
   const [valueYear, valueIndex] = value.split("-").map(Number)
   const label = MONTH_LABEL.format(new Date(Date.UTC(valueYear, valueIndex - 1, 1)))
   return (
-    <span role="group" aria-label="Month" aria-busy={loading || undefined} className={clsx(s.pill, s.pillStepper)}>
-      <button type="button" className={s.pillStep} aria-label="Previous month" onClick={() => onChange(shiftMonth(value, -1))}>
+    <span role="group" aria-label={t("Month")} aria-busy={loading || undefined} className={clsx(s.pill, s.pillStepper)}>
+      <button type="button" className={s.pillStep} aria-label={t("Previous month")} onClick={() => onChange(shiftMonth(value, -1))}>
         <CaretLeftIcon aria-hidden="true" />
       </button>
       <Popover
-        label="Choose month"
+        label={t("Choose month")}
         className={s.monthPicker}
         onOpenChange={(open) => {
           if (open) setYear(valueYear)
         }}
         trigger={
-          <button type="button" className={s.pillInner} aria-label={`Month: ${label}`}>
+          <button type="button" className={s.pillInner} aria-label={t("Month: {label}", { label })}>
             <span className={s.pillLabel} data-sizer={MONTH_SIZER}>
               {label}
             </span>
@@ -187,9 +182,9 @@ export function MonthPicker({
         {(close) => (
           <>
             <div className={s.mpYear}>
-              <IconButton icon={CaretLeftIcon} label="Previous year" size="small" onClick={() => setYear(year - 1)} />
+              <IconButton icon={CaretLeftIcon} label={t("Previous year")} size="small" onClick={() => setYear(year - 1)} />
               <span>{year}</span>
-              <IconButton icon={CaretRightIcon} label="Next year" size="small" onClick={() => setYear(year + 1)} />
+              <IconButton icon={CaretRightIcon} label={t("Next year")} size="small" onClick={() => setYear(year + 1)} />
             </div>
             <div className={s.mpGrid}>
               {MONTH_NAMES.map((name, index) => {
@@ -212,7 +207,7 @@ export function MonthPicker({
           </>
         )}
       </Popover>
-      <button type="button" className={s.pillStep} aria-label="Next month" onClick={() => onChange(shiftMonth(value, 1))}>
+      <button type="button" className={s.pillStep} aria-label={t("Next month")} onClick={() => onChange(shiftMonth(value, 1))}>
         <CaretRightIcon aria-hidden="true" />
       </button>
     </span>
@@ -237,8 +232,8 @@ export function WeekStepper({
   loading?: boolean
 }) {
   return (
-    <span role="group" aria-label={unit === "year" ? "Year" : "Week"} aria-busy={loading || undefined} className={clsx(s.pill, s.pillStepper)}>
-      <button type="button" className={s.pillStep} aria-label={`Previous ${unit}`} disabled={previousDisabled} onClick={() => onStep(-1)}>
+    <span role="group" aria-label={unit === "year" ? t("Year") : t("Week")} aria-busy={loading || undefined} className={clsx(s.pill, s.pillStepper)}>
+      <button type="button" className={s.pillStep} aria-label={unit === "year" ? t("Previous year") : t("Previous week")} disabled={previousDisabled} onClick={() => onStep(-1)}>
         <CaretLeftIcon aria-hidden="true" />
       </button>
       <span className={s.pillInner}>
@@ -246,7 +241,7 @@ export function WeekStepper({
           {label}
         </span>
       </span>
-      <button type="button" className={s.pillStep} aria-label={`Next ${unit}`} disabled={nextDisabled} onClick={() => onStep(1)}>
+      <button type="button" className={s.pillStep} aria-label={unit === "year" ? t("Next year") : t("Next week")} disabled={nextDisabled} onClick={() => onStep(1)}>
         <CaretRightIcon aria-hidden="true" />
       </button>
     </span>

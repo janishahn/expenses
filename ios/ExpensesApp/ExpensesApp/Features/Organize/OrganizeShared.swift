@@ -2,7 +2,7 @@ import SwiftUI
 
 /// "1 use", "12 uses".
 func usesText(_ count: Int) -> String {
-    count == 1 ? "1 use" : "\(count) uses"
+    count == 1 ? AppLanguage.text("1 use") : AppLanguage.text("\(count) uses")
 }
 
 /// A key a list sorts by, with a phrase for each direction.
@@ -156,8 +156,7 @@ struct MergeSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let sourceName: String
-    // "category" or "tag".
-    let noun: String
+    let targetPrompt: String
     let targets: [MergeTarget]
     let preview: (Int) async -> Result<MergeResponse, APIErrorInfo>
     let countRows: ([String: Int]) -> [(label: String, value: String)]
@@ -176,7 +175,7 @@ struct MergeSheet: View {
             List {
                 Section {
                     Picker("Into", selection: $targetID) {
-                        Text("Choose a \(noun)").tag(Int?.none)
+                        Text(targetPrompt).tag(Int?.none)
                         ForEach(targets) { target in
                             if let systemImage = target.systemImage {
                                 Label(target.name, systemImage: systemImage).tag(Optional(target.id))
@@ -248,7 +247,7 @@ struct MergeSheet: View {
 
     private func submit() async {
         guard let targetID else {
-            error = "Choose a \(noun) to merge into."
+            error = targetPrompt
             return
         }
         merging = true

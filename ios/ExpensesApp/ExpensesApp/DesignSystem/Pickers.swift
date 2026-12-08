@@ -36,7 +36,7 @@ struct CategoryPickerSheet: View {
     let title: String
     let categories: [CategorySummary]
     var selectedID: Int?
-    var noneTitle = "Uncategorized"
+    var noneTitle = AppLanguage.text("Uncategorized")
     var noneSymbol = uncategorizedSymbolName
     var onSelectNone: (() -> Void)?
     let onSelect: (CategorySummary) -> Void
@@ -44,7 +44,7 @@ struct CategoryPickerSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                if let onSelectNone, search.isEmpty {
+                if let onSelectNone, showsNone {
                     Section {
                         SelectableRow(isSelected: selectsNone) {
                             onSelectNone()
@@ -71,7 +71,7 @@ struct CategoryPickerSheet: View {
                             } label: {
                                 HStack(spacing: Spacing.m) {
                                     CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
-                                    Text(category.name)
+                                    Text(category.name.categoryDisplayName)
                                 }
                             }
                         }
@@ -80,7 +80,7 @@ struct CategoryPickerSheet: View {
                 }
             }
             .overlay {
-                if groups.isEmpty {
+                if groups.isEmpty && !showsNone {
                     ContentUnavailableView.search(text: search)
                 }
             }
@@ -98,6 +98,10 @@ struct CategoryPickerSheet: View {
         }
     }
 
+    private var showsNone: Bool {
+        onSelectNone != nil && (search.isEmpty || noneTitle.localizedCaseInsensitiveContains(search))
+    }
+
     // The server files a transaction without a category under its Uncategorized one.
     private var selectsNone: Bool {
         selectedID == nil || categories.contains { $0.id == selectedID && Self.isUncategorized($0) }
@@ -109,10 +113,13 @@ struct CategoryPickerSheet: View {
 
     private var groups: [(title: String, categories: [CategorySummary])] {
         let listed = onSelectNone == nil ? categories : categories.filter { !Self.isUncategorized($0) }
-        let matches = listed.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }
+        let matches = listed.filter {
+            search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)
+                || (Self.isUncategorized($0) && $0.name.categoryDisplayName.localizedCaseInsensitiveContains(search))
+        }
         return [
-            ("Expense", matches.filter { $0.type != "income" }),
-            ("Income", matches.filter { $0.type == "income" }),
+            (AppLanguage.text("Expense"), matches.filter { $0.type != "income" }),
+            (AppLanguage.text("Income"), matches.filter { $0.type == "income" }),
         ]
         .filter { !$0.categories.isEmpty }
     }

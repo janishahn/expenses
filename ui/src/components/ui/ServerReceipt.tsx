@@ -1,3 +1,4 @@
+import { t } from "../../i18n/messages"
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import clsx from "clsx"
 import { serverAnswers } from "../../app/api"
@@ -103,8 +104,8 @@ export function ServerReceipt({ onAnswered }: { onAnswered: () => void }) {
             <p className={s.receiptHead}>EXPENSES</p>
             <p className={s.receiptSub}>{printedAt}</p>
             <div className={s.receiptRule} />
-            <p className={s.receiptLine}>NO ANSWER</p>
-            <p className={s.receiptSub}>Trying again</p>
+            <p className={s.receiptLine}>{t("NO ANSWER")}</p>
+            <p className={s.receiptSub}>{t("Trying again")}</p>
             <div className={s.receiptDots}>
               {Array.from({ length: Math.min(attempts, MAX_DOTS) }, (_, index) => (
                 <span key={index} />
@@ -112,7 +113,7 @@ export function ServerReceipt({ onAnswered }: { onAnswered: () => void }) {
             </div>
             <div ref={backRef}>
               <div className={s.receiptRule} />
-              <p className={s.receiptLine}>BACK ONLINE</p>
+              <p className={s.receiptLine}>{t("BACK ONLINE")}</p>
               <p className={s.receiptSub}>{answeredAt ?? "\u00a0"}</p>
             </div>
           </div>
@@ -120,12 +121,10 @@ export function ServerReceipt({ onAnswered }: { onAnswered: () => void }) {
       </div>
       <div aria-hidden="true" className={s.receiptSlot} />
       <div role="alert">
-        <h2 className={s.authTitle}>Can't reach the server</h2>
-        <p className={s.receiptDetail}>The page loads by itself when it answers.</p>
+        <h2 className={s.authTitle}>{t("Can't reach the server")}</h2>
+        <p className={s.receiptDetail}>{t("The page loads by itself when it answers.")}</p>
       </div>
-      <Button variant="quiet" disabled={answeredAt !== null} onClick={retry}>
-        Retry now
-      </Button>
+      <Button variant="quiet" disabled={answeredAt !== null} onClick={retry}>{t("Retry now")}</Button>
     </div>
   )
 }

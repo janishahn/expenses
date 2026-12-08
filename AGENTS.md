@@ -28,6 +28,14 @@ unnecessary background work.
   `CHANGELOG.md` in feature PRs; the release writes it.
 - Use `releasing.md` only when the user asks to prepare or publish a release.
 
+## Localization
+
+- Add German copy with every new user-facing message, including accessible names, validation errors, and empty states. Use formal Sie where the message addresses the reader.
+- Web uses `t("English copy")` from `ui/src/i18n/messages.ts` with a matching key in `ui/src/i18n/de.json`. Use named placeholders for dynamic values and keep the same names in both languages.
+- iOS uses SwiftUI localized text or `AppLanguage.text("English copy")` for a plain String and the German entry in `ios/ExpensesApp/ExpensesApp/Localizable.xcstrings`. Build in Xcode to extract new keys. System permission prompts belong in `InfoPlist.xcstrings`. Use positional format specifiers such as `%2$@` when German changes argument order.
+- Server-owned messages use `translate()` or the API error handler and `src/expenses/core/de.json`. Keep names, financial values, API identifiers, and machine-readable fields intact.
+- Use `uv run python -m expenses.cli.check_localization` for the focused catalog check. See `TESTING.md` for coverage.
+
 ## Verification
 
 - For Python edits, run `uv run ruff check --fix <changed-files>` and

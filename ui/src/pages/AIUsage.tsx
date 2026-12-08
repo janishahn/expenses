@@ -1,3 +1,4 @@
+import { formatLocale, t } from "../i18n/messages"
 import { Fragment, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "react-router-dom"
@@ -20,10 +21,10 @@ import { MetricStrip, Sheet, type Metric } from "../components/ui/Sheet"
 import { FEATURE_NAMES, featurePhrase, type UsageScope } from "./ai-usage"
 
 const RUN_STATUS: Record<AIUsageRun["status"], string> = {
-  running: "Running",
-  completed: "Completed",
-  failed: "Failed",
-  stopped: "Stopped",
+  running: t("Running"),
+  completed: t("Completed"),
+  failed: t("Failed"),
+  stopped: t("Stopped"),
 }
 const CHAT_PAGE = 50
 // The most chats the server lists at once.
@@ -41,15 +42,15 @@ const RUN_COLUMNS: Columns = {
   columns: "minmax(0, 1fr) auto 96px 96px",
   mobileColumns: "minmax(0, 1fr) auto auto",
 }
-const MONTH = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" })
-const MONTH_YEAR = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" })
-const COMPACT = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 })
+const MONTH = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "short", timeZone: "UTC" })
+const MONTH_YEAR = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "long", year: "numeric", timeZone: "UTC" })
+const COMPACT = new Intl.NumberFormat(formatLocale("en-US"), { notation: "compact", maximumFractionDigits: 1 })
 
 // "$0.0123", "$1.84": costs under a dollar keep three significant digits, so a fraction of a cent stays short.
 function usd(decimal: string): string {
   const amount = Number(decimal)
   const options = Math.abs(amount) < 1 ? { maximumSignificantDigits: 3 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }
-  return `$${amount.toLocaleString("en-US", options)}`
+  return `$${amount.toLocaleString(formatLocale("en-US"), options)}`
 }
 
 // A cost no backend reported reads as a dash, never as $0; accessible names say "not priced".
@@ -58,12 +59,18 @@ function cost(priced: number, decimal: string): string {
 }
 
 function costLabel(priced: number, decimal: string): string {
-  return priced > 0 ? usd(decimal) : "not priced"
+  return priced > 0 ? usd(decimal) : t("not priced")
 }
 
 // "1 turn", "6 turns".
-function counted(value: number, noun: string): string {
-  return `${formatCount(value)} ${noun}${value === 1 ? "" : "s"}`
+function turns(value: number): string {
+  const count = formatCount(value)
+  return value === 1 ? t("{count} turn", { count }) : t("{count} turns", { count })
+}
+
+function runs(value: number): string {
+  const count = formatCount(value)
+  return value === 1 ? t("{count} run", { count }) : t("{count} runs", { count })
 }
 
 function seconds(ms: number): string {
@@ -80,9 +87,9 @@ function sliceColor(index: number): string {
 
 // "qwen3 on local"; "for receipt items" joins it when the same model serves several features.
 function sliceName(slice: AIUsageSlice, slices: AIUsageSlice[]): string {
-  const name = slice.backend ? `${slice.model} on ${slice.backend}` : slice.model
+  const name = slice.backend ? t("{model} on {backend}", { model: slice.model, backend: slice.backend }) : slice.model
   const shared = slices.some((other) => other !== slice && other.model === slice.model && other.backend === slice.backend)
-  return shared ? `${name} for ${featurePhrase(slice.feature)}` : name
+  return shared ? t("{model} for {feature}", { model: name, feature: featurePhrase(slice.feature) }) : name
 }
 
 function scopeHref(slice: AIUsageSlice): string {
@@ -93,8 +100,8 @@ function scopeHref(slice: AIUsageSlice): string {
 
 function chatName(chat: AIUsageChat): string {
   if (chat.access === "own" && chat.title) return chat.title
-  if (chat.access === "private") return `Chat by ${chat.username ?? "a removed user"}`
-  return "Deleted chat"
+  if (chat.access === "private") return t("Chat by {value}", { value: chat.username ?? t("a removed user") })
+  return t("Deleted chat")
 }
 
 function bucketLabel(bucket: AIUsage["bucket"], iso: string): string {
@@ -106,7 +113,7 @@ function bucketLabel(bucket: AIUsage["bucket"], iso: string): string {
 
 function bucketTitle(bucket: AIUsage["bucket"], iso: string): string {
   if (bucket === "day") return formatShortDate(iso)
-  if (bucket === "week") return `Week of ${formatShortDate(iso)}`
+  if (bucket === "week") return t("Week of {shortdate}", { shortdate: formatShortDate(iso) })
   return MONTH_YEAR.format(new Date(`${iso}T00:00:00Z`))
 }
 
@@ -120,23 +127,23 @@ function localTime(iso: string): string {
 function usageMetrics(totals: AIUsage["totals"], chats: boolean): Metric[] {
   return [
     {
-      label: "Cost",
+      label: t("Cost"),
       value: cost(totals.priced_runs, totals.cost_usd),
       detail:
         totals.priced_runs === 0
-          ? "No prices reported"
+          ? t("No prices reported")
           : totals.priced_runs < totals.runs
-            ? `${formatCount(totals.priced_runs)} of ${formatCount(totals.runs)} runs priced`
+            ? t("{count} of {count2} runs priced", { count: formatCount(totals.priced_runs), count2: formatCount(totals.runs) })
             : undefined,
     },
     {
-      label: "Tokens",
+      label: t("Tokens"),
       value: formatCount(totals.total_tokens),
-      detail: `${formatCount(totals.cached_input_tokens)} cached`,
+      detail: t("{count} cached", { count: formatCount(totals.cached_input_tokens) }),
     },
-    { label: "Runs", value: formatCount(totals.runs), detail: totals.failed_runs ? `${formatCount(totals.failed_runs)} failed` : undefined },
-    ...(totals.p95_duration_ms != null ? [{ label: "Response time", value: seconds(totals.p95_duration_ms), detail: "p95" }] : []),
-    ...(chats ? [{ label: "Chats", value: formatCount(totals.chats), detail: counted(totals.turns, "turn") }] : []),
+    { label: t("Runs"), value: formatCount(totals.runs), detail: totals.failed_runs ? t("{count} failed", { count: formatCount(totals.failed_runs) }) : undefined },
+    ...(totals.p95_duration_ms != null ? [{ label: t("Response time"), value: seconds(totals.p95_duration_ms), detail: t("p95") }] : []),
+    ...(chats ? [{ label: t("Chats"), value: formatCount(totals.chats), detail: turns(totals.turns) }] : []),
   ]
 }
 
@@ -153,27 +160,27 @@ function UsageChart({ data }: { data: AIUsage }) {
     measure === "cost" ? `$${slice.bucket_cost_usd[index]}` : formatCount(slice.bucket_tokens[index])
   const labels = data.buckets.map((iso) => bucketLabel(data.bucket, iso))
   const last = data.buckets.length - 1
-  const title = (index: number) => `${bucketTitle(data.bucket, data.buckets[index])}${index === last ? " so far" : ""}`
+  const title = (index: number) => `${bucketTitle(data.bucket, data.buckets[index])}${index === last ? t(" so far") : ""}`
   return (
     <ChartCard
-      title={`By ${data.bucket}`}
+      title={data.bucket === "day" ? t("By day") : data.bucket === "week" ? t("By week") : t("By month")}
       controls={
         <SegmentedControl
-          label="Chart measure"
+          label={t("Chart measure")}
           value={measure}
           options={[
-            { value: "cost", label: "Cost" },
-            { value: "tokens", label: "Tokens" },
+            { value: "cost", label: t("Cost") },
+            { value: "tokens", label: t("Tokens") },
           ]}
           onChange={setChosen}
         />
       }
       legend={data.slices.map((slice, index) => ({ key: sliceKey(slice), label: sliceName(slice, data.slices), color: sliceColor(index) }))}
-      empty={measure === "cost" && data.totals.priced_runs === 0 ? "No prices reported in this period" : undefined}
+      empty={measure === "cost" && data.totals.priced_runs === 0 ? t("No prices reported in this period") : undefined}
       table={
         <ChartTable
-          label={`${measure === "cost" ? "Cost" : "Tokens"} by ${data.bucket}`}
-          columns={["Date", ...data.slices.map((slice) => sliceName(slice, data.slices))]}
+          label={measure === "cost" ? t("Cost over time") : t("Tokens over time")}
+          columns={[t("Date"), ...data.slices.map((slice) => sliceName(slice, data.slices))]}
           rows={data.buckets.map((iso, index) => ({
             key: iso,
             cells: [title(index), ...data.slices.map((slice) => exact(slice, index))],
@@ -215,19 +222,15 @@ function SliceList({ slices }: { slices: AIUsageSlice[] }) {
   const isDesktop = useIsDesktop()
   const features = [...new Set(slices.map((slice) => slice.feature))]
   return (
-    <Sheet title="Features and models" body="flush">
-      <List flat label="Usage by feature and model">
+    <Sheet title={t("Features and models")} body="flush">
+      <List flat label={t("Usage by feature and model")}>
         <ListHead {...SLICE_COLUMNS}>
           <span />
-          <span>Model</span>
-          <Cell hide="mobile">Backend</Cell>
-          <Cell align="right" hide="mobile">
-            Runs
-          </Cell>
-          <Cell align="right" hide="mobile">
-            Tokens
-          </Cell>
-          <Cell align="right">{isDesktop ? "Cost" : "Usage"}</Cell>
+          <span>{t("Model")}</span>
+          <Cell hide="mobile">{t("Backend")}</Cell>
+          <Cell align="right" hide="mobile">{t("Runs")}</Cell>
+          <Cell align="right" hide="mobile">{t("Tokens")}</Cell>
+          <Cell align="right">{isDesktop ? t("Cost") : t("Usage")}</Cell>
         </ListHead>
         {features.map((feature) => {
           const group = slices.filter((slice) => slice.feature === feature)
@@ -236,12 +239,12 @@ function SliceList({ slices }: { slices: AIUsageSlice[] }) {
           const tokens = group.reduce((sum, slice) => sum + slice.total_tokens, 0)
           return (
             <Fragment key={feature}>
-              <DayBand label={FEATURE_NAMES[feature]} end={priced > 0 ? usd(String(groupCost)) : `${formatCount(tokens)} tokens`} />
+              <DayBand label={FEATURE_NAMES[feature]} end={priced > 0 ? usd(String(groupCost)) : t("{count} tokens", { count: formatCount(tokens) })} />
               {group.map((slice) => (
                 <Row
                   key={sliceKey(slice)}
                   {...SLICE_COLUMNS}
-                  label={`${FEATURE_NAMES[slice.feature]}, ${sliceName(slice, [])}, ${counted(slice.runs, "run")}, ${formatCount(slice.total_tokens)} tokens, ${costLabel(slice.priced_runs, slice.cost_usd)}`}
+                  label={t("{value}, {value2}, {value3}, {count} tokens, {value5}", { value: FEATURE_NAMES[slice.feature], value2: sliceName(slice, []), value3: runs(slice.runs), count: formatCount(slice.total_tokens), value5: costLabel(slice.priced_runs, slice.cost_usd) })}
                   onOpen={() => navigate(scopeHref(slice))}
                 >
                   <Cell>
@@ -258,7 +261,7 @@ function SliceList({ slices }: { slices: AIUsageSlice[] }) {
                     {formatCount(slice.total_tokens)}
                   </Cell>
                   <Cell align="right">
-                    {isDesktop || slice.priced_runs > 0 ? cost(slice.priced_runs, slice.cost_usd) : `${formatCount(slice.total_tokens)} tokens`}
+                    {isDesktop || slice.priced_runs > 0 ? cost(slice.priced_runs, slice.cost_usd) : t("{count} tokens", { count: formatCount(slice.total_tokens) })}
                   </Cell>
                 </Row>
               ))}
@@ -283,36 +286,30 @@ function ChatList({
 }) {
   const isDesktop = useIsDesktop()
   return (
-    <Sheet title="Chats" meta={formatCount(data.chat_count)} body="flush">
+    <Sheet title={t("Chats")} meta={formatCount(data.chat_count)} body="flush">
       <List
         flat
-        label="Assistant chats"
+        label={t("Assistant chats")}
         footer={
           data.chats.length < Math.min(data.chat_count, CHAT_LIMIT) ? (
             <ListFooter>
-              <Button variant="ghost" onClick={onMore}>
-                Show more
-              </Button>
+              <Button variant="ghost" onClick={onMore}>{t("Show more")}</Button>
             </ListFooter>
           ) : null
         }
       >
         <ListHead {...CHAT_COLUMNS}>
-          <span>Chat</span>
-          <Cell hide="mobile">Last turn</Cell>
-          <Cell align="right" hide="mobile">
-            Turns
-          </Cell>
-          <Cell align="right" hide="mobile">
-            Tokens
-          </Cell>
-          <Cell align="right">{isDesktop ? "Cost" : "Usage"}</Cell>
+          <span>{t("Chat")}</span>
+          <Cell hide="mobile">{t("Last turn")}</Cell>
+          <Cell align="right" hide="mobile">{t("Turns")}</Cell>
+          <Cell align="right" hide="mobile">{t("Tokens")}</Cell>
+          <Cell align="right">{isDesktop ? t("Cost") : t("Usage")}</Cell>
         </ListHead>
         {data.chats.map((chat) => (
           <Row
             key={chat.id}
             {...CHAT_COLUMNS}
-            label={`${chatName(chat)}, ${counted(chat.turns, "turn")}, ${formatCount(chat.total_tokens)} tokens, ${costLabel(chat.priced_runs, chat.cost_usd)}`}
+            label={t("{value}, {value2}, {count} tokens, {value4}", { value: chatName(chat), value2: turns(chat.turns), count: formatCount(chat.total_tokens), value4: costLabel(chat.priced_runs, chat.cost_usd) })}
             selected={chat.id === selected}
             onOpen={() => onSelect(chat.id)}
           >
@@ -327,7 +324,7 @@ function ChatList({
               {formatCount(chat.total_tokens)}
             </Cell>
             <Cell align="right">
-              {isDesktop || chat.priced_runs > 0 ? cost(chat.priced_runs, chat.cost_usd) : `${formatCount(chat.total_tokens)} tokens`}
+              {isDesktop || chat.priced_runs > 0 ? cost(chat.priced_runs, chat.cost_usd) : t("{count} tokens", { count: formatCount(chat.total_tokens) })}
             </Cell>
           </Row>
         ))}
@@ -365,10 +362,10 @@ export function UsageSection({
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey.slice(0, view.length).every((part, index) => part === view[index]) ? previous : undefined,
   })
-  if (usage.isPending) return <LoadingBody label="Loading usage…" />
-  if (usage.error) return <ErrorBody message="Usage is unavailable right now." />
+  if (usage.isPending) return <LoadingBody label={t("Loading usage…")} />
+  if (usage.error) return <ErrorBody message={t("Usage is unavailable right now.")} />
   const data = usage.data
-  if (data.totals.runs === 0) return <EmptyState>No AI usage in this period</EmptyState>
+  if (data.totals.runs === 0) return <EmptyState>{t("No AI usage in this period")}</EmptyState>
   const chats = scope === null || scope.feature === "spending_chat"
   return (
     <>
@@ -388,7 +385,7 @@ function RunRow({ run }: { run: AIUsageRun }) {
   return (
     <Row
       {...RUN_COLUMNS}
-      label={`${RUN_STATUS[run.status]} turn at ${localTime(run.created_at)}, ${formatCount(run.total_tokens)} tokens, ${run.cost_usd !== null ? usd(run.cost_usd) : "not priced"}`}
+      label={t("{value} turn at {value2}, {count} tokens, {value4}", { value: RUN_STATUS[run.status], value2: localTime(run.created_at), count: formatCount(run.total_tokens), value4: run.cost_usd !== null ? usd(run.cost_usd) : t("not priced") })}
     >
       <Cell>{localTime(run.created_at)}</Cell>
       <Cell>
@@ -402,7 +399,7 @@ function RunRow({ run }: { run: AIUsageRun }) {
         {formatCount(run.total_tokens)}
       </Cell>
       <Cell align="right">
-        {run.cost_usd !== null ? usd(run.cost_usd) : isDesktop ? "–" : `${formatCount(run.total_tokens)} tokens`}
+        {run.cost_usd !== null ? usd(run.cost_usd) : isDesktop ? "–" : t("{count} tokens", { count: formatCount(run.total_tokens) })}
       </Cell>
     </Row>
   )
@@ -415,40 +412,38 @@ export function UsageChatPeek({ id, onClose }: { id: string; onClose: () => void
     queryFn: () => apiFetch<AIUsageChatDetail>(`/api/admin/ai/usage/chats/${id}`),
     staleTime: 60_000,
   })
-  const title = chat.data ? chatName(chat.data) : "Chat"
-  const models = chat.data ? chat.data.models.map((used) => (used.backend ? `${used.model} on ${used.backend}` : used.model)) : []
+  const title = chat.data ? chatName(chat.data) : t("Chat")
+  const models = chat.data ? chat.data.models.map((used) => (used.backend ? t("{model} on {backend}", { model: used.model, backend: used.backend }) : used.model)) : []
   // A long chat lists its latest turns, as the Assistant does.
-  const turnsTitle = chat.data && chat.data.runs.length < chat.data.turns ? `Latest ${formatCount(chat.data.runs.length)} turns` : "Turns"
+  const turnsTitle = chat.data && chat.data.runs.length < chat.data.turns ? t("Latest {count} turns", { count: formatCount(chat.data.runs.length) }) : t("Turns")
   return (
     <Peek
-      parent="AI usage"
+      parent={t("AI usage")}
       title={title}
       onClose={onClose}
       footer={
         chat.data?.access === "own" ? (
-          <LinkButton variant="quiet" to={`/assistant?chat=${id}`}>
-            Open chat
-          </LinkButton>
+          <LinkButton variant="quiet" to={`/assistant?chat=${id}`}>{t("Open chat")}</LinkButton>
         ) : undefined
       }
     >
       {chat.isPending ? (
-        <LoadingBody label="Loading chat usage…" />
+        <LoadingBody label={t("Loading chat usage…")} />
       ) : chat.error ? (
-        <ErrorBody message="This chat's usage is unavailable right now." />
+        <ErrorBody message={t("This chat's usage is unavailable right now.")} />
       ) : (
         <>
           <PeekHeadline
             title={title}
-            figure={chat.data.priced_runs > 0 ? usd(chat.data.cost_usd) : `${formatCount(chat.data.total_tokens)} tokens`}
-            detail={chat.data.priced_runs > 0 ? `${formatCount(chat.data.total_tokens)} tokens` : undefined}
+            figure={chat.data.priced_runs > 0 ? usd(chat.data.cost_usd) : t("{count} tokens", { count: formatCount(chat.data.total_tokens) })}
+            detail={chat.data.priced_runs > 0 ? t("{count} tokens", { count: formatCount(chat.data.total_tokens) }) : undefined}
           />
           <PropertyList>
-            <Property label="User">{chat.data.username ?? "Removed user"}</Property>
-            <Property label="Started">{localTime(chat.data.started_at)}</Property>
-            <Property label="Turns">{formatCount(chat.data.turns)}</Property>
-            <Property label="Model">{models.join(", ")}</Property>
-            <Property label="Tool calls">{formatCount(chat.data.tool_calls)}</Property>
+            <Property label={t("User")}>{chat.data.username ?? t("Removed user")}</Property>
+            <Property label={t("Started")}>{localTime(chat.data.started_at)}</Property>
+            <Property label={t("Turns")}>{formatCount(chat.data.turns)}</Property>
+            <Property label={t("Model")}>{models.join(", ")}</Property>
+            <Property label={t("Tool calls")}>{formatCount(chat.data.tool_calls)}</Property>
           </PropertyList>
           <PeekSection title={turnsTitle}>
             <List flat label={turnsTitle}>

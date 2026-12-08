@@ -1,3 +1,5 @@
+import { t } from "../i18n/messages"
+import { categoryLabel } from "../app/categories"
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowsClockwiseIcon } from "@phosphor-icons/react/ArrowsClockwise"
@@ -103,16 +105,16 @@ function AddRuleDialog({ data, onClose }: { data: RecurringResponse; onClose: ()
       void queryClient.invalidateQueries({ queryKey: ["recurring"] })
       onClose()
     },
-    onError: (failure) => setError(getApiErrorMessage(failure, "Unable to add the rule.")),
+    onError: (failure) => setError(getApiErrorMessage(failure, t("Unable to add the rule."))),
   })
 
   const submit = () => {
     setError(null)
     const cents = parseAmountCents(amount, currency)
-    if (cents === null) return setError("Enter a valid amount.")
-    if (!name.trim()) return setError("Enter a name.")
-    if (!start) return setError("Select a start date.")
-    if (categoryId === null) return setError("Select a category.")
+    if (cents === null) return setError(t("Enter a valid amount."))
+    if (!name.trim()) return setError(t("Enter a name."))
+    if (!start) return setError(t("Select a start date."))
+    if (categoryId === null) return setError(t("Select a category."))
     create.mutate({
       name: name.trim(),
       type,
@@ -138,14 +140,14 @@ function AddRuleDialog({ data, onClose }: { data: RecurringResponse; onClose: ()
       onOpenChange={(next) => {
         if (!next) onClose()
       }}
-      title="Add recurring rule"
+      title={t("Add recurring rule")}
       direction={
         <SegmentedControl
-          label="Type"
+          label={t("Type")}
           value={type}
           options={[
-            { value: "expense", label: "Expense" },
-            { value: "income", label: "Income" },
+            { value: "expense", label: t("Expense") },
+            { value: "income", label: t("Income") },
           ]}
           onChange={(next) => {
             setType(next)
@@ -153,7 +155,7 @@ function AddRuleDialog({ data, onClose }: { data: RecurringResponse; onClose: ()
           }}
         />
       }
-      submitLabel="Add recurring rule"
+      submitLabel={t("Add recurring rule")}
       onSubmit={submit}
       pending={create.isPending}
       error={error}
@@ -164,13 +166,13 @@ function AddRuleDialog({ data, onClose }: { data: RecurringResponse; onClose: ()
         value={amount}
         onChange={(event) => setAmount(event.target.value)}
       />
-      <EntryName placeholder="Name" value={name} onChange={(event) => setName(event.target.value)} />
+      <EntryName placeholder={t("Name")} value={name} onChange={(event) => setName(event.target.value)} />
       <EntryChips>
         <Combobox
-          label="Category"
+          label={t("Category")}
           options={categories.map((entry) => ({
             value: entry.id,
-            label: entry.name,
+            label: categoryLabel(entry.name),
             leading: <CategoryGlyph color={entry.color} icon={entry.icon} name={entry.name} />,
           }))}
           selected={categoryId === null ? [] : [categoryId]}
@@ -180,62 +182,58 @@ function AddRuleDialog({ data, onClose }: { data: RecurringResponse; onClose: ()
               icon={category ? undefined : ShapesIcon}
               leading={category ? <CategoryGlyph color={category.color} icon={category.icon} name={category.name} /> : undefined}
               set={Boolean(category)}
-              aria-label={`Category ${category?.name ?? "none"}`}
+              aria-label={t("Category {value}", { value: categoryLabel(category?.name) ?? t("None") })}
             >
-              {category?.name ?? "Category"}
+              {categoryLabel(category?.name) ?? t("Category")}
             </Pill>
           }
         />
         <RepeatsPopover
           value={schedule}
           anchor={start}
-          submitLabel="Done"
+          submitLabel={t("Done")}
           onSave={setSchedule}
           trigger={
-            <Pill icon={ArrowsClockwiseIcon} aria-label={`Repeats ${repeatsText(schedule.unit, schedule.count)}`}>
+            <Pill icon={ArrowsClockwiseIcon} aria-label={t("Repeats {value}", { value: repeatsText(schedule.unit, schedule.count) })}>
               {repeatsText(schedule.unit, schedule.count)}
             </Pill>
           }
         />
         <DatePopover
-          label="Starts"
+          label={t("Starts")}
           value={start}
-          submitLabel="Done"
+          submitLabel={t("Done")}
           onSave={setStart}
           trigger={
-            <Pill icon={CalendarBlankIcon} aria-label={`Starts ${start ? fullDate(start) : "not set"}`}>
-              {start ? `From ${fullDate(start)}` : "Start date"}
+            <Pill icon={CalendarBlankIcon} aria-label={t("Starts {value}", { value: start ? fullDate(start) : t("not set") })}>
+              {start ? t("From {value}", { value: fullDate(start) }) : t("Start date")}
             </Pill>
           }
         />
         <DatePopover
-          label="Ends"
+          label={t("Ends")}
           value={end || start}
-          submitLabel="Done"
+          submitLabel={t("Done")}
           onSave={setEnd}
           trigger={
             <Pill
               icon={CalendarSlashIcon}
               set={Boolean(end)}
               onClear={end ? () => setEnd("") : undefined}
-              clearLabel="Clear end date"
-              aria-label={`Ends ${end ? fullDate(end) : "never"}`}
+              clearLabel={t("Clear end date")}
+              aria-label={end ? t("Ends {value}", { value: fullDate(end) }) : t("Never ends")}
             >
-              {end ? `Until ${fullDate(end)}` : "No end"}
+              {end ? t("Until {value}", { value: fullDate(end) }) : t("No end")}
             </Pill>
           }
         />
-        <Pill icon={LightningIcon} set={autoPost} aria-pressed={autoPost} onClick={() => setAutoPost(!autoPost)}>
-          Post automatically
-        </Pill>
-        <Pill icon={CalendarXIcon} set={skipWeekends} aria-pressed={skipWeekends} onClick={() => setSkipWeekends(!skipWeekends)}>
-          Skip weekends
-        </Pill>
+        <Pill icon={LightningIcon} set={autoPost} aria-pressed={autoPost} onClick={() => setAutoPost(!autoPost)}>{t("Post automatically")}</Pill>
+        <Pill icon={CalendarXIcon} set={skipWeekends} aria-pressed={skipWeekends} onClick={() => setSkipWeekends(!skipWeekends)}>{t("Skip weekends")}</Pill>
         <CurrencyMenu
           value={currency}
           onSelect={setCurrency}
           trigger={
-            <Pill icon={currency === "USD" ? CurrencyDollarIcon : CurrencyEurIcon} set={currency === "USD"} aria-label={`Currency ${currency}`}>
+            <Pill icon={currency === "USD" ? CurrencyDollarIcon : CurrencyEurIcon} set={currency === "USD"} aria-label={t("Currency {currency}", { currency })}>
               {currency}
             </Pill>
           }
@@ -245,7 +243,7 @@ function AddRuleDialog({ data, onClose }: { data: RecurringResponse; onClose: ()
         {upcoming.data?.error
           ? upcoming.data.error
           : upcoming.isError
-            ? "Preview unavailable"
+            ? t("Preview unavailable")
             : dates.length
               ? nextDatesText(dates, now)
               : null}
@@ -259,7 +257,7 @@ function RulePeek({ rule: stored, categories, onClose }: { rule: RecurringRule; 
   const rule = record.view
   return (
     <Peek
-      parent="Recurring"
+      parent={t("Recurring")}
       title={ruleLabel(rule)}
       onClose={onClose}
       fullViewTo={ruleFullView(rule.id)}
@@ -290,18 +288,18 @@ function RecurringRulesPage() {
   const update = (values: Record<string, string | null>) => setSearchParams(buildSearchParams(searchParams, values))
   // The header and view row stay in every state, so the page does not move when the rules arrive.
   const addButton = (
-    <Button variant="primary" icon={PlusIcon} aria-label="Add recurring rule" disabled={!data} onClick={() => setAdding(true)}>
-      {isDesktop ? "Add recurring rule" : "Add"}
+    <Button variant="primary" icon={PlusIcon} aria-label={t("Add recurring rule")} disabled={!data} onClick={() => setAdding(true)}>
+      {isDesktop ? t("Add recurring rule") : t("Add")}
     </Button>
   )
   const viewRow = (
     <ViewRow>
       <SegmentedControl
-        label="Recurring view"
+        label={t("Recurring view")}
         value={view}
         options={[
-          { value: "commitments", label: "Commitments" },
-          { value: "audit", label: "Audit" },
+          { value: "commitments", label: t("Commitments") },
+          { value: "audit", label: t("Audit") },
         ]}
         onChange={(next) => update({ view: next === "audit" ? "audit" : null })}
       />
@@ -309,15 +307,15 @@ function RecurringRulesPage() {
   )
   if (isLoading) {
     return (
-      <Panel title="Recurring" actions={addButton} viewRow={viewRow}>
-        <LoadingBody label="Loading recurring rules…" />
+      <Panel title={t("Recurring")} actions={addButton} viewRow={viewRow}>
+        <LoadingBody label={t("Loading recurring rules…")} />
       </Panel>
     )
   }
   if (error || !data) {
     return (
-      <Panel title="Recurring" actions={addButton} viewRow={viewRow}>
-        <ErrorBody message="Unable to load recurring rules." />
+      <Panel title={t("Recurring")} actions={addButton} viewRow={viewRow}>
+        <ErrorBody message={t("Unable to load recurring rules.")} />
       </Panel>
     )
   }
@@ -346,22 +344,20 @@ function RecurringRulesPage() {
       contextMenu={rowMenu(rule)}
     >
       <CategoryGlyph color={rule.category?.color} icon={rule.category?.icon} name={rule.category?.name} />
-      <Cell strong detail={`Next ${shortDate(rule.next_occurrence, now)}`} detailOn="tight">
+      <Cell strong detail={t("Next {value}", { value: shortDate(rule.next_occurrence, now) })} detailOn="tight">
         {ruleLabel(rule)}
       </Cell>
       <Cell tone="muted" hide="narrow">
-        {rule.category?.name ?? "Uncategorized"}
+        {categoryLabel(rule.category?.name) ?? t("Uncategorized")}
       </Cell>
       <Cell tone="muted" hide="narrow">
         {repeatsText(rule.interval_unit, rule.interval_count)}
       </Cell>
-      <Cell tone="muted" hide="tight">
-        Next {shortDate(rule.next_occurrence, now)}
-      </Cell>
+      <Cell tone="muted" hide="tight">{t("Next {value}", { value: shortDate(rule.next_occurrence, now) })}</Cell>
       <Cell tone="faint" hide="tight">
         {rule.auto_post ? (
-          <Tooltip label="Posts automatically">
-            <LightningIcon size={ICON_SIZE.chrome} role="img" aria-label="Posts automatically" />
+          <Tooltip label={t("Posts automatically")}>
+            <LightningIcon size={ICON_SIZE.chrome} role="img" aria-label={t("Posts automatically")} />
           </Tooltip>
         ) : null}
       </Cell>
@@ -388,35 +384,36 @@ function RecurringRulesPage() {
   const annualTotal = stats.total_monthly_expenses * 12
   const share = (cents: number) => formatPercent(annualTotal ? (100 * cents) / annualTotal : 0, { share: true })
 
+  const ruleCount = (count: number) => count === 1 ? t("{count} rule", { count }) : t("{count} rules", { count })
+
   const commitments = data.rules.length ? (
     <>
       <MetricStrip
         metrics={[
           {
-            label: "Income per month",
+            label: t("Income per month"),
             value: <Amount cents={stats.total_monthly_income} kind="income" />,
-            detail: `${stats.rule_counts.income} ${stats.rule_counts.income === 1 ? "rule" : "rules"}`,
+            detail: ruleCount(stats.rule_counts.income),
           },
           {
-            label: "Expenses per month",
+            label: t("Expenses per month"),
             value: <Amount cents={stats.total_monthly_expenses} />,
-            detail: `${stats.rule_counts.expense} ${stats.rule_counts.expense === 1 ? "rule" : "rules"}`,
+            detail: ruleCount(stats.rule_counts.expense),
           },
           {
-            label: "Covered",
+            label: t("Covered"),
             value: formatPercent(stats.coverage_ratio),
           },
         ]}
       />
-      <List scroll={false} label="Recurring rules">
+      <List scroll={false} label={t("Recurring rules")}>
         {expenses.length ? (
           <>
             <DayBand
-              label="Expenses"
+              label={t("Expenses")}
               end={
                 <>
-                  <Amount cents={stats.total_monthly_expenses} /> per month
-                </>
+                  <Amount cents={stats.total_monthly_expenses} /> {t("per month")}</>
               }
             />
             {expenses.map(ruleRow)}
@@ -425,11 +422,10 @@ function RecurringRulesPage() {
         {income.length ? (
           <>
             <DayBand
-              label="Income"
+              label={t("Income")}
               end={
                 <>
-                  <Amount cents={stats.total_monthly_income} kind="income" /> per month
-                </>
+                  <Amount cents={stats.total_monthly_income} kind="income" /> {t("per month")}</>
               }
             />
             {income.map(ruleRow)}
@@ -444,23 +440,23 @@ function RecurringRulesPage() {
       <MetricStrip
         metrics={[
           {
-            label: "Per month",
+            label: t("Per month"),
             value: <Amount cents={stats.total_monthly_expenses} />,
-            detail: `${activeExpenses.length} expense ${activeExpenses.length === 1 ? "rule" : "rules"}`,
+            detail: (activeExpenses.length === 1 ? t("{count} expense rule", { count: activeExpenses.length }) : t("{count} expense rules", { count: activeExpenses.length })),
           },
-          { label: "Per year", value: <Amount cents={annualTotal} /> },
-          { label: "Over 5 years", value: <Amount cents={stats.total_monthly_expenses * 60} /> },
+          { label: t("Per year"), value: <Amount cents={annualTotal} /> },
+          { label: t("Over 5 years"), value: <Amount cents={stats.total_monthly_expenses * 60} /> },
         ]}
       />
       <ChartCard
-        title="Annual mix"
+        title={t("Annual mix")}
         table={
           <ChartTable
-            label="Annual cost by category"
-            columns={["Category", "Per year", "Share"]}
+            label={t("Annual cost by category")}
+            columns={[t("Category"), t("Per year"), t("Share")]}
             rows={mix.map((entry) => ({
               key: String(entry.rule.category_id),
-              cells: [entry.rule.category?.name ?? "Uncategorized", <Amount cents={entry.perYear} />, share(entry.perYear)],
+              cells: [categoryLabel(entry.rule.category?.name) ?? t("Uncategorized"), <Amount cents={entry.perYear} />, share(entry.perYear)],
             }))}
           />
         }
@@ -469,11 +465,11 @@ function RecurringRulesPage() {
           <Donut
             focus={focus}
             center={<Amount cents={annualTotal} decimals={false} />}
-            centerLabel="per year"
+            centerLabel={t("per year")}
             items={[
               ...mixFold.named.map((entry) => ({
                 key: String(entry.rule.category_id),
-                label: entry.rule.category?.name ?? "Uncategorized",
+                label: categoryLabel(entry.rule.category?.name) ?? t("Uncategorized"),
                 value: entry.perYear,
                 color: categoryColor(entry.rule.category?.color),
                 amount: <Amount cents={entry.perYear} />,
@@ -483,7 +479,7 @@ function RecurringRulesPage() {
                 ? [
                     {
                       key: "other",
-                      label: "Other",
+                      label: t("Other"),
                       value: mixOtherCents,
                       color: categoryColor(null),
                       amount: <Amount cents={mixOtherCents} />,
@@ -496,19 +492,15 @@ function RecurringRulesPage() {
           />
         )}
       </ChartCard>
-      <List scroll={false} label="True cost">
+      <List scroll={false} label={t("True cost")}>
         <ListHead {...AUDIT_COLUMNS}>
           <span />
-          <span>Rule</span>
-          <Cell hide="narrow">Repeats</Cell>
-          <Cell hide="narrow">Next</Cell>
-          <Cell align="right">Per month</Cell>
-          <Cell align="right" hide="mobile">
-            Per year
-          </Cell>
-          <Cell align="right" hide="narrow">
-            5 years
-          </Cell>
+          <span>{t("Rule")}</span>
+          <Cell hide="narrow">{t("Repeats")}</Cell>
+          <Cell hide="narrow">{t("Next")}</Cell>
+          <Cell align="right">{t("Per month")}</Cell>
+          <Cell align="right" hide="mobile">{t("Per year")}</Cell>
+          <Cell align="right" hide="narrow">{t("5 years")}</Cell>
         </ListHead>
         {activeExpenses.map((rule) => (
           <Row
@@ -547,12 +539,10 @@ function RecurringRulesPage() {
       <EmptyState
         icon={ArrowsClockwiseIcon}
         action={
-          <Button variant="primary" icon={PlusIcon} onClick={() => setAdding(true)}>
-            Add recurring rule
-          </Button>
+          <Button variant="primary" icon={PlusIcon} onClick={() => setAdding(true)}>{t("Add recurring rule")}</Button>
         }
       >
-        {view === "audit" && data.rules.length ? "No recurring expenses." : "No recurring rules yet."}
+        {view === "audit" && data.rules.length ? t("No recurring expenses.") : t("No recurring rules yet.")}
       </EmptyState>
     </Sheet>
   )
@@ -561,7 +551,7 @@ function RecurringRulesPage() {
 
   return (
     <Panel
-      title="Recurring"
+      title={t("Recurring")}
       layout="fill"
       peekOpen={peek !== null}
       actions={addButton}

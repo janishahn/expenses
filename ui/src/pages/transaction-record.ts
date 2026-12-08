@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { apiFetch, apiFetchFormData, getApiErrorMessage, isApiErrorStatus } from "../app/api"
@@ -30,15 +31,15 @@ export type DurableInput = components["schemas"]["DurablePurchaseIn"]
 const PICKER_FIELDS: ReadonlySet<RecordField> = new Set(["type", "date", "category", "tags", "reimbursement"])
 
 const FIELD_LABELS: Record<RecordField, string> = {
-  title: "Title",
-  amount: "Amount",
-  type: "Type",
-  date: "Date",
-  category: "Category",
-  tags: "Tags",
-  notes: "Notes",
-  reimbursement: "Reimbursement",
-  durable: "Durable",
+  title: t("Title"),
+  amount: t("Amount"),
+  type: t("Type"),
+  date: t("Date"),
+  category: t("Category"),
+  tags: t("Tags"),
+  notes: t("Notes"),
+  reimbursement: t("Reimbursement"),
+  durable: t("Durable"),
 }
 
 // What a list row already knows, shown while the full record loads. It is never edited or saved.
@@ -71,13 +72,13 @@ export async function trashTransaction(queryClient: QueryClient, id: number): Pr
   queryClient.removeQueries({ queryKey: ["transaction", String(id)] })
   invalidateTransactionData(queryClient)
   showToast({
-    message: "Moved to Trash.",
+    message: t("Moved to Trash."),
     action: {
-      label: "Undo",
+      label: t("Undo"),
       onClick: () => {
         void apiFetch("/api/transactions/deleted/restore", { method: "POST", body: JSON.stringify({ ids: [id] }) })
           .then(() => invalidateTransactionData(queryClient))
-          .catch((error) => showToast({ message: getApiErrorMessage(error, "Unable to restore the transaction.") }))
+          .catch((error) => showToast({ message: getApiErrorMessage(error, t("Unable to restore the transaction.")) }))
       },
     },
   })
@@ -146,8 +147,8 @@ export function useTransactionRecord(id: number, seed?: TransactionSeed) {
           body: JSON.stringify({ ...transactionPayload(current, changes), expected_updated_at: current.updated_at }),
         })
       } catch (error) {
-        const message = getApiErrorMessage(error, "Unable to save the change.")
-        if (!mounted.current) showToast({ message: `${FIELD_LABELS[field]} not saved: ${message}` })
+        const message = getApiErrorMessage(error, t("Unable to save the change."))
+        if (!mounted.current) showToast({ message: t("{value} not saved: {message}", { value: FIELD_LABELS[field], message }) })
         setError(field, message)
         // Load the newer version under the kept entry, so saving it again applies to that version.
         if (isApiErrorStatus(error, 409)) await queryClient.refetchQueries({ queryKey: key, exact: true })
@@ -193,7 +194,7 @@ export function useTransactionRecord(id: number, seed?: TransactionSeed) {
     } catch (error) {
       setError(
         "durable",
-        getApiErrorMessage(error, input ? "Unable to save durable tracking." : "Unable to stop tracking this durable purchase.")
+        getApiErrorMessage(error, input ? t("Unable to save durable tracking.") : t("Unable to stop tracking this durable purchase."))
       )
       return false
     }
@@ -219,7 +220,7 @@ export function useTransactionRecord(id: number, seed?: TransactionSeed) {
       refreshReceipts()
       return true
     } catch (error) {
-      setReceiptError(getApiErrorMessage(error, "Unable to upload the receipt."))
+      setReceiptError(getApiErrorMessage(error, t("Unable to upload the receipt.")))
       return false
     } finally {
       setUploading(false)
@@ -229,12 +230,12 @@ export function useTransactionRecord(id: number, seed?: TransactionSeed) {
     await uploadReceipt(file, target)
   }
   const removeReceipt = async (target: ReceiptFile) => {
-    if (!(await confirmDialog({ title: "Remove this receipt?", description: target.name, confirmLabel: "Remove" }))) return
+    if (!(await confirmDialog({ title: t("Remove this receipt?"), description: target.name, confirmLabel: t("Remove") }))) return
     setReceiptError(null)
     try {
       await apiFetch(`/api/attachments/${target.id}`, { method: "DELETE" })
     } catch (error) {
-      setReceiptError(getApiErrorMessage(error, "Unable to remove the receipt."))
+      setReceiptError(getApiErrorMessage(error, t("Unable to remove the receipt.")))
       return
     }
     refreshReceipts()
@@ -245,7 +246,7 @@ export function useTransactionRecord(id: number, seed?: TransactionSeed) {
     try {
       reading = await apiFetch<ReceiptAttachment>(`/api/attachments/${target.id}/items/read`, { method: "POST" })
     } catch (error) {
-      setReceiptError(getApiErrorMessage(error, "Unable to read the receipt."))
+      setReceiptError(getApiErrorMessage(error, t("Unable to read the receipt.")))
       return
     }
     // The attachment now reads as reading, which starts the polling above.
@@ -260,7 +261,7 @@ export function useTransactionRecord(id: number, seed?: TransactionSeed) {
         body: JSON.stringify({ product }),
       })
     } catch (error) {
-      return getApiErrorMessage(error, "Unable to rename the item.")
+      return getApiErrorMessage(error, t("Unable to rename the item."))
     }
     storeAttachment(renamed)
     // Items with the same label on other receipts, also of this transaction, took the name too.
@@ -279,12 +280,12 @@ export function useTransactionRecord(id: number, seed?: TransactionSeed) {
   }
 
   const removeAllocation = async (allocationId: number) => {
-    if (!(await confirmDialog({ title: "Remove this reimbursement allocation?", confirmLabel: "Remove" }))) return
+    if (!(await confirmDialog({ title: t("Remove this reimbursement allocation?"), confirmLabel: t("Remove") }))) return
     setActionError(null)
     try {
       await apiFetch(`/api/reimbursements/allocations/${allocationId}`, { method: "DELETE" })
     } catch (error) {
-      setActionError(getApiErrorMessage(error, "Unable to remove the allocation."))
+      setActionError(getApiErrorMessage(error, t("Unable to remove the allocation.")))
       return
     }
     invalidateTransactionData(queryClient)
@@ -292,12 +293,12 @@ export function useTransactionRecord(id: number, seed?: TransactionSeed) {
 
   // Moves the transaction to Trash; the toast offers Undo. Returns whether it was deleted.
   const deleteRecord = async (): Promise<boolean> => {
-    if (!(await confirmDialog({ title: "Delete this transaction?", description: "It moves to Trash." }))) return false
+    if (!(await confirmDialog({ title: t("Delete this transaction?"), description: t("It moves to Trash.") }))) return false
     setActionError(null)
     try {
       await trashTransaction(queryClient, id)
     } catch (error) {
-      setActionError(getApiErrorMessage(error, "Unable to delete transaction."))
+      setActionError(getApiErrorMessage(error, t("Unable to delete transaction.")))
       return false
     }
     return true
@@ -306,9 +307,9 @@ export function useTransactionRecord(id: number, seed?: TransactionSeed) {
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(`${window.location.origin}/transactions/${id}`)
-      showToast({ message: "Link copied." })
+      showToast({ message: t("Link copied.") })
     } catch {
-      showToast({ message: "Unable to copy the link." })
+      showToast({ message: t("Unable to copy the link.") })
     }
   }
 

@@ -1,3 +1,4 @@
+import { t } from "../../i18n/messages"
 import { useContext, useId, useState, type ReactNode } from "react"
 import { DotsThreeIcon } from "@phosphor-icons/react/DotsThree"
 import clsx from "clsx"
@@ -92,10 +93,8 @@ export function ChartCard({
         <div className={s.chEnd}>
           {view != null ? <span className={s.chView}>{view}</span> : null}
           {controls != null ? <span className={s.chControls}>{controls}</span> : null}
-          <Menu label="Chart options" trigger={<IconButton icon={DotsThreeIcon} label="Chart options" />}>
-            <MenuItem checked={asTable} onSelect={() => setAsTable(!asTable)}>
-              Show as table
-            </MenuItem>
+          <Menu label={t("Chart options")} trigger={<IconButton icon={DotsThreeIcon} label={t("Chart options")} />}>
+            <MenuItem checked={asTable} onSelect={() => setAsTable(!asTable)}>{t("Show as table")}</MenuItem>
             {menu}
           </Menu>
         </div>
@@ -200,7 +199,7 @@ export function ChartTooltip({
   title,
   period,
   rows,
-  actionLabel = "Transactions",
+  actionLabel = t("Transactions"),
 }: {
   title?: ReactNode
   // The month or range the values cover, on a muted line under the title.

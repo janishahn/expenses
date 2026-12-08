@@ -41,12 +41,12 @@ struct CategorizationSettingsView: View {
                     }
                     .tint(.primary)
                     .popover(isPresented: $choosingThreshold) {
-                        let shown = (threshold * 100).formatted(.number.precision(.fractionLength(0...2)).grouping(.never))
+                        let shown = (threshold * 100).formatted(.number.locale(AppLanguage.locale).precision(.fractionLength(0...2)).grouping(.never))
                         ValuePopover(
-                            title: "Minimum confidence",
+                            title: AppLanguage.text("Minimum confidence"),
                             text: shown,
                             keyboard: .numberPad,
-                            confirm: "Save"
+                            confirm: AppLanguage.text("Save")
                         ) { raw in
                             // The server may hold a fractional value; leaving it unchanged keeps it.
                             if raw.trimmingCharacters(in: .whitespaces) == shown {
@@ -57,7 +57,7 @@ struct CategorizationSettingsView: View {
                                 return nil
                             }
                             guard let percent = Int(raw.trimmingCharacters(in: .whitespaces)), (0...100).contains(percent) else {
-                                return "Enter a whole number from 0 to 100."
+                                return AppLanguage.text("Enter a whole number from 0 to 100.")
                             }
                             if Double(percent) / 100 != threshold || error != nil {
                                 enteredThreshold = Double(percent) / 100
@@ -74,11 +74,11 @@ struct CategorizationSettingsView: View {
                 .disabled(saving)
                 .expensesRowBackground()
             } else if let loadError {
-                UnavailableStateSection(title: "Couldn't load categorization", systemImage: "exclamationmark.triangle", message: loadError) {
+                UnavailableStateSection(title: AppLanguage.text("Couldn't load categorization"), systemImage: "exclamationmark.triangle", message: loadError) {
                     await load()
                 }
             } else {
-                LoadingStateSection(title: "Loading categorization")
+                LoadingStateSection(title: AppLanguage.text("Loading categorization"))
             }
         }
         .navigationTitle("Categorization")
@@ -110,19 +110,19 @@ struct CategorizationSettingsView: View {
 
     private func status(_ settings: AutoCategorizationSettings) -> some View {
         let trainedDay = settings.trainedAt.map { AppFormatters.day($0) }
-        let requirement = "Needs \(settings.minHistory) categorized expenses with titles in 2 categories"
+        let requirement = AppLanguage.text("Needs \(settings.minHistory) categorized expenses with titles in 2 categories")
         return Group {
             switch settings.trainingStatus {
             case .ready:
                 Label {
-                    facts("Active", settings.trainedAt.map { "Trained \(AppFormatters.dateTime($0))" })
+                    facts(AppLanguage.text("Active"), settings.trainedAt.map { AppLanguage.text("Trained \(AppFormatters.dateTime($0))") })
                 } icon: {
                     Image(systemName: "checkmark.circle")
                         .foregroundStyle(ExpensesTheme.income(for: scheme))
                 }
             case .training:
                 Label {
-                    facts(trainedDay == nil ? "Training" : "Retraining")
+                    facts(trainedDay == nil ? AppLanguage.text("Training") : AppLanguage.text("Retraining"))
                 } icon: {
                     // A spinner has no text baseline; centre it on the first line's letters.
                     ProgressView()
@@ -130,13 +130,13 @@ struct CategorizationSettingsView: View {
                 }
             case .insufficientData:
                 Label {
-                    facts("Not enough history", requirement, trainedDay.map { "Using the model from \($0)" })
+                    facts(AppLanguage.text("Not enough history"), requirement, trainedDay.map { AppLanguage.text("Using the model from \($0)") })
                 } icon: {
                     Image(systemName: "exclamationmark.circle")
                 }
             case .failed:
                 Label {
-                    facts("Training failed", trainedDay.map { "Using the model from \($0)" } ?? "Retries at the next weekly check")
+                    facts(AppLanguage.text("Training failed"), trainedDay.map { AppLanguage.text("Using the model from \($0)") } ?? AppLanguage.text("Retries at the next weekly check"))
                 } icon: {
                     Image(systemName: "exclamationmark.triangle")
                         .foregroundStyle(ExpensesTheme.expense(for: scheme))
@@ -165,7 +165,7 @@ struct CategorizationSettingsView: View {
 
     private func load() async {
         await model.loadAccountSettings()
-        loadError = model.settings == nil ? model.lastError?.message ?? "The server didn't respond." : nil
+        loadError = model.settings == nil ? model.lastError?.message ?? AppLanguage.text("The server didn't respond.") : nil
     }
 
     private func save(_ settings: AutoCategorizationSettings) async {
@@ -179,7 +179,7 @@ struct CategorizationSettingsView: View {
             enteredEnabled = nil
             enteredThreshold = nil
         } else {
-            error = model.lastError?.message ?? "Couldn't save automatic categorization."
+            error = model.lastError?.message ?? AppLanguage.text("Couldn't save automatic categorization.")
         }
     }
 }

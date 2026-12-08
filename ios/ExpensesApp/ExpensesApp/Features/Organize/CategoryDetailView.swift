@@ -49,7 +49,7 @@ struct CategoryDetailView: View {
                 ContentUnavailableView("This category no longer exists", systemImage: "square.on.circle")
                     .listRowBackground(Color.clear)
             } else {
-                LoadingStateSection(title: "Loading category")
+                LoadingStateSection(title: AppLanguage.text("Loading category"))
             }
         }
         .detailTitle(nameDraft)
@@ -91,32 +91,35 @@ struct CategoryDetailView: View {
         .sheet(isPresented: $merging) {
             if let category {
                 MergeSheet(
-                    sourceName: category.name,
-                    noun: "category",
+                    sourceName: category.name.categoryDisplayName,
+                    targetPrompt: AppLanguage.text("Choose a category"),
                     targets: (model.categories?.categories ?? [])
                         .filter { $0.id != category.id && $0.type == category.type && $0.archivedAt == nil }
-                        .map { MergeTarget(id: $0.id, name: $0.name, systemImage: categorySymbolName(for: resolvedCategoryIconKey($0.icon, name: $0.name))) },
+                        .map { MergeTarget(id: $0.id, name: $0.name.categoryDisplayName, systemImage: categorySymbolName(for: resolvedCategoryIconKey($0.icon, name: $0.name))) },
                     preview: { target in
                         await model.chart { try await $0.previewCategoryMerge(CategoryMergeRequest(sourceCategoryID: categoryID, targetCategoryID: target), token: $1) }
                     },
                     countRows: { counts in
                         let count = { (key: String) in counts[key] ?? 0 }
-                        let plural = { (value: Int, word: String) in value == 1 ? "1 \(word)" : "\(value) \(word)s" }
+                        let plans = count("budget_templates")
+                        let adjustments = count("budget_overrides")
+                        let planLabel = plans == 1 ? AppLanguage.text("1 plan") : AppLanguage.text("\(plans) plans")
+                        let adjustmentLabel = adjustments == 1 ? AppLanguage.text("1 adjustment") : AppLanguage.text("\(adjustments) adjustments")
                         return [
-                            ("Transactions", "\(count("transactions"))"),
-                            ("Recurring rules", "\(count("recurring_rules"))"),
-                            ("Rule actions", "\(count("rules_set_category"))"),
-                            ("Budgets", "\(plural(count("budget_templates"), "plan")), \(plural(count("budget_overrides"), "adjustment"))"),
+                            (AppLanguage.text("Transactions"), "\(count("transactions"))"),
+                            (AppLanguage.text("Recurring rules"), "\(count("recurring_rules"))"),
+                            (AppLanguage.text("Rule actions"), "\(count("rules_set_category"))"),
+                            (AppLanguage.text("Budgets"), AppFormatters.list([planLabel, adjustmentLabel])),
                         ]
                     },
                     merge: { target in
-                        await model.mergeCategories(sourceID: categoryID, targetID: target) ? nil : model.lastError?.message ?? "Unable to merge categories."
+                        await model.mergeCategories(sourceID: categoryID, targetID: target) ? nil : model.lastError?.message ?? AppLanguage.text("Unable to merge categories.")
                     },
                     onMerged: { dismiss() }
                 )
             }
         }
-        .failureAlert("Couldn't change the category", message: $actionError)
+        .failureAlert(AppLanguage.text("Couldn't change the category"), message: $actionError)
         .onChange(of: nameFocused) { _, focused in
             if !focused {
                 commitName()
@@ -146,11 +149,13 @@ struct CategoryDetailView: View {
     // MARK: Sections
 
     private func head(_ category: CategoryListItem) -> some View {
-        Section {
-            TextField("Name", text: $nameDraft, axis: .vertical)
+        let reserved = category.name.lowercased() == Self.uncategorized
+        let name = reserved ? Binding.constant(category.name.categoryDisplayName) : $nameDraft
+        return Section {
+            TextField("Name", text: name, axis: .vertical)
                 .focused($nameFocused)
-                .detailNameField($nameDraft) { nameFocused = false }
-                .disabled(category.name.lowercased() == Self.uncategorized)
+                .detailNameField(name) { nameFocused = false }
+                .disabled(reserved)
                 .fieldError(saves.errors[.name])
         }
         .detailHeadSection()
@@ -159,7 +164,7 @@ struct CategoryDetailView: View {
     private func properties(_ category: CategoryListItem, _ shown: CategoryUpdateRequest) -> some View {
         let sum = category.type == .income ? category.incomeCents : category.expenseCents
         return Section {
-            LabeledContent("Type", value: category.type == .income ? "Income" : "Expense")
+            LabeledContent("Type", value: category.type == .income ? AppLanguage.text("Income") : AppLanguage.text("Expense"))
 
             Button {
                 choosingIcon = true
@@ -196,9 +201,9 @@ struct CategoryDetailView: View {
             }
             .tint(.primary)
             .popover(isPresented: $choosingOrder) {
-                ValuePopover(title: "Order", text: String(shown.order), keyboard: .numbersAndPunctuation, confirm: "Save") { raw in
+                ValuePopover(title: AppLanguage.text("Order"), text: String(shown.order), keyboard: .numbersAndPunctuation, confirm: AppLanguage.text("Save")) { raw in
                     guard let order = Int(raw.trimmingCharacters(in: .whitespaces)) else {
-                        return "Enter a whole number."
+                        return AppLanguage.text("Enter a whole number.")
                     }
                     if order != shown.order || saves.errors[.order] != nil {
                         save(.order) { $0.order = order }
@@ -213,7 +218,7 @@ struct CategoryDetailView: View {
                 AmountText(sum)
                     .foregroundStyle(category.type == .income ? ExpensesTheme.income(for: scheme) : .secondary)
             }
-            LabeledContent("Uses", value: category.usageCount.formatted())
+            LabeledContent("Uses", value: category.usageCount.formatted(.number.locale(AppLanguage.locale)))
 
             if let archivedAt = category.archivedAt {
                 LabeledContent("Archived", value: AppFormatters.shortDay(archivedAt))
@@ -241,7 +246,7 @@ struct CategoryDetailView: View {
                         TransactionDetailView(transactionID: item.id)
                     } label: {
                         LedgerRow(
-                            title: item.title ?? "Untitled",
+                            title: item.title ?? AppLanguage.text("Untitled"),
                             detail: AppFormatters.bookingDay(item.date),
                             categoryID: categoryID,
                             iconKey: shown.icon,
@@ -257,7 +262,7 @@ struct CategoryDetailView: View {
             }
         } header: {
             if case .success(let data) = recent, data.total > data.items.count {
-                SectionLink(title: "Recent", destination: "all \(data.total) transactions") {
+                SectionLink(title: AppLanguage.text("Recent"), destination: AppLanguage.text("all \(data.total) transactions")) {
                     openTransactions(query)
                 }
             } else {
@@ -275,7 +280,7 @@ struct CategoryDetailView: View {
 
     private func save(_ field: Field, _ change: @escaping (inout CategoryUpdateRequest) -> Void) {
         saves.save(field, stored: { category.map { CategoryUpdateRequest($0) } }, commit: { body in
-            await model.updateCategory(id: categoryID, body: body) ? nil : model.lastError?.message ?? "Unable to save the change."
+            await model.updateCategory(id: categoryID, body: body) ? nil : model.lastError?.message ?? AppLanguage.text("Unable to save the change.")
         }, change)
     }
 
@@ -285,7 +290,7 @@ struct CategoryDetailView: View {
         }
         let name = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else {
-            saves.errors[.name] = "Enter a category name."
+            saves.errors[.name] = AppLanguage.text("Enter a category name.")
             return
         }
         nameDraft = name
@@ -296,7 +301,7 @@ struct CategoryDetailView: View {
 
     private func setArchived(_ archived: Bool) async {
         if !(await model.setCategoryArchived(id: categoryID, archived: archived)) {
-            actionError = model.lastError?.message ?? "Unable to \(archived ? "archive" : "restore") the category."
+            actionError = model.lastError?.message ?? (archived ? AppLanguage.text("Unable to archive the category.") : AppLanguage.text("Unable to restore the category."))
         }
     }
 }

@@ -1,3 +1,4 @@
+import { language, t } from "../i18n/messages"
 import { useEffect, useMemo, useState } from "react"
 import { CurrencyCircleDollarIcon } from "@phosphor-icons/react/CurrencyCircleDollar"
 import {
@@ -21,6 +22,8 @@ import { TextField } from "./ui/TextField"
 const RECENT_ICONS_STORAGE_KEY = "ew.recentCategoryIcons.v2"
 const RECENT_ICONS_LIMIT = 12
 const SEARCH_PAGE_SIZE = 48
+
+let germanSearchText: Record<string, string> | undefined
 
 function readRecentIcons(): string[] {
   const raw = window.localStorage.getItem(RECENT_ICONS_STORAGE_KEY)
@@ -113,8 +116,13 @@ export default function IconPicker({ value, onPick }: { value: string | null; on
   const searchResults = useMemo(() => {
     if (!normalizedQuery) return []
     const queryParts = normalizedQuery.split(/\s+/).filter((part) => part.length > 0)
+    if (language === "de") {
+      germanSearchText ??= Object.fromEntries(ALL_PHOSPHOR_ICON_KEYS.map((key) => [key, iconLabel(key).toLowerCase()]))
+    }
     return ALL_PHOSPHOR_ICON_KEYS.filter(
-      (iconKey) => iconKey.includes(normalizedQuery) || queryParts.every((part) => ICON_SEARCH_TEXT[iconKey].includes(part))
+      (iconKey) => iconKey.includes(normalizedQuery) || queryParts.every(
+        (part) => ICON_SEARCH_TEXT[iconKey].includes(part) || germanSearchText?.[iconKey].includes(part)
+      )
     )
   }, [normalizedQuery])
 
@@ -134,8 +142,8 @@ export default function IconPicker({ value, onPick }: { value: string | null; on
       <TextField
         autoFocus
         type="search"
-        aria-label="Search icons"
-        placeholder="Search icons"
+        aria-label={t("Search icons")}
+        placeholder={t("Search icons")}
         value={query}
         onChange={(event) => {
           setQuery(event.target.value)
@@ -144,7 +152,7 @@ export default function IconPicker({ value, onPick }: { value: string | null; on
         onClear={() => setQuery("")}
       />
       {icons.length ? (
-        <IconGrid label={normalizedQuery ? "Matching icons" : "Suggested icons"}>
+        <IconGrid label={normalizedQuery ? t("Matching icons") : t("Suggested icons")}>
           {icons.map((iconKey) => (
             <IconChoice
               key={iconKey}
@@ -157,12 +165,10 @@ export default function IconPicker({ value, onPick }: { value: string | null; on
           ))}
         </IconGrid>
       ) : (
-        <EmptyState inline>No icons found.</EmptyState>
+        <EmptyState inline>{t("No icons found.")}</EmptyState>
       )}
       {normalizedQuery && searchResults.length > resultLimit ? (
-        <Button variant="ghost" size="small" onClick={() => setResultLimit((previous) => previous + SEARCH_PAGE_SIZE)}>
-          More icons
-        </Button>
+        <Button variant="ghost" size="small" onClick={() => setResultLimit((previous) => previous + SEARCH_PAGE_SIZE)}>{t("More icons")}</Button>
       ) : null}
     </>
   )

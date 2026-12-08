@@ -32,11 +32,11 @@ struct AssistantSettingsView: View {
                 }
                 .expensesRowBackground()
             } else if let loadError {
-                UnavailableStateSection(title: "Couldn't load Assistant settings", systemImage: "exclamationmark.triangle", message: loadError) {
+                UnavailableStateSection(title: AppLanguage.text("Couldn't load Assistant settings"), systemImage: "exclamationmark.triangle", message: loadError) {
                     await load()
                 }
             } else {
-                LoadingStateSection(title: "Loading Assistant settings")
+                LoadingStateSection(title: AppLanguage.text("Loading Assistant settings"))
             }
         }
         .navigationTitle("Assistant")
@@ -51,7 +51,7 @@ struct AssistantSettingsView: View {
 
     private func load() async {
         await model.loadAssistantSettings()
-        loadError = model.assistantSettings == nil ? model.lastError?.message ?? "The server didn't respond." : nil
+        loadError = model.assistantSettings == nil ? model.lastError?.message ?? AppLanguage.text("The server didn't respond.") : nil
     }
 
     private func save(_ days: Int) async {
@@ -59,7 +59,7 @@ struct AssistantSettingsView: View {
         if await model.saveAssistantChatDays(days) {
             enteredDays = nil
         } else {
-            error = model.lastError?.message ?? "Couldn't save how long chats are kept."
+            error = model.lastError?.message ?? AppLanguage.text("Couldn't save how long chats are kept.")
         }
     }
 }

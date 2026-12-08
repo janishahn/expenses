@@ -1,3 +1,4 @@
+import { t } from "../i18n/messages"
 import { useState, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiFetch, getApiErrorMessage } from "../app/api"
@@ -25,7 +26,7 @@ export function MergeDialog<T extends Named>({
   source: T
   targets: T[]
   // "category" or "tag", for the empty choice and the warning.
-  noun: string
+  noun: "category" | "tag"
   errorMessage: string
   // The merge endpoint; its preview lives at `${endpoint}/preview`.
   endpoint: string
@@ -61,24 +62,22 @@ export function MergeDialog<T extends Named>({
       onOpenChange={(next) => {
         if (!next && !merge.isPending) onClose()
       }}
-      title={`Merge ${source.name}`}
+      title={t("Merge {name}", { name: source.name })}
       size="narrow"
-      warning={`This ${noun} is archived after the merge.`}
+      warning={noun === "category"
+        ? t("This category is archived after the merge.")
+        : t("This tag is archived after the merge.")}
       footer={
         <>
-          <Button variant="ghost" disabled={merge.isPending} onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="primary" disabled={!counts || merge.isPending} aria-busy={merge.isPending || undefined} onClick={() => merge.mutate()}>
-            Merge
-          </Button>
+          <Button variant="ghost" disabled={merge.isPending} onClick={onClose}>{t("Cancel")}</Button>
+          <Button variant="primary" disabled={!counts || merge.isPending} aria-busy={merge.isPending || undefined} onClick={() => merge.mutate()}>{t("Merge")}</Button>
         </>
       }
     >
       <FieldGrid narrow>
-        <Field label="Into">
+        <Field label={t("Into")}>
           <Select autoFocus value={targetId ?? ""} onChange={(event) => setTargetId(event.target.value ? Number(event.target.value) : null)}>
-            <option value="">Choose a {noun}</option>
+            <option value="">{noun === "category" ? t("Choose a category") : t("Choose a tag")}</option>
             {targets.map((entry) => (
               <option key={entry.id} value={entry.id}>
                 {entry.name}

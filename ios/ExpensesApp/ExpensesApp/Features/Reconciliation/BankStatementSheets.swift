@@ -58,7 +58,7 @@ struct ImportStatementSheet: View {
                                 ProgressView()
                             }
                         } label: {
-                            Label(fileURL?.lastPathComponent ?? "Choose CSV file", systemImage: "doc")
+                            Label(fileURL?.lastPathComponent ?? AppLanguage.text("Choose CSV file"), systemImage: "doc")
                                 .lineLimit(1)
                         }
                     }
@@ -75,7 +75,7 @@ struct ImportStatementSheet: View {
                                 FieldError(problem)
                             }
                             if preview.errors.count > 5 {
-                                Text("\(preview.errors.count - 5) more problem\(preview.errors.count == 6 ? "" : "s")")
+                                Text(preview.errors.count - 5 == 1 ? AppLanguage.text("1 more problem") : AppLanguage.text("\(preview.errors.count - 5) more problems"))
                                     .foregroundStyle(.secondary)
                             }
                         }
@@ -99,7 +99,7 @@ struct ImportStatementSheet: View {
                     DiscardButton(hasChanges: hasInput)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(importing ? "Importing…" : "Import", role: .confirm) {
+                    Button(importing ? AppLanguage.text("Importing…") : AppLanguage.text("Import"), role: .confirm) {
                         Task { await commit() }
                     }
                     .disabled(importing || reading || fileURL == nil)
@@ -140,8 +140,8 @@ struct ImportStatementSheet: View {
                 // "6 – 9 Nov 2026"; the first day drops its month when both share it, and its year when both share that.
                 let sameMonth = Calendar.current.isDate(first, equalTo: last, toGranularity: .month)
                 let sameYear = Calendar.current.isDate(first, equalTo: last, toGranularity: .year)
-                let start = first.formatted(sameMonth ? Date.FormatStyle().day() : sameYear ? Date.FormatStyle().day().month(.abbreviated) : Date.FormatStyle().day().month(.abbreviated).year())
-                LabeledContent("Dates", value: "\(start) – \(last.formatted(Date.FormatStyle().day().month(.abbreviated).year()))")
+                let start = first.formatted(sameMonth ? Date.FormatStyle(locale: AppFormatters.displayLocale).day() : sameYear ? Date.FormatStyle(locale: AppFormatters.displayLocale).day().month(.abbreviated) : Date.FormatStyle(locale: AppFormatters.displayLocale).day().month(.abbreviated).year())
+                LabeledContent("Dates", value: "\(start) – \(last.formatted(Date.FormatStyle(locale: AppFormatters.displayLocale).day().month(.abbreviated).year()))")
             }
             LabeledContent("New", value: "\(preview.newCount)")
             if preview.duplicateCount > 0 {
@@ -170,7 +170,7 @@ struct ImportStatementSheet: View {
                 }
             }
             if fresh.count > 3 {
-                Text("\(fresh.count - 3) more row\(fresh.count == 4 ? "" : "s")")
+                Text(fresh.count - 3 == 1 ? AppLanguage.text("1 more row") : AppLanguage.text("\(fresh.count - 3) more rows"))
                     .foregroundStyle(.secondary)
             }
         }
@@ -201,28 +201,28 @@ struct ImportStatementSheet: View {
         if let result {
             preview = result
         } else {
-            error = model.lastError?.message ?? "Couldn't read this file."
+            error = model.lastError?.message ?? AppLanguage.text("Couldn't read this file.")
         }
     }
 
     private func commit() async {
-        nameError = accountLabel.isEmpty ? "Enter an account name." : nil
-        fileError = fileURL == nil ? "Choose a CSV file." : nil
+        nameError = accountLabel.isEmpty ? AppLanguage.text("Enter an account name.") : nil
+        fileError = fileURL == nil ? AppLanguage.text("Choose a CSV file.") : nil
         guard nameError == nil, let fileURL, let preview else {
             return
         }
         if !preview.errors.isEmpty {
-            fileError = "This file can't be imported."
+            fileError = AppLanguage.text("This file can't be imported.")
             return
         }
         if preview.newCount == 0 {
-            fileError = "No new rows to import."
+            fileError = AppLanguage.text("No new rows to import.")
             return
         }
         importing = true
         defer { importing = false }
         guard await model.commitCommerzbankCSV(fileURL: fileURL, accountLabel: accountLabel) != nil else {
-            error = model.lastError?.message ?? "Couldn't import this file."
+            error = model.lastError?.message ?? AppLanguage.text("Couldn't import this file.")
             return
         }
         dismiss()
@@ -309,21 +309,21 @@ struct CreateFromBankRowSheet: View {
                             picker = .category
                         } label: {
                             if let category {
-                                EntryChip(category.name, isSet: true) {
+                                EntryChip(category.name.categoryDisplayName, isSet: true) {
                                     CategoryGlyph(categoryID: category.id, iconKey: category.icon, name: category.name, color: category.color)
                                         .glyphColumn(18)
                                 }
                             } else {
-                                EntryChip("Category", systemImage: "square.on.circle", isSet: false)
+                                EntryChip(AppLanguage.text("Category"), systemImage: "square.on.circle", isSet: false)
                             }
                         }
                         .accessibilityLabel("Category")
-                        .accessibilityValue(category?.name ?? "")
+                        .accessibilityValue(category?.name.categoryDisplayName ?? "")
 
                         Button {
                             picker = .tags
                         } label: {
-                            EntryChip(tags.isEmpty ? "Tags" : tags.joined(separator: ", "), systemImage: "tag", isSet: !tags.isEmpty)
+                            EntryChip(tags.isEmpty ? AppLanguage.text("Tags") : tags.joined(separator: ", "), systemImage: "tag", isSet: !tags.isEmpty)
                         }
                         .accessibilityLabel("Tags")
                         .accessibilityValue(tags.joined(separator: ", "))
@@ -336,7 +336,7 @@ struct CreateFromBankRowSheet: View {
                                 }
                             }
                         } label: {
-                            EntryChip(receipt?.name ?? "Receipt", systemImage: "paperclip", isSet: receipt != nil)
+                            EntryChip(receipt?.name ?? AppLanguage.text("Receipt"), systemImage: "paperclip", isSet: receipt != nil)
                         }
                         .accessibilityLabel("Receipt")
                         .accessibilityValue(receipt?.name ?? "")
@@ -372,7 +372,7 @@ struct CreateFromBankRowSheet: View {
                 switch picker {
                 case .category:
                     CategoryPickerSheet(
-                        title: "Category",
+                        title: AppLanguage.text("Category"),
                         categories: model.activeKnownCategories.filter { ($0.type ?? "expense") == row.kind.rawValue },
                         selectedID: categoryID,
                         onSelectNone: { categoryID = nil }
@@ -380,7 +380,7 @@ struct CreateFromBankRowSheet: View {
                         categoryID = category.id
                     }
                 case .tags:
-                    TagPickerSheet(title: "Tags", options: model.activeTags.map(\.name), selected: tags) { tags = $0 }
+                    TagPickerSheet(title: AppLanguage.text("Tags"), options: model.activeTags.map(\.name), selected: tags) { tags = $0 }
                 }
             }
             .receiptPicker($receiptSource) { picked in
@@ -389,7 +389,7 @@ struct CreateFromBankRowSheet: View {
                 formError = message
             }
             .alert(
-                "Couldn't upload the receipt",
+                AppLanguage.text("Couldn't upload the receipt"),
                 isPresented: Binding(get: { failedReceipt != nil }, set: { if !$0 { failedReceipt = nil } }),
                 presenting: failedReceipt
             ) { failed in
@@ -421,7 +421,7 @@ struct CreateFromBankRowSheet: View {
 
     private func submit() async {
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        titleError = trimmedTitle.isEmpty ? "Enter a title." : nil
+        titleError = trimmedTitle.isEmpty ? AppLanguage.text("Enter a title.") : nil
         guard titleError == nil else {
             return
         }
@@ -439,7 +439,7 @@ struct CreateFromBankRowSheet: View {
             tagIDs: tagIDs
         )
         guard let id = await model.createTransactionFromBankRow(row, body: body) else {
-            formError = model.lastError?.message ?? "Couldn't create the transaction."
+            formError = model.lastError?.message ?? AppLanguage.text("Couldn't create the transaction.")
             return
         }
         if receipt != nil {

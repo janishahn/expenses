@@ -73,7 +73,7 @@ struct PortfolioImportSheet: View {
     private static let depotID = "depot"
     // The server's cap on one upload (PORTFOLIO_UPLOAD_MAX_BYTES in core/body_limit.py).
     private nonisolated static let uploadLimit = 100 * 1024 * 1024
-    private nonisolated static let tooLarge = "These files are too large to upload at once. Import fewer files."
+    private nonisolated static var tooLarge: String { AppLanguage.text("These files are too large to upload at once. Import fewer files.") }
 
     var body: some View {
         NavigationStack {
@@ -178,7 +178,7 @@ struct PortfolioImportSheet: View {
                 }
                 HStack(spacing: Spacing.s) {
                     ProgressView()
-                    Text(stage == .importing ? "Importing…" : "Reading the files and looking up their securities…")
+                    Text(stage == .importing ? AppLanguage.text("Importing…") : AppLanguage.text("Reading the files and looking up their securities…"))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -219,7 +219,7 @@ struct PortfolioImportSheet: View {
                 Text("Choose Consorsbank's holdings file, Consorsbank or ING statements (PDF or ZIP), or a CSV file of bookings on its own")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
-                AuthPrimaryButton("Choose Files") {
+                AuthPrimaryButton(AppLanguage.text("Choose Files")) {
                     readError = nil
                     choosing = true
                 }
@@ -283,13 +283,13 @@ struct PortfolioImportSheet: View {
     @ViewBuilder
     private func primaryButton(_ preview: PortfolioImportPreview) -> some View {
         if !importable(preview) {
-            ImportBarButton(title: "Choose Other Files", action: chooseOther)
+            ImportBarButton(title: AppLanguage.text("Choose Other Files"), action: chooseOther)
         } else if stale || previewError != nil {
             // A failed preview of another depot leaves the one shown stale.
-            ImportBarButton(title: "Preview Again", action: previewAgain)
+            ImportBarButton(title: AppLanguage.text("Preview Again"), action: previewAgain)
                 .disabled(pending)
         } else {
-            ImportBarButton(title: committing ? "Importing…" : importLabel(preview)) {
+            ImportBarButton(title: committing ? AppLanguage.text("Importing…") : importLabel(preview)) {
                 guard let batch else {
                     return
                 }
@@ -391,11 +391,11 @@ struct PortfolioImportSheet: View {
 
     /// "Import Holdings and 3 Bookings", "Import Holdings", or "Import 3 Bookings".
     private func importLabel(_ preview: PortfolioImportPreview) -> String {
-        let bookings = importPlural(preview.newCount, "Booking")
+        let bookings = importedBookingCount(preview.newCount)
         guard newHoldings(preview) else {
-            return "Import \(bookings)"
+            return AppLanguage.text("Import \(bookings)")
         }
-        return preview.newCount > 0 ? "Import Holdings and \(bookings)" : "Import Holdings"
+        return preview.newCount > 0 ? AppLanguage.text("Import Holdings and \(bookings)") : AppLanguage.text("Import Holdings")
     }
 
     /// Nothing to decide (no errors, the depot certain, no other depot's documents, every
@@ -459,7 +459,7 @@ struct PortfolioImportSheet: View {
                 return .failure(APIErrorInfo(message: tooLarge))
             }
             guard let data = try? Data(contentsOf: url) else {
-                return .failure(APIErrorInfo(message: "Couldn't read \(url.lastPathComponent)."))
+                return .failure(APIErrorInfo(message: AppLanguage.text("Couldn't read \(url.lastPathComponent).")))
             }
             files.append(PortfolioImportFile(name: url.lastPathComponent, data: data))
         }

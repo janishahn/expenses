@@ -4,6 +4,8 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
 
+    @AppStorage(AppLanguage.preferenceKey) private var language = AppLanguage.system
+
     @State private var selectedTab: AppDestination?
     // Each tab's stack, and More's under `.more`.
     @State private var paths: [AppDestination: NavigationPath] = [:]
@@ -26,6 +28,7 @@ struct RootView: View {
                 SignInView()
             }
         }
+        .id(language)
         .preferredColorScheme(colorScheme(for: model.appearancePreference))
         .onChange(of: model.hasSession) { _, hasSession in
             // The next session starts on its first tab, not where the last one ended.
@@ -205,9 +208,9 @@ struct RootView: View {
                     moreDestinationSection(nil, destinations: [.uncategorized])
                 }
                 moreDestinationSection(nil, destinations: [.dashboard, .transactions, .budgets, .insights].filter(others.contains))
-                moreDestinationSection("Portfolio", destinations: AppDestination.portfolioPages.filter(others.contains))
-                moreDestinationSection("Manage", destinations: AppDestination.manage.filter(others.contains))
-                moreDestinationSection("Tools", destinations: ([.forecast] + AppDestination.tools).filter(others.contains))
+                moreDestinationSection(AppLanguage.text("Portfolio"), destinations: AppDestination.portfolioPages.filter(others.contains))
+                moreDestinationSection(AppLanguage.text("Manage"), destinations: AppDestination.manage.filter(others.contains))
+                moreDestinationSection(AppLanguage.text("Tools"), destinations: ([.forecast] + AppDestination.tools).filter(others.contains))
                 moreDestinationSection(nil, destinations: model.identity?.user?.isAdmin == true ? [.settings, .admin] : [.settings])
             }
             .navigationTitle("More")

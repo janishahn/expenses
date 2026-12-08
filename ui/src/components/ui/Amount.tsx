@@ -1,3 +1,4 @@
+import { t } from "../../i18n/messages"
 import clsx from "clsx"
 import { formatAmount, formatCurrency, formatPercent, formatSigned, shownValue, type AmountKind } from "../../app/format"
 import { usePrivacy } from "../../app/privacy"
@@ -41,7 +42,7 @@ export function Amount({
         <span className={s.mask} aria-hidden="true">
           {formatAmount(888_888, "balance", decimals, symbol)}
         </span>
-        <span className="sr-only">Hidden amount</span>
+        <span className="sr-only">{t("Hidden amount")}</span>
       </span>
     )
   }

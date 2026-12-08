@@ -39,23 +39,23 @@ struct AddBudgetSheet: View {
                                 Label("All Expense Categories", systemImage: "square.grid.2x2")
                                     .tag(Int?.none)
                                 ForEach(categories) { category in
-                                    Label(category.name, systemImage: categorySymbolName(for: resolvedCategoryIconKey(category.icon, name: category.name)))
+                                    Label(category.name.categoryDisplayName, systemImage: categorySymbolName(for: resolvedCategoryIconKey(category.icon, name: category.name)))
                                         .tag(Optional(category.id))
                                 }
                             }
                         } label: {
-                            EntryChip(category?.name ?? "All expense categories", isSet: category != nil) {
-                                ScopeGlyph(categoryID: category?.id, iconKey: category?.icon, color: category?.color, name: category?.name ?? "All expense categories")
+                            EntryChip(category?.name.categoryDisplayName ?? AppLanguage.text("All expense categories"), isSet: category != nil) {
+                                ScopeGlyph(categoryID: category?.id, iconKey: category?.icon, color: category?.color, name: category?.name ?? AppLanguage.text("All expense categories"))
                                     .glyphColumn(18)
                             }
                         }
                         .accessibilityLabel("Category")
-                        .accessibilityValue(category?.name ?? "All expense categories")
+                        .accessibilityValue(category?.name.categoryDisplayName ?? AppLanguage.text("All expense categories"))
 
                         Button {
                             choosingStart = true
                         } label: {
-                            EntryChip("From \(label(start))", systemImage: "calendar", isSet: true)
+                            EntryChip(AppLanguage.text("From \(label(start))"), systemImage: "calendar", isSet: true)
                         }
                         .popover(isPresented: $choosingStart) {
                             PeriodPopover(yearly: yearly, value: start) { start = $0 }
@@ -66,13 +66,13 @@ struct AddBudgetSheet: View {
                         Button {
                             choosingEnd = true
                         } label: {
-                            EntryChip(end.map { "Until \(label($0))" } ?? "No end", systemImage: "calendar.badge.minus", isSet: end != nil)
+                            EntryChip(end.map { AppLanguage.text("Until \(label($0))") } ?? AppLanguage.text("No end"), systemImage: "calendar.badge.minus", isSet: end != nil)
                         }
                         .popover(isPresented: $choosingEnd) {
                             PeriodPopover(yearly: yearly, value: end ?? start, onClear: end == nil ? nil : { end = nil }) { end = $0 }
                         }
                         .accessibilityLabel("End")
-                        .accessibilityValue(end.map(label) ?? "No end")
+                        .accessibilityValue(end.map(label) ?? AppLanguage.text("No end"))
                     }
                     .buttonStyle(.plain)
 
@@ -147,7 +147,7 @@ struct AddBudgetSheet: View {
 
     private func submit() async {
         guard let cents = AppFormatters.parseAmountCents(amount) else {
-            amountError = "Enter a valid amount."
+            amountError = AppLanguage.text("Enter a valid amount.")
             return
         }
         amountError = nil
@@ -158,12 +158,15 @@ struct AddBudgetSheet: View {
             $0.frequency == frequency && $0.category?.id == categoryID
                 && $0.startsOn <= first.start && ($0.endsOn.map { $0 >= first.start } ?? true)
         }) {
-            formError = "\(existing.category?.name ?? "All expense categories") already has a \(frequency) budget for this period. Edit that budget instead."
+            let name = existing.category?.name.categoryDisplayName ?? AppLanguage.text("All expense categories")
+            formError = yearly
+                ? AppLanguage.text("A yearly budget for \(name) already exists for this period. Edit that budget instead.")
+                : AppLanguage.text("A monthly budget for \(name) already exists for this period. Edit that budget instead.")
             return
         }
         let last = end.map { yearly ? CalendarMonth(year: $0.year, month: 12) : $0 }
         if let last, last < first {
-            formError = "The end must not be before the start."
+            formError = AppLanguage.text("The end must not be before the start.")
             return
         }
 
@@ -184,7 +187,7 @@ struct AddBudgetSheet: View {
         if saved {
             dismiss()
         } else {
-            formError = model.lastError?.message ?? "Could not save the budget."
+            formError = model.lastError?.message ?? AppLanguage.text("Could not save the budget.")
         }
     }
 }
@@ -201,7 +204,7 @@ private struct PeriodPopover: View {
     private let years = Array((CalendarMonth.current.year - 10)...(CalendarMonth.current.year + 10))
 
     var body: some View {
-        PopoverForm(title: nil, confirm: "Done", action: { onDone(value); dismiss() }) {
+        PopoverForm(title: nil, confirm: AppLanguage.text("Done"), action: { onDone(value); dismiss() }) {
             HStack(spacing: 0) {
                 if !yearly {
                     Picker("Month", selection: Binding(get: { value.month }, set: { value = CalendarMonth(year: value.year, month: $0) })) {

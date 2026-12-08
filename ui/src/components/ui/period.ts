@@ -1,3 +1,5 @@
+import { formatLocale, t } from "../../i18n/messages"
+import { formatDayOfMonth } from "../../app/format"
 // The page period as it appears in the URL (`period`, `start`, `end`), matching the
 // server's resolve_period: this_month, last_month, all, or a custom ISO date range.
 export type PeriodSelection =
@@ -7,17 +9,17 @@ export type PeriodSelection =
 export type PeriodPreset = { label: string; selection: PeriodSelection }
 
 export const DEFAULT_PERIOD_PRESETS: PeriodPreset[] = [
-  { label: "This month", selection: { slug: "this_month" } },
-  { label: "Last month", selection: { slug: "last_month" } },
-  { label: "All time", selection: { slug: "all" } },
+  { label: t("This month"), selection: { slug: "this_month" } },
+  { label: t("Last month"), selection: { slug: "last_month" } },
+  { label: t("All time"), selection: { slug: "all" } },
 ]
 
-const MONTH_LABEL = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })
-const SHORT_MONTH = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" })
+const MONTH_LABEL = new Intl.DateTimeFormat(formatLocale("en-GB"), { month: "long", year: "numeric", timeZone: "UTC" })
+const SHORT_MONTH = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "short", timeZone: "UTC" })
 
 // "13 Sep"; en-GB would write "Sept".
 function dayMonth(date: Date): string {
-  return `${date.getUTCDate()} ${SHORT_MONTH.format(date)}`
+  return `${formatDayOfMonth(date.getUTCDate())} ${SHORT_MONTH.format(date)}`
 }
 
 function isoDate(date: Date): string {
@@ -76,7 +78,7 @@ export function stepPeriod(selection: PeriodSelection, direction: -1 | 1, today 
 
 export function periodLabel(selection: PeriodSelection, presets: PeriodPreset[], today = new Date()): string {
   const preset = presets.find((candidate) => samePeriod(candidate.selection, selection))
-  if (selection.slug === "all") return preset?.label ?? "All time"
+  if (selection.slug === "all") return preset?.label ?? t("All time")
   const offset = monthOffset(selection, today)
   if (offset !== null) return MONTH_LABEL.format(monthStart(offset, today))
   if (preset) return preset.label

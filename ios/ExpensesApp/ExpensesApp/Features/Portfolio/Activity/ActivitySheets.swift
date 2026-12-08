@@ -128,7 +128,7 @@ struct ActivitySnapshotSheet: View {
             .activitySnapshotRemoval(isPresented: $confirming) {
                 await remove()
             }
-            .failureAlert("Couldn't remove the holdings", message: $failure)
+            .failureAlert(AppLanguage.text("Couldn't remove the holdings"), message: $failure)
             .sensoryFeedback(.success, trigger: removed)
         }
     }
@@ -149,7 +149,7 @@ struct ActivitySnapshotSheet: View {
 extension View {
     /// Asks before removing a holdings file: later sales may then miss shares.
     func activitySnapshotRemoval(isPresented: Binding<Bool>, remove: @escaping () async -> Void) -> some View {
-        alert("Remove these holdings?", isPresented: isPresented) {
+        alert(AppLanguage.text("Remove these holdings?"), isPresented: isPresented) {
             Button("Cancel", role: .cancel) {}
             Button("Remove", role: .destructive) {
                 Task { await remove() }

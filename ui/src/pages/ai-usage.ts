@@ -1,11 +1,12 @@
+import { language, t } from "../i18n/messages"
 import { useSearchParams } from "react-router-dom"
 import type { AIFeature } from "../app/auth-context"
 
 export const FEATURE_NAMES: Record<AIFeature, string> = {
-  spending_chat: "Assistant",
-  transaction_triage: "Categorization suggestions",
-  rule_mining: "Rule suggestions",
-  receipt_items: "Receipt items",
+  spending_chat: t("Assistant"),
+  transaction_triage: t("Categorization suggestions"),
+  rule_mining: t("Rule suggestions"),
+  receipt_items: t("Receipt items"),
 }
 
 // One model serving one feature; the URL names it so Back returns to the overview.
@@ -21,9 +22,9 @@ export function useUsageScope(): UsageScope | null {
 
 // A feature's name inside a phrase: "for receipt items", but "for Assistant".
 export function featurePhrase(feature: AIFeature): string {
-  return feature === "spending_chat" ? FEATURE_NAMES[feature] : FEATURE_NAMES[feature].toLowerCase()
+  return language === "de" || feature === "spending_chat" ? FEATURE_NAMES[feature] : FEATURE_NAMES[feature].toLowerCase()
 }
 
 export function usageScopeTitle(scope: UsageScope): string {
-  return `${scope.model} for ${featurePhrase(scope.feature)}`
+  return t("{model} for {feature}", { model: scope.model, feature: featurePhrase(scope.feature) })
 }

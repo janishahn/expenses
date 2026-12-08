@@ -1,3 +1,4 @@
+import { t } from "../../i18n/messages"
 import { useEffect, useLayoutEffect, useRef, type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode } from "react"
 import { ArrowsLeftRightIcon } from "@phosphor-icons/react/ArrowsLeftRight"
 import { MapPinIcon } from "@phosphor-icons/react/MapPin"
@@ -245,7 +246,7 @@ export function RowLead({
   selecting?: boolean
   onCheckedChange: (checked: boolean) => void
 }) {
-  const checkbox = <Checkbox rowSelect checked={checked} onCheckedChange={onCheckedChange} label={`Select ${title}`} />
+  const checkbox = <Checkbox rowSelect checked={checked} onCheckedChange={onCheckedChange} label={t("Select {title}", { title })} />
   return (
     <>
       <span className={s.hideMobile}>{selecting ? null : checkbox}</span>
@@ -271,7 +272,7 @@ const LEDGER_COLUMNS: Columns = {
   mobileColumns: "18px minmax(0, 1fr) auto",
 }
 
-const REIMBURSEMENT_LABEL: Record<Reimbursement, string> = { reimbursed: "Reimbursed", reimbursement: "Reimbursement" }
+const REIMBURSEMENT_LABEL: Record<Reimbursement, string> = { reimbursed: t("Reimbursed"), reimbursement: t("Reimbursement") }
 
 // One transaction: checkbox (on hover), category glyph, title, category, tags, markers, amount.
 export function LedgerRow({
@@ -337,8 +338,8 @@ export function LedgerRow({
         <TagChips names={tags} />
       </span>
       <span className={clsx(s.flags, s.hideNarrow, s.hideMobile)}>
-        {receipt ? <PaperclipIcon aria-label="Receipt" role="img" /> : null}
-        {location ? <MapPinIcon aria-label="Location" role="img" /> : null}
+        {receipt ? <PaperclipIcon aria-label={t("Receipt")} role="img" /> : null}
+        {location ? <MapPinIcon aria-label={t("Location")} role="img" /> : null}
         {reimbursement ? <ArrowsLeftRightIcon aria-label={REIMBURSEMENT_LABEL[reimbursement]} role="img" /> : null}
       </span>
       <AmountCell>{amount}</AmountCell>
@@ -386,7 +387,7 @@ export function TransactionAmount({ row, markerColumn = false }: { row: AmountRo
       {reimbursement ? (
         <s className={clsx(s.amtPrefix, s.hideMobile)}>
           <Amount cents={row.amount_cents} kind="expense" />
-          <span className="sr-only"> charged</span>
+          <span className="sr-only"> {t("charged")}</span>
         </s>
       ) : null}
       {/* A fully reimbursed expense costs nothing; its 0,00 € reads as secondary, like the reimbursement. */}

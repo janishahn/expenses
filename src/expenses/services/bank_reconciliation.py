@@ -10,6 +10,7 @@ from rapidfuzz import fuzz
 from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
+from expenses.core.localization import translate
 from expenses.core.periods import Period
 from expenses.db.models import BankStatementRow, Tag, Transaction, TransactionType
 from expenses.schemas import (
@@ -239,7 +240,9 @@ def parse_commerzbank_csv(
     hash_occurrences: dict[str, int] = {}
     for index, raw_cells in enumerate(csv_rows, start=2):
         if max_rows is not None and index - 1 > max_rows:
-            errors.append(f"CSV row limit exceeded (max {max_rows})")
+            errors.append(
+                translate("CSV row limit exceeded (max {max_rows})", max_rows=max_rows)
+            )
             break
         if not any(_clean_cell(cell) for cell in raw_cells):
             continue
@@ -310,10 +313,12 @@ def parse_commerzbank_csv(
                 )
             )
         except ValueError as exc:
-            errors.append(f"Row {index}: {exc}")
+            errors.append(
+                translate("Row {index}: {exc}", index=index, exc=translate(str(exc)))
+            )
 
     if not parsed_rows and not errors:
-        errors.append("No statement rows found")
+        errors.append(translate("No statement rows found"))
     return parsed_rows, errors
 
 
@@ -745,8 +750,10 @@ class BankReconciliationService:
         # Transaction amounts are euros; other statement currencies would need FX.
         if row.currency != "EUR":
             raise ValueError(
-                f"Only a EUR bank row can create a transaction; add this "
-                f"{row.currency} payment as a transaction yourself, then match it"
+                translate(
+                    "Only a EUR bank row can create a transaction; add this {value} payment as a transaction yourself, then match it",
+                    value=row.currency,
+                )
             )
         title = (
             data.title

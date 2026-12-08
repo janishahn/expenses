@@ -1,3 +1,4 @@
+import { t } from "../../i18n/messages"
 import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react"
 import { CaretDownIcon } from "@phosphor-icons/react/CaretDown"
 import { GearIcon } from "@phosphor-icons/react/Gear"
@@ -123,9 +124,7 @@ export function AppFrame({
         )),
       ...(index === 0 && modules.expenses && uncategorizedCount > 0
         ? [
-            <MenuLink key={UNCATEGORIZED} to={href(UNCATEGORIZED)} icon={TrayIcon}>
-              Uncategorized
-            </MenuLink>,
+            <MenuLink key={UNCATEGORIZED} to={href(UNCATEGORIZED)} icon={TrayIcon}>{t("Uncategorized")}</MenuLink>,
           ]
         : []),
     ])
@@ -162,7 +161,7 @@ export function AppFrame({
       <FrameSidebarContext.Provider value={sidebarContext}>
         <div className={s.frame} data-testid="app-shell-root" data-bottom-layer={bottomLayer ? "" : undefined}>
           <div className={s.stage}>
-            <aside ref={setSidebarElement} className={s.sidebar} aria-label="Application navigation">
+            <aside ref={setSidebarElement} className={s.sidebar} aria-label={t("Application navigation")}>
               {sidebarOverridden ? null : (
                 <>
                   <Menu
@@ -176,20 +175,14 @@ export function AppFrame({
                       </button>
                     }
                   >
-                    <MenuLink to="/settings" icon={GearIcon}>
-                      Settings
-                    </MenuLink>
+                    <MenuLink to="/settings" icon={GearIcon}>{t("Settings")}</MenuLink>
                     {isAdmin ? (
-                      <MenuLink to="/admin" icon={ShieldCheckIcon}>
-                        Admin
-                      </MenuLink>
+                      <MenuLink to="/admin" icon={ShieldCheckIcon}>{t("Admin")}</MenuLink>
                     ) : null}
                     <MenuSeparator />
-                    <MenuItem icon={SignOutIcon} onSelect={onSignOut}>
-                      Sign out
-                    </MenuItem>
+                    <MenuItem icon={SignOutIcon} onSelect={onSignOut}>{t("Sign out")}</MenuItem>
                   </Menu>
-                  <nav aria-label="Primary">
+                  <nav aria-label={t("Primary")}>
                     {modules.expenses ? null : PORTFOLIO_ITEMS.map((item) => navLink(item))}
                     {(modules.expenses ? PRIMARY : []).map((item) =>
                       item.to === "/transactions" ? (
@@ -201,9 +194,7 @@ export function AppFrame({
                               className={clsx(s.nav, s.navSub)}
                               aria-current={pathname.startsWith(UNCATEGORIZED) ? "page" : undefined}
                               {...preload(UNCATEGORIZED)}
-                            >
-                              Uncategorized
-                              <span className={s.count}>{uncategorizedCount}</span>
+                            >{t("Uncategorized")}<span className={s.count}>{uncategorizedCount}</span>
                             </Link>
                           ) : null}
                         </div>
@@ -241,7 +232,7 @@ export function AppFrame({
             </aside>
             <main className={s.panel}>{children}</main>
           </div>
-          <nav className={s.tabbar} aria-label="Tabs" style={{ "--tabs": tabs.length + 1 } as CSSProperties}>
+          <nav className={s.tabbar} aria-label={t("Tabs")} style={{ "--tabs": tabs.length + 1 } as CSSProperties}>
             {tabs.map((item) => (
               <Link
                 key={item.to}
@@ -255,11 +246,11 @@ export function AppFrame({
               </Link>
             ))}
             <Menu
-              label="More"
+              label={t("More")}
               trigger={
                 <button type="button" className={s.tabItem}>
                   <ListIcon aria-hidden="true" />
-                  <span className={s.tabLabel}>More</span>
+                  <span className={s.tabLabel}>{t("More")}</span>
                 </button>
               }
             >
@@ -270,17 +261,11 @@ export function AppFrame({
                 </Fragment>
               ))}
               {moreGroups.length ? <MenuSeparator /> : null}
-              <MenuLink to="/settings" icon={GearIcon}>
-                Settings
-              </MenuLink>
+              <MenuLink to="/settings" icon={GearIcon}>{t("Settings")}</MenuLink>
               {isAdmin ? (
-                <MenuLink to="/admin" icon={ShieldCheckIcon}>
-                  Admin
-                </MenuLink>
+                <MenuLink to="/admin" icon={ShieldCheckIcon}>{t("Admin")}</MenuLink>
               ) : null}
-              <MenuItem icon={SignOutIcon} onSelect={onSignOut}>
-                Sign out
-              </MenuItem>
+              <MenuItem icon={SignOutIcon} onSelect={onSignOut}>{t("Sign out")}</MenuItem>
             </Menu>
           </nav>
           <ToastHost />

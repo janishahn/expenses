@@ -39,7 +39,7 @@ struct DepotScopeMenu: View {
         } label: {
             Label("Depot", systemImage: scope == nil ? "building.columns" : "building.columns.fill")
         }
-        .accessibilityValue(scope.map { depots.depotName($0) } ?? "All depots")
+        .accessibilityValue(scope.map { depots.depotName($0) } ?? AppLanguage.text("All depots"))
     }
 }
 
@@ -139,7 +139,7 @@ private struct RangeWindowSheet: View {
                 DatePicker("To", selection: $end, in: min(start, today)...today, displayedComponents: .date)
             }
             // "20 Nov 2026", as the app writes days, whatever the device's region.
-            .environment(\.locale, Locale(identifier: "en_GB"))
+            .environment(\.locale, AppFormatters.displayLocale)
             .navigationTitle("Custom Range")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -335,11 +335,11 @@ func portfolioDateTicks(_ dates: [Date], daily: Bool) -> [(index: Int, label: St
         case .hour:
             return AppFormatters.clockTime(date)
         case .weekday:
-            return DateFormatter.englishSymbols.shortWeekdaySymbols[parts.weekday! - 1]
+            return DateFormatter.localizedSymbols.shortWeekdaySymbols[parts.weekday! - 1]
         case .day:
-            return "\(parts.day!) \(DateFormatter.englishSymbols.shortMonthSymbols[parts.month! - 1])"
+            return "\(parts.day!) \(DateFormatter.localizedSymbols.shortMonthSymbols[parts.month! - 1])"
         case .month:
-            return crossesYear && parts.month == 1 ? String(parts.year!) : DateFormatter.englishSymbols.shortMonthSymbols[parts.month! - 1]
+            return crossesYear && parts.month == 1 ? String(parts.year!) : DateFormatter.localizedSymbols.shortMonthSymbols[parts.month! - 1]
         case .year:
             return String(parts.year!)
         }
@@ -378,22 +378,23 @@ func portfolioDateTicks(_ dates: [Date], daily: Bool) -> [(index: Int, label: St
 }
 
 extension DateFormatter {
-    /// English month and weekday names, as the app writes dates.
-    static let englishSymbols: DateFormatter = {
+    /// Month and weekday names in the app’s language.
+    static var localizedSymbols: DateFormatter {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.locale = AppFormatters.displayLocale
+        formatter.calendar = CalendarMonth.calendar
         return formatter
-    }()
+    }
 }
 
 extension AppModel {
     /// A price for accessibility values and other plain strings, hidden in privacy mode.
     func priceString(_ micros: Int) -> String {
-        amountsHidden ? "Hidden amount" : AppFormatters.price(micros)
+        amountsHidden ? AppLanguage.text("Hidden amount") : AppFormatters.price(micros)
     }
 
     /// A signed amount for accessibility values and other plain strings, hidden in privacy mode.
     func signedAmountString(_ cents: Int, decimals: Bool = true) -> String {
-        amountsHidden ? "Hidden amount" : AppFormatters.signedEuros(cents, decimals: decimals)
+        amountsHidden ? AppLanguage.text("Hidden amount") : AppFormatters.signedEuros(cents, decimals: decimals)
     }
 }

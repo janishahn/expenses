@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from expenses.ai.client import LLMDisabledError
 from expenses.core.config import AIBackend, AIBackendKind, get_settings
+from expenses.core.localization import translate
 from expenses.core.response_model import OutModel
 from expenses.db.models import AIFeatureSetting
 
@@ -92,7 +93,10 @@ def resolve(session: Session, feature: Feature) -> ResolvedFeature:
     settings = load(session, feature)
     if not _usable(settings):
         raise LLMDisabledError(
-            f"{FEATURE_NAMES[feature]} is turned off on this server."
+            translate(
+                "{value} is turned off on this server.",
+                value=translate(FEATURE_NAMES[feature]),
+            )
         )
     return ResolvedFeature(
         feature=feature,
@@ -109,7 +113,9 @@ def snapshot(session: Session) -> AISettingsOut:
             for backend in get_settings().ai_backends.values()
         ],
         features=[
-            AIFeatureOut(id=feature, name=name, **load(session, feature).model_dump())
+            AIFeatureOut(
+                id=feature, name=translate(name), **load(session, feature).model_dump()
+            )
             for feature, name in FEATURE_NAMES.items()
         ],
     )
@@ -121,9 +127,19 @@ def update(session: Session, data: AISettingsUpdate) -> None:
         if not settings.enabled:
             continue
         if settings.backend not in backends:
-            raise ValueError(f"Choose a backend for {FEATURE_NAMES[feature]}.")
+            raise ValueError(
+                translate(
+                    "Choose a backend for {value}.",
+                    value=translate(FEATURE_NAMES[feature]),
+                )
+            )
         if not settings.model:
-            raise ValueError(f"Choose a model for {FEATURE_NAMES[feature]}.")
+            raise ValueError(
+                translate(
+                    "Choose a model for {value}.",
+                    value=translate(FEATURE_NAMES[feature]),
+                )
+            )
     for feature, settings in data.features.items():
         session.merge(AIFeatureSetting(feature=feature, **settings.model_dump()))
     session.commit()
