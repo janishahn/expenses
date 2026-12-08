@@ -101,15 +101,10 @@ type MenuItemProps = {
 
 const OPEN_DIALOG = "[role='dialog'][data-state='open'], [role='alertdialog']"
 
-// An item that opened a dialog or a form hands focus to it; returning focus to the trigger would take it away.
-function keepItemFocus(event: Event) {
+// Opening a dialog or focusing a form hands focus away from the menu. Preserve that focus
+// both when the pointer leaves the item and when Radix closes the menu.
+function keepItemFocus(event: Event | PointerEvent<HTMLDivElement>) {
   if (document.querySelector(OPEN_DIALOG) || document.activeElement?.matches("input, select, textarea")) event.preventDefault()
-}
-
-// When an item opens a dialog, the overlay appearing under the pointer counts as leaving the item, and Radix
-// would focus the closing menu. Skipping that keeps focus in the dialog.
-function keepDialogFocus(event: PointerEvent<HTMLDivElement>) {
-  if (document.querySelector(OPEN_DIALOG)) event.preventDefault()
 }
 
 function ItemContent({ icon: IconComponent, children, end, checked }: MenuItemProps) {
@@ -151,14 +146,14 @@ export function MenuItem(props: MenuItemProps) {
         checked={props.checked}
         disabled={props.disabled}
         onSelect={() => props.onSelect?.()}
-        onPointerLeave={keepDialogFocus}
+        onPointerLeave={keepItemFocus}
       >
         <ItemContent {...props} />
       </Primitive.CheckboxItem>
     )
   }
   return (
-    <Primitive.Item className={className} disabled={props.disabled} onSelect={() => props.onSelect?.()} onPointerLeave={keepDialogFocus}>
+    <Primitive.Item className={className} disabled={props.disabled} onSelect={() => props.onSelect?.()} onPointerLeave={keepItemFocus}>
       <ItemContent {...props} />
     </Primitive.Item>
   )
