@@ -232,9 +232,11 @@ struct YearSummaryCard: View {
             let change = Text(AppFormatters.percentChange(ttwror))
                 .monospacedDigit()
                 .foregroundStyle((ttwror * 1000).rounded() > 0 ? ExpensesTheme.income(for: scheme) : .primary)
-            Text(summary.year == PortfolioDay.year(PortfolioDay.today)
-                ? AppLanguage.text("\(change) return so far")
-                : AppLanguage.text("\(change) return"))
+            if summary.year == PortfolioDay.year(PortfolioDay.today) {
+                Text("\(change) return so far")
+            } else {
+                Text("\(change) return")
+            }
         } else if case .failure = returns {
             Text("Unavailable")
         }
@@ -485,16 +487,16 @@ struct YearTaxesSection: View {
 
     var body: some View {
         let taxes = summary.taxes
-        let lines: [(String, Int)] = [
-            (AppLanguage.text("On sales"), taxes.onSalesCents),
-            (AppLanguage.text("On dividends"), taxes.onDividendsCents),
+        let otherLines: [(String, Int)] = [
             (AppLanguage.text("On purchases"), taxes.onPurchasesCents),
             (AppLanguage.text("Vorabpauschale for \(String(summary.year - 1))"), taxes.vorabpauschaleCents),
             (AppLanguage.text("Other tax"), taxes.otherCents),
             (AppLanguage.text("Refunds"), taxes.refundsCents),
         ]
         Section("Taxes") {
-            ForEach(lines.filter { $0.1 != 0 || $0.0 == "On sales" || $0.0 == "On dividends" }, id: \.0) { label, cents in
+            PortfolioAmountLine(label: AppLanguage.text("On sales"), cents: taxes.onSalesCents, signed: taxes.onSalesCents < 0)
+            PortfolioAmountLine(label: AppLanguage.text("On dividends"), cents: taxes.onDividendsCents, signed: taxes.onDividendsCents < 0)
+            ForEach(otherLines.filter { $0.1 != 0 }, id: \.0) { label, cents in
                 PortfolioAmountLine(label: label, cents: cents, signed: cents < 0)
             }
             PortfolioAmountLine(label: AppLanguage.text("Total"), cents: taxes.totalCents, signed: taxes.totalCents < 0, strong: true)
@@ -509,14 +511,14 @@ struct YearFeesSection: View {
 
     var body: some View {
         let fees = summary.fees
-        let lines: [(String, Int)] = [
-            (AppLanguage.text("On purchases"), fees.onPurchasesCents),
-            (AppLanguage.text("On sales"), fees.onSalesCents),
+        let otherLines: [(String, Int)] = [
             (AppLanguage.text("On dividends"), fees.onDividendsCents),
             (AppLanguage.text("Depot fees"), fees.standaloneCents),
         ]
         Section("Fees") {
-            ForEach(lines.filter { $0.1 != 0 || $0.0 == "On purchases" || $0.0 == "On sales" }, id: \.0) { label, cents in
+            PortfolioAmountLine(label: AppLanguage.text("On purchases"), cents: fees.onPurchasesCents)
+            PortfolioAmountLine(label: AppLanguage.text("On sales"), cents: fees.onSalesCents)
+            ForEach(otherLines.filter { $0.1 != 0 }, id: \.0) { label, cents in
                 PortfolioAmountLine(label: label, cents: cents)
             }
             PortfolioAmountLine(label: AppLanguage.text("Total"), cents: fees.totalCents, strong: true)

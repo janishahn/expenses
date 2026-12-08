@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import clsx from "clsx"
+import { t } from "../../i18n/messages"
 import { Button } from "./Button"
 import { currentToast, dismissToast, subscribeToasts, type ActiveToast } from "./toast-store"
 import s from "./kit.module.css"
@@ -31,7 +32,7 @@ export function ToastHost() {
 
   // ⌘Z or Ctrl+Z runs the toast's Undo, unless a text field has focus and owns the shortcut.
   useEffect(() => {
-    if (toast?.action?.label !== "Undo") return
+    if (toast?.action?.label !== t("Undo")) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.shiftKey || event.altKey || !(event.metaKey || event.ctrlKey)) return
       if (event.key.toLowerCase() !== "z") return

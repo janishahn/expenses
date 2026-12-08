@@ -2912,14 +2912,20 @@ class ReimbursementService:
                 Transaction.type == TransactionType.expense,
             )
         )
-        query_clean = query.strip()
+        query_clean = query.strip().lower()
         if query_clean:
-            like = f"%{query_clean.lower()}%"
-            stmt = stmt.join(Category, Category.id == Transaction.category_id).where(
-                or_(
-                    func.lower(func.coalesce(Transaction.title, "")).like(like),
-                    func.lower(Category.name).like(like),
+            like = f"%{query_clean}%"
+            matches = [
+                func.lower(func.coalesce(Transaction.title, "")).like(like),
+                func.lower(Category.name).like(like),
+            ]
+            if query_clean in CategoryService.display_name(None).lower():
+                matches.append(
+                    func.lower(Category.name)
+                    == CategoryService.UNCATEGORIZED_NAME.lower()
                 )
+            stmt = stmt.join(Category, Category.id == Transaction.category_id).where(
+                or_(*matches)
             )
         stmt = stmt.order_by(Transaction.date.desc(), Transaction.id.desc()).limit(
             limit

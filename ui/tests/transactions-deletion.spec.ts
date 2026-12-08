@@ -20,16 +20,18 @@ async function seedExpense(request: APIRequestContext, label: string) {
 
 test.describe("Transaction deletion flows", () => {
 
-  test("restores a deleted transaction with the toast Undo", async ({ page, request }) => {
+  test("restores a deleted transaction with the German Undo shortcut", async ({ page, request }) => {
     const { title, id } = await seedExpense(request, "Undo Delete")
+    await page.addInitScript(() => localStorage.setItem("expenses.language", "de"))
     await page.goto(`/transactions?q=${encodeURIComponent(title)}`)
     await page.getByRole("listitem", { name: title }).click()
-    await page.getByRole("complementary", { name: title }).getByRole("button", { name: "More actions" }).click()
-    await page.getByRole("menuitem", { name: "Delete" }).click()
-    await page.getByRole("dialog", { name: "Delete this transaction?" }).getByRole("button", { name: "Delete" }).click()
+    await page.getByRole("complementary", { name: title }).getByRole("button", { name: "Weitere Aktionen" }).click()
+    await page.getByRole("menuitem", { name: "Löschen" }).click()
+    await page.getByRole("dialog", { name: "Diese Transaktion löschen?" }).getByRole("button", { name: "Löschen" }).click()
     await expect(page.getByRole("listitem", { name: title })).toHaveCount(0)
 
-    await page.getByRole("status").getByRole("button", { name: "Undo" }).click()
+    await expect(page.getByRole("status").getByRole("button", { name: "Rückgängig" })).toBeVisible()
+    await page.keyboard.press("ControlOrMeta+z")
     await expect(page.getByRole("listitem", { name: title })).toBeVisible()
     expect((await request.get(`/api/transactions/${id}`)).ok()).toBeTruthy()
   })
