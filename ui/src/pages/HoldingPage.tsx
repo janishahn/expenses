@@ -214,8 +214,10 @@ function averageCostLevel(holding: PortfolioHolding | undefined, splitDays: stri
   return level.filter((value) => value !== null).length > 1 ? level : null
 }
 
-// The change in percent over the plotted prices, which Yahoo adjusts for splits.
-function plottedChange(values: number[]): number | null {
+// The change in percent over the plotted prices. Closes are quoted in each day's own shares, so it
+// is left out when a split falls inside the range.
+function plottedChange({ dates, values }: { dates: string[]; values: number[] }, splitDays: string[]): number | null {
+  if (splitDays.some((day) => day > dates[0] && day <= dates[dates.length - 1])) return null
   return values.length > 1 && values[0] > 0 ? (values[values.length - 1] / values[0] - 1) * 100 : null
 }
 
@@ -230,7 +232,7 @@ function PriceCard({
   holding: PortfolioHolding | undefined
   history: PortfolioPriceHistory
   bookings: PortfolioTransaction[]
-  // The days of the security's split bookings in every depot.
+  // The days of the security's split bookings in every depot, and of a split not booked yet.
   splitDays: string[]
 }) {
   const isDesktop = useIsDesktop()
@@ -280,7 +282,7 @@ function PriceCard({
     ))
   // A security that never had a price has no range to choose.
   const neverPriced = !history.prices.length && !intraday.data?.points.length
-  const change = plot ? plottedChange(plot.values) : null
+  const change = plot ? plottedChange(plot, splitDays) : null
   const rangeLabel = RANGE_OPTIONS.find((option) => option.value === range)?.label
   return (
     <ChartCard
@@ -879,7 +881,10 @@ function HoldingPage() {
         holding={holding}
         history={history.data}
         bookings={bookings}
-        splitDays={allBookings.data.filter((booking) => booking.kind === "split").map((booking) => booking.occurred_on)}
+        splitDays={[
+          ...allBookings.data.filter((booking) => booking.kind === "split").map((booking) => booking.occurred_on),
+          ...(holding?.pending_split ? [holding.pending_split.on] : []),
+        ]}
       />
       {/* Full width: six columns of lots and sales don't fit half of a laptop screen. */}
       <LotsCard
