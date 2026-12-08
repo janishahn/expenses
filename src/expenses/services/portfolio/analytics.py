@@ -724,6 +724,43 @@ def _paid_in(
     return moved if txn.kind == "transfer_in" else -moved
 
 
+# How long a transfer between two depots may take from leaving one to arriving
+# in the other.
+TRANSFER_DAYS = 31
+
+
+def _transfer_pairs(ledger: Ledger) -> dict[int, PortfolioTransaction]:
+    """Transfers between two depots of the ledger: each out leg's id with its in
+    leg, the same shares arriving in another depot within `TRANSFER_DAYS`. Only
+    a match that is the sole candidate both ways counts."""
+    legs = [
+        txn
+        for txn in ledger.transactions
+        if txn.kind in _TRANSFERS and txn.sale_id is None
+    ]
+
+    def matches(out: PortfolioTransaction, in_: PortfolioTransaction) -> bool:
+        return (
+            out.kind == "transfer_out"
+            and in_.kind == "transfer_in"
+            and out.instrument_id == in_.instrument_id
+            and out.quantity_e8 == in_.quantity_e8
+            and out.account_id != in_.account_id
+            and timedelta(0)
+            <= in_.occurred_on - out.occurred_on
+            <= timedelta(days=TRANSFER_DAYS)
+        )
+
+    pairs: dict[int, PortfolioTransaction] = {}
+    for out in legs:
+        arrivals = [in_ for in_ in legs if matches(out, in_)]
+        if len(arrivals) == 1 and [
+            other for other in legs if matches(other, arrivals[0])
+        ] == [out]:
+            pairs[out.id] = arrivals[0]
+    return pairs
+
+
 def value_series(  # noqa: C901
     ledger: Ledger,
     book: PriceBook,
@@ -737,12 +774,14 @@ def value_series(  # noqa: C901
     bookings' flows count, and for the returns the shares then held enter at
     that price instead, as a transfer in would, so a missing price never shows
     as a loss or a gain. A position that closes before its first price adds
-    its cash result to the flows, never to the returns.
+    its cash result to the flows, never to the returns. Shares moved between
+    two depots of the ledger stay valued on their way and move no money.
 
     The day's return is after taxes and fees. Buys (B) are paid at the start
     of the day; sales, dividends and refunds (S) and fee and tax debits (K) at
     its end; transfers and first-price entries (T) at the close, so they move
-    nothing. With base = yesterday's value + B, the return is
+    nothing, except for shares moved in that are no longer held at the close,
+    which count with B. With base = yesterday's value + B, the return is
     (value − T + S) / (base + K) − 1, and there is none when base is 0.
     """
     if not ledger.transactions:
@@ -759,6 +798,15 @@ def value_series(  # noqa: C901
         instrument_id: book.first_on(instrument_id)
         for instrument_id in ledger.instrument_ids
     }
+    pairs = _transfer_pairs(ledger)
+    arrived = {arrival.id: out_id for out_id, arrival in pairs.items()}
+    # Shares on their way between two depots, by the out leg's id.
+    transit: dict[int, PortfolioTransaction] = {}
+
+    def paid_in(txn: PortfolioTransaction) -> int:
+        if txn.id in pairs or txn.id in arrived:
+            return 0
+        return _paid_in(ledger, txn, quotes, sales)
 
     def counted(instrument_id: int | None, day: date) -> bool:
         if instrument_id is None:
@@ -817,9 +865,7 @@ def value_series(  # noqa: C901
                 at_close += entry
         for position, waited in list(waiting.items()):
             if counted_from[position[1]] == day:
-                counted_bookings += [
-                    (txn, _paid_in(ledger, txn, quotes, sales)) for txn in waited
-                ]
+                counted_bookings += [(txn, paid_in(txn)) for txn in waited]
                 del waiting[position]
         for account_id, instrument_id, quantity in moves.get(day, []):
             held[(account_id, instrument_id)] = quantity
@@ -829,8 +875,13 @@ def value_series(  # noqa: C901
             if held[(account_id, instrument_id)] > 0
         )
         for txn in bookings.get(day, []):
+            # A same-day transfer is never on its way.
+            if txn.id in pairs and pairs[txn.id].occurred_on > day:
+                transit[txn.id] = txn
+            if txn.id in arrived:
+                transit.pop(arrived[txn.id], None)
             if counted(txn.instrument_id, day):
-                amount = _paid_in(ledger, txn, quotes, sales)
+                amount = paid_in(txn)
                 counted_bookings.append((txn, amount))
                 if (
                     txn.instrument_id is not None
@@ -852,6 +903,18 @@ def value_series(  # noqa: C901
                 measured += amount
                 if txn.kind == "buy":
                     bought += amount
+                elif txn.kind == "transfer_in" and txn.sale_id is None:
+                    # Shares moved in and sold the same day are not in the
+                    # value at the close: that part counts from the start.
+                    assert txn.quantity_e8 is not None
+                    gone = max(
+                        0,
+                        txn.quantity_e8
+                        - held.get((txn.account_id, txn.instrument_id), 0),
+                    )
+                    early = amount * gone // txn.quantity_e8
+                    bought += early
+                    at_close += amount - early
                 elif txn.kind in _TRANSFERS:
                     at_close += amount
                 elif amount < 0:
@@ -869,9 +932,7 @@ def value_series(  # noqa: C901
             if held.get(position) == 0 and not any(
                 txn.kind in _TRANSFERS and txn.sale_id not in sales for txn in waited
             ):
-                counted_bookings += [
-                    (txn, _paid_in(ledger, txn, quotes, sales)) for txn in waited
-                ]
+                counted_bookings += [(txn, paid_in(txn)) for txn in waited]
                 del waiting[position]
         worth: dict[int, int] = defaultdict(int)
         for (account_id, instrument_id), quantity in held.items():
@@ -883,6 +944,18 @@ def value_series(  # noqa: C901
                     instrument_id,
                     quantity,
                     day,
+                )
+        for out in transit.values():
+            assert out.instrument_id is not None
+            assert out.quantity_e8 is not None
+            if out.instrument_id in quotes:
+                worth[out.instrument_id] += _worth(
+                    ledger,
+                    quotes[out.instrument_id],
+                    out.account_id,
+                    out.instrument_id,
+                    out.quantity_e8,
+                    out.occurred_on,
                 )
         value = sum(worth.values())
         base = previous_value + bought
@@ -1062,6 +1135,13 @@ def performance(
     factors = []
     points = []
     dividends = taxes = fees = 0
+    # Shares a sale took that the history does not show: their part of its
+    # proceeds is moved in for it and nets out, so their tax and fees do too.
+    missing: dict[int, int] = defaultdict(int)
+    for txn in ledger.transactions:
+        if txn.kind in _TRANSFERS and txn.sale_id is not None:
+            assert txn.quantity_e8 is not None
+            missing[txn.sale_id] += txn.quantity_e8
     flows_by_instrument: dict[int | None, int] = defaultdict(int)
     for point in in_range:
         invested += point.flow_cents
@@ -1073,8 +1153,12 @@ def performance(
             flows_by_instrument[txn.instrument_id] += amount
             if txn.kind == "dividend":
                 dividends += dividend_gross_cents(txn)
-            taxes += txn.tax_cents
-            fees += txn.fee_cents
+            known = Fraction(1)
+            if txn.kind == "sell" and txn.id in missing:
+                assert txn.quantity_e8 is not None
+                known = 1 - Fraction(missing[txn.id], txn.quantity_e8)
+            taxes += round(txn.tax_cents * known)
+            fees += round(txn.fee_cents * known)
         points.append(
             PortfolioPerformancePointOut(
                 date=point.day,

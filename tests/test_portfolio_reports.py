@@ -15,8 +15,10 @@ from expenses.recurrence.engine import local_today
 from expenses.services.portfolio.analytics import (
     Ledger,
     dividends,
+    performance,
     period_returns,
     realized_gains,
+    value_series,
 )
 from expenses.services.portfolio.insights import dividend_income, fill_shortfalls
 from expenses.services.portfolio.valuation import PriceBook, Quote
@@ -826,3 +828,89 @@ def test_reports_count_only_the_real_depots(
         "World": 16_000,
         "Bonds": 84_000,
     }
+
+
+def test_shares_moved_between_depots_move_no_money() -> None:
+    """Leaving one depot on Wednesday and arriving in another on Friday, up
+    20 % on the way: the rise is gain, and the shares count in between."""
+    bookings = _Bookings(_instrument())
+    bookings.buy(date(2026, 3, 2), 10, 100_000)
+    shares = 10 * 10**8
+    bookings.add("transfer_out", date(2026, 3, 4), quantity_e8=shares)
+    bookings.add(
+        "transfer_in",
+        date(2026, 3, 6),
+        quantity_e8=shares,
+        account_id=2,
+        carried_cost_cents=100_000,
+        carried_acquired_on=date(2026, 3, 2),
+    )
+    book = _book(
+        (date(2026, 3, 2), 100), (date(2026, 3, 5), 110), (date(2026, 3, 6), 120)
+    )
+    ledger = bookings.ledger()
+    result = performance(ledger, book, date(2026, 3, 2), date(2026, 3, 9))
+    assert (result.flow_cents, result.gain_cents) == (100_000, 20_000)
+    assert result.ttwror == pytest.approx(0.2)
+    assert [
+        point.value_cents
+        for point in value_series(ledger, book, date(2026, 3, 9))
+        if point.day == date(2026, 3, 5)
+    ] == [110_000]
+
+
+def test_shares_moved_in_and_sold_the_same_day_keep_the_return_sane() -> None:
+    # 100 EUR held; 100 shares moved in at 100 EUR and sold at 90 EUR that day.
+    bookings = _Bookings(_instrument())
+    bookings.buy(date(2026, 3, 2), 1, 10_000)
+    shares = 100 * 10**8
+    bookings.add(
+        "transfer_in",
+        date(2026, 3, 3),
+        quantity_e8=shares,
+        carried_cost_cents=1_000_000,
+        carried_acquired_on=date(2025, 3, 3),
+    )
+    bookings.add(
+        "sell",
+        date(2026, 3, 3),
+        quantity_e8=shares,
+        gross_cents=900_000,
+        net_cents=900_000,
+    )
+    book = _book((date(2026, 3, 2), 100))
+    result = performance(bookings.ledger(), book, date(2026, 3, 2), date(2026, 3, 3))
+    # The share still held counts at the close, the 99 sold from the start:
+    # 9,000 EUR and 100 EUR held from 10,000 EUR.
+    assert result.ttwror == pytest.approx(-0.1)
+    assert result.max_drawdown == pytest.approx(-0.1)
+
+
+def test_a_sale_of_missing_shares_adds_nothing_to_the_gain_by_source() -> None:
+    # 10 shares sold with 40 EUR tax and 10 EUR fees; the history shows none.
+    bookings = _Bookings(_instrument())
+    bookings.buy(date(2026, 3, 2), 1, 10_000)
+    sale = bookings.add(
+        "sell",
+        date(2026, 3, 3),
+        quantity_e8=10 * 10**8,
+        gross_cents=100_000,
+        tax_cents=4_000,
+        fee_cents=1_000,
+        net_cents=95_000,
+    )
+    bookings.add(
+        "transfer_in",
+        date(2026, 3, 3),
+        quantity_e8=10 * 10**8,
+        sale_id=sale.id,
+        reason="missing_shares",
+    )
+    book = _book((date(2026, 3, 2), 100))
+    result = performance(bookings.ledger(), book, date(2026, 3, 2), date(2026, 3, 3))
+    assert (
+        result.gain_cents,
+        result.price_gain_cents,
+        result.taxes_cents,
+        result.fees_cents,
+    ) == (0, 0, 0, 0)

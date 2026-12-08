@@ -164,7 +164,8 @@ export function TagAllocation({ holdings }: { holdings: PortfolioHoldings }) {
       </ListHead>
       <List flat label="Value by tag">
         {data.rows.map((row) => {
-          const key = row.tag ?? "untagged"
+          // Named tags never take the key of No tag.
+          const key = row.tag === null ? "none" : `tag:${row.tag}`
           const open = expanded.has(key)
           const members = [...row.instruments].sort((a, b) => (valueOf.get(b.id) ?? 0) - (valueOf.get(a.id) ?? 0))
           return (

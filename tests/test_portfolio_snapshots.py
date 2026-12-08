@@ -864,6 +864,31 @@ def test_a_depot_turned_paper_drops_its_bank_number(
     assert (account.kind, account.depot_number) == ("paper", None)
 
 
+def test_a_depot_with_imported_holdings_is_not_deleted(
+    api_client: TestClient, csrf_headers: dict[str, str], db_session
+) -> None:
+    user_id = db_session.scalar(select(User.id))
+    account = PortfolioAccount(user_id=user_id, name="Bank")
+    db_session.add(account)
+    db_session.flush()
+    create_snapshot(
+        db_session,
+        user_id,
+        account.id,
+        taken_on=date(2026, 3, 2),
+        source="consorsbank_csv",
+        content_hash="a" * 64,
+        quantity_decimals=2,
+        positions=[SnapshotPosition("IE00B4L5Y983", _e8("3"), 30_000)],
+    )
+    db_session.commit()
+    response = api_client.delete(
+        f"/api/portfolio/accounts/{account.id}", headers=csrf_headers
+    )
+    assert response.status_code == 409
+    assert db_session.get(PortfolioAccount, account.id) is not None
+
+
 def test_every_report_reads_depots_built_from_snapshots(
     api_client: TestClient, db_session
 ) -> None:

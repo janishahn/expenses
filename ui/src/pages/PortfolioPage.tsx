@@ -1008,9 +1008,15 @@ function PortfolioPage() {
   // A depot from the bank's holdings file alone holds shares without any booking.
   // Only before anything is booked anywhere; a chosen depot keeps its picker.
   if (depotId === null && !bookings.data.length && !holdings.data.holdings.length && !holdings.data.unpriced.length) {
-    // Nothing to hide yet, so no privacy toggle.
+    // Nothing to hide yet, so no privacy toggle. A paper depot, as one from a holdings file alone,
+    // is reachable only through the scope.
+    const paperScope = depots.data.some((depot) => depot.kind === "paper") ? (
+      <ViewRow>
+        <DepotScope depots={depots.data} depotId={depotId} onChange={setDepotId} />
+      </ViewRow>
+    ) : undefined
     return (
-      <Panel title="Portfolio">
+      <Panel title="Portfolio" viewRow={paperScope}>
         <EmptyState
           icon={ChartPieSliceIcon}
           action={

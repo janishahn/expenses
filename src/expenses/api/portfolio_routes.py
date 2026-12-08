@@ -291,15 +291,24 @@ def delete_account(
         account = ledger.user_account(db, user_id, account_id)
     except PortfolioNotFoundError as exc:
         raise _not_found(exc) from exc
+    blocked = HTTPException(
+        status_code=409,
+        detail="This depot has transactions or imported holdings. Archive it, "
+        "or delete them first.",
+    )
+    # Holdings files would cascade with the depot; transactions block it below.
+    if db.scalar(
+        select(PortfolioHoldingSnapshot.id)
+        .where(PortfolioHoldingSnapshot.account_id == account.id)
+        .limit(1)
+    ):
+        raise blocked
     db.delete(account)
     try:
         db.commit()
     except IntegrityError as exc:
         db.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail="This depot has transactions. Archive it, or delete them first.",
-        ) from exc
+        raise blocked from exc
     return {"status": "ok"}
 
 
