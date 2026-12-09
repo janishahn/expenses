@@ -73,7 +73,8 @@ function holdingColumns(allDepots: boolean, withRange: boolean): Columns {
   return {
     columns: `18px minmax(100px, 1fr)${allDepots ? " minmax(0, 120px)" : ""} 88px 112px 68px${range} 112px 120px`,
     narrowColumns: `18px minmax(0, 1fr) 112px 68px${range} 112px 120px`,
-    mobileColumns: "18px minmax(0, 1fr) auto auto",
+    // The value keeps one width, so the head's switch stays over its figures.
+    mobileColumns: "18px minmax(0, 1fr) auto minmax(96px, auto)",
   }
 }
 
@@ -807,107 +808,110 @@ function HoldingsCard({
       {view === "closed" ? (
         <ClosedList closed={closed} depots={depots} depotId={depotId} />
       ) : count ? (
-        <>
-          <ListHead {...columns} controls>
-            <span />
-            <span>{t("Security")}</span>
-            {depotId === null ? <Cell hide="narrow">{t("Depot")}</Cell> : null}
-            <Cell align="right" hide="narrow">{t("Shares")}</Cell>
-            <Cell align="right" hide="mobile">{t("Price")}</Cell>
-            {isDesktop || phoneShows === "today" ? (
-              <Cell align="right">{t("Day")}</Cell>
-            ) : phoneShows === "range" ? (
-              <Cell align="right">{rangeLabel}</Cell>
-            ) : (
-              unrealizedHead()
-            )}
-            {rangeLabel ? (
-              <Cell align="right" hide="mobile">
-                {rangeLabel}
-              </Cell>
-            ) : null}
-            {unrealizedHead("mobile")}
-            <HeadToggle label={valueShows === "share" ? t("Share, show value") : t("Value, show share")} onToggle={toggleValueShows}>
-              {valueShows === "share" ? t("Share") : t("Value")}
-            </HeadToggle>
-          </ListHead>
-          <List flat label={t("Holdings")}>
-            {sorted.map((holding) => {
-              const change = dayChangePercent(holding)
-              return (
-                <Row
-                  key={holding.instrument.id}
-                  {...columns}
-                  label={instrumentName(holding.instrument)}
-                  onOpen={() => openHolding(holdingPath(holding.instrument.id, depotId))}
-                >
-                  <InstrumentGlyph instrument={holding.instrument} />
-                  <Cell>{instrumentName(holding.instrument)}</Cell>
-                  {depotCell(depotsLabel(holding, depots))}
-                  <Cell align="right" hide="narrow">
-                    {formatQuantity(holding.quantity_e8)}
-                  </Cell>
-                  <Cell align="right" hide="mobile">
-                    {holding.price.stale ? <AmountPrefix>{shortDateLabel(holding.price.on)}</AmountPrefix> : null}
-                    <Price micros={holding.price.price_micros} />
-                  </Cell>
-                  <Cell align="right">
-                    {isDesktop || phoneShows === "today" ? (
-                      change === null ? "–" : <PercentChange percent={change} />
-                    ) : phoneShows === "range" ? (
-                      rangeGain(holding)
-                    ) : (
-                      unrealizedFigure(holding)
-                    )}
-                  </Cell>
-                  {rangeLabel ? (
-                    <Cell align="right" hide="mobile">
-                      {rangeGain(holding)}
-                    </Cell>
-                  ) : null}
-                  <Cell align="right" hide="mobile">
-                    {unrealizedFigure(holding)}
-                  </Cell>
-                  <AmountCell>{valueShows === "share" ? weight(holding.value_cents) : <Amount cents={holding.value_cents} />}</AmountCell>
-                </Row>
-              )
-            })}
-            {holdings.unpriced.length ? <DayBand label={t("Unpriced")} end={holdings.unpriced.length} anchor={UNPRICED_ANCHOR} /> : null}
-            {holdings.unpriced.map((entry) => (
-              <Row
-                key={entry.instrument.id}
-                {...columns}
-                label={instrumentName(entry.instrument)}
-                onOpen={() => openHolding(holdingPath(entry.instrument.id, depotId))}
-              >
-                <InstrumentGlyph instrument={entry.instrument} />
-                <Cell>{instrumentName(entry.instrument)}</Cell>
-                {depotCell(null)}
-                <Cell align="right" hide="narrow">
-                  {formatQuantity(entry.quantity_e8)}
-                </Cell>
-                {/* Where its price would be, what holds it up. */}
-                <Cell align="right" tone="muted" hide="mobile">
-                  {SYMBOL_STATE[entry.instrument.symbol_status]}
-                </Cell>
-                <Cell align="right" tone={isDesktop ? "faint" : "muted"}>
-                  {isDesktop ? "–" : SYMBOL_STATE[entry.instrument.symbol_status]}
-                </Cell>
+        <List
+          flat
+          label={t("Holdings")}
+          head={
+              <ListHead {...columns} controls>
+                <span />
+                <span>{t("Security")}</span>
+                {depotId === null ? <Cell hide="narrow">{t("Depot")}</Cell> : null}
+                <Cell align="right" hide="narrow">{t("Shares")}</Cell>
+                <Cell align="right" hide="mobile">{t("Price")}</Cell>
+                {isDesktop || phoneShows === "today" ? (
+                  <Cell align="right">{t("Day")}</Cell>
+                ) : phoneShows === "range" ? (
+                  <Cell align="right">{rangeLabel}</Cell>
+                ) : (
+                  unrealizedHead()
+                )}
                 {rangeLabel ? (
-                  <Cell align="right" tone="faint" hide="mobile">
-                    –
+                  <Cell align="right" hide="mobile">
+                    {rangeLabel}
                   </Cell>
                 ) : null}
+                {unrealizedHead("mobile")}
+                <HeadToggle label={valueShows === "share" ? t("Share, show value") : t("Value, show share")} onToggle={toggleValueShows}>
+                  {valueShows === "share" ? t("Share") : t("Value")}
+                </HeadToggle>
+              </ListHead>
+          }
+        >
+          {sorted.map((holding) => {
+            const change = dayChangePercent(holding)
+            return (
+              <Row
+                key={holding.instrument.id}
+                {...columns}
+                label={instrumentName(holding.instrument)}
+                onOpen={() => openHolding(holdingPath(holding.instrument.id, depotId))}
+              >
+                <InstrumentGlyph instrument={holding.instrument} />
+                <Cell>{instrumentName(holding.instrument)}</Cell>
+                {depotCell(depotsLabel(holding, depots))}
+                <Cell align="right" hide="narrow">
+                  {formatQuantity(holding.quantity_e8)}
+                </Cell>
+                <Cell align="right" hide="mobile">
+                  {holding.price.stale ? <AmountPrefix>{shortDateLabel(holding.price.on)}</AmountPrefix> : null}
+                  <Price micros={holding.price.price_micros} />
+                </Cell>
+                <Cell align="right">
+                  {isDesktop || phoneShows === "today" ? (
+                    change === null ? "–" : <PercentChange percent={change} />
+                  ) : phoneShows === "range" ? (
+                    rangeGain(holding)
+                  ) : (
+                    unrealizedFigure(holding)
+                  )}
+                </Cell>
+                {rangeLabel ? (
+                  <Cell align="right" hide="mobile">
+                    {rangeGain(holding)}
+                  </Cell>
+                ) : null}
+                <Cell align="right" hide="mobile">
+                  {unrealizedFigure(holding)}
+                </Cell>
+                <AmountCell>{valueShows === "share" ? weight(holding.value_cents) : <Amount cents={holding.value_cents} />}</AmountCell>
+              </Row>
+            )
+          })}
+          {holdings.unpriced.length ? <DayBand label={t("Unpriced")} end={holdings.unpriced.length} anchor={UNPRICED_ANCHOR} /> : null}
+          {holdings.unpriced.map((entry) => (
+            <Row
+              key={entry.instrument.id}
+              {...columns}
+              label={instrumentName(entry.instrument)}
+              onOpen={() => openHolding(holdingPath(entry.instrument.id, depotId))}
+            >
+              <InstrumentGlyph instrument={entry.instrument} />
+              <Cell>{instrumentName(entry.instrument)}</Cell>
+              {depotCell(null)}
+              <Cell align="right" hide="narrow">
+                {formatQuantity(entry.quantity_e8)}
+              </Cell>
+              {/* Where its price would be, what holds it up. */}
+              <Cell align="right" tone="muted" hide="mobile">
+                {SYMBOL_STATE[entry.instrument.symbol_status]}
+              </Cell>
+              <Cell align="right" tone={isDesktop ? "faint" : "muted"}>
+                {isDesktop ? "–" : SYMBOL_STATE[entry.instrument.symbol_status]}
+              </Cell>
+              {rangeLabel ? (
                 <Cell align="right" tone="faint" hide="mobile">
                   –
                 </Cell>
-                <Cell align="right" tone="faint">
-                  –
-                </Cell>
-              </Row>
-            ))}
-          </List>
-        </>
+              ) : null}
+              <Cell align="right" tone="faint" hide="mobile">
+                –
+              </Cell>
+              <Cell align="right" tone="faint">
+                –
+              </Cell>
+            </Row>
+          ))}
+        </List>
       ) : (
         <EmptyState inline>{t("No open positions")}</EmptyState>
       )}

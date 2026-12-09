@@ -23,6 +23,7 @@ const savedScrolls = new Map<string, number>()
 // in-flow lists grow with their rows.
 export function List({
   children,
+  head,
   footer,
   scroll = true,
   flat = false,
@@ -32,6 +33,9 @@ export function List({
   minWidth,
 }: {
   children: ReactNode
+  // A `ListHead` with controls: inside the list, so it takes the rows' columns at every width, and
+  // outside the list role, which holds only rows and bands.
+  head?: ReactNode
   // Paging or an empty state below the rows; it stays outside the list role, which holds only rows and bands.
   footer?: ReactNode
   scroll?: boolean
@@ -121,6 +125,7 @@ export function List({
       // A sideways scroller takes focus so the keyboard reaches its hidden columns; Safari skips it otherwise.
       {...(minWidth ? { role: "region", "aria-label": label, tabIndex: 0 } : {})}
     >
+      {head}
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- The list hands focus to its first row and moves it between rows. */}
       <div ref={listRef} role="list" aria-label={label} onFocus={onFocus} onKeyDown={onKeyDown}>
         {children}
