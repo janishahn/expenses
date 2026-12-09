@@ -587,6 +587,27 @@
   grid-template-columns: var(--cols);
 }
 .lhead:first-child { border-radius: var(--r-card) var(--r-card) 0 0; }
+/* The hit area takes the head's full height and stops at the rows; on mobile the head grows to 44px for it. */
+.cell.headToggleCell { overflow: visible; }
+.headToggle {
+  position: relative; display: inline-flex; align-items: center; gap: 4px; height: 22px; margin-right: -6px; padding: 0 6px;
+  border: 0; border-radius: var(--r-chip); background: none; color: inherit; font: inherit; cursor: pointer;
+}
+.headToggle::before { content: ""; position: absolute; inset: -3px 0; }
+.headToggle > svg { width: var(--icon-12); height: var(--icon-12); color: var(--ink-3); }
+.headToggle:active { background: var(--hover); }
+@media (hover: hover) and (pointer: fine) {
+  .headToggle:hover { background: var(--hover); color: var(--ink); }
+  .headToggle:hover > svg { color: var(--ink-2); }
+}
+.headToggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+/* The list's bands stick below such a head, so neither covers the other. */
+.lhead:has(.headToggle) + [role="list"] .day { top: 28px; }
+@media (max-width: 860px), (pointer: coarse) {
+  .lhead:has(.headToggle) { height: 44px; }
+  .lhead:has(.headToggle) + [role="list"] .day { top: 44px; }
+  .headToggle::before { inset: -11px 0; }
+}
 /* Over a flat list the labels take its rows' insets, whether the head sits just above the list or in it. */
 .lheadFlat { margin: 0 -8px; padding: 0 8px; }
 .listFlat .lheadFlat { margin: 0; }

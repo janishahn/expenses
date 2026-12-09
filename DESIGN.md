@@ -145,7 +145,8 @@ These tokens, the money colors, and number formatting are shared with iOS.
   every further one it has ("0,3125 €").
 - Phosphor regular icons in three sizes, from the `--icon-*` tokens and
   `ICON_SIZE`: 16px in chrome, including the `+` in buttons; 20px in the
-  mobile tab bar; 12px only for the ✕ in pills and chips. The checkbox's check
+  mobile tab bar; 12px only for the ✕ in pills and chips and the swap glyph
+  of a column-head switch. The checkbox's check
   mark belongs to its 14px box and stays at 10px.
 
 ## Controls
@@ -185,6 +186,9 @@ These tokens, the money colors, and number formatting are shared with iOS.
   the width it needs. A row drops a column before it cuts a name to a few
   characters. Mobile rows show glyph, title, and amount only; the charged amount
   drops, and the reimbursed marker moves before the amount.
+- A column head may switch its column between two ways of showing one
+  figure, such as a gain in percent or in euros: the head is a button with a
+  swap glyph, each cell shows one figure, and the choice is kept per browser.
 - No per-row buttons. Row actions live in the context menu; multi-row actions
   live in the floating bulk bar that appears with a selection.
 - Triage queues are the one exception: Uncategorized, Reconcile, and rule
@@ -497,15 +501,17 @@ figures never shrink below 16px.
   when there is one), name, depot ("2 depots" for several), shares, price
   (with its date before it when older than five weekdays), the day's change in
   percent, the holding's gain over the range under the range's name ("1Y";
-  none on 1D, where it is the day's change), unrealized gain with its percent
-  before it, and value with its share of the priced value before it (as in the
-  Allocation legend); mobile rows
+  none on 1D, where it is the day's change), unrealized gain, and value. The
+  Unrealized head switches its column between percent and euros, and the Value
+  head between the value and its share of the priced value (as in the
+  Allocation legend), Share; both start on the first and are kept per
+  browser. Mobile rows
   keep name, one change, and value, where the change is the day's when sorted
-  by Day, the range's gain when sorted by the range, and the unrealized gain in percent otherwise, and the column head
+  by Day, the range's gain when sorted by the range, and the unrealized gain otherwise, and the column head
   says which. Securities without any price follow in an Unpriced band with
   dashes, the price column saying "Looking up" or "No symbol". While one depot
   is chosen, Holdings and the closed list leave out the depot column. Sort: Value,
-  Day, the range ("1Y"), Unrealized (by its percent), Name; a row without the figure stays last
+  Day, the range ("1Y"), Unrealized (by the percent or euros it shows), Name; a row without the figure stays last
   either way. A row opens the holding. An Open/Closed control at the end of
   the Holdings header, after the sort, so it never moves (kept in the URL), switches to the securities sold off in
   every depot: name, depot, the last sale's date, and the realized gain ("–"
@@ -971,7 +977,7 @@ widths, light and dark:
 `ui/src/components/ui/` and nothing else visual: `AppFrame`, `Panel`, `Sheet`,
 `ChartCard` with the charts `LineChart`, `ColumnChart`, `StackedBands`, `Donut`,
 `BudgetBar`, and `WeekdayBars` and the grids `MonthGrid`, `BudgetGrid`, and
-`DayCalendar`, `LedgerRow`, `DayBand`, `MetricStrip` with its mobile `SummaryCard`, `ViewRow`, `PeriodControl`,
+`DayCalendar`, `LedgerRow` with its column-head `HeadToggle`, `DayBand`, `MetricStrip` with its mobile `SummaryCard`, `ViewRow`, `PeriodControl`,
 `MonthPicker`, `Menu` with its right-click `ContextMenu`, `Popover` with its `Term`, `Tooltip`, `Dialog`, `EntryDialog`,
 `BottomSheet`, `BulkBar`, `Peek` with its `PeekLayout` and `AsideLayout`,
 `PropertyList`, `SettingsShell`, `Notes`, `ReceiptSection`, `ReceiptViewer`,
