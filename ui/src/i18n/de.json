@@ -1398,7 +1398,7 @@
   "Transaction type": "Transaktionsart",
   "Transactions": "Transaktionen",
   "Transactions as CSV": "Transaktionen als CSV",
-  "Transactions · {period}": "Transaktionen · {period}",
+  "Transactions {period}": "Transaktionen {period}",
   "Transfer between my accounts": "Umbuchung zwischen meinen Konten",
   "Transferred out": "Ausgebucht",
   "Trash": "Papierkorb",
