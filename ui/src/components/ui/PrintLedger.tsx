@@ -28,8 +28,7 @@ export function PrintLedger({
   useEffect(() => {
     const pageTitle = document.title
     // Browsers print the title in the page header and name a saved PDF after it.
-    // oxlint-disable-next-line design/no-dot-separator -- a browser title, not a label in the app
-    document.title = t("Transactions · {period}", { period })
+    document.title = t("Transactions {period}", { period })
     window.addEventListener("afterprint", onDone)
     // A timer, so Strict Mode's second mount in development opens one dialog.
     const timer = window.setTimeout(() => window.print())

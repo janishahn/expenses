@@ -118,13 +118,13 @@ test.describe("Transactions Page", () => {
     })
 
     await page.goto(`/transactions?q=${marker}`)
-    await expect(page).toHaveTitle("Transactions · Expenses")
+    await expect(page).toHaveTitle("Transactions")
     const screenTitle = await page.title()
     await page.getByRole("button", { name: "More actions" }).click()
     await page.getByRole("menuitem", { name: "Print…" }).click()
     await expect(page.locator("body")).toHaveAttribute("data-printed", "1")
     expect(printPages).toBe(2)
-    await expect(page).toHaveTitle("Transactions · All time")
+    await expect(page).toHaveTitle("Transactions All time")
     await expect(page.getByRole("table", { includeHidden: true })).toBeHidden()
 
     await page.emulateMedia({ media: "print" })

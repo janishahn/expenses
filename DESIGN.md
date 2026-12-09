@@ -999,8 +999,7 @@ change to this document.
 - Local rule `design/icon-size`: a Phosphor icon's `size` is an `ICON_SIZE`
   constant.
 - Local rule `design/no-dot-separator`: no "·" in strings, templates, or JSX
-  text outside the tests. A browser title, which is not a label in the app,
-  opts out with a disable comment that gives that reason. The `ast-grep` rule
+  text outside the tests, browser titles included. The `ast-grep` rule
   `no-dot-separator` holds server strings the apps show, such as Assistant
   card details and PDF text, to the same rule.
 - Local rule `design/no-hand-formatted-numbers`, in `src/pages/` and
