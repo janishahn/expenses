@@ -601,10 +601,11 @@
   .headToggle:hover > svg { color: var(--ink-2); }
 }
 .headToggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
-/* Above the list's bands, which would cover the switches as they reach the top. */
-.lhead:has(.headToggle) { z-index: 2; }
+/* The list's bands stick below such a head, so neither covers the other. */
+.lhead:has(.headToggle) + [role="list"] .day { top: 28px; }
 @media (max-width: 860px), (pointer: coarse) {
   .lhead:has(.headToggle) { height: 44px; }
+  .lhead:has(.headToggle) + [role="list"] .day { top: 44px; }
   .headToggle::before { inset: -11px 0; }
 }
 /* Over a flat list the labels take its rows' insets, whether the head sits just above the list or in it. */

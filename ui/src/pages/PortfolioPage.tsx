@@ -814,7 +814,7 @@ function HoldingsCard({
           head={
               <ListHead {...columns} controls>
                 <span />
-                <span>{t("Security")}</span>
+                <Cell>{t("Security")}</Cell>
                 {depotId === null ? <Cell hide="narrow">{t("Depot")}</Cell> : null}
                 <Cell align="right" hide="narrow">{t("Shares")}</Cell>
                 <Cell align="right" hide="mobile">{t("Price")}</Cell>
