@@ -132,11 +132,46 @@ export function List({
 
 // Column labels, only where values would be ambiguous without them. `flat` aligns them with the
 // rows of a flat list (`List flat`), whether the head sits just above that list or inside it.
-export function ListHead({ children, flat = false, ...columns }: Columns & { children: ReactNode; flat?: boolean }) {
+// A head holding a `HeadToggle` stays visible to assistive technology, so its button can be reached.
+export function ListHead({
+  children,
+  flat = false,
+  controls = false,
+  ...columns
+}: Columns & { children: ReactNode; flat?: boolean; controls?: boolean }) {
   return (
-    <div className={clsx(s.lhead, flat && s.lheadFlat)} style={columnStyle(columns)} {...columnAttrs(columns)} aria-hidden="true">
+    <div
+      className={clsx(s.lhead, flat && s.lheadFlat)}
+      style={columnStyle(columns)}
+      {...columnAttrs(columns)}
+      aria-hidden={controls ? undefined : "true"}
+    >
       {children}
     </div>
+  )
+}
+
+// A column head that switches its column between two ways of showing the same figure, such as a
+// gain in percent or in euros. The label names the current way; the swap glyph marks it as a switch.
+export function HeadToggle({
+  children,
+  label,
+  onToggle,
+  hide,
+}: {
+  children: ReactNode
+  // The accessible name: what the column shows and what pressing switches to.
+  label: string
+  onToggle: () => void
+  hide?: "mobile"
+}) {
+  return (
+    <span className={clsx(s.cell, s.cellR, s.headToggleCell, hide === "mobile" && s.hideMobile)}>
+      <button type="button" className={s.headToggle} onClick={onToggle} aria-label={label}>
+        {children}
+        <ArrowsLeftRightIcon aria-hidden="true" />
+      </button>
+    </span>
   )
 }
 

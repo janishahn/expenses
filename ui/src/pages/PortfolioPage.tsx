@@ -49,7 +49,7 @@ import { CardRow, Donut, LineChart, type DonutItem } from "../components/ui/Char
 import { DayBand } from "../components/ui/DayBand"
 import { EmptyState, Status } from "../components/ui/EmptyState"
 import { useIsDesktop } from "../components/ui/layout-state"
-import { AmountCell, AmountPrefix, Cell, List, ListHead, Row, type Columns } from "../components/ui/LedgerRow"
+import { AmountCell, AmountPrefix, Cell, HeadToggle, List, ListHead, Row, type Columns } from "../components/ui/LedgerRow"
 import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
 import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { MetricStrip, Sheet, SummaryCard, type Metric } from "../components/ui/Sheet"
@@ -71,10 +71,36 @@ import { TagAllocation } from "./TagAllocation"
 function holdingColumns(allDepots: boolean, withRange: boolean): Columns {
   const range = withRange ? " 96px" : ""
   return {
-    columns: `18px minmax(100px, 1fr)${allDepots ? " minmax(0, 120px)" : ""} 88px 112px 68px${range} 160px 136px`,
-    narrowColumns: `18px minmax(0, 1fr) 112px 68px${range} 160px 136px`,
+    columns: `18px minmax(100px, 1fr)${allDepots ? " minmax(0, 120px)" : ""} 88px 112px 68px${range} 112px 120px`,
+    narrowColumns: `18px minmax(0, 1fr) 112px 68px${range} 112px 120px`,
     mobileColumns: "18px minmax(0, 1fr) auto auto",
   }
+}
+
+
+type GainUnit = "percent" | "euro"
+type ValueShows = "value" | "share"
+
+// A per-browser reading preference, like dismissed missing bookings: the first option until the
+// second is chosen.
+function useStoredToggle<T extends string>(key: string, first: T, second: T): [T, () => void] {
+  const [value, setValue] = useState<T>(() => {
+    try {
+      return window.localStorage.getItem(key) === second ? second : first
+    } catch {
+      return first
+    }
+  })
+  const toggle = () => {
+    const next = value === first ? second : first
+    try {
+      window.localStorage.setItem(key, next)
+    } catch {
+      // Storage can be unavailable (private windows); the choice still applies until reload.
+    }
+    setValue(next)
+  }
+  return [value, toggle]
 }
 const CLOSED_COLUMNS: Columns = {
   columns: "18px minmax(160px, 1fr) minmax(0, 140px) 104px 128px",
@@ -573,7 +599,8 @@ function sortHoldings(
   holdings: PortfolioHolding[],
   field: SortField,
   direction: SortDirection,
-  rangeGains: Map<number, number>
+  rangeGains: Map<number, number>,
+  unit: GainUnit
 ): PortfolioHolding[] {
   // None for a change that shows as "–"; those stay last in either direction.
   const value = (holding: PortfolioHolding): number | string | null =>
@@ -584,8 +611,10 @@ function sortHoldings(
         : field === "range"
           ? (rangeGains.get(holding.instrument.id) ?? null)
           : field === "unrealized"
-          ? // By the percent, the figure phones show and trackers sort by.
-            holding.unrealized_return
+          ? // By the figure the column shows.
+            unit === "euro"
+            ? holding.unrealized_gain_cents
+            : holding.unrealized_return
           : holding.value_cents
   const sign = direction === "asc" ? 1 : -1
   return [...holdings].sort((a, b) => {
@@ -698,6 +727,26 @@ function HoldingsCard({
 }) {
   const openHolding = useOpenHolding()
   const isDesktop = useIsDesktop()
+  // Each head switches what its column shows, so a cell holds one figure.
+  const [unit, toggleUnit] = useStoredToggle<GainUnit>("ew.portfolio.unrealizedUnit", "percent", "euro")
+  const [valueShows, toggleValueShows] = useStoredToggle<ValueShows>("ew.portfolio.valueShows", "value", "share")
+  const unrealizedHead = (hide?: "mobile") => (
+    <HeadToggle
+      hide={hide}
+      label={unit === "euro" ? t("Unrealized in euros, show in percent") : t("Unrealized in percent, show in euros")}
+      onToggle={toggleUnit}
+    >
+      {t("Unrealized")}
+    </HeadToggle>
+  )
+  const unrealizedFigure = (holding: PortfolioHolding) =>
+    unit === "euro" ? (
+      <Gain cents={holding.unrealized_gain_cents} />
+    ) : holding.unrealized_return === null ? (
+      "–"
+    ) : (
+      <PercentChange percent={holding.unrealized_return * 100} />
+    )
   const [sort, setSort] = useState<{ field: SortField; direction: SortDirection }>({ field: "value", direction: "desc" })
   // Each holding's gain over the range; 1D has only the day's change.
   const rangeLabel = range === "1d" ? null : (VALUE_RANGE_OPTIONS.find((option) => option.value === range)?.label ?? null)
@@ -708,7 +757,7 @@ function HoldingsCard({
   const field = sort.field === "range" && !rangeLabel ? "value" : sort.field
   // A phone row has room for one change: the day's or the range's when sorted by it, else the gain on the cost.
   const phoneShows = field === "today" || field === "range" ? field : "unrealized"
-  const sorted = useMemo(() => sortHoldings(holdings.holdings, field, sort.direction, rangeGains), [holdings.holdings, field, sort.direction, rangeGains])
+  const sorted = useMemo(() => sortHoldings(holdings.holdings, field, sort.direction, rangeGains, unit), [holdings.holdings, field, sort.direction, rangeGains, unit])
   const count = holdings.holdings.length + holdings.unpriced.length
   // Each holding's share of the priced value, as in the Allocation legend.
   const weight = (cents: number) => formatPercent(holdings.value_cents ? (cents / holdings.value_cents) * 100 : 0, { share: true })
@@ -759,25 +808,32 @@ function HoldingsCard({
         <ClosedList closed={closed} depots={depots} depotId={depotId} />
       ) : count ? (
         <>
-          <ListHead {...columns}>
+          <ListHead {...columns} controls>
             <span />
             <span>{t("Security")}</span>
             {depotId === null ? <Cell hide="narrow">{t("Depot")}</Cell> : null}
             <Cell align="right" hide="narrow">{t("Shares")}</Cell>
             <Cell align="right" hide="mobile">{t("Price")}</Cell>
-            <Cell align="right">{isDesktop || phoneShows === "today" ? t("Day") : phoneShows === "range" ? rangeLabel : t("Unrealized")}</Cell>
+            {isDesktop || phoneShows === "today" ? (
+              <Cell align="right">{t("Day")}</Cell>
+            ) : phoneShows === "range" ? (
+              <Cell align="right">{rangeLabel}</Cell>
+            ) : (
+              unrealizedHead()
+            )}
             {rangeLabel ? (
               <Cell align="right" hide="mobile">
                 {rangeLabel}
               </Cell>
             ) : null}
-            <Cell align="right" hide="mobile">{t("Unrealized")}</Cell>
-            <Cell align="right">{t("Value")}</Cell>
+            {unrealizedHead("mobile")}
+            <HeadToggle label={valueShows === "share" ? t("Share, show value") : t("Value, show share")} onToggle={toggleValueShows}>
+              {valueShows === "share" ? t("Share") : t("Value")}
+            </HeadToggle>
           </ListHead>
           <List flat label={t("Holdings")}>
             {sorted.map((holding) => {
               const change = dayChangePercent(holding)
-              const gainPercent = holding.unrealized_return === null ? null : signedPercent(holding.unrealized_return * 100)
               return (
                 <Row
                   key={holding.instrument.id}
@@ -800,10 +856,8 @@ function HoldingsCard({
                       change === null ? "–" : <PercentChange percent={change} />
                     ) : phoneShows === "range" ? (
                       rangeGain(holding)
-                    ) : holding.unrealized_return === null ? (
-                      "–"
                     ) : (
-                      <PercentChange percent={holding.unrealized_return * 100} />
+                      unrealizedFigure(holding)
                     )}
                   </Cell>
                   {rangeLabel ? (
@@ -812,13 +866,9 @@ function HoldingsCard({
                     </Cell>
                   ) : null}
                   <Cell align="right" hide="mobile">
-                    {gainPercent ? <AmountPrefix>{gainPercent}</AmountPrefix> : null}
-                    <Gain cents={holding.unrealized_gain_cents} />
+                    {unrealizedFigure(holding)}
                   </Cell>
-                  <AmountCell>
-                    <AmountPrefix>{weight(holding.value_cents)}</AmountPrefix>
-                    <Amount cents={holding.value_cents} />
-                  </AmountCell>
+                  <AmountCell>{valueShows === "share" ? weight(holding.value_cents) : <Amount cents={holding.value_cents} />}</AmountCell>
                 </Row>
               )
             })}
