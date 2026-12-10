@@ -803,7 +803,10 @@ private struct AssistantAnswer: View {
                     copied = true
                 }
                 .labelStyle(.iconOnly)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { leadGlyphWidth = $0 }
+                // The copy glyph's width, so the row stays put while Copied shows its checkmark.
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                    if !copied { leadGlyphWidth = width }
+                }
                 .frame(minWidth: 44, minHeight: 44)
             }
             if canRetry {
