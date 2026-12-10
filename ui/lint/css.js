@@ -53,13 +53,14 @@ function blurredShadow(value) {
   return splitTopLevel(value, /,/).some((layer) => {
     const tokens = splitTopLevel(layer, /\s/).filter((token) => token !== "inset")
     const lengths = tokens.filter(
-      (token, index) => LENGTH.test(token) || (token.startsWith("var(") && index > 0 && index < tokens.length - 1),
+      (token, index) =>
+        LENGTH.test(token) || token.startsWith("calc(") || (token.startsWith("var(") && index > 0 && index < tokens.length - 1),
     )
     return lengths.length >= 3 && !/^-?0*\.?0+[a-z]*$/i.test(lengths[2])
   })
 }
 
-const TIMING = /^(-?[\d.]+m?s|ease|ease-in|ease-out|ease-in-out|linear|step-start|step-end|initial|inherit|unset|allow-discrete|normal)$|^(var|cubic-bezier|steps|linear)\(/
+const TIMING = /^(-?[\d.]+m?s|ease|ease-in|ease-out|ease-in-out|linear|step-start|step-end|initial|inherit|unset|allow-discrete|normal)$|^(var|calc|cubic-bezier|steps|linear)\(/
 
 // The property each transition layer animates, wherever it sits in the shorthand.
 function transitionedProperties(value) {
