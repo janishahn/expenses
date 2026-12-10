@@ -8,7 +8,7 @@ plan in one commit and keeps the plan that undoes it.
 from __future__ import annotations
 
 import datetime as dt
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Any, Literal
 
@@ -19,6 +19,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from expenses.ai.assistant_tools import AssistantReader, _eur, _invalid
+from expenses.core.clock import utc_now
 from expenses.core.localization import language, translate
 from expenses.core.response_model import OutModel
 from expenses.db.models import (
@@ -2200,11 +2201,9 @@ def _apply_archive(session: Session, user_id: int, plan: ArchivePlan) -> dict[st
                 translate("{value} changed since this was proposed.", value=item.name)
             )
     for category_id in plan.category_ids:
-        categories[category_id].archived_at = (
-            datetime.utcnow() if plan.archived else None
-        )
+        categories[category_id].archived_at = utc_now() if plan.archived else None
     for tag_id in plan.tag_ids:
-        tags[tag_id].archived_at = datetime.now(UTC) if plan.archived else None
+        tags[tag_id].archived_at = utc_now() if plan.archived else None
     session.flush()
     return {"archived" if plan.archived else "restored": len(items)}
 
@@ -2318,7 +2317,7 @@ def _apply_edit(
         if row.after.tags != row.before.tags:
             txn.tags = [tags.get_or_create(name) for name in row.after.tags]
             # Tag links leave the row alone; stamp it for expected_updated_at.
-            txn.updated_at = datetime.utcnow()
+            txn.updated_at = utc_now()
         txn.title = row.after.title
         if row.notes is not None:
             txn.description = row.notes.after

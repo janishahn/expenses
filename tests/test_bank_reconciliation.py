@@ -2,7 +2,10 @@ import hashlib
 import tracemalloc
 
 from fastapi.testclient import TestClient
+from hypothesis import example, given, settings
+from hypothesis import strategies as st
 from sqlalchemy import update
+from test_csv_utils import hostile_cell, written_amount
 
 from expenses.core.config import get_settings
 from expenses.db.models import CurrencyCode, Transaction
@@ -55,6 +58,72 @@ def _create_transaction(
     )
     assert response.status_code == 200
     return int(response.json()["id"])
+
+
+@settings(max_examples=150)
+@given(
+    header=st.sampled_from(
+        [
+            "Buchungstag;Wertstellung;Buchungstext;Auftraggeber / Begünstigter;"
+            "Betrag;Währung;Verwendungszweck",
+            "sep=,",
+            "Date,Amount,Payee",
+            "",
+        ]
+    ),
+    rows=st.lists(st.lists(hostile_cell, max_size=8), max_size=6),
+    delimiter=st.sampled_from([";", ","]),
+    encoding=st.sampled_from(["utf-8", "utf-8-sig", "cp1252", "utf-16"]),
+    tail=st.binary(max_size=16),
+    amounts=st.lists(
+        st.tuples(st.integers(-(10**12), 10**12), st.sampled_from(["german", "comma"])),
+        min_size=1,
+        max_size=4,
+    ),
+)
+# A cell past the csv module's field limit, and a byte that neither UTF-8 nor
+# Windows-1252 decodes, raised instead of returning an error.
+@example(
+    header="",
+    rows=[["x" * 140_000]],
+    delimiter=";",
+    encoding="utf-8",
+    tail=b"",
+    amounts=[(-1, "german")],
+)
+@example(
+    header="",
+    rows=[],
+    delimiter=";",
+    encoding="utf-8",
+    tail=b"\x8d",
+    amounts=[(1, "comma")],
+)
+def test_any_bank_file_reads_rows_or_names_their_errors(
+    header, rows, delimiter, encoding, tail, amounts
+) -> None:
+    text = "\n".join([header, *(delimiter.join(cells) for cells in rows)])
+
+    parsed, errors = parse_commerzbank_csv(
+        text.encode(encoding, errors="replace") + tail,
+        account_label="Konto",
+        max_rows=5,
+    )
+
+    assert all(isinstance(error, str) for error in errors)
+    assert all(type(row.amount_cents) is int for row in parsed)
+    # Well-formed bookings among them import to the exact cent.
+    bookings, errors = parse_commerzbank_csv(
+        _csv_bytes(
+            [
+                f"02.01.2026;02.01.2026;Lastschrift;Shop;{written_amount(cents, style)};EUR;"
+                for cents, style in amounts
+            ]
+        ),
+        account_label="Konto",
+    )
+    assert errors == []
+    assert sum(row.amount_cents for row in bookings) == sum(c for c, _ in amounts)
 
 
 def test_parse_commerzbank_csv_handles_german_dates_amounts_and_cp1252() -> None:

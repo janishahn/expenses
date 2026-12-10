@@ -1,3 +1,5 @@
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from time import perf_counter
 from uuid import uuid4
@@ -42,7 +44,35 @@ from expenses.core.localization import (
 )
 from expenses.recurrence.scheduling import SchedulerManager
 
-app = FastAPI(title="Expense Tracker")
+scheduler_manager = SchedulerManager()
+app_logger = get_logger("expenses.app")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
+    settings = get_settings()
+    setup_logging(settings)
+    log_event(
+        app_logger, 20, "app_startup", environment=routes.environment_label(settings)
+    )
+    log_event(
+        app_logger,
+        20,
+        "csrf_secret_configured",
+        csrf_secret_source=settings.csrf_secret_source,
+    )
+    scheduler_manager.start()
+    try:
+        yield
+    finally:
+        # A restart would otherwise drop running answers; stopped ones keep what they wrote.
+        await stop_turns()
+        scheduler_manager.stop()
+        log_event(app_logger, 20, "app_shutdown")
+        shutdown_logging()
+
+
+app = FastAPI(title="Expense Tracker", lifespan=lifespan)
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(BodySizeLimitMiddleware)
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -74,35 +104,6 @@ app.mount(
     ImmutableStaticFiles(directory=FRONTEND_ASSETS_DIR, check_dir=False),
     name="frontend-assets",
 )
-
-scheduler_manager = SchedulerManager()
-app_logger = get_logger("expenses.app")
-
-
-@app.on_event("startup")
-def startup_event() -> None:
-    settings = get_settings()
-    setup_logging(settings)
-    log_event(
-        app_logger, 20, "app_startup", environment=routes.environment_label(settings)
-    )
-    log_event(
-        app_logger,
-        20,
-        "csrf_secret_configured",
-        csrf_secret_source=settings.csrf_secret_source,
-    )
-    scheduler_manager.start()
-
-
-@app.on_event("shutdown")
-async def shutdown_event() -> None:
-    # A restart would otherwise drop running answers; stopped ones keep what they wrote.
-    await stop_turns()
-    scheduler_manager.stop()
-    log_event(app_logger, 20, "app_shutdown")
-    shutdown_logging()
-
 
 app.include_router(routes.router)
 

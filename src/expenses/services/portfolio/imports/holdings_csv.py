@@ -21,6 +21,9 @@ _FIRST_LABELS = ("Depot", "Inhaber")
 _WKN = re.compile(r"[A-Z0-9]{6}")
 # The most positions a file may list; a depot holds a few dozen.
 MAX_POSITIONS = 1000
+# The largest whole number the database stores: a snapshot may exceed the
+# limits of a single booking.
+_MAX_STORED = 2**63 - 1
 
 
 class HoldingsFileError(ValueError):
@@ -171,12 +174,18 @@ def parse_holdings(content: bytes) -> HoldingsFile:
             # A position sold off may stay listed with nothing left.
             if quantity == 0:
                 continue
+            quantity_e8 = exact(quantity, 8, "quantity")
+            cost_cents = exact(cost, 2, "cost")
+            if quantity_e8 > _MAX_STORED:
+                raise ValueError(translate("quantity is too large"))
+            if cost_cents > _MAX_STORED:
+                raise ValueError(translate("cost is too large"))
             holdings.append(
                 HoldingsRow(
                     name=name or wkn,
                     wkn=wkn,
-                    quantity_e8=exact(quantity, 8, "quantity"),
-                    cost_cents=exact(cost, 2, "cost"),
+                    quantity_e8=quantity_e8,
+                    cost_cents=cost_cents,
                 )
             )
         except ValueError as exc:

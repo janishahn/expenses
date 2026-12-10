@@ -238,7 +238,7 @@ def test_usd_rule_catch_up_posts_every_occurrence_with_uncached_rates(
         TransactionType,
     )
     from expenses.db.session import _enable_sqlite_pragmas
-    from expenses.recurrence.engine import RecurringEngine
+    from expenses.services.recurrence import RecurringEngine
 
     def fake_fetch(start_date, end_date, *, timeout):
         out = {}

@@ -1,16 +1,24 @@
 import sqlite3
+import tempfile
 import time
 from datetime import date, datetime
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from hypothesis import example, given, settings
+from hypothesis import strategies as st
+from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+from test_csv_utils import hostile_cell
 
 import expenses.app as app_main
 from expenses.core.config import get_settings
+from expenses.db.models import Transaction, User
 from expenses.db.session import Base
+from expenses.importers.legacy_sqlite import LegacySQLiteImportService
+from expenses.schemas import MAX_AMOUNT_CENTS, MAX_LEDGER_DATE, MIN_LEDGER_DATE
 
 
 def _credentials(username: str, password: str) -> dict[str, str]:
@@ -140,7 +148,7 @@ def _create_recurring_rule(
     assert response.status_code == 200
 
 
-def _create_legacy_sqlite(path: Path) -> Path:
+def _create_legacy_sqlite(path: Path, *, with_row: bool = True) -> Path:
     con = sqlite3.connect(path)
     try:
         con.execute(
@@ -152,20 +160,148 @@ def _create_legacy_sqlite(path: Path) -> Path:
         con.execute(
             "create table recurring_transactions (id integer primary key, amount text not null, category text not null, description text not null, start_date text not null, recurrence_type text not null, interval integer not null, transaction_type text not null, last_processed_date text)"
         )
-        con.execute(
-            "insert into transactions (amount, category, description, transaction_date, transaction_type) values (?, ?, ?, ?, ?)",
-            (
-                "42.50",
-                "Legacy Food",
-                "legacy imported txn",
-                "2025-01-03 08:15:00",
-                "expense",
-            ),
-        )
+        if with_row:
+            con.execute(
+                "insert into transactions (amount, category, description, transaction_date, transaction_type) values (?, ?, ?, ?, ?)",
+                (
+                    "42.50",
+                    "Legacy Food",
+                    "legacy imported txn",
+                    "2025-01-03 08:15:00",
+                    "expense",
+                ),
+            )
         con.commit()
     finally:
         con.close()
     return path
+
+
+@pytest.fixture(scope="module")
+def legacy_target():
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    return sessionmaker(engine)
+
+
+# A legacy value: text, or bytes stored as text that is not UTF-8.
+legacy_value = st.one_of(hostile_cell, st.binary(max_size=6))
+legacy_amount = st.one_of(
+    st.integers(0, MAX_AMOUNT_CENTS).map(
+        lambda cents: f"{cents // 100}.{cents % 100:02d}"
+    ),
+    st.sampled_from(["1e20", "-5", "NaN", "Infinity", "sNaN", "0.005", " 7 "]),
+    legacy_value,
+)
+
+
+@settings(max_examples=60, deadline=None)
+@given(
+    transactions=st.lists(
+        st.tuples(
+            legacy_amount,
+            st.one_of(st.just("Food"), legacy_value),
+            legacy_value,
+            st.one_of(st.just("2025-01-03 08:15:00"), legacy_value),
+            st.one_of(st.sampled_from(["expense", "income"]), legacy_value),
+        ),
+        max_size=4,
+    ),
+    rules=st.lists(
+        st.tuples(
+            legacy_amount,
+            st.one_of(st.just("2025-01-01"), legacy_value),
+            st.one_of(st.sampled_from(["monthly", "yearly"]), legacy_value),
+            st.one_of(st.integers(-2, 2000), legacy_value),
+            st.one_of(st.none(), st.just("2025-03-01"), legacy_value),
+        ),
+        max_size=2,
+    ),
+)
+# Text that is not UTF-8 raised sqlite3.OperationalError; a transaction amount
+# or date outside the ledger's bounds was stored or raised OverflowError, and an
+# amount past Decimal's exponent range raised decimal.Overflow.
+@example(transactions=[("1", b"\xff", "", "2025-01-03 08:15:00", "expense")], rules=[])
+@example(
+    transactions=[("1e20", "Food", "", "2025-01-03 08:15:00", "expense")], rules=[]
+)
+@example(
+    transactions=[("1e1000000", "Food", "", "2025-01-03 08:15:00", "expense")],
+    rules=[],
+)
+@example(
+    transactions=[("12.34", "Food", "", "0001-01-01 00:00:00", "expense")], rules=[]
+)
+def test_any_legacy_database_imports_exactly_or_is_refused(
+    legacy_target, transactions, rules
+) -> None:
+    with tempfile.TemporaryDirectory() as directory, legacy_target() as db:
+        # Each example imports for its own user, so the database needs no reset.
+        user_id = (db.scalar(select(func.max(User.id))) or 0) + 1
+        db.add(User(id=user_id, username=f"owner{user_id}", password_hash="x"))
+        db.commit()
+        path = _create_legacy_sqlite(Path(directory) / "legacy.db", with_row=False)
+        con = sqlite3.connect(path)
+        con.executemany(
+            "insert into transactions (amount, category, description, "
+            "transaction_date, transaction_type) values (cast(? as text), "
+            "cast(? as text), ?, cast(? as text), cast(? as text))",
+            [
+                (row[0], row[1], f"{index}", *row[3:])
+                for index, row in enumerate(transactions)
+            ],
+        )
+        con.executemany(
+            "insert into recurring_transactions (amount, category, description, "
+            "start_date, recurrence_type, interval, transaction_type, "
+            "last_processed_date) values (cast(? as text), 'Food', 'Rent', "
+            "cast(? as text), cast(? as text), ?, 'expense', cast(? as text))",
+            rules,
+        )
+        con.commit()
+        con.close()
+        service = LegacySQLiteImportService(db, user_id=user_id)
+
+        try:
+            preview = service.preview(path)
+        except ValueError:
+            return
+        try:
+            service.commit(
+                path,
+                mapping_targets={
+                    (row.legacy_type, row.legacy_category): "new"
+                    for row in preview.mapping_rows
+                },
+                import_recurring_rules=True,
+                recurring_auto_post=False,
+                link_recurring_transactions=False,
+                preserve_time_in_title=False,
+            )
+        except ValueError as exc:
+            refusal = str(exc)
+        else:
+            refusal = None
+        if refusal is not None:
+            db.rollback()
+            assert (
+                db.scalars(select(Transaction).filter_by(user_id=user_id)).all() == []
+            )
+            # The preview already refuses rows outside the ledger's bounds.
+            assert not refusal.startswith("Transaction '")
+            return
+
+        # Every stored amount is the legacy text to the exact cent, within bounds.
+        for txn in db.scalars(select(Transaction).filter_by(user_id=user_id)):
+            written = transactions[int(txn.title)][0]
+            assert 0 <= txn.amount_cents <= MAX_AMOUNT_CENTS
+            assert MIN_LEDGER_DATE <= txn.date <= MAX_LEDGER_DATE
+            if isinstance(written, str) and written.count(".") == 1:
+                whole, cents = written.split(".")
+                if whole.isdigit() and len(cents) == 2 and cents.isdigit():
+                    assert txn.amount_cents == int(whole) * 100 + int(cents)
 
 
 def _wait_for_admin_log_entries(

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Literal, Optional
 
@@ -32,6 +32,7 @@ from expenses.api.routes import (
     get_db,
 )
 from expenses.core.app_logging import get_logger, log_event
+from expenses.core.clock import local_today, utc_now
 from expenses.core.config import get_settings
 from expenses.db.models import (
     Instrument,
@@ -45,7 +46,6 @@ from expenses.db.models import (
     PriceDaily,
 )
 from expenses.infra.market_data import MarketDataError, consorsbank, new_client
-from expenses.recurrence.engine import local_today
 from expenses.schemas import (
     PortfolioAccountIn,
     PortfolioAccountOut,
@@ -275,7 +275,7 @@ def archive_account(
     except PortfolioNotFoundError as exc:
         raise _not_found(exc) from exc
     if account.archived_at is None:
-        account.archived_at = datetime.now(UTC).replace(tzinfo=None)
+        account.archived_at = utc_now()
     db.commit()
     return account
 

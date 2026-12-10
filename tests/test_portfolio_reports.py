@@ -10,8 +10,8 @@ from sqlalchemy import select
 from test_market_data import FakeMarket
 
 from expenses.api import portfolio_routes
+from expenses.core.clock import local_today
 from expenses.db.models import Instrument, PortfolioTransaction, PriceDaily
-from expenses.recurrence.engine import local_today
 from expenses.services.portfolio.analytics import (
     Ledger,
     dividends,

@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
+from expenses.core.clock import utc_now
 from expenses.db.models import (
     AutoCategorizationPreference,
     Category,
@@ -215,7 +216,7 @@ def test_corrected_ingest_titles_teach_the_original_title(history):
     assert len(rows) == 92
 
     preference = session.get(AutoCategorizationPreference, 1)
-    preference.checked_at = datetime.utcnow() - timedelta(days=8)
+    preference.checked_at = utc_now() - timedelta(days=8)
     session.commit()
     categorization.train_due_users(session.get_bind())
     session.expire_all()
@@ -266,7 +267,7 @@ def test_unknown_titles_disabled_users_and_unusable_categories_abstain(history):
     session.commit()
     assert service.create(expense()).category.name == "Uncategorized"
     preference.enabled = True
-    session.get(Category, bakery).archived_at = datetime.utcnow()
+    session.get(Category, bakery).archived_at = utc_now()
     session.commit()
     assert service.create(expense()).category.name == "Uncategorized"
     session.get(Category, bakery).archived_at = None
@@ -286,7 +287,7 @@ def test_weekly_retraining_only_when_due_enabled_and_history_changed(history):
     categorization.train_due_users(session.get_bind())
     session.expire_all()
     assert preference.trained_at == trained_at
-    preference.checked_at = datetime.utcnow() - timedelta(days=8)
+    preference.checked_at = utc_now() - timedelta(days=8)
     preference.enabled = False
     session.commit()
     categorization.train_due_users(session.get_bind())
@@ -299,7 +300,7 @@ def test_weekly_retraining_only_when_due_enabled_and_history_changed(history):
     assert preference.training_fingerprint != fingerprint
     assert preference.trained_at > trained_at
     trained_at = preference.trained_at
-    preference.checked_at = datetime.utcnow() - timedelta(days=8)
+    preference.checked_at = utc_now() - timedelta(days=8)
     session.commit()
     categorization.train_due_users(session.get_bind())
     session.expire_all()
@@ -317,7 +318,7 @@ def test_insufficient_history_is_remembered_until_it_changes(history, previous_m
     artifact, trained_at = preference.model_json, preference.trained_at
     previous_fingerprint = preference.training_fingerprint
     category = session.get(Category, transit)
-    category.archived_at = datetime.utcnow()
+    category.archived_at = utc_now()
     session.commit()
     categorization.train_user(session.get_bind(), 1)
     session.expire_all()
@@ -328,7 +329,7 @@ def test_insufficient_history_is_remembered_until_it_changes(history, previous_m
     assert preference.model_json == artifact
     assert preference.trained_at == trained_at
 
-    due = datetime.utcnow() - timedelta(days=8)
+    due = utc_now() - timedelta(days=8)
     preference.checked_at = due
     session.commit()
     categorization.train_due_users(session.get_bind())

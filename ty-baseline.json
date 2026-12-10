@@ -9,33 +9,9 @@
         "lineCount": 1
       },
       {
-        "rule": "deprecated",
-        "startColumn": 60,
-        "endColumn": 66,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 55,
-        "endColumn": 61,
-        "lineCount": 1
-      },
-      {
         "rule": "missing-attribute",
         "startColumn": 15,
         "endColumn": 30,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 35,
-        "endColumn": 41,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 35,
-        "endColumn": 41,
         "lineCount": 1
       },
       {
@@ -43,27 +19,9 @@
         "startColumn": 19,
         "endColumn": 18,
         "lineCount": 5
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 30,
-        "endColumn": 36,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 19,
-        "endColumn": 25,
-        "lineCount": 1
       }
     ],
     "src/expenses/ai/assistant_actions.py": [
-      {
-        "rule": "invalid-explicit-return",
-        "startColumn": 11,
-        "endColumn": 72,
-        "lineCount": 1
-      },
       {
         "rule": "no-matching-overload",
         "startColumn": 23,
@@ -74,18 +32,6 @@
         "rule": "missing-union-attribute",
         "startColumn": 32,
         "endColumn": 75,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 21,
-        "endColumn": 27,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 38,
-        "endColumn": 44,
         "lineCount": 1
       }
     ],
@@ -167,51 +113,15 @@
         "lineCount": 1
       },
       {
-        "rule": "deprecated",
-        "startColumn": 36,
-        "endColumn": 42,
-        "lineCount": 1
-      },
-      {
         "rule": "missing-attribute",
         "startColumn": 19,
         "endColumn": 34,
         "lineCount": 1
       },
       {
-        "rule": "deprecated",
-        "startColumn": 32,
-        "endColumn": 38,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 32,
-        "endColumn": 38,
-        "lineCount": 1
-      },
-      {
         "rule": "invalid-argument-type",
         "startColumn": 16,
         "endColumn": 39,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 39,
-        "endColumn": 45,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 39,
-        "endColumn": 45,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 35,
-        "endColumn": 41,
         "lineCount": 1
       }
     ],
@@ -238,14 +148,6 @@
         "rule": "invalid-argument-type",
         "startColumn": 45,
         "endColumn": 57,
-        "lineCount": 1
-      }
-    ],
-    "src/expenses/api/ai_routes.py": [
-      {
-        "rule": "deprecated",
-        "startColumn": 21,
-        "endColumn": 27,
         "lineCount": 1
       }
     ],
@@ -347,18 +249,6 @@
         "lineCount": 1
       },
       {
-        "rule": "deprecated",
-        "startColumn": 27,
-        "endColumn": 33,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 27,
-        "endColumn": 33,
-        "lineCount": 1
-      },
-      {
         "rule": "invalid-argument-type",
         "startColumn": 23,
         "endColumn": 38,
@@ -375,117 +265,13 @@
         "startColumn": 8,
         "endColumn": 16,
         "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 38,
-        "endColumn": 44,
-        "lineCount": 1
       }
     ],
     "src/expenses/app.py": [
       {
-        "rule": "deprecated",
-        "startColumn": 5,
-        "endColumn": 13,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 5,
-        "endColumn": 13,
-        "lineCount": 1
-      },
-      {
         "rule": "invalid-argument-type",
         "startColumn": 8,
         "endColumn": 32,
-        "lineCount": 1
-      }
-    ],
-    "src/expenses/auth/dependencies.py": [
-      {
-        "rule": "deprecated",
-        "startColumn": 33,
-        "endColumn": 39,
-        "lineCount": 1
-      }
-    ],
-    "src/expenses/auth/ingest_tokens.py": [
-      {
-        "rule": "deprecated",
-        "startColumn": 48,
-        "endColumn": 54,
-        "lineCount": 1
-      }
-    ],
-    "src/expenses/auth/mobile_sessions.py": [
-      {
-        "rule": "deprecated",
-        "startColumn": 32,
-        "endColumn": 38,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 33,
-        "endColumn": 39,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 55,
-        "endColumn": 61,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 50,
-        "endColumn": 56,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 34,
-        "endColumn": 40,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 33,
-        "endColumn": 39,
-        "lineCount": 1
-      }
-    ],
-    "src/expenses/auth/sessions.py": [
-      {
-        "rule": "deprecated",
-        "startColumn": 32,
-        "endColumn": 38,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 33,
-        "endColumn": 39,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 53,
-        "endColumn": 59,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 34,
-        "endColumn": 40,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 33,
-        "endColumn": 39,
         "lineCount": 1
       }
     ],
@@ -587,24 +373,6 @@
     ],
     "src/expenses/db/models.py": [
       {
-        "rule": "deprecated",
-        "startColumn": 35,
-        "endColumn": 41,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 35,
-        "endColumn": 41,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 61,
-        "endColumn": 67,
-        "lineCount": 1
-      },
-      {
         "rule": "invalid-type-form",
         "startColumn": 34,
         "endColumn": 38,
@@ -613,18 +381,6 @@
       {
         "rule": "invalid-type-form",
         "startColumn": 37,
-        "endColumn": 41,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 35,
-        "endColumn": 41,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 35,
         "endColumn": 41,
         "lineCount": 1
       }
@@ -645,14 +401,6 @@
         "lineCount": 5
       }
     ],
-    "src/expenses/recurrence/scheduling.py": [
-      {
-        "rule": "deprecated",
-        "startColumn": 52,
-        "endColumn": 58,
-        "lineCount": 1
-      }
-    ],
     "src/expenses/reports/pdf_renderer.py": [
       {
         "rule": "missing-attribute",
@@ -664,12 +412,6 @@
         "rule": "missing-attribute",
         "startColumn": 74,
         "endColumn": 84,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-argument-type",
-        "startColumn": 74,
-        "endColumn": 86,
         "lineCount": 1
       },
       {
@@ -767,36 +509,6 @@
     ],
     "src/expenses/services/auto_categorization.py": [
       {
-        "rule": "deprecated",
-        "startColumn": 53,
-        "endColumn": 59,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 49,
-        "endColumn": 55,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 53,
-        "endColumn": 59,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 53,
-        "endColumn": 59,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 23,
-        "endColumn": 29,
-        "lineCount": 1
-      },
-      {
         "rule": "invalid-argument-type",
         "startColumn": 16,
         "endColumn": 31,
@@ -851,24 +563,6 @@
         "lineCount": 1
       },
       {
-        "rule": "deprecated",
-        "startColumn": 40,
-        "endColumn": 46,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-union-attribute",
-        "startColumn": 19,
-        "endColumn": 56,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-union-attribute",
-        "startColumn": 19,
-        "endColumn": 56,
-        "lineCount": 1
-      },
-      {
         "rule": "missing-attribute",
         "startColumn": 12,
         "endColumn": 22,
@@ -884,12 +578,6 @@
         "rule": "invalid-explicit-return",
         "startColumn": 15,
         "endColumn": 47,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 40,
-        "endColumn": 46,
         "lineCount": 1
       },
       {
@@ -932,12 +620,6 @@
         "rule": "invalid-explicit-return",
         "startColumn": 15,
         "endColumn": 47,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-attribute",
-        "startColumn": 28,
-        "endColumn": 56,
         "lineCount": 1
       },
       {
@@ -956,12 +638,6 @@
         "rule": "missing-attribute",
         "startColumn": 8,
         "endColumn": 24,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 34,
-        "endColumn": 40,
         "lineCount": 1
       },
       {
@@ -1019,21 +695,9 @@
         "lineCount": 1
       },
       {
-        "rule": "deprecated",
-        "startColumn": 45,
-        "endColumn": 51,
-        "lineCount": 1
-      },
-      {
         "rule": "missing-attribute",
         "startColumn": 19,
         "endColumn": 34,
-        "lineCount": 1
-      },
-      {
-        "rule": "deprecated",
-        "startColumn": 50,
-        "endColumn": 56,
         "lineCount": 1
       },
       {
@@ -1045,54 +709,6 @@
       {
         "rule": "invalid-argument-type",
         "startColumn": 25,
-        "endColumn": 43,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-union-attribute",
-        "startColumn": 33,
-        "endColumn": 49,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-union-attribute",
-        "startColumn": 42,
-        "endColumn": 51,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-union-attribute",
-        "startColumn": 60,
-        "endColumn": 68,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-union-attribute",
-        "startColumn": 27,
-        "endColumn": 43,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-union-attribute",
-        "startColumn": 34,
-        "endColumn": 50,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-union-attribute",
-        "startColumn": 36,
-        "endColumn": 45,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-union-attribute",
-        "startColumn": 54,
-        "endColumn": 62,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-union-attribute",
-        "startColumn": 27,
         "endColumn": 43,
         "lineCount": 1
       },

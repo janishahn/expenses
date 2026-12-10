@@ -14,7 +14,7 @@ import shutil
 import sqlite3
 import sys
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import ROUND_DOWN, Decimal
 from io import BytesIO
 from pathlib import Path
@@ -261,7 +261,6 @@ def _seed(session: Session) -> None:  # noqa: C901
         TransactionType,
         User,
     )
-    from expenses.recurrence.engine import RecurringEngine
     from expenses.schemas import (
         BalanceAnchorIn,
         BudgetOverrideIn,
@@ -291,6 +290,7 @@ def _seed(session: Session) -> None:  # noqa: C901
         TransactionTemplateService,
         local_today,
     )
+    from expenses.services.recurrence import RecurringEngine
 
     today = local_today()
 
@@ -1237,6 +1237,7 @@ def _seed_portfolio(session: Session, today: date) -> None:
     """Three depots and a paper depot of DEMO_SECURITIES with their stored closes, so
     the portfolio shows without network access. The third depot starts from the bank's
     holdings file, so its gaps show as derived entries."""
+    from expenses.core.clock import utc_now
     from expenses.db.models import (
         Instrument,
         InstrumentSplit,
@@ -1470,7 +1471,7 @@ def _seed_portfolio(session: Session, today: date) -> None:
             ],
         )
 
-    now = datetime.now(UTC).replace(tzinfo=None)
+    now = utc_now()
     earliest: dict[str, date] = {}
     for booking in bookings:
         if booking.isin is not None:

@@ -8,6 +8,7 @@ from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 from sqlalchemy import select
 
+from expenses.core.clock import local_today
 from expenses.db.models import (
     Category,
     CurrencyCode,
@@ -17,8 +18,8 @@ from expenses.db.models import (
     Transaction,
     TransactionType,
 )
-from expenses.recurrence.engine import RecurringEngine, local_today
 from expenses.services.main import BudgetService
+from expenses.services.recurrence import RecurringEngine
 
 
 def _create_category(

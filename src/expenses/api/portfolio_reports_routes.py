@@ -20,12 +20,12 @@ from expenses.api.portfolio_routes import (
     current_user_id,
 )
 from expenses.api.routes import get_db
+from expenses.core.clock import local_today
 from expenses.db.models import (
     PortfolioAccount,
     PortfolioInstrumentSetting,
     PortfolioTagTarget,
 )
-from expenses.recurrence.engine import local_today
 from expenses.schemas import (
     MAX_AMOUNT_CENTS,
     MAX_LEDGER_DATE,
@@ -132,7 +132,11 @@ def get_year_summary(
     )
 
 
-@router.get("/year-summary.csv", response_class=StreamingResponse)
+@router.get(
+    "/year-summary.csv",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"text/csv": {}}}},
+)
 def get_year_summary_csv(
     year: int = Query(..., ge=MIN_LEDGER_DATE.year, le=MAX_LEDGER_DATE.year),
     table: Literal["bookings", "closed"] = "bookings",

@@ -3,7 +3,7 @@ import logging
 import random
 from calendar import monthrange
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from statistics import median
@@ -28,6 +28,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased, joinedload, selectinload
 
 from expenses.core.app_logging import get_logger, log_event
+from expenses.core.clock import local_today, utc_now
 from expenses.core.config import get_settings
 from expenses.core.localization import translate
 from expenses.core.periods import (
@@ -69,12 +70,6 @@ from expenses.db.models import (
     transaction_tags,
 )
 from expenses.infra.fx_rates import FxQuote, FxRateService
-from expenses.recurrence.engine import (
-    RecurringEngine,
-    _unshifted_date,
-    local_today,
-    next_date_in_range,
-)
 from expenses.schemas import (
     MAX_AMOUNT_CENTS,
     MAX_LEDGER_DATE,
@@ -103,6 +98,11 @@ from expenses.schemas import (
 )
 from expenses.services.auto_categorization import apply_prediction
 from expenses.services.csv_utils import export_transactions, parse_csv
+from expenses.services.recurrence import (
+    RecurringEngine,
+    _unshifted_date,
+    next_date_in_range,
+)
 from expenses.services.rollups import (
     recompute_monthly_rollup,
     recompute_monthly_rollup_for_date,
@@ -237,7 +237,7 @@ class TagService:
                     )
                 ),
             )
-            .values(updated_at=datetime.utcnow())
+            .values(updated_at=utc_now())
             .execution_options(synchronize_session=False)
         )
 
@@ -408,7 +408,7 @@ class TagService:
         tag = self.session.get(Tag, tag_id)
         if not tag or tag.user_id != self.user_id:
             raise ValueError("Tag not found")
-        tag.archived_at = datetime.now(UTC)
+        tag.archived_at = utc_now()
         self.session.commit()
         log_event(logger, logging.INFO, "tag_archived", tag_id=tag.id, name=tag.name)
 
@@ -659,7 +659,7 @@ class TagService:
             target.auto_attach_end_date = source.auto_attach_end_date
         source.auto_attach_start_date = None
         source.auto_attach_end_date = None
-        source.archived_at = datetime.now(UTC)
+        source.archived_at = utc_now()
         self.session.commit()
         return {
             "source_transaction_links": preview["transaction_links"],
@@ -1072,7 +1072,7 @@ class CategoryService:
             raise ValueError(
                 "Uncategorized can't be archived; transactions without a category use it"
             )
-        category.archived_at = datetime.utcnow()
+        category.archived_at = utc_now()
         self.session.commit()
         log_event(
             logger,
@@ -1376,7 +1376,7 @@ class CategoryService:
             .values(category_id=target.id)
         )
 
-        source.archived_at = datetime.now(UTC)
+        source.archived_at = utc_now()
         self.session.commit()
         return {
             "transactions": updated_transactions,
@@ -1949,7 +1949,7 @@ class TransactionService:
             )
         # Tag changes leave the transactions row alone, so stamp it here for the
         # expected_updated_at check.
-        txn.updated_at = datetime.utcnow()
+        txn.updated_at = utc_now()
 
         self.session.flush()
         self.session.refresh(txn, ["category", "tags"])
@@ -2146,7 +2146,7 @@ class TransactionService:
             raise ValueError("Transaction not found")
         if txn.deleted_at is not None:
             return
-        self._set_deleted_at([txn], datetime.utcnow(), commit=commit)
+        self._set_deleted_at([txn], utc_now(), commit=commit)
 
     def restore(self, transaction_id: int, *, commit: bool = True) -> None:
         txn = self.session.get(Transaction, transaction_id)
@@ -2278,7 +2278,7 @@ class TransactionService:
             )
         )
         if active:
-            self._set_deleted_at(active, datetime.utcnow(), commit=True)
+            self._set_deleted_at(active, utc_now(), commit=True)
         return len(active)
 
     def restore_many(self, transaction_ids: list[int]) -> int:

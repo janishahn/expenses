@@ -19,6 +19,7 @@ from typing import Literal
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from expenses.core.clock import local_now
 from expenses.core.periods import month_end
 from expenses.db.models import (
     BalanceAnchor,
@@ -31,7 +32,6 @@ from expenses.db.models import (
     Transaction,
     TransactionType,
 )
-from expenses.recurrence.engine import local_now
 from expenses.schemas import (
     PortfolioAccountValueOut,
     PortfolioBenchmarkOut,

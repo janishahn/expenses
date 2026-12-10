@@ -26,7 +26,6 @@ from expenses.db.models import (
     RuleMatchType,
     TransactionType,
 )
-from expenses.services.category_model import MIN_HISTORY
 
 # Sums of many amounts this large stay exact in SQLite integers and in the
 # clients' floating-point numbers.
@@ -148,6 +147,34 @@ class MobileAuthIdentityOut(OutModel):
     user: Optional[AuthUserOut] = None
     token: Optional[str] = None
     session: Optional[MobileSessionOut] = None
+
+
+class AuthenticatedOut(OutModel):
+    authenticated: bool
+
+
+class AuthIdentityOut(AuthenticatedOut):
+    user: Optional[AuthUserOut] = None
+
+
+class AuthSignupOut(OutModel):
+    created: bool
+    user: AuthUserOut
+
+
+class AuthBootstrapStatusOut(OutModel):
+    setup_required: bool
+    setup_allowed: bool
+    setup_token_required: bool
+    signup_allowed: bool
+    ai_features: list[str]
+    authenticated: bool
+    user: Optional[AuthUserOut] = None
+    uncategorized_count: Optional[int] = None
+
+
+class CsrfTokenOut(OutModel):
+    token: str
 
 
 class MobileStatusOut(OutModel):
@@ -313,6 +340,13 @@ class DurablePurchaseOut(OutModel):
     ended_on: Optional[date] = None
 
 
+class DurablePurchaseMutationOut(OutModel):
+    transaction_id: int
+    expected_lifespan_days: int
+    acquired_on: date
+    ended_on: Optional[date] = None
+
+
 class TransactionBankRowOut(OutModel):
     id: int
     account_label: str
@@ -451,6 +485,69 @@ class DashboardDonutOut(OutModel):
     mode: Optional[Literal["both", "expense-only", "income-only"]] = None
     expense_breakdown: Optional[list[BreakdownItemOut]] = None
     income_breakdown: Optional[list[BreakdownItemOut]] = None
+
+
+class CategoryShareOut(OutModel):
+    id: int
+    name: str
+    amount_cents: int
+    # 0 stays an integer when nothing was spent or earned.
+    percent: int | float
+
+
+class CategoryBreakdownItemOut(CategoryShareOut):
+    category_id: int
+
+
+class CategoryBandSegmentOut(OutModel):
+    category_id: Optional[int] = None
+    name: str
+    icon: Optional[str] = None
+    amount_cents: int
+
+
+class CategoryBandMonthOut(OutModel):
+    month: str
+    # None for a month that ends before the first balance anchor.
+    balance_cents: Optional[int] = None
+    total_cents: int
+    segments: list[CategoryBandSegmentOut]
+
+
+class CategoryBandsOut(OutModel):
+    months: list[CategoryBandMonthOut]
+
+
+class TagDetailDonutOut(OutModel):
+    mode: Literal["both"]
+    expense_breakdown: list[CategoryShareOut]
+    income_breakdown: list[CategoryShareOut]
+    has_any_transactions: bool
+
+
+class TagDetailTransactionOut(OutModel):
+    id: int
+    date: date
+    # Preformatted with the configured zone's offset, which may include seconds.
+    occurred_at: str
+    type: TransactionType
+    amount_cents: int
+    net_amount_cents: int
+    reimbursed_total_cents: int
+    is_reimbursement: bool
+    category: Optional[CategorySummaryOut] = None
+    title: Optional[str] = None
+    description: Optional[str] = None
+    tags: list[TransactionTagOut]
+
+
+class TagDetailOut(OutModel):
+    tag: TagMutationOut
+    period: PeriodOut
+    kpis: DashboardKpisOut
+    sparklines: DashboardSparklinesOut
+    donut: TagDetailDonutOut
+    transactions: list[TagDetailTransactionOut]
 
 
 class DashboardDurablePurchaseOut(OutModel):
@@ -924,6 +1021,10 @@ class AdminLogsResponseOut(OutModel):
 
 class AdminPurgeDeletedIn(BaseModel):
     days: int = Field(default=30, ge=1)
+
+
+class SystemHealthValidationOverrideOut(OutModel):
+    profile: Optional[Literal["healthy", "warm", "critical"]] = None
 
 
 class AdminPurgeDeletedOut(StatusOut):
@@ -1619,6 +1720,10 @@ class IngestTokenMetadataOut(OutModel):
     created_at: datetime
     updated_at: datetime
     last_used_at: Optional[datetime] = None
+
+
+# Labelled transactions a user needs before the category model trains.
+MIN_HISTORY = 60
 
 
 class AutoCategorizationSettingsIn(BaseModel):

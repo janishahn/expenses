@@ -17,13 +17,14 @@ import time
 from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import BinaryIO, Literal
 
 from pydantic import ValidationError
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from expenses.core.clock import utc_now
 from expenses.core.localization import translate
 from expenses.db.models import (
     Instrument,
@@ -836,7 +837,7 @@ def _plan(
     }
     # New rows get ids after every stored one, in file order, as inserts will.
     next_id = (db.scalar(select(func.max(PortfolioTransaction.id))) or 0) + 1
-    created_at = datetime.now(UTC).replace(tzinfo=None)
+    created_at = utc_now()
     stored_bookings = depot_transactions(db, parsed.account_id)
     # Stored bookings by what a row from another source must repeat.
     repeats: dict[tuple, list[PortfolioTransaction]] = defaultdict(list)

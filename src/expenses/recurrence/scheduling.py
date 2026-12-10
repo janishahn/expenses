@@ -14,6 +14,7 @@ from expenses.ai.service import (
     run_nightly_receipt_jobs,
 )
 from expenses.core.app_logging import get_logger, log_event
+from expenses.core.clock import utc_now
 from expenses.core.config import get_settings
 from expenses.db.models import LLMJob
 from expenses.db.session import engine, session_scope
@@ -60,7 +61,7 @@ class SchedulerManager:
 
     def _run_assistant_chat_prune(self) -> None:
         with session_scope() as session:
-            deleted = prune_chats(session, datetime.utcnow())
+            deleted = prune_chats(session, utc_now())
             if deleted:
                 log_event(
                     logger,

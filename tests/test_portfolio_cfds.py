@@ -4,8 +4,8 @@ from fastapi.testclient import TestClient
 from test_market_data import FakeMarket
 
 from expenses.api import portfolio_cfd_routes
+from expenses.core.clock import local_today
 from expenses.db.models import MarketSeries, PortfolioCfd, PortfolioCfdFee
-from expenses.recurrence.engine import local_today
 from expenses.services.portfolio.analytics import Ledger, holdings, performance
 from expenses.services.portfolio.cfds import CfdBook, Cfds
 from expenses.services.portfolio.valuation import PriceBook

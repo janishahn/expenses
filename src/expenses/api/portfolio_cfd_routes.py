@@ -6,7 +6,7 @@ Yahoo is asked before anything is written, so no SQLite write lock waits on it.
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from expenses.api.portfolio_routes import _not_found, current_user_id
 from expenses.api.routes import get_db
+from expenses.core.clock import local_today, utc_now
 from expenses.core.localization import translate
 from expenses.db.models import (
     MarketSeries,
@@ -22,7 +23,6 @@ from expenses.db.models import (
     PortfolioCfdFee,
 )
 from expenses.infra.market_data import MarketDataError, new_client, yahoo
-from expenses.recurrence.engine import local_today
 from expenses.schemas import (
     PortfolioCfdFeeIn,
     PortfolioCfdFeeOut,
@@ -178,9 +178,7 @@ def create_cfd(
 ):
     _paper_depot(db, user_id, data.account_id)
     series = _store_series(db, data.symbol, data.margin_currency, data.opened_on)
-    cfd = PortfolioCfd(
-        user_id=user_id, created_at=datetime.now(UTC).replace(tzinfo=None)
-    )
+    cfd = PortfolioCfd(user_id=user_id, created_at=utc_now())
     _apply(cfd, data, series)
     db.add(cfd)
     db.commit()

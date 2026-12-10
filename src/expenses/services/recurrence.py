@@ -1,14 +1,13 @@
 import logging
 from datetime import date, datetime, time, timedelta
 from typing import Optional, Protocol
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from expenses.core.app_logging import get_logger, log_event
-from expenses.core.config import get_settings
+from expenses.core.clock import local_today
 from expenses.db.models import (
     CurrencyCode,
     IntervalUnit,
@@ -20,14 +19,6 @@ from expenses.infra.fx_rates import FxRateService
 from expenses.services.rollups import recompute_monthly_rollup_for_date
 
 logger = get_logger("expenses.recurrence")
-
-
-def local_now() -> datetime:
-    return datetime.now(ZoneInfo(get_settings().timezone))
-
-
-def local_today() -> date:
-    return local_now().date()
 
 
 def days_in_month(year: int, month: int) -> int:

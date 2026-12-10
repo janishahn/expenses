@@ -2,7 +2,7 @@ import contextlib
 import sqlite3
 from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, DecimalException
 from pathlib import Path
 from typing import Optional
 
@@ -18,7 +18,6 @@ from expenses.db.models import (
     Transaction,
     TransactionType,
 )
-from expenses.recurrence.engine import calculate_next_date
 from expenses.schemas import (
     MAX_AMOUNT_CENTS,
     MAX_LEDGER_DATE,
@@ -26,6 +25,7 @@ from expenses.schemas import (
     MIN_LEDGER_DATE,
 )
 from expenses.services import get_current_user_id, rebuild_monthly_rollups
+from expenses.services.recurrence import calculate_next_date
 
 
 @dataclass(frozen=True)
@@ -63,10 +63,20 @@ class LegacyDBPreview:
     warnings: list[str]
 
 
+def _legacy_text(value: bytes) -> str:
+    try:
+        return value.decode()
+    except UnicodeDecodeError as exc:
+        raise ValueError(
+            translate("Legacy DB contains text that is not UTF-8")
+        ) from exc
+
+
 def _connect_readonly(path: Path) -> sqlite3.Connection:
     uri = f"file:{path.resolve()}?mode=ro"
     con = sqlite3.connect(uri, uri=True)
     con.row_factory = sqlite3.Row
+    con.text_factory = _legacy_text
     with contextlib.suppress(sqlite3.OperationalError):
         con.execute("PRAGMA query_only=ON;")
     return con
@@ -139,7 +149,7 @@ def _parse_legacy_datetime(value: str) -> datetime:
 def _parse_amount_cents(amount_text: str) -> int:
     try:
         cents = int((Decimal(amount_text) * 100).quantize(Decimal("1")))
-    except InvalidOperation as exc:
+    except DecimalException as exc:
         raise ValueError(
             translate("Invalid legacy amount: {amount_text}", amount_text=amount_text)
         ) from exc
@@ -170,6 +180,27 @@ def _check_legacy_rule(
         raise ValueError(
             translate(
                 "Recurring '{description}': start date must be between {MIN_LEDGER_DATE} and {MAX_LEDGER_DATE}",
+                description=description,
+                MIN_LEDGER_DATE=MIN_LEDGER_DATE,
+                MAX_LEDGER_DATE=MAX_LEDGER_DATE,
+            )
+        )
+
+
+def _check_legacy_transaction(
+    description: str, amount_cents: int, txn_date: date
+) -> None:
+    if amount_cents > MAX_AMOUNT_CENTS:
+        raise ValueError(
+            translate(
+                "Transaction '{description}': amount is too large",
+                description=description,
+            )
+        )
+    if not MIN_LEDGER_DATE <= txn_date <= MAX_LEDGER_DATE:
+        raise ValueError(
+            translate(
+                "Transaction '{description}': date must be between {MIN_LEDGER_DATE} and {MAX_LEDGER_DATE}",
                 description=description,
                 MIN_LEDGER_DATE=MIN_LEDGER_DATE,
                 MAX_LEDGER_DATE=MAX_LEDGER_DATE,
@@ -226,6 +257,19 @@ class LegacySQLiteImportService:
             max_d = (
                 _parse_legacy_datetime(row["max_d"]).date() if row["max_d"] else None
             )
+
+            # Every row the commit would store must fit the ledger, so a file
+            # it would refuse is refused here.
+            cur.execute(
+                "select description, cast(amount as text) as amount_text, "
+                "transaction_date from transactions"
+            )
+            for r in cur:
+                _check_legacy_transaction(
+                    str(r["description"]),
+                    _parse_amount_cents(str(r["amount_text"])),
+                    _parse_legacy_datetime(str(r["transaction_date"])).date(),
+                )
 
             cur.execute(
                 "select count(*) as n from transactions "
@@ -559,12 +603,15 @@ class LegacySQLiteImportService:
                             skipped_recurring_duplicates += 1
                             continue
 
+                amount_cents = _parse_amount_cents(str(r["amount_text"]))
+                _check_legacy_transaction(str(r["description"]), amount_cents, txn_date)
+
                 txn = Transaction(
                     user_id=self.user_id,
                     date=txn_date,
                     occurred_at=dt,
                     type=txn_type,
-                    amount_cents=_parse_amount_cents(str(r["amount_text"])),
+                    amount_cents=amount_cents,
                     category_id=category_id,
                     title=title,
                     origin_rule_id=origin_rule_id,
