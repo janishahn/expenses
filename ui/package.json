@@ -6,9 +6,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node scripts/bundle-budget.mjs",
     "gen:api": "openapi-typescript ../ios/ExpensesApp/Contract/openapi.json -o src/app/api-schema.ts --default-non-nullable=false",
-    "lint": "openapi-typescript ../ios/ExpensesApp/Contract/openapi.json -o src/app/api-schema.ts --default-non-nullable=false --check && oxlint --type-aware --report-unused-disable-directives && node lint/css.js",
+    "lint": "openapi-typescript ../ios/ExpensesApp/Contract/openapi.json -o src/app/api-schema.ts --default-non-nullable=false --check && oxlint --type-aware --deny-warnings --report-unused-disable-directives && node lint/css.js",
     "preview": "vite preview",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium firefox webkit",

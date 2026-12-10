@@ -25,6 +25,18 @@
       {
         "name": "parseFloat",
         "message": "Read amounts with parseAmountCents; a float drops or misreads cents."
+      },
+      {
+        "name": "alert",
+        "message": "DESIGN.md bans native dialogs; use the kit's Dialog, its confirmation variant, or a TextField."
+      },
+      {
+        "name": "confirm",
+        "message": "DESIGN.md bans native dialogs; use the kit's Dialog, its confirmation variant, or a TextField."
+      },
+      {
+        "name": "prompt",
+        "message": "DESIGN.md bans native dialogs; use the kit's Dialog, its confirmation variant, or a TextField."
       }
     ],
     "no-restricted-properties": [
@@ -33,6 +45,21 @@
         "object": "Number",
         "property": "parseFloat",
         "message": "Read amounts with parseAmountCents; a float drops or misreads cents."
+      },
+      {
+        "object": "window",
+        "property": "alert",
+        "message": "DESIGN.md bans native dialogs; use the kit's Dialog, its confirmation variant, or a TextField."
+      },
+      {
+        "object": "window",
+        "property": "confirm",
+        "message": "DESIGN.md bans native dialogs; use the kit's Dialog, its confirmation variant, or a TextField."
+      },
+      {
+        "object": "window",
+        "property": "prompt",
+        "message": "DESIGN.md bans native dialogs; use the kit's Dialog, its confirmation variant, or a TextField."
       }
     ],
     "typescript/ban-ts-comment": "error",

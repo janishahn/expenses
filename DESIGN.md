@@ -1013,15 +1013,21 @@ change to this document.
 - Local rule `design/no-hand-formatted-numbers`, in `src/pages/` and
   `src/app/` outside `format.ts`: no `toFixed`, no percent or sign built in a
   template, concatenation, or JSX text.
+- `no-restricted-globals` and `no-restricted-properties`: no native `alert`,
+  `confirm`, or `prompt`.
 - Keep `react/exhaustive-deps`, `rules-of-hooks`, `only-export-components`, and
-  the TypeScript rules.
+  the TypeScript rules. Warnings fail the lint run.
 
 **CSS check.** `ui/lint/css.js` runs with `npm run lint` and rejects, in every
 stylesheet under `ui/src/`: a font size that is not a `--text-*` or
 `--print-text-*` token; a weight other than 400, 500, or 600; a weight change
 on a selected, current, pressed, or checked selector; `:hover` outside
 `@media (hover: hover)`; content hidden at rest that only hover reveals;
-`transition: all`; `ease-in`; and `scale(0)`.
+`transition: all`; `ease-in`; `scale(0)`; a transition or keyframe that
+animates anything but `transform` and `opacity` (the Assistant's `shimmer`
+excepted); a blurred `box-shadow` outside `var(--float-shadow)`;
+`backdrop-filter`; a gradient outside a `mask` or the Assistant's `.working`
+highlight; and remote `url()` or `@import`.
 
 **Layout checks.** The desktop route theme audit and the mobile surface
 contracts measure every canonical surface: no truncated element holds an
