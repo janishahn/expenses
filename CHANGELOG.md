@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.6] - 2026-12-10
+
+### Changed
+- On iPhone, the Assistant's attach button shows a plus instead of a photo.
+
+### Fixed
+- On iPhone, the Assistant's attach and send buttons sit centered on the text you type at every text size. At the default and smaller sizes they sat slightly low. Company logos, Allocation legend dots, AI Usage color squares and the retraining spinner center on their row's first line, and the Copy and Retry buttons under an answer line up with its text.
+
 ## [0.10.5] - 2026-12-10
 
 ### Changed
@@ -828,7 +836,8 @@ Initial public source-available release.
 - Optional, disabled-by-default LLM assistance through an OpenAI-compatible endpoint.
 - Docker and bare-metal deployment paths, with a recommended Tailscale tailnet serving model.
 
-[Unreleased]: https://github.com/janishahn/expenses/compare/v0.10.5...HEAD
+[Unreleased]: https://github.com/janishahn/expenses/compare/v0.10.6...HEAD
+[0.10.6]: https://github.com/janishahn/expenses/compare/v0.10.5...v0.10.6
 [0.10.5]: https://github.com/janishahn/expenses/compare/v0.10.4...v0.10.5
 [0.10.4]: https://github.com/janishahn/expenses/compare/v0.10.3...v0.10.4
 [0.10.3]: https://github.com/janishahn/expenses/compare/v0.10.2...v0.10.3
