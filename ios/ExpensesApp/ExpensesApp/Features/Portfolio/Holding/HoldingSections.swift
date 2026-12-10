@@ -306,7 +306,7 @@ struct HoldingWarningsSection: View {
         if let split = facts.holding?.pendingSplit {
             Section {
                 VStack(alignment: .leading, spacing: Spacing.s) {
-                    warning(AppLanguage.text("A \(split.ratio) split on \(AppFormatters.portfolioShortDate(split.on)) is not booked, so shares and gains do not match the price"))
+                    warning(AppLanguage.text("A \(split.ratio) split on \(AppFormatters.portfolioShortDate(split.on)) is not booked"))
                     Button("Book Split") {
                         bookSplit(split)
                     }
@@ -365,7 +365,7 @@ struct HoldingLotsSection: View {
         let lots = facts.lots
         Section {
             if lots.isEmpty {
-                Text(facts.unpriced == nil ? AppLanguage.text("No open lots") : AppLanguage.text("Lots show once the security has a price"))
+                Text(AppLanguage.text("No open lots"))
                     .foregroundStyle(.secondary)
             }
             ForEach(lots.prefix(3)) { lot in

@@ -392,7 +392,7 @@ function DividendsPage() {
   const estimateMetric: Metric = {
     ...term("Next 12 months, estimate"),
     value: income.data ? <Amount cents={income.data.projected_gross_cents} /> : "–",
-    detail: income.data ? t("Before tax") : income.isLoading ? undefined : t("Unavailable"),
+    detail: income.data || income.isLoading ? undefined : t("Unavailable"),
   }
 
   return (

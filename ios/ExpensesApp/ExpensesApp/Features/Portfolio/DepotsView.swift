@@ -136,11 +136,11 @@ struct DepotEditSheet: View {
                         .fieldError(nameError)
                     TextField("Institution", text: $institution)
                         .submitLabel(.done)
-                    Toggle("Paper depot", isOn: $paper)
-                } footer: {
-                    // The consequence of a paper depot, while the switch is on.
-                    if paper {
-                        Text("A paper depot stays out of all totals, net worth and the year summary.")
+                    Toggle(isOn: $paper) {
+                        HStack(spacing: Spacing.s) {
+                            Text("Paper depot")
+                            InfoButton(AppLanguage.text("About paper depots"), text: Glossary.paperDepot)
+                        }
                     }
                 }
                 .expensesRowBackground()

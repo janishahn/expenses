@@ -265,8 +265,6 @@ export function CompareDialog({ current, onClose }: { current: PortfolioInstrume
       }}
       title={t("Compare with")}
       size="narrow"
-      // The comparison is its price alone, so a distributing ETF would leave out its payouts.
-      warning={t("Use an accumulating ETF: dividends aren't counted.")}
       footer={
         <>
           <Button variant="ghost" disabled={save.isPending} onClick={onClose}>{t("Cancel")}</Button>

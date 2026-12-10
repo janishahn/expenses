@@ -136,8 +136,11 @@ struct SymbolSheet: View {
                                 symbol = String(symbol.prefix(32))
                             }
                         }
-                } footer: {
-                    Text("The symbol and its prices change for everyone who holds this security.")
+                } header: {
+                    HStack(spacing: Spacing.s) {
+                        Text("Yahoo symbol")
+                        InfoButton(AppLanguage.text("About Yahoo symbols"), text: Glossary.yahooSymbol)
+                    }
                 }
                 .expensesRowBackground()
 

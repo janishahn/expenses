@@ -277,6 +277,58 @@ extension View {
     }
 }
 
+/// An info button beside a label that opens an explanation in a popover, as the web's term
+/// popovers do. Explanations live here, not in footers or notes on the screen.
+struct InfoButton: View {
+    let accessibilityLabel: String
+    let text: String
+    @State private var showing = false
+
+    init(_ accessibilityLabel: String, text: String) {
+        self.accessibilityLabel = accessibilityLabel
+        self.text = text
+    }
+
+    var body: some View {
+        Button {
+            showing = true
+        } label: {
+            Image(systemName: "info.circle")
+                .font(.body)
+                .foregroundStyle(.secondary)
+                .expandedTouchArea()
+        }
+        // Borderless, so in a form row only the icon opens it.
+        .buttonStyle(.borderless)
+        .accessibilityLabel(accessibilityLabel)
+        // Below the icon: an icon near a sheet's top has no room above it, and beside it
+        // the popover's fixed width clips the text.
+        .popover(isPresented: $showing, arrowEdge: .top) {
+            Text(text)
+                .font(.subheadline)
+                // Color.primary, not the hierarchical .primary, which resolves to the gray of
+                // a section header the button sits in.
+                .foregroundStyle(Color.primary)
+                .padding()
+                .fixedSize(horizontal: false, vertical: true)
+                .popoverWidth()
+        }
+    }
+}
+
+/// Definitions of the web's glossary terms (`ui/src/app/terms.ts`), word for word.
+enum Glossary {
+    static var comparison: String {
+        AppLanguage.text("The chosen ETF's price change over the same range, from its first price if that comes later. An accumulating ETF's price includes its dividends; your return is after taxes and fees, the ETF's is not.")
+    }
+    static var paperDepot: String {
+        AppLanguage.text("A depot for trying ideas or mirroring another depot. It counts only when chosen on its own, never in All depots, net worth or the year summary.")
+    }
+    static var yahooSymbol: String {
+        AppLanguage.text("The Yahoo Finance listing the prices come from, such as EUNL.DE. It is shared by everyone who holds the security.")
+    }
+}
+
 /// A section header that opens the full screen for its content.
 struct SectionLink: View {
     let title: String

@@ -1451,12 +1451,12 @@
         }
       }
     },
-    "A %@ split on %@ is not booked, so shares and gains do not match the price": {
+    "A %@ split on %@ is not booked": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Split im Verhältnis %@ vom %@ fehlt in den Buchungen. Dadurch passen Stückzahl und Gewinne nicht zum Kurs."
+            "value": "Der Split im Verhältnis %@ vom %@ fehlt in den Buchungen."
           }
         }
       }
@@ -1471,22 +1471,22 @@
         }
       }
     },
+    "A depot for trying ideas or mirroring another depot. It counts only when chosen on its own, never in All depots, net worth or the year summary.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit diesem Depot können Sie Ideen ausprobieren oder ein anderes Depot nachbilden. Es fließt nur ein, wenn Sie es einzeln auswählen. Unter „Alle Depots“, im Nettovermögen und in der Jahresübersicht bleibt es außen vor."
+          }
+        }
+      }
+    },
     "A monthly budget for %@ already exists for this period. Edit that budget instead.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Für „%@“ gibt es in diesem Zeitraum bereits ein Monatsbudget. Bearbeiten Sie das vorhandene Budget."
-          }
-        }
-      }
-    },
-    "A paper depot stays out of all totals, net worth and the year summary.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ein Musterdepot fließt weder in die Gesamtsummen noch in das Nettovermögen oder die Jahresübersicht ein."
           }
         }
       }
@@ -1547,6 +1547,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "KI-Nutzung"
+          }
+        }
+      }
+    },
+    "About Yahoo symbols": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Über Yahoo-Symbole"
+          }
+        }
+      }
+    },
+    "About paper depots": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Über Musterdepots"
+          }
+        }
+      }
+    },
+    "About the comparison": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Über den Vergleich"
           }
         }
       }
@@ -7151,16 +7181,6 @@
         }
       }
     },
-    "Imported holdings. Add order statements any time for the history before them.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bestände importiert. Für frühere Buchungen können Sie jederzeit Wertpapierabrechnungen hinzufügen."
-          }
-        }
-      }
-    },
     "Importing…": {
       "localizations": {
         "de": {
@@ -8187,16 +8207,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kauftranchen"
-          }
-        }
-      }
-    },
-    "Lots show once the security has a price": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kauftranchen werden angezeigt, sobald ein Wertpapierkurs verfügbar ist"
           }
         }
       }
@@ -13281,6 +13291,16 @@
         }
       }
     },
+    "The Yahoo Finance listing the prices come from, such as EUNL.DE. It is shared by everyone who holds the security.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Kurskürzel bei Yahoo Finance, zum Beispiel EUNL.DE. Es gilt für alle, die das Wertpapier im Depot haben."
+          }
+        }
+      }
+    },
     "The bank file of %@ shows %@ fewer shares than booked": {
       "localizations": {
         "de": {
@@ -13347,6 +13367,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Vorschau der Änderung konnte nicht erstellt werden."
+          }
+        }
+      }
+    },
+    "The chosen ETF's price change over the same range, from its first price if that comes later. An accumulating ETF's price includes its dividends; your return is after taxes and fees, the ETF's is not.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Kursentwicklung des gewählten ETF im selben Zeitraum. Liegt der erste verfügbare Kurs später, beginnt der Vergleich erst dann. Bei thesaurierenden ETFs sind reinvestierte Dividenden im Kurs enthalten. Steuern und Gebühren sind in Ihrer Rendite berücksichtigt. Beim ETF-Vergleich bleiben sie unberücksichtigt."
           }
         }
       }
@@ -13507,16 +13537,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Vorschlag konnte nicht abgelehnt werden."
-          }
-        }
-      }
-    },
-    "The symbol and its prices change for everyone who holds this security.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das neue Symbol und die zugehörigen Kurse gelten für alle, die dieses Wertpapier im Depot haben."
           }
         }
       }
@@ -14857,16 +14877,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lokalen Server verwenden"
-          }
-        }
-      }
-    },
-    "Use an accumulating ETF: dividends aren't counted.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wählen Sie einen thesaurierenden ETF. Ausgezahlte Dividenden fließen nicht in den Kursvergleich ein."
           }
         }
       }
@@ -19005,26 +19015,6 @@
         }
       }
     },
-    "recent average spending": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "durchschnittliche Ausgaben der letzten Monate"
-          }
-        }
-      }
-    },
-    "recurring only": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "nur wiederkehrende"
-          }
-        }
-      }
-    },
     "recurring rule": {
       "localizations": {
         "de": {
@@ -19051,16 +19041,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Erstattung"
-          }
-        }
-      }
-    },
-    "seasonal average spending": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "saisonaler Ausgabendurchschnitt"
           }
         }
       }

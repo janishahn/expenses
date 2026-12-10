@@ -84,7 +84,6 @@ export function DepotDialog({
       }}
       title={depot ? t("Edit depot") : t("Add depot")}
       size="narrow"
-      warning={paper ? t("A paper depot stays out of all totals, net worth and the year summary.") : undefined}
       footerStart={
         depot ? (
           <>

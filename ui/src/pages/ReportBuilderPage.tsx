@@ -268,7 +268,7 @@ function ReportBuilderPage() {
               />
             </Property>
             {runningBalance ? (
-              <Property label={t("Sort")}>{t("Oldest first, for the running balance")}</Property>
+              <Property label={t("Sort")}>{t("Oldest first")}</Property>
             ) : (
               <Property label={t("Sort")} editable>
                 <Menu label={t("Sort")} align="start" trigger={<PropertyButton>{sort === "newest" ? t("Newest first") : t("Oldest first")}</PropertyButton>}>
