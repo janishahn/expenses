@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.7] - 2026-12-10
+
+### Added
+- Paper depots track CFDs on the web and iPhone: leveraged long and short positions on any Yahoo symbol, including underlyings without an ISIN such as gold or bitcoin. A CFDs card below Holdings lists open and closed positions with their leverage, result and value, and the depot's CFD fees. A CFD is worth its margin plus its result. Prices stay in the underlying's currency, and the margin and result are converted at that day's exchange rate. A position without a price or rate stays unvalued. The margin counts as paid in on the opening day, the value at the close price as paid out on the closing day, and fees lower the value from their date. The allocation shows the CFDs as one slice. The daily market job keeps the underlyings' closes current. A paper depot with CFDs can't become a real depot. Migration `202612111200` adds the market series, CFD and CFD fee tables; the API adds `/api/portfolio/accounts/{id}/cfds`, `/api/portfolio/cfds`, `/api/portfolio/cfd-fees` and `/api/portfolio/cfd-underlyings/lookup`.
+
 ## [0.10.6] - 2026-12-10
 
 ### Changed
@@ -836,7 +841,8 @@ Initial public source-available release.
 - Optional, disabled-by-default LLM assistance through an OpenAI-compatible endpoint.
 - Docker and bare-metal deployment paths, with a recommended Tailscale tailnet serving model.
 
-[Unreleased]: https://github.com/janishahn/expenses/compare/v0.10.6...HEAD
+[Unreleased]: https://github.com/janishahn/expenses/compare/v0.10.7...HEAD
+[0.10.7]: https://github.com/janishahn/expenses/compare/v0.10.6...v0.10.7
 [0.10.6]: https://github.com/janishahn/expenses/compare/v0.10.5...v0.10.6
 [0.10.5]: https://github.com/janishahn/expenses/compare/v0.10.4...v0.10.5
 [0.10.4]: https://github.com/janishahn/expenses/compare/v0.10.3...v0.10.4
