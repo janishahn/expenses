@@ -104,7 +104,8 @@ def parse_amount(value: str, *, allow_negative: bool = False) -> int:
 def parse_csv(
     content: str, *, max_rows: int | None = None
 ) -> tuple[list[CSVRow], list[str]]:
-    reader = csv.DictReader(StringIO(content))
+    # newline="" reads a lone carriage return as a line break, as csv expects.
+    reader = csv.DictReader(StringIO(content, newline=""))
     rows: list[CSVRow] = []
     errors: list[str] = []
     idx = 0
@@ -157,9 +158,15 @@ def parse_csv(
                 errors.append(
                     translate("Row {idx}: {exc}", idx=idx, exc=translate(str(exc)))
                 )
-    except csv.Error as exc:
-        # Such as a cell past the csv module's field limit.
-        errors.append(translate("Row {idx}: {exc}", idx=idx + 1, exc=str(exc)))
+    except csv.Error:
+        # The only error a lenient reader raises: a cell past the field limit.
+        errors.append(
+            translate(
+                "Row {row}: a cell is longer than {limit} characters",
+                row=idx + 1,
+                limit=csv.field_size_limit(),
+            )
+        )
     return rows, errors
 
 

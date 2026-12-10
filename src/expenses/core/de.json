@@ -384,6 +384,7 @@
   "Row {index}: {exc}": "Zeile {index}: {exc}",
   "Row {number}: more cells than columns; quote values that contain '{delimiter}'": "Zeile {number}: mehr Zellen als Spalten. Setzen Sie Werte mit „{delimiter}“ in Anführungszeichen",
   "Row {number}: {exc}": "Zeile {number}: {exc}",
+  "Row {row}: a cell is longer than {limit} characters": "Zeile {row}: Eine Zelle ist länger als {limit} Zeichen",
   "Row {value}: Amount is too large": "Zeile {value}: Betrag ist zu groß",
   "Row {value}: Date must fall between {MIN_LEDGER_DATE} and {MAX_LEDGER_DATE}": "Zeile {value}: Das Datum muss zwischen {MIN_LEDGER_DATE} und {MAX_LEDGER_DATE} liegen",
   "Row {value}: IsReimbursement can only be set for income transactions": "Zeile {value}: IsReimbursement darf nur bei Einnahmen gesetzt werden",

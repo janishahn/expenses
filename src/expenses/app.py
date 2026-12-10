@@ -62,12 +62,14 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
         csrf_secret_source=settings.csrf_secret_source,
     )
     scheduler_manager.start()
-    yield
-    # A restart would otherwise drop running answers; stopped ones keep what they wrote.
-    await stop_turns()
-    scheduler_manager.stop()
-    log_event(app_logger, 20, "app_shutdown")
-    shutdown_logging()
+    try:
+        yield
+    finally:
+        # A restart would otherwise drop running answers; stopped ones keep what they wrote.
+        await stop_turns()
+        scheduler_manager.stop()
+        log_event(app_logger, 20, "app_shutdown")
+        shutdown_logging()
 
 
 app = FastAPI(title="Expense Tracker", lifespan=lifespan)

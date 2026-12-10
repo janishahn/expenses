@@ -1663,13 +1663,13 @@
           }
         },
         "required": [
-          "authenticated",
-          "user",
           "setup_required",
           "setup_allowed",
           "setup_token_required",
           "signup_allowed",
           "ai_features",
+          "authenticated",
+          "user",
           "uncategorized_count"
         ],
         "title": "AuthBootstrapStatusOut",
@@ -4336,8 +4336,15 @@
             "type": "string"
           },
           "percent": {
-            "title": "Percent",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Percent"
           }
         },
         "required": [
@@ -4600,8 +4607,15 @@
             "type": "string"
           },
           "percent": {
-            "title": "Percent",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Percent"
           }
         },
         "required": [
@@ -5816,10 +5830,10 @@
           }
         },
         "required": [
+          "transaction_id",
           "expected_lifespan_days",
           "acquired_on",
-          "ended_on",
-          "transaction_id"
+          "ended_on"
         ],
         "title": "DurablePurchaseMutationOut",
         "type": "object"
@@ -14498,7 +14512,6 @@
             "type": "integer"
           },
           "occurred_at": {
-            "format": "date-time",
             "title": "Occurred At",
             "type": "string"
           },

@@ -187,6 +187,27 @@ def _check_legacy_rule(
         )
 
 
+def _check_legacy_transaction(
+    description: str, amount_cents: int, txn_date: date
+) -> None:
+    if amount_cents > MAX_AMOUNT_CENTS:
+        raise ValueError(
+            translate(
+                "Transaction '{description}': amount is too large",
+                description=description,
+            )
+        )
+    if not MIN_LEDGER_DATE <= txn_date <= MAX_LEDGER_DATE:
+        raise ValueError(
+            translate(
+                "Transaction '{description}': date must be between {MIN_LEDGER_DATE} and {MAX_LEDGER_DATE}",
+                description=description,
+                MIN_LEDGER_DATE=MIN_LEDGER_DATE,
+                MAX_LEDGER_DATE=MAX_LEDGER_DATE,
+            )
+        )
+
+
 def _interval_unit_from_legacy(recurrence_type: str) -> Optional[IntervalUnit]:
     rt = recurrence_type.strip().lower()
     if rt == "monthly":
@@ -236,6 +257,19 @@ class LegacySQLiteImportService:
             max_d = (
                 _parse_legacy_datetime(row["max_d"]).date() if row["max_d"] else None
             )
+
+            # Every row the commit would store must fit the ledger, so a file
+            # it would refuse is refused here.
+            cur.execute(
+                "select description, cast(amount as text) as amount_text, "
+                "transaction_date from transactions"
+            )
+            for r in cur:
+                _check_legacy_transaction(
+                    str(r["description"]),
+                    _parse_amount_cents(str(r["amount_text"])),
+                    _parse_legacy_datetime(str(r["transaction_date"])).date(),
+                )
 
             cur.execute(
                 "select count(*) as n from transactions "
@@ -570,22 +604,7 @@ class LegacySQLiteImportService:
                             continue
 
                 amount_cents = _parse_amount_cents(str(r["amount_text"]))
-                if amount_cents > MAX_AMOUNT_CENTS:
-                    raise ValueError(
-                        translate(
-                            "Transaction '{description}': amount is too large",
-                            description=r["description"],
-                        )
-                    )
-                if not MIN_LEDGER_DATE <= txn_date <= MAX_LEDGER_DATE:
-                    raise ValueError(
-                        translate(
-                            "Transaction '{description}': date must be between {MIN_LEDGER_DATE} and {MAX_LEDGER_DATE}",
-                            description=r["description"],
-                            MIN_LEDGER_DATE=MIN_LEDGER_DATE,
-                            MAX_LEDGER_DATE=MAX_LEDGER_DATE,
-                        )
-                    )
+                _check_legacy_transaction(str(r["description"]), amount_cents, txn_date)
 
                 txn = Transaction(
                     user_id=self.user_id,

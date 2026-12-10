@@ -210,6 +210,15 @@ def _read_csv_rows(content: bytes) -> Iterator[list[str]]:
     return csv.reader(chain([first_line], lines), delimiter=delimiter)
 
 
+def _cell_too_long(row: int) -> str:
+    # The only error a lenient reader raises on lines split as above.
+    return translate(
+        "Row {row}: a cell is longer than {limit} characters",
+        row=row,
+        limit=csv.field_size_limit(),
+    )
+
+
 def parse_commerzbank_csv(
     content: bytes, *, account_label: str, max_rows: int | None = None
 ) -> tuple[list[ParsedBankStatementRow], list[str]]:
@@ -218,8 +227,8 @@ def parse_commerzbank_csv(
         header_cells = next(csv_rows, None)
     except UnicodeDecodeError:
         return [], [translate("The CSV file is neither UTF-8 nor Windows-1252 text")]
-    except csv.Error as exc:
-        return [], [translate("Row {index}: {exc}", index=1, exc=str(exc))]
+    except csv.Error:
+        return [], [_cell_too_long(1)]
     if header_cells is None:
         return [], ["CSV file is empty"]
 
@@ -332,9 +341,8 @@ def parse_commerzbank_csv(
                         "Row {index}: {exc}", index=index, exc=translate(str(exc))
                     )
                 )
-    except csv.Error as exc:
-        # Such as a cell past the csv module's field limit.
-        errors.append(translate("Row {index}: {exc}", index=index + 1, exc=str(exc)))
+    except csv.Error:
+        errors.append(_cell_too_long(index + 1))
     if not parsed_rows and not errors:
         errors.append(translate("No statement rows found"))
     return parsed_rows, errors

@@ -8208,10 +8208,7 @@ export interface components {
             is_reimbursement: boolean;
             /** Net Amount Cents */
             net_amount_cents: number;
-            /**
-             * Occurred At
-             * Format: date-time
-             */
+            /** Occurred At */
             occurred_at: string;
             /** Reimbursed Total Cents */
             reimbursed_total_cents: number;

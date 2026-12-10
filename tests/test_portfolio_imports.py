@@ -14,7 +14,7 @@ from test_market_data import _user
 from expenses.db.models import Base, Instrument, PortfolioTransaction
 from expenses.infra.market_data import MarketDataError
 from expenses.infra.market_data.consorsbank import Security
-from expenses.schemas import MAX_AMOUNT_CENTS, MAX_QUANTITY_E8, PortfolioTransactionIn
+from expenses.schemas import PortfolioTransactionIn
 from expenses.services.portfolio import imports
 from expenses.services.portfolio.imports import (
     consorsbank,
@@ -279,9 +279,9 @@ german_number = st.tuples(st.integers(0, 10**22), st.integers(0, 99)).map(
     day=st.one_of(st.just("05.12.2026"), hostile_cell),
     cut=st.integers(0, 2000),
 )
-# A cost past what the ledger stores read as a position.
+# A cost past what the database stores read as a position.
 @example(
-    position=("", "716460", "0,01", "10.000.000.000,01"),
+    position=("", "716460", "0,01", "100.000.000.000.000.000,00"),
     depot="123456789",
     day="05.12.2026",
     cut=0,
@@ -294,10 +294,9 @@ def test_any_holdings_file_reads_or_is_refused(position, depot, day, cut):
             parsed = holdings_csv.parse_holdings(candidate)
         except holdings_csv.HoldingsFileError:
             continue
-        # Within what the ledger stores.
+        # Within what the database stores.
         assert all(
-            0 < row.quantity_e8 <= MAX_QUANTITY_E8
-            and 0 <= row.cost_cents <= MAX_AMOUNT_CENTS
+            0 < row.quantity_e8 < 2**63 and 0 <= row.cost_cents < 2**63
             for row in parsed.rows
         )
 

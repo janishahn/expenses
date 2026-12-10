@@ -162,12 +162,14 @@ class AuthSignupOut(OutModel):
     user: AuthUserOut
 
 
-class AuthBootstrapStatusOut(AuthIdentityOut):
+class AuthBootstrapStatusOut(OutModel):
     setup_required: bool
     setup_allowed: bool
     setup_token_required: bool
     signup_allowed: bool
     ai_features: list[str]
+    authenticated: bool
+    user: Optional[AuthUserOut] = None
     uncategorized_count: Optional[int] = None
 
 
@@ -338,8 +340,11 @@ class DurablePurchaseOut(OutModel):
     ended_on: Optional[date] = None
 
 
-class DurablePurchaseMutationOut(DurablePurchaseOut):
+class DurablePurchaseMutationOut(OutModel):
     transaction_id: int
+    expected_lifespan_days: int
+    acquired_on: date
+    ended_on: Optional[date] = None
 
 
 class TransactionBankRowOut(OutModel):
@@ -486,7 +491,8 @@ class CategoryShareOut(OutModel):
     id: int
     name: str
     amount_cents: int
-    percent: float
+    # 0 stays an integer when nothing was spent or earned.
+    percent: int | float
 
 
 class CategoryBreakdownItemOut(CategoryShareOut):
@@ -522,7 +528,8 @@ class TagDetailDonutOut(OutModel):
 class TagDetailTransactionOut(OutModel):
     id: int
     date: date
-    occurred_at: datetime
+    # Preformatted with the configured zone's offset, which may include seconds.
+    occurred_at: str
     type: TransactionType
     amount_cents: int
     net_amount_cents: int

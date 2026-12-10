@@ -261,6 +261,9 @@ def test_any_legacy_database_imports_exactly_or_is_refused(
 
         try:
             preview = service.preview(path)
+        except ValueError:
+            return
+        try:
             service.commit(
                 path,
                 mapping_targets={
@@ -272,11 +275,17 @@ def test_any_legacy_database_imports_exactly_or_is_refused(
                 link_recurring_transactions=False,
                 preserve_time_in_title=False,
             )
-        except ValueError:
+        except ValueError as exc:
+            refusal = str(exc)
+        else:
+            refusal = None
+        if refusal is not None:
             db.rollback()
             assert (
                 db.scalars(select(Transaction).filter_by(user_id=user_id)).all() == []
             )
+            # The preview already refuses rows outside the ledger's bounds.
+            assert not refusal.startswith("Transaction '")
             return
 
         # Every stored amount is the legacy text to the exact cent, within bounds.

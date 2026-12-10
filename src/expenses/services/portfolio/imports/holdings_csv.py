@@ -15,13 +15,15 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from expenses.core.localization import translate
-from expenses.schemas import MAX_AMOUNT_CENTS, MAX_QUANTITY_E8
 from expenses.services.portfolio.imports._common import exact, german_decimal
 
 _FIRST_LABELS = ("Depot", "Inhaber")
 _WKN = re.compile(r"[A-Z0-9]{6}")
 # The most positions a file may list; a depot holds a few dozen.
 MAX_POSITIONS = 1000
+# The largest whole number the database stores: a snapshot may exceed the
+# limits of a single booking.
+_MAX_STORED = 2**63 - 1
 
 
 class HoldingsFileError(ValueError):
@@ -174,9 +176,9 @@ def parse_holdings(content: bytes) -> HoldingsFile:
                 continue
             quantity_e8 = exact(quantity, 8, "quantity")
             cost_cents = exact(cost, 2, "cost")
-            if quantity_e8 > MAX_QUANTITY_E8:
+            if quantity_e8 > _MAX_STORED:
                 raise ValueError(translate("quantity is too large"))
-            if cost_cents > MAX_AMOUNT_CENTS:
+            if cost_cents > _MAX_STORED:
                 raise ValueError(translate("cost is too large"))
             holdings.append(
                 HoldingsRow(
