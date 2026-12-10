@@ -33,8 +33,8 @@ export function List({
   minWidth,
 }: {
   children: ReactNode
-  // A `ListHead` with controls: inside the list, so it takes the rows' columns at every width, and
-  // outside the list role, which holds only rows and bands.
+  // A `ListHead` inside the list, so it takes the rows' columns at every width and stops sticking
+  // where the rows end, and outside the list role, which holds only rows and bands.
   head?: ReactNode
   // Paging or an empty state below the rows; it stays outside the list role, which holds only rows and bands.
   footer?: ReactNode

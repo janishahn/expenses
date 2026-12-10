@@ -385,66 +385,72 @@ function LotsCard({
     // An unpriced holding's lots wait for a price, so no count yet.
     <Sheet title={t("Lots")} meta={unpriced ? undefined : lots.length} body="flush">
       {lots.length ? (
-        <>
-          <ListHead {...LOT_COLUMNS}>
-            <span>{t("Acquired")}</span>
-            <Cell hide="mobile">{t("Depot")}</Cell>
-            <Cell align="right" hide="mobile">{t("Shares")}</Cell>
-            <Cell align="right" hide="mobile">{t("Cost")}</Cell>
-            <Cell align="right">{t("Value")}</Cell>
-            <Cell align="right">{t("Unrealized")}</Cell>
-          </ListHead>
-          <List
-            flat
-            label={t("Lots")}
-            footer={
-              shownLots.length < lots.length ? (
-                <ListFooter>
-                  <Button variant="ghost" size="small" onClick={() => setExpanded(true)}>{t("All {length} lots", { length: lots.length })}</Button>
-                </ListFooter>
-              ) : null
-            }
-          >
-            {shownLots.map((lot) => (
-              <Row key={lot.key} {...LOT_COLUMNS}>
-                {/* Shares from the bank's holdings file have no purchase date of their own. */}
-                <Cell>{lot.reason ? DERIVED_LABEL[lot.reason] : formatShortDate(lot.acquired_on)}</Cell>
-                <Cell tone="muted" hide="mobile">
-                  {depotName(depots, lot.accountId)}
-                </Cell>
-                <Cell align="right" hide="mobile">
-                  {formatQuantity(lot.quantity_e8)}
-                </Cell>
-                <Cell align="right" hide="mobile">
-                  <Amount cents={lot.cost_cents} />
-                </Cell>
-                <Cell align="right">
-                  <Amount cents={lot.value_cents} />
-                </Cell>
-                <AmountCell>
-                  <Gain cents={lot.value_cents - lot.cost_cents} />
-                </AmountCell>
-              </Row>
-            ))}
-          </List>
-        </>
+        <List
+          flat
+          label={t("Lots")}
+          // Inside the list, so the head stops sticking where the lots end, above the sales.
+          head={
+            <ListHead {...LOT_COLUMNS}>
+              <span>{t("Acquired")}</span>
+              <Cell hide="mobile">{t("Depot")}</Cell>
+              <Cell align="right" hide="mobile">{t("Shares")}</Cell>
+              <Cell align="right" hide="mobile">{t("Cost")}</Cell>
+              <Cell align="right">{t("Value")}</Cell>
+              <Cell align="right">{t("Unrealized")}</Cell>
+            </ListHead>
+          }
+          footer={
+            shownLots.length < lots.length ? (
+              <ListFooter>
+                <Button variant="ghost" size="small" onClick={() => setExpanded(true)}>{t("All {length} lots", { length: lots.length })}</Button>
+              </ListFooter>
+            ) : null
+          }
+        >
+          {shownLots.map((lot) => (
+            <Row key={lot.key} {...LOT_COLUMNS}>
+              {/* Shares from the bank's holdings file have no purchase date of their own. */}
+              <Cell>{lot.reason ? DERIVED_LABEL[lot.reason] : formatShortDate(lot.acquired_on)}</Cell>
+              <Cell tone="muted" hide="mobile">
+                {depotName(depots, lot.accountId)}
+              </Cell>
+              <Cell align="right" hide="mobile">
+                {formatQuantity(lot.quantity_e8)}
+              </Cell>
+              <Cell align="right" hide="mobile">
+                <Amount cents={lot.cost_cents} />
+              </Cell>
+              <Cell align="right">
+                <Amount cents={lot.value_cents} />
+              </Cell>
+              <AmountCell>
+                <Gain cents={lot.value_cents - lot.cost_cents} />
+              </AmountCell>
+            </Row>
+          ))}
+        </List>
       ) : unpriced ? null : (
         <EmptyState inline>{t("No open lots")}</EmptyState>
       )}
       {sales.length ? (
         <>
           <DayBand label={t("Realized")} end={sales.length} />
-          <ListHead {...SALE_COLUMNS}>
-            <span>{t("Sold")}</span>
-            <Cell align="right" hide="mobile">{t("Shares")}</Cell>
-            <Cell align="right">{t("Proceeds")}</Cell>
-            <Cell align="right" hide="mobile">{t("Cost")}</Cell>
-            <Cell align="right">{t("Gain")}</Cell>
-            <Cell align="right" hide="mobile">{t("Tax")}</Cell>
-          </ListHead>
           {/* Phones leave out the cost, which is the proceeds less the gain; a sale opens its booking,
               which holds its shares and tax. */}
-          <List flat label={t("Sales")}>
+          <List
+            flat
+            label={t("Sales")}
+            head={
+              <ListHead {...SALE_COLUMNS}>
+                <span>{t("Sold")}</span>
+                <Cell align="right" hide="mobile">{t("Shares")}</Cell>
+                <Cell align="right">{t("Proceeds")}</Cell>
+                <Cell align="right" hide="mobile">{t("Cost")}</Cell>
+                <Cell align="right">{t("Gain")}</Cell>
+                <Cell align="right" hide="mobile">{t("Tax")}</Cell>
+              </ListHead>
+            }
+          >
             {sales.map((sale) => {
               const booking = bookings.find((entry) => entry.id === sale.transaction_id)
               return (
