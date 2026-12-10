@@ -311,4 +311,44 @@ test.describe("Portfolio", () => {
     await expect(noPrice).toBeVisible()
     await expect(security).not.toContainText("Own price")
   })
+
+  test("values a CFD in a paper depot at its underlying's close", async ({ page }) => {
+    const { request, csrfToken } = await portfolioUser(page)
+    const created = await request.post("/api/portfolio/accounts", {
+      headers: { "X-CSRF-Token": csrfToken },
+      data: { name: "Ideas", kind: "paper" },
+    })
+    expect(created.ok()).toBeTruthy()
+    const ideas = ((await created.json()) as { id: number }).id
+
+    await page.goto(`/portfolio?depot=${ideas}`)
+    const cfds = page.getByRole("region", { name: "CFDs" })
+    await expect(cfds).toContainText("No open CFDs")
+    await cfds.getByRole("button", { name: "Add CFD" }).click()
+    const dialog = page.getByRole("dialog", { name: "Add CFD" })
+    await dialog.getByLabel("Yahoo symbol").fill("MERWE.DE")
+    await dialog.getByLabel("Yahoo symbol").blur()
+    await expect(dialog.getByLabel("Underlying")).toHaveValue(/^Meridian World Equity UCITS ETF, /)
+    await dialog.getByRole("radio", { name: "Short" }).click()
+    await dialog.getByLabel("Units").fill("2")
+    await dialog.getByLabel(/^Opening price/).fill("100")
+    await dialog.getByLabel("Opened on").fill(isoDaysAgo(10))
+    await dialog.getByLabel("Margin", { exact: true }).fill("100")
+    await dialog.getByLabel("Margin currency").selectOption("EUR")
+    await dialog.getByRole("button", { name: "Save" }).click()
+    await expect(dialog).toHaveCount(0)
+
+    // 2 units short from 100,00 € on a margin of 100,00 €: worth the margin less the rise since.
+    const book = (await (await request.get(`/api/portfolio/accounts/${ideas}/cfds`)).json()) as {
+      cfds: { price_micros: number; value_cents: number; leverage: number }[]
+    }
+    const [cfd] = book.cfds
+    expect(cfd.leverage).toBe(2)
+    expect(cfd.value_cents).toBe(Math.round(10_000 - (2 * (cfd.price_micros - 100_000_000)) / 10_000))
+    const row = cfds.getByRole("listitem", { name: "Meridian World Equity UCITS ETF" })
+    await expect(row).toContainText("Short 2×")
+    await expect(row).toContainText(euros(cfd.value_cents))
+    await expect(metric(page, "Value")).toContainText(euros(cfd.value_cents))
+    await expectAccessible(page)
+  })
 })

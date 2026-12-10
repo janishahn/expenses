@@ -34,6 +34,7 @@ export const portfolioSurfaces = [
   { name: "Holding with a sale", path: "/portfolio/holdings/9" },
   { name: "Closed positions", path: "/portfolio?holdings=closed" },
   { name: "Depot from holdings files", path: "/portfolio?depot=4" },
+  { name: "Paper depot with CFDs", path: "/portfolio?depot=3" },
   { name: "Holding from holdings files", path: "/portfolio/holdings/1?depot=4" },
   { name: "Portfolio activity", path: "/portfolio/activity" },
   { name: "Dividends", path: "/portfolio/dividends" },

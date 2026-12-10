@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-from expenses.api import portfolio_routes
+from expenses.api import portfolio_cfd_routes, portfolio_routes
 from expenses.cli import mock_db
 from expenses.services import main as services_main
 from expenses.services import market_data
@@ -45,6 +45,7 @@ def client(*, pace_secs: float = 0.0, timeout: float = 10.0) -> httpx.Client:
 def install() -> None:
     market_data.new_client = client
     portfolio_routes.new_client = client
+    portfolio_cfd_routes.new_client = client
 
 
 def _handle(request: httpx.Request) -> httpx.Response:

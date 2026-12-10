@@ -1230,6 +1230,7 @@ def _seed(session: Session) -> None:  # noqa: C901
 
     _seed_portfolio(session, today)
     _seed_portfolio_reports(session)
+    _seed_cfds(session, today)
 
 
 def _seed_portfolio(session: Session, today: date) -> None:
@@ -1523,6 +1524,99 @@ def _seed_portfolio(session: Session, today: date) -> None:
     unpriced.symbol_status = "unresolved"
     unpriced.symbol_checked_at = now
     unpriced.logo_checked_at = now
+    session.commit()
+
+
+# ── CFDs in the paper depot ─────────────────────────────────────────────────────
+
+
+def _seed_cfds(session: Session, today: date) -> None:
+    """CFDs in the Ideas paper depot on fictitious USD underlyings, with their
+    closes and the dollar's rate stored, so they show without network access: a
+    long at 1x, a short at 2x, one closed at 5x, and a fee."""
+
+    from expenses.db.models import (
+        MarketSeries,
+        MarketSeriesClose,
+        PortfolioAccount,
+        PortfolioCfd,
+        PortfolioCfdFee,
+    )
+    from expenses.services import market_data
+
+    ideas = session.scalars(
+        select(PortfolioAccount).where(PortfolioAccount.name == "Ideas")
+    ).one()
+    last = today - timedelta(days=1)
+    created = datetime(today.year, today.month, today.day)
+
+    def series(symbol: str, name: str, currency: str, base: float, start: date):
+        row = MarketSeries(
+            symbol=symbol, name=name, currency=currency, synced_through=last
+        )
+        session.add(row)
+        session.flush()
+        days = [start + timedelta(days=n) for n in range((last - start).days + 1)]
+        # Prices to the cent and rates to 1e-4, as quotes come.
+        scale = 10**4 if currency == "EUR" else 100
+        session.add_all(
+            MarketSeriesClose(
+                series_id=row.id,
+                trade_date=day,
+                close_micros=round(
+                    base * (1 + 0.12 * math.sin(day.toordinal() / 23)) * scale
+                )
+                * (10**6 // scale),
+            )
+            for day in days
+        )
+        return row
+
+    start = market_data.history_start(today - timedelta(days=150))
+    series("USDEUR=X", "USD/EUR", "EUR", 0.92, start)
+    gold = series("AURUM-DEMO", "Aurum Spot", "USD", 2_300, start)
+    coin = series("NOVA-USD", "Novacoin", "USD", 64_000, start)
+    chips = series("HTEC-DEMO", "Halvard Tech", "USD", 150, start)
+
+    def cfd(row, direction, units, open_price, opened, margin, **closed):
+        session.add(
+            PortfolioCfd(
+                user_id=1,
+                account_id=ideas.id,
+                series_id=row.id,
+                direction=direction,
+                units_e8=round(units * 10**8),
+                open_price_micros=round(open_price * 10**6),
+                opened_on=today - timedelta(days=opened),
+                margin_cents=round(margin * 100),
+                margin_currency="USD",
+                created_at=created,
+                **closed,
+            )
+        )
+
+    cfd(gold, "long", 2.5, 2_150, 140, 5_375)
+    cfd(coin, "short", 0.08, 70_500, 60, 2_820)
+    cfd(
+        chips,
+        "long",
+        40,
+        142,
+        90,
+        1_136,
+        closed_on=today - timedelta(days=12),
+        close_price_micros=161_500_000,
+    )
+    session.add(
+        PortfolioCfdFee(
+            user_id=1,
+            account_id=ideas.id,
+            series_id=coin.id,
+            charged_on=today - timedelta(days=20),
+            amount_cents=1_240,
+            note="Overnight fees",
+        )
+    )
     session.commit()
 
 

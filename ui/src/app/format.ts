@@ -57,13 +57,21 @@ export function formatQuantity(quantityE8: number): string {
   return `${sign}${QUANTITY_FORMAT.format(whole).replace(/\./g, GROUP)}${decimals}`
 }
 
-// A price per share, from micros (1e-6 €), exact with at least two decimals: "104,82 €", "0,3125 €".
-export function formatPrice(priceMicros: number): string {
+const CURRENCY_SYMBOL: Record<string, string> = { EUR: "€", USD: "$", HKD: "HK$", GBP: "£" }
+
+// A currency's symbol, or its code when it has no common one: "$", "CHF".
+export function currencySymbol(code: string): string {
+  return CURRENCY_SYMBOL[code] ?? code
+}
+
+// A price per share, from micros (1e-6 of the currency), exact with at least two decimals:
+// "104,82 €", "0,3125 €", "47 486,91 $".
+export function formatPrice(priceMicros: number, currency = "EUR"): string {
   const cents = Math.trunc(priceMicros / 10_000)
   const rest = priceMicros % 10_000
   const extra = rest ? String(rest).padStart(4, "0").replace(/0+$/, "") : ""
   const [euros, decimals] = formatCurrency(cents).split(",")
-  return `${euros},${decimals}${extra}${NBSP}€`
+  return `${euros},${decimals}${extra}${NBSP}${currencySymbol(currency)}`
 }
 
 // For tooltips, table cells and accessible names: masked while privacy mode is on.
