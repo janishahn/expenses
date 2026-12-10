@@ -1,6 +1,6 @@
 import { t } from "../i18n/messages"
 import { categoryLabel } from "../app/categories"
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { useRef, useState, type FormEvent, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowBendUpLeftIcon } from "@phosphor-icons/react/ArrowBendUpLeft"
 import { ArrowDownIcon } from "@phosphor-icons/react/ArrowDown"
@@ -42,6 +42,7 @@ import { TagPicker } from "../components/TagPicker"
 import { Amount } from "../components/ui/Amount"
 import { Button, IconButton } from "../components/ui/Button"
 import { CategoryGlyph } from "../components/ui/CategoryGlyph"
+import { useDebouncedValue } from "../components/ui/hooks"
 import { Cell, List, Row, RowActions } from "../components/ui/LedgerRow"
 import { LocationMap } from "../components/ui/LocationMap"
 import { Menu, MenuItem, MenuSeparator } from "../components/ui/Menu"
@@ -802,11 +803,7 @@ function AllocateButton({ record, result }: { record: TransactionRecordState; re
 
 function AllocationSearch({ record }: { record: TransactionRecordState }) {
   const [query, setQuery] = useState("")
-  const [debounced, setDebounced] = useState("")
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebounced(query.trim()), 250)
-    return () => window.clearTimeout(timer)
-  }, [query])
+  const debounced = useDebouncedValue(query.trim(), 250)
   const search = useQuery({
     queryKey: ["reimbursement-search", record.id, debounced],
     queryFn: () =>

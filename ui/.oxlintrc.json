@@ -438,6 +438,18 @@
     },
     {
       "files": [
+        "src/App.tsx",
+        "src/app/**",
+        "src/pages/**",
+        "src/components/*.ts",
+        "src/components/*.tsx"
+      ],
+      "rules": {
+        "design/no-product-effect": "error"
+      }
+    },
+    {
+      "files": [
         "src/app/format.ts"
       ],
       "rules": {

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { useRef, type ReactNode } from "react"
 import { Checkbox as CheckboxPrimitive } from "radix-ui"
 import { CheckIcon } from "@phosphor-icons/react/Check"
 import { MinusIcon } from "@phosphor-icons/react/Minus"
@@ -13,19 +13,25 @@ export function Checkbox({
   rowSelect = false,
 }: {
   checked: boolean | "indeterminate"
-  onCheckedChange: (checked: boolean) => void
+  // `shiftKey`: Shift was held, such as to select a range of rows.
+  onCheckedChange: (checked: boolean, toggle: { shiftKey: boolean }) => void
   label: string
   disabled?: boolean
   // Row selection boxes stay hidden until the row is hovered or a selection exists.
   rowSelect?: boolean
 }) {
+  // The click that toggles the box runs before Radix reports the new state.
+  const shiftKey = useRef(false)
   return (
     <CheckboxPrimitive.Root
       checked={checked}
-      onCheckedChange={(next) => onCheckedChange(next === true)}
+      onCheckedChange={(next) => onCheckedChange(next === true, { shiftKey: shiftKey.current })}
       aria-label={label}
       disabled={disabled}
-      onClick={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.stopPropagation()
+        shiftKey.current = event.shiftKey
+      }}
       className={clsx(s.cbx, rowSelect && s.cb)}
     >
       <CheckboxPrimitive.Indicator>

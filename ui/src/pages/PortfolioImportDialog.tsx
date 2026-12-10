@@ -1,6 +1,6 @@
 import { t } from "../i18n/messages"
-import { useEffect, useRef, useState } from "react"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useState } from "react"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { CheckCircleIcon } from "@phosphor-icons/react/CheckCircle"
 import { FileCsvIcon } from "@phosphor-icons/react/FileCsv"
 import { WarningIcon } from "@phosphor-icons/react/Warning"
@@ -351,6 +351,21 @@ function importedMessage(result: PortfolioImportResult): string {
     : t("Imported {imported}", { imported })
 }
 
+// Files dropped elsewhere are previewed as soon as the dialog opens and is `ready`, once.
+function useDroppedFiles(files: File[] | undefined, ready: boolean, choose: (files: File[]) => void) {
+  useQuery({
+    queryKey: ["portfolio-import-dropped", files?.map((file) => [file.name, file.size, file.lastModified])],
+    queryFn: () => {
+      if (files) choose(files)
+      return null
+    },
+    enabled: Boolean(files?.length) && ready,
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+  })
+}
+
 // Consorsbank or ING statements (PDF), ZIP archives of them, or one CSV file: choose (or start with
 // `files`, such as files dropped on a portfolio page), preview the bookings they hold and the depot
 // they go to, then import the new ones. The depot follows the depot number the statements name;
@@ -440,13 +455,8 @@ export function PortfolioImportDialog({
       if (decided === "import") store(next, previewed, {}, previewed.depot.name)
     })
   }
-  // Files dropped elsewhere are previewed as soon as the dialog opens, once.
-  const started = useRef(false)
-  useEffect(() => {
-    if (!initialFiles?.length || started.current || depots.isLoading || bookings.isLoading) return
-    started.current = true
-    choose(initialFiles)
-  })
+  // The likely depot needs the depots and bookings.
+  useDroppedFiles(initialFiles, !depots.isLoading && !bookings.isLoading, choose)
   const chooseOther = () => {
     setBatch(null)
     setNewName(null)

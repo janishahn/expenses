@@ -163,9 +163,37 @@ const noDotSeparator = {
   },
 }
 
+// Effects belong to the kit's DOM, browser and lifecycle adapters; product code derives what it
+// shows in render and does its work in event handlers.
+const EFFECT_HOOKS = new Set(["useEffect", "useLayoutEffect"])
+const EFFECT_HINT =
+  "load data with useQuery, compute values in render, do the work in the event handler, or use a kit primitive or hook from src/components/ui/."
+const noProductEffect = {
+  meta: {
+    type: "problem",
+    docs: { description: "Keep useEffect and useLayoutEffect inside the kit in src/components/ui/." },
+  },
+  create(context) {
+    const report = (node, name) => context.report({ node, message: `${name} outside the kit: ${EFFECT_HINT}` })
+    return {
+      ImportDeclaration(node) {
+        if (node.source.value !== "react") return
+        for (const specifier of node.specifiers) {
+          if (specifier.type === "ImportSpecifier" && EFFECT_HOOKS.has(specifier.imported.name)) report(specifier, specifier.imported.name)
+        }
+      },
+      MemberExpression(node) {
+        if (node.object.type === "Identifier" && node.object.name === "React" && !node.computed && EFFECT_HOOKS.has(node.property.name))
+          report(node, `React.${node.property.name}`)
+      },
+    }
+  },
+}
+
 export default {
   meta: { name: "design" },
   rules: {
+    "no-product-effect": noProductEffect,
     "no-raw-visual-classes": noRawVisualClasses,
     "icon-size": iconSize,
     "no-hand-formatted-numbers": noHandFormattedNumbers,

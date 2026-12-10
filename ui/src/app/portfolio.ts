@@ -25,10 +25,13 @@ export function invalidatePortfolio(queryClient: QueryClient): Promise<void> {
   return queryClient.invalidateQueries({ queryKey: PORTFOLIO_KEY })
 }
 
-// The server looks up a new security, and fetches the prices a backdated booking needs, after it
-// answers, so the portfolio refreshes a few times while that usually finishes.
+// The server looks up a new security, and fetches the prices a backdated booking or a new benchmark
+// needs, after it answers, and the API does not say when that is done. So the portfolio refreshes a
+// few times while that usually finishes. One schedule runs at a time: a later save restarts it.
+let lookupRefreshes: number[] = []
 export function refreshAfterLookup(queryClient: QueryClient): void {
-  for (const delay of [3_000, 10_000, 30_000]) window.setTimeout(() => void invalidatePortfolio(queryClient), delay)
+  for (const timer of lookupRefreshes) window.clearTimeout(timer)
+  lookupRefreshes = [3_000, 10_000, 30_000].map((delay) => window.setTimeout(() => void invalidatePortfolio(queryClient), delay))
 }
 
 export const BOOKING_KIND_LABEL: Record<PortfolioTransactionKind, string> = {

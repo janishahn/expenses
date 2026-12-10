@@ -1,5 +1,6 @@
 import { t } from "../i18n/messages"
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
+import { useLatest } from "../components/ui/hooks"
 import { apiFetch, getApiErrorMessage } from "./api"
 
 type Entered<Payload> = { changes: Partial<Payload>; saved: boolean }
@@ -29,14 +30,18 @@ export function useQueuedSave<Source, Payload extends Partial<Source>, Field ext
 }) {
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({})
   const [entered, setEntered] = useState<ReadonlyMap<Field, Entered<Payload>>>(new Map())
-  const known = useRef<Payload>(toPayload(source))
+  // The last saved body, and the record as loaded when it was set. A record loaded since then
+  // replaces it. `stale`: a failed reload left it without the fields the server derived.
+  const latestSource = useLatest(source)
+  const known = useRef({ source, payload: toPayload(source), stale: false })
+  const setKnown = (payload: Payload, stale: boolean) => {
+    known.current = { source: latestSource.current, payload, stale }
+  }
+  const currentKnown = () => {
+    if (known.current.source !== latestSource.current) setKnown(toPayload(latestSource.current), false)
+    return known.current
+  }
   const queue = useRef<Promise<unknown>>(Promise.resolve())
-  // A failed reload leaves `known` without the fields the server derived.
-  const stale = useRef(false)
-  useEffect(() => {
-    known.current = toPayload(source)
-    stale.current = false
-  }, [source, toPayload])
   // A reload shows the saved values itself.
   const [loaded, setLoaded] = useState(source)
   if (loaded !== source) {
@@ -54,29 +59,27 @@ export function useQueuedSave<Source, Payload extends Partial<Source>, Field ext
     if (shown) setEntered((current) => new Map(current).set(field, { changes, saved: false }))
     setError(field, null)
     const run = queue.current.then(async () => {
-      if (reload && stale.current) {
+      if (reload && currentKnown().stale) {
         try {
-          known.current = toPayload(await reload())
-          stale.current = false
+          setKnown(toPayload(await reload()), false)
         } catch (failure) {
           setError(field, getApiErrorMessage(failure, t("Unable to save the change.")))
           return false
         }
       }
-      const payload = { ...known.current, ...changes }
+      const payload = { ...currentKnown().payload, ...changes }
       try {
         await apiFetch(url, { method: "PUT", body: JSON.stringify(payload) })
       } catch (failure) {
         setError(field, getApiErrorMessage(failure, t("Unable to save the change.")))
         return false
       }
-      known.current = payload
+      setKnown(payload, false)
       if (reload) {
         try {
-          known.current = toPayload(await reload())
-          stale.current = false
+          setKnown(toPayload(await reload()), false)
         } catch {
-          stale.current = true
+          setKnown(payload, true)
         }
       }
       // Saves run in order, so this one supersedes an earlier failure of the field.

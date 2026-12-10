@@ -1,5 +1,5 @@
 import { formatLocale, t } from "../i18n/messages"
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { ArrowsLeftRightIcon } from "@phosphor-icons/react/ArrowsLeftRight"
 import { BankIcon } from "@phosphor-icons/react/Bank"
@@ -60,6 +60,7 @@ import { Property, PropertyList } from "../components/ui/PropertyList"
 import { SettingRow } from "../components/ui/SettingsShell"
 import { Sheet } from "../components/ui/Sheet"
 import { TextField } from "../components/ui/TextField"
+import { useSearchKey } from "../components/ui/hooks"
 import { showToast } from "../components/ui/toast-store"
 import { buildSearchParams } from "../lib/searchParams"
 import { BookingAmount, BookingDialog, BookingMenuItems, type BookingDraft } from "./BookingDialog"
@@ -794,22 +795,10 @@ function PortfolioActivityPage() {
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   const searchButtonRef = useRef<HTMLButtonElement | null>(null)
 
-  useEffect(() => {
-    if (searchOpen) searchInputRef.current?.focus()
-  }, [searchOpen])
-  // / opens the search from anywhere on the page outside a field, dialog, or menu.
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return
-      const target = event.target as HTMLElement | null
-      if (target?.closest("input, textarea, select, [contenteditable='true'], [role='dialog'], [role='menu']")) return
-      event.preventDefault()
-      setSearchOpen(true)
-      searchInputRef.current?.focus()
-    }
-    window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
-  }, [])
+  useSearchKey(() => {
+    setSearchOpen(true)
+    searchInputRef.current?.focus()
+  })
 
   const update = (changes: Record<string, string | null>, replace = false) =>
     setSearchParams(buildSearchParams(searchParams, { ...changes, page: null }), { replace })
@@ -865,6 +854,8 @@ function PortfolioActivityPage() {
   const searchField = searchVisible ? (
     <TextField
       ref={searchInputRef}
+      // Opening the search mounts the field; one shown for a query from the URL waits for a click.
+      autoFocus={searchOpen}
       type="search"
       icon={MagnifyingGlassIcon}
       aria-label={t("Search bookings")}

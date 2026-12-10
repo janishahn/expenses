@@ -1,5 +1,5 @@
 import { formatLocale, t } from "../i18n/messages"
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { lazy, Suspense, useCallback, useRef, useState, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useSearchParams } from "react-router-dom"
 import { ArrowClockwiseIcon } from "@phosphor-icons/react/ArrowClockwise"
@@ -43,8 +43,11 @@ import {
   ChatTurn,
   PrivateText,
   type ChatRecentEntry,
+  type ChatThreadHandle,
+  type ThreadScroll,
 } from "../components/ui/Chat"
 import { Status } from "../components/ui/EmptyState"
+import { useObjectUrls, useOnVisible, useTimeout, useUnmount } from "../components/ui/hooks"
 import { useIsDesktop } from "../components/ui/layout-state"
 import { LoadingBody, Panel } from "../components/ui/Panel"
 import { PeekLayout } from "../components/ui/Peek"
@@ -81,10 +84,6 @@ const SAVED_FAILURE = t("This answer didn't finish.")
 const LOST_CONNECTION = t("The connection to the server was lost. Try again.")
 
 let turnCounter = 0
-function scrollBehavior(): ScrollBehavior {
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"
-}
-
 function nextTurnKey(): string {
   turnCounter += 1
   return `live-${turnCounter}`
@@ -224,11 +223,14 @@ function CopyButton({ copied, label, onCopy }: { copied: boolean; label: string;
 
 // One chat. The page remounts it to open another chat, so its state never mixes two chats.
 function Conversation({
+  openKey,
   initialChat,
   recent,
   onOpen,
   onChatStarted,
 }: {
+  // Counts each opening of a chat, which loads it afresh.
+  openKey: number
   initialChat: string | null
   recent: ChatRecentEntry[]
   onOpen: (id: string) => void
@@ -246,7 +248,7 @@ function Conversation({
   const [showScrollToBottom, setShowScrollToBottom] = useState(false)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [announcement, setAnnouncement] = useState("")
-  const [answerReserve, setAnswerReserve] = useState<{ key: string; px: number } | null>(null)
+  const [scroll, setScroll] = useState<ThreadScroll | null>(null)
   const chatIdRef = useRef(initialChat)
   const abortRef = useRef<AbortController | null>(null)
   // Stop was pressed for the answer being read; a turn the server starts after it stops too.
@@ -254,17 +256,13 @@ function Conversation({
   // The connection dropped mid-answer and the chat couldn't be reloaded, so it reloads
   // when the page is visible again.
   const lostRef = useRef(false)
-  // Follows the chat's running answer; set once runStream exists.
-  const followRef = useRef<(id: string) => void>(() => {})
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
-  const threadRef = useRef<HTMLDivElement | null>(null)
-  const pendingScrollRef = useRef<string | null>(null)
-  const scrollToEndRef = useRef(false)
-  const copyTimerRef = useRef<number | null>(null)
+  const threadRef = useRef<ChatThreadHandle | null>(null)
+  const copyTimer = useTimeout()
   const queueRef = useRef<AssistantStreamEvent[]>([])
   const frameRef = useRef<number | null>(null)
   // Previews of attached files, released when the chat closes.
-  const objectUrlsRef = useRef<string[]>([])
+  const objectUrls = useObjectUrls()
   const capabilities = useQuery({ queryKey: ["assistant", "capabilities"], queryFn: fetchAssistantCapabilities })
   // Privacy mode masks amounts in the conversation; copying keeps the exact text.
   const privacy = usePrivacy()
@@ -273,88 +271,10 @@ function Conversation({
   const blocked = loading || loadError !== null
 
   // Leaving the chat stops reading its answer; the server runs it on and saves it.
-  useEffect(() => {
-    // The list grows in place as images are attached.
-    const objectUrls = objectUrlsRef.current
-    return () => {
-      abortRef.current?.abort()
-      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current)
-      if (frameRef.current !== null) window.cancelAnimationFrame(frameRef.current)
-      for (const url of objectUrls) URL.revokeObjectURL(url)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!initialChat) return
-    let cancelled = false
-    fetchAssistantChat(initialChat)
-      .then((chat) => {
-        if (cancelled) return
-        scrollToEndRef.current = true
-        setTurns(savedTurns(chat))
-        if (chat.running) followRef.current(chat.id)
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) {
-          setLoadError({ message: getApiErrorMessage(error, t("This chat couldn't be loaded.")), missing: isApiErrorStatus(error, 404) })
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [initialChat])
-
-  // Sending scrolls the question to the top of the thread and reserves just enough
-  // space below it for the reply to render in reading position; the reserve is
-  // consumed as the answer grows. An opened chat starts at its latest turn.
-  useLayoutEffect(() => {
-    const thread = threadRef.current
-    if (!thread) return
-    if (scrollToEndRef.current) {
-      scrollToEndRef.current = false
-      thread.scrollTop = thread.scrollHeight
-      return
-    }
-    const key = pendingScrollRef.current
-    const userEl = key ? thread.querySelector<HTMLElement>(`[data-turn-id="${key}-q"]`) : null
-    if (!key || !userEl) return
-    pendingScrollRef.current = null
-    setAnswerReserve({ key, px: Math.max(0, thread.clientHeight - userEl.offsetHeight - 60) })
-    window.requestAnimationFrame(() => {
-      const top = userEl.getBoundingClientRect().top - thread.getBoundingClientRect().top + thread.scrollTop - 20
-      thread.scrollTo({ top: Math.max(0, top) })
-    })
-  }, [turns])
-
-  // The newest turn can be taller than its content (the answer reserve),
-  // so the return-to-latest control keys off where rendered content actually ends.
-  const latestContentOverflow = useCallback(() => {
-    const thread = threadRef.current
-    const body = thread?.querySelector("[data-turn-id]:last-of-type > [data-turn-body]")
-    if (!thread || !body) return null
-    return body.getBoundingClientRect().bottom - thread.getBoundingClientRect().bottom
-  }, [])
-
-  const updateScrollPill = useCallback(() => {
-    const overflow = latestContentOverflow()
-    setShowScrollToBottom(overflow !== null && overflow > 48)
-  }, [latestContentOverflow])
-
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(updateScrollPill)
-    return () => window.cancelAnimationFrame(frame)
-  }, [turns, updateScrollPill])
-
-  const scrollToBottom = useCallback(() => {
-    const thread = threadRef.current
-    const overflow = latestContentOverflow()
-    if (!thread || overflow === null) return
-    thread.scrollTo({ top: thread.scrollTop + overflow + 24, behavior: scrollBehavior() })
-    setShowScrollToBottom(false)
-  }, [latestContentOverflow])
+  useUnmount(() => {
+    abortRef.current?.abort()
+    if (frameRef.current !== null) window.cancelAnimationFrame(frameRef.current)
+  })
 
   // Stream events land once per frame, so a fast stream renders at most one update per frame.
   const flush = useCallback(() => {
@@ -496,21 +416,38 @@ function Conversation({
     [runStream]
   )
 
-  useEffect(() => {
-    followRef.current = (id) => void runStream((signal) => followAssistantTurn(id, signal), true)
-  }, [runStream])
+  // Opening a saved chat loads it once, at its latest turn, and follows its answer if one is still
+  // running. Closing the chat while it loads drops the result.
+  useQuery({
+    queryKey: ["assistant-open-chat", openKey, initialChat],
+    queryFn: async ({ signal }) => {
+      if (!initialChat) return null
+      try {
+        const chat = await fetchAssistantChat(initialChat)
+        if (signal.aborted) return null
+        setTurns(savedTurns(chat))
+        setScroll({ to: "end" })
+        if (chat.running) void runStream((stream) => followAssistantTurn(chat.id, stream), true)
+      } catch (error) {
+        if (signal.aborted) return null
+        setLoadError({ message: getApiErrorMessage(error, t("This chat couldn't be loaded.")), missing: isApiErrorStatus(error, 404) })
+      }
+      setLoading(false)
+      return null
+    },
+    enabled: initialChat !== null,
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+  })
 
   // A phone can drop the connection while the page is in the background.
-  useEffect(() => {
-    const onVisible = () => {
-      const id = chatIdRef.current
-      if (document.visibilityState !== "visible" || !lostRef.current || !id || abortRef.current) return
-      lostRef.current = false
-      reload(id)
-    }
-    document.addEventListener("visibilitychange", onVisible)
-    return () => document.removeEventListener("visibilitychange", onVisible)
-  }, [reload])
+  useOnVisible(() => {
+    const id = chatIdRef.current
+    if (!lostRef.current || !id || abortRef.current) return
+    lostRef.current = false
+    reload(id)
+  })
 
   const stop = useCallback(() => {
     stopRef.current = true
@@ -523,7 +460,7 @@ function Conversation({
       const text = raw.trim()
       if (!text || abortRef.current || blocked) return
       const key = nextTurnKey()
-      pendingScrollRef.current = key
+      setScroll({ to: "question", question: `${key}-q`, answer: key })
       setTurns((prev) => [
         ...prev.map(dismissPending),
         { key, userText: text, images, items: [], status: "streaming", error: null, live: true, received: false },
@@ -538,13 +475,15 @@ function Conversation({
     [blocked, isDesktop, runStream]
   )
 
-  const addImages = useCallback((files: File[]) => {
-    setAttachments((prev) => {
-      const added = files.slice(0, MAX_IMAGES - prev.length).map((file) => ({ src: URL.createObjectURL(file), file }))
-      objectUrlsRef.current.push(...added.map((image) => image.src))
-      return [...prev, ...added]
-    })
-  }, [])
+  const addImages = useCallback(
+    (files: File[]) => {
+      setAttachments((prev) => [
+        ...prev,
+        ...files.slice(0, MAX_IMAGES - prev.length).map((file) => ({ src: objectUrls.create(file), file })),
+      ])
+    },
+    [objectUrls]
+  )
 
   // Answers the last question again, replacing its answer.
   const retryLast = useCallback(() => {
@@ -563,7 +502,7 @@ function Conversation({
       reload(id)
       return
     }
-    pendingScrollRef.current = last.key
+    setScroll({ to: "question", question: `${last.key}-q`, answer: last.key })
     setTurns((prev) =>
       prev.map((turn, index) => (index === prev.length - 1 ? { ...turn, items: [], status: "streaming", error: null, live: true } : turn))
     )
@@ -591,10 +530,9 @@ function Conversation({
     void copyText(content).then((copied) => {
       if (!copied) return
       setCopiedKey(key)
-      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current)
-      copyTimerRef.current = window.setTimeout(() => setCopiedKey(null), 2000)
+      copyTimer.start(() => setCopiedKey(null), 2000)
     })
-  }, [])
+  }, [copyTimer])
 
   const empty = turns.length === 0
   const lastIndex = turns.length - 1
@@ -626,7 +564,7 @@ function Conversation({
             <CopyButton copied={copiedKey === `${turn.key}-q`} label={t("Copy message")} onCopy={() => handleCopy(`${turn.key}-q`, turn.userText)} />
           </ChatActions>
         </ChatTurn>,
-        <ChatTurn key={turn.key} id={turn.key} from="assistant" reserve={answerReserve?.key === turn.key ? answerReserve.px : undefined}>
+        <ChatTurn key={turn.key} id={turn.key} from="assistant">
           {parts.map((part, partIndex) =>
             part.kind === "activity" ? (
               <ChatActivity key={part.key} items={part.items} working={streaming && partIndex === parts.length - 1} />
@@ -668,7 +606,13 @@ function Conversation({
 
   return (
     <>
-      <ChatThread ref={threadRef} empty={empty} announcement={privacy ? maskTextAmounts(announcement) : announcement} onScroll={updateScrollPill}>
+      <ChatThread
+        ref={threadRef}
+        empty={empty}
+        announcement={privacy ? maskTextAmounts(announcement) : announcement}
+        scroll={scroll}
+        onLatestHiddenChange={setShowScrollToBottom}
+      >
         {body}
       </ChatThread>
       <ChatComposer
@@ -681,7 +625,7 @@ function Conversation({
         disabled={blocked}
         label={t("Message the Assistant")}
         placeholder={t("Ask anything")}
-        onScrollToLatest={showScrollToBottom ? scrollToBottom : undefined}
+        onScrollToLatest={showScrollToBottom ? () => threadRef.current?.scrollToLatest() : undefined}
         images={
           capabilities.data?.images
             ? {
@@ -689,7 +633,7 @@ function Conversation({
                 full: attachments.length >= MAX_IMAGES,
                 onAdd: addImages,
                 onRemove: (index) => {
-                  URL.revokeObjectURL(attachments[index].src)
+                  objectUrls.revoke(attachments[index].src)
                   setAttachments((prev) => prev.filter((_, at) => at !== index))
                 },
               }
@@ -770,7 +714,7 @@ function AssistantPage() {
     >
       <PeekLayout
         flush
-        main={<Conversation key={view.key} initialChat={view.chat} recent={recent} onOpen={open} onChatStarted={onChatStarted} />}
+        main={<Conversation key={view.key} openKey={view.key} initialChat={view.chat} recent={recent} onOpen={open} onChatStarted={onChatStarted} />}
         peek={
           peekId ? (
             <Suspense fallback={null}>
