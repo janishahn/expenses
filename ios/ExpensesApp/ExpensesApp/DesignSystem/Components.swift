@@ -309,6 +309,8 @@ struct InfoButton: View {
                 // Color.primary, not the hierarchical .primary, which resolves to the gray of
                 // a section header the button sits in.
                 .foregroundStyle(Color.primary)
+                // The popover doesn't scroll; capped, the longest definition still fits a phone.
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .padding()
                 .fixedSize(horizontal: false, vertical: true)
                 .popoverWidth()
