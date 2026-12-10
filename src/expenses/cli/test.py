@@ -53,7 +53,9 @@ def _run_tests(include_e2e: bool) -> int:
 
     if include_e2e:
         result = subprocess.run(
-            ["npm", "run", "test:e2e"], cwd=root_dir / "ui", env=env
+            ["npm", "run", "test:e2e", "--", "--fail-on-flaky-tests"],
+            cwd=root_dir / "ui",
+            env=env,
         )
         return result.returncode
     return 0
