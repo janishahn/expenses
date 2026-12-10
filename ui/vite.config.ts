@@ -13,6 +13,7 @@ export default defineConfig({
     },
   },
   build: {
+    manifest: true,
     rollupOptions: {
       onwarn(warning, warn) {
         if (

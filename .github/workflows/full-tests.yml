@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: full-tests-${{ github.ref }}
+  group: full-tests-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 # The Fast tests workflow runs the fast gate and a browser smoke set on every pull
@@ -45,7 +45,7 @@ jobs:
         if: ${{ failure() }}
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-diagnostics-${{ matrix.shard }}
+          name: playwright-diagnostics-${{ matrix.shard }}-${{ github.run_attempt }}
           path: |
             ui/playwright-report
             ui/test-results

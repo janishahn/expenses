@@ -12,6 +12,8 @@ const MOTION_PROPS = new Set(["transform", "opacity", "none"])
 // The Assistant's working highlight is the one gradient and the one animated background (DESIGN.md, Banned).
 const GRADIENT_RULE = ".working"
 const GRADIENT_KEYFRAMES = "shimmer"
+const KEYFRAME_PROPS = new Set(["transform", "opacity", "animation-timing-function"])
+const REMOTE = /(url\(|["'])\s*["']?\s*(https?:)?\/\//i
 
 const files = readdirSync(SRC, { recursive: true }).filter((file) => file.endsWith(".css"))
 const problems = []
@@ -30,12 +32,38 @@ function inHoverMedia(node) {
   return false
 }
 
-// A shadow layer with a nonzero blur radius: offset-x offset-y blur.
+// Splits on commas and spaces that sit outside parentheses.
+function splitTopLevel(value, separator) {
+  const parts = [""]
+  let depth = 0
+  for (const char of value) {
+    if (char === "(") depth += 1
+    if (char === ")") depth -= 1
+    if (depth === 0 && separator.test(char)) parts.push("")
+    else parts[parts.length - 1] += char
+  }
+  return parts.map((part) => part.trim()).filter(Boolean)
+}
+
+const LENGTH = /^-?[\d.]+[a-z%]*$/i
+
+// A shadow layer with a nonzero or variable blur radius. A var() at either end of a layer
+// is its color; elsewhere it stands for a length.
 function blurredShadow(value) {
-  return value.split(/,(?![^(]*\))/).some((layer) => {
-    const lengths = layer.replace(/var\([^)]*\)|rgba?\([^)]*\)|inset/g, "").match(/-?[\d.]+/g) ?? []
-    return lengths.length >= 3 && Number(lengths[2]) !== 0
+  return splitTopLevel(value, /,/).some((layer) => {
+    const tokens = splitTopLevel(layer, /\s/).filter((token) => token !== "inset")
+    const lengths = tokens.filter(
+      (token, index) => LENGTH.test(token) || (token.startsWith("var(") && index > 0 && index < tokens.length - 1),
+    )
+    return lengths.length >= 3 && !/^-?0*\.?0+[a-z]*$/i.test(lengths[2])
   })
+}
+
+const TIMING = /^(-?[\d.]+m?s|ease|ease-in|ease-out|ease-in-out|linear|step-start|step-end|initial|inherit|unset|allow-discrete|normal)$|^(var|cubic-bezier|steps|linear)\(/
+
+// The property each transition layer animates, wherever it sits in the shorthand.
+function transitionedProperties(value) {
+  return splitTopLevel(value, /,/).map((layer) => splitTopLevel(layer, /\s/).find((token) => !TIMING.test(token)) ?? "all")
 }
 
 function declarationProblems(decl, selector) {
@@ -59,8 +87,7 @@ function declarationProblems(decl, selector) {
 function paintProblems(decl, selector, value) {
   const problems = []
   if (decl.prop === "transition-property" || decl.prop === "transition") {
-    const animated = value.split(",").map((part) => part.trim().split(/\s+/)[0])
-    for (const prop of animated)
+    for (const prop of transitionedProperties(value))
       if (!MOTION_PROPS.has(prop)) problems.push(`transition: ${prop}: animate only transform and opacity; layout and paint properties jank.`)
   }
   if (decl.prop === "box-shadow" && blurredShadow(value))
@@ -69,7 +96,7 @@ function paintProblems(decl, selector, value) {
     problems.push(`${decl.prop}: glass and decorative blur are banned; use an opaque surface token.`)
   if (/gradient\(/.test(value) && !/^(-webkit-)?mask/.test(decl.prop) && selector !== GRADIENT_RULE)
     problems.push(`${decl.prop}: gradients are banned outside the Assistant's working highlight; use a flat color token.`)
-  if (/url\(\s*["']?(https?:)?\/\//.test(value)) problems.push(`${decl.prop}: the app loads no remote assets; bundle the file instead.`)
+  if (REMOTE.test(value)) problems.push(`${decl.prop}: the app loads no remote assets; bundle the file instead.`)
   return problems
 }
 
@@ -89,14 +116,14 @@ for (const file of files) {
     if (hides && !inHoverMedia(decl)) hiddenAtRest.push({ decl, selector })
   })
 
-  root.walkAtRules("import", (rule) => {
-    if (rule.params !== '"tailwindcss"') report(rule, `@import ${rule.params}: the app loads no remote styles; import local files only.`)
+  root.walkAtRules(/^import$/i, (rule) => {
+    if (REMOTE.test(rule.params) || /^["']?(https?:)?\/\//i.test(rule.params)) report(rule, `@import ${rule.params}: the app loads no remote styles; import local files only.`)
   })
 
-  root.walkAtRules(/keyframes$/, (rule) => {
-    if (rule.params === GRADIENT_KEYFRAMES) return
+  root.walkAtRules(/keyframes$/i, (rule) => {
     rule.walkDecls((decl) => {
-      if (!MOTION_PROPS.has(decl.prop)) report(decl, `@keyframes ${rule.params}: ${decl.prop}: animate only transform and opacity.`)
+      const shimmer = rule.params === GRADIENT_KEYFRAMES && decl.prop === "background-position"
+      if (!KEYFRAME_PROPS.has(decl.prop) && !shimmer) report(decl, `@keyframes ${rule.params}: ${decl.prop}: animate only transform and opacity.`)
     })
   })
 

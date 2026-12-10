@@ -60,6 +60,36 @@
         "object": "window",
         "property": "prompt",
         "message": "DESIGN.md bans native dialogs; use the kit's Dialog, its confirmation variant, or a TextField."
+      },
+      {
+        "object": "globalThis",
+        "property": "alert",
+        "message": "DESIGN.md bans native dialogs; use the kit's Dialog, its confirmation variant, or a TextField."
+      },
+      {
+        "object": "globalThis",
+        "property": "confirm",
+        "message": "DESIGN.md bans native dialogs; use the kit's Dialog, its confirmation variant, or a TextField."
+      },
+      {
+        "object": "globalThis",
+        "property": "prompt",
+        "message": "DESIGN.md bans native dialogs; use the kit's Dialog, its confirmation variant, or a TextField."
+      },
+      {
+        "object": "self",
+        "property": "alert",
+        "message": "DESIGN.md bans native dialogs; use the kit's Dialog, its confirmation variant, or a TextField."
+      },
+      {
+        "object": "self",
+        "property": "confirm",
+        "message": "DESIGN.md bans native dialogs; use the kit's Dialog, its confirmation variant, or a TextField."
+      },
+      {
+        "object": "self",
+        "property": "prompt",
+        "message": "DESIGN.md bans native dialogs; use the kit's Dialog, its confirmation variant, or a TextField."
       }
     ],
     "typescript/ban-ts-comment": "error",
