@@ -58,6 +58,9 @@ Four levels, from back to front:
 - Never nest a sheet in a sheet.
 - Radius: 12px panels and cards, 10px floating layers, 8px controls, 6px chips.
   Fully round shapes only for switches, dots, and avatars.
+- A card pads its content evenly: without a header, its top matches its bottom.
+  A row's hover or selection fill stays inside its surface's rounded corners.
+- A control alone in a row cell is centred by the row, never set on a line of text.
 
 ## Color
 
@@ -1023,7 +1026,8 @@ on a selected, current, pressed, or checked selector; `:hover` outside
 **Layout checks.** The desktop route theme audit and the mobile surface
 contracts measure every canonical surface: no truncated element holds an
 amount, icon-only buttons centre their glyph within 0.5px, every control
-reaches 24px on desktop and 44px on mobile, and no two hit areas overlap
+reaches 24px on desktop and 44px on mobile, no two hit areas overlap, and no
+row fill paints a square corner inside a rounded surface
 (`ui/tests/layout-invariants.ts`).
 
 **Visual snapshots.** Playwright baselines cover the dashboard, transactions

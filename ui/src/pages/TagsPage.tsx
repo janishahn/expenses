@@ -29,7 +29,7 @@ import { periodFromSearch, writePeriodToSearch, type PeriodSelection } from "../
 import { Pill } from "../components/ui/Pill"
 import { InlineText, Property } from "../components/ui/PropertyList"
 import { SortMenu, type SortDirection, type SortKey } from "../components/ui/SortMenu"
-import { TagChip } from "../components/ui/TagChip"
+import { TagChips } from "../components/ui/TagChip"
 import { showToast } from "../components/ui/toast-store"
 import { Tooltip } from "../components/ui/Tooltip"
 import { buildSearchParams } from "../lib/searchParams"
@@ -381,9 +381,7 @@ function TagsPage() {
               />
             }
           >
-            <Cell>
-              <TagChip>{tag.name}</TagChip>
-            </Cell>
+            <TagChips names={[tag.name]} />
             <Cell tone="muted" hide="narrow">
               {tag.archived_at ? t("Archived {shortdate}", { shortdate: formatShortDate(tag.archived_at) }) : null}
             </Cell>

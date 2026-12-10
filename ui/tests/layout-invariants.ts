@@ -2,7 +2,8 @@ import type { Page } from "@playwright/test"
 
 // DOM measurements that hold on every canonical route (DESIGN.md, Accessibility and State):
 // amounts never truncate, icon-only buttons centre their glyph, controls reach the minimum
-// hit target, and no two controls' hit areas overlap. Returns one message per violation.
+// hit target, no two controls' hit areas overlap, and row fills keep rounded corners round.
+// Returns one message per violation.
 export function layoutViolations(page: Page, minTarget: 24 | 44): Promise<string[]> {
   return page.evaluate((min) => {
     const CONTROL = [
@@ -125,6 +126,36 @@ export function layoutViolations(page: Page, minTarget: 24 | 44): Promise<string
       }
     }
     for (const [control, area] of areas) checkControl(control, area)
+
+    // A row's hover or selection fill that reaches a rounded corner takes that corner's radius,
+    // unless an ancestor clips it: otherwise the fill paints a square corner over the round one.
+    const corners = [
+      ["Top", "Left"],
+      ["Top", "Right"],
+      ["Bottom", "Left"],
+      ["Bottom", "Right"],
+    ] as const
+    const checkRowCorners = (row: Element) => {
+      const box = row.getBoundingClientRect()
+      if (hidden(row) || box.width === 0 || box.height === 0) return
+      for (let parent = row.parentElement; parent; parent = parent.parentElement) {
+        const style = getComputedStyle(parent)
+        if (style.overflowX !== "visible" || style.overflowY !== "visible") return
+        // Only a painted surface shows its corners; a flat list keeps the radius but no fill or ring.
+        const painted = style.backgroundColor !== "rgba(0, 0, 0, 0)" || style.boxShadow !== "none"
+        if (!painted || corners.every(([y, x]) => px(style[`border${y}${x}Radius`]) < 4)) continue
+        const outer = parent.getBoundingClientRect()
+        for (const [y, x] of corners) {
+          const radius = px(style[`border${y}${x}Radius`])
+          const flush = Math.abs(y === "Top" ? box.top - outer.top : outer.bottom - box.bottom) < 1
+          const inCorner = (x === "Left" ? box.left - outer.left : outer.right - box.right) < radius
+          if (radius >= 4 && flush && inCorner && px(getComputedStyle(row)[`border${y}${x}Radius`]) < radius - 1)
+            problems.push(`Square ${y.toLowerCase()}-${x.toLowerCase()} corner in a ${radius}px rounded surface: ${name(row)}`)
+        }
+        return
+      }
+    }
+    for (const row of document.body.querySelectorAll("[data-clickable], [aria-selected=true]")) checkRowCorners(row)
 
     // No two hit areas overlap where they show, unless one control sits inside the other.
     const entries = [...shown]

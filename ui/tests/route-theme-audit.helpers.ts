@@ -2,9 +2,11 @@ import { expect, type APIRequestContext, type Page } from "@playwright/test"
 import { ensureElevatedAdmin } from "./auth-helpers"
 import { authenticatedSurfaces } from "./surface-contracts"
 import {
+  createDepot,
   createTransaction,
   ensureCategory,
   getCsrfToken,
+  setModules,
 } from "./helpers"
 import { layoutViolations } from "./layout-invariants"
 
@@ -69,9 +71,12 @@ async function checkSurface(
   theme: AuditTheme,
   name: string,
   path: string,
+  // A seeded row the surface must render before it is measured.
+  row?: string,
 ) {
   await page.goto(path, { waitUntil: "networkidle" })
   await expect(page.getByRole("main").first()).toBeVisible()
+  if (row) await expect(page.getByRole("listitem", { name: row })).toBeVisible()
   await expect(page.getByTestId("route-loading")).toHaveCount(0, {
     timeout: 10_000,
   })
@@ -98,14 +103,14 @@ export async function runRouteThemeAudit(
   theme: AuditTheme,
 ) {
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: theme })
-  const checkIsolatedSurface = async (name: string, path: string) => {
+  const checkIsolatedSurface = async (name: string, path: string, row?: string) => {
     const surfacePage = await page.context().newPage()
     await surfacePage.emulateMedia({ reducedMotion: "reduce", colorScheme: theme })
     await surfacePage.addInitScript((selectedTheme) => {
       window.localStorage.setItem("ew.theme.preference", selectedTheme)
     }, theme)
     try {
-      await checkSurface(surfacePage, theme, name, path)
+      await checkSurface(surfacePage, theme, name, path, row)
     } finally {
       await surfacePage.close()
     }
@@ -132,6 +137,19 @@ export async function runRouteThemeAudit(
 
   for (const surface of surfaces) {
     await checkIsolatedSurface(surface.name, surface.path)
+  }
+
+  // Depot settings with a depot, with the portfolio module on for this check only.
+  const csrfToken = await getCsrfToken(request)
+  await setModules(request, csrfToken, { portfolio_enabled: true })
+  const depotName = `Audit depot ${Date.now()}`
+  const depotId = await createDepot(request, csrfToken, depotName)
+  try {
+    await checkIsolatedSurface("Depot settings populated", "/settings/depots", depotName)
+  } finally {
+    const deleted = await request.delete(`/api/portfolio/accounts/${depotId}`, { headers: { "X-CSRF-Token": csrfToken } })
+    expect(deleted.ok()).toBeTruthy()
+    await setModules(request, csrfToken, { portfolio_enabled: false })
   }
 
   await ensureElevatedAdmin(page)
