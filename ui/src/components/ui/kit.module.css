@@ -563,10 +563,9 @@
   box-shadow: var(--edge); container-type: inline-size;
 }
 .listStatic { flex: none; overflow: visible; }
-/* A static list does not clip its rows, so its first and last rows take its corners and a hover
-   or selection fill stays inside them. */
-.listStatic:not(.listFlat) > [role="list"]:first-child > .row:first-child { border-top-left-radius: var(--r-card); border-top-right-radius: var(--r-card); }
-.listStatic:not(.listFlat, .hasSel) > [role="list"]:last-child > .row:last-child { border-bottom-left-radius: var(--r-card); border-bottom-right-radius: var(--r-card); }
+/* A static list clips its rows to its rounded corners, as a scrolling list does, so a hover or
+   selection fill stays inside them. Clip makes no scroller, so its bands still stick. */
+.listStatic:not(.listFlat, .listWide) { overflow: clip; }
 .listWide { overflow-x: auto; }
 .listWide > [role="list"] { min-width: var(--list-min); }
 .listFlat { margin: 0 -8px; background: transparent; box-shadow: none; }
