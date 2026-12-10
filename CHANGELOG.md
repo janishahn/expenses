@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.5] - 2026-12-10
+
+### Changed
+- On the web, cards, lists and row controls line up evenly. Cards without a title pad their top like their bottom, hovered and selected rows keep the list's rounded corners, checkboxes and switches sit centered in their rows, and Depot settings show a plain list.
+
+### Fixed
+- On the web, pinned list headers and bands sit flush with the top of the page, so rows no longer show through a thin strip above them, as on the Portfolio Holdings list. On a holding's page, the Lots column headers no longer stay pinned over the realized sales.
+
 ## [0.10.4] - 2026-12-10
 
 ### Removed
@@ -820,7 +828,8 @@ Initial public source-available release.
 - Optional, disabled-by-default LLM assistance through an OpenAI-compatible endpoint.
 - Docker and bare-metal deployment paths, with a recommended Tailscale tailnet serving model.
 
-[Unreleased]: https://github.com/janishahn/expenses/compare/v0.10.4...HEAD
+[Unreleased]: https://github.com/janishahn/expenses/compare/v0.10.5...HEAD
+[0.10.5]: https://github.com/janishahn/expenses/compare/v0.10.4...v0.10.5
 [0.10.4]: https://github.com/janishahn/expenses/compare/v0.10.3...v0.10.4
 [0.10.3]: https://github.com/janishahn/expenses/compare/v0.10.2...v0.10.3
 [0.10.2]: https://github.com/janishahn/expenses/compare/v0.10.1...v0.10.2
