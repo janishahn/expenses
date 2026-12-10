@@ -53,12 +53,12 @@ test.describe.serial("Admin navigation and elevation guards", () => {
     await page.getByLabel("Password").fill(ADMIN_USER.password)
     await page.getByRole("button", { name: "Unlock" }).click()
     await expect(page).toHaveURL("/admin/import")
-    await expect(page.locator("main h1")).toHaveText("Legacy SQLite import")
+    await expect(page.locator("main").getByRole("heading", { level: 1 })).toHaveText("Legacy SQLite import")
     await expect(page.getByLabel("SQLite database file")).toBeAttached()
 
     await page.goto("/admin")
     await expect(page).toHaveURL("/admin")
-    await expect(page.locator("main h1")).toHaveText("Health")
+    await expect(page.locator("main").getByRole("heading", { level: 1 })).toHaveText("Health")
   })
 
   test("same-browser user switching relocks admin, resets data scope, and first mutation succeeds", async ({
@@ -90,7 +90,7 @@ test.describe.serial("Admin navigation and elevation guards", () => {
     await page.getByLabel("Password").fill(ADMIN_USER.password)
     await page.getByRole("button", { name: "Unlock" }).click()
     await expect(page).toHaveURL("/admin")
-    await expect(page.locator("main h1")).toHaveText("Health")
+    await expect(page.locator("main").getByRole("heading", { level: 1 })).toHaveText("Health")
 
     await page.goto(`/transactions?period=all&q=${encodeURIComponent(bootstrapOnlyTitle)}`)
     await expect(page.getByRole("listitem", { name: bootstrapOnlyTitle })).toBeVisible()
@@ -102,7 +102,7 @@ test.describe.serial("Admin navigation and elevation guards", () => {
     for (const path of ["/admin", "/admin/logs", "/admin/import"]) {
       await page.goto(path)
       await expect(page).toHaveURL("/")
-      await expect(page.locator("main h1")).toHaveText("Dashboard")
+      await expect(page.locator("main").getByRole("heading", { level: 1 })).toHaveText("Dashboard")
     }
 
     await page.goto(`/transactions?period=all&q=${encodeURIComponent(bootstrapOnlyTitle)}`)

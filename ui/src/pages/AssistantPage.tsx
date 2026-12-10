@@ -393,13 +393,14 @@ function Conversation({
       const controller = new AbortController()
       abortRef.current = controller
       setBusy(true)
+      // Closing the chat aborts the controller, so nothing below runs for it.
       const settle = () => {
-        if (abortRef.current !== controller) return false
+        if (abortRef.current !== controller || controller.signal.aborted) return false
         abortRef.current = null
         setBusy(false)
         return chatIdRef.current === id
       }
-      void fetchAssistantChat(id).then(
+      void fetchAssistantChat(id, controller.signal).then(
         (chat) => {
           if (!settle()) return
           setTurns(savedTurns(chat))

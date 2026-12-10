@@ -60,11 +60,12 @@ function toAuthState(payload: AuthBootstrapStatus, adminElevation: AdminElevatio
 const AUTH_QUERY_ROOT = "auth"
 
 // The sidebar's Uncategorized count arrives with the status, so the row is there on first paint.
+// A status cancelled by a sign-in or sign-out writes nothing.
 const bootstrapStatusQuery = queryOptions({
   queryKey: [AUTH_QUERY_ROOT, "bootstrap-status"],
-  queryFn: async ({ client }) => {
-    const payload = await apiFetch<AuthBootstrapStatus>("/api/auth/bootstrap-status")
-    if (typeof payload.uncategorized_count === "number") {
+  queryFn: async ({ client, signal }) => {
+    const payload = await apiFetch<AuthBootstrapStatus>("/api/auth/bootstrap-status", { signal })
+    if (!signal.aborted && typeof payload.uncategorized_count === "number") {
       client.setQueryData(["transactions", "uncategorized", "count"], { total: payload.uncategorized_count })
     }
     return payload
@@ -78,13 +79,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const bootstrap = useQuery(bootstrapStatusQuery)
   const [adminElevation, setAdminElevation] = useState<AdminElevationState>("unknown")
-  // A failed first status leaves the signed-out defaults, ready.
+  // A failed first status leaves the signed-out defaults, ready; a later refresh keeps the app shown.
   const state = useMemo<AuthState>(
     () =>
       bootstrap.data
         ? toAuthState(bootstrap.data, adminElevation)
-        : { ...SIGNED_OUT_STATE, ready: !bootstrap.isPending },
-    [bootstrap.data, bootstrap.isPending, adminElevation]
+        : { ...SIGNED_OUT_STATE, ready: bootstrap.isFetched },
+    [bootstrap.data, bootstrap.isFetched, adminElevation]
   )
 
   // Sign-in and sign-out drop the previous session's data and the auth checks still running for it,
