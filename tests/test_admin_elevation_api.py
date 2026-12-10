@@ -221,10 +221,15 @@ legacy_amount = st.one_of(
     ),
 )
 # Text that is not UTF-8 raised sqlite3.OperationalError; a transaction amount
-# or date outside the ledger's bounds was stored or raised OverflowError.
+# or date outside the ledger's bounds was stored or raised OverflowError, and an
+# amount past Decimal's exponent range raised decimal.Overflow.
 @example(transactions=[("1", b"\xff", "", "2025-01-03 08:15:00", "expense")], rules=[])
 @example(
     transactions=[("1e20", "Food", "", "2025-01-03 08:15:00", "expense")], rules=[]
+)
+@example(
+    transactions=[("1e1000000", "Food", "", "2025-01-03 08:15:00", "expense")],
+    rules=[],
 )
 @example(
     transactions=[("12.34", "Food", "", "0001-01-01 00:00:00", "expense")], rules=[]

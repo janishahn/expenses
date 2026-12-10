@@ -2,7 +2,7 @@ import contextlib
 import sqlite3
 from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, DecimalException
 from pathlib import Path
 from typing import Optional
 
@@ -149,7 +149,7 @@ def _parse_legacy_datetime(value: str) -> datetime:
 def _parse_amount_cents(amount_text: str) -> int:
     try:
         cents = int((Decimal(amount_text) * 100).quantize(Decimal("1")))
-    except InvalidOperation as exc:
+    except DecimalException as exc:
         raise ValueError(
             translate("Invalid legacy amount: {amount_text}", amount_text=amount_text)
         ) from exc
