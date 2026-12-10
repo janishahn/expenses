@@ -122,7 +122,11 @@ from expenses.schemas import (
     AdminRecurringCatchUpOut,
     AdminSystemHealthOut,
     AllocationIDOut,
+    AuthBootstrapStatusOut,
     AuthCredentialsIn,
+    AuthenticatedOut,
+    AuthIdentityOut,
+    AuthSignupOut,
     AutoCategorizationSettingsIn,
     AutoCategorizationSettingsOut,
     BalanceAnchorIn,
@@ -153,18 +157,22 @@ from expenses.schemas import (
     BulkEditRequestIn,
     BulkEditResponseOut,
     CategoriesResponseOut,
+    CategoryBandsOut,
+    CategoryBreakdownItemOut,
     CategoryIn,
     CategoryMergeIn,
     CategoryMergeResponseOut,
     CategoryOut,
     CategorySuggestionDismissIn,
     CategoryUpdateIn,
+    CsrfTokenOut,
     CSVCommitResponseOut,
     CSVPreviewResponseOut,
     DashboardResponseOut,
     DeletedTransactionsResponseOut,
     DigestResponseOut,
     DurablePurchaseIn,
+    DurablePurchaseMutationOut,
     DurablePurchasesResponseOut,
     ErrorDetailOut,
     ForecastResponseOut,
@@ -209,6 +217,8 @@ from expenses.schemas import (
     RuleToggleIn,
     SettingsResponseOut,
     StatusOut,
+    SystemHealthValidationOverrideOut,
+    TagDetailOut,
     TagIn,
     TagMergeIn,
     TagMergeResponseOut,
@@ -752,7 +762,7 @@ def require_ai_feature(feature: Feature):
     return dependency
 
 
-@router.get("/api/auth/bootstrap-status")
+@router.get("/api/auth/bootstrap-status", response_model=AuthBootstrapStatusOut)
 def api_auth_bootstrap_status(
     request: Request,
     db: Session = Depends(get_db),
@@ -776,7 +786,7 @@ def api_auth_bootstrap_status(
     }
 
 
-@router.post("/api/auth/setup")
+@router.post("/api/auth/setup", response_model=AuthIdentityOut)
 def api_auth_setup(
     data: AuthCredentialsIn,
     request: Request,
@@ -810,7 +820,7 @@ def api_auth_setup(
     }
 
 
-@router.post("/api/auth/signup")
+@router.post("/api/auth/signup", response_model=AuthSignupOut)
 def api_auth_signup(
     data: AuthCredentialsIn,
     request: Request,
@@ -842,7 +852,7 @@ def api_auth_signup(
     }
 
 
-@router.post("/api/auth/login")
+@router.post("/api/auth/login", response_model=AuthIdentityOut)
 def api_auth_login(
     data: AuthCredentialsIn,
     request: Request,
@@ -868,7 +878,7 @@ def api_auth_login(
     }
 
 
-@router.post("/api/auth/logout")
+@router.post("/api/auth/logout", response_model=AuthenticatedOut)
 def api_auth_logout(
     request: Request,
     response: Response,
@@ -883,7 +893,7 @@ def api_auth_logout(
     return {"authenticated": False}
 
 
-@router.post("/api/auth/admin-elevation")
+@router.post("/api/auth/admin-elevation", response_model=AdminElevationOut)
 def api_auth_admin_elevation(
     data: AdminElevationIn,
     request: Request,
@@ -919,7 +929,7 @@ def api_auth_admin_elevation(
     }
 
 
-@router.get("/api/auth/me")
+@router.get("/api/auth/me", response_model=AuthIdentityOut)
 def api_auth_me(
     request: Request,
     db: Session = Depends(get_db),
@@ -1039,7 +1049,7 @@ def api_mobile_auth_login(
     return _serialize_issued_mobile_identity(user, issued)
 
 
-@router.post("/api/mobile/auth/logout")
+@router.post("/api/mobile/auth/logout", response_model=AuthenticatedOut)
 def api_mobile_auth_logout(
     request: Request,
     db: Session = Depends(get_db),
@@ -1632,7 +1642,7 @@ def _resolve_bulk_transactions(
     return rows, 0
 
 
-@router.get("/api/csrf")
+@router.get("/api/csrf", response_model=CsrfTokenOut)
 def api_csrf(request: Request, db: Session = Depends(get_db)) -> dict[str, str]:
     auth_session = resolve_auth_context(request, db).auth_session
     if auth_session is None:
@@ -1753,7 +1763,10 @@ def api_dashboard_balance_history(request: Request, db: Session = Depends(get_db
     }
 
 
-@router.get("/api/category-breakdown")
+@router.get(
+    "/api/category-breakdown",
+    response_model=list[CategoryBreakdownItemOut] | CategoryBandsOut,
+)
 def api_category_breakdown(request: Request, db: Session = Depends(get_db)):
     user_id = _require_current_user_id(request, db)
     period = period_from_request(request)
@@ -2110,7 +2123,7 @@ def api_create_tag(data: TagIn, request: Request, db: Session = Depends(get_db))
     }
 
 
-@router.get("/api/tags/{tag_id}")
+@router.get("/api/tags/{tag_id}", response_model=TagDetailOut)
 def api_tag_detail(tag_id: int, request: Request, db: Session = Depends(get_db)):
     user_id = _require_current_user_id(request, db)
     tag = db.get(Tag, tag_id)
@@ -3232,7 +3245,10 @@ def api_admin_system_health(request: Request, db: Session = Depends(get_db)):
     }
 
 
-@router.get("/api/admin/system-health/validation-override")
+@router.get(
+    "/api/admin/system-health/validation-override",
+    response_model=SystemHealthValidationOverrideOut,
+)
 def api_admin_system_health_validation_override_status(
     request: Request,
     db: Session = Depends(get_db),
@@ -3241,7 +3257,10 @@ def api_admin_system_health_validation_override_status(
     return {"profile": _admin_system_health_override_profile(request)}
 
 
-@router.post("/api/admin/system-health/validation-override")
+@router.post(
+    "/api/admin/system-health/validation-override",
+    response_model=SystemHealthValidationOverrideOut,
+)
 def api_set_admin_system_health_validation_override(
     data: dict[str, str],
     request: Request,
@@ -3260,7 +3279,10 @@ def api_set_admin_system_health_validation_override(
     return {"profile": profile}
 
 
-@router.delete("/api/admin/system-health/validation-override")
+@router.delete(
+    "/api/admin/system-health/validation-override",
+    response_model=SystemHealthValidationOverrideOut,
+)
 def api_clear_admin_system_health_validation_override(
     request: Request,
     response: Response,
@@ -3272,7 +3294,11 @@ def api_clear_admin_system_health_validation_override(
     return {"profile": None}
 
 
-@router.get("/api/admin/download-db", response_class=StreamingResponse)
+@router.get(
+    "/api/admin/download-db",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"application/octet-stream": {}}}},
+)
 def api_admin_download_db(
     request: Request,
     db: Session = Depends(get_db),
@@ -3341,7 +3367,11 @@ def api_admin_download_db(
     )
 
 
-@router.get("/api/export/csv")
+@router.get(
+    "/api/export/csv",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"text/csv": {}}}},
+)
 def api_export_user_csv(request: Request, db: Session = Depends(get_db)):
     user_id = _require_current_user_id(request, db)
     return _csv_export_response(
@@ -3351,7 +3381,11 @@ def api_export_user_csv(request: Request, db: Session = Depends(get_db)):
     )
 
 
-@router.get("/api/export/portable.zip", response_class=FileResponse)
+@router.get(
+    "/api/export/portable.zip",
+    response_class=FileResponse,
+    responses={200: {"content": {"application/zip": {}}}},
+)
 def api_export_user_portable_zip(request: Request, db: Session = Depends(get_db)):
     user_id = _require_current_user_id(request, db)
     timestamp = local_now().strftime("%Y%m%d_%H%M%S")
@@ -3393,7 +3427,11 @@ def api_export_user_portable_zip(request: Request, db: Session = Depends(get_db)
     )
 
 
-@router.get("/api/admin/export-csv")
+@router.get(
+    "/api/admin/export-csv",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"text/csv": {}}}},
+)
 def api_admin_export_all_transactions(request: Request, db: Session = Depends(get_db)):
     _require_elevated_admin_context(request, db)
     _require_current_user_id(request, db)
@@ -3512,9 +3550,9 @@ def api_delete_user_balance_anchor(
     return {"status": "ok"}
 
 
-@router.post("/api/admin/balance-anchors")
-@router.put("/api/admin/balance-anchors/{anchor_id}")
-@router.delete("/api/admin/balance-anchors/{anchor_id}")
+@router.post("/api/admin/balance-anchors", include_in_schema=False)
+@router.put("/api/admin/balance-anchors/{anchor_id}", include_in_schema=False)
+@router.delete("/api/admin/balance-anchors/{anchor_id}", include_in_schema=False)
 def api_admin_balance_anchors_removed(anchor_id: int | None = None):  # noqa: ARG001 - FastAPI matches the path parameter.
     raise HTTPException(
         status_code=404,
@@ -4404,7 +4442,10 @@ def api_get_transaction(
     }
 
 
-@router.post("/api/transactions/{transaction_id:int}/durable")
+@router.post(
+    "/api/transactions/{transaction_id:int}/durable",
+    response_model=DurablePurchaseMutationOut,
+)
 def api_upsert_durable_purchase(
     transaction_id: int,
     data: DurablePurchaseIn,
@@ -4429,7 +4470,9 @@ def api_upsert_durable_purchase(
     }
 
 
-@router.delete("/api/transactions/{transaction_id:int}/durable")
+@router.delete(
+    "/api/transactions/{transaction_id:int}/durable", response_model=StatusOut
+)
 def api_delete_durable_purchase(
     transaction_id: int, request: Request, db: Session = Depends(get_db)
 ):
@@ -4626,7 +4669,20 @@ def api_update_attachment_item(
     return _serialize_attachment(attachment)
 
 
-@router.get("/api/attachments/{attachment_id}/download")
+@router.get(
+    "/api/attachments/{attachment_id}/download",
+    response_class=FileResponse,
+    responses={
+        200: {
+            "content": {
+                "application/pdf": {},
+                "image/jpeg": {},
+                "image/png": {},
+                "image/webp": {},
+            }
+        }
+    },
+)
 def api_download_attachment(
     request: Request, attachment_id: int, db: Session = Depends(get_db)
 ):
@@ -4657,7 +4713,11 @@ def api_download_attachment(
     )
 
 
-@router.get("/api/attachments/{attachment_id}/thumbnail")
+@router.get(
+    "/api/attachments/{attachment_id}/thumbnail",
+    response_class=FileResponse,
+    responses={200: {"content": {"image/webp": {}}}},
+)
 def api_attachment_thumbnail(
     request: Request, attachment_id: int, db: Session = Depends(get_db)
 ):
@@ -4945,7 +5005,7 @@ def api_update_transaction(
     return {"id": txn.id, "updated_at": txn._saved_updated_at}
 
 
-@router.delete("/api/transactions/{transaction_id:int}")
+@router.delete("/api/transactions/{transaction_id:int}", response_model=StatusOut)
 def api_delete_transaction(
     transaction_id: int, request: Request, db: Session = Depends(get_db)
 ):
@@ -5250,7 +5310,11 @@ def api_transactions_bulk_apply(
     }
 
 
-@router.get("/api/transactions/export.csv")
+@router.get(
+    "/api/transactions/export.csv",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"text/csv": {}}}},
+)
 def api_export_transactions_csv(request: Request, db: Session = Depends(get_db)):
     user_id = _require_current_user_id(request, db)
     period = period_from_request(request)
@@ -6037,7 +6101,11 @@ def _generate_report_pdf_bytes(
     return pdf_bytes
 
 
-@router.post("/api/reports/pdf", response_class=StreamingResponse)
+@router.post(
+    "/api/reports/pdf",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"application/pdf": {}}}},
+)
 def api_generate_pdf_report(
     options: ReportOptions, request: Request, db: Session = Depends(get_db)
 ):

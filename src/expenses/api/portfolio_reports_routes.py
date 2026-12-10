@@ -132,7 +132,11 @@ def get_year_summary(
     )
 
 
-@router.get("/year-summary.csv", response_class=StreamingResponse)
+@router.get(
+    "/year-summary.csv",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"text/csv": {}}}},
+)
 def get_year_summary_csv(
     year: int = Query(..., ge=MIN_LEDGER_DATE.year, le=MAX_LEDGER_DATE.year),
     table: Literal["bookings", "closed"] = "bookings",

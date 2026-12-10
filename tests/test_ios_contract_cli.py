@@ -43,6 +43,26 @@ def test_checked_in_openapi_contract_is_fresh(tmp_path) -> None:
     )
 
 
+def test_every_json_response_declares_its_fields() -> None:
+    from expenses.app import app
+
+    # An empty schema or a bare dict gives iOS and the web types nothing to check.
+    untyped = [
+        f"{method.upper()} {path} {status}"
+        for path, operations in app.openapi()["paths"].items()
+        for method, operation in operations.items()
+        for status, response in operation["responses"].items()
+        if status.startswith("2")
+        and "application/json" in response.get("content", {})
+        and (
+            not (schema := response["content"]["application/json"].get("schema"))
+            or (schema.get("type") == "object" and "properties" not in schema)
+        )
+    ]
+
+    assert untyped == []
+
+
 def test_export_ios_fixtures_writes_curated_foundation_snapshots(tmp_path) -> None:
     output_dir = tmp_path / "fixtures"
 

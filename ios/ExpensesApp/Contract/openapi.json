@@ -1611,6 +1611,70 @@
         "title": "AssistantTurnOut",
         "type": "object"
       },
+      "AuthBootstrapStatusOut": {
+        "properties": {
+          "ai_features": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ai Features",
+            "type": "array"
+          },
+          "authenticated": {
+            "title": "Authenticated",
+            "type": "boolean"
+          },
+          "setup_allowed": {
+            "title": "Setup Allowed",
+            "type": "boolean"
+          },
+          "setup_required": {
+            "title": "Setup Required",
+            "type": "boolean"
+          },
+          "setup_token_required": {
+            "title": "Setup Token Required",
+            "type": "boolean"
+          },
+          "signup_allowed": {
+            "title": "Signup Allowed",
+            "type": "boolean"
+          },
+          "uncategorized_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uncategorized Count"
+          },
+          "user": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuthUserOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "authenticated",
+          "user",
+          "setup_required",
+          "setup_allowed",
+          "setup_token_required",
+          "signup_allowed",
+          "ai_features",
+          "uncategorized_count"
+        ],
+        "title": "AuthBootstrapStatusOut",
+        "type": "object"
+      },
       "AuthCredentialsIn": {
         "properties": {
           "password": {
@@ -1631,6 +1695,47 @@
           "password"
         ],
         "title": "AuthCredentialsIn",
+        "type": "object"
+      },
+      "AuthIdentityOut": {
+        "properties": {
+          "authenticated": {
+            "title": "Authenticated",
+            "type": "boolean"
+          },
+          "user": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuthUserOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "authenticated",
+          "user"
+        ],
+        "title": "AuthIdentityOut",
+        "type": "object"
+      },
+      "AuthSignupOut": {
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "boolean"
+          },
+          "user": {
+            "$ref": "#/components/schemas/AuthUserOut"
+          }
+        },
+        "required": [
+          "created",
+          "user"
+        ],
+        "title": "AuthSignupOut",
         "type": "object"
       },
       "AuthUserOut": {
@@ -1700,6 +1805,19 @@
           "phone_tabs"
         ],
         "title": "AuthUserOut",
+        "type": "object"
+      },
+      "AuthenticatedOut": {
+        "properties": {
+          "authenticated": {
+            "title": "Authenticated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "authenticated"
+        ],
+        "title": "AuthenticatedOut",
         "type": "object"
       },
       "AutoCategorizationSettingsIn": {
@@ -4103,6 +4221,135 @@
         "title": "CategoriesResponseOut",
         "type": "object"
       },
+      "CategoryBandMonthOut": {
+        "properties": {
+          "balance_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance Cents"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryBandSegmentOut"
+            },
+            "title": "Segments",
+            "type": "array"
+          },
+          "total_cents": {
+            "title": "Total Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "balance_cents",
+          "total_cents",
+          "segments"
+        ],
+        "title": "CategoryBandMonthOut",
+        "type": "object"
+      },
+      "CategoryBandSegmentOut": {
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "category_id",
+          "name",
+          "icon",
+          "amount_cents"
+        ],
+        "title": "CategoryBandSegmentOut",
+        "type": "object"
+      },
+      "CategoryBandsOut": {
+        "properties": {
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryBandMonthOut"
+            },
+            "title": "Months",
+            "type": "array"
+          }
+        },
+        "required": [
+          "months"
+        ],
+        "title": "CategoryBandsOut",
+        "type": "object"
+      },
+      "CategoryBreakdownItemOut": {
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "category_id": {
+            "title": "Category Id",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "percent": {
+            "title": "Percent",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "amount_cents",
+          "percent",
+          "category_id"
+        ],
+        "title": "CategoryBreakdownItemOut",
+        "type": "object"
+      },
       "CategoryIn": {
         "properties": {
           "color": {
@@ -4338,6 +4585,34 @@
         "title": "CategoryOut",
         "type": "object"
       },
+      "CategoryShareOut": {
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "percent": {
+            "title": "Percent",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "amount_cents",
+          "percent"
+        ],
+        "title": "CategoryShareOut",
+        "type": "object"
+      },
       "CategorySuggestionDismissIn": {
         "properties": {
           "category_id": {
@@ -4461,6 +4736,19 @@
           "name"
         ],
         "title": "CategoryUpdateIn",
+        "type": "object"
+      },
+      "CsrfTokenOut": {
+        "properties": {
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "CsrfTokenOut",
         "type": "object"
       },
       "CurrencyCode": {
@@ -5497,6 +5785,43 @@
           "expected_lifespan_days"
         ],
         "title": "DurablePurchaseIn",
+        "type": "object"
+      },
+      "DurablePurchaseMutationOut": {
+        "properties": {
+          "acquired_on": {
+            "format": "date",
+            "title": "Acquired On",
+            "type": "string"
+          },
+          "ended_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended On"
+          },
+          "expected_lifespan_days": {
+            "title": "Expected Lifespan Days",
+            "type": "integer"
+          },
+          "transaction_id": {
+            "title": "Transaction Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_lifespan_days",
+          "acquired_on",
+          "ended_on",
+          "transaction_id"
+        ],
+        "title": "DurablePurchaseMutationOut",
         "type": "object"
       },
       "DurablePurchaseOut": {
@@ -14012,6 +14337,31 @@
         "title": "StatusOut",
         "type": "object"
       },
+      "SystemHealthValidationOverrideOut": {
+        "properties": {
+          "profile": {
+            "anyOf": [
+              {
+                "enum": [
+                  "healthy",
+                  "warm",
+                  "critical"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile"
+          }
+        },
+        "required": [
+          "profile"
+        ],
+        "title": "SystemHealthValidationOverrideOut",
+        "type": "object"
+      },
       "TagAutoAttachPeriod": {
         "properties": {
           "end": {
@@ -14030,6 +14380,169 @@
           "end"
         ],
         "title": "TagAutoAttachPeriod",
+        "type": "object"
+      },
+      "TagDetailDonutOut": {
+        "properties": {
+          "expense_breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryShareOut"
+            },
+            "title": "Expense Breakdown",
+            "type": "array"
+          },
+          "has_any_transactions": {
+            "title": "Has Any Transactions",
+            "type": "boolean"
+          },
+          "income_breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryShareOut"
+            },
+            "title": "Income Breakdown",
+            "type": "array"
+          },
+          "mode": {
+            "const": "both",
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "expense_breakdown",
+          "income_breakdown",
+          "has_any_transactions"
+        ],
+        "title": "TagDetailDonutOut",
+        "type": "object"
+      },
+      "TagDetailOut": {
+        "properties": {
+          "donut": {
+            "$ref": "#/components/schemas/TagDetailDonutOut"
+          },
+          "kpis": {
+            "$ref": "#/components/schemas/DashboardKpisOut"
+          },
+          "period": {
+            "$ref": "#/components/schemas/PeriodOut"
+          },
+          "sparklines": {
+            "$ref": "#/components/schemas/DashboardSparklinesOut"
+          },
+          "tag": {
+            "$ref": "#/components/schemas/TagMutationOut"
+          },
+          "transactions": {
+            "items": {
+              "$ref": "#/components/schemas/TagDetailTransactionOut"
+            },
+            "title": "Transactions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tag",
+          "period",
+          "kpis",
+          "sparklines",
+          "donut",
+          "transactions"
+        ],
+        "title": "TagDetailOut",
+        "type": "object"
+      },
+      "TagDetailTransactionOut": {
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CategorySummaryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_reimbursement": {
+            "title": "Is Reimbursement",
+            "type": "boolean"
+          },
+          "net_amount_cents": {
+            "title": "Net Amount Cents",
+            "type": "integer"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "reimbursed_total_cents": {
+            "title": "Reimbursed Total Cents",
+            "type": "integer"
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/TransactionTagOut"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "type": {
+            "$ref": "#/components/schemas/TransactionType"
+          }
+        },
+        "required": [
+          "id",
+          "date",
+          "occurred_at",
+          "type",
+          "amount_cents",
+          "net_amount_cents",
+          "reimbursed_total_cents",
+          "is_reimbursement",
+          "category",
+          "title",
+          "description",
+          "tags"
+        ],
+        "title": "TagDetailTransactionOut",
         "type": "object"
       },
       "TagIn": {
@@ -15948,141 +16461,14 @@
         "summary": "Chat"
       }
     },
-    "/api/admin/balance-anchors": {
-      "post": {
-        "operationId": "api_admin_balance_anchors_removed_api_admin_balance_anchors_post",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "anchor_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Anchor Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Api Admin Balance Anchors Removed"
-      }
-    },
-    "/api/admin/balance-anchors/{anchor_id}": {
-      "delete": {
-        "operationId": "api_admin_balance_anchors_removed_api_admin_balance_anchors__anchor_id__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "anchor_id",
-            "required": true,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Anchor Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Api Admin Balance Anchors Removed"
-      },
-      "put": {
-        "operationId": "api_admin_balance_anchors_removed_api_admin_balance_anchors__anchor_id__put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "anchor_id",
-            "required": true,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Anchor Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Api Admin Balance Anchors Removed"
-      }
-    },
     "/api/admin/download-db": {
       "get": {
         "operationId": "api_admin_download_db_api_admin_download_db_get",
         "responses": {
           "200": {
+            "content": {
+              "application/octet-stream": {}
+            },
             "description": "Successful Response"
           }
         },
@@ -16095,9 +16481,7 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
-              }
+              "text/csv": {}
             },
             "description": "Successful Response"
           }
@@ -16441,7 +16825,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/SystemHealthValidationOverrideOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -16455,7 +16841,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/SystemHealthValidationOverrideOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -16483,7 +16871,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/SystemHealthValidationOverrideOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -17199,9 +17589,10 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
-              }
+              "application/pdf": {},
+              "image/jpeg": {},
+              "image/png": {},
+              "image/webp": {}
             },
             "description": "Successful Response"
           },
@@ -17334,9 +17725,7 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
-              }
+              "image/webp": {}
             },
             "description": "Successful Response"
           },
@@ -17372,9 +17761,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Api Auth Admin Elevation Api Auth Admin Elevation Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AdminElevationOut"
                 }
               }
             },
@@ -17402,9 +17789,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Api Auth Bootstrap Status Api Auth Bootstrap Status Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AuthBootstrapStatusOut"
                 }
               }
             },
@@ -17432,9 +17817,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Api Auth Login Api Auth Login Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AuthIdentityOut"
                 }
               }
             },
@@ -17462,9 +17845,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Api Auth Logout Api Auth Logout Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AuthenticatedOut"
                 }
               }
             },
@@ -17482,9 +17863,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Api Auth Me Api Auth Me Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AuthIdentityOut"
                 }
               }
             },
@@ -17512,9 +17891,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Api Auth Setup Api Auth Setup Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AuthIdentityOut"
                 }
               }
             },
@@ -17552,9 +17929,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Api Auth Signup Api Auth Signup Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AuthSignupOut"
                 }
               }
             },
@@ -18066,7 +18441,20 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "$ref": "#/components/schemas/CategoryBreakdownItemOut"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CategoryBandsOut"
+                    }
+                  ],
+                  "title": "Response Api Category Breakdown Api Category Breakdown Get"
+                }
               }
             },
             "description": "Successful Response"
@@ -18083,11 +18471,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Api Csrf Api Csrf Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/CsrfTokenOut"
                 }
               }
             },
@@ -18175,9 +18559,7 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
-              }
+              "text/csv": {}
             },
             "description": "Successful Response"
           }
@@ -18190,6 +18572,9 @@
         "operationId": "api_export_user_portable_zip_api_export_portable_zip_get",
         "responses": {
           "200": {
+            "content": {
+              "application/zip": {}
+            },
             "description": "Successful Response"
           }
         },
@@ -18737,11 +19122,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "boolean"
-                  },
-                  "title": "Response Api Mobile Auth Logout Api Mobile Auth Logout Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AuthenticatedOut"
                 }
               }
             },
@@ -21127,6 +21508,9 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "text/csv": {}
+            },
             "description": "Successful Response"
           },
           "422": {
@@ -22192,6 +22576,9 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/pdf": {}
+            },
             "description": "Successful Response"
           },
           "422": {
@@ -22872,7 +23259,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/TagDetailOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -23459,9 +23848,7 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
-              }
+              "text/csv": {}
             },
             "description": "Successful Response"
           }
@@ -23505,7 +23892,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/StatusOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -23771,7 +24160,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/StatusOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -23816,7 +24207,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/DurablePurchaseMutationOut"
+                }
               }
             },
             "description": "Successful Response"
