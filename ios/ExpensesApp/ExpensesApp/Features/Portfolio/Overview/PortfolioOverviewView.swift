@@ -30,6 +30,8 @@ struct PortfolioOverviewView: View {
     @State private var compareFailure: String?
     @State private var compared = 0
     @State private var editingTargets = false
+    @State private var editingCfd: CfdSheetMode?
+    @State private var cfdFee: CfdFeeSheetMode?
     // The missing bookings dismissed on this device, until a new gap appears.
     @AppStorage("portfolio.dismissedGaps") private var dismissedGaps = ""
 
@@ -97,6 +99,21 @@ struct PortfolioOverviewView: View {
         .sheet(isPresented: $editingTargets) {
             if case .success(let targets) = tagTargets {
                 OverviewTargetsSheet(tags: tags, targets: targets)
+            }
+        }
+        .sheet(item: $editingCfd) { mode in
+            if let paperDepotID {
+                CfdSheet(depotID: paperDepotID, mode: mode)
+            }
+        }
+        .sheet(item: $cfdFee) { mode in
+            if let paperDepotID {
+                CfdFeeSheet(depotID: paperDepotID, cfds: (try? cfds?.result.get().cfds) ?? [], fee: {
+                    if case .view(let fee) = mode {
+                        return fee
+                    }
+                    return nil
+                }())
             }
         }
         .failureAlert(AppLanguage.text("Couldn't save the comparison"), message: $compareFailure)
@@ -242,7 +259,11 @@ struct PortfolioOverviewView: View {
             OverviewUnpricedSection(unpriced: data.unpriced, scope: scope)
         }
         if let paperDepotID {
-            OverviewCfdsSection(depotID: paperDepotID, cfds: cfds?.key == paperDepotID ? cfds?.result : nil)
+            OverviewCfdsSection(
+                cfds: cfds?.key == paperDepotID ? cfds?.result : nil,
+                edit: { editingCfd = $0 },
+                openFee: { cfdFee = $0 }
+            )
         }
         if scope == nil, !tags.isEmpty, let allocation = tagAllocation {
             OverviewTagsSection(

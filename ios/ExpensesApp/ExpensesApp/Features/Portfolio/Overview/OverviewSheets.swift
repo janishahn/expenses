@@ -256,6 +256,18 @@ enum CfdSheetMode: Identifiable, Hashable {
     }
 }
 
+enum CfdFeeSheetMode: Identifiable, Hashable {
+    case add
+    case view(PortfolioCfdFee)
+
+    var id: Int {
+        switch self {
+        case .add: 0
+        case .view(let fee): fee.id
+        }
+    }
+}
+
 /// Adds a CFD with the figures the broker shows, or changes, closes, or deletes one.
 struct CfdSheet: View {
     @Environment(AppModel.self) private var model

@@ -954,14 +954,13 @@ enum OverviewCfdsView: Hashable {
 }
 
 /// A paper depot's CFDs: each position with its result and value, and the depot's CFD fees,
-/// which lower its value. A position opens to change, close, or delete it.
+/// which lower its value. A position opens to change, close, or delete it; the screen presents
+/// the sheets.
 struct OverviewCfdsSection: View {
-    let depotID: Int
     let cfds: Result<PortfolioCfds, APIErrorInfo>?
+    let edit: (CfdSheetMode) -> Void
+    let openFee: (CfdFeeSheetMode) -> Void
     @State private var view = OverviewCfdsView.open
-    @State private var editing: CfdSheetMode?
-    @State private var addingFee = false
-    @State private var openFee: PortfolioCfdFee?
 
     private var all: [PortfolioCfd] {
         (try? cfds?.get().cfds) ?? []
@@ -987,11 +986,11 @@ struct OverviewCfdsSection: View {
             } trailing: {
                 Menu {
                     Button("Add CFD", systemImage: "plus") {
-                        editing = .add
+                        edit(.add)
                     }
                     // A fee belongs to the CFDs of one underlying.
                     Button("Add Fee", systemImage: "eurosign") {
-                        addingFee = true
+                        openFee(.add)
                     }
                     .disabled(all.isEmpty)
                 } label: {
@@ -1013,21 +1012,12 @@ struct OverviewCfdsSection: View {
             }
         }
         .expensesRowBackground()
-        .sheet(item: $editing) { mode in
-            CfdSheet(depotID: depotID, mode: mode)
-        }
-        .sheet(isPresented: $addingFee) {
-            CfdFeeSheet(depotID: depotID, cfds: all, fee: nil)
-        }
-        .sheet(item: $openFee) { fee in
-            CfdFeeSheet(depotID: depotID, cfds: all, fee: fee)
-        }
 
         if view == .open, !fees.isEmpty {
             Section {
                 ForEach(fees) { fee in
                     Button {
-                        openFee = fee
+                        openFee(.view(fee))
                     } label: {
                         TrailingRow {
                             EmptyView()
@@ -1076,7 +1066,7 @@ struct OverviewCfdsSection: View {
         case .success:
             ForEach(shown) { cfd in
                 Button {
-                    editing = .edit(cfd)
+                    edit(.edit(cfd))
                 } label: {
                     CfdRow(cfd: cfd)
                 }

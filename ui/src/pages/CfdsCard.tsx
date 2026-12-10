@@ -8,10 +8,12 @@ import { PORTFOLIO_KEY, invalidatePortfolio, localIsoDate, parseScaled } from ".
 import { shortDateLabel } from "../app/transactions"
 import { confirmDialog } from "../components/confirm"
 import { Amount, Gain, PercentChange } from "../components/ui/Amount"
-import { Button } from "../components/ui/Button"
+import { PlusIcon } from "@phosphor-icons/react/Plus"
+import { Button, IconButton } from "../components/ui/Button"
 import { DayBand } from "../components/ui/DayBand"
 import { Dialog } from "../components/ui/Dialog"
 import { EmptyState } from "../components/ui/EmptyState"
+import { useIsDesktop } from "../components/ui/layout-state"
 import { AmountCell, AmountPrefix, Cell, List, ListHead, Row, type Columns } from "../components/ui/LedgerRow"
 import { MenuItem } from "../components/ui/Menu"
 import { SegmentedControl } from "../components/ui/SegmentedControl"
@@ -61,6 +63,7 @@ export function CfdsCard({ depotId }: { depotId: number }) {
   const [view, setView] = useState<CfdView>("open")
   const [editing, setEditing] = useState<PortfolioCfd | "new" | null>(null)
   const [fee, setFee] = useState<PortfolioCfdFee | "new" | null>(null)
+  const isDesktop = useIsDesktop()
   const cfds = useQuery({
     queryKey: [...PORTFOLIO_KEY, "cfds", depotId],
     queryFn: () => apiFetch<PortfolioCfds>(`/api/portfolio/accounts/${depotId}/cfds`),
@@ -83,7 +86,12 @@ export function CfdsCard({ depotId }: { depotId: number }) {
             ]}
             onChange={setView}
           />
-          <Button onClick={() => setEditing("new")}>{t("Add CFD")}</Button>
+          {/* A phone's header has room for the control and an icon. */}
+          {isDesktop ? (
+            <Button onClick={() => setEditing("new")}>{t("Add CFD")}</Button>
+          ) : (
+            <IconButton icon={PlusIcon} label={t("Add CFD")} onClick={() => setEditing("new")} />
+          )}
         </>
       }
       menu={
