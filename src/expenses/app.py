@@ -15,6 +15,7 @@ from expenses.ai.assistant import stop_turns
 from expenses.api import (
     ai_routes,
     assistant_routes,
+    portfolio_cfd_routes,
     portfolio_reports_routes,
     portfolio_routes,
     routes,
@@ -109,6 +110,7 @@ app.include_router(ai_routes.router)
 app.include_router(assistant_routes.router)
 app.include_router(portfolio_routes.router)
 app.include_router(portfolio_reports_routes.router)
+app.include_router(portfolio_cfd_routes.router)
 get_db = routes.get_db
 _SENSITIVE_VALIDATION_FIELDS = {
     "authorization",

@@ -2404,8 +2404,127 @@ class PortfolioKindValueOut(OutModel):
     value_cents: int
 
 
+class PortfolioMarketSeriesOut(OutModel):
+    """A CFD's underlying: a Yahoo series quoted in `currency`."""
+
+    id: int
+    symbol: str
+    name: Optional[str] = None
+    currency: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PortfolioCfdOut(OutModel):
+    """A CFD with its value on a day: an open one's at the latest close, a
+    closed one's at its close price. Euro figures are null without a price or
+    rate on or before the day."""
+
+    id: int
+    account_id: int
+    series: PortfolioMarketSeriesOut
+    direction: Literal["long", "short"]
+    units_e8: int
+    # Prices in the underlying's currency.
+    open_price_micros: int
+    opened_on: date
+    margin_cents: int
+    margin_currency: str
+    closed_on: Optional[date] = None
+    close_price_micros: Optional[int] = None
+    note: Optional[str] = None
+    price_micros: Optional[int] = None
+    price_on: Optional[date] = None
+    price_stale: bool = False
+    # The margin at its opening day's rate: what the position cost.
+    margin_eur_cents: Optional[int] = None
+    value_cents: Optional[int] = None
+    # Value less the margin at its opening day's rate.
+    gain_cents: Optional[int] = None
+    # Units × price, at the day's rate; never part of a value.
+    exposure_cents: Optional[int] = None
+    # The exposure at opening over the margin, both at the opening rates.
+    leverage: Optional[float] = None
+    day_change_cents: Optional[int] = None
+
+
+CurrencyCode3 = Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
+
+
+class PortfolioCfdIn(BaseModel):
+    """A CFD as the broker shows it. A closed one has both its close date and
+    price."""
+
+    account_id: int
+    symbol: str = Field(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9.^=-]+$")
+    direction: Literal["long", "short"]
+    units_e8: int = Field(..., ge=1, le=MAX_QUANTITY_E8)
+    open_price_micros: int = Field(..., ge=1, le=MAX_PRICE_MICROS)
+    opened_on: date = Field(..., ge=MIN_LEDGER_DATE, le=MAX_LEDGER_DATE)
+    margin_cents: int = Field(..., ge=1, le=MAX_AMOUNT_CENTS)
+    margin_currency: CurrencyCode3
+    closed_on: Optional[date] = Field(None, ge=MIN_LEDGER_DATE, le=MAX_LEDGER_DATE)
+    close_price_micros: Optional[int] = Field(None, ge=1, le=MAX_PRICE_MICROS)
+    note: Optional[str] = Field(None, max_length=2000)
+
+    @model_validator(mode="after")
+    def check_close(self):
+        self.symbol = self.symbol.upper()
+        self.note = (self.note or "").strip() or None
+        if (self.closed_on is None) != (self.close_price_micros is None):
+            raise ValueError("A closed CFD needs both its close date and price.")
+        if self.closed_on is not None and self.closed_on < self.opened_on:
+            raise ValueError("A CFD cannot close before it opens.")
+        return self
+
+
+class PortfolioCfdFeeIn(BaseModel):
+    account_id: int
+    symbol: str = Field(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9.^=-]+$")
+    charged_on: date = Field(..., ge=MIN_LEDGER_DATE, le=MAX_LEDGER_DATE)
+    amount_cents: int = Field(..., ge=1, le=MAX_AMOUNT_CENTS)
+    note: Optional[str] = Field(None, max_length=2000)
+
+    @model_validator(mode="after")
+    def normalize(self):
+        self.symbol = self.symbol.upper()
+        self.note = (self.note or "").strip() or None
+        return self
+
+
+class PortfolioCfdFeeOut(OutModel):
+    id: int
+    account_id: int
+    series: PortfolioMarketSeriesOut
+    charged_on: date
+    amount_cents: int
+    note: Optional[str] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PortfolioCfdsOut(OutModel):
+    """A depot's CFDs, open and closed, valued today or at their close, and
+    its CFD fees."""
+
+    as_of: date
+    cfds: list[PortfolioCfdOut]
+    fees: list[PortfolioCfdFeeOut]
+
+
+class PortfolioMarketSeriesLookupOut(OutModel):
+    """A Yahoo symbol that can underlie a CFD, with its latest close."""
+
+    symbol: str
+    name: Optional[str] = None
+    currency: str
+    price_micros: int
+    price_on: date
+
+
 class PortfolioHoldingsOut(OutModel):
     as_of: date
+    # Holdings plus CFDs, less CFD fees.
     value_cents: int
     cost_cents: int
     unrealized_gain_cents: int
@@ -2417,6 +2536,10 @@ class PortfolioHoldingsOut(OutModel):
     accounts: list[PortfolioAccountValueOut]
     kinds: list[PortfolioKindValueOut]
     unpriced: list[PortfolioUnpricedOut]
+    # The CFDs open at the end of the day, in a paper depot.
+    cfds: list[PortfolioCfdOut] = Field(default_factory=list)
+    # Every CFD fee charged through the day; part of the value.
+    cfd_fees_cents: int = 0
 
 
 class PortfolioStaleOut(OutModel):
@@ -2490,10 +2613,13 @@ class PortfolioPerformanceOut(OutModel):
     dividends_cents: int
     taxes_cents: int
     fees_cents: int
-    # Their sum plus `unattributed_gain_cents` is `gain_cents`.
+    # Their sum plus `unattributed_gain_cents` and `cfd_gain_cents` is
+    # `gain_cents`.
     holding_gains: list[PortfolioHoldingGainOut]
     # Fees and taxes booked without a security, as a gain (negative when paid).
     unattributed_gain_cents: int
+    # A paper depot's CFDs, after their fees, which `fees_cents` includes.
+    cfd_gain_cents: int = 0
     ttwror: Optional[float] = None
     # Money-weighted return; annualized only over a year or more. Null when no
     # rate solves it.

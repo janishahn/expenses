@@ -41,6 +41,9 @@ from expenses.core.localization import translate
 from expenses.db.models import (
     Instrument,
     InstrumentSplit,
+    MarketSeries,
+    MarketSeriesClose,
+    PortfolioCfd,
     PortfolioHoldingSnapshot,
     PortfolioHoldingSnapshotPosition,
     PortfolioPreference,
@@ -54,6 +57,7 @@ from expenses.infra.market_data import (
     parqet,
     yahoo,
 )
+from expenses.services.portfolio.cfds import EURO, rate_symbol
 
 logger = get_logger("expenses.market_data")
 
@@ -512,6 +516,8 @@ def run_market_daily_sync(bind: Engine, *, client: httpx.Client | None = None) -
             checked_at = _utc_now()
             for instrument_id, png in logos.items():
                 _store_logo(db, instrument_id, png, checked_at)
+
+    failed += sync_market_series(bind, client=client)
 
     log_event(
         logger,
@@ -1045,3 +1051,151 @@ def _refresh_intraday(
             for symbol, series in fetched.items():
                 _intraday[(range_, symbol)] = series
                 _intraday_fetched[(range_, symbol)] = fetched_at
+
+
+# Market series without an ISIN: CFD underlyings and their rates to euros
+
+
+def series_through() -> date:
+    """The last day whose close is final: today once the later exchanges have
+    closed, else yesterday."""
+    now = _now()
+    if now.time() >= _OTHER_EXCHANGES_CLOSED_AT:
+        return now.date()
+    return now.date() - timedelta(days=1)
+
+
+def series_starts(db: Session) -> dict[str, tuple[date, bool]]:
+    """Per symbol the CFDs need, the earliest day they need a close for and
+    whether a CFD on it is still open: each underlying, and the rate to euros of
+    each underlying's and margin's currency."""
+    starts: dict[str, tuple[date, bool]] = {}
+
+    def need(symbol: str, day: date, open_: bool) -> None:
+        known = starts.get(symbol)
+        starts[symbol] = (
+            (min(known[0], day), known[1] or open_) if known else (day, open_)
+        )
+
+    enabled = PortfolioPreference.portfolio_enabled.is_(True)
+    for opened_on, closed_on, symbol, currency, margin_currency in db.execute(
+        select(
+            PortfolioCfd.opened_on,
+            PortfolioCfd.closed_on,
+            MarketSeries.symbol,
+            MarketSeries.currency,
+            PortfolioCfd.margin_currency,
+        )
+        .join(MarketSeries, MarketSeries.id == PortfolioCfd.series_id)
+        .join(PortfolioPreference, PortfolioPreference.user_id == PortfolioCfd.user_id)
+        .where(enabled)
+    ).tuples():
+        open_ = closed_on is None
+        need(symbol, opened_on, open_)
+        for each in {currency, margin_currency} - {EURO}:
+            need(rate_symbol(each), opened_on, open_)
+    return starts
+
+
+def fetch_series(client: httpx.Client, symbol: str, start: date) -> yahoo.DailyChart:
+    """Closes of a series from `start`; raises MarketDataError without any."""
+    chart = yahoo.fetch_daily_chart(client, symbol, start, _now().date())
+    if chart is None or chart.currency is None:
+        raise MarketDataError(
+            translate("Yahoo has no data for {symbol}", symbol=symbol)
+        )
+    return chart
+
+
+def store_series(
+    db: Session, symbol: str, chart: yahoo.DailyChart, through: date
+) -> MarketSeries:
+    """Store a series' final closes, adding the series when new."""
+    series = db.scalar(select(MarketSeries).where(MarketSeries.symbol == symbol))
+    if series is None:
+        series = MarketSeries(
+            symbol=symbol,
+            name=(chart.name or "")[:_NAME_MAX] or None,
+            currency=chart.currency,
+        )
+        db.add(series)
+        db.flush()
+    closes = {day: close for day, close in chart.closes.items() if day <= through}
+    if not closes:
+        return series
+    newest = max(closes)
+    if series.synced_through is None or newest > series.synced_through:
+        series.synced_through = newest
+    insert = (
+        postgresql_insert
+        if db.get_bind().dialect.name == "postgresql"
+        else sqlite_insert
+    )
+    stmt = insert(MarketSeriesClose)
+    db.execute(
+        stmt.on_conflict_do_update(
+            index_elements=[MarketSeriesClose.series_id, MarketSeriesClose.trade_date],
+            set_={"close_micros": stmt.excluded.close_micros},
+            where=MarketSeriesClose.close_micros != stmt.excluded.close_micros,
+        ),
+        [
+            {"series_id": series.id, "trade_date": day, "close_micros": close}
+            for day, close in sorted(closes.items())
+        ],
+    )
+    return series
+
+
+def sync_market_series(bind: Engine, *, client: httpx.Client | None = None) -> int:
+    """Fetch new closes of the series the CFDs need, from a week before the
+    first day each needs, then only recent days while a CFD on it is open.
+    Returns how many fetches failed."""
+    through = series_through()
+    with Session(bind) as db:
+        starts = series_starts(db)
+        if not starts:
+            return 0
+        synced = dict(
+            db.execute(
+                select(MarketSeries.symbol, MarketSeries.synced_through).where(
+                    MarketSeries.symbol.in_(starts)
+                )
+            )
+            .tuples()
+            .all()
+        )
+        first = dict(
+            db.execute(
+                select(MarketSeries.symbol, func.min(MarketSeriesClose.trade_date))
+                .join(MarketSeriesClose, MarketSeriesClose.series_id == MarketSeries.id)
+                .where(MarketSeries.symbol.in_(starts))
+                .group_by(MarketSeries.symbol)
+            )
+            .tuples()
+            .all()
+        )
+    charts: dict[str, yahoo.DailyChart] = {}
+    failed = 0
+    with (
+        nullcontext(client)
+        if client is not None
+        else new_client(pace_secs=SYNC_PACE_SECS)
+    ) as http:
+        for symbol, (needed, open_) in sorted(starts.items()):
+            synced_through = synced.get(symbol)
+            first_close = first.get(symbol)
+            if synced_through is None or first_close is None or needed < first_close:
+                start = history_start(needed)
+            elif open_ and synced_through < through:
+                start = synced_through - _SYNC_OVERLAP
+            else:
+                continue
+            try:
+                charts[symbol] = fetch_series(http, symbol, start)
+            except MarketDataError:
+                failed += 1
+    if charts:
+        with Session(bind) as db, db.begin():
+            for symbol, chart in charts.items():
+                store_series(db, symbol, chart, through)
+    return failed

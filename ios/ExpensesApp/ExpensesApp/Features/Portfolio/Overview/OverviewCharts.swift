@@ -643,18 +643,31 @@ struct OverviewAllocationSection: View {
     private var slices: [Slice] {
         switch by {
         case .holding:
-            holdings.holdings.sorted { $0.valueCents > $1.valueCents }.enumerated().map { index, holding in
-                Slice(id: "h\(holding.instrument.id)", label: holding.instrument.displayName, cents: holding.valueCents, slot: index + 1, instrumentID: holding.instrument.id)
+            (holdings.holdings.map { holding in
+                Slice(id: "h\(holding.instrument.id)", label: holding.instrument.displayName, cents: holding.valueCents, slot: nil, instrumentID: holding.instrument.id)
+            } + [cfdSlice].compactMap { $0 })
+            .sorted { $0.cents > $1.cents }
+            .enumerated()
+            .map { index, slice in
+                Slice(id: slice.id, label: slice.label, cents: slice.cents, slot: index + 1, instrumentID: slice.instrumentID)
             }
         case .kind:
-            holdings.kinds.map { entry in
+            (holdings.kinds.map { entry in
                 Slice(id: "k\(entry.kind?.rawValue ?? "unknown")", label: entry.kind?.label ?? AppLanguage.text("Unknown"), cents: entry.valueCents, slot: kindSlot(entry.kind), instrumentID: nil)
-            }
+            } + [cfdSlice].compactMap { $0 })
+            .sorted { $0.cents > $1.cents }
         case .depot:
             holdings.accounts.sorted { $0.valueCents > $1.valueCents }.enumerated().map { index, entry in
                 Slice(id: "d\(entry.accountID)", label: depots.depotName(entry.accountID), cents: entry.valueCents, slot: index % 8 + 1, instrumentID: nil)
             }
         }
+    }
+
+    // A paper depot's CFDs, after their fees, as one slice in the kind's slot; a loss beyond
+    // their margins draws none.
+    private var cfdSlice: Slice? {
+        let cents = holdings.cfds.reduce(0) { $0 + ($1.valueCents ?? 0) } - holdings.cfdFeesCents
+        return cents > 0 ? Slice(id: "cfds", label: AppLanguage.text("CFDs"), cents: cents, slot: 4, instrumentID: nil) : nil
     }
 
     // The seven largest holdings keep their own slice; the rest fold into Other.

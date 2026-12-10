@@ -58,6 +58,7 @@ import { TextField } from "../components/ui/TextField"
 import { SortMenu, type SortDirection, type SortKey } from "../components/ui/SortMenu"
 import { categoryColor } from "../components/ui/tokens"
 import { BookingDialog } from "./BookingDialog"
+import { CfdsCard } from "./CfdsCard"
 import { DepotScope } from "./DepotScope"
 import { PortfolioImportDrop } from "./PortfolioImportDrop"
 import { useOpenImport } from "./portfolio-import"
@@ -124,7 +125,8 @@ function sortKeys(rangeLabel: string | null): Array<SortKey<SortField>> {
 }
 
 // Kinds take fixed palette slots so the allocation by kind keeps its colors; unknown kinds are gray.
-const KIND_SLOT: Record<string, number> = { etf: 1, stock: 3, fund: 6, etc: 5 }
+const KIND_SLOT: Record<string, number> = { etf: 1, stock: 3, fund: 6, etc: 5, cfd: 4 }
+const CFD_SLICE = "cfds"
 
 type AllocationBy = "holding" | "kind" | "depot"
 
@@ -521,24 +523,32 @@ function AllocationCard({
   const total = holdings.value_cents
   const share = (value: number) => formatPercent(total ? (value / total) * 100 : 0, { share: true })
   type Slice = { key: string; label: string; value: number; slot: number | null }
+  // A paper depot's CFDs, after their fees, as one slice; a loss beyond their margins draws none.
+  const cfdValue = (holdings.cfds ?? []).reduce((sum, cfd) => sum + (cfd.value_cents ?? 0), 0) - (holdings.cfd_fees_cents ?? 0)
+  const cfdSlice = cfdValue > 0 ? [{ key: CFD_SLICE, label: t("CFDs"), value: cfdValue }] : []
   // Holdings and depots take palette slots by size, so the named slices never share a color.
   const slices: Slice[] =
     by === "holding"
-      ? [...holdings.holdings]
-          .sort((a, b) => b.value_cents - a.value_cents)
-          .map((holding, index) => ({
+      ? [
+          ...holdings.holdings.map((holding) => ({
             key: String(holding.instrument.id),
             label: instrumentName(holding.instrument),
             value: holding.value_cents,
-            slot: index + 1,
-          }))
+          })),
+          ...cfdSlice,
+        ]
+          .sort((a, b) => b.value - a.value)
+          .map((slice, index) => ({ ...slice, slot: index + 1 }))
       : by === "kind"
-        ? holdings.kinds.map((entry) => ({
-            key: entry.kind ?? "unknown",
-            label: entry.kind ? INSTRUMENT_KIND_LABEL[entry.kind] : t("Unknown"),
-            value: entry.value_cents,
-            slot: entry.kind ? (KIND_SLOT[entry.kind] ?? null) : null,
-          }))
+        ? [
+            ...holdings.kinds.map((entry) => ({
+              key: entry.kind ?? "unknown",
+              label: entry.kind ? INSTRUMENT_KIND_LABEL[entry.kind] : t("Unknown"),
+              value: entry.value_cents,
+              slot: entry.kind ? (KIND_SLOT[entry.kind] ?? null) : null,
+            })),
+            ...cfdSlice.map((slice) => ({ ...slice, slot: KIND_SLOT.cfd })),
+          ].sort((a, b) => b.value - a.value)
         : [...holdings.accounts]
             .sort((a, b) => b.value_cents - a.value_cents)
             .map((entry, index) => ({
@@ -589,7 +599,11 @@ function AllocationCard({
           centerLabel={isDesktop ? t("Value") : undefined}
           compact={!isDesktop}
           tooltip={(entry) => <ChartTooltip rows={[{ key: entry.key, label: entry.label, value: entry.amount, color: entry.color }]} actionLabel={t("Holding")} />}
-          onSelect={by === "holding" ? (entry) => entry.key !== "other" && openHolding(holdingPath(Number(entry.key), depotId)) : undefined}
+          onSelect={
+            by === "holding"
+              ? (entry) => entry.key !== "other" && entry.key !== CFD_SLICE && openHolding(holdingPath(Number(entry.key), depotId))
+              : undefined
+          }
         />
       )}
     </ChartCard>
@@ -1102,6 +1116,12 @@ function overviewViewRow(scope: ReactNode, missingNote: ReactNode, isDesktop: bo
   )
 }
 
+// A paper depot's CFDs, when one is chosen.
+function PaperCfds({ depots, depotId }: { depots: PortfolioAccount[]; depotId: number | null }) {
+  const depot = depots.find((entry) => entry.id === depotId)
+  return depot?.kind === "paper" ? <CfdsCard depotId={depot.id} /> : null
+}
+
 // The page once its holdings have loaded: the headline figures, the range's values, allocation,
 // holdings, tags, the range's own figures and the returns.
 function Overview({
@@ -1204,6 +1224,7 @@ function Overview({
         range={range}
         performance={performance.data}
       />
+      <PaperCfds depots={depots} depotId={depotId} />
       {depotId === null ? <TagAllocation holdings={data} /> : null}
       {/* 1D's change is today's change in the headline; a period of daily closes would contradict it. */}
       {range === "1d" ? (

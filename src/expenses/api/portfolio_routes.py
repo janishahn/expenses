@@ -36,6 +36,7 @@ from expenses.core.config import get_settings
 from expenses.db.models import (
     Instrument,
     PortfolioAccount,
+    PortfolioCfd,
     PortfolioHoldingSnapshot,
     PortfolioHoldingSnapshotPosition,
     PortfolioManualPrice,
@@ -242,6 +243,19 @@ def update_account(
         raise _not_found(exc) from exc
     account.name = data.name
     account.institution = data.institution
+    if (
+        data.kind == "real"
+        and account.kind == "paper"
+        and db.scalar(
+            select(PortfolioCfd.id)
+            .where(PortfolioCfd.account_id == account.id)
+            .limit(1)
+        )
+        is not None
+    ):
+        raise HTTPException(
+            status_code=422, detail="A depot with CFDs stays a paper depot."
+        )
     if data.kind is not None:
         account.kind = data.kind
     # The bank's number only routes imports, which a paper depot never gets.

@@ -1586,6 +1586,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portfolio/accounts/{account_id}/cfds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Cfds
+         * @description A paper depot's CFDs, open ones valued today and closed ones at their
+         *     close, and its CFD fees.
+         */
+        get: operations["list_cfds_api_portfolio_accounts__account_id__cfds_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portfolio/accounts/{account_id}/restore": {
         parameters: {
             query?: never;
@@ -1638,6 +1659,92 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/cfd-fees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Cfd Fee */
+        post: operations["create_cfd_fee_api_portfolio_cfd_fees_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/cfd-fees/{fee_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Cfd Fee */
+        delete: operations["delete_cfd_fee_api_portfolio_cfd_fees__fee_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/cfd-underlyings/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lookup Underlying */
+        get: operations["lookup_underlying_api_portfolio_cfd_underlyings_lookup_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/cfds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Cfd */
+        post: operations["create_cfd_api_portfolio_cfds_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/cfds/{cfd_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Cfd */
+        put: operations["update_cfd_api_portfolio_cfds__cfd_id__put"];
+        post?: never;
+        /** Delete Cfd */
+        delete: operations["delete_cfd_api_portfolio_cfds__cfd_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5982,6 +6089,148 @@ export interface components {
             /** Ttwror */
             ttwror: number;
         };
+        /** PortfolioCfdFeeIn */
+        PortfolioCfdFeeIn: {
+            /** Account Id */
+            account_id: number;
+            /** Amount Cents */
+            amount_cents: number;
+            /**
+             * Charged On
+             * Format: date
+             */
+            charged_on: string;
+            /** Note */
+            note?: string | null;
+            /** Symbol */
+            symbol: string;
+        };
+        /** PortfolioCfdFeeOut */
+        PortfolioCfdFeeOut: {
+            /** Account Id */
+            account_id: number;
+            /** Amount Cents */
+            amount_cents: number;
+            /**
+             * Charged On
+             * Format: date
+             */
+            charged_on: string;
+            /** Id */
+            id: number;
+            /** Note */
+            note: string | null;
+            series: components["schemas"]["PortfolioMarketSeriesOut"];
+        };
+        /**
+         * PortfolioCfdIn
+         * @description A CFD as the broker shows it. A closed one has both its close date and
+         *     price.
+         */
+        PortfolioCfdIn: {
+            /** Account Id */
+            account_id: number;
+            /** Close Price Micros */
+            close_price_micros?: number | null;
+            /** Closed On */
+            closed_on?: string | null;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "long" | "short";
+            /** Margin Cents */
+            margin_cents: number;
+            /** Margin Currency */
+            margin_currency: string;
+            /** Note */
+            note?: string | null;
+            /** Open Price Micros */
+            open_price_micros: number;
+            /**
+             * Opened On
+             * Format: date
+             */
+            opened_on: string;
+            /** Symbol */
+            symbol: string;
+            /** Units E8 */
+            units_e8: number;
+        };
+        /**
+         * PortfolioCfdOut
+         * @description A CFD with its value on a day: an open one's at the latest close, a
+         *     closed one's at its close price. Euro figures are null without a price or
+         *     rate on or before the day.
+         */
+        PortfolioCfdOut: {
+            /** Account Id */
+            account_id: number;
+            /** Close Price Micros */
+            close_price_micros: number | null;
+            /** Closed On */
+            closed_on: string | null;
+            /** Day Change Cents */
+            day_change_cents: number | null;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "long" | "short";
+            /** Exposure Cents */
+            exposure_cents: number | null;
+            /** Gain Cents */
+            gain_cents: number | null;
+            /** Id */
+            id: number;
+            /** Leverage */
+            leverage: number | null;
+            /** Margin Cents */
+            margin_cents: number;
+            /** Margin Currency */
+            margin_currency: string;
+            /** Margin Eur Cents */
+            margin_eur_cents: number | null;
+            /** Note */
+            note: string | null;
+            /** Open Price Micros */
+            open_price_micros: number;
+            /**
+             * Opened On
+             * Format: date
+             */
+            opened_on: string;
+            /** Price Micros */
+            price_micros: number | null;
+            /** Price On */
+            price_on: string | null;
+            /**
+             * Price Stale
+             * @default false
+             */
+            price_stale: boolean;
+            series: components["schemas"]["PortfolioMarketSeriesOut"];
+            /** Units E8 */
+            units_e8: number;
+            /** Value Cents */
+            value_cents: number | null;
+        };
+        /**
+         * PortfolioCfdsOut
+         * @description A depot's CFDs, open and closed, valued today or at their close, and
+         *     its CFD fees.
+         */
+        PortfolioCfdsOut: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Cfds */
+            cfds: components["schemas"]["PortfolioCfdOut"][];
+            /** Fees */
+            fees: components["schemas"]["PortfolioCfdFeeOut"][];
+        };
         /** PortfolioClosedPositionOut */
         PortfolioClosedPositionOut: {
             /** Account Ids */
@@ -6167,6 +6416,13 @@ export interface components {
              * Format: date
              */
             as_of: string;
+            /**
+             * Cfd Fees Cents
+             * @default 0
+             */
+            cfd_fees_cents: number;
+            /** Cfds */
+            cfds: components["schemas"]["PortfolioCfdOut"][];
             /** Cost Cents */
             cost_cents: number;
             /** Day Change Cents */
@@ -6553,6 +6809,39 @@ export interface components {
             /** Prices */
             prices: components["schemas"]["PortfolioManualPriceOut"][];
         };
+        /**
+         * PortfolioMarketSeriesLookupOut
+         * @description A Yahoo symbol that can underlie a CFD, with its latest close.
+         */
+        PortfolioMarketSeriesLookupOut: {
+            /** Currency */
+            currency: string;
+            /** Name */
+            name: string | null;
+            /** Price Micros */
+            price_micros: number;
+            /**
+             * Price On
+             * Format: date
+             */
+            price_on: string;
+            /** Symbol */
+            symbol: string;
+        };
+        /**
+         * PortfolioMarketSeriesOut
+         * @description A CFD's underlying: a Yahoo series quoted in `currency`.
+         */
+        PortfolioMarketSeriesOut: {
+            /** Currency */
+            currency: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string | null;
+            /** Symbol */
+            symbol: string;
+        };
         /** PortfolioNetWorthOut */
         PortfolioNetWorthOut: {
             /** Points */
@@ -6579,6 +6868,11 @@ export interface components {
         /** PortfolioPerformanceOut */
         PortfolioPerformanceOut: {
             benchmark: components["schemas"]["PortfolioBenchmarkOut"] | null;
+            /**
+             * Cfd Gain Cents
+             * @default 0
+             */
+            cfd_gain_cents: number;
             /** Dividends Cents */
             dividends_cents: number;
             /**
@@ -11150,6 +11444,37 @@ export interface operations {
             };
         };
     };
+    list_cfds_api_portfolio_accounts__account_id__cfds_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioCfdsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     restore_account_api_portfolio_accounts__account_id__restore_post: {
         parameters: {
             query?: never;
@@ -11230,6 +11555,200 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortfolioTagAllocationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_cfd_fee_api_portfolio_cfd_fees_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortfolioCfdFeeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioCfdFeeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_cfd_fee_api_portfolio_cfd_fees__fee_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fee_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lookup_underlying_api_portfolio_cfd_underlyings_lookup_get: {
+        parameters: {
+            query: {
+                symbol: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioMarketSeriesLookupOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_cfd_api_portfolio_cfds_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortfolioCfdIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioCfdOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_cfd_api_portfolio_cfds__cfd_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cfd_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortfolioCfdIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioCfdOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_cfd_api_portfolio_cfds__cfd_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cfd_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusOut"];
                 };
             };
             /** @description Validation Error */

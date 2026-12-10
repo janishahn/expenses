@@ -84,6 +84,37 @@ extension ExpensesAPIClient {
         return response.entries
     }
 
+    // MARK: CFDs
+
+    func portfolioCfds(depotID: Int, token: String) async throws -> PortfolioCfds {
+        try await request(path: "/api/portfolio/accounts/\(depotID)/cfds", bearerToken: token)
+    }
+
+    /// The underlying a Yahoo symbol names, with its latest close; 422 when Yahoo has none.
+    func lookupCfdUnderlying(symbol: String, token: String) async throws -> PortfolioMarketSeriesLookup {
+        try await request(path: portfolioPath("/api/portfolio/cfd-underlyings/lookup", ["symbol": symbol]), bearerToken: token)
+    }
+
+    func addPortfolioCfd(_ body: PortfolioCfdRequest, token: String) async throws -> PortfolioCfd {
+        try await request(path: "/api/portfolio/cfds", method: "POST", bearerToken: token, body: body)
+    }
+
+    func updatePortfolioCfd(id: Int, body: PortfolioCfdRequest, token: String) async throws -> PortfolioCfd {
+        try await request(path: "/api/portfolio/cfds/\(id)", method: "PUT", bearerToken: token, body: body)
+    }
+
+    func deletePortfolioCfd(id: Int, token: String) async throws {
+        let _: EmptyResponse = try await request(path: "/api/portfolio/cfds/\(id)", method: "DELETE", bearerToken: token)
+    }
+
+    func addPortfolioCfdFee(_ body: PortfolioCfdFeeRequest, token: String) async throws -> PortfolioCfdFee {
+        try await request(path: "/api/portfolio/cfd-fees", method: "POST", bearerToken: token, body: body)
+    }
+
+    func deletePortfolioCfdFee(id: Int, token: String) async throws {
+        let _: EmptyResponse = try await request(path: "/api/portfolio/cfd-fees/\(id)", method: "DELETE", bearerToken: token)
+    }
+
     // MARK: Securities
 
     /// Finds or adds a security by ISIN; with `yahooSymbol`, checks and sets that symbol
