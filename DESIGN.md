@@ -361,8 +361,7 @@ Chart styles:
   the legend). Without a y-axis, its lead gives the range's time-weighted
   return and the comparison's ("+5,0 %", "against +7,2 % for MSCI World
   (EUNL), price"); its legend ends in Compare with…, a menu of five ETF presets,
-  None, and Other ISIN…, which alone opens a dialog for the ISIN ("Use an
-  accumulating ETF: dividends aren't counted"). Value's meta names the money
+  None, and Other ISIN…, which alone opens a dialog for the ISIN. Value's meta names the money
   invested at the range's end ("Invested 32 134,77 €"; in the lead on mobile). Return is disabled on 1D, which has no closes to draw
   a return from; the choice stays in the URL for the next range.
 - Price: an `ink` line of one security's price with the same ranges, buys as
@@ -548,7 +547,7 @@ figures never shrink below 16px.
   proceeds, cost, gain, tax; cost and gain "–" when unknown); a sale opens its
   booking. Mobile lots keep acquired, value, and unrealized;
   mobile sales keep sold, proceeds, and gain (the cost is their difference).
-  An unpriced holding's Lots header has no count. Bookings shows the latest
+  An unpriced holding shows Lots only when it has sales, and without a count. Bookings shows the latest
   three (date, type, shares × price, amount; a narrow card and phones put
   shares × price under the type) and links to the security's Activity. Security lists ISIN, Yahoo symbol with its lookup state
   and Change, kind, depots, shares held, its share of the priced value shown
@@ -557,9 +556,7 @@ figures never shrink below 16px.
   strip: an unpriced holding's "No price for this security yet" with Set
   symbol and Set price, and a split Yahoo reports or another depot booked,
   held into by a depot that has not booked it, with Book split ("A 4:1 split
-  on 24 Aug is not booked, so shares and gains do not match the price").
-  Changing the symbol warns that it changes for everyone holding the
-  security.
+  on 24 Aug is not booked").
 - **Portfolio activity.** The header holds search, Import (an icon on
   mobile), and Add booking ("Add" on mobile). View row: Period, Type, Depot,
   and Security pills, kept in the URL. One ledger list of bookings with month
@@ -781,8 +778,7 @@ figures never shrink below 16px.
 - **Modules, Depots, Phone tab bar.** Modules is two switches; the last one
   on is disabled. Switching Portfolio on shows a toast with Open. Depots lists each depot with its institution, "Paper" for a
   paper one, archived ones last, and Add depot in the header; a row
-  opens its dialog (name, institution, a Paper depot switch whose consequence
-  shows as the dialog's warning while it is on), whose footer holds
+  opens its dialog (name, institution, a Paper depot switch), whose footer holds
   Archive or Restore and Delete. Phone tab bar sits in Appearance: four
   pickers, Tab 1 to Tab 4, where the first is required, a later one opens once
   the one before is set, and picking a page that another tab holds swaps them.
@@ -840,6 +836,23 @@ Allowed text beyond labels and data:
   from the word (Unrealized gain, Gain, Net invested, Time-weighted return, Max drawdown,
   Paper depot, Vorabpauschale), never for plain words (Value, Today, Taxes, Fees,
   Dividends, Kind, Shares, Price).
+
+**No inline explanation.** An explanation says what something means, why it is
+so, or what to do about it. It lives only in a `Term` popover, defined once in
+`terms.ts`; the screen holds names, data, states, and actions. So:
+
+- Don't restate a definition a `Term` on the screen gives, or a fact the screen
+  already states.
+- Don't narrate a control: changing it never adds or swaps in copy that explains
+  the new state.
+- Don't append a reason to a label, status, or detail ("Oldest first, for the
+  running balance", "is not booked, so shares and gains do not match").
+- Don't instruct when the screen already holds the action ("Add order
+  statements any time").
+
+The free-text slots, a dialog's `warning`, a metric's `detail`, an `EmptyState`,
+and a field's `hint`, carry only the kinds listed above. When something needs
+explaining, give its label a `Term`; otherwise it goes unexplained.
 
 Everything else is banned: subtitles, eyebrows, field helper text, button
 sublines, menu-item descriptions, page intros, and "Learn more" prose. Titles are
@@ -966,7 +979,8 @@ widths, light and dark:
 8. Nothing that hover reveals is missing on touch.
 9. Charts name at most seven categories, mark the month in progress, and keep
    exact values in the table.
-10. Copy adds no explanation the layout or labels already give.
+10. No inline explanation: copy names, shows, or warns, and never restates,
+    narrates, justifies, or instructs.
 11. No label joins two facts with "·", and only icons carry tooltips.
 
 `uv run ui-shots` saves every route in each layout and scheme for this pass.

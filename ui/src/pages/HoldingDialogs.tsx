@@ -104,7 +104,6 @@ export function SymbolDialog({ instrument, onClose }: { instrument: PortfolioIns
       }}
       title={t("Change symbol")}
       size="narrow"
-      warning={t("The symbol and its prices change for everyone who holds this security.")}
       footer={
         <>
           <Button variant="ghost" disabled={save.isPending} onClick={onClose}>{t("Cancel")}</Button>

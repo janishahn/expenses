@@ -35,10 +35,10 @@ struct OverviewCompareSheet: View {
                             }
                             .fieldError(isinError)
                     } header: {
-                        Text("ISIN")
-                    } footer: {
-                        // The return counts dividends; a distributing ETF's price leaves them out.
-                        Text("Use an accumulating ETF: dividends aren't counted.")
+                        HStack(spacing: Spacing.s) {
+                            Text("ISIN")
+                            InfoButton(AppLanguage.text("About the comparison"), text: Glossary.comparison)
+                        }
                     }
                     .expensesRowBackground()
 

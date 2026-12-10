@@ -46,7 +46,6 @@ test.describe("Transaction receipts", () => {
     // Later readings keep a renamed label's name, so the name stays findable as Bananen.
     const bananas = `Bananen ${Date.now()}`
     await item("Bananen").getByRole("button", { name: "Edit product of BANANEN" }).click()
-    await expect(items.getByText("Used for BANANEN on all receipts, past and future.")).toBeVisible()
     await items.getByRole("textbox", { name: "product of BANANEN" }).fill(bananas)
     await page.keyboard.press("Enter")
     await expect(item(bananas)).toContainText("BANANEN")

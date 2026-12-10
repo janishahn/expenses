@@ -188,8 +188,11 @@ struct HoldingView: View {
         .disabled(facts.data.scope != shownScope)
         HoldingSummarySection(facts: facts)
         HoldingPriceSection(facts: facts, refreshes: refreshes)
-        HoldingLotsSection(facts: facts, depots: facts.data.depots) {
-            showsAllLots = true
+        // An unpriced holding's lots wait for a price, which the warning above asks for.
+        if facts.unpriced == nil {
+            HoldingLotsSection(facts: facts, depots: facts.data.depots) {
+                showsAllLots = true
+            }
         }
         HoldingSalesSection(facts: facts) { booking in
             navigator.editBooking(booking)

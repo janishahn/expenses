@@ -628,7 +628,6 @@ function ReceiptItems({
                 <InlineText
                   label={t("product of {label}", { label: item.label })}
                   value={item.product}
-                  hint={t("Used for {label} on all receipts, past and future.", { label: item.label })}
                   error={errors[item.id]}
                   onCancel={() => setErrors((current) => ({ ...current, [item.id]: null }))}
                   onSave={async (next) => {

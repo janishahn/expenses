@@ -346,8 +346,6 @@ function importedMessage(result: PortfolioImportResult): string {
   const imported = result.holdings_imported
     ? result.imported_count ? t("holdings and {bookings}", { bookings }) : t("holdings")
     : bookings
-  // Holdings alone are a complete start; statements can add the history before them later.
-  if (result.holdings_imported && !result.imported_count && !listed && result.depot_created) return t("Imported holdings. Add order statements any time for the history before them.")
   return listed
     ? t("Imported {imported}, skipped {skipped}", { imported, skipped: listed })
     : t("Imported {imported}", { imported })

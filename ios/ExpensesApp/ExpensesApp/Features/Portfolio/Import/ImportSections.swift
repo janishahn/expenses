@@ -40,10 +40,6 @@ func importedMessage(_ result: PortfolioImportResult) -> String {
     } else {
         AppLanguage.text("holdings")
     }
-    // Holdings alone are a complete start; statements can add the history before them later.
-    if result.holdingsImported && result.importedCount == 0 && skipped.isEmpty && result.depotCreated {
-        return AppLanguage.text("Imported holdings. Add order statements any time for the history before them.")
-    }
     if skipped.isEmpty {
         return AppLanguage.text("Imported \(imported)")
     }

@@ -379,6 +379,8 @@ function LotsCard({
     .sort((a, b) => a.acquired_on.localeCompare(b.acquired_on))
   const [expanded, setExpanded] = useState(false)
   const shownLots = expanded ? lots : lots.slice(0, ROWS_SHOWN)
+  // An unpriced holding's lots wait for a price, which the page's warning asks for.
+  if (unpriced && !sales.length) return null
   return (
     // An unpriced holding's lots wait for a price, so no count yet.
     <Sheet title={t("Lots")} meta={unpriced ? undefined : lots.length} body="flush">
@@ -426,8 +428,8 @@ function LotsCard({
             ))}
           </List>
         </>
-      ) : (
-        <EmptyState inline>{unpriced ? t("Lots show once the security has a price") : t("No open lots")}</EmptyState>
+      ) : unpriced ? null : (
+        <EmptyState inline>{t("No open lots")}</EmptyState>
       )}
       {sales.length ? (
         <>
@@ -641,9 +643,7 @@ function holdingMetrics(
             {changeDay([holding.price.on])}
           </>
         ) : undefined
-      ) : unpriced ? (
-        t("No price yet")
-      ) : (
+      ) : unpriced ? undefined : (
         t("No shares held")
       ),
     },
@@ -787,7 +787,7 @@ function HoldingPage() {
         <Sheet body="flush">
           <SettingRow
             label={
-              <Status icon={WarningIcon} wrap>{t("A {ratio} split on {shortdate} is not booked, so shares and gains do not match the price", { ratio: split.ratio, shortdate: formatShortDate(split.on) })}</Status>
+              <Status icon={WarningIcon} wrap>{t("A {ratio} split on {shortdate} is not booked", { ratio: split.ratio, shortdate: formatShortDate(split.on) })}</Status>
             }
           >
             <Button

@@ -193,7 +193,7 @@ private struct ForecastMetricsSection: View {
             AmountText(net, signed: true)
                 .foregroundStyle(net >= 0 ? ExpensesTheme.income(for: scheme) : .primary)
         } detail: {
-            Text(netDetail)
+            EmptyView()
         }
     }
 
@@ -203,13 +203,6 @@ private struct ForecastMetricsSection: View {
         } detail: {
             Text(belowZero.detail)
         }
-    }
-
-    private var netDetail: String {
-        if options.mode == .recurring {
-            return AppLanguage.text("recurring only")
-        }
-        return data.model?.method == "seasonal_average" ? AppLanguage.text("seasonal average spending") : AppLanguage.text("recent average spending")
     }
 
     private var belowZero: (value: String, detail: String) {
@@ -231,7 +224,6 @@ private struct ForecastMetricsSection: View {
 private struct ForecastBalanceSection: View {
     @Environment(AppModel.self) private var model
     @State private var selected: Int?
-    @State private var explaining = false
 
     let data: ForecastResponse
     let reference: ForecastResponse?
@@ -260,23 +252,7 @@ private struct ForecastBalanceSection: View {
             HStack {
                 Text("Balance")
                 Spacer()
-                Button {
-                    explaining = true
-                } label: {
-                    Image(systemName: "info.circle")
-                        .font(.body)
-                        .foregroundStyle(.secondary)
-                        .expandedTouchArea()
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("About this forecast")
-                .popover(isPresented: $explaining) {
-                    Text(note)
-                        .font(.subheadline)
-                        .padding()
-                        .fixedSize(horizontal: false, vertical: true)
-                        .popoverWidth()
-                }
+                InfoButton(AppLanguage.text("About this forecast"), text: note)
             }
         }
         .expensesRowBackground()

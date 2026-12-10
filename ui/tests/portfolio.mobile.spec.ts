@@ -156,7 +156,7 @@ test.describe("Portfolio (mobile)", () => {
     await page.getByRole("list", { name: "Holdings" }).getByRole("listitem", { name: holding.instrument.name }).click()
     await expect(page.getByRole("region", { name: "Lots" })).toBeVisible()
     await expectFitsThePhone(page)
-    const warning = page.getByText(/^A 2:1 split on .+ is not booked, so shares and gains do not match the price$/)
+    const warning = page.getByText(/^A 2:1 split on .+ is not booked$/)
     await expect(warning).toBeVisible()
     await expect(page.getByRole("button", { name: "Book split" })).toBeVisible()
     // The bank's file after the split shows Second's shares doubled: Activity offers the split, which
@@ -189,7 +189,6 @@ test.describe("Portfolio (mobile)", () => {
     await page.getByRole("button", { name: "Compare with…" }).click()
     await page.getByRole("menuitemcheckbox", { name: "Other ISIN…" }).click()
     const other = page.getByRole("dialog").filter({ has: page.getByLabel("ISIN") })
-    await expect(other).toContainText("Use an accumulating ETF")
     await other.getByRole("button", { name: "Cancel" }).click()
     await expect(other).toHaveCount(0)
     await expect(page.getByRole("region", { name: "Period" })).toContainText("Money-weighted return")

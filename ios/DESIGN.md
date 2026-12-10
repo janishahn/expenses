@@ -68,6 +68,10 @@ API contracts, and tests for those facts.
 - Head and summary figures scale down to fit their place (`FittingAmount`) rather
   than truncate; rows keep `AmountText`'s rule.
 - Actions inside a warning or notice row are small bordered capsule buttons.
+- No inline explanation, as on the web: an explanation sits behind an
+  `InfoButton` beside its label, with the web's definition from `Glossary`.
+  Section footers, detail lines, and text that appears when a control changes
+  never explain; a footer only warns before a destructive or broad change.
 - The line below says one thing and means the same on every row of a list.
   Don't join facts with "·", or with a comma or slash standing in for it; give
   the second fact the trailing value, a glyph mark, a day section, or a row on
@@ -135,6 +139,7 @@ Check simulator screenshots before calling iOS UI work done:
 - No amount truncates; titles truncate at the value instead.
 - Row glyphs and trailing values sit on the title's first line.
 - Words follow the glossary, and numbers follow the number forms.
+- No footer, detail line, or new text explains a label or a control's state.
 - No "·" between facts; each row's line says one thing.
 - Buttons, menu items, and titles use Title Case; headers and body use sentence case.
 - Light and dark mode both read well, including card edges in dark mode.

@@ -255,7 +255,7 @@ test.describe("Portfolio", () => {
     const { instrument } = await transferIn(UNLISTED, 15, 15_000)
 
     await page.goto(`/portfolio/holdings/${instrument!.id}`)
-    await expect(metric(page, "Value")).toContainText("No price yet")
+    await expect(page.getByText("No price for this security yet")).toBeVisible()
     // 15 shares that cost 150,00 €; the warning row leads to a price.
     await expect(metric(page, "Average cost")).toContainText(euros(1_000))
     const noPrice = page.getByText("No price for this security yet")
@@ -296,7 +296,7 @@ test.describe("Portfolio", () => {
       split_denominator: 1,
     })
     await page.reload()
-    const warning = page.getByText(/^A 2:1 split on .+ is not booked, so shares and gains do not match the price$/)
+    const warning = page.getByText(/^A 2:1 split on .+ is not booked$/)
     await expect(warning).toBeVisible()
     await page.getByRole("button", { name: "Book split" }).click()
     const split = page.getByRole("dialog", { name: "Book split" })
@@ -308,7 +308,6 @@ test.describe("Portfolio", () => {
     // A price saved by mistake can be taken back.
     await security.getByRole("button", { name: "Remove" }).click()
     await page.getByRole("dialog", { name: "Remove this price?" }).getByRole("button", { name: "Remove" }).click()
-    await expect(metric(page, "Value")).toContainText("No price yet")
     await expect(noPrice).toBeVisible()
     await expect(security).not.toContainText("Own price")
   })
