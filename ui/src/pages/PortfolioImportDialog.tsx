@@ -1,6 +1,6 @@
 import { t } from "../i18n/messages"
 import { useState } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { CheckCircleIcon } from "@phosphor-icons/react/CheckCircle"
 import { FileCsvIcon } from "@phosphor-icons/react/FileCsv"
 import { WarningIcon } from "@phosphor-icons/react/Warning"
@@ -30,6 +30,7 @@ import { AmountCell, Cell, CellControls, List, ListFooter, ListHead, Row, type C
 import { Property, PropertyList } from "../components/ui/PropertyList"
 import { Field, FieldError, FieldGrid, Select, TextField } from "../components/ui/TextField"
 import { showToast } from "../components/ui/toast-store"
+import { useOnce } from "../components/ui/hooks"
 import { BookingAmount } from "./BookingDialog"
 import { IMPORT_ACCEPT, IMPORT_LABEL, importPrompt } from "./portfolio-import"
 import { Price } from "./Price"
@@ -353,16 +354,8 @@ function importedMessage(result: PortfolioImportResult): string {
 
 // Files dropped elsewhere are previewed as soon as the dialog opens and is `ready`, once.
 function useDroppedFiles(files: File[] | undefined, ready: boolean, choose: (files: File[]) => void) {
-  useQuery({
-    queryKey: ["portfolio-import-dropped", files?.map((file) => [file.name, file.size, file.lastModified])],
-    queryFn: () => {
-      if (files) choose(files)
-      return null
-    },
-    enabled: Boolean(files?.length) && ready,
-    staleTime: Infinity,
-    gcTime: 0,
-    retry: false,
+  useOnce(Boolean(files?.length) && ready, () => {
+    if (files) choose(files)
   })
 }
 

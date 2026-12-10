@@ -187,6 +187,9 @@ function TransactionsPage() {
     searchInputRef.current?.focus()
   })
 
+  // The list's first showing brings an open peek's row into view; a later remount keeps its scroll.
+  const [revealPeek, setRevealPeek] = useState(true)
+
   // Shift held while a checkbox toggles selects the range from the last toggled row.
   const rangeAnchor = useRef<{ key: string; id: number } | null>(null)
 
@@ -688,8 +691,9 @@ function TransactionsPage() {
           <List
             label={t("Transactions")}
             restoreScroll
-            // Back restores the scroll offset; a peek opened without one (a link or a reload) brings its row into view.
-            revealSelected={isDesktop && peekId !== null}
+            // Back restores the scroll offset; a peek opened without one (a link or a reload) brings its row into view once.
+            revealSelected={revealPeek && isDesktop && peekId !== null}
+            onShown={() => setRevealPeek(false)}
             hasSelection={selectionCount > 0 || selecting}
             footer={
               items.length ? (

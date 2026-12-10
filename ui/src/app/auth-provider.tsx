@@ -1,6 +1,6 @@
 import { language, t } from "../i18n/messages"
 import { useCallback, useMemo, useState, type ReactNode } from "react"
-import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query"
+import { hashKey, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiFetch, resetApiClientState } from "./api"
 import {
   AuthContext,
@@ -57,7 +57,6 @@ function toAuthState(payload: AuthBootstrapStatus, adminElevation: AdminElevatio
   }
 }
 
-// Kept when the client state is cleared on sign-in and sign-out; the auth calls below refresh it.
 const AUTH_QUERY_ROOT = "auth"
 
 // The sidebar's Uncategorized count arrives with the status, so the row is there on first paint.
@@ -73,6 +72,7 @@ const bootstrapStatusQuery = queryOptions({
   staleTime: Infinity,
   retry: false,
 })
+const BOOTSTRAP_STATUS_HASH = hashKey(bootstrapStatusQuery.queryKey)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
@@ -87,9 +87,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [bootstrap.data, bootstrap.isPending, adminElevation]
   )
 
+  // Sign-in and sign-out drop the previous session's data and the auth checks still running for it,
+  // so a late answer cannot bring that session back. The status stays until the auth calls below
+  // refresh it.
   const clearClientState = useCallback(() => {
     resetApiClientState()
-    queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== AUTH_QUERY_ROOT })
+    void queryClient.cancelQueries({ queryKey: [AUTH_QUERY_ROOT] })
+    queryClient.removeQueries({
+      predicate: (query) => query.queryHash !== BOOTSTRAP_STATUS_HASH,
+    })
     queryClient.getMutationCache().clear()
   }, [queryClient])
 
@@ -159,11 +165,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     await apiFetch("/api/auth/logout", { method: "POST" })
     clearClientState()
+    setIdentity({ authenticated: false, user: null })
     await refreshAuthState()
-  }, [clearClientState, refreshAuthState])
+  }, [clearClientState, refreshAuthState, setIdentity])
 
   const ensureAdminElevation = useCallback(
-    async (force = false): Promise<AdminElevationState> => {
+    async (force = false, signal?: AbortSignal): Promise<AdminElevationState> => {
       if (!state.authenticated || !state.user?.is_admin) {
         setAdminElevation("required")
         return "required"
@@ -172,7 +179,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return "elevated"
       }
 
-      const response = await fetch("/api/admin/info", { headers: { "Accept-Language": language } })
+      const response = await fetch("/api/admin/info", { headers: { "Accept-Language": language }, signal })
       if (response.ok) {
         setAdminElevation("elevated")
         return "elevated"

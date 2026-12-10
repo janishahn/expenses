@@ -256,8 +256,8 @@ export function fetchAssistantChats(): Promise<AssistantChatSummary[]> {
   return apiFetch<AssistantChatSummary[]>("/api/assistant/chats")
 }
 
-export function fetchAssistantChat(chatId: string): Promise<AssistantChat> {
-  return apiFetch<AssistantChat>(`/api/assistant/chats/${chatId}`)
+export function fetchAssistantChat(chatId: string, signal?: AbortSignal): Promise<AssistantChat> {
+  return apiFetch<AssistantChat>(`/api/assistant/chats/${chatId}`, { signal })
 }
 
 export function fetchAssistantCapabilities(): Promise<AssistantCapabilities> {

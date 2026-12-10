@@ -123,3 +123,25 @@ export function useIsMounted(): () => boolean {
   }, [])
   return useCallback(() => mounted.current, [])
 }
+
+// Starts `task` when the component opens; `signal` aborts when it closes. Work that outlives the
+// component checks the signal before it changes anything.
+export function useMountTask(task: (signal: AbortSignal) => void) {
+  const latest = useLatest(task)
+  useEffect(() => {
+    const controller = new AbortController()
+    latest.current(controller.signal)
+    return () => controller.abort()
+  }, [latest])
+}
+
+// Runs `task` once, the first time `ready` is true.
+export function useOnce(ready: boolean, task: () => void) {
+  const done = useRef(false)
+  const latest = useLatest(task)
+  useEffect(() => {
+    if (!ready || done.current) return
+    done.current = true
+    latest.current()
+  }, [ready, latest])
+}

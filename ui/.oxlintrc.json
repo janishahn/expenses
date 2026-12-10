@@ -439,6 +439,7 @@
     {
       "files": [
         "src/App.tsx",
+        "src/main.tsx",
         "src/app/**",
         "src/pages/**",
         "src/components/*.ts",

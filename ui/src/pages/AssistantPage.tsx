@@ -47,7 +47,7 @@ import {
   type ThreadScroll,
 } from "../components/ui/Chat"
 import { Status } from "../components/ui/EmptyState"
-import { useObjectUrls, useOnVisible, useTimeout, useUnmount } from "../components/ui/hooks"
+import { useMountTask, useObjectUrls, useOnVisible, useTimeout, useUnmount } from "../components/ui/hooks"
 import { useIsDesktop } from "../components/ui/layout-state"
 import { LoadingBody, Panel } from "../components/ui/Panel"
 import { PeekLayout } from "../components/ui/Peek"
@@ -223,14 +223,11 @@ function CopyButton({ copied, label, onCopy }: { copied: boolean; label: string;
 
 // One chat. The page remounts it to open another chat, so its state never mixes two chats.
 function Conversation({
-  openKey,
   initialChat,
   recent,
   onOpen,
   onChatStarted,
 }: {
-  // Counts each opening of a chat, which loads it afresh.
-  openKey: number
   initialChat: string | null
   recent: ChatRecentEntry[]
   onOpen: (id: string) => void
@@ -416,29 +413,25 @@ function Conversation({
     [runStream]
   )
 
-  // Opening a saved chat loads it once, at its latest turn, and follows its answer if one is still
+  // Opening a saved chat loads it at its latest turn, and follows its answer if one is still
   // running. Closing the chat while it loads drops the result.
-  useQuery({
-    queryKey: ["assistant-open-chat", openKey, initialChat],
-    queryFn: async ({ signal }) => {
-      if (!initialChat) return null
-      try {
-        const chat = await fetchAssistantChat(initialChat)
-        if (signal.aborted) return null
+  useMountTask((signal) => {
+    if (!initialChat) return
+    fetchAssistantChat(initialChat, signal)
+      .then((chat) => {
+        if (signal.aborted) return
         setTurns(savedTurns(chat))
         setScroll({ to: "end" })
         if (chat.running) void runStream((stream) => followAssistantTurn(chat.id, stream), true)
-      } catch (error) {
-        if (signal.aborted) return null
-        setLoadError({ message: getApiErrorMessage(error, t("This chat couldn't be loaded.")), missing: isApiErrorStatus(error, 404) })
-      }
-      setLoading(false)
-      return null
-    },
-    enabled: initialChat !== null,
-    staleTime: Infinity,
-    gcTime: 0,
-    retry: false,
+      })
+      .catch((error: unknown) => {
+        if (!signal.aborted) {
+          setLoadError({ message: getApiErrorMessage(error, t("This chat couldn't be loaded.")), missing: isApiErrorStatus(error, 404) })
+        }
+      })
+      .finally(() => {
+        if (!signal.aborted) setLoading(false)
+      })
   })
 
   // A phone can drop the connection while the page is in the background.
@@ -714,7 +707,7 @@ function AssistantPage() {
     >
       <PeekLayout
         flush
-        main={<Conversation key={view.key} openKey={view.key} initialChat={view.chat} recent={recent} onOpen={open} onChatStarted={onChatStarted} />}
+        main={<Conversation key={view.key} initialChat={view.chat} recent={recent} onOpen={open} onChatStarted={onChatStarted} />}
         peek={
           peekId ? (
             <Suspense fallback={null}>

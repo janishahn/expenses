@@ -27,7 +27,7 @@ function AdminElevationPage() {
 
   const access = useQuery({
     queryKey: ["auth", "admin-elevation", user?.id],
-    queryFn: () => ensureAdminElevation().catch(() => "required" as const),
+    queryFn: ({ signal }) => ensureAdminElevation(false, signal).catch(() => "required" as const),
     enabled: Boolean(user?.is_admin),
     staleTime: Infinity,
     gcTime: 0,

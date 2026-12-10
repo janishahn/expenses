@@ -184,7 +184,7 @@ function AdminRoute() {
   // Access is checked again on every navigation; the last answer stays while the next one loads.
   const access = useQuery({
     queryKey: ["auth", "admin-access", user?.id, location.pathname, location.search, location.hash],
-    queryFn: () => ensureAdminElevation(true).catch(() => "required" as const),
+    queryFn: ({ signal }) => ensureAdminElevation(true, signal).catch(() => "required" as const),
     enabled: Boolean(user?.is_admin),
     staleTime: Infinity,
     gcTime: 0,
