@@ -36,7 +36,7 @@ jobs:
         uses: ./.github/actions/setup-browser-suite
 
       - name: Run browser suite shard
-        run: npx playwright test --shard=${{ matrix.shard }}/4
+        run: npx playwright test --shard=${{ matrix.shard }}/4 --fail-on-flaky-tests
         working-directory: ui
 
       - name: Upload Playwright diagnostics

@@ -61,7 +61,7 @@ Add or keep a test only when it protects one of these:
 - Stored data: migrations, imports, exports, backups, and reconciliation.
 - Assistant changes: the Assistant changes data only through a card that the user approves.
 
-Prefer one test that checks a rule across many inputs to many tests that each check one example. In backend tests, write such a rule as a Hypothesis property, and pin a known failure with `@example` so it runs every time. Extend a suitable existing test or spec; add a file only when no existing file fits.
+In backend tests, prefer one Hypothesis property across many inputs (pinning known failures with `@example`) over many example tests. Extend an existing test or spec file; add a file only when none fits.
 
 ### Bug fixes
 
@@ -74,8 +74,9 @@ A bug fix does not add a test for its one case by default.
 
 ### Browser tests
 
-- The Playwright suite has a budget of 128 test definitions. A change that would take the suite past the budget removes or merges at least as many tests as it adds.
-- Each product surface has one desktop journey that crosses the browser, FastAPI API, service, and temporary database. Request interception is reserved for deterministic failure injection, external resources, and paid or nondeterministic providers.
+- Add a browser test only when a failure in a protected area could pass static checks and backend tests, or when behavior requires a real browser. Delete a browser test once a cheaper check catches the same failure.
+- Group desktop journeys in one spec file per surface (split only if a file approaches `reportSlowTests`), keeping independent workflows as separate `test()` blocks so failures and retries stay isolated. Reserve request interception for deterministic failure injection, external resources, and paid or nondeterministic providers.
+- Keep full runs fast and deterministic: `--fail-on-flaky-tests` treats retry-passing tests as failures, and any shard exceeding ~3 minutes triggers trimming or parallelization.
 - A mobile spec covers only interactions that differ on mobile, such as sheets, the tab bar, and Select mode. Mobile behavior belongs in `*.mobile.spec.ts`, and tests use the controls actually visible in that layout.
 - Canonical authenticated routes are scanned for automatically detectable structural WCAG A/AA violations and browser runtime errors. Mobile routes additionally assert that the document does not overflow horizontally. Axe color-contrast checks are excluded because translucent and chart surfaces require design-token and screenshot review instead of computed-background inference.
 - Stable high-risk page and dialog archetypes have reviewed screenshot baselines. Update snapshots only for intentional UI changes and inspect the image diff before accepting it.
