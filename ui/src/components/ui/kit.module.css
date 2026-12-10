@@ -1180,7 +1180,7 @@
 .snav .nav[aria-current="page"] { color: var(--ink); }
 .snavGroup { height: 18px; margin: 14px 8px 4px; color: var(--ink-2); font-size: var(--text-12); line-height: 18px; }
 /* The header's actions end where the settings column's cards end, not at the far edge of a wide panel. */
-.page:has(> .content > .sbody) > .bar { max-width: 776px; }
+.page:has(> .content > .sbody, > .settings > .sbody) > .bar { max-width: 776px; }
 .sbody { max-width: 760px; overflow: auto; padding: 1px; margin: -1px; display: grid; gap: 8px; align-content: start; }
 .settingsSplit { padding-top: 4px; }
 .locked { justify-self: center; width: 100%; max-width: 420px; margin-top: 8vh; padding: 20px; display: grid; gap: 12px; }
