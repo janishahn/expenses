@@ -2,9 +2,11 @@ import { expect, type APIRequestContext, type Page } from "@playwright/test"
 import { ensureElevatedAdmin } from "./auth-helpers"
 import { authenticatedSurfaces } from "./surface-contracts"
 import {
+  createDepot,
   createTransaction,
   ensureCategory,
   getCsrfToken,
+  setModules,
 } from "./helpers"
 import { layoutViolations } from "./layout-invariants"
 
@@ -132,6 +134,18 @@ export async function runRouteThemeAudit(
 
   for (const surface of surfaces) {
     await checkIsolatedSurface(surface.name, surface.path)
+  }
+
+  // Depot settings with a depot, with the portfolio module on for this check only.
+  const csrfToken = await getCsrfToken(request)
+  await setModules(request, csrfToken, { portfolio_enabled: true })
+  const depotId = await createDepot(request, csrfToken, `Audit depot ${Date.now()}`)
+  try {
+    await checkIsolatedSurface("Depot settings populated", "/settings/depots")
+  } finally {
+    const deleted = await request.delete(`/api/portfolio/accounts/${depotId}`, { headers: { "X-CSRF-Token": csrfToken } })
+    expect(deleted.ok()).toBeTruthy()
+    await setModules(request, csrfToken, { portfolio_enabled: false })
   }
 
   await ensureElevatedAdmin(page)

@@ -166,25 +166,25 @@ export function DepotsCard() {
   const ordered = [...depots.data].sort((a, b) => Number(Boolean(a.archived_at)) - Number(Boolean(b.archived_at)))
   return (
     <>
-      <Sheet body="flush">
-        {ordered.length ? (
-          <List flat label={t("Depots")}>
-            {ordered.map((depot) => (
-              <Row key={depot.id} {...DEPOT_COLUMNS} label={depot.name} dim={Boolean(depot.archived_at)} onOpen={() => setEditing(depot)}>
-                <Cell>{depot.name}</Cell>
-                <Cell tone="muted" hide="mobile">
-                  {depot.institution}
-                </Cell>
-                <Cell align="right" tone="muted">
-                  {depot.archived_at ? t("Archived {shortdate}", { shortdate: formatShortDate(depot.archived_at) }) : depot.kind === "paper" ? t("Paper") : null}
-                </Cell>
-              </Row>
-            ))}
-          </List>
-        ) : (
+      {ordered.length ? (
+        <List scroll={false} label={t("Depots")}>
+          {ordered.map((depot) => (
+            <Row key={depot.id} {...DEPOT_COLUMNS} label={depot.name} dim={Boolean(depot.archived_at)} onOpen={() => setEditing(depot)}>
+              <Cell>{depot.name}</Cell>
+              <Cell tone="muted" hide="mobile">
+                {depot.institution}
+              </Cell>
+              <Cell align="right" tone="muted">
+                {depot.archived_at ? t("Archived {shortdate}", { shortdate: formatShortDate(depot.archived_at) }) : depot.kind === "paper" ? t("Paper") : null}
+              </Cell>
+            </Row>
+          ))}
+        </List>
+      ) : (
+        <Sheet body="flush">
           <EmptyState inline>{t("No depots yet")}</EmptyState>
-        )}
-      </Sheet>
+        </Sheet>
+      )}
       {editing ? <DepotDialog depot={editing} onClose={() => setEditing(null)} /> : null}
     </>
   )
