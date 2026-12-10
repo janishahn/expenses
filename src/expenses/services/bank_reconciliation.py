@@ -213,8 +213,13 @@ def _read_csv_rows(content: bytes) -> Iterator[list[str]]:
 def parse_commerzbank_csv(
     content: bytes, *, account_label: str, max_rows: int | None = None
 ) -> tuple[list[ParsedBankStatementRow], list[str]]:
-    csv_rows = _read_csv_rows(content)
-    header_cells = next(csv_rows, None)
+    try:
+        csv_rows = _read_csv_rows(content)
+        header_cells = next(csv_rows, None)
+    except UnicodeDecodeError:
+        return [], [translate("The CSV file is neither UTF-8 nor Windows-1252 text")]
+    except csv.Error as exc:
+        return [], [translate("Row {index}: {exc}", index=1, exc=str(exc))]
     if header_cells is None:
         return [], ["CSV file is empty"]
 
@@ -239,85 +244,97 @@ def parse_commerzbank_csv(
     parsed_rows: list[ParsedBankStatementRow] = []
     errors: list[str] = []
     hash_occurrences: dict[str, int] = {}
-    for index, raw_cells in enumerate(csv_rows, start=2):
-        if max_rows is not None and index - 1 > max_rows:
-            errors.append(
-                translate("CSV row limit exceeded (max {max_rows})", max_rows=max_rows)
-            )
-            break
-        if not any(_clean_cell(cell) for cell in raw_cells):
-            continue
-        row = dict(zip(headers, raw_cells, strict=False))
-        try:
-            if use_header_mapping:
-                booking_date = _parse_date(_pick(row, BOOKING_DATE_HEADERS))
-                value_date_raw = _pick(row, VALUE_DATE_HEADERS)
-                amount_cents = _parse_amount(_pick(row, AMOUNT_HEADERS))
-                currency = (_pick(row, CURRENCY_HEADERS) or "EUR").upper()
-                payee = _pick(row, PAYEE_HEADERS) or None
-                booking_text = _pick(row, BOOKING_TEXT_HEADERS) or None
-                purpose = _pick(row, PURPOSE_HEADERS) or None
-                account = _pick(row, ACCOUNT_HEADERS)
-                hash_purpose = purpose
-                if keeps_buchungstext and not payee and not purpose:
-                    buchungstext = _pick(row, {"buchungstext"})
-                    if buchungstext != booking_text:
-                        purpose = buchungstext or None
-            elif len(raw_cells) >= 5:
-                booking_date = _parse_date(raw_cells[0])
-                value_date_raw = raw_cells[1] if len(raw_cells) > 1 else ""
-                booking_text = _clean_cell(raw_cells[2]) or None
-                payee = _clean_cell(raw_cells[3]) or None
-                amount_cents = _parse_amount(raw_cells[4])
-                currency = (
-                    _clean_cell(raw_cells[5]).upper() if len(raw_cells) > 5 else "EUR"
+    index = 1
+    try:
+        for index, raw_cells in enumerate(csv_rows, start=2):
+            if max_rows is not None and index - 1 > max_rows:
+                errors.append(
+                    translate(
+                        "CSV row limit exceeded (max {max_rows})", max_rows=max_rows
+                    )
                 )
-                purpose = (
-                    _clean_cell(raw_cells[6]) or None if len(raw_cells) > 6 else None
+                break
+            if not any(_clean_cell(cell) for cell in raw_cells):
+                continue
+            row = dict(zip(headers, raw_cells, strict=False))
+            try:
+                if use_header_mapping:
+                    booking_date = _parse_date(_pick(row, BOOKING_DATE_HEADERS))
+                    value_date_raw = _pick(row, VALUE_DATE_HEADERS)
+                    amount_cents = _parse_amount(_pick(row, AMOUNT_HEADERS))
+                    currency = (_pick(row, CURRENCY_HEADERS) or "EUR").upper()
+                    payee = _pick(row, PAYEE_HEADERS) or None
+                    booking_text = _pick(row, BOOKING_TEXT_HEADERS) or None
+                    purpose = _pick(row, PURPOSE_HEADERS) or None
+                    account = _pick(row, ACCOUNT_HEADERS)
+                    hash_purpose = purpose
+                    if keeps_buchungstext and not payee and not purpose:
+                        buchungstext = _pick(row, {"buchungstext"})
+                        if buchungstext != booking_text:
+                            purpose = buchungstext or None
+                elif len(raw_cells) >= 5:
+                    booking_date = _parse_date(raw_cells[0])
+                    value_date_raw = raw_cells[1] if len(raw_cells) > 1 else ""
+                    booking_text = _clean_cell(raw_cells[2]) or None
+                    payee = _clean_cell(raw_cells[3]) or None
+                    amount_cents = _parse_amount(raw_cells[4])
+                    currency = (
+                        _clean_cell(raw_cells[5]).upper()
+                        if len(raw_cells) > 5
+                        else "EUR"
+                    )
+                    purpose = (
+                        _clean_cell(raw_cells[6]) or None
+                        if len(raw_cells) > 6
+                        else None
+                    )
+                    hash_purpose = purpose
+                    account = ""
+                else:
+                    raise ValueError("Missing required Commerzbank columns")
+                value_date = (
+                    _parse_date(value_date_raw) if _clean_cell(value_date_raw) else None
                 )
-                hash_purpose = purpose
-                account = ""
-            else:
-                raise ValueError("Missing required Commerzbank columns")
-            value_date = (
-                _parse_date(value_date_raw) if _clean_cell(value_date_raw) else None
-            )
-            raw_description = _describe(booking_text, payee, purpose)
-            row_account_label = _clean_cell(account) or account_label
-            import_hash = _hash_row(
-                account_label=row_account_label,
-                booking_date=booking_date,
-                value_date=value_date,
-                amount_cents=amount_cents,
-                currency=currency,
-                raw_description=_describe(booking_text, payee, hash_purpose),
-            )
-            # Identical bookings in one file are separate payments; the first
-            # keeps the plain hash, so files imported before still match.
-            occurrence = hash_occurrences.get(import_hash, 0) + 1
-            hash_occurrences[import_hash] = occurrence
-            if occurrence > 1:
-                import_hash = hashlib.sha256(
-                    f"{import_hash}|{occurrence}".encode()
-                ).hexdigest()
-            parsed_rows.append(
-                ParsedBankStatementRow(
+                raw_description = _describe(booking_text, payee, purpose)
+                row_account_label = _clean_cell(account) or account_label
+                import_hash = _hash_row(
+                    account_label=row_account_label,
                     booking_date=booking_date,
                     value_date=value_date,
                     amount_cents=amount_cents,
                     currency=currency,
-                    payee=payee,
-                    booking_text=booking_text,
-                    purpose=purpose,
-                    raw_description=raw_description,
-                    import_hash=import_hash,
+                    raw_description=_describe(booking_text, payee, hash_purpose),
                 )
-            )
-        except ValueError as exc:
-            errors.append(
-                translate("Row {index}: {exc}", index=index, exc=translate(str(exc)))
-            )
-
+                # Identical bookings in one file are separate payments; the first
+                # keeps the plain hash, so files imported before still match.
+                occurrence = hash_occurrences.get(import_hash, 0) + 1
+                hash_occurrences[import_hash] = occurrence
+                if occurrence > 1:
+                    import_hash = hashlib.sha256(
+                        f"{import_hash}|{occurrence}".encode()
+                    ).hexdigest()
+                parsed_rows.append(
+                    ParsedBankStatementRow(
+                        booking_date=booking_date,
+                        value_date=value_date,
+                        amount_cents=amount_cents,
+                        currency=currency,
+                        payee=payee,
+                        booking_text=booking_text,
+                        purpose=purpose,
+                        raw_description=raw_description,
+                        import_hash=import_hash,
+                    )
+                )
+            except ValueError as exc:
+                errors.append(
+                    translate(
+                        "Row {index}: {exc}", index=index, exc=translate(str(exc))
+                    )
+                )
+    except csv.Error as exc:
+        # Such as a cell past the csv module's field limit.
+        errors.append(translate("Row {index}: {exc}", index=index + 1, exc=str(exc)))
     if not parsed_rows and not errors:
         errors.append(translate("No statement rows found"))
     return parsed_rows, errors

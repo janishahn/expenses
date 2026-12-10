@@ -63,10 +63,20 @@ class LegacyDBPreview:
     warnings: list[str]
 
 
+def _legacy_text(value: bytes) -> str:
+    try:
+        return value.decode()
+    except UnicodeDecodeError as exc:
+        raise ValueError(
+            translate("Legacy DB contains text that is not UTF-8")
+        ) from exc
+
+
 def _connect_readonly(path: Path) -> sqlite3.Connection:
     uri = f"file:{path.resolve()}?mode=ro"
     con = sqlite3.connect(uri, uri=True)
     con.row_factory = sqlite3.Row
+    con.text_factory = _legacy_text
     with contextlib.suppress(sqlite3.OperationalError):
         con.execute("PRAGMA query_only=ON;")
     return con
@@ -559,12 +569,30 @@ class LegacySQLiteImportService:
                             skipped_recurring_duplicates += 1
                             continue
 
+                amount_cents = _parse_amount_cents(str(r["amount_text"]))
+                if amount_cents > MAX_AMOUNT_CENTS:
+                    raise ValueError(
+                        translate(
+                            "Transaction '{description}': amount is too large",
+                            description=r["description"],
+                        )
+                    )
+                if not MIN_LEDGER_DATE <= txn_date <= MAX_LEDGER_DATE:
+                    raise ValueError(
+                        translate(
+                            "Transaction '{description}': date must be between {MIN_LEDGER_DATE} and {MAX_LEDGER_DATE}",
+                            description=r["description"],
+                            MIN_LEDGER_DATE=MIN_LEDGER_DATE,
+                            MAX_LEDGER_DATE=MAX_LEDGER_DATE,
+                        )
+                    )
+
                 txn = Transaction(
                     user_id=self.user_id,
                     date=txn_date,
                     occurred_at=dt,
                     type=txn_type,
-                    amount_cents=_parse_amount_cents(str(r["amount_text"])),
+                    amount_cents=amount_cents,
                     category_id=category_id,
                     title=title,
                     origin_rule_id=origin_rule_id,

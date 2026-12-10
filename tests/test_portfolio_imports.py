@@ -3,15 +3,18 @@ import zipfile
 from datetime import date
 
 import pytest
+from hypothesis import example, given, settings
+from hypothesis import strategies as st
 from sqlalchemy import create_engine, event, func, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
+from test_csv_utils import hostile_cell, written_amount
 from test_market_data import _user
 
 from expenses.db.models import Base, Instrument, PortfolioTransaction
 from expenses.infra.market_data import MarketDataError
 from expenses.infra.market_data.consorsbank import Security
-from expenses.schemas import PortfolioTransactionIn
+from expenses.schemas import MAX_AMOUNT_CENTS, MAX_QUANTITY_E8, PortfolioTransactionIn
 from expenses.services.portfolio import imports
 from expenses.services.portfolio.imports import (
     consorsbank,
@@ -209,6 +212,94 @@ def test_csv_rows_that_dont_fit_the_columns_are_errors(row, error):
     assert parsed.bookings == []
     assert parsed.errors[0].startswith("Row 2: ")
     assert error in parsed.errors[0]
+
+
+@settings(max_examples=150)
+@given(
+    header=st.sampled_from(
+        [
+            generic_csv.TEMPLATE.split("\n", 1)[0],
+            "date,kind,net",
+            "Datum;Art;Betrag",
+            "",
+        ]
+    ),
+    rows=st.lists(st.lists(hostile_cell, max_size=11), max_size=6),
+    delimiter=st.sampled_from([";", ","]),
+    encoding=st.sampled_from(["utf-8", "cp1252", "utf-16"]),
+    tail=st.binary(max_size=16),
+    fees=st.lists(
+        st.tuples(
+            st.integers(0, 10**12), st.sampled_from(["plain", "german", "english"])
+        ),
+        min_size=1,
+        max_size=4,
+    ),
+)
+def test_any_bookings_csv_reads_rows_or_names_their_errors(
+    header, rows, delimiter, encoding, tail, fees
+):
+    text = "\n".join([header, *(delimiter.join(cells) for cells in rows)])
+
+    parsed = imports.read_csv(
+        text.encode(encoding, errors="replace") + tail, account_id=1, max_rows=5
+    )
+
+    assert all(isinstance(error, str) for error in parsed.errors)
+    assert all(
+        type(value) is int
+        for booking in parsed.bookings
+        for value in (booking.gross_cents, booking.fee_cents, booking.net_cents)
+    )
+    # Well-formed fees among them import to the exact cent.
+    content = "date;kind;net\n" + "".join(
+        f'2026-12-31;fee;"{written_amount(cents, style)}"\n' for cents, style in fees
+    )
+    drafts, errors = generic_csv.parse_csv(content.encode(), max_rows=10)
+    assert errors == []
+    assert sum(draft.net_cents for _, draft in drafts) == -sum(c for c, _ in fees)
+
+
+# Whole numbers as Consorsbank writes them, such as 1.234,56, up to far past
+# what the ledger stores.
+german_number = st.tuples(st.integers(0, 10**22), st.integers(0, 99)).map(
+    lambda parts: f"{parts[0]:,}".replace(",", ".") + f",{parts[1]:02d}"
+)
+
+
+@settings(max_examples=100)
+@given(
+    position=st.tuples(
+        hostile_cell,
+        st.one_of(st.just("716460"), hostile_cell),
+        st.one_of(german_number, hostile_cell),
+        st.one_of(german_number, hostile_cell),
+    ),
+    depot=st.one_of(st.just("123456789"), hostile_cell),
+    day=st.one_of(st.just("05.12.2026"), hostile_cell),
+    cut=st.integers(0, 2000),
+)
+# A cost past what the ledger stores read as a position.
+@example(
+    position=("", "716460", "0,01", "10.000.000.000,01"),
+    depot="123456789",
+    day="05.12.2026",
+    cut=0,
+)
+def test_any_holdings_file_reads_or_is_refused(position, depot, day, cut):
+    content = holdings_file(position, depot=depot, day=day)
+
+    for candidate in (content, content[:cut]):
+        try:
+            parsed = holdings_csv.parse_holdings(candidate)
+        except holdings_csv.HoldingsFileError:
+            continue
+        # Within what the ledger stores.
+        assert all(
+            0 < row.quantity_e8 <= MAX_QUANTITY_E8
+            and 0 <= row.cost_cents <= MAX_AMOUNT_CENTS
+            for row in parsed.rows
+        )
 
 
 def test_a_row_repeating_a_booking_from_another_source_is_left_out(db):

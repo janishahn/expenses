@@ -107,50 +107,59 @@ def parse_csv(
     reader = csv.DictReader(StringIO(content))
     rows: list[CSVRow] = []
     errors: list[str] = []
-    for idx, raw in enumerate(reader, start=1):
-        if max_rows is not None and idx > max_rows:
-            errors.append(
-                translate("CSV row limit exceeded (max {max_rows})", max_rows=max_rows)
-            )
-            break
-        try:
-            date_value = parse_date((raw.get("Date") or "").strip())
-            type_raw = (raw.get("Type") or "").strip().lower()
-            try:
-                type_value = TransactionType(type_raw)
-            except ValueError as exc:
-                raise ValueError("Invalid transaction type") from exc
-            is_reimbursement_raw = (raw.get("IsReimbursement") or "").strip().lower()
-            is_reimbursement_value = is_reimbursement_raw in {
-                "1",
-                "true",
-                "yes",
-                "y",
-                "on",
-            }
-            amount_value = parse_amount(raw.get("Amount") or "")
-            category = (raw.get("Category") or "").strip()
-            title = (raw.get("Title") or "").strip()
-            if not title:
-                raise ValueError("Title is required")
-            description_raw = raw.get("Description") or ""
-            description = description_raw if description_raw else None
-            rows.append(
-                CSVRow(
-                    row_number=idx,
-                    date=date_value,
-                    type=type_value,
-                    is_reimbursement=is_reimbursement_value,
-                    amount_cents=amount_value,
-                    category=category,
-                    title=title,
-                    description=description,
+    idx = 0
+    try:
+        for idx, raw in enumerate(reader, start=1):
+            if max_rows is not None and idx > max_rows:
+                errors.append(
+                    translate(
+                        "CSV row limit exceeded (max {max_rows})", max_rows=max_rows
+                    )
                 )
-            )
-        except ValueError as exc:
-            errors.append(
-                translate("Row {idx}: {exc}", idx=idx, exc=translate(str(exc)))
-            )
+                break
+            try:
+                date_value = parse_date((raw.get("Date") or "").strip())
+                type_raw = (raw.get("Type") or "").strip().lower()
+                try:
+                    type_value = TransactionType(type_raw)
+                except ValueError as exc:
+                    raise ValueError("Invalid transaction type") from exc
+                is_reimbursement_raw = (
+                    (raw.get("IsReimbursement") or "").strip().lower()
+                )
+                is_reimbursement_value = is_reimbursement_raw in {
+                    "1",
+                    "true",
+                    "yes",
+                    "y",
+                    "on",
+                }
+                amount_value = parse_amount(raw.get("Amount") or "")
+                category = (raw.get("Category") or "").strip()
+                title = (raw.get("Title") or "").strip()
+                if not title:
+                    raise ValueError("Title is required")
+                description_raw = raw.get("Description") or ""
+                description = description_raw if description_raw else None
+                rows.append(
+                    CSVRow(
+                        row_number=idx,
+                        date=date_value,
+                        type=type_value,
+                        is_reimbursement=is_reimbursement_value,
+                        amount_cents=amount_value,
+                        category=category,
+                        title=title,
+                        description=description,
+                    )
+                )
+            except ValueError as exc:
+                errors.append(
+                    translate("Row {idx}: {exc}", idx=idx, exc=translate(str(exc)))
+                )
+    except csv.Error as exc:
+        # Such as a cell past the csv module's field limit.
+        errors.append(translate("Row {idx}: {exc}", idx=idx + 1, exc=str(exc)))
     return rows, errors
 
 

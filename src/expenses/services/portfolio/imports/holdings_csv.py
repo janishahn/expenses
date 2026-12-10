@@ -15,6 +15,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from expenses.core.localization import translate
+from expenses.schemas import MAX_AMOUNT_CENTS, MAX_QUANTITY_E8
 from expenses.services.portfolio.imports._common import exact, german_decimal
 
 _FIRST_LABELS = ("Depot", "Inhaber")
@@ -171,12 +172,18 @@ def parse_holdings(content: bytes) -> HoldingsFile:
             # A position sold off may stay listed with nothing left.
             if quantity == 0:
                 continue
+            quantity_e8 = exact(quantity, 8, "quantity")
+            cost_cents = exact(cost, 2, "cost")
+            if quantity_e8 > MAX_QUANTITY_E8:
+                raise ValueError(translate("quantity is too large"))
+            if cost_cents > MAX_AMOUNT_CENTS:
+                raise ValueError(translate("cost is too large"))
             holdings.append(
                 HoldingsRow(
                     name=name or wkn,
                     wkn=wkn,
-                    quantity_e8=exact(quantity, 8, "quantity"),
-                    cost_cents=exact(cost, 2, "cost"),
+                    quantity_e8=quantity_e8,
+                    cost_cents=cost_cents,
                 )
             )
         except ValueError as exc:
