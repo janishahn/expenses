@@ -124,9 +124,8 @@ struct CategorizationSettingsView: View {
                 Label {
                     facts(trainedDay == nil ? AppLanguage.text("Training") : AppLanguage.text("Retraining"))
                 } icon: {
-                    // A spinner has no text baseline; centre it on the first line's letters.
                     ProgressView()
-                        .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
+                        .centeredOnFirstLine(.subheadline)
                 }
             case .insufficientData:
                 Label {

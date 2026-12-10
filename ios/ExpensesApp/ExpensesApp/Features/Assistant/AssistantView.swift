@@ -380,6 +380,10 @@ private struct AssistantComposer: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
     @ScaledMetric(relativeTo: .body) private var sendSize = 34.0
+    // Not a Spacing step: one line and this inset stay within the button's height at every
+    // text size, so the field is the button's height and the button centers on the line.
+    // A fixed inset makes the field taller at default and smaller sizes, and the buttons sink.
+    @ScaledMetric(relativeTo: .body) private var fieldInset = 5.5
     @Binding var input: String
     @Binding var attachments: [AssistantAttachment]
     let send: () -> Void
@@ -473,7 +477,7 @@ private struct AssistantComposer: View {
                         }
                     }
                 } label: {
-                    Image(systemName: "photo")
+                    Image(systemName: "plus")
                         .font(.body)
                         .foregroundStyle(.secondary)
                         .frame(width: sendSize, height: sendSize)
@@ -485,9 +489,8 @@ private struct AssistantComposer: View {
             }
             TextField("Ask anything", text: $input, axis: .vertical)
                 .lineLimit(1...6)
-                // One line and its padding are as tall as the button, so the button centers on it
-                // and stays beside the last line as the text grows.
-                .padding(.vertical, Spacing.s)
+                // The button stays beside the last line as the text grows.
+                .padding(.vertical, fieldInset)
                 .frame(minHeight: sendSize)
                 .accessibilityLabel("Message the Assistant")
                 .accessibilityIdentifier("assistant.input")
@@ -730,6 +733,8 @@ private struct AssistantAnswer: View {
     let retry: () -> Void
     let decide: (_ itemID: String, _ approve: Bool) -> Void
     @State private var copied = false
+    // The first icon-only button's glyph, which the row pulls left to line up with the text.
+    @State private var leadGlyphWidth: CGFloat = 44
 
     var body: some View {
         let streaming = turn.status == .streaming
@@ -798,6 +803,10 @@ private struct AssistantAnswer: View {
                     copied = true
                 }
                 .labelStyle(.iconOnly)
+                // The copy glyph's width, so the row stays put while Copied shows its checkmark.
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                    if !copied { leadGlyphWidth = width }
+                }
                 .frame(minWidth: 44, minHeight: 44)
             }
             if canRetry {
@@ -808,6 +817,9 @@ private struct AssistantAnswer: View {
                     } else {
                         Button("Retry", systemImage: "arrow.clockwise", action: retry)
                         .labelStyle(.iconOnly)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                            if turn.answer.isEmpty { leadGlyphWidth = width }
+                        }
                         .frame(minWidth: 44, minHeight: 44)
                     }
                 }
@@ -817,8 +829,9 @@ private struct AssistantAnswer: View {
         .font(.subheadline)
         .foregroundStyle(.secondary)
         .buttonStyle(.plain)
-        // An icon-only first button pulls left so its glyph lines up with the text above.
-        .padding(.leading, leadsWithLabeledRetry ? 0 : -Spacing.m)
+        // An icon-only first button pulls left by its glyph's inset in the 44-point target,
+        // so the glyph lines up with the text above at every text size.
+        .padding(.leading, leadsWithLabeledRetry ? 0 : -max(0, 44 - leadGlyphWidth) / 2)
         .sensoryFeedback(.success, trigger: copied) { _, copied in copied }
         .task(id: copied) {
             guard copied else { return }

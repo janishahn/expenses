@@ -84,6 +84,12 @@ API contracts, and tests for those facts.
 - Take padding and stack spacing from the `Spacing` scale in `Theme.swift`
   (2, 4, 8, 12, 16, 20, 24). Snap a gap by its role; mark an optical one-off with
   its reason.
+- An inset that makes text as tall as a control is not a gap. Scale it with the
+  control (`@ScaledMetric` on the same text style) instead of snapping it to a
+  step; a fixed inset beside a scaled control misaligns at other text sizes.
+- In a baseline-aligned row, a view without text, such as a bitmap, a shape, or a
+  spinner, puts its bottom edge on the baseline. Center it on the line with
+  `.centeredOnFirstLine(_:)`, never a fixed offset.
 - Use text styles, never fixed font sizes, so text follows Dynamic Type.
 - A Dashboard tag filter hides Budgets and the overall budget and narrows
   durable purchases, as on the web.
@@ -138,6 +144,8 @@ Check simulator screenshots before calling iOS UI work done:
 - The last row of every list with the add button scrolls clear of it.
 - No amount truncates; titles truncate at the value instead.
 - Row glyphs and trailing values sit on the title's first line.
+- Icons and buttons beside a text field or title center on its line at the
+  smallest, default, and largest text sizes.
 - Words follow the glossary, and numbers follow the number forms.
 - No footer, detail line, or new text explains a label or a control's state.
 - No "·" between facts; each row's line says one thing.

@@ -263,7 +263,26 @@ private struct GlyphColumn: ViewModifier {
     }
 }
 
+/// Gives a view without text a first baseline half a cap height below its center, so a
+/// baseline-aligned row centers it on the letters of the first line at every text size.
+private struct FirstLineCentered: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let style: UIFont.TextStyle
+
+    func body(content: Content) -> some View {
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(typeSize))
+        let capHeight = UIFont.preferredFont(forTextStyle: style, compatibleWith: traits).capHeight
+        content.alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + capHeight / 2 }
+    }
+}
+
 extension View {
+    /// Centers a shape, bitmap, or spinner on the first line of `style` text beside it in a
+    /// baseline-aligned row. Without it, the view's bottom edge sits on the baseline.
+    func centeredOnFirstLine(_ style: UIFont.TextStyle) -> some View {
+        modifier(FirstLineCentered(style: style))
+    }
+
     func glyphColumn(_ width: CGFloat = 26, relativeTo style: Font.TextStyle = .callout) -> some View {
         modifier(GlyphColumn(width: width, relativeTo: style))
     }
