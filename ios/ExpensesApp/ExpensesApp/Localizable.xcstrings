@@ -651,16 +651,6 @@
         }
       }
     },
-    "%@, assumed": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@, angenommen"
-          }
-        }
-      }
-    },
     "%@, baseline": {
       "localizations": {
         "de": {
@@ -1007,16 +997,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "0"
-          }
-        }
-      }
-    },
-    "1 Fund": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 Fonds"
           }
         }
       }
@@ -1491,16 +1471,6 @@
         }
       }
     },
-    "A split in the year is not booked here": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Für dieses Jahr fehlt hier eine Splitbuchung"
-          }
-        }
-      }
-    },
     "A split needs a ratio other than 1:1.": {
       "localizations": {
         "de": {
@@ -1971,16 +1941,6 @@
         }
       }
     },
-    "All %@ Funds": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Alle %@ Fonds"
-          }
-        }
-      }
-    },
     "All %@ Lots": {
       "localizations": {
         "de": {
@@ -2391,16 +2351,6 @@
         }
       }
     },
-    "At %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bei %@"
-          }
-        }
-      }
-    },
     "At least": {
       "localizations": {
         "de": {
@@ -2671,16 +2621,6 @@
         }
       }
     },
-    "Basiszins": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Basiszins"
-          }
-        }
-      }
-    },
     "Before tax": {
       "localizations": {
         "de": {
@@ -2757,16 +2697,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gebucht"
-          }
-        }
-      }
-    },
-    "Booked tax": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gebuchte Steuer"
           }
         }
       }
@@ -4991,16 +4921,6 @@
         }
       }
     },
-    "Debited": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abbuchung"
-          }
-        }
-      }
-    },
     "Default amount must be a valid number.": {
       "localizations": {
         "de": {
@@ -6011,26 +5931,6 @@
         }
       }
     },
-    "Equity fund": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aktienfonds"
-          }
-        }
-      }
-    },
-    "Equity fund, as an ETF": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aktien-ETF"
-          }
-        }
-      }
-    },
     "Error": {
       "localizations": {
         "de": {
@@ -6271,16 +6171,6 @@
         }
       }
     },
-    "Exempt": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Befreit"
-          }
-        }
-      }
-    },
     "Expanded": {
       "localizations": {
         "de": {
@@ -6511,16 +6401,6 @@
         }
       }
     },
-    "Foreign real estate fund": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ausländischer Immobilienfonds"
-          }
-        }
-      }
-    },
     "Free disk space": {
       "localizations": {
         "de": {
@@ -6577,16 +6457,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fonds"
-          }
-        }
-      }
-    },
-    "Fund type": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fondsart"
           }
         }
       }
@@ -7437,16 +7307,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Summe der Posten:"
-          }
-        }
-      }
-    },
-    "January %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Januar %@"
           }
         }
       }
@@ -8471,16 +8331,6 @@
         }
       }
     },
-    "Mixed fund": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mischfonds"
-          }
-        }
-      }
-    },
     "Model": {
       "localizations": {
         "de": {
@@ -8931,16 +8781,6 @@
         }
       }
     },
-    "No Basiszins for %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kein Basiszins für %@"
-          }
-        }
-      }
-    },
     "No End": {
       "localizations": {
         "de": {
@@ -9201,16 +9041,6 @@
         }
       }
     },
-    "No funds held at the end of %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keine Fondsanteile im Bestand zum Jahresende %@"
-          }
-        }
-      }
-    },
     "No income in this period.": {
       "localizations": {
         "de": {
@@ -9327,26 +9157,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kein Kurs"
-          }
-        }
-      }
-    },
-    "No price at the end of the year": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kein Kurs zum Jahresende"
-          }
-        }
-      }
-    },
-    "No price at the start of the year": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kein Kurs zum Jahresanfang"
           }
         }
       }
@@ -9731,16 +9541,6 @@
         }
       }
     },
-    "None in %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keine im Jahr %@"
-          }
-        }
-      }
-    },
     "None yet": {
       "localizations": {
         "de": {
@@ -9757,16 +9557,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das erfasse ich nicht"
-          }
-        }
-      }
-    },
-    "Not a fund": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kein Fonds"
           }
         }
       }
@@ -9807,16 +9597,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nicht genügend Verlaufsdaten"
-          }
-        }
-      }
-    },
-    "Not estimated": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nicht geschätzt"
           }
         }
       }
@@ -10301,16 +10081,6 @@
         }
       }
     },
-    "Other fund": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sonstiger Fonds"
-          }
-        }
-      }
-    },
     "Other tax": {
       "localizations": {
         "de": {
@@ -10781,32 +10551,12 @@
         }
       }
     },
-    "Prices": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kurse"
-          }
-        }
-      }
-    },
     "Prices are unavailable": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Kurse nicht verfügbar"
-          }
-        }
-      }
-    },
-    "Prices of %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kurse vom %@"
           }
         }
       }
@@ -11027,16 +10777,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Datei wird eingelesen…"
-          }
-        }
-      }
-    },
-    "Real estate fund": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Immobilienfonds"
           }
         }
       }
@@ -12431,16 +12171,6 @@
         }
       }
     },
-    "Set a fund type": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fondsart festlegen"
-          }
-        }
-      }
-    },
     "Set to bank amount": {
       "localizations": {
         "de": {
@@ -13191,16 +12921,6 @@
         }
       }
     },
-    "Tax before allowance": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Steuer vor Freibetrag"
-          }
-        }
-      }
-    },
     "Tax on sales": {
       "localizations": {
         "de": {
@@ -13227,16 +12947,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Steuererstattung"
-          }
-        }
-      }
-    },
-    "Taxable": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Steuerpflichtiger Betrag"
           }
         }
       }
@@ -13407,16 +13117,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das Ende darf nicht vor dem Beginn liegen."
-          }
-        }
-      }
-    },
-    "The estimate is unavailable.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Schätzung ist nicht verfügbar."
           }
         }
       }
@@ -15047,36 +14747,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Violett"
-          }
-        }
-      }
-    },
-    "Vorabpauschale": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vorabpauschale"
-          }
-        }
-      }
-    },
-    "Vorabpauschale by Fund": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vorabpauschale nach Fonds"
-          }
-        }
-      }
-    },
-    "Vorabpauschale estimate": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geschätzte Vorabpauschale"
           }
         }
       }

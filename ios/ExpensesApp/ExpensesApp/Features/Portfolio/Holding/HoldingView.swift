@@ -14,7 +14,7 @@ struct HoldingView: View {
     @State private var scope: Int?
     // The holding as loaded for one scope; its figures and depot name always go together.
     @State private var data: Result<HoldingData, APIErrorInfo>?
-    // Tag, fund type, notes and own prices, which load and retry on their own.
+    // Tag, notes and own prices, which load and retry on their own.
     @State private var extras: Result<HoldingExtras, APIErrorInfo>?
     @State private var sheet: HoldingSheet?
     @State private var removingPrice: PortfolioManualPrice?
@@ -206,18 +206,11 @@ struct HoldingView: View {
         HoldingSecuritySection(
             facts: facts,
             extras: extras,
-            errors: settingErrors,
             retryExtras: { await loadExtras() },
             changeSymbol: { sheet = .symbol },
             setPrice: { sheet = .price },
             removePrice: { removingPrice = $0 },
-            chooseTag: { sheet = .tag },
-            setFundType: { type in
-                settingErrors[.fundType] = nil
-                Task {
-                    settingErrors[.fundType] = await saveSetting(PortfolioInstrumentSettingsUpdate(fundType: .some(type)))
-                }
-            }
+            chooseTag: { sheet = .tag }
         )
         // The notes wait for the security's settings; a failed load says so in Security.
         if case .success = extras {
@@ -410,6 +403,5 @@ private enum HoldingSheet: Identifiable {
 }
 
 enum HoldingSetting: Hashable {
-    case fundType
     case note
 }

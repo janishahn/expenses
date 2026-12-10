@@ -700,11 +700,9 @@ def test_portfolio_migration_defaults_modules_and_cascades_user_data(
             "UPDATE portfolio_accounts SET kind = 'paper', depot_number = NULL"
         )
         conn.execute(
-            "INSERT INTO portfolio_instrument_settings (user_id, instrument_id, tag, "
-            "fund_type) VALUES (1, 1, 'World', 'equity')"
+            "INSERT INTO portfolio_instrument_settings (user_id, instrument_id, tag) "
+            "VALUES (1, 1, 'World')"
         )
-        with pytest.raises(sqlite3.IntegrityError):
-            conn.execute("UPDATE portfolio_instrument_settings SET fund_type = 'bond'")
         conn.execute(
             "INSERT INTO portfolio_tag_targets (user_id, tag, target_bp) "
             "VALUES (1, 'World', 7000)"
@@ -748,4 +746,44 @@ def test_portfolio_migration_defaults_modules_and_cascades_user_data(
             }
             & tables
         )
+    get_settings.cache_clear()
+
+
+def test_fund_type_migration_keeps_notes_and_tags_and_rolls_back(
+    monkeypatch, tmp_path: Path
+) -> None:
+    db_path = tmp_path / "migration.db"
+    monkeypatch.setenv("EXPENSES_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("EXPENSES_DATABASE_URL", f"sqlite:///{db_path}")
+    get_settings.cache_clear()
+    cfg = Config("alembic.ini")
+    command.upgrade(cfg, "202612031200")
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("""
+            INSERT INTO users (id, username, password_hash, is_admin, created_at, updated_at)
+            VALUES (1, 'test', 'unused', 0, '2026-12-01', '2026-12-01')
+        """)
+        conn.executemany(
+            "INSERT INTO instruments (id, isin) VALUES (?, ?)",
+            [(1, "IE00B4L5Y983"), (2, "IE00B5BMR087")],
+        )
+        conn.executemany(
+            "INSERT INTO portfolio_instrument_settings (user_id, instrument_id, tag, "
+            "fund_type) VALUES (1, ?, ?, 'equity')",
+            [(1, "World"), (2, None)],
+        )
+
+    command.upgrade(cfg, "head")
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute(
+            "SELECT * FROM portfolio_instrument_settings"
+        ).fetchall() == [(1, 1, None, "World")]
+
+    command.downgrade(cfg, "202612031200")
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute(
+            "SELECT instrument_id, tag, fund_type FROM portfolio_instrument_settings"
+        ).fetchall() == [(1, "World", None)]
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE portfolio_instrument_settings SET fund_type = 'bond'")
     get_settings.cache_clear()

@@ -679,23 +679,9 @@ figures never shrink below 16px.
   lists whose lines add up to their Total (tax lines are signed, a refund
   negative; the Vorabpauschale booked in January is named for the year before,
   "Vorabpauschale for 2025"; fees on trades are already inside the realized
-  gain), and the Vorabpauschale estimate. Mobile rows keep the name and the
-  last figure.
-- **Vorabpauschale estimate.** On the Year summary, for the stepped year.
-  "Vorabpauschale estimate" lists Basiszins, Vorabpauschale, Taxable,
-  "Tax before allowance" at 26,375 % (no church tax or allowance), Booked tax
-  once the year is over, and Debited (January of the next year); while the
-  year runs its meta names the date of the prices. "Vorabpauschale by fund"
-  keeps its funds folded behind "Show 3 funds" in its header: each fund per
-  depot, with shares, the year's first and last price, fund type ("Equity
-  fund, assumed" for an ETF without one), exemption, Vorabpauschale, tax
-  before allowance, and booked tax once the year is over. Its bands stay
-  open, since they ask for an action: Not estimated (no price at the turn of
-  the year, or a split this depot has not booked) and Set a fund type. Rows open the holding, whose Security card sets the fund type. A year without a Basiszins shows one
-  empty line, never zero.
-- **Holding tag, fund type, and notes.** The Security card ends its
-  properties with Tag (one per security, picked or created in place) and, for
-  funds and ETFs, Fund type with each type's exemption; Notes follow the
+  gain). Mobile rows keep the name and the last figure.
+- **Holding tag and notes.** The Security card ends its properties with Tag
+  (one per security, picked or created in place); Notes follow the
   properties.
 - **Tags on Portfolio.** After Holdings, when any tag exists: each tag's
   value, share, target, and deviation (the share less the target, in
@@ -834,7 +820,7 @@ Allowed text beyond labels and data:
   opens it). Only on metric, property, legend, and field labels, never on card or sheet
   titles and never on every occurrence; only for terms a non-expert cannot read correctly
   from the word (Unrealized gain, Gain, Net invested, Time-weighted return, Max drawdown,
-  Paper depot, Vorabpauschale), never for plain words (Value, Today, Taxes, Fees,
+  Paper depot), never for plain words (Value, Today, Taxes, Fees,
   Dividends, Kind, Shares, Price).
 
 **No inline explanation.** An explanation says what something means, why it is
@@ -892,7 +878,6 @@ One name per figure, on every page and on iOS.
 | Unpriced: a held security without any price, left out of every total | Missing |
 | Depot: an account that holds securities | Broker account, Portfolio |
 | Paper depot: a depot to mirror another depot or try ideas. It counts only when chosen on its own, never in All depots, net worth or the year's figures | Virtual depot, Musterdepot, Demo depot |
-| Tax before allowance: the Vorabpauschale's tax at 26,375 %, before any allowance or church tax | Estimated tax |
 | Shares transferred in, Shares transferred out: shares moved between depots or brokers at their carried cost | Transfer in, Transfer out |
 | Max drawdown: the deepest fall of the time-weighted return from an earlier high within the range | Max loss |
 | Today: the holdings' change since the previous close, named "today" or by the price day | Day change |

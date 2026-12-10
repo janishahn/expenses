@@ -216,11 +216,6 @@ extension PortfolioInstrument {
     var slot: Int {
         (id - 1) % 8 + 1
     }
-
-    /// Owes a Vorabpauschale and takes a fund type: an ETF, a fund, or a security of unknown kind.
-    var holdsFundType: Bool {
-        kind == nil || kind == .etf || kind == .fund
-    }
 }
 
 extension Array where Element == PortfolioAccount {

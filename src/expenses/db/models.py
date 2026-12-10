@@ -1395,19 +1395,9 @@ class PortfolioManualPrice(Base):
 
 
 class PortfolioInstrumentSetting(Base):
-    """A user's own note, tag and fund type for a security.
-
-    A null fund type means the default by kind: equity for an ETF, none otherwise.
-    """
+    """A user's own note and tag for a security."""
 
     __tablename__ = "portfolio_instrument_settings"
-    __table_args__ = (
-        CheckConstraint(
-            "fund_type IS NULL OR fund_type in ('equity', 'mixed', 'real_estate', "
-            "'foreign_real_estate', 'other')",
-            name="ck_portfolio_instrument_settings_fund_type",
-        ),
-    )
 
     user_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
@@ -1417,7 +1407,6 @@ class PortfolioInstrumentSetting(Base):
     )
     note: Mapped[Optional[str]] = mapped_column(Text)
     tag: Mapped[Optional[str]] = mapped_column(String(60))
-    fund_type: Mapped[Optional[str]] = mapped_column(String(20))
 
 
 class PortfolioTagTarget(Base):

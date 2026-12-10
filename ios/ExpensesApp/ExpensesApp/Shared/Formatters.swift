@@ -287,16 +287,6 @@ extension AppFormatters {
         return sign(rounded) + tenths(abs(rounded)) + "\u{00A0}pp"
     }
 
-    /// A published rate as given, such as the Basiszins or a tax rate: "3,20 %", "26,375 %".
-    static func rate(_ ratio: Double) -> String {
-        let formatter = NumberFormatter()
-        formatter.locale = Locale(identifier: "de_DE")
-        formatter.numberStyle = .decimal
-        formatter.minimumFractionDigits = 2
-        formatter.maximumFractionDigits = 3
-        return (formatter.string(from: NSNumber(value: ratio * 100)) ?? "\(ratio * 100)") + "\u{00A0}%"
-    }
-
     /// A split's ratio: "4:1".
     static func splitRatio(numerator: Int, denominator: Int) -> String {
         "\(numerator):\(denominator)"

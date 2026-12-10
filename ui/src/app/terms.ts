@@ -32,20 +32,10 @@ export const TERMS = {
     t("The Yahoo Finance listing the prices come from, such as EUNL.DE. It is shared by everyone who holds the security."),
   "Own price":
     t("A price you entered for a day. It replaces the market price on that day and carries forward to later days without one."),
-  "Fund type":
-    t("Sets the fund's tax-free share (Teilfreistellung) that the Vorabpauschale estimate uses."),
   // Dividends
   "Gross dividends": t("Dividends before the tax and fee deducted from each payment."),
   "Next 12 months, estimate":
     t("The last 12 months' dividend per share before tax, times the shares you hold now. An estimate from your own bookings, not announced payouts."),
-  // Year summary and Vorabpauschale
-  Vorabpauschale:
-    t("A German advance tax on funds that pay out little or nothing. Each January it taxes a notional gain for the year before; it is credited when you sell."),
-  Basiszins: t("The base rate the finance ministry publishes each January. The Vorabpauschale is computed from it."),
-  Taxable: t("The Vorabpauschale after the fund type's tax-free share."),
-  "Tax before allowance":
-    t("The taxable amount at 26,375 %, capital gains tax plus solidarity surcharge. Without church tax and before your saver's allowance (Sparerpauschbetrag), so the real charge is often lower or nothing."),
-  "Booked tax": t("The Vorabpauschale tax your bank actually debited in January of the next year."),
   // Bookings
   Gross: t("Shares times price, before fees and tax."),
   Net: t("The final amount on the statement: what left or reached your account, after fee and tax."),
