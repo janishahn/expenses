@@ -123,48 +123,10 @@ enum PortfolioDerivedReason: String, Codable, Hashable {
     }
 }
 
-/// A fund type and its partial exemption (Teilfreistellung), as `FUND_TYPES` on the web.
-enum FundType: String, Codable, CaseIterable, Hashable, Identifiable {
-    case equity
-    case mixed
-    case realEstate = "real_estate"
-    case foreignRealEstate = "foreign_real_estate"
-    case other
-
-    var id: String { rawValue }
-
-    var label: String {
-        switch self {
-        case .equity: AppLanguage.text("Equity fund")
-        case .mixed: AppLanguage.text("Mixed fund")
-        case .realEstate: AppLanguage.text("Real estate fund")
-        case .foreignRealEstate: AppLanguage.text("Foreign real estate fund")
-        case .other: AppLanguage.text("Other fund")
-        }
-    }
-
-    /// The exempt share in percent.
-    var exemptPercent: Int {
-        switch self {
-        case .equity: 30
-        case .mixed: 15
-        case .realEstate: 60
-        case .foreignRealEstate: 80
-        case .other: 0
-        }
-    }
-}
-
 enum ISINLookup: String, Codable, Hashable {
     case found
     case unknown
     case unreachable
-}
-
-enum VorabpauschaleMissingReason: String, Codable, Hashable {
-    case noFirstPrice = "no_first_price"
-    case noLastPrice = "no_last_price"
-    case splitNotBooked = "split_not_booked"
 }
 
 /// The intraday ranges: 1D and 1W draw delayed intraday points.
@@ -388,13 +350,11 @@ struct PortfolioInstrumentSettings: Decodable, Equatable {
     let instrumentID: Int
     let note: String?
     let tag: String?
-    let fundType: FundType?
 
     enum CodingKeys: String, CodingKey {
         case instrumentID = "instrument_id"
         case note
         case tag
-        case fundType = "fund_type"
     }
 }
 
@@ -406,12 +366,10 @@ struct PortfolioInstrumentSettingsList: Decodable {
 struct PortfolioInstrumentSettingsUpdate: Encodable {
     var note: String??
     var tag: String??
-    var fundType: FundType??
 
     enum CodingKeys: String, CodingKey {
         case note
         case tag
-        case fundType = "fund_type"
     }
 
     func encode(to encoder: Encoder) throws {
@@ -419,7 +377,6 @@ struct PortfolioInstrumentSettingsUpdate: Encodable {
         // An outer value is a field to save; its inner nil is sent as null.
         if let note { try container.encode(note, forKey: .note) }
         if let tag { try container.encode(tag, forKey: .tag) }
-        if let fundType { try container.encode(fundType, forKey: .fundType) }
     }
 }
 
@@ -1071,7 +1028,7 @@ struct PortfolioFeesTaxes: Decodable, Equatable {
     let years: [PortfolioFeesTaxesYear]
 }
 
-// MARK: - Year summary and Vorabpauschale
+// MARK: - Year summary
 
 struct PortfolioKindTotals: Decodable, Equatable, Hashable {
     let kind: InstrumentKind?
@@ -1213,102 +1170,6 @@ struct PortfolioYearValue: Decodable, Equatable {
 enum YearSummaryTable: String {
     case bookings
     case closed
-}
-
-struct PortfolioVorabpauschalePrice: Decodable, Equatable, Hashable {
-    let on: Date
-    let priceMicros: Int
-    let source: PortfolioPriceSource
-
-    enum CodingKeys: String, CodingKey {
-        case on
-        case priceMicros = "price_micros"
-        case source
-    }
-}
-
-struct PortfolioVorabpauschaleRow: Decodable, Equatable, Hashable {
-    let accountID: Int
-    let instrument: PortfolioInstrument
-    let quantityE8: Int
-    let fundType: FundType
-    /// An ETF without a fund type counts as an equity fund.
-    let fundTypeAssumed: Bool
-    /// Basis points: 3000 is 30 %.
-    let partialExemptionBP: Int
-    let firstPrice: PortfolioVorabpauschalePrice
-    let lastPrice: PortfolioVorabpauschalePrice
-    let distributionsPerShareMicros: Int
-    let vorabpauschaleCents: Int
-    let taxableCents: Int
-    let taxCents: Int
-    /// Set once the year is over.
-    let bookedTaxCents: Int?
-
-    enum CodingKeys: String, CodingKey {
-        case accountID = "account_id"
-        case instrument
-        case quantityE8 = "quantity_e8"
-        case fundType = "fund_type"
-        case fundTypeAssumed = "fund_type_assumed"
-        case partialExemptionBP = "partial_exemption_bp"
-        case firstPrice = "first_price"
-        case lastPrice = "last_price"
-        case distributionsPerShareMicros = "distributions_per_share_micros"
-        case vorabpauschaleCents = "vorabpauschale_cents"
-        case taxableCents = "taxable_cents"
-        case taxCents = "tax_cents"
-        case bookedTaxCents = "booked_tax_cents"
-    }
-}
-
-struct PortfolioVorabpauschaleMissing: Decodable, Equatable, Hashable {
-    let accountID: Int
-    let instrument: PortfolioInstrument
-    let quantityE8: Int
-    let reason: VorabpauschaleMissingReason
-
-    enum CodingKeys: String, CodingKey {
-        case accountID = "account_id"
-        case instrument
-        case quantityE8 = "quantity_e8"
-        case reason
-    }
-}
-
-struct PortfolioVorabpauschale: Decodable, Equatable {
-    let year: Int
-    let years: [Int]
-    /// Nil for a year without a published Basiszins.
-    let basiszins: Double?
-    let taxRate: Double
-    /// The day of the prices, while the year runs.
-    let through: Date
-    let running: Bool
-    let vorabpauschaleCents: Int
-    let taxableCents: Int
-    let taxCents: Int
-    let bookedTaxCents: Int
-    let rows: [PortfolioVorabpauschaleRow]
-    let missing: [PortfolioVorabpauschaleMissing]
-    /// Funds without a fund type.
-    let unclassified: [PortfolioInstrument]
-
-    enum CodingKeys: String, CodingKey {
-        case year
-        case years
-        case basiszins
-        case taxRate = "tax_rate"
-        case through
-        case running
-        case vorabpauschaleCents = "vorabpauschale_cents"
-        case taxableCents = "taxable_cents"
-        case taxCents = "tax_cents"
-        case bookedTaxCents = "booked_tax_cents"
-        case rows
-        case missing
-        case unclassified
-    }
 }
 
 // MARK: - Tags

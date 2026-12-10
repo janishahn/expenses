@@ -1526,12 +1526,12 @@ def _seed_portfolio(session: Session, today: date) -> None:
     session.commit()
 
 
-# ── portfolio reports (team T): tags, targets, fund types and a note ───────────
+# ── portfolio reports (team T): tags, targets and a note ───────────────────────
 
 
 def _seed_portfolio_reports(session: Session) -> None:
-    """Tags with targets, fund types and a note on the demo securities, for the
-    year summary's Vorabpauschale estimate and the allocation by tag."""
+    """Tags with targets and a note on the demo securities, for the allocation
+    by tag."""
     from expenses.db.models import (
         Instrument,
         PortfolioInstrumentSetting,
@@ -1541,24 +1541,23 @@ def _seed_portfolio_reports(session: Session) -> None:
     ids = dict(session.execute(select(Instrument.isin, Instrument.id)).tuples().all())
     by_ticker = {security.ticker: ids[security.isin] for security in DEMO_SECURITIES}
     settings = {
-        "MERWE": ("World", "equity", "Core holding, bought by savings plan."),
-        "MEREM": ("Emerging", None, None),
-        "KESGB": ("Bonds", "other", None),
-        "SOLGD": ("Gold", None, None),
-        "HALRB": ("Stocks", None, None),
-        "NORLE": ("Stocks", None, None),
-        "VERPH": ("Stocks", None, None),
-        "QUISW": ("Stocks", None, None),
+        "MERWE": ("World", "Core holding, bought by savings plan."),
+        "MEREM": ("Emerging", None),
+        "KESGB": ("Bonds", None),
+        "SOLGD": ("Gold", None),
+        "HALRB": ("Stocks", None),
+        "NORLE": ("Stocks", None),
+        "VERPH": ("Stocks", None),
+        "QUISW": ("Stocks", None),
     }
     session.add_all(
         PortfolioInstrumentSetting(
             user_id=1,
             instrument_id=by_ticker[ticker],
             tag=tag,
-            fund_type=fund_type,
             note=note,
         )
-        for ticker, (tag, fund_type, note) in settings.items()
+        for ticker, (tag, note) in settings.items()
     )
     session.add_all(
         PortfolioTagTarget(user_id=1, tag=tag, target_bp=target_bp)

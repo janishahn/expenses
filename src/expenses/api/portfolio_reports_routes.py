@@ -1,13 +1,12 @@
-"""Portfolio reports: the year summary and its CSV, the Vorabpauschale estimate,
-dividend income, and the user's note, tag and fund type per security.
+"""Portfolio reports: the year summary and its CSV, dividend income, and the
+user's note and tag per security.
 
-The year summary, the Vorabpauschale and the tag allocation always cover the
-real depots: a paper depot never counts there.
+The year summary and the tag allocation always cover the real depots: a paper
+depot never counts there.
 """
 
 from __future__ import annotations
 
-from datetime import date
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, Query
@@ -44,18 +43,13 @@ from expenses.schemas import (
     PortfolioTagTargetOut,
     PortfolioTagTargetsIn,
     PortfolioTagTargetsOut,
-    PortfolioVorabpauschaleMissingOut,
-    PortfolioVorabpauschaleOut,
-    PortfolioVorabpauschalePriceOut,
-    PortfolioVorabpauschaleRowOut,
     PortfolioYearFeesOut,
     PortfolioYearSummaryOut,
     PortfolioYearTaxesOut,
     PortfolioYearValueOut,
 )
-from expenses.services.portfolio import analytics, insights, vorabpauschale
+from expenses.services.portfolio import analytics, insights
 from expenses.services.portfolio.ledger import PortfolioNotFoundError, user_instrument
-from expenses.services.portfolio.valuation import PriceBook, Quote
 from expenses.services.portfolio.year_summary import (
     YearSummary,
     bookings_csv,
@@ -165,74 +159,6 @@ def get_year_summary_csv(
     )
 
 
-def _price_out(quote: Quote) -> PortfolioVorabpauschalePriceOut:
-    return PortfolioVorabpauschalePriceOut(
-        price_micros=quote.price_micros, on=quote.on, source=quote.source
-    )
-
-
-@router.get("/vorabpauschale", response_model=PortfolioVorabpauschaleOut)
-def get_vorabpauschale(
-    year: Optional[int] = _Year,
-    user_id: int = Depends(current_user_id),
-    db: Session = Depends(get_db),
-):
-    """The estimate for the real depots; this year's unless `year` says otherwise."""
-    today = local_today()
-    year = year or today.year
-    ledger_ = analytics.load_ledger(db, user_id)
-    book = PriceBook.load(db, user_id, ledger_.instrument_ids, since=date(year, 1, 1))
-    fund_types = {
-        setting.instrument_id: setting.fund_type for setting in _settings(db, user_id)
-    }
-    result = vorabpauschale.estimate(ledger_, book, fund_types, year, today)
-    return PortfolioVorabpauschaleOut(
-        year=result.year,
-        years=[
-            known for known in sorted(vorabpauschale.BASISZINS) if known <= today.year
-        ],
-        basiszins=float(result.basiszins) if result.basiszins is not None else None,
-        tax_rate=float(vorabpauschale.TAX_RATE),
-        through=result.through,
-        running=result.running,
-        vorabpauschale_cents=result.vorabpauschale_cents,
-        taxable_cents=result.taxable_cents,
-        tax_cents=result.tax_cents,
-        booked_tax_cents=result.booked_tax_cents,
-        rows=[
-            PortfolioVorabpauschaleRowOut(
-                account_id=row.account_id,
-                instrument=PortfolioInstrumentOut.model_validate(row.instrument),
-                fund_type=row.fund_type,
-                fund_type_assumed=row.fund_type_assumed,
-                partial_exemption_bp=row.partial_exemption_bp,
-                quantity_e8=row.quantity_e8,
-                first_price=_price_out(row.first_price),
-                last_price=_price_out(row.last_price),
-                distributions_per_share_micros=row.distributions_per_share_micros,
-                vorabpauschale_cents=row.vorabpauschale_cents,
-                taxable_cents=row.taxable_cents,
-                tax_cents=row.tax_cents,
-                booked_tax_cents=row.booked_tax_cents,
-            )
-            for row in result.rows
-        ],
-        missing=[
-            PortfolioVorabpauschaleMissingOut(
-                account_id=row.account_id,
-                instrument=PortfolioInstrumentOut.model_validate(row.instrument),
-                quantity_e8=row.quantity_e8,
-                reason=row.reason,
-            )
-            for row in result.missing
-        ],
-        unclassified=[
-            PortfolioInstrumentOut.model_validate(instrument)
-            for instrument in result.unclassified
-        ],
-    )
-
-
 @router.get("/dividend-income", response_model=PortfolioDividendIncomeOut)
 def get_dividend_income(
     depot_id: Optional[int] = None,
@@ -324,7 +250,7 @@ def update_instrument_settings(
     )
     for name in data.model_fields_set:
         setattr(setting, name, getattr(data, name))
-    if setting.note is None and setting.tag is None and setting.fund_type is None:
+    if setting.note is None and setting.tag is None:
         if stored is not None:
             db.delete(stored)
             db.commit()

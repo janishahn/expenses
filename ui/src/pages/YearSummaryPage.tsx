@@ -24,7 +24,6 @@ import { WeekStepper } from "../components/ui/PeriodControl"
 import { Property, PropertyList } from "../components/ui/PropertyList"
 import { MetricStrip, Sheet, SummaryCard, type Metric } from "../components/ui/Sheet"
 import { buildSearchParams } from "../lib/searchParams"
-import { VorabpauschaleSheet } from "./VorabpauschaleSheet"
 
 const KIND_COLUMNS: Columns = {
   columns: "minmax(0, 1fr) 64px 140px 140px 140px",
@@ -305,7 +304,6 @@ function YearSummaryPage() {
         <Taxes summary={data} />
         <Fees summary={data} />
       </CardRow>
-      <VorabpauschaleSheet year={data.year} />
     </Panel>
   )
 }

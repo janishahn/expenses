@@ -78,10 +78,8 @@ _BACKFILL_LEAD = timedelta(days=7)
 
 
 def history_start(earliest: date) -> date:
-    """A week before the earliest transaction, so its day has a close, and no
-    later than the start of its year: the Vorabpauschale needs the year's
-    first price (§ 18 InvStG)."""
-    return min(earliest - _BACKFILL_LEAD, date(earliest.year, 1, 1))
+    """A week before the earliest transaction, so its day has a close."""
+    return earliest - _BACKFILL_LEAD
 
 
 _RECENT = timedelta(days=7)

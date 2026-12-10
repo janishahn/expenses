@@ -23,12 +23,21 @@ from expenses.services.portfolio.ledger import (
     ledger_order,
 )
 from expenses.services.portfolio.valuation import PriceBook
-from expenses.services.portfolio.vorabpauschale import is_booked_vorabpauschale
 
 _ADDS = ("buy", "transfer_in")
 _MOVES = ("buy", "sell", "transfer_in", "transfer_out", "split")
 # How long shares may take from one real depot to another.
 _IN_TRANSIT = timedelta(days=14)
+
+
+def is_booked_vorabpauschale(txn: PortfolioTransaction) -> bool:
+    """A tax booking for a fund that the importers (or the user) marked as the
+    Vorabpauschale."""
+    return (
+        txn.kind == "tax"
+        and txn.instrument_id is not None
+        and (txn.note or "").strip().lower().startswith("vorabpauschale")
+    )
 
 
 @dataclass

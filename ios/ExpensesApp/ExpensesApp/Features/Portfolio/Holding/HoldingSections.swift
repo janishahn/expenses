@@ -580,19 +580,17 @@ private struct HoldingBookingRow: View {
 
 // MARK: - Security
 
-/// The security's properties: ISIN, symbol, kind, depots, shares, own price, tag and fund type.
+/// The security's properties: ISIN, symbol, kind, depots, shares, own price and tag.
 struct HoldingSecuritySection: View {
     @Environment(AppModel.self) private var model
 
     let facts: HoldingFacts
     let extras: Result<HoldingExtras, APIErrorInfo>?
-    let errors: [HoldingSetting: String]
     let retryExtras: () async -> Void
     let changeSymbol: () -> Void
     let setPrice: () -> Void
     let removePrice: (PortfolioManualPrice) -> Void
     let chooseTag: () -> Void
-    let setFundType: (FundType?) -> Void
 
     var body: some View {
         let instrument = facts.instrument
@@ -640,7 +638,7 @@ struct HoldingSecuritySection: View {
             case nil:
                 EmptyView()
             case .failure:
-                // The security's own price, tag, fund type and notes come from a second request.
+                // The security's own price, tag and notes come from a second request.
                 HStack(spacing: Spacing.m) {
                     Text("Couldn't load the own price, tag and notes")
                         .foregroundStyle(.secondary)
@@ -689,10 +687,6 @@ struct HoldingSecuritySection: View {
             }
         }
         .tint(.primary)
-        if instrument.holdsFundType || settings.fundType != nil {
-            fundType(instrument, settings.fundType)
-                .fieldError(errors[.fundType])
-        }
     }
 
     private func symbol(_ instrument: PortfolioInstrument) -> String {
@@ -703,32 +697,6 @@ struct HoldingSecuritySection: View {
         case .pending: AppLanguage.text("Looking up")
         case .resolved, .unresolved: AppLanguage.text("Not found")
         }
-    }
-
-    // An ETF without a fund type counts as an equity fund.
-    private func fundType(_ instrument: PortfolioInstrument, _ type: FundType?) -> some View {
-        let etf = instrument.kind == .etf
-        return Menu {
-            // Toggles, since a menu picker drops its items' subtitles; the exemption is one.
-            ForEach([FundType?.none] + FundType.allCases.map(Optional.some), id: \.self) { option in
-                Toggle(isOn: Binding(get: { type == option }, set: { if $0 { setFundType(option) } })) {
-                    if let option {
-                        Text(option.label)
-                        Text(AppFormatters.percent(Double(option.exemptPercent) / 100))
-                    } else {
-                        Text(etf ? AppLanguage.text("Equity fund, as an ETF") : AppLanguage.text("Not a fund"))
-                    }
-                }
-            }
-        } label: {
-            LabeledContent("Fund type") {
-                EditableValue(opens: .menu) {
-                    Text(type?.label ?? (etf ? AppLanguage.text("Equity fund") : AppLanguage.text("None")))
-                        .foregroundStyle(type == nil && !etf ? .secondary : .primary)
-                }
-            }
-        }
-        .tint(.primary)
     }
 }
 

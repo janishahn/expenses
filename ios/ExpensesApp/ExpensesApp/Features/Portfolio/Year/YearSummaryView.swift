@@ -1,15 +1,13 @@
 // Owner: D
 import SwiftUI
 
-/// A calendar year of the real depots: gains, dividends, taxes, fees, closed positions and the
-/// Vorabpauschale estimate.
+/// A calendar year of the real depots: gains, dividends, taxes, fees and closed positions.
 struct YearSummaryView: View {
     @Environment(AppModel.self) private var model
 
     @State private var year = PortfolioDay.year(PortfolioDay.today)
     // Each result keeps its year, so another year's figures never stand in while these load.
     @State private var summary: (year: Int, result: Result<PortfolioYearSummary, APIErrorInfo>)?
-    @State private var estimate: (year: Int, result: Result<PortfolioVorabpauschale, APIErrorInfo>)?
     @State private var returns: Result<PortfolioReturns, APIErrorInfo>?
     // The years with a booking, from the last summary loaded, so the stepper works while
     // another year loads.
@@ -41,9 +39,6 @@ struct YearSummaryView: View {
                 YearClosedSection(summary: data)
                 YearTaxesSection(summary: data)
                 YearFeesSection(summary: data)
-                VorabpauschaleSections(year: data.year, estimate: estimate.flatMap { $0.year == year ? $0.result : nil }) {
-                    await loadEstimate()
-                }
             }
         }
         .refreshable {
@@ -83,10 +78,6 @@ struct YearSummaryView: View {
                 if case .success(let data) = summary?.result {
                     YearClosedList(summary: data)
                 }
-            case .funds:
-                if case .success(let data) = estimate?.result {
-                    VorabpauschaleFundList(data: data)
-                }
             }
         }
         .task(id: LoadKey(year: year, revision: model.portfolio.revision)) {
@@ -100,12 +91,6 @@ struct YearSummaryView: View {
     }
 
     private func loadYear() async {
-        async let summary: Void = loadSummary()
-        async let estimate: Void = loadEstimate()
-        _ = await (summary, estimate)
-    }
-
-    private func loadSummary() async {
         let year = year
         let result = await model.chart { try await $0.portfolioYearSummary(year: year, token: $1) }
         // A refresh that ends after the year changed is dropped.
@@ -115,14 +100,6 @@ struct YearSummaryView: View {
         summary = (year, result)
         if case .success(let data) = result {
             years = data.years
-        }
-    }
-
-    private func loadEstimate() async {
-        let year = year
-        let result = await model.chart { try await $0.portfolioVorabpauschale(year: year, token: $1) }
-        if !Task.isCancelled, year == self.year {
-            estimate = (year, result)
         }
     }
 

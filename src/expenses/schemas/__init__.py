@@ -2298,7 +2298,7 @@ class PortfolioDerivedEntryOut(OutModel):
     # In: the cost it carries; out: the FIFO cost it removes. Null when
     # unknown (missing shares).
     cost_cents: Optional[int] = None
-    # A transfer in's acquisition date, for FIFO and the Vorabpauschale.
+    # A transfer in's acquisition date, for FIFO.
     acquired_on: Optional[date] = None
     # The snapshot that shows the difference.
     snapshot_id: Optional[int] = None
@@ -2783,12 +2783,8 @@ class PortfolioIntradayOut(OutModel):
     unpriced: list[PortfolioUnpricedOut]
 
 
-# Portfolio reports: year summary, Vorabpauschale estimate, dividend income,
-# security notes and tags (api/portfolio_reports_routes.py).
-
-PortfolioFundType = Literal[
-    "equity", "mixed", "real_estate", "foreign_real_estate", "other"
-]
+# Portfolio reports: year summary, dividend income, security notes and tags
+# (api/portfolio_reports_routes.py).
 
 
 class PortfolioKindTotalsOut(OutModel):
@@ -2878,60 +2874,6 @@ class PortfolioYearSummaryOut(OutModel):
     value: Optional[PortfolioYearValueOut] = None
 
 
-class PortfolioVorabpauschalePriceOut(OutModel):
-    # In the units of the shares held at the end of the year.
-    price_micros: int
-    on: date
-    source: Literal["manual", "close", "intraday"]
-
-
-class PortfolioVorabpauschaleRowOut(OutModel):
-    account_id: int
-    instrument: PortfolioInstrumentOut
-    fund_type: PortfolioFundType
-    # True when the type is the ETF default, not the user's choice.
-    fund_type_assumed: bool
-    partial_exemption_bp: int
-    quantity_e8: int
-    first_price: PortfolioVorabpauschalePriceOut
-    last_price: PortfolioVorabpauschalePriceOut
-    distributions_per_share_micros: int
-    vorabpauschale_cents: int
-    taxable_cents: int
-    tax_cents: int
-    # The Vorabpauschale tax booked in the next year; null when none is.
-    booked_tax_cents: Optional[int] = None
-
-
-class PortfolioVorabpauschaleMissingOut(OutModel):
-    account_id: int
-    instrument: PortfolioInstrumentOut
-    quantity_e8: int
-    reason: Literal["no_first_price", "no_last_price", "split_not_booked"]
-
-
-class PortfolioVorabpauschaleOut(OutModel):
-    """An estimate for the real depots, from stored closes in place of the
-    fund price. Null basiszins: no estimate for the year."""
-
-    year: int
-    # Years with a published Basiszins, through this one.
-    years: list[int]
-    basiszins: Optional[float] = None
-    tax_rate: float
-    through: date
-    # The year still runs: the last price is the latest, not the year's.
-    running: bool
-    vorabpauschale_cents: int
-    taxable_cents: int
-    tax_cents: int
-    # Every Vorabpauschale tax booked in the next year.
-    booked_tax_cents: int
-    rows: list[PortfolioVorabpauschaleRowOut]
-    missing: list[PortfolioVorabpauschaleMissingOut]
-    unclassified: list[PortfolioInstrumentOut]
-
-
 class PortfolioIncomeHoldingOut(OutModel):
     instrument: PortfolioInstrumentOut
     received_gross_cents: int
@@ -2965,7 +2907,6 @@ class PortfolioInstrumentSettingsIn(BaseModel):
 
     note: Optional[str] = Field(None, max_length=2000)
     tag: Optional[str] = Field(None, max_length=60)
-    fund_type: Optional[PortfolioFundType] = None
 
     @model_validator(mode="after")
     def strip_text(self):
@@ -2981,7 +2922,6 @@ class PortfolioInstrumentSettingsOut(OutModel):
     instrument_id: int
     note: Optional[str] = None
     tag: Optional[str] = None
-    fund_type: Optional[PortfolioFundType] = None
 
     model_config = ConfigDict(from_attributes=True)
 

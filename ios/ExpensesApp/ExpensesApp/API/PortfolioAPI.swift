@@ -221,7 +221,7 @@ extension ExpensesAPIClient {
         )
     }
 
-    // MARK: Year summary and Vorabpauschale
+    // MARK: Year summary
 
     /// `year` nil for the current one.
     func portfolioYearSummary(year: Int?, token: String) async throws -> PortfolioYearSummary {
@@ -238,10 +238,6 @@ extension ExpensesAPIClient {
             filename: filename(from: response) ?? "portfolio_\(year)_\(table.rawValue).csv",
             mimeType: response.value(forHTTPHeaderField: "Content-Type") ?? "text/csv"
         )
-    }
-
-    func portfolioVorabpauschale(year: Int?, token: String) async throws -> PortfolioVorabpauschale {
-        try await request(path: portfolioPath("/api/portfolio/vorabpauschale", ["year": year.map(String.init)]), bearerToken: token)
     }
 
     // MARK: Tags

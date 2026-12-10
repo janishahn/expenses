@@ -2206,26 +2206,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/portfolio/vorabpauschale": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Vorabpauschale
-         * @description The estimate for the real depots; this year's unless `year` says otherwise.
-         */
-        get: operations["get_vorabpauschale_api_portfolio_vorabpauschale_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/portfolio/year-summary": {
         parameters: {
             query?: never;
@@ -6459,8 +6439,6 @@ export interface components {
          * @description Only the fields sent change; null clears one.
          */
         PortfolioInstrumentSettingsIn: {
-            /** Fund Type */
-            fund_type?: ("equity" | "mixed" | "real_estate" | "foreign_real_estate" | "other") | null;
             /** Note */
             note?: string | null;
             /** Tag */
@@ -6473,8 +6451,6 @@ export interface components {
         };
         /** PortfolioInstrumentSettingsOut */
         PortfolioInstrumentSettingsOut: {
-            /** Fund Type */
-            fund_type: ("equity" | "mixed" | "real_estate" | "foreign_real_estate" | "other") | null;
             /** Instrument Id */
             instrument_id: number;
             /** Note */
@@ -7065,99 +7041,6 @@ export interface components {
             instrument: components["schemas"]["PortfolioInstrumentOut"];
             /** Quantity E8 */
             quantity_e8: number;
-        };
-        /** PortfolioVorabpauschaleMissingOut */
-        PortfolioVorabpauschaleMissingOut: {
-            /** Account Id */
-            account_id: number;
-            instrument: components["schemas"]["PortfolioInstrumentOut"];
-            /** Quantity E8 */
-            quantity_e8: number;
-            /**
-             * Reason
-             * @enum {string}
-             */
-            reason: "no_first_price" | "no_last_price" | "split_not_booked";
-        };
-        /**
-         * PortfolioVorabpauschaleOut
-         * @description An estimate for the real depots, from stored closes in place of the
-         *     fund price. Null basiszins: no estimate for the year.
-         */
-        PortfolioVorabpauschaleOut: {
-            /** Basiszins */
-            basiszins: number | null;
-            /** Booked Tax Cents */
-            booked_tax_cents: number;
-            /** Missing */
-            missing: components["schemas"]["PortfolioVorabpauschaleMissingOut"][];
-            /** Rows */
-            rows: components["schemas"]["PortfolioVorabpauschaleRowOut"][];
-            /** Running */
-            running: boolean;
-            /** Tax Cents */
-            tax_cents: number;
-            /** Tax Rate */
-            tax_rate: number;
-            /** Taxable Cents */
-            taxable_cents: number;
-            /**
-             * Through
-             * Format: date
-             */
-            through: string;
-            /** Unclassified */
-            unclassified: components["schemas"]["PortfolioInstrumentOut"][];
-            /** Vorabpauschale Cents */
-            vorabpauschale_cents: number;
-            /** Year */
-            year: number;
-            /** Years */
-            years: number[];
-        };
-        /** PortfolioVorabpauschalePriceOut */
-        PortfolioVorabpauschalePriceOut: {
-            /**
-             * On
-             * Format: date
-             */
-            on: string;
-            /** Price Micros */
-            price_micros: number;
-            /**
-             * Source
-             * @enum {string}
-             */
-            source: "manual" | "close" | "intraday";
-        };
-        /** PortfolioVorabpauschaleRowOut */
-        PortfolioVorabpauschaleRowOut: {
-            /** Account Id */
-            account_id: number;
-            /** Booked Tax Cents */
-            booked_tax_cents: number | null;
-            /** Distributions Per Share Micros */
-            distributions_per_share_micros: number;
-            first_price: components["schemas"]["PortfolioVorabpauschalePriceOut"];
-            /**
-             * Fund Type
-             * @enum {string}
-             */
-            fund_type: "equity" | "mixed" | "real_estate" | "foreign_real_estate" | "other";
-            /** Fund Type Assumed */
-            fund_type_assumed: boolean;
-            instrument: components["schemas"]["PortfolioInstrumentOut"];
-            last_price: components["schemas"]["PortfolioVorabpauschalePriceOut"];
-            /** Partial Exemption Bp */
-            partial_exemption_bp: number;
-            /** Quantity E8 */
-            quantity_e8: number;
-            /** Tax Cents */
-            tax_cents: number;
-            /** Taxable Cents */
-            taxable_cents: number;
-            /** Vorabpauschale Cents */
-            vorabpauschale_cents: number;
         };
         /**
          * PortfolioYearFeesOut
@@ -12403,37 +12286,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StatusOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_vorabpauschale_api_portfolio_vorabpauschale_get: {
-        parameters: {
-            query?: {
-                year?: number | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PortfolioVorabpauschaleOut"];
                 };
             };
             /** @description Validation Error */

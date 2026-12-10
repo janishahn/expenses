@@ -50,7 +50,6 @@ from expenses.services.portfolio.ledger import (
     update_transaction,
 )
 from expenses.services.portfolio.valuation import PriceBook, Quote
-from expenses.services.portfolio.vorabpauschale import estimate
 from expenses.services.portfolio.year_summary import bookings_csv, year_summary
 
 _WORLD_ISIN = "IE00B4L5Y983"
@@ -393,29 +392,6 @@ def test_a_shortfall_the_file_rounded_away_is_no_gap() -> None:
     assert by_sale[sale.id].cost_cents == 99_940
     assert by_sale[sale.id].gain_cents == 110_000 - 99_940
     assert by_sale[gap.id].cost_cents is None
-
-
-def test_a_starting_balance_is_held_from_january_for_the_vorabpauschale() -> None:
-    world, _, _ = _instruments()
-    from_snapshot = _Depot()
-    from_snapshot.snapshot(date(2026, 6, 30), {world: ("100", 1_000_000)})
-    bought = _Depot()
-    bought.book("buy", date(2025, 6, 1), world, "100", -1_000_000)
-    book = PriceBook(
-        {
-            world.id: {
-                on: Quote(euros * 10**6, on, "close")
-                for on, euros in [
-                    (date(2025, 12, 30), 99),
-                    (date(2026, 1, 2), 100),
-                    (date(2026, 12, 30), 110),
-                ]
-            }
-        }
-    )
-    [row] = estimate(from_snapshot.ledger(), book, {}, 2026, date(2027, 2, 1)).rows
-    [reference] = estimate(bought.ledger(), book, {}, 2026, date(2027, 2, 1)).rows
-    assert row.vorabpauschale_cents == reference.vorabpauschale_cents == 22_400
 
 
 def test_returns_start_at_the_snapshot_and_skip_a_never_priced_position() -> None:
@@ -1007,7 +983,6 @@ def test_every_report_reads_depots_built_from_snapshots(
         ("year-summary", {"year": 2026}),
         ("year-summary.csv", {"year": 2026}),
         ("year-summary.csv", {"year": 2026, "table": "closed"}),
-        ("vorabpauschale", {"year": 2026}),
         ("dividend-income", {}),
         ("allocation/tags", {"invest_cents": 100_000}),
     ):

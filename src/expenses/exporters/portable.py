@@ -419,7 +419,6 @@ class PortfolioInstrumentSettingExport(ExportModel):
     isin: str
     note: str | None
     tag: str | None
-    fund_type: str | None
 
 
 class PortfolioTagTargetExport(ExportModel):
@@ -1074,7 +1073,6 @@ class PortableExportService:
                 isin=isin,
                 note=row.note,
                 tag=row.tag,
-                fund_type=row.fund_type,
             )
 
     def _portfolio_tag_target_rows(self) -> Iterator[PortfolioTagTargetExport]:

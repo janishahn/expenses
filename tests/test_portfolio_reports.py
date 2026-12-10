@@ -22,7 +22,6 @@ from expenses.services.portfolio.analytics import (
 )
 from expenses.services.portfolio.insights import dividend_income, fill_shortfalls
 from expenses.services.portfolio.valuation import PriceBook, Quote
-from expenses.services.portfolio.vorabpauschale import estimate
 from expenses.services.portfolio.year_summary import (
     BOOKING_COLUMNS,
     bookings_csv,
@@ -82,269 +81,6 @@ def _book(*prices: tuple[date, int], instrument_id: int = 1) -> PriceBook:
     return PriceBook(
         {instrument_id: {on: Quote(euros * 10**6, on, "close") for on, euros in prices}}
     )
-
-
-# 2026's Basiszins is 3.20 %: a first price of 100 EUR gives 2.24 EUR a share.
-@pytest.mark.parametrize(
-    ("bought_on", "last_euros", "distribution_cents", "vorabpauschale", "tax"),
-    [
-        # Held all year, up 10 %: the Basisertrag; 70 % taxable at 26.375 %.
-        (date(2025, 6, 1), 110, 0, 22_400, 4_136),
-        # Bought in March: two full months before it, 10/12 of that.
-        (date(2026, 3, 15), 110, 0, 18_667, 3_446),
-        # Bought in December: 1/12.
-        (date(2026, 12, 1), 110, 0, 1_867, 345),
-        # Up only 1 EUR: capped at the rise.
-        (date(2025, 6, 1), 101, 0, 10_000, 1_846),
-        # Down: nothing owed.
-        (date(2025, 6, 1), 95, 0, 0, 0),
-        # 1 EUR paid out and down 1 EUR: the cap, 0, is under the payout.
-        (date(2025, 6, 1), 99, 100, 0, 0),
-        # 1 EUR paid out and up 10 %: 2.24 minus the 1 EUR paid.
-        (date(2025, 6, 1), 110, 100, 12_400, 2_289),
-    ],
-)
-def test_the_vorabpauschale_follows_the_law(
-    bought_on, last_euros, distribution_cents, vorabpauschale, tax
-) -> None:
-    # A first price of 100 EUR is taken from 99.50 at 30 Dec and then 100 on 2 Jan.
-    bookings = _Bookings(_instrument())
-    bookings.buy(bought_on, 100, 1_000_000)
-    if distribution_cents:
-        bookings.add(
-            "dividend",
-            date(2026, 12, 15),
-            gross_cents=distribution_cents * 100,
-            net_cents=distribution_cents * 100,
-        )
-    book = _book(
-        (date(2025, 12, 30), 99),
-        (date(2026, 1, 2), 100),
-        (date(2026, 12, 30), last_euros),
-    )
-    result = estimate(bookings.ledger(), book, {}, 2026, date(2027, 2, 1))
-    [row] = result.rows
-    assert (row.fund_type, row.fund_type_assumed) == ("equity", True)
-    assert (row.vorabpauschale_cents, row.tax_cents) == (vorabpauschale, tax)
-    assert row.taxable_cents == round(vorabpauschale * 0.7)
-
-
-@settings(max_examples=150, deadline=None)
-@example(first=100, last=110, ratio=(4, 1), split_month=6, month=3)
-@given(
-    first=st.integers(1, 1_000),
-    last=st.integers(1, 1_000),
-    ratio=st.sampled_from([(2, 1), (4, 1), (10, 1), (1, 2), (1, 5)]),
-    split_month=st.integers(2, 11),
-    month=st.integers(1, 12),
-)
-def test_a_split_in_the_year_changes_no_vorabpauschale(
-    first, last, ratio, split_month, month
-) -> None:
-    """Prices are as traded, so the first price is in pre-split units."""
-    numerator, denominator = ratio
-    bought_on = date(2026, month, 10)
-    split_on = date(2026, split_month, 15)
-
-    def run(with_split: bool) -> int:
-        bookings = _Bookings(_instrument())
-        bookings.buy(bought_on, 100 * denominator, 1_000_000)
-        last_micros = last * 10**6
-        if with_split and split_on > bought_on:
-            bookings.add(
-                "split",
-                split_on,
-                split_numerator=numerator,
-                split_denominator=denominator,
-            )
-            last_micros = last_micros * denominator // numerator
-        book = PriceBook(
-            {
-                1: {
-                    date(2026, 1, 2): Quote(first * 10**6, date(2026, 1, 2), "close"),
-                    date(2026, 12, 30): Quote(last_micros, date(2026, 12, 30), "close"),
-                }
-            }
-        )
-        [row] = estimate(bookings.ledger(), book, {}, 2026, date(2027, 1, 5)).rows
-        return row.vorabpauschale_cents
-
-    plain = run(with_split=False)
-    # The split price is rounded to a micro; allow its cent of difference.
-    assert abs(run(with_split=True) - plain) <= 1
-    basisertrag = Decimal(first) * Decimal("0.0224") * 100 * denominator
-    assert 0 <= plain <= basisertrag * 100 + 1
-
-
-def test_the_estimate_lists_what_it_cannot_estimate() -> None:
-    fund = _instrument(1, kind="fund")
-    stock = _instrument(2, kind="stock")
-    bookings = _Bookings(fund, stock)
-    bookings.buy(date(2025, 3, 1), 10, 100_000)
-    bookings.buy(date(2025, 3, 1), 10, 100_000, instrument_id=2)
-    # The Vorabpauschale for 2025, debited in January 2026.
-    bookings.add(
-        "tax",
-        date(2026, 1, 2),
-        tax_cents=1_234,
-        net_cents=-1_234,
-        note="Vorabpauschale",
-    )
-    book = PriceBook(
-        {
-            1: {date(2025, 2, 1): Quote(10**8, date(2025, 2, 1), "close")},
-            2: {date(2025, 2, 1): Quote(10**8, date(2025, 2, 1), "close")},
-        }
-    )
-    ledger = bookings.ledger()
-    today = date(2026, 6, 1)
-    # A fund without a type is listed; a stock owes none.
-    untyped = estimate(ledger, book, {}, 2025, today)
-    assert ([i.id for i in untyped.unclassified], untyped.rows) == ([1], [])
-    assert untyped.booked_tax_cents == 1_234
-    # Typed, but no price at the turn of the year: listed, not estimated.
-    [missing] = estimate(ledger, book, {1: "mixed"}, 2025, today).missing
-    assert missing.reason == "no_first_price"
-    # No Basiszins yet: unavailable, not zero.
-    assert (
-        estimate(ledger, book, {1: "mixed"}, 2027, date(2027, 1, 3)).basiszins is None
-    )
-    assert estimate(ledger, book, {1: "mixed"}, 2022, today).basiszins is None
-
-
-def test_a_distribution_counts_after_the_fund_moves_depots() -> None:
-    """Paid in one depot, then moved: the fund's year still had it."""
-    bookings = _Bookings(_instrument())
-    bookings.buy(date(2025, 6, 1), 100, 1_000_000)
-    bookings.add("dividend", date(2026, 6, 15), gross_cents=10_000, net_cents=10_000)
-    for kind, account_id in (("transfer_out", 1), ("transfer_in", 2)):
-        bookings.add(
-            kind,
-            date(2026, 9, 1),
-            account_id=account_id,
-            quantity_e8=100 * 10**8,
-            **(
-                {
-                    "carried_cost_cents": 1_000_000,
-                    "carried_acquired_on": date(2025, 6, 1),
-                }
-                if kind == "transfer_in"
-                else {}
-            ),
-        )
-    book = _book((date(2026, 1, 2), 100), (date(2026, 12, 30), 110))
-    [row] = estimate(bookings.ledger(), book, {}, 2026, date(2027, 2, 1)).rows
-    # As held all year in one depot: 2.24 EUR a share minus the 1 EUR paid.
-    assert (row.account_id, row.vorabpauschale_cents) == (2, 12_400)
-
-
-def test_a_split_one_depot_has_not_booked_is_not_estimated() -> None:
-    bookings = _Bookings(_instrument())
-    bookings.buy(date(2025, 6, 1), 10, 100_000)
-    bookings.buy(date(2025, 6, 1), 10, 100_000, account_id=2)
-    bookings.add("split", date(2026, 6, 1), split_numerator=2, split_denominator=1)
-    # Paid on 20 shares in depot 1; depot 2's 10 are in the old units.
-    for account_id in (1, 2):
-        bookings.add(
-            "dividend",
-            date(2026, 7, 1),
-            account_id=account_id,
-            gross_cents=1_000,
-            net_cents=1_000,
-        )
-    book = _book((date(2026, 1, 2), 100), (date(2026, 12, 30), 55))
-    result = estimate(bookings.ledger(), book, {}, 2026, date(2027, 2, 1))
-    [row] = result.rows
-    assert (row.account_id, row.distributions_per_share_micros) == (1, 500_000)
-    assert [(row.account_id, row.reason) for row in result.missing] == [
-        (2, "split_not_booked")
-    ]
-    # A split the market reports, booked nowhere, holds back depot 1 too.
-    bookings.market_splits = {1: [(date(2026, 9, 1), Fraction(2))]}
-    result = estimate(bookings.ledger(), book, {}, 2026, date(2027, 2, 1))
-    assert (result.rows, len(result.missing)) == ([], 2)
-
-
-def test_one_payment_counts_once_on_two_value_dates() -> None:
-    bookings = _Bookings(_instrument())
-    # Depot 2's booking leaves the gross blank: its net and tax make it up.
-    for account_id, paid_on, gross, tax in (
-        (1, date(2026, 6, 15), 10_000, 0),
-        (2, date(2026, 6, 17), 0, 1_500),
-    ):
-        bookings.buy(date(2025, 6, 1), 100, 1_000_000, account_id=account_id)
-        bookings.add(
-            "dividend",
-            paid_on,
-            account_id=account_id,
-            gross_cents=gross,
-            tax_cents=tax,
-            net_cents=10_000 - tax,
-        )
-    book = _book((date(2026, 1, 2), 100), (date(2026, 12, 30), 110))
-    rows = estimate(bookings.ledger(), book, {}, 2026, date(2027, 2, 1)).rows
-    # 2.24 EUR a share minus the one 1 EUR payment, in each depot.
-    assert [row.vorabpauschale_cents for row in rows] == [12_400, 12_400]
-
-
-def test_a_fund_bought_after_a_market_split_compares_like_prices() -> None:
-    bookings = _Bookings(_instrument())
-    bookings.market_splits = {1: [(date(2026, 6, 15), Fraction(2))]}
-    bookings.buy(date(2026, 7, 1), 100, 550_000)
-    book = _book((date(2026, 1, 2), 100), (date(2026, 12, 30), 55))
-    [row] = estimate(bookings.ledger(), book, {}, 2026, date(2027, 2, 1)).rows
-    # A first price of 50 in the new shares: 1.12 EUR a share for 6 months.
-    assert (row.vorabpauschale_cents, row.tax_cents) == (5_600, 1_034)
-
-
-def test_a_split_booked_after_the_turn_of_the_year_keeps_the_opening_price() -> None:
-    bookings = _Bookings(_instrument())
-    bookings.market_splits = {1: [(date(2025, 12, 29), Fraction(2))]}
-    bookings.buy(date(2025, 6, 1), 10, 100_000)
-    bookings.add("split", date(2026, 1, 5), split_numerator=2, split_denominator=1)
-    # January's close is already in the new shares.
-    book = _book((date(2026, 1, 2), 50), (date(2026, 12, 30), 55))
-    [row] = estimate(bookings.ledger(), book, {}, 2026, date(2027, 2, 1)).rows
-    # 1.12 EUR a share on 20 shares.
-    assert (row.first_price.price_micros, row.vorabpauschale_cents) == (
-        50_000_000,
-        2_240,
-    )
-
-
-def test_a_split_booked_before_the_market_has_it_keeps_one_unit() -> None:
-    bookings = _Bookings(_instrument())
-    bookings.market_splits = {1: [(date(2027, 1, 4), Fraction(2))]}
-    bookings.buy(date(2025, 6, 1), 10, 100_000)
-    # The depot books the split on 30 December; the market applies it in January.
-    bookings.add("split", date(2026, 12, 30), split_numerator=2, split_denominator=1)
-    book = _book((date(2026, 1, 2), 100), (date(2026, 12, 30), 110))
-    [row] = estimate(bookings.ledger(), book, {}, 2026, date(2027, 2, 1)).rows
-    # 2.24 EUR a share on the 10 shares the market counts.
-    assert (row.quantity_e8, row.vorabpauschale_cents) == (20 * 10**8, 2_240)
-
-
-def test_the_estimate_compares_with_the_booked_tax() -> None:
-    bookings = _Bookings(_instrument())
-    bookings.buy(date(2025, 6, 1), 100, 1_000_000)
-    bookings.add(
-        "tax",
-        date(2027, 1, 4),
-        tax_cents=4_000,
-        net_cents=-4_000,
-        note="Vorabpauschale",
-    )
-    book = _book((date(2026, 1, 2), 100), (date(2026, 12, 30), 110))
-    result = estimate(bookings.ledger(), book, {1: "equity"}, 2026, date(2027, 2, 1))
-    [row] = result.rows
-    assert (row.fund_type_assumed, row.tax_cents, row.booked_tax_cents) == (
-        False,
-        4_136,
-        4_000,
-    )
-    # While the year runs, the last price is today's.
-    running = estimate(bookings.ledger(), book, {}, 2026, date(2026, 7, 1))
-    assert (running.running, running.rows[0].last_price.on) == (True, date(2026, 1, 2))
 
 
 # One step of a year: (kind, instrument, day of the year, amount in cents).
@@ -739,12 +475,11 @@ def test_reports_count_only_the_real_depots(
 
     settings_path = f"/api/portfolio/instruments/{instrument_id}/settings"
     assert client.patch(
-        settings_path, headers=headers, json={"fund_type": "equity", "tag": " World "}
+        settings_path, headers=headers, json={"tag": " World "}
     ).json() == {
         "instrument_id": instrument_id,
         "note": None,
         "tag": "World",
-        "fund_type": "equity",
     }
     # Only the fields sent change.
     noted = client.patch(settings_path, headers=headers, json={"note": "Core"}).json()
@@ -779,15 +514,6 @@ def test_reports_count_only_the_real_depots(
     assert csv_text.splitlines()[1:] == [
         f"Dividend,2025-06-02,Main,{_ETF},,,10.00,0.00,1.00,9.00,,"
     ]
-
-    # 10 shares × (100 EUR × 2.53 % × 70 % less the 1 EUR paid out), then 70 %
-    # taxable at 26.375 %.
-    estimate_2025 = client.get("/api/portfolio/vorabpauschale?year=2025").json()
-    assert [
-        (row["account_id"], row["vorabpauschale_cents"], row["tax_cents"])
-        for row in estimate_2025["rows"]
-    ] == [(real, 771, 142)]
-    assert estimate_2025["booked_tax_cents"] == 0
 
     income = client.get("/api/portfolio/dividend-income").json()
     assert (income["gross_cents"], income["holdings"]) == (0, [])
@@ -938,6 +664,51 @@ def test_two_lots_moved_in_count_the_shares_kept_once() -> None:
     book = _book((date(2026, 3, 2), 100))
     result = performance(bookings.ledger(), book, date(2026, 3, 3), date(2026, 3, 3))
     assert result.ttwror == pytest.approx(-0.01)
+
+
+def test_one_payment_counts_once_on_two_value_dates() -> None:
+    bookings = _Bookings(_instrument())
+    # Depot 2's booking leaves the gross blank: its net and tax make it up.
+    for account_id, paid_on, gross, tax in (
+        (1, date(2026, 6, 15), 10_000, 0),
+        (2, date(2026, 6, 17), 0, 1_500),
+    ):
+        bookings.buy(date(2025, 6, 1), 100, 1_000_000, account_id=account_id)
+        bookings.add(
+            "dividend",
+            paid_on,
+            account_id=account_id,
+            gross_cents=gross,
+            tax_cents=tax,
+            net_cents=10_000 - tax,
+        )
+    income = dividend_income(
+        bookings.ledger(), _book((date(2026, 12, 3), 110)), date(2026, 12, 4)
+    )
+    # 1 EUR a share once, on the 200 shares of both depots.
+    [holding] = income.holdings
+    assert holding.projected_gross_cents == 20_000
+
+
+def test_a_distribution_counts_after_the_fund_moves_depots() -> None:
+    """Paid in one depot, then moved: the rate follows the shares."""
+    bookings = _Bookings(_instrument())
+    bookings.buy(date(2025, 6, 1), 100, 1_000_000)
+    bookings.add("dividend", date(2026, 6, 15), gross_cents=10_000, net_cents=10_000)
+    bookings.add("transfer_out", date(2026, 9, 1), quantity_e8=100 * 10**8)
+    bookings.add(
+        "transfer_in",
+        date(2026, 9, 1),
+        account_id=2,
+        quantity_e8=100 * 10**8,
+        carried_cost_cents=1_000_000,
+        carried_acquired_on=date(2025, 6, 1),
+    )
+    income = dividend_income(
+        bookings.ledger(), _book((date(2026, 12, 3), 110)), date(2026, 12, 4)
+    )
+    [holding] = income.holdings
+    assert holding.projected_gross_cents == 10_000
 
 
 def test_a_split_booked_before_the_market_keeps_the_dividend_estimate() -> None:

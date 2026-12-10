@@ -322,7 +322,6 @@ def test_portable_export_zip_is_self_describing_and_includes_rare_fields(
                     instrument_id=instrument.id,
                     note="Core",
                     tag="World",
-                    fund_type="equity",
                 ),
                 PortfolioTagTarget(user_id=1, tag="World", target_bp=7000),
                 PortfolioHoldingSnapshot(
@@ -456,7 +455,6 @@ def test_portable_export_zip_is_self_describing_and_includes_rare_fields(
                     "isin": "IE00B4L5Y983",
                     "note": "Core",
                     "tag": "World",
-                    "fund_type": "equity",
                 }
             ]
             assert _read_ndjson(archive, "data/portfolio_tag_targets.ndjson") == [

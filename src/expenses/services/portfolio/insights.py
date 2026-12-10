@@ -5,22 +5,133 @@ Dividend amounts are the broker's EUR bookings; no external dividend data.
 
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
 from fractions import Fraction
 
 from expenses.db.models import Instrument
 from expenses.schemas import PortfolioInstrumentOut, PortfolioUnpricedOut
 from expenses.services.portfolio.analytics import Ledger, holdings
+from expenses.services.portfolio.ledger import DepotReplay, dividend_gross_cents
 from expenses.services.portfolio.valuation import PriceBook
-from expenses.services.portfolio.vorabpauschale import (
-    distribution_rates,
-    dividend_gross_cents,
-)
+
+# Payments of one fund booked in different depots this close are one payment.
+_SAME_PAYMENT = timedelta(days=7)
 
 
 def _cents(amount: Decimal) -> int:
     return int(amount.quantize(Decimal(1), rounding=ROUND_HALF_EVEN))
+
+
+def _in_units(
+    ledger: Ledger,
+    account_id: int,
+    instrument_id: int,
+    micros: Decimal,
+    on: date,
+    through: date,
+) -> Decimal:
+    """An amount per share of a depot on `on` in the market's shares of
+    `through`."""
+    ratio = ledger.units(instrument_id, on, account_id) / ledger.units(
+        instrument_id, through
+    )
+    return micros * ratio.numerator / ratio.denominator
+
+
+def held_on(replay: DepotReplay, instrument_id: int, day: date) -> int:
+    """Shares of an instrument a depot held at the end of a day."""
+    held = 0
+    for moved_on, moved_id, after in replay.quantities:
+        if moved_on > day:
+            break
+        if moved_id == instrument_id:
+            held = after
+    return held
+
+
+def distribution_rates(
+    ledger: Ledger,
+    replays: dict[int, DepotReplay],
+    after: date,
+    through: date,
+) -> dict[int, Decimal]:
+    """Gross distributions per share of each fund paid after one date through
+    another, in micros and in the share units of `through`.
+
+    A payment's rate is its gross over the shares it paid on: the booking's
+    quantity, else what the depot held the day before, in that day's units; a
+    depot holding into a split it has not booked has no such count. Brokers
+    book one payment on their own value dates, so payments of a fund in
+    different depots within a week count once; several in one depot on one day
+    add up.
+    """
+    by_depot: dict[tuple[int, date, int], Decimal] = defaultdict(Decimal)
+    for txn in ledger.transactions:
+        if txn.kind != "dividend" or not after < txn.occurred_on <= through:
+            continue
+        assert txn.instrument_id is not None
+        entitled = txn.quantity_e8
+        replay = replays.get(txn.account_id)
+        if not entitled and replay is not None:
+            instrument = ledger.instruments[txn.instrument_id]
+            if _unbooked_split(
+                ledger, replay, txn.account_id, instrument, txn.occurred_on
+            ):
+                continue
+            before = txn.occurred_on - timedelta(days=1)
+            ratio = ledger.units(
+                txn.instrument_id, txn.occurred_on, txn.account_id
+            ) / ledger.units(txn.instrument_id, before, txn.account_id)
+            entitled = (
+                held_on(replay, txn.instrument_id, before)
+                * ratio.numerator
+                // ratio.denominator
+            )
+        if not entitled or entitled <= 0:
+            continue
+        rate = Decimal(dividend_gross_cents(txn)) * 10**12 / entitled
+        by_depot[(txn.instrument_id, txn.occurred_on, txn.account_id)] += _in_units(
+            ledger, txn.account_id, txn.instrument_id, rate, txn.occurred_on, through
+        )
+    # One payment: (first day, its depots, the largest rate).
+    payments: dict[int, list[tuple[date, set[int], Decimal]]] = defaultdict(list)
+    for (instrument_id, day, account_id), rate in sorted(by_depot.items()):
+        known = payments[instrument_id]
+        if (
+            known
+            and day - known[-1][0] <= _SAME_PAYMENT
+            and account_id not in known[-1][1]
+        ):
+            first_day, accounts, largest = known[-1]
+            known[-1] = (first_day, accounts | {account_id}, max(largest, rate))
+        else:
+            known.append((day, {account_id}, rate))
+    return {
+        instrument_id: sum((rate for _, _, rate in known), Decimal(0))
+        for instrument_id, known in payments.items()
+    }
+
+
+def _unbooked_split(
+    ledger: Ledger,
+    replay: DepotReplay,
+    account_id: int,
+    instrument: Instrument,
+    through: date,
+) -> bool:
+    """Whether the depot held the fund into a split, booked elsewhere or
+    reported by the market, without booking it by `through`: its shares are
+    then in older units than the prices. Holdings flags the same as a pending split."""
+    for split in ledger.splits.get(instrument.id, ()):
+        booked_on = split.booked.get(account_id)
+        if (
+            split.on <= through
+            and held_on(replay, instrument.id, split.on - timedelta(days=1)) > 0
+            and (booked_on is None or booked_on > through)
+        ):
+            return True
+    return False
 
 
 @dataclass(frozen=True)
