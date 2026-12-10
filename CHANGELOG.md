@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.3] - 2026-12-10
+
+### Changed
+- Explanations no longer repeat on screen or appear when you change a setting. On the web they sit in the popover of a term's dotted label, and on iPhone behind an info button next to the label, as for **Paper depot**, **Yahoo symbol** and the comparison ETF. Dialogs and pages drop the sentences that repeated them, such as the paper depot and Change symbol warnings, and a holding without a price says so once.
+
 ## [0.10.2] - 2026-12-09
 
 ### Changed
@@ -810,7 +815,8 @@ Initial public source-available release.
 - Optional, disabled-by-default LLM assistance through an OpenAI-compatible endpoint.
 - Docker and bare-metal deployment paths, with a recommended Tailscale tailnet serving model.
 
-[Unreleased]: https://github.com/janishahn/expenses/compare/v0.10.2...HEAD
+[Unreleased]: https://github.com/janishahn/expenses/compare/v0.10.3...HEAD
+[0.10.3]: https://github.com/janishahn/expenses/compare/v0.10.2...v0.10.3
 [0.10.2]: https://github.com/janishahn/expenses/compare/v0.10.1...v0.10.2
 [0.10.1]: https://github.com/janishahn/expenses/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/janishahn/expenses/compare/v0.9.11...v0.10.0
