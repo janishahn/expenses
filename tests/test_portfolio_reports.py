@@ -690,6 +690,27 @@ def test_one_payment_counts_once_on_two_value_dates() -> None:
     assert holding.projected_gross_cents == 20_000
 
 
+def test_a_distribution_counts_after_the_fund_moves_depots() -> None:
+    """Paid in one depot, then moved: the rate follows the shares."""
+    bookings = _Bookings(_instrument())
+    bookings.buy(date(2025, 6, 1), 100, 1_000_000)
+    bookings.add("dividend", date(2026, 6, 15), gross_cents=10_000, net_cents=10_000)
+    bookings.add("transfer_out", date(2026, 9, 1), quantity_e8=100 * 10**8)
+    bookings.add(
+        "transfer_in",
+        date(2026, 9, 1),
+        account_id=2,
+        quantity_e8=100 * 10**8,
+        carried_cost_cents=1_000_000,
+        carried_acquired_on=date(2025, 6, 1),
+    )
+    income = dividend_income(
+        bookings.ledger(), _book((date(2026, 12, 3), 110)), date(2026, 12, 4)
+    )
+    [holding] = income.holdings
+    assert holding.projected_gross_cents == 10_000
+
+
 def test_a_split_booked_before_the_market_keeps_the_dividend_estimate() -> None:
     # 100 shares paid 100 EUR; the depot books a 4:1 split before the market does.
     bookings = _Bookings(_instrument())
