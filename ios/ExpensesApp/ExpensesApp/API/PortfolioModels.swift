@@ -691,6 +691,10 @@ struct PortfolioHoldings: Decodable, Equatable {
     let unpriced: [PortfolioUnpriced]
     let kinds: [PortfolioKindValue]
     let accounts: [PortfolioAccountValue]
+    /// A paper depot's open CFDs, which the value includes.
+    let cfds: [PortfolioCfd]
+    /// Their fees, which the value is after.
+    let cfdFeesCents: Int
 
     enum CodingKeys: String, CodingKey {
         case asOf = "as_of"
@@ -703,6 +707,8 @@ struct PortfolioHoldings: Decodable, Equatable {
         case unpriced
         case kinds
         case accounts
+        case cfds
+        case cfdFeesCents = "cfd_fees_cents"
     }
 }
 
@@ -1450,5 +1456,193 @@ struct PortfolioImportFile: Equatable {
         case "csv": "text/csv"
         default: "application/octet-stream"
         }
+    }
+}
+
+// MARK: - CFDs
+
+/// A CFD's underlying: a Yahoo series quoted in `currency`.
+struct PortfolioMarketSeries: Decodable, Equatable, Hashable {
+    let id: Int
+    let symbol: String
+    let name: String?
+    let currency: String
+
+    var displayName: String { name ?? symbol }
+}
+
+enum CfdDirection: String, Codable, CaseIterable, Hashable {
+    case long
+    case short
+
+    var label: String {
+        switch self {
+        case .long: AppLanguage.text("Long")
+        case .short: AppLanguage.text("Short")
+        }
+    }
+}
+
+/// A CFD in a paper depot with its value on a day: an open one's at the latest close, a closed
+/// one's at its close price. Euro figures are nil without a price or rate.
+struct PortfolioCfd: Decodable, Equatable, Hashable, Identifiable {
+    let id: Int
+    let accountID: Int
+    let series: PortfolioMarketSeries
+    let direction: CfdDirection
+    let unitsE8: Int
+    /// In micros of the underlying's currency, as are the other prices.
+    let openPriceMicros: Int
+    let openedOn: Date
+    /// In cents of `marginCurrency`.
+    let marginCents: Int
+    let marginCurrency: String
+    let closedOn: Date?
+    let closePriceMicros: Int?
+    let note: String?
+    let priceMicros: Int?
+    let priceOn: Date?
+    let priceStale: Bool
+    let marginEURCents: Int?
+    let valueCents: Int?
+    let gainCents: Int?
+    let exposureCents: Int?
+    /// The exposure at opening over the margin.
+    let leverage: Double?
+    let dayChangeCents: Int?
+
+    /// "Long 2×": the direction and the leverage, to one decimal.
+    var positionLabel: String {
+        guard let leverage else {
+            return direction.label
+        }
+        let rounded = (leverage * 10).rounded() / 10
+        let text = rounded.formatted(.number.locale(AppLanguage.locale).precision(.fractionLength(0...1)))
+        return "\(direction.label) \(text)×"
+    }
+
+    /// The result over the margin, as a broker shows it.
+    var resultFraction: Double? {
+        guard let gainCents, let marginEURCents, marginEURCents != 0 else {
+            return nil
+        }
+        return Double(gainCents) / Double(marginEURCents)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case accountID = "account_id"
+        case series
+        case direction
+        case unitsE8 = "units_e8"
+        case openPriceMicros = "open_price_micros"
+        case openedOn = "opened_on"
+        case marginCents = "margin_cents"
+        case marginCurrency = "margin_currency"
+        case closedOn = "closed_on"
+        case closePriceMicros = "close_price_micros"
+        case note
+        case priceMicros = "price_micros"
+        case priceOn = "price_on"
+        case priceStale = "price_stale"
+        case marginEURCents = "margin_eur_cents"
+        case valueCents = "value_cents"
+        case gainCents = "gain_cents"
+        case exposureCents = "exposure_cents"
+        case leverage
+        case dayChangeCents = "day_change_cents"
+    }
+}
+
+/// A charge on a depot's CFDs of one underlying, in euros.
+struct PortfolioCfdFee: Decodable, Equatable, Hashable, Identifiable {
+    let id: Int
+    let accountID: Int
+    let series: PortfolioMarketSeries
+    let chargedOn: Date
+    let amountCents: Int
+    let note: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case accountID = "account_id"
+        case series
+        case chargedOn = "charged_on"
+        case amountCents = "amount_cents"
+        case note
+    }
+}
+
+/// A depot's CFDs, open and closed, and its CFD fees.
+struct PortfolioCfds: Decodable, Equatable {
+    let asOf: Date
+    let cfds: [PortfolioCfd]
+    let fees: [PortfolioCfdFee]
+
+    enum CodingKeys: String, CodingKey {
+        case asOf = "as_of"
+        case cfds
+        case fees
+    }
+}
+
+/// A Yahoo symbol that can underlie a CFD, with its latest close.
+struct PortfolioMarketSeriesLookup: Decodable, Equatable {
+    let symbol: String
+    let name: String?
+    let currency: String
+    let priceMicros: Int
+    let priceOn: Date
+
+    enum CodingKeys: String, CodingKey {
+        case symbol
+        case name
+        case currency
+        case priceMicros = "price_micros"
+        case priceOn = "price_on"
+    }
+}
+
+struct PortfolioCfdRequest: Encodable {
+    let accountID: Int
+    let symbol: String
+    let direction: CfdDirection
+    let unitsE8: Int
+    let openPriceMicros: Int
+    /// `PortfolioDay.iso(_:)`, as `closedOn`.
+    let openedOn: String
+    let marginCents: Int
+    let marginCurrency: String
+    let closedOn: String?
+    let closePriceMicros: Int?
+    let note: String?
+
+    enum CodingKeys: String, CodingKey {
+        case accountID = "account_id"
+        case symbol
+        case direction
+        case unitsE8 = "units_e8"
+        case openPriceMicros = "open_price_micros"
+        case openedOn = "opened_on"
+        case marginCents = "margin_cents"
+        case marginCurrency = "margin_currency"
+        case closedOn = "closed_on"
+        case closePriceMicros = "close_price_micros"
+        case note
+    }
+}
+
+struct PortfolioCfdFeeRequest: Encodable {
+    let accountID: Int
+    let symbol: String
+    /// `PortfolioDay.iso(_:)`.
+    let chargedOn: String
+    let amountCents: Int
+
+    enum CodingKeys: String, CodingKey {
+        case accountID = "account_id"
+        case symbol
+        case chargedOn = "charged_on"
+        case amountCents = "amount_cents"
     }
 }

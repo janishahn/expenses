@@ -350,5 +350,14 @@ test.describe("Portfolio", () => {
     await expect(row).toContainText(euros(cfd.value_cents))
     await expect(metric(page, "Value")).toContainText(euros(cfd.value_cents))
     await expectAccessible(page)
+
+    // An edited CFD shows its own underlying; deleting it empties the card.
+    await row.click()
+    const edit = page.getByRole("dialog", { name: "Edit CFD" })
+    await expect(edit.getByLabel("Underlying")).toHaveValue(/^Meridian World Equity UCITS ETF, /)
+    await edit.getByRole("button", { name: "Delete" }).click()
+    await page.getByRole("dialog", { name: "Delete this CFD?" }).getByRole("button", { name: "Delete" }).click()
+    await expect(edit).toHaveCount(0)
+    await expect(cfds).toContainText("No open CFDs")
   })
 })

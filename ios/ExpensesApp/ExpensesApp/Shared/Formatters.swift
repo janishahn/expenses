@@ -247,9 +247,14 @@ extension AppFormatters {
         return (quantityE8 < 0 ? "\u{2212}" : "") + text
     }
 
-    /// A price per share from micros (1e-6 €), exact with at least two decimals:
-    /// "104,82 €", "0,3125 €".
-    static func price(_ priceMicros: Int) -> String {
+    /// A currency's symbol, or its code when it has no common one: "$", "CHF".
+    static func currencySymbol(_ code: String) -> String {
+        ["EUR": "€", "USD": "$", "HKD": "HK$", "GBP": "£"][code] ?? code
+    }
+
+    /// A price per share from micros (1e-6 of the currency), exact with at least two decimals:
+    /// "104,82 €", "0,3125 €", "47 486,91 $".
+    static func price(_ priceMicros: Int, currency: String = "EUR") -> String {
         let magnitude = priceMicros.magnitude
         let cents = magnitude / 10_000
         let rest = magnitude % 10_000
@@ -260,7 +265,7 @@ extension AppFormatters {
         }
         let euros = groupedInteger(Int(cents / 100))
         let decimals = String(format: "%02d", Int(cents % 100))
-        return (priceMicros < 0 ? "\u{2212}" : "") + "\(euros),\(decimals)\(extra)\u{00A0}€"
+        return (priceMicros < 0 ? "\u{2212}" : "") + "\(euros),\(decimals)\(extra)\u{00A0}\(currencySymbol(currency))"
     }
 
     /// A change as a signed percent to one decimal, as returns and price changes read:

@@ -15,6 +15,7 @@ struct PortfolioOverviewView: View {
     @State private var intraday: Loaded<IntradayKey, PortfolioIntraday>?
     @State private var returns: Loaded<Int?, PortfolioReturns>?
     @State private var realized: Loaded<Int?, PortfolioRealizedGains>?
+    @State private var cfds: Loaded<Int, PortfolioCfds>?
     @State private var tagTargets: Result<[PortfolioTagTarget], APIErrorInfo>?
     @State private var tagSettings: Result<[PortfolioInstrumentSettings], APIErrorInfo>?
     // Kept while another amount to invest loads, as the web does.
@@ -114,6 +115,9 @@ struct PortfolioOverviewView: View {
         }
         .task(id: "\(String(describing: scope))-\(holdingsView)-\(revision)") {
             await loadRealized()
+        }
+        .task(id: "\(String(describing: paperDepotID))-\(revision)") {
+            await loadCfds()
         }
         .task(id: "\(String(describing: scope))-\(investCents)-\(revision)") {
             // Typing an amount waits for a pause before asking where it goes.
@@ -237,6 +241,9 @@ struct PortfolioOverviewView: View {
         if !data.unpriced.isEmpty && holdingsView == .open {
             OverviewUnpricedSection(unpriced: data.unpriced, scope: scope)
         }
+        if let paperDepotID {
+            OverviewCfdsSection(depotID: paperDepotID, cfds: cfds?.key == paperDepotID ? cfds?.result : nil)
+        }
         if scope == nil, !tags.isEmpty, let allocation = tagAllocation {
             OverviewTagsSection(
                 allocation: allocation.result,
@@ -314,6 +321,11 @@ struct PortfolioOverviewView: View {
 
     // MARK: - Derived figures
 
+    // The chosen depot while it is a paper one, which can hold CFDs.
+    private var paperDepotID: Int? {
+        model.depotList.first { $0.id == scope && $0.isPaper }?.id
+    }
+
     private var performanceResult: Result<PortfolioPerformance, APIErrorInfo>? {
         performance?.key == windowKey ? performance?.result : nil
     }
@@ -354,7 +366,8 @@ struct PortfolioOverviewView: View {
         async let intraday: Void = loadIntraday()
         async let realized: Void = loadRealized()
         async let tags: Void = loadTags()
-        _ = await (base, performance, intraday, realized, tags)
+        async let cfds: Void = loadCfds()
+        _ = await (base, performance, intraday, realized, tags, cfds)
     }
 
     // Each result lands as it arrives, and only while its scope is still the one shown, so a
@@ -422,6 +435,16 @@ struct PortfolioOverviewView: View {
         let result = await model.chart { try await $0.portfolioRealizedGains(depotID: scope, token: $1) }
         if !Task.isCancelled, scope == self.scope {
             realized = Loaded(key: scope, result: result)
+        }
+    }
+
+    private func loadCfds() async {
+        guard let depotID = paperDepotID else {
+            return
+        }
+        let result = await model.chart { try await $0.portfolioCfds(depotID: depotID, token: $1) }
+        if !Task.isCancelled, depotID == paperDepotID {
+            cfds = Loaded(key: depotID, result: result)
         }
     }
 

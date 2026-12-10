@@ -275,16 +275,18 @@ struct PriceText: View {
     @Environment(AppModel.self) private var model
 
     let micros: Int
+    let currency: String
 
-    init(_ micros: Int) {
+    init(_ micros: Int, currency: String = "EUR") {
         self.micros = micros
+        self.currency = currency
     }
 
     var body: some View {
         if model.amountsHidden {
             AmountText(0)
         } else {
-            Text(AppFormatters.price(micros))
+            Text(AppFormatters.price(micros, currency: currency))
                 .monospacedDigit()
                 .fixedSize()
         }

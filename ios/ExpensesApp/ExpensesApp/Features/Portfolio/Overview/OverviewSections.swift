@@ -945,3 +945,212 @@ struct OverviewPeriodSection: View {
         }
     }
 }
+
+// MARK: - CFDs
+
+enum OverviewCfdsView: Hashable {
+    case open
+    case closed
+}
+
+/// A paper depot's CFDs: each position with its result and value, and the depot's CFD fees,
+/// which lower its value. A position opens to change, close, or delete it.
+struct OverviewCfdsSection: View {
+    let depotID: Int
+    let cfds: Result<PortfolioCfds, APIErrorInfo>?
+    @State private var view = OverviewCfdsView.open
+    @State private var editing: CfdSheetMode?
+    @State private var addingFee = false
+    @State private var openFee: PortfolioCfdFee?
+
+    private var all: [PortfolioCfd] {
+        (try? cfds?.get().cfds) ?? []
+    }
+
+    private var shown: [PortfolioCfd] {
+        all.filter { ($0.closedOn == nil) == (view == .open) }
+    }
+
+    private var fees: [PortfolioCfdFee] {
+        (try? cfds?.get().fees) ?? []
+    }
+
+    var body: some View {
+        Section {
+            AdaptiveRow {
+                Picker("Positions", selection: $view) {
+                    Text("Open").tag(OverviewCfdsView.open)
+                    Text("Closed").tag(OverviewCfdsView.closed)
+                }
+                .pickerStyle(.segmented)
+                .fixedSize()
+            } trailing: {
+                Menu {
+                    Button("Add CFD", systemImage: "plus") {
+                        editing = .add
+                    }
+                    // A fee belongs to the CFDs of one underlying.
+                    Button("Add Fee", systemImage: "eurosign") {
+                        addingFee = true
+                    }
+                    .disabled(all.isEmpty)
+                } label: {
+                    Label("Add", systemImage: "plus")
+                        .labelStyle(.titleAndIcon)
+                        .font(.subheadline)
+                }
+            }
+            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+
+            rows
+        } header: {
+            HStack(spacing: Spacing.s) {
+                Text("CFDs")
+                if case .success = cfds, !shown.isEmpty {
+                    Text(shown.count.formatted(.number.locale(AppLanguage.locale)))
+                        .monospacedDigit()
+                }
+            }
+        }
+        .expensesRowBackground()
+        .sheet(item: $editing) { mode in
+            CfdSheet(depotID: depotID, mode: mode)
+        }
+        .sheet(isPresented: $addingFee) {
+            CfdFeeSheet(depotID: depotID, cfds: all, fee: nil)
+        }
+        .sheet(item: $openFee) { fee in
+            CfdFeeSheet(depotID: depotID, cfds: all, fee: fee)
+        }
+
+        if view == .open, !fees.isEmpty {
+            Section {
+                ForEach(fees) { fee in
+                    Button {
+                        openFee = fee
+                    } label: {
+                        TrailingRow {
+                            EmptyView()
+                        } content: {
+                            Text(fee.series.displayName)
+                        } trailing: {
+                            AmountText(-fee.amountCents)
+                        } below: {
+                            Text(AppFormatters.portfolioShortDate(fee.chargedOn))
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .contentShape(.rect)
+                    }
+                    .tint(.primary)
+                }
+            } header: {
+                HStack(spacing: Spacing.s) {
+                    Text("CFD fees")
+                    Text(fees.count.formatted(.number.locale(AppLanguage.locale)))
+                        .monospacedDigit()
+                }
+            }
+            .expensesRowBackground()
+        }
+    }
+
+    @ViewBuilder
+    private var rows: some View {
+        switch cfds {
+        case nil:
+            Text("Loading…")
+                .foregroundStyle(.secondary)
+        case .failure:
+            Text("CFDs are unavailable")
+                .foregroundStyle(.secondary)
+        case .success where shown.isEmpty:
+            Group {
+                if view == .open {
+                    Text("No open CFDs")
+                } else {
+                    Text("No closed CFDs")
+                }
+            }
+            .foregroundStyle(.secondary)
+        case .success:
+            ForEach(shown) { cfd in
+                Button {
+                    editing = .edit(cfd)
+                } label: {
+                    CfdRow(cfd: cfd)
+                }
+                .tint(.primary)
+            }
+        }
+    }
+}
+
+/// An open CFD: its value, and its result over the margin as its position ("+19,4 % as Long
+/// 2×"); a closed one: its result in euros and the day it closed.
+private struct CfdRow: View {
+    @Environment(AppModel.self) private var model
+
+    let cfd: PortfolioCfd
+
+    var body: some View {
+        TrailingRow {
+            EmptyView()
+        } content: {
+            Text(cfd.series.displayName)
+        } trailing: {
+            if let cents = cfd.closedOn == nil ? cfd.valueCents : cfd.gainCents {
+                if cfd.closedOn == nil {
+                    AmountText(cents)
+                } else {
+                    GainText(cents)
+                }
+            } else {
+                Text("–")
+            }
+        } below: {
+            Group {
+                if let closedOn = cfd.closedOn {
+                    Text("Closed on \(AppFormatters.portfolioShortDate(closedOn))")
+                        .foregroundStyle(.secondary)
+                } else {
+                    // The position goes under the result when they don't fit side by side.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: Spacing.xs) {
+                            resultLine
+                        }
+                        VStack(alignment: .leading, spacing: 0) {
+                            resultLine
+                        }
+                    }
+                }
+            }
+            .font(.subheadline)
+        }
+        .contentShape(.rect)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(cfd.series.displayName)
+        .accessibilityValue(accessibilityValue)
+    }
+
+    @ViewBuilder
+    private var resultLine: some View {
+        if let fraction = cfd.resultFraction {
+            PercentChangeText(fraction)
+        } else {
+            Text("–")
+        }
+        Text("as \(cfd.positionLabel)")
+            .foregroundStyle(.secondary)
+    }
+
+    private var accessibilityValue: String {
+        if let closedOn = cfd.closedOn {
+            let gain = cfd.gainCents.map { model.signedAmountString($0) } ?? "–"
+            return "\(gain), \(AppLanguage.text("Closed on \(AppFormatters.portfolioShortDate(closedOn))"))"
+        }
+        let value = cfd.valueCents.map { model.amountString($0) } ?? "–"
+        let result = cfd.resultFraction.map(AppFormatters.percentChange) ?? "–"
+        return "\(value), \(result) \(AppLanguage.text("as \(cfd.positionLabel)"))"
+    }
+}

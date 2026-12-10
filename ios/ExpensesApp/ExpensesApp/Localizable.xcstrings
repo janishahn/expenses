@@ -1711,6 +1711,16 @@
         }
       }
     },
+    "Add CFD": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CFD hinzufügen"
+          }
+        }
+      }
+    },
     "Add Category": {
       "localizations": {
         "de": {
@@ -1737,6 +1747,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dividende hinzufügen"
+          }
+        }
+      }
+    },
+    "Add Fee": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gebühr hinzufügen"
           }
         }
       }
@@ -2861,6 +2881,46 @@
         }
       }
     },
+    "CFD Fee": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CFD-Gebühr"
+          }
+        }
+      }
+    },
+    "CFD fees": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CFD-Gebühren"
+          }
+        }
+      }
+    },
+    "CFDs": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CFDs"
+          }
+        }
+      }
+    },
+    "CFDs are unavailable": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CFDs sind nicht verfügbar"
+          }
+        }
+      }
+    },
     "CPU temperature": {
       "localizations": {
         "de": {
@@ -3521,6 +3581,16 @@
         }
       }
     },
+    "Close price": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schließungskurs"
+          }
+        }
+      }
+    },
     "Closed": {
       "localizations": {
         "de": {
@@ -3537,6 +3607,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Geschlossene Positionen"
+          }
+        }
+      }
+    },
+    "Closed on": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geschlossen am"
+          }
+        }
+      }
+    },
+    "Closed on %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geschlossen am %@"
           }
         }
       }
@@ -4971,12 +5061,32 @@
         }
       }
     },
+    "Delete CFD": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CFD löschen"
+          }
+        }
+      }
+    },
     "Delete Depot": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Depot löschen"
+          }
+        }
+      }
+    },
+    "Delete Fee": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gebühr löschen"
           }
         }
       }
@@ -5081,6 +5191,16 @@
         }
       }
     },
+    "Delete this CFD?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diesen CFD löschen?"
+          }
+        }
+      }
+    },
     "Delete this balance snapshot?": {
       "localizations": {
         "de": {
@@ -5097,6 +5217,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Buchung löschen?"
+          }
+        }
+      }
+    },
+    "Delete this fee?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Gebühr löschen?"
           }
         }
       }
@@ -5511,6 +5641,16 @@
         }
       }
     },
+    "Edit CFD": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CFD bearbeiten"
+          }
+        }
+      }
+    },
     "Edit Depot": {
       "localizations": {
         "de": {
@@ -5617,6 +5757,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ende"
+          }
+        }
+      }
+    },
+    "Enter a Yahoo symbol, such as BTC-USD.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geben Sie ein Yahoo-Symbol ein, zum Beispiel BTC-USD."
           }
         }
       }
@@ -5831,12 +5981,32 @@
         }
       }
     },
+    "Enter the fee above 0, such as 27,78.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geben Sie eine Gebühr über 0 ein, zum Beispiel 27,78."
+          }
+        }
+      }
+    },
     "Enter the fee.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Geben Sie die Gebühr ein."
+          }
+        }
+      }
+    },
+    "Enter the margin above 0, such as 1 000,00.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geben Sie eine Margin über 0 ein, zum Beispiel 1 000,00."
           }
         }
       }
@@ -5887,6 +6057,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Geben Sie die Steuer ein."
+          }
+        }
+      }
+    },
+    "Enter the units above 0, such as 9,72167.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geben Sie Einheiten über 0 ein, zum Beispiel 9,72167."
           }
         }
       }
@@ -8051,6 +8231,16 @@
         }
       }
     },
+    "Long": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Long"
+          }
+        }
+      }
+    },
     "Looking up": {
       "localizations": {
         "de": {
@@ -8147,6 +8337,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Depots verwalten..."
+          }
+        }
+      }
+    },
+    "Margin": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Margin"
+          }
+        }
+      }
+    },
+    "Margin currency": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Margin-Währung"
           }
         }
       }
@@ -8951,6 +9161,16 @@
         }
       }
     },
+    "No closed CFDs": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine geschlossenen CFDs"
+          }
+        }
+      }
+    },
     "No closed positions": {
       "localizations": {
         "de": {
@@ -9117,6 +9337,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine neuen Zeilen für den Import."
+          }
+        }
+      }
+    },
+    "No open CFDs": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine offenen CFDs"
           }
         }
       }
@@ -9891,6 +10121,26 @@
         }
       }
     },
+    "Opened on": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eröffnet am"
+          }
+        }
+      }
+    },
+    "Opening price": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eröffnungskurs"
+          }
+        }
+      }
+    },
     "Opening value": {
       "localizations": {
         "de": {
@@ -10397,6 +10647,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Portfoliojahr"
+          }
+        }
+      }
+    },
+    "Position": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Position"
           }
         }
       }
@@ -12307,6 +12567,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ausgebuchte Stücke"
+          }
+        }
+      }
+    },
+    "Short": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Short"
           }
         }
       }
@@ -14311,6 +14581,16 @@
         }
       }
     },
+    "Underlying": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Basiswert"
+          }
+        }
+      }
+    },
     "Undo Import": {
       "localizations": {
         "de": {
@@ -14337,6 +14617,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Einheit"
+          }
+        }
+      }
+    },
+    "Units": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einheiten"
           }
         }
       }
@@ -15167,6 +15457,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "alle %lld Transaktionen"
+          }
+        }
+      }
+    },
+    "as %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "als %@"
           }
         }
       }

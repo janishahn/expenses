@@ -243,8 +243,9 @@ function CfdDialog({ depotId, cfd, onClose }: { depotId: number; cfd: PortfolioC
   const [form, setForm] = useState(() => initialForm(cfd))
   const set = <K extends keyof CfdForm>(key: K, value: CfdForm[K]) => setForm((current) => ({ ...current, [key]: value }))
   const [errors, setErrors] = useState<Record<string, string>>({})
-  // The underlying as Yahoo knows it, checked once the symbol is entered.
-  const [checked, setChecked] = useState(form.symbol)
+  // The underlying as Yahoo knows it, checked once a new symbol is entered; an edited CFD's own
+  // symbol needs no lookup.
+  const [checked, setChecked] = useState("")
   const lookup = useQuery({
     queryKey: [...PORTFOLIO_KEY, "cfd-lookup", checked],
     queryFn: () => apiFetch<PortfolioMarketSeriesLookup>(`/api/portfolio/cfd-underlyings/lookup?symbol=${encodeURIComponent(checked)}`),
@@ -333,7 +334,10 @@ function CfdDialog({ depotId, cfd, onClose }: { depotId: number; cfd: PortfolioC
               placeholder={t("BTC-USD")}
               value={form.symbol}
               onChange={(event) => set("symbol", event.target.value)}
-              onBlur={() => setChecked(form.symbol.trim().toUpperCase())}
+              onBlur={() => {
+                const symbol = form.symbol.trim().toUpperCase()
+                setChecked(symbol === cfd?.series.symbol ? "" : symbol)
+              }}
             />
           </Field>
           <Field label={t("Underlying")}>
@@ -345,7 +349,9 @@ function CfdDialog({ depotId, cfd, onClose }: { depotId: number; cfd: PortfolioC
                   ? `${lookup.data.name ?? lookup.data.symbol}, ${formatPrice(lookup.data.price_micros, lookup.data.currency)}`
                   : lookup.isFetching
                     ? t("Looking up")
-                    : ""
+                    : cfd && !checked
+                      ? `${cfdName(cfd)}${cfd.price_micros == null ? "" : `, ${formatPrice(cfd.price_micros, cfd.series.currency)}`}`
+                      : ""
               }
             />
           </Field>
