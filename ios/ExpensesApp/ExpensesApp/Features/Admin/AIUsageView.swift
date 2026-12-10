@@ -237,6 +237,7 @@ private struct SliceRow: View {
             RoundedRectangle(cornerRadius: 2)
                 .fill(color)
                 .frame(width: 10, height: 10)
+                .centeredOnFirstLine(.body)
                 .glyphColumn(14)
         } content: {
             VStack(alignment: .leading, spacing: Spacing.xxs) {

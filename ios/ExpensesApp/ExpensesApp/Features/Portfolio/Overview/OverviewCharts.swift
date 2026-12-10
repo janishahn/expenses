@@ -582,6 +582,7 @@ struct OverviewAllocationSection: View {
             Circle()
                 .fill(ExpensesTheme.category(slice.slot, for: scheme))
                 .frame(width: 8, height: 8)
+                .centeredOnFirstLine(.subheadline)
         } content: {
             // A long name takes a second line before it truncates.
             Text(slice.label)

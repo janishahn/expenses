@@ -179,6 +179,8 @@ struct SecurityGlyph: View {
                     .scaledToFit()
                     .frame(width: logoSize, height: logoSize)
                     .clipShape(.rect(cornerRadius: 5))
+                    // Where the symbol would be.
+                    .centeredOnFirstLine(.callout)
             } else {
                 Image(systemName: symbol)
                     .font(.callout)
