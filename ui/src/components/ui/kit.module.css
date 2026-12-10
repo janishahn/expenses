@@ -566,6 +566,9 @@
 /* A static list clips its rows to its rounded corners, as a scrolling list does, so a hover or
    selection fill stays inside them. Clip makes no scroller, so its bands still stick. */
 .listStatic:not(.listFlat, .listWide) { overflow: clip; }
+/* A focused corner row takes the corner, so its inset focus ring curves with the clip. */
+.listStatic:not(.listFlat, .listWide) > [role="list"]:first-child > .row:first-child:focus-visible { border-top-left-radius: var(--r-card); border-top-right-radius: var(--r-card); }
+.listStatic:not(.listFlat, .listWide) > [role="list"]:last-child > .row:last-child:focus-visible { border-bottom-left-radius: var(--r-card); border-bottom-right-radius: var(--r-card); }
 .listWide { overflow-x: auto; }
 .listWide > [role="list"] { min-width: var(--list-min); }
 .listFlat { margin: 0 -8px; background: transparent; box-shadow: none; }
@@ -1438,6 +1441,7 @@ button.actHead { cursor: pointer; }
   .day { padding: 0 16px; }
   /* A band action keeps its 44px target inside the list's clip. */
   .day:has(.btn) { height: 44px; }
+  .lfoot { height: 44px; }
   .day .btn::before { inset: -11px 0; }
   .dayLedger { padding-left: 46px; }
   .bulk { left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right)); bottom: calc(8px + env(safe-area-inset-bottom)); transform: none; justify-content: space-between; animation: none; }
