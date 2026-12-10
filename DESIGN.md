@@ -59,7 +59,7 @@ Four levels, from back to front:
 - Radius: 12px panels and cards, 10px floating layers, 8px controls, 6px chips.
   Fully round shapes only for switches, dots, and avatars.
 - A card pads its content evenly: without a header, its top matches its bottom.
-  A row's hover or selection fill that reaches a rounded corner takes that radius.
+  A row's hover or selection fill stays inside its surface's rounded corners.
 - A control alone in a row cell is centred by the row, never set on a line of text.
 
 ## Color
