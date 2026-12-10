@@ -565,16 +565,19 @@
 .cbodyFlush > .listFlat { margin: 0; }
 .cbodyFlush > .listFlat .row { padding-left: 16px; padding-right: 12px; }
 .day {
-  position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  position: sticky; top: var(--stick-top, 0px); z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   height: 28px; padding: 0 12px 0 16px; background: var(--day); color: var(--ink-2); font-size: var(--text-12); font-weight: 500;
 }
 .dayLedger { padding-left: 72px; }
 /* In a flat list the band's text takes its rows' insets, as a flat head does. */
 .listFlat .day { padding: 0 8px; }
 .cbodyFlush > .listFlat .day { padding: 0 12px 0 16px; }
-/* A dialog scrolls under its 12px top padding, so the bands and heads it scrolls stick at its top
-   edge and nothing shows above them. */
-.dialog :is(.day, .lhead):not(.list:not(.listStatic) *) { top: -12px; }
+/* Content scrolls under a scroller's top padding, but bands and heads stick below it. Pulling them up
+   by the padding pins them to the visible edge, so no rows show above them. A scrolling list has none. */
+.content { --stick-top: -4px; }
+.splitScroll { --stick-top: -1px; }
+.dialog { --stick-top: -12px; }
+.list:not(.listStatic) { --stick-top: 0px; }
 .day:first-child { border-radius: var(--r-card) var(--r-card) 0 0; }
 .dayCount { color: var(--ink-3); font-variant-numeric: tabular-nums; }
 /* Inline, so a total such as "1 447 € of 2 150 €" keeps single word spaces. */
@@ -582,11 +585,13 @@
 .day .btn { height: 22px; margin-right: -4px; font-size: var(--text-12); }
 .day .btn::before { content: ""; position: absolute; inset: -1px 0; }
 .lhead {
-  position: sticky; top: 0; z-index: 1; display: grid; align-items: center; column-gap: 12px; height: 28px;
+  position: sticky; top: var(--stick-top, 0px); z-index: 1; display: grid; align-items: center; column-gap: 12px; height: 28px;
   padding: 0 12px 0 16px; background: var(--day); color: var(--ink-2); font-size: var(--text-12); font-weight: 500;
   grid-template-columns: var(--cols);
 }
 .lhead:first-child { border-radius: var(--r-card) var(--r-card) 0 0; }
+/* A list below other content, such as a band, starts square. */
+.list:not(:first-child) > .lhead:first-child { border-radius: 0; }
 /* The hit area takes the head's full height and stops at the rows; on mobile the head grows to 44px for it. */
 .cell.headToggleCell { overflow: visible; }
 .headToggle {
@@ -602,10 +607,10 @@
 }
 .headToggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
 /* The list's bands stick below such a head, so neither covers the other. */
-.lhead:has(.headToggle) + [role="list"] .day { top: 28px; }
+.lhead:has(.headToggle) + [role="list"] .day { top: calc(var(--stick-top, 0px) + 28px); }
 @media (max-width: 860px), (pointer: coarse) {
   .lhead:has(.headToggle) { height: 44px; }
-  .lhead:has(.headToggle) + [role="list"] .day { top: 44px; }
+  .lhead:has(.headToggle) + [role="list"] .day { top: calc(var(--stick-top, 0px) + 44px); }
   .headToggle::before { inset: -11px 0; }
 }
 /* Over a flat list the labels take its rows' insets, whether the head sits just above the list or in it. */
