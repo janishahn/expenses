@@ -575,7 +575,7 @@
 /* Content scrolls under a scroller's top padding, but bands and heads stick below it. Pulling them up
    by the padding pins them to the visible edge, so no rows show above them. A scrolling list has none. */
 .content { --stick-top: -4px; }
-.splitScroll { --stick-top: -1px; }
+.splitScroll, .sbody { --stick-top: -1px; }
 .dialog { --stick-top: -12px; }
 .list:not(.listStatic) { --stick-top: 0px; }
 .day:first-child { border-radius: var(--r-card) var(--r-card) 0 0; }
