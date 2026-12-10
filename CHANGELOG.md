@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.4] - 2026-12-10
+
+### Removed
+- The Vorabpauschale estimate and the **Fund type** setting are gone from the web and iPhone. The year summary still lists every tax your bank booked, including last year's Vorabpauschale. The `/api/portfolio/vorabpauschale` endpoint and the `fund_type` field of instrument settings are removed. Migration `202612101200` drops the column, along with settings rows that held nothing else. Price history for a newly added security now starts a week before its first booking instead of on 1 January.
+
 ## [0.10.3] - 2026-12-10
 
 ### Changed
@@ -815,7 +820,8 @@ Initial public source-available release.
 - Optional, disabled-by-default LLM assistance through an OpenAI-compatible endpoint.
 - Docker and bare-metal deployment paths, with a recommended Tailscale tailnet serving model.
 
-[Unreleased]: https://github.com/janishahn/expenses/compare/v0.10.3...HEAD
+[Unreleased]: https://github.com/janishahn/expenses/compare/v0.10.4...HEAD
+[0.10.4]: https://github.com/janishahn/expenses/compare/v0.10.3...v0.10.4
 [0.10.3]: https://github.com/janishahn/expenses/compare/v0.10.2...v0.10.3
 [0.10.2]: https://github.com/janishahn/expenses/compare/v0.10.1...v0.10.2
 [0.10.1]: https://github.com/janishahn/expenses/compare/v0.10.0...v0.10.1
