@@ -68,6 +68,7 @@ from expenses.schemas import (
     PortfolioUnpricedOut,
 )
 from expenses.services import market_data
+from expenses.services.portfolio.cfds import Cfds, load_cfds
 from expenses.services.portfolio.ledger import (
     SAME_SPLIT,
     DepotReplay,
@@ -106,6 +107,8 @@ class Ledger:
     other_splits: list[PortfolioTransaction] = field(default_factory=list)
     # The splits Yahoo reports per instrument, by day.
     market_splits: dict[int, list[tuple[date, Fraction]]] = field(default_factory=dict)
+    # A paper depot's CFDs; a scope of real depots has none.
+    cfds: Cfds = field(default_factory=Cfds)
 
     @property
     def instrument_ids(self) -> set[int]:
@@ -311,7 +314,11 @@ def load_ledger(db: Session, user_id: int, depot_id: int | None = None) -> Ledge
         if txn.instrument is not None
     }
     return Ledger(
-        transactions, instruments, other_splits, market_splits(db, instruments)
+        transactions,
+        instruments,
+        other_splits,
+        market_splits(db, instruments),
+        load_cfds(db, user_id, depot_id) if depot_id is not None else Cfds(),
     )
 
 
@@ -399,7 +406,8 @@ def intraday(
     before that day's first point at the latest price before the day (or,
     without one, at that first point); and on a day without points at the
     latest price on or before it, which `holdings` also uses. Quantities are
-    those held at the end of each day.
+    those held at the end of each day. CFDs count at their daily closes: at the
+    day's start at the day before's.
     """
     since = today - INTRADAY_WINDOW
     # Everything held in the window, which the five sessions fall into.
@@ -440,7 +448,7 @@ def intraday(
         """The value at a time of the day; at its start when `at` is None."""
         if day not in positions_by_day:
             positions_by_day[day] = held_positions(ledger, day)
-        value = 0
+        value = ledger.cfds.value_on(day if at is not None else day - timedelta(days=1))
         for (account_id, instrument_id), quantity in positions_by_day[day].items():
             times, prices = sessions.get((instrument_id, day), ([], []))
             index = bisect_right(times, at) - 1 if at is not None else -1
@@ -624,26 +632,52 @@ def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsO
     # The day's change counts only prices of the latest day with a change: an
     # older price changed on an earlier day, a stale one long ago, and a first
     # price has nothing to change from.
+    cfds = [
+        ledger.cfds.out(cfd, as_of)
+        for cfd in ledger.cfds.positions
+        if ledger.cfds.is_open(cfd, as_of)
+    ]
     change_on = max(
-        (
+        [
             holding.price.on
             for holding in held
             if not holding.price.stale and holding.day_change_cents is not None
-        ),
+        ]
+        + [
+            cfd.price_on
+            for cfd in cfds
+            if cfd.price_on is not None
+            and not cfd.price_stale
+            and cfd.day_change_cents is not None
+        ],
         default=None,
     )
     total_value = sum(holding.value_cents for holding in held)
     total_cost = sum(holding.cost_cents for holding in held)
+    day_change = sum(
+        holding.day_change_cents or 0
+        for holding in held
+        if holding.price.on == change_on
+    )
+    for cfd in cfds:
+        if cfd.value_cents is None or cfd.margin_eur_cents is None:
+            continue
+        total_value += cfd.value_cents
+        total_cost += cfd.margin_eur_cents
+        account_values[cfd.account_id] += cfd.value_cents
+        if cfd.price_on == change_on:
+            day_change += cfd.day_change_cents or 0
+    cfd_fees = ledger.cfds.fees_through(as_of)
+    total_value -= cfd_fees
+    for fee in ledger.cfds.fees:
+        if fee.charged_on <= as_of:
+            account_values[fee.account_id] -= fee.amount_cents
     return PortfolioHoldingsOut(
         as_of=as_of,
         value_cents=total_value,
         cost_cents=total_cost,
         unrealized_gain_cents=total_value - total_cost,
-        day_change_cents=sum(
-            holding.day_change_cents or 0
-            for holding in held
-            if holding.price.on == change_on
-        ),
+        day_change_cents=day_change,
         day_change_on=change_on,
         holdings=held,
         accounts=[
@@ -655,6 +689,8 @@ def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsO
             for kind, value in sorted(kind_values.items(), key=lambda item: -item[1])
         ],
         unpriced=unpriced,
+        cfds=cfds,
+        cfd_fees_cents=cfd_fees,
     )
 
 
@@ -674,6 +710,10 @@ class DayValue:
     counted: tuple[tuple[PortfolioTransaction, int], ...] = ()
     # The value per instrument, on the days `value_series` is asked for.
     instrument_values: dict[int, int] | None = None
+    # The CFDs' value less their fees so far, and their margins paid in less
+    # their values paid out that day; both are in the figures above.
+    cfd_value_cents: int = 0
+    cfd_flow_cents: int = 0
 
 
 _TRANSFERS = ("transfer_in", "transfer_out")
@@ -784,12 +824,19 @@ def value_series(  # noqa: C901
     nothing, except for shares moved in that are no longer held at the close,
     which count with B. With base = yesterday's value + B, the return is
     (value − T + S) / (base + K) − 1, and there is none when base is 0.
+
+    A CFD counts from the first day it has a value: its margin is paid in then,
+    with B, and its value at the close price is paid out on its closing day,
+    with S. Its fees lower the value from their day.
     """
-    if not ledger.transactions:
+    cfds = ledger.cfds
+    if not ledger.transactions and not cfds:
         return []
     bookings: dict[date, list[PortfolioTransaction]] = defaultdict(list)
     for txn in ledger.transactions:
         bookings[txn.occurred_on].append(txn)
+    # CFDs whose margin is paid in, by id.
+    cfds_counted: set[int] = set()
     sales = {txn.id: txn for txn in ledger.transactions if txn.kind == "sell"}
     moves: dict[date, list[tuple[int, int, int]]] = defaultdict(list)
     for account_id, replay in ledger.replays().items():
@@ -832,7 +879,7 @@ def value_series(  # noqa: C901
     waiting: dict[tuple[int, int], list[PortfolioTransaction]] = defaultdict(list)
     series: list[DayValue] = []
     previous_value = 0
-    day = min(bookings)
+    day = min(list(bookings) + ([cfds.first_day] if cfds.first_day else []))
     while day <= end:
         quotes = {
             instrument_id: quote
@@ -969,7 +1016,29 @@ def value_series(  # noqa: C901
                     out.quantity_e8,
                     out.occurred_on,
                 )
-        value = sum(worth.values())
+        cfd_value = -cfds.fees_through(day)
+        cfd_flow = 0
+        for cfd in cfds.positions:
+            if cfd.opened_on > day or (
+                cfd.closed_on is not None and cfd.closed_on < day
+            ):
+                continue
+            cfd_worth = cfds.value_cents(cfd, day)
+            if cfd.id not in cfds_counted:
+                margin = cfds.margin_cents(cfd)
+                if cfd_worth is None or margin is None:
+                    continue
+                cfds_counted.add(cfd.id)
+                cfd_flow += margin
+                bought += margin
+            assert cfd_worth is not None
+            if cfd.closed_on == day:
+                cfd_flow -= cfd_worth
+                received += cfd_worth
+            else:
+                cfd_value += cfd_worth
+        measured += cfd_flow
+        value = sum(worth.values()) + cfd_value
         base = previous_value + bought
         day_return = (
             Decimal(value - at_close + received) / (base + charged) - 1
@@ -980,11 +1049,13 @@ def value_series(  # noqa: C901
             DayValue(
                 day,
                 value,
-                sum(amount for _, amount in counted_bookings),
+                sum(amount for _, amount in counted_bookings) + cfd_flow,
                 measured,
                 day_return,
                 tuple(counted_bookings),
                 dict(worth) if day in instrument_values_on else None,
+                cfd_value,
+                cfd_flow,
             )
         )
         previous_value = value
@@ -1139,6 +1210,7 @@ def performance(
     invested = sum(point.flow_cents for point in before)
     start_value = before[-1].value_cents if before else 0
     start_values = before[-1].instrument_values if before else {}
+    start_cfd_value = before[-1].cfd_value_cents if before else 0
     end_values = in_range[-1].instrument_values if in_range else start_values
     assert start_values is not None
     assert end_values is not None
@@ -1184,6 +1256,15 @@ def performance(
     end_value = in_range[-1].value_cents if in_range else start_value
     flows = sum(point.flow_cents for point in in_range)
     gain = end_value - start_value - flows
+    end_cfd_value = in_range[-1].cfd_value_cents if in_range else start_cfd_value
+    cfd_gain = (
+        end_cfd_value
+        - start_cfd_value
+        - sum(point.cfd_flow_cents for point in in_range)
+    )
+    fees += sum(
+        fee.amount_cents for fee in ledger.cfds.fees if start <= fee.charged_on <= end
+    )
     money_weighted = irr(
         [(start - timedelta(days=1), start_value)]
         + [(point.day, point.measured_flow_cents) for point in in_range],
@@ -1224,6 +1305,7 @@ def performance(
             )
         ],
         unattributed_gain_cents=-flows_by_instrument.get(None, 0),
+        cfd_gain_cents=cfd_gain,
         # None without a day with capital to earn a return on.
         ttwror=float(factor - 1) if measured_any else None,
         irr=money_weighted[0] if money_weighted else None,

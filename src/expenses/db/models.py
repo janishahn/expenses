@@ -1394,6 +1394,123 @@ class PortfolioManualPrice(Base):
     price_micros: Mapped[int] = mapped_column(BigInteger, nullable=False)
 
 
+class MarketSeries(Base):
+    """A Yahoo price series that needs no ISIN, shared by all users: a CFD's
+    underlying such as GC=F or BTC-USD, or an exchange rate such as USDEUR=X.
+    Its closes are in `currency`."""
+
+    __tablename__ = "market_series"
+    __table_args__ = (UniqueConstraint("symbol", name="uq_market_series_symbol"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(32), nullable=False)
+    name: Mapped[Optional[str]] = mapped_column(String(200))
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    synced_through: Mapped[Optional[date]] = mapped_column(Date)
+
+
+class MarketSeriesClose(Base):
+    """A daily close of a market series in micros of its currency, as traded."""
+
+    __tablename__ = "market_series_closes"
+    __table_args__ = (
+        CheckConstraint("close_micros > 0", name="ck_market_series_closes_close"),
+    )
+
+    series_id: Mapped[int] = mapped_column(
+        ForeignKey("market_series.id", ondelete="CASCADE"), primary_key=True
+    )
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    close_micros: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+
+class PortfolioCfd(Base):
+    """A contract for difference in a paper depot: a long or short position on
+    a market series, held with a margin.
+
+    Its result is direction × units × (price − open price) in the underlying's
+    currency; its value is the margin plus that result, each in euros at the
+    day's rate. A closed one keeps its close price."""
+
+    __tablename__ = "portfolio_cfds"
+    __table_args__ = (
+        CheckConstraint(
+            "direction in ('long', 'short')", name="ck_portfolio_cfds_direction"
+        ),
+        CheckConstraint("units_e8 > 0", name="ck_portfolio_cfds_units"),
+        CheckConstraint("open_price_micros > 0", name="ck_portfolio_cfds_open_price"),
+        CheckConstraint("margin_cents > 0", name="ck_portfolio_cfds_margin"),
+        CheckConstraint(
+            "(closed_on IS NULL) = (close_price_micros IS NULL)",
+            name="ck_portfolio_cfds_close",
+        ),
+        CheckConstraint(
+            "close_price_micros IS NULL OR close_price_micros > 0",
+            name="ck_portfolio_cfds_close_price",
+        ),
+        CheckConstraint(
+            "closed_on IS NULL OR closed_on >= opened_on",
+            name="ck_portfolio_cfds_close_after_open",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("portfolio_accounts.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    series_id: Mapped[int] = mapped_column(
+        ForeignKey("market_series.id"), nullable=False
+    )
+    direction: Mapped[str] = mapped_column(String(5), nullable=False)
+    units_e8: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    # In the underlying's currency.
+    open_price_micros: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    opened_on: Mapped[date] = mapped_column(Date, nullable=False)
+    # The money put up, in `margin_currency` (a broker's account currency).
+    margin_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    margin_currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    closed_on: Mapped[Optional[date]] = mapped_column(Date)
+    close_price_micros: Mapped[Optional[int]] = mapped_column(BigInteger)
+    note: Mapped[Optional[str]] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    series: Mapped[MarketSeries] = relationship("MarketSeries")
+
+
+class PortfolioCfdFee(Base):
+    """A charge on a paper depot's CFDs of one underlying, such as overnight
+    financing, in euro cents. Brokers report such fees per underlying, so it
+    belongs to no single position; it lowers the depot's value from its day."""
+
+    __tablename__ = "portfolio_cfd_fees"
+    __table_args__ = (
+        CheckConstraint("amount_cents > 0", name="ck_portfolio_cfd_fees_amount"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("portfolio_accounts.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    series_id: Mapped[int] = mapped_column(
+        ForeignKey("market_series.id"), nullable=False
+    )
+    charged_on: Mapped[date] = mapped_column(Date, nullable=False)
+    amount_cents: Mapped[int] = mapped_column(Integer, nullable=False)
+    note: Mapped[Optional[str]] = mapped_column(Text)
+
+    series: Mapped[MarketSeries] = relationship("MarketSeries")
+
+
 class PortfolioInstrumentSetting(Base):
     """A user's own note and tag for a security."""
 

@@ -8282,6 +8282,427 @@
         "title": "PortfolioBenchmarkPointOut",
         "type": "object"
       },
+      "PortfolioCfdFeeIn": {
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "integer"
+          },
+          "amount_cents": {
+            "maximum": 1000000000000.0,
+            "minimum": 1.0,
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "charged_on": {
+            "format": "date",
+            "title": "Charged On",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "symbol": {
+            "maxLength": 32,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9.^=-]+$",
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "symbol",
+          "charged_on",
+          "amount_cents"
+        ],
+        "title": "PortfolioCfdFeeIn",
+        "type": "object"
+      },
+      "PortfolioCfdFeeOut": {
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "integer"
+          },
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "charged_on": {
+            "format": "date",
+            "title": "Charged On",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "series": {
+            "$ref": "#/components/schemas/PortfolioMarketSeriesOut"
+          }
+        },
+        "required": [
+          "id",
+          "account_id",
+          "series",
+          "charged_on",
+          "amount_cents",
+          "note"
+        ],
+        "title": "PortfolioCfdFeeOut",
+        "type": "object"
+      },
+      "PortfolioCfdIn": {
+        "description": "A CFD as the broker shows it. A closed one has both its close date and\nprice.",
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "integer"
+          },
+          "close_price_micros": {
+            "anyOf": [
+              {
+                "maximum": 10000000000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Price Micros"
+          },
+          "closed_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed On"
+          },
+          "direction": {
+            "enum": [
+              "long",
+              "short"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "margin_cents": {
+            "maximum": 1000000000000.0,
+            "minimum": 1.0,
+            "title": "Margin Cents",
+            "type": "integer"
+          },
+          "margin_currency": {
+            "pattern": "^[A-Z]{3}$",
+            "title": "Margin Currency",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "open_price_micros": {
+            "maximum": 10000000000000.0,
+            "minimum": 1.0,
+            "title": "Open Price Micros",
+            "type": "integer"
+          },
+          "opened_on": {
+            "format": "date",
+            "title": "Opened On",
+            "type": "string"
+          },
+          "symbol": {
+            "maxLength": 32,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9.^=-]+$",
+            "title": "Symbol",
+            "type": "string"
+          },
+          "units_e8": {
+            "maximum": 1000000000000000.0,
+            "minimum": 1.0,
+            "title": "Units E8",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "account_id",
+          "symbol",
+          "direction",
+          "units_e8",
+          "open_price_micros",
+          "opened_on",
+          "margin_cents",
+          "margin_currency"
+        ],
+        "title": "PortfolioCfdIn",
+        "type": "object"
+      },
+      "PortfolioCfdOut": {
+        "description": "A CFD with its value on a day: an open one's at the latest close, a\nclosed one's at its close price. Euro figures are null without a price or\nrate on or before the day.",
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "integer"
+          },
+          "close_price_micros": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Price Micros"
+          },
+          "closed_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed On"
+          },
+          "day_change_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Change Cents"
+          },
+          "direction": {
+            "enum": [
+              "long",
+              "short"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "exposure_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exposure Cents"
+          },
+          "gain_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gain Cents"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "leverage": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leverage"
+          },
+          "margin_cents": {
+            "title": "Margin Cents",
+            "type": "integer"
+          },
+          "margin_currency": {
+            "title": "Margin Currency",
+            "type": "string"
+          },
+          "margin_eur_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Eur Cents"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "open_price_micros": {
+            "title": "Open Price Micros",
+            "type": "integer"
+          },
+          "opened_on": {
+            "format": "date",
+            "title": "Opened On",
+            "type": "string"
+          },
+          "price_micros": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Micros"
+          },
+          "price_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price On"
+          },
+          "price_stale": {
+            "default": false,
+            "title": "Price Stale",
+            "type": "boolean"
+          },
+          "series": {
+            "$ref": "#/components/schemas/PortfolioMarketSeriesOut"
+          },
+          "units_e8": {
+            "title": "Units E8",
+            "type": "integer"
+          },
+          "value_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Cents"
+          }
+        },
+        "required": [
+          "id",
+          "account_id",
+          "series",
+          "direction",
+          "units_e8",
+          "open_price_micros",
+          "opened_on",
+          "margin_cents",
+          "margin_currency",
+          "closed_on",
+          "close_price_micros",
+          "note",
+          "price_micros",
+          "price_on",
+          "price_stale",
+          "margin_eur_cents",
+          "value_cents",
+          "gain_cents",
+          "exposure_cents",
+          "leverage",
+          "day_change_cents"
+        ],
+        "title": "PortfolioCfdOut",
+        "type": "object"
+      },
+      "PortfolioCfdsOut": {
+        "description": "A depot's CFDs, open and closed, valued today or at their close, and\nits CFD fees.",
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "cfds": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioCfdOut"
+            },
+            "title": "Cfds",
+            "type": "array"
+          },
+          "fees": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioCfdFeeOut"
+            },
+            "title": "Fees",
+            "type": "array"
+          }
+        },
+        "required": [
+          "as_of",
+          "cfds",
+          "fees"
+        ],
+        "title": "PortfolioCfdsOut",
+        "type": "object"
+      },
       "PortfolioClosedPositionOut": {
         "properties": {
           "account_ids": {
@@ -8777,6 +9198,18 @@
             "title": "As Of",
             "type": "string"
           },
+          "cfd_fees_cents": {
+            "default": 0,
+            "title": "Cfd Fees Cents",
+            "type": "integer"
+          },
+          "cfds": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioCfdOut"
+            },
+            "title": "Cfds",
+            "type": "array"
+          },
           "cost_cents": {
             "title": "Cost Cents",
             "type": "integer"
@@ -8837,7 +9270,9 @@
           "holdings",
           "accounts",
           "kinds",
-          "unpriced"
+          "unpriced",
+          "cfds",
+          "cfd_fees_cents"
         ],
         "title": "PortfolioHoldingsOut",
         "type": "object"
@@ -9933,6 +10368,84 @@
         "title": "PortfolioManualPricesOut",
         "type": "object"
       },
+      "PortfolioMarketSeriesLookupOut": {
+        "description": "A Yahoo symbol that can underlie a CFD, with its latest close.",
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "price_micros": {
+            "title": "Price Micros",
+            "type": "integer"
+          },
+          "price_on": {
+            "format": "date",
+            "title": "Price On",
+            "type": "string"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "name",
+          "currency",
+          "price_micros",
+          "price_on"
+        ],
+        "title": "PortfolioMarketSeriesLookupOut",
+        "type": "object"
+      },
+      "PortfolioMarketSeriesOut": {
+        "description": "A CFD's underlying: a Yahoo series quoted in `currency`.",
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "symbol",
+          "name",
+          "currency"
+        ],
+        "title": "PortfolioMarketSeriesOut",
+        "type": "object"
+      },
       "PortfolioNetWorthOut": {
         "properties": {
           "points": {
@@ -10005,6 +10518,11 @@
                 "type": "null"
               }
             ]
+          },
+          "cfd_gain_cents": {
+            "default": 0,
+            "title": "Cfd Gain Cents",
+            "type": "integer"
           },
           "dividends_cents": {
             "title": "Dividends Cents",
@@ -10162,6 +10680,7 @@
           "fees_cents",
           "holding_gains",
           "unattributed_gain_cents",
+          "cfd_gain_cents",
           "ttwror",
           "irr",
           "irr_annualized",
@@ -18580,6 +19099,46 @@
         "summary": "Archive Account"
       }
     },
+    "/api/portfolio/accounts/{account_id}/cfds": {
+      "get": {
+        "description": "A paper depot's CFDs, open ones valued today and closed ones at their\nclose, and its CFD fees.",
+        "operationId": "list_cfds_api_portfolio_accounts__account_id__cfds_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioCfdsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Cfds"
+      }
+    },
     "/api/portfolio/accounts/{account_id}/restore": {
       "post": {
         "operationId": "restore_account_api_portfolio_accounts__account_id__restore_post",
@@ -18700,6 +19259,249 @@
           }
         },
         "summary": "Get Tag Allocation"
+      }
+    },
+    "/api/portfolio/cfd-fees": {
+      "post": {
+        "operationId": "create_cfd_fee_api_portfolio_cfd_fees_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortfolioCfdFeeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioCfdFeeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Cfd Fee"
+      }
+    },
+    "/api/portfolio/cfd-fees/{fee_id}": {
+      "delete": {
+        "operationId": "delete_cfd_fee_api_portfolio_cfd_fees__fee_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fee_id",
+            "required": true,
+            "schema": {
+              "title": "Fee Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Cfd Fee"
+      }
+    },
+    "/api/portfolio/cfd-underlyings/lookup": {
+      "get": {
+        "operationId": "lookup_underlying_api_portfolio_cfd_underlyings_lookup_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9.^=-]+$",
+              "title": "Symbol",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioMarketSeriesLookupOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lookup Underlying"
+      }
+    },
+    "/api/portfolio/cfds": {
+      "post": {
+        "operationId": "create_cfd_api_portfolio_cfds_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortfolioCfdIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioCfdOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Cfd"
+      }
+    },
+    "/api/portfolio/cfds/{cfd_id}": {
+      "delete": {
+        "operationId": "delete_cfd_api_portfolio_cfds__cfd_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cfd_id",
+            "required": true,
+            "schema": {
+              "title": "Cfd Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Cfd"
+      },
+      "put": {
+        "operationId": "update_cfd_api_portfolio_cfds__cfd_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cfd_id",
+            "required": true,
+            "schema": {
+              "title": "Cfd Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortfolioCfdIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioCfdOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Cfd"
       }
     },
     "/api/portfolio/derived-entries": {
