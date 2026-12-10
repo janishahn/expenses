@@ -10,6 +10,7 @@ from expenses.auth.mobile_sessions import (
     touch_mobile_auth_session,
 )
 from expenses.auth.sessions import is_auth_session_elevated, lookup_auth_session
+from expenses.core.clock import utc_now
 from expenses.core.config import get_settings
 from expenses.db.models import AuthSession, MobileAuthSession, User
 
@@ -60,7 +61,7 @@ def resolve_auth_context(
     *,
     now: datetime | None = None,
 ) -> AuthContext:
-    checked_at = now or datetime.utcnow()
+    checked_at = now or utc_now()
     cookie_name = get_settings().auth_session_cookie_name
     raw_token = request.cookies.get(cookie_name)
     bearer_token = _parse_bearer_token(request)

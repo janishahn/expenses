@@ -17,7 +17,7 @@ from expenses.db.models import (
     TransactionType,
 )
 from expenses.db.session import Base
-from expenses.recurrence.engine import RecurringEngine, calculate_next_date
+from expenses.services.recurrence import RecurringEngine, calculate_next_date
 
 
 def test_recurring_engine_idempotent_posts():

@@ -233,7 +233,7 @@ def _fifteenth_from(day: date) -> date:
 def test_recurring_rule_start_on_a_later_day_moves_next_occurrence_forward(
     api_client: TestClient, csrf_headers: dict[str, str]
 ) -> None:
-    from expenses.recurrence.engine import local_today
+    from expenses.core.clock import local_today
 
     today = local_today()
     old_next = _fifteenth_from(today + timedelta(days=20))
@@ -251,7 +251,7 @@ def test_recurring_rule_start_on_a_later_day_moves_next_occurrence_forward(
 def test_recurring_rule_start_on_an_earlier_day_moves_next_occurrence_back(
     api_client: TestClient, csrf_headers: dict[str, str]
 ) -> None:
-    from expenses.recurrence.engine import local_today
+    from expenses.core.clock import local_today
 
     today = local_today()
     old_next = _fifteenth_from(today + timedelta(days=20))
@@ -441,7 +441,7 @@ def test_recurring_rule_changed_from_weekly_keeps_a_monday_in_its_month(
 def test_recurring_rule_weekly_start_moves_next_occurrence_to_new_weekday(
     api_client: TestClient, csrf_headers: dict[str, str]
 ) -> None:
-    from expenses.recurrence.engine import local_today
+    from expenses.core.clock import local_today
 
     today = local_today()
     thursday = date(2026, 1, 1)
@@ -471,7 +471,7 @@ def test_recurring_rule_weekly_start_moves_next_occurrence_to_new_weekday(
 def test_recurring_rule_start_change_does_not_move_next_occurrence_into_the_past(
     api_client: TestClient, csrf_headers: dict[str, str]
 ) -> None:
-    from expenses.recurrence.engine import local_today
+    from expenses.core.clock import local_today
 
     today = local_today()
     old_next = today + timedelta(days=1)
@@ -500,7 +500,7 @@ def test_recurring_rule_start_change_does_not_move_next_occurrence_into_the_past
 def test_recurring_rule_start_change_keeps_an_overdue_next_occurrence_nearby(
     api_client: TestClient, csrf_headers: dict[str, str]
 ) -> None:
-    from expenses.recurrence.engine import local_today
+    from expenses.core.clock import local_today
 
     today = local_today()
     old_next = _fifteenth_from(today - timedelta(days=70))
@@ -529,7 +529,7 @@ def test_recurring_rule_start_change_keeps_an_overdue_next_occurrence_nearby(
 def test_recurring_rule_start_change_keeps_a_chosen_next_occurrence(
     api_client: TestClient, csrf_headers: dict[str, str]
 ) -> None:
-    from expenses.recurrence.engine import local_today
+    from expenses.core.clock import local_today
 
     today = local_today()
     old_next = _fifteenth_from(today + timedelta(days=20))
@@ -630,7 +630,7 @@ def _rule_transaction_dates(client: TestClient, rule_id: int) -> list[str]:
 def test_switching_manual_rule_to_automatic_posts_no_past_occurrences(
     api_client: TestClient, csrf_headers: dict[str, str]
 ) -> None:
-    from expenses.recurrence.engine import local_today
+    from expenses.core.clock import local_today
 
     today = local_today()
     category_id = _create_category(api_client, csrf_headers, "Gym", "expense")
@@ -686,7 +686,7 @@ def test_switching_manual_rule_to_automatic_posts_no_past_occurrences(
 def test_ended_rules_leave_recurring_totals_and_overdue_count(
     api_client: TestClient, csrf_headers: dict[str, str]
 ) -> None:
-    from expenses.recurrence.engine import local_today
+    from expenses.core.clock import local_today
 
     today = local_today()
     category_id = _create_category(api_client, csrf_headers, "Gym", "expense")
@@ -724,7 +724,7 @@ def test_ended_rules_leave_recurring_totals_and_overdue_count(
 def test_report_upcoming_recurring_leaves_out_ended_rules(
     api_client: TestClient, csrf_headers: dict[str, str], db_session
 ) -> None:
-    from expenses.recurrence.engine import local_today
+    from expenses.core.clock import local_today
     from expenses.schemas import ReportOptions
     from expenses.services import ReportService
 
@@ -899,7 +899,7 @@ def test_blank_name_on_create_points_at_the_name_field(
 def test_recurring_list_marks_ended_rules(
     api_client: TestClient, csrf_headers: dict[str, str]
 ) -> None:
-    from expenses.recurrence.engine import local_today
+    from expenses.core.clock import local_today
 
     today = local_today()
     category_id = _create_category(api_client, csrf_headers, "Gym", "expense")

@@ -1,7 +1,7 @@
 import csv
 import logging
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from io import StringIO
 from urllib.error import URLError
@@ -15,6 +15,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session, sessionmaker
 
 from expenses.core.app_logging import get_logger, log_event
+from expenses.core.clock import utc_now
 from expenses.core.config import get_settings
 from expenses.db.models import CurrencyCode, FxQuoteCache
 
@@ -280,7 +281,7 @@ class FxRateService:
         return quote
 
     def _static_fallback_quote(self, lookup_date: date) -> FxQuote:
-        fetched_at = datetime.now(timezone.utc)
+        fetched_at = utc_now()
         quote = FxQuote(
             provider="fallback",
             base=_USD.value,
@@ -320,8 +321,8 @@ def _fetch_ecb_usd_eur_quotes(
             "User-Agent": "expenses/0.1 (+https://local)",
         },
     )
-    fetched_at = datetime.now(timezone.utc)
-    started_at = datetime.now(timezone.utc)
+    fetched_at = utc_now()
+    started_at = utc_now()
 
     try:
         with urlopen(req, timeout=timeout) as resp:
@@ -368,7 +369,7 @@ def _fetch_ecb_usd_eur_quotes(
             f"Failed to fetch FX rates from ECB for {start_date}..{end_date}"
         ) from exc
 
-    duration_secs = (datetime.now(timezone.utc) - started_at).total_seconds()
+    duration_secs = (utc_now() - started_at).total_seconds()
     log_event(
         logger,
         logging.INFO,

@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import Session
 
+from expenses.core.clock import utc_now
 from expenses.db.models import (
     AutoCategorizationPreference,
     Category,
@@ -116,7 +117,7 @@ def train_user(bind: Engine | Connection, user_id: int) -> None:
                     json.dumps([asdict(row) for row in rows], sort_keys=True).encode()
                 ).hexdigest()
                 if fingerprint == preference.training_fingerprint:
-                    preference.checked_at = datetime.utcnow()
+                    preference.checked_at = utc_now()
                     if preference.training_status != "insufficient_data":
                         preference.training_status = (
                             "ready" if preference.trained_at else "insufficient_data"
@@ -131,7 +132,7 @@ def train_user(bind: Engine | Connection, user_id: int) -> None:
                 preference = session.get(AutoCategorizationPreference, user_id)
                 if preference is None:
                     return
-                preference.checked_at = datetime.utcnow()
+                preference.checked_at = utc_now()
                 preference.training_fingerprint = fingerprint
                 if model is None:
                     preference.training_status = "insufficient_data"
@@ -139,7 +140,7 @@ def train_user(bind: Engine | Connection, user_id: int) -> None:
                     # Commit the artifact and timestamp together; readers continue
                     # using the previous model until this transaction succeeds.
                     preference.model_json = model.model_dump_json()
-                    preference.trained_at = datetime.utcnow()
+                    preference.trained_at = utc_now()
                     preference.training_status = "ready"
                 session.commit()
         except Exception:
@@ -148,13 +149,13 @@ def train_user(bind: Engine | Connection, user_id: int) -> None:
                 preference = session.get(AutoCategorizationPreference, user_id)
                 if preference is not None:
                     preference.training_status = "failed"
-                    preference.checked_at = datetime.utcnow()
+                    preference.checked_at = utc_now()
                     session.commit()
 
 
 def train_due_users(bind: Engine | Connection) -> None:
     with Session(bind) as session:
-        due = datetime.utcnow() - timedelta(days=7)
+        due = utc_now() - timedelta(days=7)
         user_ids = session.scalars(
             select(AutoCategorizationPreference.user_id).where(
                 AutoCategorizationPreference.enabled.is_(True),

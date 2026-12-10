@@ -7,7 +7,7 @@ write checks and analytics agree on lots, order and rounding.
 from collections import deque
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
 from math import gcd
 from typing import Literal
@@ -15,6 +15,7 @@ from typing import Literal
 from sqlalchemy import delete, false, or_, select, true
 from sqlalchemy.orm import Session, selectinload
 
+from expenses.core.clock import utc_now
 from expenses.core.localization import translate
 from expenses.db.models import (
     Instrument,
@@ -806,7 +807,7 @@ def create_transactions(
         if refuse_shortfalls
         else None
     )
-    created_at = datetime.now(UTC).replace(tzinfo=None)
+    created_at = utc_now()
     txns = []
     for data, source, import_hash in items:
         txn = PortfolioTransaction(
@@ -924,7 +925,7 @@ def create_snapshot(
         source=source,
         content_hash=content_hash,
         quantity_decimals=quantity_decimals,
-        created_at=datetime.now(UTC).replace(tzinfo=None),
+        created_at=utc_now(),
     )
     for position in positions:
         instrument = ensure_instrument(db, position.isin)

@@ -20,12 +20,12 @@ from expenses.api.portfolio_routes import (
     current_user_id,
 )
 from expenses.api.routes import get_db
+from expenses.core.clock import local_today
 from expenses.db.models import (
     PortfolioAccount,
     PortfolioInstrumentSetting,
     PortfolioTagTarget,
 )
-from expenses.recurrence.engine import local_today
 from expenses.schemas import (
     MAX_AMOUNT_CENTS,
     MAX_LEDGER_DATE,

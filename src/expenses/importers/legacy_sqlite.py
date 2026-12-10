@@ -18,7 +18,6 @@ from expenses.db.models import (
     Transaction,
     TransactionType,
 )
-from expenses.recurrence.engine import calculate_next_date
 from expenses.schemas import (
     MAX_AMOUNT_CENTS,
     MAX_LEDGER_DATE,
@@ -26,6 +25,7 @@ from expenses.schemas import (
     MIN_LEDGER_DATE,
 )
 from expenses.services import get_current_user_id, rebuild_monthly_rollups
+from expenses.services.recurrence import calculate_next_date
 
 
 @dataclass(frozen=True)

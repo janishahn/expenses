@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from expenses.auth.security import generate_ingest_token, hash_ingest_token
+from expenses.core.clock import utc_now
 from expenses.db.models import UserIngestToken
 
 
@@ -63,4 +64,4 @@ def revoke_user_ingest_token(db: Session, user_id: int) -> bool:
 def touch_user_ingest_token(
     ingest_token: UserIngestToken, now: datetime | None = None
 ) -> None:
-    ingest_token.last_used_at = now or datetime.utcnow()
+    ingest_token.last_used_at = now or utc_now()

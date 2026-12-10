@@ -8,6 +8,7 @@ from expenses.auth.security import (
     generate_mobile_session_token,
     hash_mobile_session_token,
 )
+from expenses.core.clock import utc_now
 from expenses.core.config import get_settings
 from expenses.db.models import MobileAuthSession, User
 
@@ -26,7 +27,7 @@ def issue_mobile_auth_session(
     device_name: str,
     now: datetime | None = None,
 ) -> IssuedMobileAuthSession:
-    issued_at = now or datetime.utcnow()
+    issued_at = now or utc_now()
     raw_token = generate_mobile_session_token()
     expires_at = issued_at + timedelta(
         seconds=get_settings().mobile_session_max_age_seconds
@@ -68,7 +69,7 @@ def lookup_mobile_auth_session(
     if not raw_token:
         return None
 
-    checked_at = now or datetime.utcnow()
+    checked_at = now or utc_now()
     token_hash = hash_mobile_session_token(raw_token)
     stmt = select(MobileAuthSession).where(
         MobileAuthSession.token_hash == token_hash,
@@ -86,14 +87,14 @@ def revoke_mobile_auth_session(
 ) -> None:
     if mobile_session.revoked_at is not None:
         return
-    mobile_session.revoked_at = revoked_at or datetime.utcnow()
+    mobile_session.revoked_at = revoked_at or utc_now()
     db.add(mobile_session)
 
 
 def touch_mobile_auth_session(
     mobile_session: MobileAuthSession, now: datetime | None = None
 ) -> None:
-    mobile_session.last_used_at = now or datetime.utcnow()
+    mobile_session.last_used_at = now or utc_now()
 
 
 def elevate_mobile_auth_session(
@@ -102,7 +103,7 @@ def elevate_mobile_auth_session(
     now: datetime | None = None,
     ttl_seconds: int | None = None,
 ) -> None:
-    elevated_at = now or datetime.utcnow()
+    elevated_at = now or utc_now()
     ttl = ttl_seconds or get_settings().auth_admin_elevation_ttl_seconds
     mobile_session.elevated_until = elevated_at + timedelta(seconds=ttl)
 
@@ -114,5 +115,5 @@ def is_mobile_auth_session_elevated(
 ) -> bool:
     if mobile_session.elevated_until is None:
         return False
-    checked_at = now or datetime.utcnow()
+    checked_at = now or utc_now()
     return mobile_session.elevated_until > checked_at

@@ -17,7 +17,7 @@ import json
 import logging
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from time import perf_counter
 from typing import Annotated, Any, Literal
 from uuid import uuid4
@@ -83,6 +83,7 @@ from expenses.ai.usage import (
 )
 from expenses.core.app_logging import get_logger, log_event
 from expenses.core.body_limit import ASSISTANT_IMAGES
+from expenses.core.clock import utc_now
 from expenses.core.config import get_settings
 from expenses.core.localization import language, translate
 from expenses.core.response_model import OutModel
@@ -691,7 +692,7 @@ class AssistantService:
                 AssistantAction.chat_id == chat.id,
                 AssistantAction.status == "proposed",
             )
-            .values(status="dismissed", decided_at=datetime.utcnow())
+            .values(status="dismissed", decided_at=utc_now())
         )
         self.session.delete(chat)
         self.session.commit()
@@ -704,7 +705,7 @@ class AssistantService:
                 AssistantAction.id == action.id,
                 AssistantAction.status == "proposed",
             )
-            .values(status=status, decided_at=datetime.utcnow())
+            .values(status=status, decided_at=utc_now())
         )
         return result.rowcount == 1
 
@@ -725,7 +726,7 @@ class AssistantService:
     def _lock_chat(self, chat: AssistantChat) -> None:
         """Takes the write lock, so the turn read next stays current until commit and
         two decisions on one turn cannot overwrite each other."""
-        chat.updated_at = datetime.utcnow()
+        chat.updated_at = utc_now()
         self.session.flush()
         self.session.expire_all()
 
@@ -775,7 +776,7 @@ class AssistantService:
     ) -> TurnRequest:
         if chat_id is None:
             # Saved before the turn runs, so a client that leaves finds it in Recents.
-            now = datetime.now(UTC).replace(tzinfo=None)
+            now = utc_now()
             chat = AssistantChat(
                 id=uuid4().hex,
                 user_id=self.user_id,
@@ -883,7 +884,7 @@ class AssistantService:
                 tool_call_id=action.tool_call_id,
             ),
         )
-        chat.updated_at = datetime.utcnow()
+        chat.updated_at = utc_now()
         self.session.commit()
         log_event(
             logger,
@@ -1257,7 +1258,7 @@ async def _run_turn(
         # save take one again.
         session.commit()
         stream = AssistantEventStream(items=items)
-        started_at = datetime.utcnow()
+        started_at = utc_now()
         started = perf_counter()
         async with _agent(model).run_stream_events(
             user_prompt,
@@ -1374,7 +1375,7 @@ def _save_turn(
     duration_ms: int,
 ) -> None:
     """Saves the turn, its proposed changes, and its usage in one commit."""
-    now = datetime.utcnow()
+    now = utc_now()
     chat = session.get(AssistantChat, request.chat_id)
     if chat is not None:
         chat.updated_at = now

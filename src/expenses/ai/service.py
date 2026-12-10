@@ -36,6 +36,7 @@ from expenses.ai.schemas import (
 )
 from expenses.ai.usage import apply_usage_metadata
 from expenses.core.app_logging import get_logger, log_event
+from expenses.core.clock import utc_now
 from expenses.core.config import get_settings
 from expenses.core.localization import translate
 from expenses.core.safe_regex import RegexRejected, safe_regex_search
@@ -601,7 +602,7 @@ class LLMAssistantService:
 
         Every run's usage stays.
         """
-        reference = now or datetime.utcnow()
+        reference = now or utc_now()
         self.session.execute(
             update(LLMJob)
             .where(
@@ -665,8 +666,8 @@ class LLMAssistantService:
             entity_type=entity_type,
             entity_id=entity_id,
             input_json=payload_json,
-            created_at=datetime.utcnow(),
-            started_at=datetime.utcnow(),
+            created_at=utc_now(),
+            started_at=utc_now(),
         )
         self.session.add(job)
         # Commit before the model call: a pending insert would hold SQLite's
@@ -697,7 +698,7 @@ class LLMAssistantService:
         except asyncio.CancelledError:
             job.status = "failed"
             job.error = "cancelled"
-            job.finished_at = datetime.utcnow()
+            job.finished_at = utc_now()
             job.duration_ms = int((perf_counter() - start) * 1000)
             self.session.commit()
             log_event(
@@ -713,7 +714,7 @@ class LLMAssistantService:
         except Exception as exc:
             job.status = "failed"
             job.error = str(exc)
-            job.finished_at = datetime.utcnow()
+            job.finished_at = utc_now()
             job.duration_ms = int((perf_counter() - start) * 1000)
             self.session.commit()
             log_event(
@@ -729,7 +730,7 @@ class LLMAssistantService:
             raise
         job.status = "completed"
         job.output_json = output.model_dump_json()
-        job.finished_at = datetime.utcnow()
+        job.finished_at = utc_now()
         job.duration_ms = int((perf_counter() - start) * 1000)
         # The running row is already committed, so a caller that stores nothing
         # must not roll this back to running.

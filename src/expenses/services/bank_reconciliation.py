@@ -2,7 +2,7 @@ import csv
 import hashlib
 import re
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from itertools import chain
 from typing import Iterator, Literal
 
@@ -10,6 +10,7 @@ from rapidfuzz import fuzz
 from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
+from expenses.core.clock import utc_now
 from expenses.core.localization import translate
 from expenses.core.periods import Period
 from expenses.db.models import BankStatementRow, Tag, Transaction, TransactionType
@@ -794,13 +795,13 @@ class BankReconciliationService:
         row.matched_transaction_id = txn.id
         row.reviewed_at = None
         row.resolution = "created"
-        row.resolved_at = datetime.now(UTC).replace(tzinfo=None)
+        row.resolved_at = utc_now()
         row.ignore_reason = None
         self.session.commit()
         return txn.id
 
     def _resolve_ignored(self, row: BankStatementRow, reason: str | None) -> None:
-        now = datetime.now(UTC).replace(tzinfo=None)
+        now = utc_now()
         row.matched_transaction_id = None
         row.reviewed_at = now
         row.resolution = "ignored"
@@ -811,7 +812,7 @@ class BankReconciliationService:
         row.matched_transaction_id = transaction_id
         row.reviewed_at = None
         row.resolution = "matched"
-        row.resolved_at = datetime.now(UTC).replace(tzinfo=None)
+        row.resolved_at = utc_now()
         row.ignore_reason = None
 
     def _set_amount_to_bank(self, txn: Transaction, row: BankStatementRow) -> None:

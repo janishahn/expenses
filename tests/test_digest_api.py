@@ -3,8 +3,8 @@ from datetime import date, datetime, timedelta
 from fastapi.testclient import TestClient
 from sqlalchemy import update
 
+from expenses.core.clock import local_today
 from expenses.db.models import Transaction
-from expenses.recurrence.engine import local_today
 
 
 def _create_category(

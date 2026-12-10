@@ -9,6 +9,7 @@ from expenses.auth.security import (
     generate_session_token,
     hash_session_token,
 )
+from expenses.core.clock import utc_now
 from expenses.core.config import get_settings
 from expenses.db.models import AuthSession, User
 
@@ -25,7 +26,7 @@ def issue_auth_session(
     *,
     now: datetime | None = None,
 ) -> IssuedAuthSession:
-    issued_at = now or datetime.utcnow()
+    issued_at = now or utc_now()
     raw_token = generate_session_token()
     auth_session = AuthSession(
         user_id=user.id,
@@ -48,7 +49,7 @@ def lookup_auth_session(
     if not raw_token:
         return None
 
-    checked_at = now or datetime.utcnow()
+    checked_at = now or utc_now()
     token_hash = hash_session_token(raw_token)
     stmt = select(AuthSession).where(
         AuthSession.token_hash == token_hash,
@@ -66,7 +67,7 @@ def revoke_auth_session(
 ) -> None:
     if auth_session.revoked_at is not None:
         return
-    auth_session.revoked_at = revoked_at or datetime.utcnow()
+    auth_session.revoked_at = revoked_at or utc_now()
     db.add(auth_session)
 
 
@@ -89,7 +90,7 @@ def elevate_auth_session(
     now: datetime | None = None,
     ttl_seconds: int | None = None,
 ) -> None:
-    elevated_at = now or datetime.utcnow()
+    elevated_at = now or utc_now()
     ttl = ttl_seconds or get_settings().auth_admin_elevation_ttl_seconds
     auth_session.elevated_until = elevated_at + timedelta(seconds=ttl)
 
@@ -105,5 +106,5 @@ def is_auth_session_elevated(
 ) -> bool:
     if auth_session.elevated_until is None:
         return False
-    checked_at = now or datetime.utcnow()
+    checked_at = now or utc_now()
     return auth_session.elevated_until > checked_at

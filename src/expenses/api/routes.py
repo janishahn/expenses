@@ -77,6 +77,7 @@ from expenses.core.app_logging import (
     query_logs,
     read_captured_request_body,
 )
+from expenses.core.clock import local_now, local_today, utc_now
 from expenses.core.config import get_settings
 from expenses.core.csrf import generate_csrf_token, validate_csrf_token
 from expenses.core.localization import translate
@@ -106,7 +107,6 @@ from expenses.db.models import (
 from expenses.db.session import SessionLocal
 from expenses.exporters import PortableExportError, PortableExportService
 from expenses.importers.legacy_sqlite import LegacySQLiteImportService
-from expenses.recurrence.engine import calculate_next_date, local_now, local_today
 from expenses.reports.pdf_renderer import render_report_html
 from expenses.schemas import (
     MAX_LEDGER_DATE,
@@ -265,6 +265,7 @@ from expenses.services.bank_reconciliation import (
 )
 from expenses.services.csv_utils import iter_export_transactions
 from expenses.services.main import RecurringRuleNameRequired, TransactionConflict
+from expenses.services.recurrence import calculate_next_date
 
 router = APIRouter()
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -3528,7 +3529,7 @@ def api_purge_deleted(
     _require_elevated_admin_context(request, db)
     _require_csrf(request, db)
     days = data.days
-    cutoff_date = datetime.utcnow() - timedelta(days=days)
+    cutoff_date = utc_now() - timedelta(days=days)
     deleted_count, deleted_attachments = _purge_deleted_for_all_users(db, cutoff_date)
     log_event(
         logger,
@@ -3552,7 +3553,7 @@ def api_purge_deleted_preview(
     request: Request, days: int = Query(30, ge=1), db: Session = Depends(get_db)
 ):
     _require_elevated_admin_context(request, db)
-    cutoff_date = datetime.utcnow() - timedelta(days=days)
+    cutoff_date = utc_now() - timedelta(days=days)
     count = db.scalar(
         select(func.count(Transaction.id)).where(
             Transaction.deleted_at.is_not(None), Transaction.deleted_at < cutoff_date
@@ -5237,7 +5238,7 @@ def api_transactions_bulk_apply(
         # Tag links leave the transactions row alone; stamp it for
         # expected_updated_at.
         if {tag.id for tag in txn.tags} != tag_ids_before:
-            txn.updated_at = datetime.utcnow()
+            txn.updated_at = utc_now()
 
     db.commit()
     return {

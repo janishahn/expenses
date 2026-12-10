@@ -6,6 +6,7 @@ from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 from sqlalchemy import select
 
+from expenses.core.clock import local_today
 from expenses.core.periods import (
     Period,
     add_months,
@@ -14,7 +15,6 @@ from expenses.core.periods import (
     previous_period,
 )
 from expenses.db.models import Category, Transaction, TransactionType
-from expenses.recurrence.engine import local_today
 from expenses.services.rollups import rebuild_monthly_rollups
 
 

@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -6,6 +6,7 @@ from sqlalchemy import text
 
 import expenses.app as app_main
 from expenses.api.routes import APP_VERSION
+from expenses.core.clock import utc_now
 from expenses.core.config import get_settings
 
 
@@ -174,7 +175,7 @@ def test_mobile_domain_endpoint_updates_stale_session_last_used_at(
     db_iterator = override()
     db = next(db_iterator)
     try:
-        stored = (datetime.utcnow() - stored_age).replace(microsecond=0)
+        stored = (utc_now() - stored_age).replace(microsecond=0)
         db.execute(
             text(
                 "UPDATE mobile_auth_sessions "

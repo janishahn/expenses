@@ -26,7 +26,6 @@ from expenses.db.models import (
     RuleMatchType,
     TransactionType,
 )
-from expenses.services.category_model import MIN_HISTORY
 
 # Sums of many amounts this large stay exact in SQLite integers and in the
 # clients' floating-point numbers.
@@ -1619,6 +1618,10 @@ class IngestTokenMetadataOut(OutModel):
     created_at: datetime
     updated_at: datetime
     last_used_at: Optional[datetime] = None
+
+
+# Labelled transactions a user needs before the category model trains.
+MIN_HISTORY = 60
 
 
 class AutoCategorizationSettingsIn(BaseModel):

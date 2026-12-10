@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
-
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy.orm import Session
 
@@ -20,6 +18,7 @@ from expenses.api.routes import (
     _require_elevated_admin_context,
     get_db,
 )
+from expenses.core.clock import utc_now
 from expenses.core.config import get_settings
 from expenses.core.localization import translate
 
@@ -101,7 +100,7 @@ def usage(
         backend=backend,
         model=model,
         chat_limit=chats,
-        now=datetime.utcnow(),
+        now=utc_now(),
     )
 
 

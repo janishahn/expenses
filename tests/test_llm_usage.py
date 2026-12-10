@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from expenses.ai import usage_report
 from expenses.ai.usage import usage_metadata
+from expenses.core.clock import utc_now
 from expenses.core.config import AIBackend, get_settings
 from expenses.db.models import AssistantChat, LLMJob, User
 
@@ -108,7 +109,7 @@ def test_ai_usage_splits_features_models_days_and_chats(
     api_client: TestClient, db_session: Session
 ) -> None:
     _elevate_admin(api_client)
-    now = datetime.utcnow()
+    now = utc_now()
     db_session.add(User(id=2, username="mara", password_hash="unused"))
     db_session.flush()
     db_session.add_all(
@@ -273,7 +274,7 @@ def test_ai_usage_chat_detail_lists_each_turn(
     api_client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _elevate_admin(api_client)
-    now = datetime.utcnow()
+    now = utc_now()
     db_session.add_all(
         [
             _run(
@@ -331,7 +332,7 @@ def test_ai_usage_model_without_a_backend_leaves_out_other_backends(
     api_client: TestClient, db_session: Session
 ) -> None:
     _elevate_admin(api_client)
-    now = datetime.utcnow()
+    now = utc_now()
     db_session.add_all(
         [
             _run(

@@ -13,6 +13,7 @@ from sqlalchemy import create_engine, event, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from expenses.ai.service import LLMAssistantService, retry_receipt_readings
+from expenses.core.clock import local_today, utc_now
 from expenses.core.config import get_settings
 from expenses.core.periods import Period, month_end, month_start
 from expenses.db.models import (
@@ -24,7 +25,6 @@ from expenses.db.models import (
     TransactionType,
 )
 from expenses.db.session import Base, _enable_sqlite_pragmas, _fuzzy_text_match
-from expenses.recurrence.engine import local_today
 from expenses.schemas import TransactionIn
 from expenses.services import (
     ReceiptAttachmentService,
@@ -1770,7 +1770,7 @@ def test_admin_purge_preview_counts_without_deleting(
         "count": 0
     }
     db_session.execute(
-        update(Transaction).values(deleted_at=datetime.utcnow() - timedelta(days=40))
+        update(Transaction).values(deleted_at=utc_now() - timedelta(days=40))
     )
     db_session.commit()
 

@@ -2,8 +2,8 @@ from datetime import date, datetime, timedelta
 
 from fastapi.testclient import TestClient
 
+from expenses.core.clock import local_today
 from expenses.db.models import RuleLLMSuggestion
-from expenses.recurrence.engine import local_today
 from expenses.services import BudgetService
 
 

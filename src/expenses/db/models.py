@@ -36,6 +36,7 @@ from sqlalchemy.orm import (
     relationship,
 )
 
+from expenses.core.clock import utc_now
 from expenses.db.session import Base
 
 
@@ -78,10 +79,10 @@ class MonthDayPolicy(str, Enum):
 
 class TimestampMixin:
     created_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, nullable=False
+        DateTime, default=utc_now, nullable=False
     )
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
+        DateTime, default=utc_now, onupdate=utc_now, nullable=False
     )
 
 
@@ -914,7 +915,7 @@ class LLMJob(Base):
     provider_usage_json: Mapped[Optional[str]] = mapped_column(Text)
     duration_ms: Mapped[Optional[int]] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, nullable=False
+        DateTime, default=utc_now, nullable=False
     )
     started_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
@@ -1017,7 +1018,7 @@ class TransactionClassificationEvent(Base):
     before_tags_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
     after_tags_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
     created_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, nullable=False
+        DateTime, default=utc_now, nullable=False
     )
 
     transaction: Mapped["Transaction"] = relationship("Transaction")
