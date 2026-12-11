@@ -6,7 +6,7 @@ from expenses.cli.test import full_tests
 
 FAST_CHECKS = {
     ("ruff", "check", "."),
-    ("ty", "check", "--baseline", "ty-baseline.json"),
+    ("ty", "check"),
     ("lint-imports",),
     ("ast-grep", "scan"),
     (sys.executable, "-m", "expenses.cli.check_localization"),

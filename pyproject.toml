@@ -130,7 +130,7 @@ ignore = ["B008", "B010", "SIM102"]
 max-complexity = 25
 
 [tool.ty.environment]
-# Match CI so the baseline reads the same on every machine.
+# Match CI so ty reports the same errors on every machine.
 python-version = "3.12"
 python-platform = "linux"
 
