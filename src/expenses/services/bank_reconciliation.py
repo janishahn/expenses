@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from itertools import chain
-from typing import Iterator, Literal
+from typing import Iterator, Literal, Sequence
 
 from rapidfuzz import fuzz
 from sqlalchemy import ColumnElement, and_, func, or_, select
@@ -1059,7 +1059,7 @@ class BankReconciliationService:
         }
 
     def _only_in_expenses(
-        self, rows: list[BankStatementRow], reserved_transaction_ids: set[int]
+        self, rows: Sequence[BankStatementRow], reserved_transaction_ids: set[int]
     ) -> dict[str, object]:
         if not rows:
             return {"count": 0, "items": []}

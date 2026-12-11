@@ -11,7 +11,7 @@ from pathlib import Path
 from queue import SimpleQueue
 from threading import Lock
 from types import TracebackType
-from typing import Iterator
+from typing import Iterator, TypedDict
 
 from fastapi import Request
 
@@ -45,11 +45,21 @@ _RESERVED_EXTRA_KEYS = set(logging.makeLogRecord({}).__dict__) | {"message", "as
 _QUEUE_LISTENER: QueueListener | None = None
 _QUEUE_HANDLER: QueueHandler | None = None
 _SETUP_LOCK = Lock()
-_REQUEST_ID = contextvars.ContextVar("request_id", default=None)
-_REQUEST_METHOD = contextvars.ContextVar("request_method", default=None)
-_REQUEST_PATH = contextvars.ContextVar("request_path", default=None)
-_REQUEST_ROUTE = contextvars.ContextVar("request_route", default=None)
-_REQUEST_CLIENT_IP = contextvars.ContextVar("request_client_ip", default=None)
+_REQUEST_ID: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "request_id", default=None
+)
+_REQUEST_METHOD: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "request_method", default=None
+)
+_REQUEST_PATH: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "request_path", default=None
+)
+_REQUEST_ROUTE: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "request_route", default=None
+)
+_REQUEST_CLIENT_IP: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "request_client_ip", default=None
+)
 ExcInfoType = (
     bool
     | BaseException
@@ -266,9 +276,16 @@ def should_capture_request_body(request: Request) -> bool:
     return content_type in {"application/json", "text/plain", ""}
 
 
+class CapturedRequestBody(TypedDict, total=False):
+    request_content_type: str
+    raw_body_bytes: int
+    raw_body_truncated: bool
+    request_body_sha256: str
+
+
 async def read_captured_request_body(
     request: Request, settings: Settings
-) -> dict[str, str | int | bool] | None:
+) -> CapturedRequestBody | None:
     if not should_capture_request_body(request):
         return None
     body = await request.body()

@@ -1,5 +1,6 @@
 import json
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Optional
@@ -21,6 +22,7 @@ from expenses.db.models import (
     TransactionType,
     transaction_tags,
 )
+from expenses.db.session import affected_rows
 from expenses.schemas.transactions import TransactionIn
 from expenses.services.attachments import ReceiptAttachmentService
 from expenses.services.auto_categorization import apply_prediction
@@ -409,7 +411,7 @@ class TransactionService:
         )
         return txn
 
-    def hydrate_reimbursement_totals(self, transactions: list[Transaction]) -> None:
+    def hydrate_reimbursement_totals(self, transactions: Sequence[Transaction]) -> None:
         if not transactions:
             return
         expense_ids = [
@@ -445,7 +447,7 @@ class TransactionService:
         )
         stmt = self._apply_filters(stmt, filters)
         stmt = stmt.offset(offset).limit(limit)
-        transactions = self.session.scalars(stmt).unique().all()
+        transactions = list(self.session.scalars(stmt).unique().all())
         self.hydrate_reimbursement_totals(transactions)
         return transactions
 
@@ -459,7 +461,7 @@ class TransactionService:
             order_desc=False,
         )
         stmt = self._apply_filters(stmt, filters)
-        return self.session.scalars(stmt).unique().all()
+        return list(self.session.scalars(stmt).unique().all())
 
     def list_deleted_for_period(
         self,
@@ -475,7 +477,7 @@ class TransactionService:
             order_desc=True,
         )
         stmt = self._apply_filters(stmt, filters).offset(offset).limit(limit)
-        transactions = self.session.scalars(stmt).unique().all()
+        transactions = list(self.session.scalars(stmt).unique().all())
         self.hydrate_reimbursement_totals(transactions)
         return transactions
 
@@ -489,7 +491,7 @@ class TransactionService:
             .order_by(Transaction.occurred_at.desc(), Transaction.id.desc())
             .limit(limit)
         )
-        transactions = self.session.scalars(stmt).unique().all()
+        transactions = list(self.session.scalars(stmt).unique().all())
         self.hydrate_reimbursement_totals(transactions)
         return transactions
 
@@ -613,7 +615,7 @@ class TransactionService:
             )
         )
         self.session.commit()
-        return int(result.rowcount or 0), deleted_attachments
+        return affected_rows(result), deleted_attachments
 
     def soft_delete_many(self, transaction_ids: list[int]) -> int:
         active = list(
@@ -694,7 +696,7 @@ class TransactionService:
             .offset(offset)
             .limit(limit)
         )
-        return self.session.scalars(stmt).unique().all()
+        return list(self.session.scalars(stmt).unique().all())
 
     def _build_period_query(
         self,
@@ -871,5 +873,5 @@ class TransactionService:
             "income_cents": income,
             "expense_cents": expenses,
             "net_cents": income - expenses,
-            "count": int(summary.count or 0),
+            "count": int(summary._mapping["count"] or 0),
         }

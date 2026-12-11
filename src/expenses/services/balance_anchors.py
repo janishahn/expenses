@@ -23,7 +23,7 @@ class BalanceAnchorService:
             .where(BalanceAnchor.user_id == self.user_id)
             .order_by(BalanceAnchor.as_of_at.desc(), BalanceAnchor.id.desc())
         )
-        return self.session.scalars(stmt).all()
+        return list(self.session.scalars(stmt).all())
 
     def create(self, data: BalanceAnchorIn) -> BalanceAnchor:
         anchor = BalanceAnchor(

@@ -18,6 +18,7 @@ from expenses.db.models import (
     TransactionTemplate,
     transaction_tags,
 )
+from expenses.db.session import affected_rows
 from expenses.services.common import get_current_user_id, logger
 
 
@@ -30,7 +31,7 @@ class TagService:
         stmt = select(Tag).where(Tag.user_id == self.user_id).order_by(Tag.name)
         if not include_archived:
             stmt = stmt.where(Tag.archived_at.is_(None))
-        return self.session.scalars(stmt).all()
+        return list(self.session.scalars(stmt).all())
 
     def list_filter_options(self, selected_ids: tuple[int, ...] = ()) -> list[Tag]:
         selected = tuple(sorted(set(selected_ids)))
@@ -42,7 +43,7 @@ class TagService:
             .where(Tag.user_id == self.user_id, visibility)
             .order_by(Tag.archived_at.is_not(None), Tag.name)
         )
-        return self.session.scalars(stmt).all()
+        return list(self.session.scalars(stmt).all())
 
     def active_auto_attach_tags(self, transaction_date: date) -> list[Tag]:
         stmt = (
@@ -55,7 +56,7 @@ class TagService:
             )
             .order_by(Tag.id.asc())
         )
-        return self.session.scalars(stmt).all()
+        return list(self.session.scalars(stmt).all())
 
     def _named(self, clean_name: str, *, exclude_id: int | None = None) -> Tag | None:
         exact = self.session.scalar(
@@ -460,7 +461,7 @@ class TagService:
             delete(transaction_tags).where(transaction_tags.c.tag_id == source.id)
         )
 
-        rules_budget_updated = int(
+        rules_budget_updated = affected_rows(
             self.session.execute(
                 update(Rule)
                 .where(
@@ -468,8 +469,7 @@ class TagService:
                     Rule.budget_exclude_tag_id == source.id,
                 )
                 .values(budget_exclude_tag_id=target.id)
-            ).rowcount
-            or 0
+            )
         )
 
         rules_add_tags_updated = 0

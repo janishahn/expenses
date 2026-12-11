@@ -53,6 +53,7 @@ from expenses.db.models import (
     TransactionLLMSuggestion,
     TransactionType,
 )
+from expenses.db.session import affected_rows
 from expenses.schemas.common import MAX_AMOUNT_CENTS
 from expenses.schemas.rules import RuleIn
 from expenses.schemas.transactions import TransactionIn
@@ -339,7 +340,7 @@ class LLMAssistantService:
                 )
                 .values(product=merge.into)
             )
-            renamed += int(result.rowcount or 0)
+            renamed += affected_rows(result)
         self.session.commit()
         log_event(
             logger,
@@ -607,7 +608,7 @@ class LLMAssistantService:
             .values(input_json=None, output_json=None, provider_usage_json=None)
         )
         self.session.commit()
-        return int(result.rowcount or 0)
+        return affected_rows(result)
 
     async def _run_llm(
         self,

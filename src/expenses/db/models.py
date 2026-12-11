@@ -1,8 +1,9 @@
+import datetime as dt
 from collections import Counter
 from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
-from typing import Optional
+from typing import TYPE_CHECKING, Optional, TypedDict
 
 from sqlalchemy import (
     BigInteger,
@@ -415,8 +416,23 @@ transaction_tags = Table(
 )
 
 
+class RuleApplication(TypedDict):
+    matched: int
+    applied: int
+    category_set: bool
+
+
 class Transaction(Base, TimestampMixin):
     __tablename__ = "transactions"
+
+    if TYPE_CHECKING:
+        gross_amount_cents: int
+        reimbursed_total_cents: int
+        net_amount_cents: int
+        report_amount_cents: int
+        running_balance_cents: int
+        _rule_result: RuleApplication
+        _saved_updated_at: datetime
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
@@ -434,7 +450,7 @@ class Transaction(Base, TimestampMixin):
     )
     source_amount_cents: Mapped[Optional[int]] = mapped_column(Integer)
     fx_rate_micros: Mapped[Optional[int]] = mapped_column(Integer)
-    fx_rate_date: Mapped[Optional[date]] = mapped_column(Date)
+    fx_rate_date: Mapped[Optional[dt.date]] = mapped_column(Date)
     fx_provider: Mapped[Optional[str]] = mapped_column(String(40))
     fx_fetched_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     category_id: Mapped[int] = mapped_column(
@@ -452,7 +468,7 @@ class Transaction(Base, TimestampMixin):
     origin_rule_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("recurring_rules.id")
     )
-    occurrence_date: Mapped[Optional[date]] = mapped_column(Date)
+    occurrence_date: Mapped[Optional[dt.date]] = mapped_column(Date)
 
     category: Mapped["Category"] = relationship(
         "Category", back_populates="transactions", foreign_keys=[category_id]

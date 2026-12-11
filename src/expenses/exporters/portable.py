@@ -687,11 +687,13 @@ class PortableExportService:
             )
 
     def _receipt_attachment_rows(self) -> list[ReceiptAttachment]:
-        return self.session.scalars(
-            select(ReceiptAttachment)
-            .where(ReceiptAttachment.user_id == self.user_id)
-            .order_by(ReceiptAttachment.id.asc())
-        ).all()
+        return list(
+            self.session.scalars(
+                select(ReceiptAttachment)
+                .where(ReceiptAttachment.user_id == self.user_id)
+                .order_by(ReceiptAttachment.id.asc())
+            ).all()
+        )
 
     def _receipt_item_rows(self) -> Iterator[ReceiptItemExport]:
         rows = self.session.scalars(

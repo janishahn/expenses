@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
@@ -229,7 +230,9 @@ def _chat_figures(*conditions) -> Select:
     )
 
 
-def _chat_rows(session: Session, viewer_id: int, chats: list[Row]) -> list[AIUsageChat]:
+def _chat_rows(
+    session: Session, viewer_id: int, chats: Sequence[Row]
+) -> list[AIUsageChat]:
     existing = {
         row.id: row
         for row in session.execute(

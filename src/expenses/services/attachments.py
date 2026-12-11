@@ -52,7 +52,7 @@ class ReceiptAttachmentService:
             )
             .order_by(ReceiptAttachment.created_at.desc(), ReceiptAttachment.id.desc())
         )
-        return self.session.scalars(stmt).all()
+        return list(self.session.scalars(stmt).all())
 
     def count_for_transaction(self, transaction_id: int) -> int:
         return int(

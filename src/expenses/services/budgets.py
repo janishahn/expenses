@@ -56,7 +56,7 @@ class BudgetService:
         )
         if frequency:
             stmt = stmt.where(BudgetTemplate.frequency == frequency)
-        return self.session.scalars(stmt).all()
+        return list(self.session.scalars(stmt).all())
 
     def upsert_template(self, data: BudgetTemplateIn) -> BudgetTemplate:
         if data.category_id is not None:
@@ -367,7 +367,7 @@ class BudgetService:
                 BudgetTemplate.id.desc(),
             )
         )
-        return self.session.scalars(stmt).all()
+        return list(self.session.scalars(stmt).all())
 
     def effective_budgets_for_month(
         self, year: int, month: int

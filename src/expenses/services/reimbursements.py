@@ -248,7 +248,7 @@ class ReimbursementService:
             .order_by(expense.date.desc(), expense.id.desc())
             .limit(limit)
         )
-        return self.session.scalars(stmt).all()
+        return list(self.session.scalars(stmt).all())
 
     def allocations_for_expense(
         self, expense_transaction_id: int, *, limit: int | None = None
@@ -272,7 +272,7 @@ class ReimbursementService:
             .order_by(reimb.date.desc(), reimb.id.desc())
             .limit(limit)
         )
-        return self.session.scalars(stmt).all()
+        return list(self.session.scalars(stmt).all())
 
     def upsert_allocation(
         self,

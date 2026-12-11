@@ -54,7 +54,7 @@ class RecurringRuleService:
             .where(RecurringRule.user_id == self.user_id)
             .order_by(RecurringRule.next_occurrence)
         )
-        return self.session.scalars(stmt).all()
+        return list(self.session.scalars(stmt).all())
 
     def _monthly_equivalent_amount(
         self, amount_cents: int, interval_unit: IntervalUnit, interval_count: int

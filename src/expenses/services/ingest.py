@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from datetime import datetime, time
 from decimal import Decimal
-from typing import Literal, Optional
+from typing import Literal, Optional, TypedDict
 from zoneinfo import ZoneInfo
 
 from rapidfuzz.distance import Levenshtein
@@ -27,10 +27,20 @@ class IngestCategoryAmbiguous(ValueError):
     pass
 
 
+class IngestLogFields(TypedDict):
+    category_resolution: str
+    fuzzy_distance: int | None
+    location_status: str
+    scheduled_tags_applied: int
+    rules_matched: int
+    rules_applied: int
+
+
 @dataclass(slots=True)
 class IngestExpenseResult:
     transaction: Transaction
     location_status: Literal["not_provided", "stored", "ignored_partial"]
+    log_fields: IngestLogFields
 
 
 class IngestService:
@@ -180,8 +190,7 @@ class IngestService:
         )
         if txn.auto_category_confidence is not None:
             category_resolution = "auto_category"
-        txn._ingest_log_fields = {
-            "category_input": category_name_raw or None,
+        log_fields: IngestLogFields = {
             "category_resolution": category_resolution,
             "fuzzy_distance": fuzzy_distance,
             "location_status": location_status,
@@ -189,4 +198,4 @@ class IngestService:
             "rules_matched": txn._rule_result["matched"],
             "rules_applied": txn._rule_result["applied"],
         }
-        return IngestExpenseResult(txn, location_status)
+        return IngestExpenseResult(txn, location_status, log_fields)
