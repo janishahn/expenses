@@ -235,8 +235,8 @@ function streamErrorMessage(text: string, status: number): string {
   const trimmed = text.trim()
   if (trimmed) {
     try {
-      const parsed = JSON.parse(trimmed) as { detail?: unknown }
-      if (typeof parsed.detail === "string" && parsed.detail.trim()) {
+      const parsed = JSON.parse(trimmed) as { detail?: unknown } | null
+      if (typeof parsed?.detail === "string" && parsed.detail.trim()) {
         return parsed.detail
       }
     } catch (error) {

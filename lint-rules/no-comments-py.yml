@@ -4,8 +4,8 @@ severity: error
 message: "Comment: put the knowledge in a name, a type, a test, or a lint rule message, or delete it."
 note: >-
   Only tool directives stay: noqa, type and ty ignores, ast-grep-ignore, fmt,
-  pragma, a shebang, and an encoding line.
+  pragma, and an encoding line.
 rule:
   kind: comment
   not:
-    regex: '^#(!|\s*(noqa\b|type:\s*ignore|ty:\s*ignore|ast-grep-ignore\b|fmt:\s*(off|on|skip)\b|pragma\b|-\*-.*coding))'
+    regex: '^#\s*(noqa\b|type:\s*ignore|ty:\s*ignore|ast-grep-ignore\b|fmt:\s*(off|on|skip)\b|pragma\b|-\*-.*coding|(vim:.*)?coding[:=])'

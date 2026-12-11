@@ -10,19 +10,29 @@ note: >-
   `# ast-grep-ignore: no-docstrings` on the line above it. Migrations keep the
   header Alembic shows in their history.
 rule:
-  kind: string
-  inside:
-    kind: expression_statement
-    nthChild:
-      position: 1
-      ofRule:
+  kind: expression_statement
+  nthChild:
+    position: 1
+    ofRule:
+      not:
+        kind: comment
+  has:
+    any:
+      - kind: concatenated_string
+      - kind: string
         not:
-          kind: comment
-    inside:
-      any:
-        - kind: module
-        - kind: block
-          inside:
-            any:
-              - kind: function_definition
-              - kind: class_definition
+          has:
+            kind: interpolation
+      - kind: parenthesized_expression
+        has:
+          any:
+            - kind: string
+            - kind: concatenated_string
+  inside:
+    any:
+      - kind: module
+      - kind: block
+        inside:
+          any:
+            - kind: function_definition
+            - kind: class_definition

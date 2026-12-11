@@ -95,7 +95,8 @@ function paintProblems(decl, selector, value) {
 }
 
 for (const file of files) {
-  const root = postcss.parse(readFileSync(join(SRC, file), "utf8"), { from: file })
+  const source = readFileSync(join(SRC, file), "utf8")
+  const root = postcss.parse(source, { from: file })
   const report = (node, message) => problems.push(`${relative(process.cwd(), join(SRC, file))}:${node.source.start.line}  ${message}`)
   const revealed = new Set()
   const hiddenAtRest = []
@@ -121,9 +122,10 @@ for (const file of files) {
     })
   })
 
-  root.walkComments((comment) => {
-    report(comment, "Comment: put the knowledge in a class or custom property name, or a lint rule message, or delete it.")
-  })
+  for (const match of source.matchAll(/\/\*/g))
+    problems.push(
+      `${relative(process.cwd(), join(SRC, file))}:${source.slice(0, match.index).split("\n").length}  Comment: put the knowledge in a class or custom property name, or a lint rule message, or delete it.`,
+    )
 
   root.walkRules((rule) => {
     if (rule.selector.includes(":hover") && !inHoverMedia(rule))
