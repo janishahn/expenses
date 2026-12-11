@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-11
+
+### Changed
+- After a booking with a new security, a portfolio import or a new comparison ETF, Portfolio on the web and iPhone reloads as soon as the server has looked up the securities and fetched their prices. Before, it reloaded after 3, 10 and 30 seconds. The API adds `GET /api/portfolio/refresh-status`.
+- The API documents a response schema for 25 operations that had none, and downloads declare their real media type. Responses are unchanged.
+
+### Fixed
+- Imports report a clear error instead of failing for over-long CSV cells, Commerzbank files in an unknown encoding, holdings values too large to store, and legacy databases with text that isn't UTF-8 or amounts and dates out of range. The legacy import preview now rejects the same rows as the import itself.
+- On the web, signing in or out discards answers that were still loading for the previous session.
+
 ## [0.10.7] - 2026-12-10
 
 ### Added
@@ -841,7 +851,8 @@ Initial public source-available release.
 - Optional, disabled-by-default LLM assistance through an OpenAI-compatible endpoint.
 - Docker and bare-metal deployment paths, with a recommended Tailscale tailnet serving model.
 
-[Unreleased]: https://github.com/janishahn/expenses/compare/v0.10.7...HEAD
+[Unreleased]: https://github.com/janishahn/expenses/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/janishahn/expenses/compare/v0.10.7...v0.11.0
 [0.10.7]: https://github.com/janishahn/expenses/compare/v0.10.6...v0.10.7
 [0.10.6]: https://github.com/janishahn/expenses/compare/v0.10.5...v0.10.6
 [0.10.5]: https://github.com/janishahn/expenses/compare/v0.10.4...v0.10.5
