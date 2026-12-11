@@ -55,14 +55,202 @@ function monthAt(months: ForecastMonth[], count: number): string {
   return count === 0 ? t("This month") : MONTH_YEAR.format(monthDate(months[count - 1].month))
 }
 
-// oxlint-disable-next-line complexity
+function forecastParams(searchParams: URLSearchParams): { horizon: Horizon; mode: Mode } {
+  const horizonParam = searchParams.get("horizon")
+  const horizon: Horizon = horizonParam === "3" || horizonParam === "12" ? horizonParam : "6"
+  const mode: Mode = searchParams.get("mode")?.toLowerCase() === "recurring" ? "recurring" : "full"
+  return { horizon, mode }
+}
+
+function ForecastViewRow({
+  horizon,
+  mode,
+  onChange,
+}: {
+  horizon: Horizon
+  mode: Mode
+  onChange: (values: Record<string, string | null>) => void
+}) {
+  const isDesktop = useIsDesktop()
+  return (
+    <ViewRow>
+      <SegmentedControl
+        label={t("Forecast horizon")}
+        value={horizon}
+        options={[
+          { value: "3", label: isDesktop ? t("3 months") : "3M" },
+          { value: "6", label: isDesktop ? t("6 months") : "6M" },
+          { value: "12", label: isDesktop ? t("12 months") : "12M" },
+        ]}
+        onChange={(next) => onChange({ horizon: next, peek: null })}
+      />
+      <SegmentedControl
+        label={t("Forecast model")}
+        value={mode}
+        options={[
+          { value: "recurring", label: t("Recurring only") },
+          { value: "full", label: t("With estimates") },
+        ]}
+        onChange={(next) => onChange({ mode: next })}
+      />
+    </ViewRow>
+  )
+}
+
+function balanceMetric(summary: ForecastResponse["summary"], last: ForecastMonth | undefined, horizon: Horizon): Metric {
+  return {
+    label: last ? t("Balance in {value}", { value: MONTH_YEAR.format(monthDate(last.month)) }) : t("Balance"),
+    value: <Amount cents={summary.projected_balance_cents} decimals={false} />,
+    detail:
+      summary.projected_balance_p10_cents !== null && summary.projected_balance_p90_cents !== null ? (
+        <>
+          {RANGE_LABEL} <AmountRange low={summary.projected_balance_p10_cents} high={summary.projected_balance_p90_cents} />
+        </>
+      ) : (
+        t("after {horizon} months", { horizon })
+      ),
+  }
+}
+
+function forecastModelNote(model: ForecastResponse["model"]): string {
+  const count = model.history_months
+  const history = (count === 1 ? t("{count} month", { count: count }) : t("{count} months", { count: count }))
+  return model.method === "recurring_only"
+    ? t("Recurring commitments only.")
+    : model.method === "seasonal_average"
+      ? t("Seasonal average based on {history} of data.", { history })
+      : t("Recent average based on {history} of data.", { history })
+}
+
+function belowZeroMetric(data: ForecastResponse): Metric {
+  const { months, summary } = data
+  if (data.start_balance_cents < 0) return { label: t("Below zero"), value: t("Today") }
+  if (summary.months_until_negative !== null) {
+    return { label: t("Below zero"), value: monthAt(months, summary.months_until_negative), detail: t("likely") }
+  }
+  if (summary.risk_months_until_negative !== null) {
+    const riskMonth = summary.risk_months_until_negative
+    return {
+      label: t("Below zero"),
+      value: t("Not expected"),
+      detail: riskMonth === 0
+        ? t("possible this month within the {range}", { range: RANGE_LABEL })
+        : t("possible in {month} within the {range}", { month: monthAt(months, riskMonth), range: RANGE_LABEL }),
+    }
+  }
+  return { label: t("Below zero"), value: t("Not expected") }
+}
+
+function ForecastMonthPeek({
+  row,
+  mode,
+  categoryColors,
+  iconFor,
+  onClose,
+}: {
+  row: ForecastMonth
+  mode: Mode
+  categoryColors: (categoryId: number | null | undefined) => number | null
+  iconFor: Map<number, string | null>
+  onClose: () => void
+}) {
+  return (
+    <Peek parent={t("Forecast")} title={MONTH_LONG.format(monthDate(row.month))} onClose={onClose}>
+      <PeekHeadline title={MONTH_LONG.format(monthDate(row.month))} figure={<Amount cents={row.end_balance_cents} />} />
+      <PropertyList>
+        {row.end_balance_p10_cents !== null && row.end_balance_p90_cents !== null ? (
+          <Property label={RANGE_LABEL}>
+            <AmountRange low={row.end_balance_p10_cents} high={row.end_balance_p90_cents} />
+          </Property>
+        ) : null}
+        <Property label={t("Lowest")}>
+          <Amount cents={row.minimum_balance_cents} tone={row.minimum_balance_cents < 0 ? "over" : undefined} />
+        </Property>
+        <Property label={t("Income")}>
+          <Amount cents={row.projected_income_cents} kind="income" />
+        </Property>
+        <Property label={t("Expenses")}>
+          <Amount cents={row.projected_expenses_cents} kind="expense" />
+        </Property>
+        <Property label={t("Net")}>
+          <Amount cents={row.projected_net_cents} kind="signed" />
+        </Property>
+      </PropertyList>
+      <PeekSection title={t("Recurring")}>
+        {row.breakdown.recurring_rules.length ? (
+          <List flat label={t("Recurring")}>
+            {row.breakdown.recurring_rules.map((rule, index) => (
+              <Row key={`${rule.rule_id}-${index}`} columns={ITEM_COLUMNS}>
+                <CategoryGlyph
+                  color={categoryColors(rule.category_id)}
+                  icon={rule.category_id === null ? null : iconFor.get(rule.category_id)}
+                  name={rule.category_name ?? rule.name}
+                />
+                <Cell>{rule.name}</Cell>
+                <AmountCell>
+                  <Amount cents={rule.amount_cents} kind={rule.type === "income" ? "income" : "expense"} />
+                </AmountCell>
+              </Row>
+            ))}
+          </List>
+        ) : (
+          <EmptyState inline>{t("None")}</EmptyState>
+        )}
+      </PeekSection>
+      {mode === "full" ? (
+        <PeekSection title={t("Estimated")}>
+          {row.breakdown.variable_estimates.length || row.breakdown.variable_income_estimates.length ? (
+            <List flat label={t("Estimated")}>
+              {row.breakdown.variable_income_estimates.map((entry) => (
+                <Row key={`income-${entry.category_id}`} columns={ITEM_COLUMNS}>
+                  <CategoryGlyph color={categoryColors(entry.category_id)} icon={entry.icon} name={entry.name} />
+                  <Cell>{categoryLabel(entry.name)}</Cell>
+                  <AmountCell>
+                    <Amount cents={entry.amount_cents} kind="income" />
+                  </AmountCell>
+                </Row>
+              ))}
+              {row.breakdown.variable_estimates.map((entry) => (
+                <Row key={`expense-${entry.category_id}`} columns={ITEM_COLUMNS}>
+                  <CategoryGlyph color={categoryColors(entry.category_id)} icon={entry.icon} name={entry.name} />
+                  <Cell>{categoryLabel(entry.name)}</Cell>
+                  <AmountCell>
+                    <Amount cents={entry.amount_cents} kind="expense" />
+                  </AmountCell>
+                </Row>
+              ))}
+            </List>
+          ) : (
+            <EmptyState inline>{t("None")}</EmptyState>
+          )}
+        </PeekSection>
+      ) : null}
+      <PeekSection title={t("One-time")}>
+        {row.breakdown.one_time_events.length ? (
+          <List flat label={t("One-time")}>
+            {row.breakdown.one_time_events.map((event, index) => (
+              <Row key={`${event.name}-${index}`} columns={ITEM_COLUMNS}>
+                <span />
+                <Cell>{event.name}</Cell>
+                <AmountCell>
+                  <Amount cents={event.amount_cents} kind={event.type === "income" ? "income" : "expense"} />
+                </AmountCell>
+              </Row>
+            ))}
+          </List>
+        ) : (
+          <EmptyState inline>{t("None")}</EmptyState>
+        )}
+      </PeekSection>
+    </Peek>
+  )
+}
+
 function ForecastPage() {
   const categoryColors = useCategoryColors()
   const isDesktop = useIsDesktop()
   const [searchParams, setSearchParams] = useSearchParams()
-  const horizonParam = searchParams.get("horizon")
-  const horizon: Horizon = horizonParam === "3" || horizonParam === "12" ? horizonParam : "6"
-  const mode: Mode = searchParams.get("mode")?.toLowerCase() === "recurring" ? "recurring" : "full"
+  const { horizon, mode } = forecastParams(searchParams)
   const peekMonth = searchParams.get("peek")
 
   const forecast = useQuery({
@@ -83,29 +271,7 @@ function ForecastPage() {
   const actions = (
     <LinkButton variant="ghost" icon={FlaskIcon} to={`/scenarios?horizon=${horizon}&mode=${mode}`}>{t("What If")}</LinkButton>
   )
-  const viewRow = (
-    <ViewRow>
-      <SegmentedControl
-        label={t("Forecast horizon")}
-        value={horizon}
-        options={[
-          { value: "3", label: isDesktop ? t("3 months") : "3M" },
-          { value: "6", label: isDesktop ? t("6 months") : "6M" },
-          { value: "12", label: isDesktop ? t("12 months") : "12M" },
-        ]}
-        onChange={(next) => update({ horizon: next, peek: null })}
-      />
-      <SegmentedControl
-        label={t("Forecast model")}
-        value={mode}
-        options={[
-          { value: "recurring", label: t("Recurring only") },
-          { value: "full", label: t("With estimates") },
-        ]}
-        onChange={(next) => update({ mode: next })}
-      />
-    </ViewRow>
-  )
+  const viewRow = <ForecastViewRow horizon={horizon} mode={mode} onChange={update} />
   if (forecast.isLoading) {
     return (
       <Panel title={t("Forecast")} actions={actions} viewRow={viewRow}>
@@ -146,46 +312,11 @@ function ForecastPage() {
   const low = [data.start_balance_cents, ...months.map((row) => row.end_balance_p10_cents)]
   const high = [data.start_balance_cents, ...months.map((row) => row.end_balance_p90_cents)]
 
-  const count = data.model.history_months
-  const history = (count === 1 ? t("{count} month", { count: count }) : t("{count} months", { count: count }))
-  const modelNote =
-    data.model.method === "recurring_only"
-      ? t("Recurring commitments only.")
-      : data.model.method === "seasonal_average"
-        ? t("Seasonal average based on {history} of data.", { history })
-        : t("Recent average based on {history} of data.", { history })
-
-  const belowZero: Metric = (() => {
-    if (data.start_balance_cents < 0) return { label: t("Below zero"), value: t("Today") }
-    if (summary.months_until_negative !== null) {
-      return { label: t("Below zero"), value: monthAt(months, summary.months_until_negative), detail: t("likely") }
-    }
-    if (summary.risk_months_until_negative !== null) {
-      const riskMonth = summary.risk_months_until_negative
-      return {
-        label: t("Below zero"),
-        value: t("Not expected"),
-        detail: riskMonth === 0
-          ? t("possible this month within the {range}", { range: RANGE_LABEL })
-          : t("possible in {month} within the {range}", { month: monthAt(months, riskMonth), range: RANGE_LABEL }),
-      }
-    }
-    return { label: t("Below zero"), value: t("Not expected") }
-  })()
+  const modelNote = forecastModelNote(data.model)
+  const belowZero = belowZeroMetric(data)
 
   const metrics: Metric[] = [
-    {
-      label: last ? t("Balance in {value}", { value: MONTH_YEAR.format(monthDate(last.month)) }) : t("Balance"),
-      value: <Amount cents={summary.projected_balance_cents} decimals={false} />,
-      detail:
-        summary.projected_balance_p10_cents !== null && summary.projected_balance_p90_cents !== null ? (
-          <>
-            {RANGE_LABEL} <AmountRange low={summary.projected_balance_p10_cents} high={summary.projected_balance_p90_cents} />
-          </>
-        ) : (
-          t("after {horizon} months", { horizon })
-        ),
-    },
+    balanceMetric(summary, last, horizon),
     {
       label: t("Average monthly net"),
       value: (
@@ -208,94 +339,7 @@ function ForecastPage() {
 
   const peekRow = months.find((row) => row.month === peekMonth)
   const peek = peekRow ? (
-    <Peek parent={t("Forecast")} title={MONTH_LONG.format(monthDate(peekRow.month))} onClose={closePeek}>
-      <PeekHeadline title={MONTH_LONG.format(monthDate(peekRow.month))} figure={<Amount cents={peekRow.end_balance_cents} />} />
-      <PropertyList>
-        {peekRow.end_balance_p10_cents !== null && peekRow.end_balance_p90_cents !== null ? (
-          <Property label={RANGE_LABEL}>
-            <AmountRange low={peekRow.end_balance_p10_cents} high={peekRow.end_balance_p90_cents} />
-          </Property>
-        ) : null}
-        <Property label={t("Lowest")}>
-          <Amount cents={peekRow.minimum_balance_cents} tone={peekRow.minimum_balance_cents < 0 ? "over" : undefined} />
-        </Property>
-        <Property label={t("Income")}>
-          <Amount cents={peekRow.projected_income_cents} kind="income" />
-        </Property>
-        <Property label={t("Expenses")}>
-          <Amount cents={peekRow.projected_expenses_cents} kind="expense" />
-        </Property>
-        <Property label={t("Net")}>
-          <Amount cents={peekRow.projected_net_cents} kind="signed" />
-        </Property>
-      </PropertyList>
-      <PeekSection title={t("Recurring")}>
-        {peekRow.breakdown.recurring_rules.length ? (
-          <List flat label={t("Recurring")}>
-            {peekRow.breakdown.recurring_rules.map((rule, index) => (
-              <Row key={`${rule.rule_id}-${index}`} columns={ITEM_COLUMNS}>
-                <CategoryGlyph
-                  color={categoryColors(rule.category_id)}
-                  icon={rule.category_id === null ? null : iconFor.get(rule.category_id)}
-                  name={rule.category_name ?? rule.name}
-                />
-                <Cell>{rule.name}</Cell>
-                <AmountCell>
-                  <Amount cents={rule.amount_cents} kind={rule.type === "income" ? "income" : "expense"} />
-                </AmountCell>
-              </Row>
-            ))}
-          </List>
-        ) : (
-          <EmptyState inline>{t("None")}</EmptyState>
-        )}
-      </PeekSection>
-      {mode === "full" ? (
-        <PeekSection title={t("Estimated")}>
-          {peekRow.breakdown.variable_estimates.length || peekRow.breakdown.variable_income_estimates.length ? (
-            <List flat label={t("Estimated")}>
-              {peekRow.breakdown.variable_income_estimates.map((entry) => (
-                <Row key={`income-${entry.category_id}`} columns={ITEM_COLUMNS}>
-                  <CategoryGlyph color={categoryColors(entry.category_id)} icon={entry.icon} name={entry.name} />
-                  <Cell>{categoryLabel(entry.name)}</Cell>
-                  <AmountCell>
-                    <Amount cents={entry.amount_cents} kind="income" />
-                  </AmountCell>
-                </Row>
-              ))}
-              {peekRow.breakdown.variable_estimates.map((entry) => (
-                <Row key={`expense-${entry.category_id}`} columns={ITEM_COLUMNS}>
-                  <CategoryGlyph color={categoryColors(entry.category_id)} icon={entry.icon} name={entry.name} />
-                  <Cell>{categoryLabel(entry.name)}</Cell>
-                  <AmountCell>
-                    <Amount cents={entry.amount_cents} kind="expense" />
-                  </AmountCell>
-                </Row>
-              ))}
-            </List>
-          ) : (
-            <EmptyState inline>{t("None")}</EmptyState>
-          )}
-        </PeekSection>
-      ) : null}
-      <PeekSection title={t("One-time")}>
-        {peekRow.breakdown.one_time_events.length ? (
-          <List flat label={t("One-time")}>
-            {peekRow.breakdown.one_time_events.map((event, index) => (
-              <Row key={`${event.name}-${index}`} columns={ITEM_COLUMNS}>
-                <span />
-                <Cell>{event.name}</Cell>
-                <AmountCell>
-                  <Amount cents={event.amount_cents} kind={event.type === "income" ? "income" : "expense"} />
-                </AmountCell>
-              </Row>
-            ))}
-          </List>
-        ) : (
-          <EmptyState inline>{t("None")}</EmptyState>
-        )}
-      </PeekSection>
-    </Peek>
+    <ForecastMonthPeek row={peekRow} mode={mode} categoryColors={categoryColors} iconFor={iconFor} onClose={closePeek} />
   ) : null
 
   return (

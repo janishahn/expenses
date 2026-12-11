@@ -310,7 +310,249 @@ function AdjustmentForm({
   )
 }
 
-// oxlint-disable-next-line complexity
+function scenarioParams(searchParams: URLSearchParams): { horizon: Horizon; mode: Mode } {
+  const horizonParam = searchParams.get("horizon")
+  const horizon: Horizon = horizonParam === "3" || horizonParam === "12" ? horizonParam : "6"
+  const mode: Mode = searchParams.get("mode")?.toLowerCase() === "recurring" ? "recurring" : "full"
+  return { horizon, mode }
+}
+
+function ScenarioViewRow({
+  horizon,
+  mode,
+  onChange,
+}: {
+  horizon: Horizon
+  mode: Mode
+  onChange: (values: Record<string, string | null>) => void
+}) {
+  const isDesktop = useIsDesktop()
+  return (
+    <ViewRow>
+      <SegmentedControl
+        label={t("Scenario horizon")}
+        value={horizon}
+        options={[
+          { value: "3", label: isDesktop ? "3 months" : "3M" },
+          { value: "6", label: isDesktop ? "6 months" : "6M" },
+          { value: "12", label: isDesktop ? "12 months" : "12M" },
+        ]}
+        onChange={(next) => onChange({ horizon: next })}
+      />
+      <SegmentedControl
+        label={t("Scenario model")}
+        value={mode}
+        options={[
+          { value: "recurring", label: t("Recurring only") },
+          { value: "full", label: t("With estimates") },
+        ]}
+        onChange={(next) => onChange({ mode: next })}
+      />
+    </ViewRow>
+  )
+}
+
+function describeModification(row: ScenarioModification, rules: RuleRow[], expenseCategories: CategoryRow[]): ReactNode {
+  const ruleName = (id: number) => rules.find((rule) => rule.id === id)?.name || "rule"
+  switch (row.type) {
+    case "remove_rule":
+      return t("Cancel {value}", { value: ruleName(row.rule_id) })
+    case "add_rule":
+      return (
+        <>
+          {row.name} {t("at")} <Amount cents={row.amount_cents} kind={row.tx_type} decimals={false} /> {INTERVAL_TEXT[row.interval]}
+        </>
+      )
+    case "modify_rule":
+      return (
+        <>
+          {ruleName(row.rule_id)}{" "}
+          <Amount
+            cents={row.new_amount_cents}
+            decimals={false}
+            currency={rules.find((rule) => rule.id === row.rule_id)?.currency_code}
+          />{" "}{t("from")}{" "}
+          {MONTH_YEAR.format(monthDate(row.effective_month))}
+        </>
+      )
+    case "one_time":
+      return t("{name} in {month}", { name: row.name, month: MONTH_YEAR.format(monthDate(row.month)) })
+    case "adjust_category":
+      return (
+        <>
+          {categoryLabel(expenseCategories.find((category) => category.id === row.category_id)?.name) ?? t("Category")} {t("at")}{" "}
+          <Amount cents={row.new_monthly_cents} decimals={false} /> {t("per month")}</>
+      )
+  }
+}
+
+function scenarioMetrics(
+  base: ForecastProjection,
+  result: { result: ScenarioResponse; adjustments: ScenarioModification[] } | undefined,
+  horizon: Horizon,
+  lastName: string | null,
+): Metric[] {
+  const difference = result?.result.impact.final_delta_cents ?? null
+  return [
+    {
+      label: lastName ? t("Baseline in {lastName}", { lastName }) : t("Baseline"),
+      value: <Amount cents={base.summary.projected_balance_cents} decimals={false} />,
+    },
+    {
+      label: lastName ? t("Scenario in {lastName}", { lastName }) : t("Scenario"),
+      value: <Amount cents={result?.result.summary.projected_balance_cents ?? base.summary.projected_balance_cents} decimals={false} />,
+      detail: result
+        ? (result.adjustments.length === 1 ? t("after {count} adjustment", { count: result.adjustments.length }) : t("after {count} adjustments", { count: result.adjustments.length }))
+        : undefined,
+    },
+    {
+      label: t("Difference"),
+      value:
+        difference === null ? (
+          t("No changes")
+        ) : (
+          <Amount cents={difference} kind="signed" decimals={false} tone={difference > 0 ? "income" : undefined} />
+        ),
+      detail: t("over {horizon} months", { horizon }),
+    },
+  ]
+}
+
+function AdjustmentsSheet({
+  modifications,
+  draft,
+  rules,
+  categories,
+  scenarioFailed,
+  onDraftChange,
+  onAdd,
+  onModificationsChange,
+}: {
+  modifications: ScenarioModification[]
+  draft: ModificationType | null
+  rules: RuleRow[]
+  categories: CategoryRow[]
+  scenarioFailed: boolean
+  onDraftChange: (type: ModificationType | null) => void
+  onAdd: (modification: ScenarioModification) => void
+  onModificationsChange: (next: ScenarioModification[]) => void
+}) {
+  const isDesktop = useIsDesktop()
+  return (
+    <Sheet
+      title={t("Adjustments")}
+      meta={modifications.length || undefined}
+      actions={
+        <Menu label={t("Add adjustment")} trigger={<Button variant="quiet" icon={PlusIcon}>{t("Add")}</Button>}>
+          {KINDS.map((kind) => (
+            <MenuItem key={kind.type} icon={kind.icon} onSelect={() => onDraftChange(kind.type)}>
+              {kind.label}
+            </MenuItem>
+          ))}
+        </Menu>
+      }
+    >
+      {draft ? (
+        <AdjustmentForm
+          key={draft}
+          type={draft}
+          rules={rules}
+          categories={categories}
+          full={modifications.length >= MAX_ADJUSTMENTS}
+          onTypeChange={onDraftChange}
+          onAdd={onAdd}
+          onCancel={() => onDraftChange(null)}
+        />
+      ) : null}
+      {scenarioFailed ? (
+        <Status icon={WarningIcon} tone="bad">{t("Unable to calculate this scenario.")}</Status>
+      ) : null}
+      {modifications.length ? (
+        <List flat label={t("Adjustments")}>
+          {modifications.map((row) => (
+            <Row key={row.id} columns={ADJUSTMENT_COLUMNS}>
+              <IconGlyph icon={KIND_ICON[row.type]} />
+              <Cell wrap>{describeModification(row, rules, categories)}</Cell>
+              <RowActions reveal={isDesktop}>
+                <IconButton
+                  icon={XIcon}
+                  label={t("Remove adjustment")}
+                  size="small"
+                  onClick={() => onModificationsChange(modifications.filter((entry) => entry.id !== row.id))}
+                />
+              </RowActions>
+            </Row>
+          ))}
+        </List>
+      ) : draft ? null : (
+        <EmptyState inline>{t("No adjustments")}</EmptyState>
+      )}
+    </Sheet>
+  )
+}
+
+function ImpactTable({
+  months,
+  impact,
+  adjustments,
+  describe,
+}: {
+  months: ForecastProjection["months"]
+  impact: ScenarioResponse["impact"]
+  adjustments: ScenarioModification[]
+  describe: (row: ScenarioModification) => ReactNode
+}) {
+  const impactMonth = (month: string, index: number) => {
+    const date = monthDate(month)
+    if (index) return SHORT_MONTH.format(date)
+    return `${SHORT_MONTH.format(new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - 1, 1)))}–${SHORT_MONTH.format(date)}`
+  }
+  const wideImpact = months.length > 6
+  const impactColumns: Columns = {
+    columns: wideImpact
+      ? `minmax(160px, 1fr) repeat(${months.length}, 80px) 104px`
+      : `minmax(48px, 1fr) repeat(${months.length}, minmax(80px, 88px)) 104px`,
+    narrowColumns: "minmax(0, 1fr) 104px",
+  }
+  const impactMinWidth = wideImpact ? 28 + 160 + months.length * (80 + 12) + 12 + 104 : undefined
+  return (
+    <List scroll={false} label={t("Impact by adjustment")} minWidth={impactMinWidth}>
+      <ListHead {...impactColumns}>
+        <span>{t("Adjustment")}</span>
+        {months.map((row, index) => (
+          <Cell key={row.month} align="right" hide="narrow">
+            {impactMonth(row.month, index)}
+          </Cell>
+        ))}
+        <Cell align="right">{t("Total")}</Cell>
+      </ListHead>
+      {impact.by_modification.map((row) => (
+        <Row key={row.index} {...impactColumns}>
+          <Cell>{adjustments[row.index] ? describe(adjustments[row.index]) : null}</Cell>
+          {monthlyChange(row.monthly_delta).map((cents, index) => <ChangeCell key={index} cents={cents} />)}
+          <Cell align="right" strong>
+            <Amount cents={row.final_delta_cents} kind="signed" decimals={false} />
+          </Cell>
+        </Row>
+      ))}
+      {impact.by_modification.length > 1 ? (
+        <Row {...impactColumns}>
+          <Cell strong>{t("Total")}</Cell>
+          {monthlyChange(impact.monthly_delta).map((cents, index) => <ChangeCell key={index} cents={cents} />)}
+          <Cell align="right" strong>
+            <Amount
+              cents={impact.final_delta_cents}
+              kind="signed"
+              decimals={false}
+              tone={impact.final_delta_cents > 0 ? "income" : undefined}
+            />
+          </Cell>
+        </Row>
+      ) : null}
+    </List>
+  )
+}
+
 function ScenariosPage() {
   const isDesktop = useIsDesktop()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -321,9 +563,7 @@ function ScenariosPage() {
   }
   const [draft, setDraft] = useState<ModificationType | null>(null)
 
-  const horizonParam = searchParams.get("horizon")
-  const horizon: Horizon = horizonParam === "3" || horizonParam === "12" ? horizonParam : "6"
-  const mode: Mode = searchParams.get("mode")?.toLowerCase() === "recurring" ? "recurring" : "full"
+  const { horizon, mode } = scenarioParams(searchParams)
 
   const recurring = useQuery({
     queryKey: ["recurring"],
@@ -361,29 +601,7 @@ function ScenariosPage() {
       >{t("Clear all adjustments")}</MenuItem>
     </Menu>
   )
-  const viewRow = (
-    <ViewRow>
-      <SegmentedControl
-        label={t("Scenario horizon")}
-        value={horizon}
-        options={[
-          { value: "3", label: isDesktop ? "3 months" : "3M" },
-          { value: "6", label: isDesktop ? "6 months" : "6M" },
-          { value: "12", label: isDesktop ? "12 months" : "12M" },
-        ]}
-        onChange={(next) => update({ horizon: next })}
-      />
-      <SegmentedControl
-        label={t("Scenario model")}
-        value={mode}
-        options={[
-          { value: "recurring", label: t("Recurring only") },
-          { value: "full", label: t("With estimates") },
-        ]}
-        onChange={(next) => update({ mode: next })}
-      />
-    </ViewRow>
-  )
+  const viewRow = <ScenarioViewRow horizon={horizon} mode={mode} onChange={update} />
   if (baseline.isLoading) {
     return (
       <Panel title={t("What If")} actions={actions} viewRow={viewRow}>
@@ -402,39 +620,7 @@ function ScenariosPage() {
   const rules = recurring.data?.rules ?? []
   const expenseCategories = recurring.data?.categories.filter((row) => row.type === "expense") ?? []
 
-  const describe = (row: ScenarioModification): ReactNode => {
-    const ruleName = (id: number) => rules.find((rule) => rule.id === id)?.name || "rule"
-    switch (row.type) {
-      case "remove_rule":
-        return t("Cancel {value}", { value: ruleName(row.rule_id) })
-      case "add_rule":
-        return (
-          <>
-            {row.name} {t("at")} <Amount cents={row.amount_cents} kind={row.tx_type} decimals={false} /> {INTERVAL_TEXT[row.interval]}
-          </>
-        )
-      case "modify_rule":
-        return (
-          <>
-            {ruleName(row.rule_id)}{" "}
-            <Amount
-              cents={row.new_amount_cents}
-              decimals={false}
-              currency={rules.find((rule) => rule.id === row.rule_id)?.currency_code}
-            />{" "}{t("from")}{" "}
-            {MONTH_YEAR.format(monthDate(row.effective_month))}
-          </>
-        )
-      case "one_time":
-        return t("{name} in {month}", { name: row.name, month: MONTH_YEAR.format(monthDate(row.month)) })
-      case "adjust_category":
-        return (
-          <>
-            {categoryLabel(expenseCategories.find((category) => category.id === row.category_id)?.name) ?? t("Category")} {t("at")}{" "}
-            <Amount cents={row.new_monthly_cents} decimals={false} /> {t("per month")}</>
-        )
-    }
-  }
+  const describe = (row: ScenarioModification) => describeModification(row, rules, expenseCategories)
 
   const result = modifications.length ? scenario.data : undefined
   const base = result?.result.baseline ?? baseline.data
@@ -444,7 +630,6 @@ function ScenariosPage() {
   const scenarioValues = result
     ? [result.result.start_balance_cents, ...result.result.months.map((row) => row.end_balance_cents)]
     : null
-  const difference = result?.result.impact.final_delta_cents ?? null
 
   const labels = [
     t("Today"),
@@ -453,36 +638,9 @@ function ScenariosPage() {
     ),
   ]
   const monthName = (index: number) => (index === 0 ? t("Today") : MONTH_YEAR.format(monthDate(months[index - 1].month)))
-  const impactMonth = (month: string, index: number) => {
-    const date = monthDate(month)
-    if (index) return SHORT_MONTH.format(date)
-    return `${SHORT_MONTH.format(new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - 1, 1)))}–${SHORT_MONTH.format(date)}`
-  }
   const lastName = lastMonth ? MONTH_YEAR.format(monthDate(lastMonth.month)) : null
 
-  const metrics: Metric[] = [
-    {
-      label: lastName ? t("Baseline in {lastName}", { lastName }) : t("Baseline"),
-      value: <Amount cents={base.summary.projected_balance_cents} decimals={false} />,
-    },
-    {
-      label: lastName ? t("Scenario in {lastName}", { lastName }) : t("Scenario"),
-      value: <Amount cents={result?.result.summary.projected_balance_cents ?? base.summary.projected_balance_cents} decimals={false} />,
-      detail: result
-        ? (result.adjustments.length === 1 ? t("after {count} adjustment", { count: result.adjustments.length }) : t("after {count} adjustments", { count: result.adjustments.length }))
-        : undefined,
-    },
-    {
-      label: t("Difference"),
-      value:
-        difference === null ? (
-          t("No changes")
-        ) : (
-          <Amount cents={difference} kind="signed" decimals={false} tone={difference > 0 ? "income" : undefined} />
-        ),
-      detail: t("over {horizon} months", { horizon }),
-    },
-  ]
+  const metrics = scenarioMetrics(base, result, horizon, lastName)
 
   const legend: LegendEntry[] = scenarioValues
     ? [
@@ -493,14 +651,6 @@ function ScenariosPage() {
     : [{ key: "baseline", label: t("Baseline"), color: "var(--ink)", mark: "line" }]
 
   const impact = result?.result.impact
-  const wideImpact = months.length > 6
-  const impactColumns: Columns = {
-    columns: wideImpact
-      ? `minmax(160px, 1fr) repeat(${months.length}, 80px) 104px`
-      : `minmax(48px, 1fr) repeat(${months.length}, minmax(80px, 88px)) 104px`,
-    narrowColumns: "minmax(0, 1fr) 104px",
-  }
-  const impactMinWidth = wideImpact ? 28 + 160 + months.length * (80 + 12) + 12 + 104 : undefined
 
   const addModification = (modification: ScenarioModification) => {
     setModifications([...modifications, modification])
@@ -508,55 +658,16 @@ function ScenariosPage() {
   }
 
   const adjustments = (
-    <Sheet
-      title={t("Adjustments")}
-      meta={modifications.length || undefined}
-      actions={
-        <Menu label={t("Add adjustment")} trigger={<Button variant="quiet" icon={PlusIcon}>{t("Add")}</Button>}>
-          {KINDS.map((kind) => (
-            <MenuItem key={kind.type} icon={kind.icon} onSelect={() => setDraft(kind.type)}>
-              {kind.label}
-            </MenuItem>
-          ))}
-        </Menu>
-      }
-    >
-      {draft ? (
-        <AdjustmentForm
-          key={draft}
-          type={draft}
-          rules={rules}
-          categories={expenseCategories}
-          full={modifications.length >= MAX_ADJUSTMENTS}
-          onTypeChange={setDraft}
-          onAdd={addModification}
-          onCancel={() => setDraft(null)}
-        />
-      ) : null}
-      {scenario.isError ? (
-        <Status icon={WarningIcon} tone="bad">{t("Unable to calculate this scenario.")}</Status>
-      ) : null}
-      {modifications.length ? (
-        <List flat label={t("Adjustments")}>
-          {modifications.map((row) => (
-            <Row key={row.id} columns={ADJUSTMENT_COLUMNS}>
-              <IconGlyph icon={KIND_ICON[row.type]} />
-              <Cell wrap>{describe(row)}</Cell>
-              <RowActions reveal={isDesktop}>
-                <IconButton
-                  icon={XIcon}
-                  label={t("Remove adjustment")}
-                  size="small"
-                  onClick={() => setModifications(modifications.filter((entry) => entry.id !== row.id))}
-                />
-              </RowActions>
-            </Row>
-          ))}
-        </List>
-      ) : draft ? null : (
-        <EmptyState inline>{t("No adjustments")}</EmptyState>
-      )}
-    </Sheet>
+    <AdjustmentsSheet
+      modifications={modifications}
+      draft={draft}
+      rules={rules}
+      categories={expenseCategories}
+      scenarioFailed={scenario.isError}
+      onDraftChange={setDraft}
+      onAdd={addModification}
+      onModificationsChange={setModifications}
+    />
   )
 
   return (
@@ -657,42 +768,7 @@ function ScenariosPage() {
                 />
               )}
             </ChartCard>
-            {impact && result ? (
-              <List scroll={false} label={t("Impact by adjustment")} minWidth={impactMinWidth}>
-                <ListHead {...impactColumns}>
-                  <span>{t("Adjustment")}</span>
-                  {months.map((row, index) => (
-                    <Cell key={row.month} align="right" hide="narrow">
-                      {impactMonth(row.month, index)}
-                    </Cell>
-                  ))}
-                  <Cell align="right">{t("Total")}</Cell>
-                </ListHead>
-                {impact.by_modification.map((row) => (
-                  <Row key={row.index} {...impactColumns}>
-                    <Cell>{result.adjustments[row.index] ? describe(result.adjustments[row.index]) : null}</Cell>
-                    {monthlyChange(row.monthly_delta).map((cents, index) => <ChangeCell key={index} cents={cents} />)}
-                    <Cell align="right" strong>
-                      <Amount cents={row.final_delta_cents} kind="signed" decimals={false} />
-                    </Cell>
-                  </Row>
-                ))}
-                {impact.by_modification.length > 1 ? (
-                  <Row {...impactColumns}>
-                    <Cell strong>{t("Total")}</Cell>
-                    {monthlyChange(impact.monthly_delta).map((cents, index) => <ChangeCell key={index} cents={cents} />)}
-                    <Cell align="right" strong>
-                      <Amount
-                        cents={impact.final_delta_cents}
-                        kind="signed"
-                        decimals={false}
-                        tone={impact.final_delta_cents > 0 ? "income" : undefined}
-                      />
-                    </Cell>
-                  </Row>
-                ) : null}
-              </List>
-            ) : null}
+            {impact && result ? <ImpactTable months={months} impact={impact} adjustments={result.adjustments} describe={describe} /> : null}
           </>
         }
       />

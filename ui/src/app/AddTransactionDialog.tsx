@@ -37,6 +37,46 @@ function sameName(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase()
 }
 
+function tagsAccessibleName(tags: string[]): string | undefined {
+  return tags.length ? t("Tags {value}", { value: tags.join(", ") }) : undefined
+}
+
+function tagsPillLabel(tags: string[]): string {
+  if (tags.length === 1) return tags[0]
+  return tags.length ? t("{length} tags", { length: tags.length }) : t("Tags")
+}
+
+function TemplatePills({
+  templates,
+  onApply,
+  onManage,
+}: {
+  templates: TemplateRow[]
+  onApply: (template: TemplateRow) => void
+  onManage: () => void
+}) {
+  return (
+    <>
+      {templates.map((template) => (
+        <Pill
+          key={template.id}
+          leading={
+            <CategoryGlyph
+              color={template.category?.color}
+              icon={template.category?.icon}
+              name={template.category?.name ?? template.name}
+            />
+          }
+          onClick={() => onApply(template)}
+        >
+          {template.name}
+        </Pill>
+      ))}
+      <Button variant="ghost" onClick={onManage}>{t("Manage")}</Button>
+    </>
+  )
+}
+
 function DateChip({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState(value)
@@ -75,7 +115,6 @@ function DateChip({ value, onChange }: { value: string; onChange: (value: string
   )
 }
 
-// oxlint-disable-next-line complexity
 function AddTransactionDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
@@ -230,30 +269,14 @@ function AddTransactionDialog({ open, onClose }: { open: boolean; onClose: () =>
       }
       templates={
         templates.length ? (
-          <>
-            {templates.map((template) => (
-              <Pill
-                key={template.id}
-                leading={
-                  <CategoryGlyph
-                    color={template.category?.color}
-                    icon={template.category?.icon}
-                    name={template.category?.name ?? template.name}
-                  />
-                }
-                onClick={() => applyTemplate(template)}
-              >
-                {template.name}
-              </Pill>
-            ))}
-            <Button
-              variant="ghost"
-              onClick={() => {
-                onClose()
-                navigate("/templates")
-              }}
-            >{t("Manage")}</Button>
-          </>
+          <TemplatePills
+            templates={templates}
+            onApply={applyTemplate}
+            onManage={() => {
+              onClose()
+              navigate("/templates")
+            }}
+          />
         ) : null
       }
       submitLabel={t("Add transaction")}
@@ -300,8 +323,8 @@ function AddTransactionDialog({ open, onClose }: { open: boolean; onClose: () =>
           selected={tags}
           onChange={changeTags}
           trigger={
-            <Pill icon={TagIcon} set={tags.length > 0} aria-label={tags.length ? t("Tags {value}", { value: tags.join(", ") }) : undefined}>
-              {tags.length === 1 ? tags[0] : tags.length ? t("{length} tags", { length: tags.length }) : t("Tags")}
+            <Pill icon={TagIcon} set={tags.length > 0} aria-label={tagsAccessibleName(tags)}>
+              {tagsPillLabel(tags)}
             </Pill>
           }
         />

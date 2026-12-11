@@ -1,5 +1,5 @@
 import { t } from "../i18n/messages"
-import { useRef, useState, type ReactElement } from "react"
+import { useRef, useState, type ReactElement, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { Icon } from "@phosphor-icons/react"
 import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react/ArrowCounterClockwise"
@@ -303,18 +303,177 @@ function ResolvedRowPeek({
   )
 }
 
-// oxlint-disable-next-line complexity
-function ReconciliationPage() {
-  const categoryColors = useCategoryColors()
-  const queryClient = useQueryClient()
-  const isDesktop = useIsDesktop()
-  const [searchParams, setSearchParams] = useSearchParams()
+function reconcileParams(searchParams: URLSearchParams): {
+  view: View
+  account: string | null
+  outcome: BankRowResolution | null
+  page: number
+  peekId: number | null
+} {
   const view: View = searchParams.get("view") === "resolved" ? "resolved" : "open"
   const account = searchParams.get("account")
   const outcomeParam = searchParams.get("outcome")
   const outcome = outcomeParam === "matched" || outcomeParam === "created" || outcomeParam === "ignored" ? outcomeParam : null
   const page = Math.max(1, Number(searchParams.get("page")) || 1)
   const peekId = Number(searchParams.get("peek")) || null
+  return { view, account, outcome, page, peekId }
+}
+
+function matchedTitle(row: BankStatementRow): string {
+  return row.suggested_transaction ? candidateTitle(row.suggested_transaction) : bankRowTitle(row)
+}
+
+function ImportStatementButton({ disabled, onClick }: { disabled?: boolean; onClick?: () => void }) {
+  const isDesktop = useIsDesktop()
+  return (
+    <Button variant="primary" icon={UploadSimpleIcon} aria-label={t("Import statement")} disabled={disabled} onClick={onClick}>
+      {isDesktop ? t("Import statement") : t("Import")}
+    </Button>
+  )
+}
+
+function pastLastPage(data: BankRowsPage, page: number, placeholder: boolean, pendingCount: number): boolean {
+  return !data.items.length && page > 1 && data.total > 0 && !placeholder && pendingCount === 0
+}
+
+function ReconcileViewRow({
+  view,
+  account,
+  outcome,
+  accounts,
+  openTotal,
+  onUpdate,
+}: {
+  view: View
+  account: string | null
+  outcome: BankRowResolution | null
+  accounts: BankAccount[]
+  openTotal: number | undefined
+  onUpdate: (changes: Record<string, string | null>) => void
+}) {
+  const isDesktop = useIsDesktop()
+  const latestImport = [...accounts]
+    .filter((entry) => entry.last_import_at && (!account || entry.label === account))
+    .sort((a, b) => (b.last_import_at ?? "").localeCompare(a.last_import_at ?? ""))[0]
+  return (
+    <ViewRow end={isDesktop && latestImport?.last_import_at ? t("{label} last imported {value}", { label: latestImport.label, value: shortDateLabel(latestImport.last_import_at.slice(0, 10)) }) : null}>
+      <SegmentedControl
+        label={t("Reconcile view")}
+        value={view}
+        options={[
+          { value: "open", label: t("To review"), count: openTotal || undefined },
+          { value: "resolved", label: t("Resolved") },
+        ]}
+        onChange={(next) => onUpdate({ view: next === "open" ? null : next, outcome: null, page: null, peek: null })}
+      />
+      {accounts.length ? (
+        <Menu
+          label={t("Account")}
+          align="start"
+          trigger={
+            <Pill icon={BankIcon} set={account !== null}>
+              {account ?? t("All accounts")}
+            </Pill>
+          }
+        >
+          <MenuItem checked={account === null} onSelect={() => onUpdate({ account: null, page: null, peek: null })}>{t("All accounts")}</MenuItem>
+          {accounts.map((entry) => (
+            <MenuItem
+              key={entry.label}
+              checked={account === entry.label}
+              onSelect={() => onUpdate({ account: entry.label, page: null, peek: null })}
+            >
+              {entry.label}
+            </MenuItem>
+          ))}
+        </Menu>
+      ) : null}
+      {view === "resolved" ? (
+        <Menu
+          label={t("Outcome")}
+          align="start"
+          trigger={
+            <Pill icon={FunnelIcon} set={outcome !== null} aria-label={t("Outcome: {value}", { value: outcome ? OUTCOMES[outcome].label : t("All outcomes") })}>
+              {isDesktop || outcome ? (outcome ? OUTCOMES[outcome].label : t("All outcomes")) : null}
+            </Pill>
+          }
+        >
+          <MenuItem checked={outcome === null} onSelect={() => onUpdate({ outcome: null, page: null, peek: null })}>{t("All outcomes")}</MenuItem>
+          {(Object.keys(OUTCOMES) as BankRowResolution[]).map((key) => (
+            <MenuItem
+              key={key}
+              icon={OUTCOMES[key].icon}
+              checked={outcome === key}
+              onSelect={() => onUpdate({ outcome: key, page: null, peek: null })}
+            >
+              {OUTCOMES[key].label}
+            </MenuItem>
+          ))}
+        </Menu>
+      ) : null}
+    </ViewRow>
+  )
+}
+
+function reconcileFooter({
+  items,
+  total,
+  page,
+  placeholder,
+  hasAccounts,
+  view,
+  outcome,
+  onUpdate,
+  onImport,
+}: {
+  items: BankStatementRow[]
+  total: number
+  page: number
+  placeholder: boolean
+  hasAccounts: boolean
+  view: View
+  outcome: BankRowResolution | null
+  onUpdate: (changes: Record<string, string | null>) => void
+  onImport: () => void
+}): ReactNode {
+  const first = (page - 1) * PAGE_SIZE + 1
+  return items.length ? (
+    total > items.length || page > 1 ? (
+      <ListFooter>
+        {first}–{first + items.length - 1} {t("of")} {total}
+        <IconButton icon={CaretLeftIcon} label={t("Previous page")} disabled={page <= 1} onClick={() => onUpdate({ page: String(page - 1), peek: null })} />
+        <IconButton
+          icon={CaretRightIcon}
+          label={t("Next page")}
+          disabled={first + items.length - 1 >= total}
+          onClick={() => onUpdate({ page: String(page + 1), peek: null })}
+        />
+      </ListFooter>
+    ) : null
+  ) : placeholder ? null : !hasAccounts ? (
+    <EmptyState
+      icon={BankIcon}
+      action={
+        <Button variant="quiet" icon={UploadSimpleIcon} onClick={onImport}>{t("Import statement")}</Button>
+      }
+    >{t("Import a bank statement to check it against your transactions")}</EmptyState>
+  ) : view === "open" ? (
+    <EmptyState
+      icon={CheckCircleIcon}
+      action={
+        <Button variant="quiet" onClick={() => onUpdate({ view: "resolved", page: null, peek: null })}>{t("Show resolved")}</Button>
+      }
+    >{t("Nothing to review")}</EmptyState>
+  ) : (
+    <EmptyState>{outcome ? OUTCOMES[outcome].empty : t("No resolved rows")}</EmptyState>
+  )
+}
+
+function ReconciliationPage() {
+  const categoryColors = useCategoryColors()
+  const queryClient = useQueryClient()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const { view, account, outcome, page, peekId } = reconcileParams(searchParams)
   const [importing, setImporting] = useState(false)
   const [creating, setCreating] = useState<BankStatementRow | null>(null)
   const [ignoring, setIgnoring] = useState<BankStatementRow | null>(null)
@@ -358,76 +517,15 @@ function ReconciliationPage() {
   }
   const accounts = accountsQuery.data?.accounts ?? []
   const openTotal = view === "open" ? rows.data?.total : openCount.data?.total
-  const latestImport = [...accounts]
-    .filter((entry) => entry.last_import_at && (!account || entry.label === account))
-    .sort((a, b) => (b.last_import_at ?? "").localeCompare(a.last_import_at ?? ""))[0]
   const viewRow = (
-    <ViewRow end={isDesktop && latestImport?.last_import_at ? t("{label} last imported {value}", { label: latestImport.label, value: shortDateLabel(latestImport.last_import_at.slice(0, 10)) }) : null}>
-      <SegmentedControl
-        label={t("Reconcile view")}
-        value={view}
-        options={[
-          { value: "open", label: t("To review"), count: openTotal || undefined },
-          { value: "resolved", label: t("Resolved") },
-        ]}
-        onChange={(next) => update({ view: next === "open" ? null : next, outcome: null, page: null, peek: null })}
-      />
-      {accounts.length ? (
-        <Menu
-          label={t("Account")}
-          align="start"
-          trigger={
-            <Pill icon={BankIcon} set={account !== null}>
-              {account ?? t("All accounts")}
-            </Pill>
-          }
-        >
-          <MenuItem checked={account === null} onSelect={() => update({ account: null, page: null, peek: null })}>{t("All accounts")}</MenuItem>
-          {accounts.map((entry) => (
-            <MenuItem
-              key={entry.label}
-              checked={account === entry.label}
-              onSelect={() => update({ account: entry.label, page: null, peek: null })}
-            >
-              {entry.label}
-            </MenuItem>
-          ))}
-        </Menu>
-      ) : null}
-      {view === "resolved" ? (
-        <Menu
-          label={t("Outcome")}
-          align="start"
-          trigger={
-            <Pill icon={FunnelIcon} set={outcome !== null} aria-label={t("Outcome: {value}", { value: outcome ? OUTCOMES[outcome].label : t("All outcomes") })}>
-              {isDesktop || outcome ? (outcome ? OUTCOMES[outcome].label : t("All outcomes")) : null}
-            </Pill>
-          }
-        >
-          <MenuItem checked={outcome === null} onSelect={() => update({ outcome: null, page: null, peek: null })}>{t("All outcomes")}</MenuItem>
-          {(Object.keys(OUTCOMES) as BankRowResolution[]).map((key) => (
-            <MenuItem
-              key={key}
-              icon={OUTCOMES[key].icon}
-              checked={outcome === key}
-              onSelect={() => update({ outcome: key, page: null, peek: null })}
-            >
-              {OUTCOMES[key].label}
-            </MenuItem>
-          ))}
-        </Menu>
-      ) : null}
-    </ViewRow>
+    <ReconcileViewRow view={view} account={account} outcome={outcome} accounts={accounts} openTotal={openTotal} onUpdate={update} />
   )
-  const importLabel = isDesktop ? t("Import statement") : t("Import")
   const loadingPanel = (
     <Panel
       title={t("Reconcile")}
       actions={
         <>
-          <Button variant="primary" icon={UploadSimpleIcon} aria-label={t("Import statement")} disabled>
-            {importLabel}
-          </Button>
+          <ImportStatementButton disabled />
           <IconButton icon={DotsThreeIcon} label={t("More actions")} disabled />
         </>
       }
@@ -447,7 +545,7 @@ function ReconciliationPage() {
   }
 
   const { items, total } = rows.data
-  if (!items.length && page > 1 && total > 0 && !rows.isPlaceholderData && pendingIds.size === 0) {
+  if (pastLastPage(rows.data, page, rows.isPlaceholderData, pendingIds.size)) {
     const next = new URLSearchParams(searchParams)
     next.set("page", String(Math.ceil(total / PAGE_SIZE)))
     return (
@@ -764,37 +862,17 @@ function ReconciliationPage() {
   }
 
   const peekRow = items.find((row) => row.id === peekId) ?? null
-  const first = (page - 1) * PAGE_SIZE + 1
-  const footer = items.length ? (
-    total > items.length || page > 1 ? (
-      <ListFooter>
-        {first}–{first + items.length - 1} {t("of")} {total}
-        <IconButton icon={CaretLeftIcon} label={t("Previous page")} disabled={page <= 1} onClick={() => update({ page: String(page - 1), peek: null })} />
-        <IconButton
-          icon={CaretRightIcon}
-          label={t("Next page")}
-          disabled={first + items.length - 1 >= total}
-          onClick={() => update({ page: String(page + 1), peek: null })}
-        />
-      </ListFooter>
-    ) : null
-  ) : rows.isPlaceholderData ? null : accounts.length === 0 ? (
-    <EmptyState
-      icon={BankIcon}
-      action={
-        <Button variant="quiet" icon={UploadSimpleIcon} onClick={() => setImporting(true)}>{t("Import statement")}</Button>
-      }
-    >{t("Import a bank statement to check it against your transactions")}</EmptyState>
-  ) : view === "open" ? (
-    <EmptyState
-      icon={CheckCircleIcon}
-      action={
-        <Button variant="quiet" onClick={() => update({ view: "resolved", page: null, peek: null })}>{t("Show resolved")}</Button>
-      }
-    >{t("Nothing to review")}</EmptyState>
-  ) : (
-    <EmptyState>{outcome ? OUTCOMES[outcome].empty : t("No resolved rows")}</EmptyState>
-  )
+  const footer = reconcileFooter({
+    items,
+    total,
+    page,
+    placeholder: rows.isPlaceholderData,
+    hasAccounts: accounts.length > 0,
+    view,
+    outcome,
+    onUpdate: update,
+    onImport: () => setImporting(true),
+  })
 
   const openRow = (row: BankStatementRow, status: OpenStatus) => (
     <Row key={row.id} {...OPEN_COLUMNS} label={bankRowTitle(row)} selected={row.id === peekId} onOpen={() => openPeek(row.id)}>
@@ -877,9 +955,7 @@ function ReconciliationPage() {
       layout="fill"
       actions={
         <>
-          <Button variant="primary" icon={UploadSimpleIcon} aria-label={t("Import statement")} onClick={() => setImporting(true)}>
-            {importLabel}
-          </Button>
+          <ImportStatementButton onClick={() => setImporting(true)} />
           <Menu label={t("More actions")} trigger={<IconButton icon={DotsThreeIcon} label={t("More actions")} />}>
             <MenuItem
               icon={EyeSlashIcon}
@@ -989,7 +1065,7 @@ function ReconciliationPage() {
       ) : null}
       {reopening ? (
         <ReopenCreatedDialog
-          transactionTitle={reopening.suggested_transaction ? candidateTitle(reopening.suggested_transaction) : bankRowTitle(reopening)}
+          transactionTitle={matchedTitle(reopening)}
           pending={pendingIds.has(reopening.id)}
           onClose={() => setReopening(null)}
           onReopen={(trash) => void reopenRow(reopening, trash)}

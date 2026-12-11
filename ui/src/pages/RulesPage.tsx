@@ -394,7 +394,14 @@ function BudgetsMenu({
   )
 }
 
-// oxlint-disable-next-line complexity
+function addRulePreviewText(preview: ReturnType<typeof useRulePreview>) {
+  if (preview.isError) return getApiErrorMessage(preview.error, t("Preview unavailable"))
+  if (!preview.data) return null
+  const matches = preview.data.matches_count
+  if (!matches) return t("No recent matches")
+  return matches === 1 ? t("Matches {count} recent transaction", { count: matches }) : t("Matches {count} recent transactions", { count: matches })
+}
+
 function AddRuleDialog({ data, onClose }: { data: RulesResponse; onClose: () => void }) {
   const queryClient = useQueryClient()
   const [appliesTo, setAppliesTo] = useState<AppliesTo>("any")
@@ -446,7 +453,6 @@ function AddRuleDialog({ data, onClose }: { data: RulesResponse; onClose: () => 
   }
 
   const amount = amountCondition(bounds.min, bounds.max)
-  const matches = preview.data?.matches_count ?? 0
 
   return (
     <EntryDialog
@@ -566,15 +572,7 @@ function AddRuleDialog({ data, onClose }: { data: RulesResponse; onClose: () => 
         <Pill icon={CheckIcon} set={enabled} aria-pressed={enabled} onClick={() => setEnabled(!enabled)}>{t("Enabled")}</Pill>
       </EntryChips>
       <EntryPreview>
-        {!previewPayload
-          ? null
-          : preview.isError
-            ? getApiErrorMessage(preview.error, t("Preview unavailable"))
-            : preview.data
-              ? matches
-                ? (matches === 1 ? t("Matches {count} recent transaction", { count: matches }) : t("Matches {count} recent transactions", { count: matches }))
-                : t("No recent matches")
-              : null}
+        {previewPayload ? addRulePreviewText(preview) : null}
       </EntryPreview>
     </EntryDialog>
   )
