@@ -483,7 +483,6 @@ def test_oversized_bodies_are_refused_before_they_are_read(
     assert declared.json() == {"detail": "Request body is too large"}
     assert read_chunks == []
 
-    # Without a Content-Length the body is counted as it arrives.
     chunked = api_client.post(
         "/api/auth/login",
         content=body(8),

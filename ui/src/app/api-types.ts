@@ -4,25 +4,17 @@ type Schemas = components["schemas"]
 
 export type CategorySummary = Schemas["CategorySummaryOut"]
 export type CategoryListItem = Schemas["CategoryListItemOut"]
-export type CategoriesResponse = {
-  categories: Pick<CategoryListItem, "id" | "name" | "type" | "icon" | "color" | "order" | "archived_at">[]
-}
+export type CategoriesResponse = Schemas["CategoryOptionsResponseOut"]
 
 export type TemplatesResponse = Schemas["TemplatesResponseOut"]
 export type TemplateRow = TemplatesResponse["templates"][number]
 
-export type TagOption = Omit<Schemas["TagOut"], "expense_cents" | "income_cents" | "usage_count">
-export type TagsResponse = { tags: TagOption[] }
+export type TagsResponse = Schemas["TagOptionsResponseOut"]
 
 export type TransactionListItem = Schemas["TransactionListItemOut"]
 export type TransactionsResponse = Schemas["TransactionsResponseOut"]
 
-export type TransactionsSummary = {
-  income_cents: number
-  expense_cents: number
-  net_cents: number
-  count: number
-}
+export type TransactionsSummary = Schemas["TransactionsSummaryOut"]
 
 export type TransactionRouteState = {
   returnTo?: string

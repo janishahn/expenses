@@ -24,7 +24,7 @@ import { Property, PropertyButton } from "../components/ui/PropertyList"
 import { MetricStrip, Sheet } from "../components/ui/Sheet"
 import { showToast } from "../components/ui/toast-store"
 import { categoryColor } from "../components/ui/tokens"
-import { useTagLifecycle, useTagSave, type TagRecord } from "./tag-record"
+import { useTagLifecycle, useTagSave } from "./tag-record"
 import { TagMenuItems, TagMergeDialog, TagSettingsList } from "./TagSettings"
 
 type BreakdownItem = components["schemas"]["CategoryShareOut"]
@@ -110,7 +110,7 @@ function TagDetail({
   })
   const tags = useQuery({
     queryKey: ["tags", "options"],
-    queryFn: () => apiFetch<{ tags: TagRecord[] }>("/api/tags/options"),
+    queryFn: () => apiFetch<components["schemas"]["TagOptionsResponseOut"]>("/api/tags/options"),
   })
   const mergeTargets = tags.data?.tags.filter((entry) => entry.id !== tag.id) ?? []
 

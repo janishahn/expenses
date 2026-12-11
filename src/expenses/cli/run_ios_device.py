@@ -1,18 +1,3 @@
-"""Build the native iOS app and install it on a connected device.
-
-Wraps ``xcodebuild`` and ``devicectl`` so a fresh build can be rebuilt and
-reinstalled with a single command (``uv run run-ios-device``). It uses the
-Xcode project's automatic code signing, so it reuses the developer's current
-certificate and provisioning profile and does not require re-trusting the
-developer on the device between reinstalls.
-
-Nothing about a specific machine, account, or device is baked in: the target
-device is discovered from ``devicectl`` (or selected with ``--device``), repo
-paths are derived from this file's location, and the signing team and bundle
-identifier come from the developer's gitignored ``Local.xcconfig`` (see
-``ios/ExpensesApp/Signing.xcconfig``). macOS with Xcode is required.
-"""
-
 import argparse
 import json
 import shutil
@@ -33,13 +18,6 @@ class Device(NamedTuple):
 
 
 def paired_ios_devices(payload: dict) -> list[Device]:
-    """Extract usable physical iOS devices from ``devicectl list devices`` JSON.
-
-    Simulators are listed as paired too, so only ``physical`` devices count.
-    ``tunnelState`` reads ``disconnected`` even for a usable device because the
-    tunnel is established on demand at install time; only ``unavailable``
-    (out of reach, like an old phone) rules a device out.
-    """
     devices: list[Device] = []
     for entry in payload.get("result", {}).get("devices", []):
         hardware = entry.get("hardwareProperties", {})
@@ -59,7 +37,6 @@ def paired_ios_devices(payload: dict) -> list[Device]:
 
 
 def select_device(devices: list[Device], requested: str | None) -> Device:
-    """Pick the target device, by explicit match or as the sole connected one."""
     if requested:
         needle = requested.lower()
         matches = [
@@ -96,11 +73,6 @@ def _require_macos_toolchain() -> None:
 
 
 def _local_signing_config() -> Path:
-    """Find ``Local.xcconfig`` in this checkout, else in the main checkout.
-
-    Git worktrees do not carry the gitignored file, so they fall back to the
-    one next to the shared ``.git`` directory.
-    """
     common_dir = subprocess.run(
         ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
         cwd=REPO_ROOT,
@@ -181,8 +153,6 @@ def _install(
         SCHEME,
         "-configuration",
         configuration,
-        # Generic destination keeps the build independent of the live device
-        # tunnel; devicectl below is the only step that touches the device.
         "-destination",
         "generic/platform=iOS",
         "-xcconfig",
@@ -195,9 +165,6 @@ def _install(
     app_path = Path(settings["TARGET_BUILD_DIR"]) / settings["WRAPPER_NAME"]
     bundle_id = settings["PRODUCT_BUNDLE_IDENTIFIER"]
 
-    # While the Mac is locked, Xcode cannot read the Apple ID from the keychain
-    # and signs the account out instead of refreshing the profile, so a locked
-    # Mac builds with the cached profile only.
     locked = _mac_is_locked()
     build_command = ["xcodebuild", "build", *xcodebuild_args]
     hint = ""

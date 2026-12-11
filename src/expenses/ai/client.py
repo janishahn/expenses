@@ -32,9 +32,6 @@ class LLMOutputError(RuntimeError):
     pass
 
 
-# Caps a suggestion run's output, reasoning and retries included. It sits above
-# Anthropic's largest thinking budget (32,768 tokens), so one attempt fits at any
-# thinking level, and is checked here rather than sent to the backend.
 OUTPUT_TOKENS_LIMIT = 40_000
 
 
@@ -56,8 +53,6 @@ class LLMRunner:
         output_type: type[OutputT],
         images: list[tuple[bytes, str]] | None = None,
     ) -> OutputT | LLMRunResult[OutputT]:
-        """Runs one structured call. images are (data, media type) pairs sent
-        after the payload."""
         raise NotImplementedError
 
 
@@ -98,7 +93,6 @@ class PydanticAILLMRunner(LLMRunner):
 
         from expenses.ai.backends import build_model
 
-        # The first build imports the backend's SDK, which takes seconds on a Pi.
         model = await asyncio.to_thread(
             build_model, self.resolved.backend, self.resolved.model
         )
@@ -183,8 +177,6 @@ class PydanticAILLMRunner(LLMRunner):
                 ):
                     raise ModelRetry("Give every discount a negative amount_cents.")
                 lines_cents = sum(item.amount_cents for item in output.items)
-                # One retry catches most misread prices. A receipt that still
-                # does not add up is kept as read rather than lost.
                 if (
                     output.total_cents is not None
                     and lines_cents != output.total_cents
@@ -257,8 +249,6 @@ class PydanticAILLMRunner(LLMRunner):
         )
 
 
-# How broad a receipt item's product name is. Shared by reading and merging so both
-# group at the same level.
 PRODUCT_NAME_RULE = (
     "A product name says what kind of thing was bought, at the level a shopper "
     "compares prices across stores: the type, not the variety, flavour, brand, "

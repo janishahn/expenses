@@ -88,7 +88,7 @@ def test_trains_persists_and_categorizes_without_changing_history(history):
     settings = categorization.settings_for(session, 1)
     assert settings.training_status == "ready"
     assert settings.threshold == 0.8
-    load_model.cache_clear()  # A restart can load the saved model without fitting.
+    load_model.cache_clear()
     txn = TransactionService(session, 1).create(expense())
     assert txn.category_id == bakery
     assert txn.auto_category_confidence >= 0.8
@@ -152,7 +152,6 @@ def test_manual_categories_rules_and_threshold_take_priority(history):
     preference = session.get(AutoCategorizationPreference, 1)
     preference.threshold = 1.0
     session.commit()
-    # A mixed neighbor query has confidence strictly below 1.
     uncertain = service.create(
         expense(title="Corner bakery City metro", amount_cents=410)
     )
@@ -248,7 +247,6 @@ def test_renamed_titles_count_once_toward_category_support(history):
 
     categorization.train_user(session.get_bind(), 1)
     session.expire_all()
-    # Four kiosk transactions stay below the five needed to assign automatically.
     txn = ingest.ingest_expense(terminal_title).transaction
     assert txn.category.name == "Uncategorized"
 
@@ -371,7 +369,7 @@ def test_failed_retraining_keeps_old_model_and_interrupted_job_recovers(
     assert preference.training_status == "failed"
     assert preference.model_json == artifact
     assert TransactionService(session, 1).create(expense()).category_id == bakery
-    preference.training_status = "training"  # Saved before a process restart.
+    preference.training_status = "training"
     session.commit()
     categorization.train_due_users(session.get_bind())
     session.expire_all()
@@ -391,8 +389,6 @@ def test_calibration_uses_later_examples_and_optional_location():
     assert prediction.category_id == 2
     assert prediction.eligible
     assert 0.8 <= prediction.confidence <= 1
-    # Conflicting later labels must reduce confidence, not calibrate on the
-    # final model's self-matches (which would hide those mistakes).
     noisy = rows[:60] + [
         Example(row.title, 500, None, None, 3 - row.category_id) for row in rows[60:]
     ]

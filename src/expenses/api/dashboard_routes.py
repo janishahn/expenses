@@ -108,7 +108,6 @@ def api_dashboard(request: Request, db: Session = Depends(get_db)):
         donut_context.update(
             {
                 "mode": "both",
-                # Every category: a top-N cut would leave the ring's total short of its percentages.
                 "expense_breakdown": metrics_service.category_breakdown(
                     period,
                     TransactionType.expense,
@@ -135,8 +134,6 @@ def api_dashboard(request: Request, db: Session = Depends(get_db)):
         excluded_tag_ids=filters.excluded_tag_ids,
         include_balance=not has_tag_scope,
     )
-    # The balance is labelled "as of today" for periods that reach today, so it
-    # must not count transactions dated later in the period.
     balance_target = min(
         datetime.combine(period.end, datetime.max.time()),
         datetime.now(ZoneInfo(get_settings().timezone)).replace(tzinfo=None),
@@ -152,8 +149,6 @@ def api_dashboard(request: Request, db: Session = Depends(get_db)):
     comparison_period = None
     duration_days = (period.end - period.start).days + 1
     if period.slug != "all" and duration_days <= 370:
-        # A period in progress compares its days so far with as many days at the
-        # start of the previous period, never with the whole of it.
         current_window, prev_period = comparison_windows(period, local_today())
         current = (
             kpis
@@ -189,15 +184,9 @@ def api_dashboard(request: Request, db: Session = Depends(get_db)):
     active_durable = [item for item in durable_items if not item["ended"]][:10]
     budget_pace = None
     category_budget_overview = None
-    # A budget covers all of a category's spending, so a tag scope has no
-    # budget figures to show.
     if not has_tag_scope:
         budget_service = BudgetService(db, user_id=user_id)
         today = local_today()
-        # Monthly budgets track the selected period's month: a completed month is
-        # evaluated as of its final day (so pace reflects actual spend, not a
-        # partway projection) and a future month as of its first day, while periods
-        # spanning several months stay on the current month.
         budget_as_of = today
         if (period.start.year, period.start.month) == (
             period.end.year,

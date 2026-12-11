@@ -16,6 +16,7 @@ from expenses.schemas.categories import (
     CategoryIn,
     CategoryMergeIn,
     CategoryMergeResponseOut,
+    CategoryOptionsResponseOut,
     CategoryOut,
     CategoryUpdateIn,
 )
@@ -88,7 +89,7 @@ def api_categories(request: Request, db: Session = Depends(get_db)):
     }
 
 
-@router.get("/api/categories/options", include_in_schema=False)
+@router.get("/api/categories/options", response_model=CategoryOptionsResponseOut)
 def api_category_options(request: Request, db: Session = Depends(get_db)):
     user_id = _require_current_user_id(request, db)
     categories = CategoryService(db, user_id=user_id).list_all(include_archived=True)

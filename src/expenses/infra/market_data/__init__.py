@@ -1,21 +1,17 @@
-"""HTTP access to Yahoo Finance and OpenFIGI. Their responses are untrusted input."""
-
 import time
 from typing import Any
 
 import httpx
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
 
-# Yahoo answers 429 to library user agents such as httpx's default.
 USER_AGENT = "Mozilla/5.0"
 
 
 class MarketDataError(Exception):
-    """A request failed or its response had an unexpected shape; try again later."""
+    pass
 
 
 def new_client(*, pace_secs: float = 0.0, timeout: float = 10.0) -> httpx.Client:
-    """A client with a generic User-Agent that waits `pace_secs` between requests."""
     last_sent = 0.0
 
     def pace(_request: httpx.Request) -> None:
@@ -61,8 +57,6 @@ def send(
     retries: bool = True,
     **kwargs: Any,
 ) -> httpx.Response:
-    """Send a request. Network errors, 429 and 5xx raise MarketDataError, after
-    backoff retries unless `retries` is false; other statuses are returned."""
     try:
         if retries:
             return _send_with_retries(client, method, url, **kwargs)

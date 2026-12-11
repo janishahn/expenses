@@ -236,7 +236,6 @@ def test_stored_durables_past_the_last_date_keep_pages_loading(
         category_id=category_id,
         title="Lamp",
     )
-    # Rows saved before the limits existed.
     db_session.add_all(
         [
             DurablePurchase(
@@ -334,8 +333,6 @@ def test_durables_spread_their_net_cost_until_they_end(
         item["title"]: item
         for item in api_client.get("/api/durable-purchases").json()["items"]
     }
-    # The phone is spread at its cost after the refund and stays in use until its
-    # planned end date.
     assert items["Phone"]["ended"] is False
     assert items["Phone"]["original_amount_cents"] == 92_999
     assert items["Phone"]["net_amount_cents"] == 90_000
@@ -345,11 +342,9 @@ def test_durables_spread_their_net_cost_until_they_end(
         60_000,
     )
     assert items["Phone"]["actual_cost_per_day_cents"] == 90_000 / 365
-    # Past its lifespan, the chair keeps getting cheaper per day it is used.
     assert items["Chair"]["fully_amortized"] is True
     assert items["Chair"]["days_owned"] == 1031
     assert items["Chair"]["actual_cost_per_day_cents"] == 42_000 / 1031
-    # The espresso machine ended early: its days stop and its whole cost is spent.
     assert items["Espresso machine"]["ended_on"] == "2026-04-26"
     assert items["Espresso machine"]["ended"] is True
     assert items["Espresso machine"]["days_owned"] == 180

@@ -217,7 +217,6 @@ class ForecastService:
                 Transaction.deleted_at.is_(None),
                 Transaction.type == TransactionType.expense,
                 Transaction.origin_rule_id.is_(None),
-                # A durable purchase is a one-off already paid; it is not a habit.
                 ~Transaction.durable_purchase.has(),
                 Transaction.date.between(trailing_start, trailing_end),
             )
@@ -367,8 +366,6 @@ class ForecastService:
                     )
                 )
             interval_count = int(rule.interval_count)
-            # Rules that occur at least monthly use their monthly average; longer
-            # intervals subtract only in the months they actually occur.
             if rule.interval_unit == IntervalUnit.day and interval_count <= 31:
                 monthly = int(amount * 30.44 / interval_count)
             elif rule.interval_unit == IntervalUnit.week and interval_count <= 4:
@@ -462,7 +459,6 @@ class ForecastService:
             )
 
         recent_months = months[-min(12, history_months) :]
-        # A month's weight halves every six months, so recent changes count more.
         weights = [
             0.5 ** ((len(recent_months) - 1 - index) / 6)
             for index in range(len(recent_months))
@@ -495,8 +491,6 @@ class ForecastService:
             values = [
                 totals.get(month, 0) - offsets[month.month] for month in recent_months
             ]
-            # The largest month counts as the next largest, so a one-off purchase
-            # does not repeat in every forecast month.
             if len(values) >= 3:
                 largest = max(range(len(values)), key=values.__getitem__)
                 values[largest] = max(
@@ -563,7 +557,6 @@ class ForecastService:
     def _out_of_sample_residuals(
         self, history: "ForecastService.VariableHistory"
     ) -> list[int]:
-        # Each month's error when it is predicted only from the months before it.
         return [
             history.income_totals.get(month, 0)
             - history.expense_totals.get(month, 0)
@@ -589,9 +582,6 @@ class ForecastService:
         rng = random.Random(seed)
         paths = []
         for _ in range(300):
-            # The base amount is itself an estimate, and its error repeats in
-            # every month of the path. A base fitted from months that ran high
-            # forecasts too high, so its error lowers actual minus forecast.
             base_error = (
                 sum(rng.choice(centered) for _ in range(effective_months))
                 / effective_months
@@ -1201,8 +1191,6 @@ class ForecastService:
             if rule.source_rule_id is None
             or rule.source_rule_id not in removed_rule_ids
         ]
-        # Each change holds from its month until a later one; in the same month
-        # the one listed last wins (the sort keeps list order for ties).
         for changes in modified_rule_amounts.values():
             changes.sort(key=lambda change: change[0])
 
@@ -1261,8 +1249,6 @@ class ForecastService:
             for month in months
         ]
         residuals = self._out_of_sample_residuals(history)
-        # Per horizon: model errors, 12-month average errors, same month last
-        # year errors, and whether the 80% range held the actual balance change.
         errors: dict[int, tuple[list[int], list[int], list[int], list[bool]]] = {
             horizon: ([], [], [], []) for horizon in (1, 3, 6, 12)
         }

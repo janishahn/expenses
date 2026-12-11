@@ -37,6 +37,7 @@ from expenses.schemas.transactions import (
     TransactionsPurgedOut,
     TransactionsResponseOut,
     TransactionsRestoredOut,
+    TransactionsSummaryOut,
     UncategorizedTransactionsResponseOut,
 )
 from expenses.services.auto_categorization import suggestions_for
@@ -340,7 +341,6 @@ def api_get_transaction(
             if txn.category
             else None
         ),
-        # Postings of rules saved without a name were stored without a title.
         "title": txn.title if (txn.title or "").strip() else txn.category.name,
         "description": txn.description,
         "latitude": float(txn.latitude) if txn.latitude is not None else None,
@@ -677,8 +677,6 @@ def api_transactions_bulk_apply(
         elif tag_patch.mode == "clear" and txn.tags:
             txn.tags = []
             counts["tags_replaced"] += 1
-        # Tag links leave the transactions row alone; stamp it for
-        # expected_updated_at.
         if {tag.id for tag in txn.tags} != tag_ids_before:
             txn.updated_at = utc_now()
 
@@ -721,7 +719,6 @@ def api_transactions(request: Request, db: Session = Depends(get_db)):
     page = _int_query_param(request, "page", 1)
     page = max(page, 1)
     limit = _int_query_param(request, "limit", 50)
-    # A printout gathers every row 1000 at a time; each page stays a few MB.
     limit = min(max(limit, 1), 1000)
     offset = (page - 1) * limit
     txn_service = TransactionService(db, user_id=user_id)
@@ -773,7 +770,7 @@ def api_transactions(request: Request, db: Session = Depends(get_db)):
     }
 
 
-@router.get("/api/transactions/summary", include_in_schema=False)
+@router.get("/api/transactions/summary", response_model=TransactionsSummaryOut)
 def api_transactions_summary(request: Request, db: Session = Depends(get_db)):
     user_id = _require_current_user_id(request, db)
     period = period_from_request(request)

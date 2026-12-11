@@ -1,5 +1,3 @@
-"""Instance-wide settings for each AI feature: on/off, backend, model, and thinking level."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass

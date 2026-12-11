@@ -1,12 +1,3 @@
-"""Prices for valuation.
-
-The price of an instrument on a date is its most recent observation on or before
-that date: the user's manual prices, stored daily closes, and for today the
-intraday price. On the same date a manual price beats a close, and a close beats
-an intraday price. So manual prices carry forward until a newer close replaces
-them, and an instrument with no observation at all is unpriced.
-"""
-
 from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -17,7 +8,6 @@ from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from expenses.db.models import Instrument, PortfolioManualPrice, PriceDaily
 
-# A price older than this many weekdays is shown as stale.
 STALE_AFTER_TRADING_DAYS = 5
 
 PriceSource = Literal["manual", "close", "intraday"]
@@ -29,18 +19,12 @@ class Quote:
     price_micros: int
     on: date
     source: PriceSource
-    # The last trade time of an intraday price (aware UTC); None otherwise.
     at: datetime | None = None
 
 
 def value_cents(
     quantity_e8: int, price_micros: int, split: tuple[int, int] = (1, 1)
 ) -> int:
-    """Value of a quantity at a price, to the nearest cent (half to even).
-
-    `split` is the ratio of the splits booked after the price's date, which puts
-    the price in the units of the quantity: a 4:1 split divides it by 4.
-    """
     numerator, denominator = split
     scale = numerator * 10**12
     whole, rest = divmod(quantity_e8 * price_micros * denominator, scale)
@@ -67,12 +51,8 @@ def _observations(
     where: list,
     since: date | None,
 ) -> list[tuple[int, date, int]]:
-    """(instrument id, date, micros) rows; with `since`, those from that date on
-    and the two latest before it per instrument, which is all `PriceBook.quote`
-    and `previous` need for dates from `since` on."""
     query = select(instrument, day, micros).where(*where)
     if since is not None:
-        # Per instrument, the second latest date before `since`: an index seek.
         second_latest = (
             select(day)
             .where(instrument == Instrument.id, *where, day < since)
@@ -92,8 +72,6 @@ def _observations(
 
 
 class PriceBook:
-    """Observations per instrument, sorted by date, one per date."""
-
     def __init__(self, observations: dict[int, dict[date, Quote]]) -> None:
         self._dates: dict[int, list[date]] = {}
         self._quotes: dict[int, list[Quote]] = {}
@@ -111,10 +89,6 @@ class PriceBook:
         live: dict[int, Quote] | None = None,
         since: date | None = None,
     ) -> "PriceBook":
-        """Load a user's view of prices; `live` holds the latest intraday quotes.
-
-        With `since`, the book answers only for dates from then on.
-        """
         observations: dict[int, dict[date, Quote]] = {
             instrument_id: {} for instrument_id in instrument_ids
         }
@@ -157,13 +131,11 @@ class PriceBook:
         return cls(observations)
 
     def quote(self, instrument_id: int, on: date) -> Quote | None:
-        """The most recent observation on or before a date."""
         dates = self._dates.get(instrument_id, [])
         index = bisect_right(dates, on) - 1
         return self._quotes[instrument_id][index] if index >= 0 else None
 
     def previous(self, instrument_id: int, before: date) -> Quote | None:
-        """The most recent observation strictly before a date."""
         dates = self._dates.get(instrument_id, [])
         index = bisect_left(dates, before) - 1
         return self._quotes[instrument_id][index] if index >= 0 else None

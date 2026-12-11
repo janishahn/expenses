@@ -4,13 +4,9 @@ from datetime import date
 
 from expenses.core.response_model import OutModel
 
-# Sums of many amounts this large stay exact in SQLite integers and in the
-# clients' floating-point numbers.
 MAX_AMOUNT_CENTS = 1_000_000_000_000
 
 
-# Date arithmetic around a ledger date (month ends, lifespans, periods) stays
-# inside what `date` can hold.
 MIN_LEDGER_DATE = date(1900, 1, 1)
 
 

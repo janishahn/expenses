@@ -1,8 +1,3 @@
-"""Consorsbank's public market data: the ISIN and name of a WKN.
-
-Unofficial and unauthenticated; its answers are untrusted input.
-"""
-
 from dataclasses import dataclass
 
 import httpx
@@ -37,10 +32,6 @@ _ENTRIES = TypeAdapter(list[_Entry])
 
 
 def security_for_wkn(client: httpx.Client, wkn: str) -> Security | None:
-    """The security with this WKN, or None when Consorsbank knows none.
-
-    One try without retries; raises MarketDataError when it fails.
-    """
     response = send(
         client, "GET", _URL, params={"id": wkn, "field": "BasicV1"}, retries=False
     )
@@ -51,7 +42,6 @@ def security_for_wkn(client: httpx.Client, wkn: str) -> Security | None:
     except ValidationError as exc:
         raise MarketDataError("Consorsbank answered in an unknown shape") from exc
     basic = entries[0].BasicV1 if entries else None
-    # An unknown WKN comes back with empty fields and an error.
     if basic is None or wkn != basic.ID.WKN or not basic.ID.ISIN:
         return None
     return Security(basic.ID.ISIN, basic.NAME_SECURITY)

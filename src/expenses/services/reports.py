@@ -175,7 +175,6 @@ class ReportService:
                 if options.transaction_type is not None
                 else TransactionType.expense
             )
-            # Every category, so the rows add up to the total and to 100 %.
             breakdown = self.metrics_service.category_breakdown(
                 period,
                 breakdown_type,
@@ -395,8 +394,6 @@ class ReportService:
                     ).all()
                     next_anchor_idx = 0
                 else:
-                    # Reimbursement income is left out, as in the rows below:
-                    # it is already netted from the expenses it covers.
                     opening_stmt = select(
                         func.coalesce(
                             func.sum(
@@ -508,7 +505,6 @@ class ReportService:
                             running = int(anchors[next_anchor_idx].balance_cents)
                             anchor_at = anchors[next_anchor_idx].as_of_at
                             next_anchor_idx += 1
-                    # A snapshot already includes transactions at its own time.
                     if txn.occurred_at != anchor_at:
                         if txn.type == TransactionType.income:
                             running += txn.report_amount_cents
@@ -546,7 +542,6 @@ class ReportService:
                     upcoming_rules.append(rule)
             data["recurring_upcoming"] = upcoming_rules
 
-        # The PDF names its filters under the period.
         def names(model: type[Category] | type[Tag], ids: list[int]) -> list[str]:
             if not ids:
                 return []

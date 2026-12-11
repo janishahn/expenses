@@ -1,8 +1,3 @@
-"""Dividend income from the ledger, and allocation by the user's own tags.
-
-Dividend amounts are the broker's EUR bookings; no external dividend data.
-"""
-
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -15,7 +10,6 @@ from expenses.services.portfolio.analytics import Ledger, holdings
 from expenses.services.portfolio.ledger import DepotReplay, dividend_gross_cents
 from expenses.services.portfolio.valuation import PriceBook
 
-# Payments of one fund booked in different depots this close are one payment.
 _SAME_PAYMENT = timedelta(days=7)
 
 
@@ -31,8 +25,6 @@ def _in_units(
     on: date,
     through: date,
 ) -> Decimal:
-    """An amount per share of a depot on `on` in the market's shares of
-    `through`."""
     ratio = ledger.units(instrument_id, on, account_id) / ledger.units(
         instrument_id, through
     )
@@ -40,7 +32,6 @@ def _in_units(
 
 
 def held_on(replay: DepotReplay, instrument_id: int, day: date) -> int:
-    """Shares of an instrument a depot held at the end of a day."""
     held = 0
     for moved_on, moved_id, after in replay.quantities:
         if moved_on > day:
@@ -56,16 +47,6 @@ def distribution_rates(
     after: date,
     through: date,
 ) -> dict[int, Decimal]:
-    """Gross distributions per share of each fund paid after one date through
-    another, in micros and in the share units of `through`.
-
-    A payment's rate is its gross over the shares it paid on: the booking's
-    quantity, else what the depot held the day before, in that day's units; a
-    depot holding into a split it has not booked has no such count. Brokers
-    book one payment on their own value dates, so payments of a fund in
-    different depots within a week count once; several in one depot on one day
-    add up.
-    """
     by_depot: dict[tuple[int, date, int], Decimal] = defaultdict(Decimal)
     for txn in ledger.transactions:
         if txn.kind != "dividend" or not after < txn.occurred_on <= through:
@@ -94,7 +75,6 @@ def distribution_rates(
         by_depot[(txn.instrument_id, txn.occurred_on, txn.account_id)] += _in_units(
             ledger, txn.account_id, txn.instrument_id, rate, txn.occurred_on, through
         )
-    # One payment: (first day, its depots, the largest rate).
     payments: dict[int, list[tuple[date, set[int], Decimal]]] = defaultdict(list)
     for (instrument_id, day, account_id), rate in sorted(by_depot.items()):
         known = payments[instrument_id]
@@ -120,9 +100,6 @@ def _unbooked_split(
     instrument: Instrument,
     through: date,
 ) -> bool:
-    """Whether the depot held the fund into a split, booked elsewhere or
-    reported by the market, without booking it by `through`: its shares are
-    then in older units than the prices. Holdings flags the same as a pending split."""
     for split in ledger.splits.get(instrument.id, ()):
         booked_on = split.booked.get(account_id)
         if (
@@ -137,15 +114,11 @@ def _unbooked_split(
 @dataclass(frozen=True)
 class IncomeHolding:
     instrument: Instrument
-    # Gross dividends booked for it in the window, all real depots.
     received_gross_cents: int
     quantity_e8: int
     cost_cents: int
-    # The window's gross dividends per share × the shares held now.
     projected_gross_cents: int
-    # Today's value; None while unpriced.
     value_cents: int | None
-    # The projection over today's value; None while unpriced or stale.
     dividend_yield: float | None
 
     @property
@@ -157,7 +130,6 @@ class IncomeHolding:
 
 @dataclass(frozen=True)
 class DividendIncome:
-    # The window: after `start`, through `end` (today).
     start: date
     end: date
     gross_cents: int
@@ -171,7 +143,6 @@ class DividendIncome:
 
 
 def _year_before(day: date) -> date:
-    """The same date a year earlier; 29 February goes to the 28th."""
     try:
         return day.replace(year=day.year - 1)
     except ValueError:
@@ -179,12 +150,6 @@ def _year_before(day: date) -> date:
 
 
 def dividend_income(ledger: Ledger, book: PriceBook, today: date) -> DividendIncome:
-    """The last 12 months' dividends, and the next 12 months' at the same rate
-    per share (see `distribution_rates`) for the shares held today, before tax,
-    with the yield on today's value as `holdings` has it.
-
-    A payment dated after today stays out.
-    """
     start = _year_before(today)
     replays = ledger.replays(today)
     gross = tax = net = 0
@@ -199,8 +164,6 @@ def dividend_income(ledger: Ledger, book: PriceBook, today: date) -> DividendInc
         received[txn.instrument_id] += dividend_gross_cents(txn)
     rates = distribution_rates(ledger, replays, start, today)
     open_lots: dict[int, tuple[int, int]] = defaultdict(lambda: (0, 0))
-    # The shares in the market's units of today, which the rates are per: a
-    # depot may book a split days before the market's date.
     in_market: dict[int, Fraction] = defaultdict(Fraction)
     for account_id, replay in replays.items():
         for instrument_id, lots in replay.lots.items():
@@ -225,7 +188,6 @@ def dividend_income(ledger: Ledger, book: PriceBook, today: date) -> DividendInc
         if quantity <= 0:
             continue
         rate = rates.get(instrument_id, Decimal(0))
-        # Micros per share × shares (e8) → cents.
         projected = _cents(
             rate
             * Decimal(in_market[instrument_id].numerator)
@@ -254,13 +216,10 @@ def dividend_income(ledger: Ledger, book: PriceBook, today: date) -> DividendInc
 
 @dataclass(frozen=True)
 class TagRow:
-    # None for holdings without a tag.
     tag: str | None
     value_cents: int
     target_bp: int | None
-    # Of the amount to invest, the part for this tag; None without a target.
     suggested_cents: int | None
-    # The priced securities held with the tag, largest first.
     instruments: list[PortfolioInstrumentOut]
 
 
@@ -273,14 +232,10 @@ class TagAllocation:
 
     @property
     def unassigned_cents(self) -> int:
-        """The part of the amount that no target needs."""
         return self.invest_cents - sum(row.suggested_cents or 0 for row in self.rows)
 
 
 def fill_shortfalls(gaps: dict[str, int], amount: int) -> dict[str, int]:
-    """Split `amount` cents over shortfalls, largest first: each gets what it
-    lacks above a common level, so the largest shrink until they meet the
-    next. Never more than a shortfall, never more than `amount` in all."""
     positive = {key: gap for key, gap in gaps.items() if gap > 0}
     if sum(positive.values()) <= amount:
         return {key: max(gap, 0) for key, gap in gaps.items()}
@@ -295,8 +250,6 @@ def fill_shortfalls(gaps: dict[str, int], amount: int) -> dict[str, int]:
         for key, gap in gaps.items()
     }
     given = {key: int(share) for key, share in shares.items()}
-    # The rounding remainder goes a cent at a time to the largest fractions;
-    # the level is above zero, so a floored share is a cent below its gap.
     left = amount - sum(given.values())
     for key in sorted(shares, key=lambda key: (given[key] - shares[key], key))[:left]:
         given[key] += 1
@@ -311,8 +264,6 @@ def tag_allocation(
     targets: dict[str, int],
     invest_cents: int,
 ) -> TagAllocation:
-    """Today's value per tag, and where `invest_cents` would go to move the
-    tags toward their targets (basis points of the value after investing)."""
     held = holdings(ledger, book, today)
     values: dict[str | None, int] = defaultdict(int)
     members: dict[str | None, list[PortfolioInstrumentOut]] = defaultdict(list)

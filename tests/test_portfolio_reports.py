@@ -45,8 +45,6 @@ def _instrument(instrument_id: int = 1, kind: str | None = "etf") -> Instrument:
 
 
 class _Bookings:
-    """Bookings with ids in the order they are added."""
-
     def __init__(self, *instruments: Instrument) -> None:
         self.instruments = {instrument.id: instrument for instrument in instruments}
         self.transactions: list[PortfolioTransaction] = []
@@ -83,7 +81,6 @@ def _book(*prices: tuple[date, int], instrument_id: int = 1) -> PriceBook:
     )
 
 
-# One step of a year: (kind, instrument, day of the year, amount in cents).
 _year_steps = st.lists(
     st.tuples(
         st.sampled_from(["buy", "sell", "dividend", "fee", "tax", "refund", "vap"]),
@@ -116,7 +113,6 @@ def _year_ledger(steps) -> _Bookings:
                 net_cents=amount,
             )
         elif kind == "dividend":
-            # Some are booked with their net and tax but no gross.
             bookings.add(
                 "dividend",
                 on,
@@ -161,13 +157,11 @@ def test_the_year_summary_adds_up(steps, year) -> None:
     assert summary.dividends_net_cents == sum(
         t.net_cents for t in in_year if t.kind == "dividend"
     )
-    # A dividend without a gross counts as its net plus its tax, on every page.
     gross = sum(t.net_cents + t.tax_cents for t in in_year if t.kind == "dividend")
     assert summary.dividends_gross_cents == gross
     assert (
         sum(m.gross_cents for m in dividends(ledger).months if m.year == year) == gross
     )
-    # The CSV's columns add up to the same figures.
     lines = "".join(bookings_csv(summary, {1: "Depot"})).splitlines()
     assert lines[0].split(",") == BOOKING_COLUMNS
     rows = [
@@ -189,7 +183,6 @@ def test_the_year_summary_adds_up(steps, year) -> None:
 def test_a_closed_position_counts_across_depots() -> None:
     bookings = _Bookings(_instrument())
     bookings.buy(date(2025, 2, 1), 10, 100_000)
-    # Moved to the second depot: not closed.
     for kind, account_id in (("transfer_out", 1), ("transfer_in", 2)):
         bookings.add(
             kind,
@@ -218,7 +211,6 @@ def test_a_closed_position_counts_across_depots() -> None:
         tax_cents=5_000,
         net_cents=125_000,
     )
-    # Bought again and moved out of the real depots: no result to show.
     bookings.buy(date(2025, 10, 1), 1, 10_000)
     bookings.add("transfer_out", date(2025, 11, 1), quantity_e8=10**8)
     [closed] = year_summary(bookings.ledger(), 2025).closed
@@ -227,8 +219,6 @@ def test_a_closed_position_counts_across_depots() -> None:
         date(2025, 9, 1),
         [1, 2],
     )
-    # 130,000 before tax minus 100,000 cost, the dividend after its tax, the
-    # sale's tax.
     assert (closed.realized_gain_cents, closed.result_cents) == (30_000, 25_800)
 
 
@@ -236,7 +226,6 @@ def test_a_position_moving_depots_closes_once_with_its_late_dividend() -> None:
     bookings = _Bookings(_instrument())
     bookings.buy(date(2025, 2, 3), 10, 100_000)
     bookings.add("sell", date(2025, 3, 3), quantity_e8=5 * 10**8, net_cents=60_000)
-    # The rest out on a Friday, sold or moved, into the second depot on Monday.
     bookings.add("sell", date(2025, 5, 2), quantity_e8=10**8, net_cents=12_000)
     bookings.add("transfer_out", date(2025, 5, 2), quantity_e8=4 * 10**8)
     bookings.add("dividend", date(2025, 5, 3), gross_cents=500, net_cents=500)
@@ -251,7 +240,6 @@ def test_a_position_moving_depots_closes_once_with_its_late_dividend() -> None:
     bookings.add(
         "sell", date(2025, 12, 1), account_id=2, quantity_e8=4 * 10**8, net_cents=48_000
     )
-    # Earned before the sale, paid after it.
     bookings.add(
         "dividend", date(2025, 12, 4), account_id=2, gross_cents=1_000, net_cents=1_000
     )
@@ -264,7 +252,6 @@ def test_dividend_income_projects_the_rate_per_share() -> None:
     bookings = _Bookings(_instrument())
     today = date(2026, 12, 4)
     bookings.buy(date(2025, 1, 10), 100, 1_000_000)
-    # 0.50 EUR a share on 100 shares, booked in both depots on one day.
     bookings.add(
         "dividend",
         date(2026, 3, 1),
@@ -276,12 +263,9 @@ def test_dividend_income_projects_the_rate_per_share() -> None:
     bookings.add(
         "dividend", date(2026, 3, 1), account_id=2, gross_cents=2_500, net_cents=2_500
     )
-    # Too old, and booked ahead of today: both outside the window.
     bookings.add("dividend", date(2025, 12, 1), gross_cents=9_900, net_cents=9_900)
     bookings.add("dividend", date(2026, 12, 20), gross_cents=9_900, net_cents=9_900)
-    # Shares bought since the payment count at the same rate.
     bookings.buy(date(2026, 6, 1), 50, 600_000)
-    # 200 shares at 125 EUR.
     income = dividend_income(bookings.ledger(), _book((date(2026, 12, 3), 125)), today)
     assert (income.gross_cents, income.tax_cents, income.net_cents) == (
         7_500,
@@ -293,7 +277,6 @@ def test_dividend_income_projects_the_rate_per_share() -> None:
     assert holding.yield_on_cost == pytest.approx(10_000 / 2_100_000)
     assert holding.value_cents == 2_500_000
     assert holding.dividend_yield == pytest.approx(10_000 / 2_500_000)
-    # A stale price keeps the value but gives no yield; no price gives neither.
     [stale] = dividend_income(
         bookings.ledger(), _book((date(2026, 11, 2), 125)), today
     ).holdings
@@ -303,8 +286,6 @@ def test_dividend_income_projects_the_rate_per_share() -> None:
 
 
 def _year_value_ledger() -> tuple[Ledger, PriceBook]:
-    """An ETF bought in June 2024 at a constant 100 EUR, a stock bought and
-    sold in 2025 with a fee, a depot fee in 2026."""
     bookings = _Bookings(_instrument(1, "etf"), _instrument(2, "stock"))
     bookings.buy(date(2024, 6, 3), 100, 1_000_000)
     bookings.buy(date(2025, 3, 3), 10, 50_100, instrument_id=2, fee_cents=100)
@@ -351,7 +332,6 @@ def test_the_year_value_adds_up_with_the_years_gain(year, today) -> None:
     ]
     assert value.gain_cents == returns.gain_cents
     assert value.end_on == min(date(year, 12, 31), today)
-    # The history starts in June 2024: nothing before it.
     if year == 2024:
         assert (value.start_on, value.start_value_cents) == (date(2024, 6, 3), 0)
     else:
@@ -369,7 +349,6 @@ def test_the_year_value_names_the_net_invested() -> None:
         50_100 - 65_000,
         1_000_000,
     )
-    # No day of the history in the year.
     assert year_value(ledger, book, 2023, date(2026, 3, 31)) is None
     assert year_value(ledger, book, 2027, date(2026, 3, 31)) is None
 
@@ -389,7 +368,6 @@ def test_the_next_amount_fills_the_largest_shortfalls(gaps, amount) -> None:
     assert all(0 <= given_out[key] <= max(gap, 0) for key, gap in gaps.items())
     needed = sum(max(gap, 0) for gap in gaps.values())
     assert sum(given_out.values()) == min(amount, needed)
-    # Larger shortfalls never end up further below their target than smaller.
     left = sorted((gap, gap - given_out[key]) for key, gap in gaps.items() if gap > 0)
     assert all(
         after_small <= after_large + 1
@@ -430,7 +408,6 @@ def test_reports_count_only_the_real_depots(
             gross_cents=shares * 9_000,
             net_cents=-shares * 9_000,
         )
-    # The paper depot sells, earns, and pays tax: none of it may count.
     book(
         paper,
         "sell",
@@ -481,7 +458,6 @@ def test_reports_count_only_the_real_depots(
         "note": None,
         "tag": "World",
     }
-    # Only the fields sent change.
     noted = client.patch(settings_path, headers=headers, json={"note": "Core"}).json()
     assert (noted["note"], noted["tag"]) == ("Core", "World")
     assert (
@@ -547,7 +523,6 @@ def test_reports_count_only_the_real_depots(
             ]
         },
     )
-    # Worth 1,100 EUR: with 1,000 EUR more, World needs 160 and Bonds 840.
     allocation = client.get("/api/portfolio/allocation/tags?invest_cents=100000").json()
     assert allocation["value_cents"] == 110_000
     assert {row["tag"]: row["suggested_cents"] for row in allocation["rows"]} == {
@@ -557,8 +532,6 @@ def test_reports_count_only_the_real_depots(
 
 
 def test_shares_moved_between_depots_move_no_money() -> None:
-    """Leaving one depot on Wednesday and arriving in another on Friday, up
-    20 % on the way: the rise is gain, and the shares count in between."""
     bookings = _Bookings(_instrument())
     bookings.buy(date(2026, 3, 2), 10, 100_000)
     shares = 10 * 10**8
@@ -586,7 +559,6 @@ def test_shares_moved_between_depots_move_no_money() -> None:
 
 
 def test_shares_moved_in_and_sold_the_same_day_keep_the_return_sane() -> None:
-    # 100 EUR held; 100 shares moved in at 100 EUR and sold at 90 EUR that day.
     bookings = _Bookings(_instrument())
     bookings.buy(date(2026, 3, 2), 1, 10_000)
     shares = 100 * 10**8
@@ -606,14 +578,11 @@ def test_shares_moved_in_and_sold_the_same_day_keep_the_return_sane() -> None:
     )
     book = _book((date(2026, 3, 2), 100))
     result = performance(bookings.ledger(), book, date(2026, 3, 2), date(2026, 3, 3))
-    # The share still held counts at the close, the 99 sold from the start:
-    # 9,000 EUR and 100 EUR held from 10,000 EUR.
     assert result.ttwror == pytest.approx(-0.1)
     assert result.max_drawdown == pytest.approx(-0.1)
 
 
 def test_a_sale_of_missing_shares_adds_nothing_to_the_gain_by_source() -> None:
-    # 10 shares sold with 40 EUR tax and 10 EUR fees; the history shows none.
     bookings = _Bookings(_instrument())
     bookings.buy(date(2026, 3, 2), 1, 10_000)
     sale = bookings.add(
@@ -643,7 +612,6 @@ def test_a_sale_of_missing_shares_adds_nothing_to_the_gain_by_source() -> None:
 
 
 def test_two_lots_moved_in_count_the_shares_kept_once() -> None:
-    # Two lots of 10 shares at 100 EUR arrive; 10 sell that day with a 10 EUR fee.
     bookings = _Bookings(_instrument())
     for _ in range(2):
         bookings.add(
@@ -668,7 +636,6 @@ def test_two_lots_moved_in_count_the_shares_kept_once() -> None:
 
 def test_one_payment_counts_once_on_two_value_dates() -> None:
     bookings = _Bookings(_instrument())
-    # Depot 2's booking leaves the gross blank: its net and tax make it up.
     for account_id, paid_on, gross, tax in (
         (1, date(2026, 6, 15), 10_000, 0),
         (2, date(2026, 6, 17), 0, 1_500),
@@ -685,13 +652,11 @@ def test_one_payment_counts_once_on_two_value_dates() -> None:
     income = dividend_income(
         bookings.ledger(), _book((date(2026, 12, 3), 110)), date(2026, 12, 4)
     )
-    # 1 EUR a share once, on the 200 shares of both depots.
     [holding] = income.holdings
     assert holding.projected_gross_cents == 20_000
 
 
 def test_a_distribution_counts_after_the_fund_moves_depots() -> None:
-    """Paid in one depot, then moved: the rate follows the shares."""
     bookings = _Bookings(_instrument())
     bookings.buy(date(2025, 6, 1), 100, 1_000_000)
     bookings.add("dividend", date(2026, 6, 15), gross_cents=10_000, net_cents=10_000)
@@ -712,7 +677,6 @@ def test_a_distribution_counts_after_the_fund_moves_depots() -> None:
 
 
 def test_a_split_booked_before_the_market_keeps_the_dividend_estimate() -> None:
-    # 100 shares paid 100 EUR; the depot books a 4:1 split before the market does.
     bookings = _Bookings(_instrument())
     bookings.buy(date(2026, 1, 5), 100, 1_000_000)
     bookings.add("dividend", date(2026, 6, 1), gross_cents=10_000, net_cents=10_000)

@@ -286,7 +286,6 @@ def test_tags_rules_and_recurring_api_flows(
     assert response.status_code == 200
     assert response.json()["name"] == "Work Travel"
 
-    # Create transaction without category - rules should apply
     _create_transaction(
         api_client,
         csrf_headers,
@@ -341,7 +340,6 @@ def test_tags_rules_and_recurring_api_flows(
     assert response.status_code == 200
     rule_id = int(response.json()["id"])
 
-    # Create transaction without category - rules should apply
     txn_id = _create_transaction(
         api_client,
         csrf_headers,
@@ -365,7 +363,6 @@ def test_tags_rules_and_recurring_api_flows(
     )
     assert response.status_code == 200
 
-    # Create transaction without category - but rule is disabled, so stays uncategorized
     txn_disabled_id = _create_transaction(
         api_client,
         csrf_headers,

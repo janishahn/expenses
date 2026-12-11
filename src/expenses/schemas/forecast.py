@@ -56,7 +56,6 @@ ScenarioModificationIn = Annotated[
 
 class ForecastScenarioIn(BaseModel):
     horizon: Literal[3, 6, 12] = 12
-    # Each distinct change costs one projection for its own impact.
     modifications: list[ScenarioModificationIn] = Field(
         default_factory=list, max_length=50
     )

@@ -45,7 +45,6 @@ class IngestService:
             .replace(second=0, microsecond=0)
         )
         txn_date = data.date or now_local.date()
-        # Like the other paths that only know a date: noon on that day.
         occurred_at = (
             now_local
             if txn_date == now_local.date()
@@ -80,10 +79,6 @@ class IngestService:
         category_name_raw = (data.category or "").strip()
         if category_name_raw:
             input_lower = category_name_raw.lower()
-            # Matched in Python: SQLite's lower() folds ASCII only, so names
-            # differing only in non-ASCII case can both exist. An active name
-            # spelled exactly wins, then an active exact name in any case, then
-            # a fuzzy active match, then an archived exact name.
             expense_categories = (
                 select(Category)
                 .where(
@@ -144,7 +139,6 @@ class IngestService:
                         category_id = created.id
                         category_resolution = "created"
                     except ValueError as exc:
-                        # Another request may have created the name meanwhile.
                         existing = next(
                             (
                                 c

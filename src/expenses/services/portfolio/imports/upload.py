@@ -1,10 +1,3 @@
-"""The PDF documents in an upload: statements, and ZIP archives of them.
-
-An archive is read one entry at a time in memory and never unpacked to disk;
-its folders are ignored, and an entry is read only up to the size a statement
-can have, whatever its header claims.
-"""
-
 import struct
 import zipfile
 import zlib
@@ -17,32 +10,24 @@ from typing import BinaryIO
 from expenses.core.localization import translate
 from expenses.services.portfolio.imports._common import SkipDocument
 
-# Consorsbank's archive hands out 50 documents per ZIP; a depot's whole
-# history is a few hundred.
 MAX_DOCUMENTS = 1000
-# A broker statement has a few pages.
 MAX_PDF_BYTES = 5 * 1024 * 1024
-# The lists of entries of all archives in an upload, a few thousand files with
-# long names; it bounds the memory `zipfile` keeps for them while the upload is
-# read. Documents are counted once folders are left out.
 _MAX_DIRECTORY_BYTES = 1024 * 1024
 _END_OF_DIRECTORY = b"PK\x05\x06"
 _ZIP64_LOCATOR = b"PK\x06\x07"
 
 
 class UploadRefusedError(ValueError):
-    """The upload cannot be read as a whole; the message tells the user why."""
+    pass
 
 
 @dataclass(frozen=True)
 class Document:
-    file_name: str  # without the archive's folders
-    # The file's content; raises SkipDocument with the reason it can't be read.
+    file_name: str
     read: Callable[[], bytes]
 
 
 def documents(files: list[tuple[str, BinaryIO]]) -> list[Document]:
-    """Every PDF document in the files, in upload order, unread."""
     found: list[Document] = []
     directories = 0
     for name, file in files:
@@ -77,7 +62,6 @@ def documents(files: list[tuple[str, BinaryIO]]) -> list[Document]:
 
 
 def _archive(name: str, file: BinaryIO) -> tuple[list[Document], int]:
-    """The archive's documents, and the size of its list of entries."""
     try:
         directory_bytes = _check_directory(name, file)
         archive = zipfile.ZipFile(file)
@@ -86,13 +70,11 @@ def _archive(name: str, file: BinaryIO) -> tuple[list[Document], int]:
     entries = []
     for info in archive.infolist():
         file_name = _base_name(info.filename)
-        # Folders, and the resource forks macOS adds to archives it makes.
         if info.is_dir() or file_name.startswith(".") or "__MACOSX" in info.filename:
             continue
         if not file_name.lower().endswith(".pdf"):
             entries.append(Document(file_name, partial(_skip, "Not a PDF statement")))
             continue
-        # Other methods may inflate far past the bytes asked for in one read.
         if info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
             entries.append(
                 Document(file_name, partial(_skip, "Packed in an unsupported way"))
@@ -103,10 +85,7 @@ def _archive(name: str, file: BinaryIO) -> tuple[list[Document], int]:
 
 
 def _check_directory(name: str, file: BinaryIO) -> int:
-    """Refuse an archive whose list of entries is too large to read, before
-    `zipfile` reads all of it into memory."""
     size = file.seek(0, 2)
-    # The end record is 22 bytes, followed by a comment of at most 64 KiB.
     start = max(0, size - 22 - 0xFFFF)
     file.seek(start)
     tail = file.read()
@@ -114,7 +93,6 @@ def _check_directory(name: str, file: BinaryIO) -> int:
     if at < 0 or len(tail) - at < 22:
         raise zipfile.BadZipFile
     (directory_bytes,) = struct.unpack_from("<I", tail, at + 12)
-    # A ZIP64 record could claim any size; archives of statements never need one.
     locator_at = start + at - 20
     zip64 = False
     if locator_at >= 0:
@@ -146,7 +124,7 @@ def _read_entry(archive: zipfile.ZipFile, info: zipfile.ZipInfo) -> bytes:
     try:
         with archive.open(info) as entry:
             content = entry.read(MAX_PDF_BYTES + 1)
-    except RuntimeError as exc:  # encrypted
+    except RuntimeError as exc:
         raise SkipDocument("Password-protected in the archive") from exc
     except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError) as exc:
         raise SkipDocument("Damaged in the archive") from exc

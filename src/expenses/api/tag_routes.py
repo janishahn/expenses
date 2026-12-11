@@ -19,6 +19,7 @@ from expenses.schemas.tags import (
     TagMergeIn,
     TagMergeResponseOut,
     TagMutationOut,
+    TagOptionsResponseOut,
     TagsResponseOut,
 )
 from expenses.services.insights import InsightsService
@@ -105,7 +106,7 @@ def api_tags(
     }
 
 
-@router.get("/api/tags/options", include_in_schema=False)
+@router.get("/api/tags/options", response_model=TagOptionsResponseOut)
 def api_tag_options(
     request: Request,
     include_archived: bool = False,

@@ -390,7 +390,6 @@ def test_category_merge_refuses_to_drop_a_budget(
     }
     assert june == {food: 30_000, groceries: 20_000}
 
-    # A one-month adjustment would replace the other category's monthly budget.
     snacks = _create_category(api_client, csrf_headers, "Snacks", "expense")
     response = api_client.post(
         "/api/budgets/overrides",
@@ -405,7 +404,6 @@ def test_category_merge_refuses_to_drop_a_budget(
         in response.json()["detail"]
     )
 
-    # Budgets for different months move over unchanged.
     old = _create_category(api_client, csrf_headers, "Old food", "expense")
     _budget_template(api_client, csrf_headers, old, 25_000, "2024-01-01", "2024-12-31")
     response = _merge(api_client, csrf_headers, old, food)

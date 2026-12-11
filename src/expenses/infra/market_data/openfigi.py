@@ -1,5 +1,3 @@
-"""OpenFIGI's mapping API: Xetra tickers for ISINs."""
-
 import logging
 from dataclasses import dataclass
 
@@ -12,7 +10,6 @@ from expenses.infra.market_data import MarketDataError, send
 logger = get_logger("expenses.market_data")
 
 _MAPPING_URL = "https://api.openfigi.com/v3/mapping"
-# Without an API key, OpenFIGI takes up to 10 jobs per request.
 _MAX_JOBS = 10
 
 
@@ -20,7 +17,6 @@ _MAX_JOBS = 10
 class FigiListing:
     ticker: str
     name: str | None
-    # Such as "Common Stock", "ETP" or "Open-End Fund".
     security_type: str | None
 
 
@@ -31,7 +27,6 @@ class _Listing(BaseModel):
 
 
 class _Job(BaseModel):
-    # A job without data carries a warning ("No identifier found.") or an error.
     data: list[_Listing] | None = None
     error: str | None = None
 
@@ -40,11 +35,6 @@ _JOBS = TypeAdapter(list[_Job])
 
 
 def map_isins(client: httpx.Client, isins: list[str]) -> dict[str, list[FigiListing]]:
-    """Xetra listings (exchange code GR) per ISIN, empty when OpenFIGI knows none.
-
-    ISINs whose request or job failed are missing from the result, so they can
-    be tried again later without holding up the others.
-    """
     out: dict[str, list[FigiListing]] = {}
     for start in range(0, len(isins), _MAX_JOBS):
         batch = isins[start : start + _MAX_JOBS]
@@ -60,8 +50,6 @@ def map_isins(client: httpx.Client, isins: list[str]) -> dict[str, list[FigiList
             )
             continue
         for isin, job in zip(batch, jobs, strict=True):
-            # Errors include transient ones ("There was an error while
-            # processing this request."), so they never mean "no listing".
             if job.error is not None:
                 log_event(
                     logger,

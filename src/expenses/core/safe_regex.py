@@ -22,8 +22,6 @@ BUDGET_EXCEEDED_MESSAGE = (
 
 
 class RegexBudget:
-    """Total regex time shared by many searches, such as one CSV import."""
-
     def __init__(self, seconds: float) -> None:
         self.seconds_left = seconds
 

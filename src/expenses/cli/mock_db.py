@@ -1,12 +1,3 @@
-"""Seed the local SQLite DB with realistic mock data for development.
-
-Usage:
-    uv run mock-db [--yes]
-
-If the database already contains data, prompts for confirmation before
-overwriting.  Pass --yes (or -y) to skip the prompt.
-"""
-
 import argparse
 import hashlib
 import math
@@ -22,8 +13,6 @@ from typing import Literal
 
 from sqlalchemy import insert, select
 from sqlalchemy.orm import Session
-
-# ── helpers ──────────────────────────────────────────────────────────────────
 
 
 def db_path_from_url(url: str) -> Path | None:
@@ -58,25 +47,18 @@ def _run_migrations(root_dir: Path) -> None:
     alembic_command.upgrade(cfg, "head")
 
 
-# ── demo market ───────────────────────────────────────────────────────────────
-# Invented securities for the demo portfolio. The unassigned XX prefix and
-# five-letter tickers keep them from matching a real listing.
-# tests/e2e_market_provider.py serves the same closes offline, so the app's
-# sync leaves the seeded prices as they are.
-
-
 @dataclass(frozen=True)
 class DemoSecurity:
     isin: str
-    ticker: str  # OpenFIGI's Xetra ticker; Yahoo lists it as <ticker>.DE
+    ticker: str
     name: str
-    figi_type: str  # OpenFIGI's securityType
-    yahoo_type: str  # Yahoo's instrumentType
-    kind: str  # what the app derives from the two types
-    level: float  # price in EUR at the start of 2024
-    drift: float  # yearly
-    split: bool = False  # 4:1 on demo_split_on
-    stale: bool = False  # last traded 30 days ago
+    figi_type: str
+    yahoo_type: str
+    kind: str
+    epoch_price_eur: float
+    yearly_drift: float
+    split: bool = False
+    stale: bool = False
     logo: bool = False
 
     @property
@@ -189,34 +171,30 @@ DEMO_SECURITIES = (
         stale=True,
     ),
 )
-# Booked, but no market knows it: it stays unresolved and unpriced.
 DEMO_UNPRICED_ISIN = "XXDEMO000114"
 _DEMO_EPOCH = date(2024, 1, 1)
 
 
 def demo_close(security: DemoSecurity, day: date) -> Decimal:
-    """Yahoo's close for `day` in EUR, adjusted for later splits."""
     t = (day - _DEMO_EPOCH).days
     phase = int(security.isin[-4:-1])
     digest = hashlib.sha256(f"{security.isin}{day}".encode()).digest()
     noise = int.from_bytes(digest[:4]) / 2**32 - 0.5
-    factor = (1 + security.drift) ** (t / 365) * (
+    factor = (1 + security.yearly_drift) ** (t / 365) * (
         1
         + 0.07 * math.sin(t / 61 + phase)
         + 0.03 * math.sin(t / 17 + 2 * phase)
         + 0.012 * noise
     )
-    return Decimal(f"{security.level * factor:.2f}")
+    return Decimal(f"{security.epoch_price_eur * factor:.2f}")
 
 
 def demo_close_micros(security: DemoSecurity, day: date, today: date) -> int:
-    """The close as the app stores it: in micros, before any later split."""
     ratio = 4 if security.split and day < demo_split_on(today) else 1
     return int(demo_close(security, day) * ratio * 10**6)
 
 
 def demo_split_on(today: date) -> date:
-    """The Monday about 100 days ago."""
     day = today - timedelta(days=100)
     return day - timedelta(days=day.weekday())
 
@@ -242,9 +220,6 @@ def demo_logo_png() -> bytes:
 
 def _weekday_on_or_before(day: date) -> date:
     return day - timedelta(days=max(0, day.weekday() - 4))
-
-
-# ── seeding ───────────────────────────────────────────────────────────────────
 
 
 def _seed(session: Session) -> None:  # noqa: C901
@@ -299,7 +274,6 @@ def _seed(session: Session) -> None:  # noqa: C901
     )
     session.flush()
 
-    # ── categories ────────────────────────────────────────────────────────────
     cat_svc = CategoryService(session)
 
     expense_cat_names = [
@@ -330,7 +304,6 @@ def _seed(session: Session) -> None:  # noqa: C901
         )
         income_cats[name] = cat.id
 
-    # ── tags ──────────────────────────────────────────────────────────────────
     tag_svc = TagService(session)
     tags_spec: list[tuple[str, bool]] = [
         ("Work", False),
@@ -347,12 +320,11 @@ def _seed(session: Session) -> None:  # noqa: C901
         (
             "Recurring",
             True,
-        ),  # hidden from budget – exercises is_hidden_from_budget flag
+        ),
     ]
     for name, hidden in tags_spec:
         tag_svc.create(name, is_hidden_from_budget=hidden)
 
-    # ── auto-categorisation rules ─────────────────────────────────────────────
     rule_svc = RuleService(session)
     for rule_data in [
         RuleIn(
@@ -408,9 +380,6 @@ def _seed(session: Session) -> None:  # noqa: C901
     ]:
         rule_svc.create(rule_data)
 
-    # ── recurring rules ───────────────────────────────────────────────────────
-    # Fixed payments are rules that start with the ledger, so their whole history
-    # is posted by the rules themselves (see the catch-up below the ledger).
     rec_svc = RecurringRuleService(session)
     current_month = today.replace(day=1)
 
@@ -419,7 +388,6 @@ def _seed(session: Session) -> None:  # noqa: C901
         month = (month_start.month - 1 + delta) % 12 + 1
         return date(year, month, 1)
 
-    # The month in progress and twelve full months before it.
     first_month = add_months(current_month, -12)
     recurring_rules = {}
     for name, txn_type, amount_cents, category_id, day in [
@@ -490,7 +458,6 @@ def _seed(session: Session) -> None:  # noqa: C901
             )
         )
 
-    # ── transactions (13 months) ──────────────────────────────────────────────
     txn_svc = TransactionService(session)
 
     def txn_date(month_start: date, day: int) -> date:
@@ -521,8 +488,6 @@ def _seed(session: Session) -> None:  # noqa: C901
         longitude: Decimal | None = None,
         is_reimbursement: bool = False,
     ) -> Transaction | None:
-        # The current month only holds what has happened so far; piling the
-        # rest of its schedule onto today would distort the budget pace.
         if month_start == current_month and day > today.day:
             return None
         actual_date = txn_date(month_start, day)
@@ -574,8 +539,6 @@ def _seed(session: Session) -> None:  # noqa: C901
                 tags=["Personal"],
             )
 
-        # A variable bill that has no rule; the budget-hidden tag keeps it out
-        # of budgets.
         create_txn(
             month_start=month_start,
             day=4,
@@ -740,9 +703,6 @@ def _seed(session: Session) -> None:  # noqa: C901
                 )
             )
 
-    # ── recurring postings ────────────────────────────────────────────────────
-    # The scheduler's catch-up, so every rule posts its occurrences up to today
-    # with origin_rule_id set, exactly as the running app would.
     RecurringEngine(session).post_due_rules(today=today)
     session.commit()
     matched_salary_txn = session.scalars(
@@ -753,7 +713,6 @@ def _seed(session: Session) -> None:  # noqa: C901
         )
     ).one()
 
-    # ── soft-delete a handful of transactions ─────────────────────────────────
     kept = {suggested_grocery_txn, *(example[0] for example in receipt_examples)}
     for index in (7, 73, 141, 209, 277):
         if index >= len(seeded_expense_txns) or seeded_expense_txns[index] in kept:
@@ -761,8 +720,6 @@ def _seed(session: Session) -> None:  # noqa: C901
         txn = seeded_expense_txns[index]
         txn_svc.soft_delete(txn.id)
 
-    # ── reimbursement example ─────────────────────────────────────────────────
-    # One fully-linked expense → reimbursement income pair for this month.
     expense_day = min(today.day, 10)
     income_day = min(today.day, 20)
     reimb_expense = txn_svc.create(
@@ -816,7 +773,6 @@ def _seed(session: Session) -> None:  # noqa: C901
         )
     )
 
-    # ── receipt image attachments ────────────────────────────────────────────
     def render_mock_receipt_png(
         merchant: str,
         txn: Transaction,
@@ -872,7 +828,6 @@ def _seed(session: Session) -> None:  # noqa: C901
             size_bytes=len(content),
             sha256_hex=hashlib.sha256(content).hexdigest(),
         )
-        # The lines printed on the image, as a receipt reading would store them.
         attachment.items_status = "read"
         for position, (label, amount) in enumerate(line_items):
             attachment.items.append(
@@ -887,7 +842,6 @@ def _seed(session: Session) -> None:  # noqa: C901
             )
     session.commit()
 
-    # ── bank reconciliation examples ─────────────────────────────────────────
     assert matched_salary_txn is not None
     assert suggested_grocery_txn is not None
 
@@ -954,13 +908,10 @@ def _seed(session: Session) -> None:  # noqa: C901
     ]
     session.add_all(bank_rows)
     session.commit()
-    # Resolved through the same paths as Match and Ignore in Reconcile; the
-    # REWE and unknown merchant rows stay to review.
     reconciliation = BankReconciliationService(session, user_id=1)
     reconciliation.match_transaction(bank_rows[0].id, matched_salary_txn.id)
     reconciliation.ignore(bank_rows[3].id, "Cash withdrawal")
 
-    # ── location-tagged transactions ────────────────────────────────────────
     for (
         days_ago,
         hour,
@@ -1054,7 +1005,6 @@ def _seed(session: Session) -> None:  # noqa: C901
             )
         )
 
-    # ── quick-add templates ──────────────────────────────────────────────────
     template_svc = TransactionTemplateService(session)
     for template in [
         TransactionTemplateIn(
@@ -1092,7 +1042,6 @@ def _seed(session: Session) -> None:  # noqa: C901
     ]:
         template_svc.create(template)
 
-    # ── durable purchase examples ────────────────────────────────────────────
     laptop_txn = txn_svc.create(
         TransactionIn(
             date=today - timedelta(days=142),
@@ -1163,9 +1112,6 @@ def _seed(session: Session) -> None:  # noqa: C901
         ),
     )
 
-    # ── balance anchor ────────────────────────────────────────────────────────
-    # Pre-dates all seeded transactions so the running-balance report has a
-    # clean starting point.
     oldest_seeded_transaction = (
         session.query(Transaction)
         .order_by(Transaction.occurred_at.asc(), Transaction.id.asc())
@@ -1181,11 +1127,9 @@ def _seed(session: Session) -> None:  # noqa: C901
         )
     )
 
-    # ── budgets ───────────────────────────────────────────────────────────────
     budget_svc = BudgetService(session)
     budget_start = date(today.year - 1, 1, 1)
 
-    # Overall monthly budget
     budget_svc.upsert_template(
         BudgetTemplateIn(
             frequency=BudgetFrequency.monthly,
@@ -1195,7 +1139,6 @@ def _seed(session: Session) -> None:  # noqa: C901
         )
     )
 
-    # Per-category monthly budgets
     for cat_name, amount in [
         ("Food & Groceries", 45_000),
         ("Restaurants", 20_000),
@@ -1213,7 +1156,6 @@ def _seed(session: Session) -> None:  # noqa: C901
             )
         )
 
-    # Current-month override: bumped grocery budget (exercises the overrides UI)
     budget_svc.upsert_override(
         BudgetOverrideIn(
             year=today.year,
@@ -1229,9 +1171,6 @@ def _seed(session: Session) -> None:  # noqa: C901
 
 
 def _seed_portfolio(session: Session, today: date) -> None:
-    """Three depots and a paper depot of DEMO_SECURITIES with their stored closes, so
-    the portfolio shows without network access. The third depot starts from the bank's
-    holdings file, so its gaps show as derived entries."""
     from expenses.core.clock import utc_now
     from expenses.db.models import (
         Instrument,
@@ -1366,8 +1305,6 @@ def _seed_portfolio(session: Session, today: date) -> None:
                     )
                 )
 
-    # Long-term: an ETF core with savings plans, a bond ETF, gold and a fund
-    # no market lists.
     buy(long_term, "MERWE", ago(720), 40)
     savings_plan(long_term, "MERWE", 250, 23)
     savings_plan(long_term, "MEREM", 75, 17)
@@ -1392,7 +1329,6 @@ def _seed_portfolio(session: Session, today: date) -> None:
             )
         )
 
-    # Trading: single stocks, with a split, sales, dividends and a stale price.
     buy(trading, "HALRB", ago(500), 12)
     bookings.append(
         PortfolioTransactionIn(
@@ -1429,13 +1365,9 @@ def _seed_portfolio(session: Session, today: date) -> None:
         )
     )
 
-    # Ideas: a paper depot, left out of the real totals.
     buy(ideas, "VERPH", ago(60), 10)
     buy(ideas, "NORLE", ago(30), 40)
 
-    # Family: starts from the bank's holdings file. Two sales of shares never
-    # booked, and a later file that holds more of one security and less of
-    # another than the bookings.
     first_file, second_file = ago(120), ago(15)
     buy(family, "SOLGD", ago(80), 5)
     for ticker, on, shares in (("VERPH", ago(45), 6), ("NORLE", ago(30), 4)):
@@ -1498,7 +1430,6 @@ def _seed_portfolio(session: Session, today: date) -> None:
                     denominator=1,
                 )
             )
-        # From where the app's backfill starts.
         session.execute(
             insert(PriceDaily),
             [
@@ -1512,7 +1443,6 @@ def _seed_portfolio(session: Session, today: date) -> None:
                 )
             ],
         )
-    # The performance chart compares with the world ETF.
     preference = session.get(PortfolioPreference, 1)
     assert preference is not None
     preference.benchmark_instrument_id = instruments[isin["MERWE"]].id
@@ -1523,14 +1453,7 @@ def _seed_portfolio(session: Session, today: date) -> None:
     session.commit()
 
 
-# ── CFDs in the paper depot ─────────────────────────────────────────────────────
-
-
 def _seed_cfds(session: Session, today: date) -> None:
-    """CFDs in the Ideas paper depot on fictitious USD underlyings, with their
-    closes and the dollar's rate stored, so they show without network access: a
-    long at 1x, a short at 2x, one closed at 5x, and a fee."""
-
     from expenses.db.models import (
         MarketSeries,
         MarketSeriesClose,
@@ -1553,7 +1476,6 @@ def _seed_cfds(session: Session, today: date) -> None:
         session.add(row)
         session.flush()
         days = [start + timedelta(days=n) for n in range((last - start).days + 1)]
-        # Prices to the cent and rates to 1e-4, as quotes come.
         scale = 10**4 if currency == "EUR" else 100
         session.add_all(
             MarketSeriesClose(
@@ -1616,12 +1538,7 @@ def _seed_cfds(session: Session, today: date) -> None:
     session.commit()
 
 
-# ── portfolio reports (team T): tags, targets and a note ───────────────────────
-
-
 def _seed_portfolio_reports(session: Session) -> None:
-    """Tags with targets and a note on the demo securities, for the allocation
-    by tag."""
     from expenses.db.models import (
         Instrument,
         PortfolioInstrumentSetting,
@@ -1663,11 +1580,6 @@ def _seed_portfolio_reports(session: Session) -> None:
 
 
 def _worst_case(session: Session) -> None:
-    """Swap the demo names for the longest and oddest values real data produces.
-
-    Names are renamed in place so every page keeps its normal shape; the extra
-    transactions go through TransactionService so rollups stay consistent.
-    """
     from expenses.core.clock import local_today
     from expenses.db.models import (
         BankStatementRow,
@@ -1683,7 +1595,6 @@ def _worst_case(session: Session) -> None:
     from expenses.services.transactions import TransactionService
 
     category_names = {
-        # 100 characters: the column and schema limit.
         "Housing": "Wohnen, Nebenkosten & Grundsteuer – Mietwohnung Prenzlauer Berg"
         " (inkl. Hausgeld & Rücklagen 2026)",
         "Food & Groceries": "Lebensmittel",
@@ -1699,7 +1610,6 @@ def _worst_case(session: Session) -> None:
             category.name = category_names[category.name][:100]
 
     tag_names = {
-        # 50 characters: the column and schema limit.
         "Reimbursable": "Steuerlich absetzbar – Arbeitszimmer (Anlage N)",
         "Work": "Arbeit",
         "Travel": "✈️ Reisen",
@@ -1816,11 +1726,7 @@ def _worst_case(session: Session) -> None:
         )
 
 
-# ── public entry points ───────────────────────────────────────────────────────
-
-
 def seed(yes: bool = False, worst_case: bool = False) -> int:
-    """Create schema and seed mock data. Returns 0 on success, non-zero on abort."""
     root_dir = Path(__file__).resolve().parents[3]
 
     from expenses.core.config import get_settings
@@ -1852,7 +1758,6 @@ def seed(yes: bool = False, worst_case: bool = False) -> int:
             if answer not in ("y", "yes"):
                 print("Aborted. Existing database left untouched.")
                 return 0
-        # Delete existing file and WAL/SHM companions
         for suffix in ("", "-wal", "-shm"):
             p = Path(str(db_path) + suffix)
             if p.exists():

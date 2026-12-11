@@ -12,7 +12,6 @@ from expenses.api.common import get_db
 from expenses.core.config import get_settings
 from expenses.db.session import Base, _enable_sqlite_pragmas
 
-# Production-strength password hashing was a third of the suite's CPU time.
 os.environ["EXPENSES_ENV"] = "test"
 os.environ["EXPENSES_AUTH_PASSWORD_HASH_ITERATIONS"] = "1000"
 

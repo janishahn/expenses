@@ -286,7 +286,6 @@ def test_dashboard_budget_pulse_tracks_selected_period_month(
 
     groceries_id = _create_category(api_client, csrf_headers, "Groceries", "expense")
 
-    # A monthly budget effective for both last month and this month.
     response = api_client.post(
         "/api/budgets/templates",
         headers=csrf_headers,
@@ -326,17 +325,14 @@ def test_dashboard_budget_pulse_tracks_selected_period_month(
         groceries = next(row for row in rows if row["scope_label"] == "Groceries")
         return int(groceries["spent_cents"])
 
-    # The dashboard budget pulse reflects the month the selected period refers to.
     assert pulse_spent("this_month") == 12_000
     assert pulse_spent("last_month") == 30_000
-    # A month stepped to as a custom period is evaluated like last month.
     assert (
         pulse_spent(
             f"custom&start={last_month_first.isoformat()}&end={last_month_end.isoformat()}"
         )
         == 30_000
     )
-    # "All time" includes the current month, so it falls back to the current month.
     assert pulse_spent("all") == 12_000
 
 
@@ -447,11 +443,9 @@ def test_dashboard_budget_pace_counts_spend_up_to_the_period_end(
     )
     assert response.status_code == 200
     pace = response.json()["budget_pace"]
-    # Pace is as of Nov 5, so the Nov 19 purchase is not spent yet.
     assert pace["spent_cents"] == 5_000
     assert round(pace["velocity_ratio"], 2) == 0.3
 
-    # A completed month still counts all of its spending.
     response = api_client.get(
         "/api/dashboard?period=custom&start=2025-11-01&end=2025-11-30"
     )
@@ -461,8 +455,6 @@ def test_dashboard_budget_pace_counts_spend_up_to_the_period_end(
 _pace_categories = count()
 
 
-# Rent posted on 1 Dec and checked on 2 Dec is 1 250 € of a 2 700 € budget,
-# not the 19 375 € that extrapolating it over the month gave.
 @example(
     month=date(2026, 12, 1),
     budget=270_000,
@@ -497,7 +489,6 @@ _pace_categories = count()
         max_size=3,
     ),
     as_of_day=st.integers(min_value=1, max_value=31),
-    # 0 means the rules have posted nothing yet; past as_of, they posted ahead.
     posted_through_day=st.integers(min_value=0, max_value=31),
 )
 def test_budget_pace_keeps_recurring_spend_fixed_and_extrapolates_the_rest(
@@ -513,7 +504,6 @@ def test_budget_pace_keeps_recurring_spend_fixed_and_extrapolates_the_rest(
 ) -> None:
     days_in_month = monthrange(month.year, month.month)[1]
     as_of = month.replace(day=min(as_of_day, days_in_month))
-    # Each example gets its own category, so earlier examples do not count.
     category_id = _create_category(
         api_client, csrf_headers, f"Pace {next(_pace_categories)}", "expense"
     )
@@ -586,10 +576,8 @@ def test_budget_pace_keeps_recurring_spend_fixed_and_extrapolates_the_rest(
     assert progress["projected_total_cents"] == round(projected)
     assert progress["velocity_ratio"] == pytest.approx(projected / budget)
     if not variable:
-        # Recurring spend alone projects to itself on any day of the month.
         assert progress["projected_total_cents"] == recurring_total
     if not rules:
-        # Without recurring spend the pace is the old straight-line ratio.
         expected_spend = budget * (as_of.day / days_in_month)
         assert progress["velocity_ratio"] == pytest.approx(
             variable_spent / expected_spend
@@ -664,9 +652,7 @@ def test_budgets_for_a_later_month_count_spend_as_of_today(
     dashboard = api_client.get(
         "/api/dashboard?period=custom&start=2100-03-01&end=2100-03-31"
     ).json()
-    # A later month is shown as of its first day.
     assert dashboard["budget_pace"]["spent_cents"] == 0
-    # The burndown chart still plots every day of the month.
     burndown = api_client.get("/api/budgets/burndown?month=2100-03").json()
     assert burndown["daily_series"][-1]["cumulative_cents"] == 10_000
 

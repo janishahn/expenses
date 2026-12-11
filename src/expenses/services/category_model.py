@@ -1,5 +1,3 @@
-"""Small TF-IDF neighbor classifier; training and inference use the standard library."""
-
 import math
 import re
 import unicodedata
@@ -122,7 +120,6 @@ def fit_neighbors(rows: list[Example], classes: list[int]) -> CategoryModel:
     for row in rows:
         term_frequency.update(grams(row.title))
         if len(term_frequency) > 2 * MAX_TERMS:
-            # Bound temporary vocabulary too; later recurring terms can re-enter.
             retained = sorted(
                 term_frequency, key=lambda term: (-term_frequency[term], term)
             )[:MAX_TERMS]
@@ -168,7 +165,6 @@ def fit_neighbors(rows: list[Example], classes: list[int]) -> CategoryModel:
 
 
 def train(rows: list[Example]) -> CategoryModel | None:
-    """Calibrate on forward-only predictions, then fit the final index on all rows."""
     classes = sorted({row.category_id for row in rows})
     if len(rows) < MIN_HISTORY or len(classes) < 2:
         return None
@@ -191,8 +187,6 @@ def train(rows: list[Example]) -> CategoryModel | None:
             for probabilities, target in calibration
         )
 
-    # Bounded golden-section search for the same scalar temperature fit used in
-    # the research campaign, without scipy/numpy in the production process.
     left, right = -2.3, 2.3
     ratio = (math.sqrt(5) - 1) / 2
     for _ in range(40):

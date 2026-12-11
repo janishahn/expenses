@@ -252,7 +252,6 @@ def test_usd_rule_catch_up_posts_every_occurrence_with_uncached_rates(
 
     monkeypatch.setattr("expenses.infra.fx_rates._fetch_ecb_usd_eur_quotes", fake_fetch)
 
-    # File-backed SQLite with the app's pragmas, as in production.
     engine = create_engine(
         f"sqlite:///{tmp_path / 'expenses.db'}",
         connect_args={"check_same_thread": False},
@@ -264,7 +263,6 @@ def test_usd_rule_catch_up_posts_every_occurrence_with_uncached_rates(
         category = Category(user_id=1, name="Subs", type=TransactionType.expense)
         session.add(category)
         session.flush()
-        # An earlier-due EUR rule makes the run hold the write lock first.
         for name, currency, start in [
             ("EUR rent", CurrencyCode.eur, date(2026, 6, 1)),
             ("USD sub", CurrencyCode.usd, date(2026, 7, 1)),
@@ -302,5 +300,4 @@ def test_usd_rule_catch_up_posts_every_occurrence_with_uncached_rates(
         cached = session.scalar(select(func.count(FxQuoteCache.id)))
     assert usd_posts == [900] * 5
     assert cached == 5
-    # No wait for the database lock (busy_timeout is 5 s).
     assert elapsed < 4

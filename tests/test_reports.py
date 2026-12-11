@@ -210,7 +210,6 @@ def test_scoped_report_opening_balance_counts_reimbursements_once() -> None:
                 **scope,
             )
         )
-        # The refund only cancels the taxi; nothing was gained before August.
         assert data["opening_balance_cents"] == 0
 
 

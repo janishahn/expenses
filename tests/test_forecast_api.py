@@ -771,9 +771,7 @@ def test_forecast_applies_seasonality_variable_income_and_stable_prediction_band
 @pytest.mark.parametrize(
     ("amounts", "expected_cents"),
     [
-        # A single large month counts as the next largest, so it does not repeat.
         ([10_000, 10_000, 10_000, 10_000, 10_000, 100_000], 10_000),
-        # Large months that come back raise the estimate above a typical month.
         ([10_000, 10_000, 30_000, 10_000, 10_000, 30_000], 17_450),
     ],
 )
@@ -842,7 +840,6 @@ def test_forecast_leaves_durable_purchases_out_of_variable_spending(
 
     response = api_client.get("/api/forecast?horizon=3&mode=full")
     assert response.status_code == 200
-    # Counted as spending, the two laptops would raise the estimate to 17,450.
     assert response.json()["months"][0]["projected_expenses_cents"] == 10_000
 
 

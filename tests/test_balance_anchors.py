@@ -149,8 +149,6 @@ def test_multiple_anchors_per_day_last_anchor_wins() -> None:
 def test_settings_balance_anchor_time_is_timezone_aware(
     api_client: TestClient, csrf_headers: dict[str, str]
 ) -> None:
-    # as_of_at is stored as a naive local datetime, like occurred_at; without an offset
-    # the native iOS app reads it as UTC and saves the shift back on the next edit.
     response = api_client.post(
         "/api/settings/balance-anchors",
         headers=csrf_headers,

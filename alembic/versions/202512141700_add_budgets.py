@@ -40,7 +40,6 @@ def upgrade() -> None:
     )
     op.create_index("ix_budget_user_month", "budgets", ["user_id", "year", "month"])
 
-    # Enforce uniqueness for (user, year, month, overall) where category_id is NULL.
     op.execute(
         "CREATE UNIQUE INDEX uq_budget_user_month_category_coalesce "
         "ON budgets(user_id, year, month, IFNULL(category_id, -1))"

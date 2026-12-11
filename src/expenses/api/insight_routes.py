@@ -84,11 +84,6 @@ def api_insights_budget_history(request: Request, db: Session = Depends(get_db))
 def _full_month_expenses(
     series: list[dict[str, object]], period: Period, today: date
 ) -> list[int]:
-    """Spending of the charted months that are over and wholly in the period.
-
-    The month in progress and a month the period only partly covers never enter
-    the monthly average; All time also skips months without transactions.
-    """
     expenses = []
     for point in series:
         first = month_start(cast(int, point["year"]), cast(int, point["month"]))
@@ -126,8 +121,6 @@ def api_insights(
         period, tag_ids=tag_ids, excluded_tag_ids=excluded_tag_ids
     )
     if period.slug == "all":
-        # All time counts only months with transactions, so gaps in the ledger
-        # do not lower the monthly average.
         month_count = db.scalar(
             select(
                 func.count(func.distinct(func.strftime("%Y-%m", Transaction.date)))
@@ -266,7 +259,6 @@ def api_insights(
         "expense_cents": totals["expenses"],
         "month_count": month_count,
         "full_month_count": len(full_month_expenses),
-        # Rounded half up; spending is never negative.
         "average_monthly_expense_cents": (
             (2 * sum(full_month_expenses) + len(full_month_expenses))
             // (2 * len(full_month_expenses))

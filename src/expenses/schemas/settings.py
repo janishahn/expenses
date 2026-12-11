@@ -42,7 +42,6 @@ class IngestTokenMetadataOut(OutModel):
     last_used_at: Optional[datetime] = None
 
 
-# Labelled transactions a user needs before the category model trains.
 MIN_HISTORY = 60
 
 

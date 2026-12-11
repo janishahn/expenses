@@ -1152,7 +1152,6 @@
         "type": "object"
       },
       "ApprovalItem": {
-        "description": "A change the model proposed. Nothing changes until the user approves it.",
         "properties": {
           "card": {
             "$ref": "#/components/schemas/ApprovalCard"
@@ -1397,7 +1396,6 @@
       },
       "AssistantMessageIn": {
         "additionalProperties": false,
-        "description": "A question, sent as a form so it can carry images.",
         "properties": {
           "chat_id": {
             "anyOf": [
@@ -1435,7 +1433,6 @@
         "type": "object"
       },
       "AssistantRunningTurnOut": {
-        "description": "The turn still running in a chat, as far as it got.",
         "properties": {
           "images": {
             "items": {
@@ -4523,6 +4520,89 @@
           "counts"
         ],
         "title": "CategoryMergeResponseOut",
+        "type": "object"
+      },
+      "CategoryOptionOut": {
+        "properties": {
+          "archived_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
+          "color": {
+            "maximum": 8.0,
+            "minimum": 1.0,
+            "title": "Color",
+            "type": "integer"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "order": {
+            "title": "Order",
+            "type": "integer"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type",
+          "icon",
+          "color",
+          "order",
+          "archived_at"
+        ],
+        "title": "CategoryOptionOut",
+        "type": "object"
+      },
+      "CategoryOptionsResponseOut": {
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryOptionOut"
+            },
+            "title": "Categories",
+            "type": "array"
+          }
+        },
+        "required": [
+          "categories"
+        ],
+        "title": "CategoryOptionsResponseOut",
         "type": "object"
       },
       "CategoryOut": {
@@ -8285,7 +8365,6 @@
         "type": "string"
       },
       "NoteItem": {
-        "description": "What the model says about its next step before it calls a tool.",
         "properties": {
           "id": {
             "title": "Id",
@@ -8544,7 +8623,6 @@
         "type": "object"
       },
       "PortfolioBenchmarkOut": {
-        "description": "The comparison security's price return over the range: an accumulating\nETF's price includes its reinvested dividends. One point per day it has a\nprice.",
         "properties": {
           "instrument": {
             "$ref": "#/components/schemas/PortfolioInstrumentOut"
@@ -8713,7 +8791,6 @@
         "type": "object"
       },
       "PortfolioCfdIn": {
-        "description": "A CFD as the broker shows it. A closed one has both its close date and\nprice.",
         "properties": {
           "account_id": {
             "title": "Account Id",
@@ -8814,7 +8891,6 @@
         "type": "object"
       },
       "PortfolioCfdOut": {
-        "description": "A CFD with its value on a day: an open one's at the latest close, a\nclosed one's at its close price. Euro figures are null without a price or\nrate on or before the day.",
         "properties": {
           "account_id": {
             "title": "Account Id",
@@ -9012,7 +9088,6 @@
         "type": "object"
       },
       "PortfolioCfdsOut": {
-        "description": "A depot's CFDs, open and closed, valued today or at their close, and\nits CFD fees.",
         "properties": {
           "as_of": {
             "format": "date",
@@ -9142,7 +9217,6 @@
         "type": "object"
       },
       "PortfolioDerivedEntryOut": {
-        "description": "A transfer the ledger derives from holdings snapshots and gaps; never\nstored, not editable, gone once bookings explain it.",
         "properties": {
           "account_id": {
             "title": "Account Id",
@@ -9245,7 +9319,6 @@
         "type": "object"
       },
       "PortfolioDividendIncomeOut": {
-        "description": "The dividends of the 12 months after `start` through `end`, and the\nnext 12 months at their rate per share, before tax (an estimate).",
         "properties": {
           "end": {
             "format": "date",
@@ -9426,7 +9499,6 @@
         "type": "object"
       },
       "PortfolioHoldingGainOut": {
-        "description": "A security's gain over the range: its value at the end, less its value\nthe day before the start, less the money its bookings paid in over the\nrange. One per security held or booked in the range, closed ones too.",
         "properties": {
           "gain_cents": {
             "title": "Gain Cents",
@@ -9617,7 +9689,6 @@
         "type": "object"
       },
       "PortfolioImportDepotOut": {
-        "description": "The depot an upload goes to: an existing one, or a new one to create.",
         "properties": {
           "account_id": {
             "anyOf": [
@@ -9665,7 +9736,6 @@
         "type": "object"
       },
       "PortfolioImportDerivedOut": {
-        "description": "Entries the ledger will derive once the upload is imported; new ones only.",
         "properties": {
           "differences": {
             "title": "Differences",
@@ -9689,7 +9759,6 @@
         "type": "object"
       },
       "PortfolioImportHoldingOut": {
-        "description": "A position of the bank's holdings file.",
         "properties": {
           "cost_cents": {
             "title": "Cost Cents",
@@ -9779,7 +9848,6 @@
         "type": "object"
       },
       "PortfolioImportOtherDepotOut": {
-        "description": "Documents of an upload that name another depot; they are left out.",
         "properties": {
           "document_count": {
             "title": "Document Count",
@@ -9955,7 +10023,6 @@
         "type": "object"
       },
       "PortfolioImportRowOut": {
-        "description": "A booking read from an upload, as it would be stored.",
         "properties": {
           "duplicate": {
             "title": "Duplicate",
@@ -10085,7 +10152,6 @@
         "type": "object"
       },
       "PortfolioImportSkippedOut": {
-        "description": "An uploaded file without a booking to import, and why.",
         "properties": {
           "file_name": {
             "title": "File Name",
@@ -10104,7 +10170,6 @@
         "type": "object"
       },
       "PortfolioImportUndoIn": {
-        "description": "An import's result, to remove what it stored.",
         "properties": {
           "account_id": {
             "title": "Account Id",
@@ -10366,7 +10431,6 @@
         "type": "object"
       },
       "PortfolioInstrumentSettingsIn": {
-        "description": "Only the fields sent change; null clears one.",
         "properties": {
           "note": {
             "anyOf": [
@@ -10514,7 +10578,6 @@
         "type": "object"
       },
       "PortfolioKindTotalsOut": {
-        "description": "Realized gains and dividends of one instrument kind; null kind is unknown.",
         "properties": {
           "dividends_gross_cents": {
             "title": "Dividends Gross Cents",
@@ -10604,7 +10667,6 @@
         "type": "object"
       },
       "PortfolioLotOut": {
-        "description": "Shares still held from one buy or transfer in, at the holding's price.",
         "properties": {
           "acquired_on": {
             "format": "date",
@@ -10708,7 +10770,6 @@
         "type": "object"
       },
       "PortfolioMarketSeriesLookupOut": {
-        "description": "A Yahoo symbol that can underlie a CFD, with its latest close.",
         "properties": {
           "currency": {
             "title": "Currency",
@@ -10750,7 +10811,6 @@
         "type": "object"
       },
       "PortfolioMarketSeriesOut": {
-        "description": "A CFD's underlying: a Yahoo series quoted in `currency`.",
         "properties": {
           "currency": {
             "title": "Currency",
@@ -11107,7 +11167,6 @@
         "type": "object"
       },
       "PortfolioPreferencesIn": {
-        "description": "Fields left out keep their value.",
         "properties": {
           "benchmark_isin": {
             "anyOf": [
@@ -11383,7 +11442,6 @@
         "type": "object"
       },
       "PortfolioPricedFromOut": {
-        "description": "A security first priced after its first booking.\n\nIts value and earlier bookings count from `on`. For the returns, the shares\nheld then enter at that day's price instead, as if transferred in.",
         "properties": {
           "instrument": {
             "$ref": "#/components/schemas/PortfolioInstrumentOut"
@@ -11511,7 +11569,6 @@
         "type": "object"
       },
       "PortfolioReturnsOut": {
-        "description": "Oldest first, from the first booking's month; the last is in progress.",
         "properties": {
           "months": {
             "items": {
@@ -11536,7 +11593,6 @@
         "type": "object"
       },
       "PortfolioSnapshotOut": {
-        "description": "A depot's holdings as its bank reported them at the end of `taken_on`.",
         "properties": {
           "account_id": {
             "title": "Account Id",
@@ -11624,7 +11680,6 @@
         "type": "object"
       },
       "PortfolioSplitOut": {
-        "description": "A split, reported by Yahoo or booked in another depot, that depots held\nthrough without booking it.",
         "properties": {
           "account_ids": {
             "items": {
@@ -11652,7 +11707,6 @@
         "type": "object"
       },
       "PortfolioStaleOut": {
-        "description": "A held security whose latest price is older than five weekdays.",
         "properties": {
           "instrument": {
             "$ref": "#/components/schemas/PortfolioInstrumentOut"
@@ -11671,7 +11725,6 @@
         "type": "object"
       },
       "PortfolioTagAllocationOut": {
-        "description": "The real depots' value by tag, and where an amount would go to move\nthe tags toward their targets.",
         "properties": {
           "invest_cents": {
             "title": "Invest Cents",
@@ -11808,7 +11861,6 @@
         "type": "object"
       },
       "PortfolioTagTargetsIn": {
-        "description": "Replaces every target. Each tag once; together at most 100 %.",
         "properties": {
           "targets": {
             "items": {
@@ -11842,7 +11894,6 @@
         "type": "object"
       },
       "PortfolioTransactionIn": {
-        "description": "One booking. net_cents is the broker's signed cash effect and is authoritative.",
         "properties": {
           "account_id": {
             "title": "Account Id",
@@ -12194,7 +12245,6 @@
         "type": "object"
       },
       "PortfolioUnpricedOut": {
-        "description": "A position without any price, left out of every total.",
         "properties": {
           "cost_cents": {
             "title": "Cost Cents",
@@ -12217,7 +12267,6 @@
         "type": "object"
       },
       "PortfolioYearFeesOut": {
-        "description": "Fees by where they were booked; those on trades are inside the gains.",
         "properties": {
           "on_dividends_cents": {
             "title": "On Dividends Cents",
@@ -12251,7 +12300,6 @@
         "type": "object"
       },
       "PortfolioYearSummaryOut": {
-        "description": "A calendar year of the real depots. Not a tax report: gains are the\napp's FIFO before tax, with no partial exemption or loss pots.",
         "properties": {
           "closed": {
             "items": {
@@ -12333,7 +12381,6 @@
         "type": "object"
       },
       "PortfolioYearTaxesOut": {
-        "description": "Taxes by where they were booked, signed (a refund is negative); the\nlines are disjoint and add up to the total.",
         "properties": {
           "on_dividends_cents": {
             "title": "On Dividends Cents",
@@ -12377,7 +12424,6 @@
         "type": "object"
       },
       "PortfolioYearValueOut": {
-        "description": "The year's value in the series of the Returns' year gain:\nstart + net invested + gain = end.",
         "properties": {
           "end_on": {
             "format": "date",
@@ -14715,6 +14761,22 @@
         "title": "TagMutationOut",
         "type": "object"
       },
+      "TagOptionsResponseOut": {
+        "properties": {
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/TagMutationOut"
+            },
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tags"
+        ],
+        "title": "TagOptionsResponseOut",
+        "type": "object"
+      },
       "TagOut": {
         "properties": {
           "archived_at": {
@@ -15957,6 +16019,34 @@
           "restored"
         ],
         "title": "TransactionsRestoredOut",
+        "type": "object"
+      },
+      "TransactionsSummaryOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "expense_cents": {
+            "title": "Expense Cents",
+            "type": "integer"
+          },
+          "income_cents": {
+            "title": "Income Cents",
+            "type": "integer"
+          },
+          "net_cents": {
+            "title": "Net Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "income_cents",
+          "expense_cents",
+          "net_cents",
+          "count"
+        ],
+        "title": "TransactionsSummaryOut",
         "type": "object"
       },
       "UncategorizedDefinitionOut": {
@@ -17359,7 +17449,6 @@
     },
     "/api/assistant/chats/{chat_id}/stop": {
       "post": {
-        "description": "Stops the chat's running turn, which keeps what it wrote. Idle chats stay as they are.",
         "operationId": "stop_api_assistant_chats__chat_id__stop_post",
         "parameters": [
           {
@@ -17392,7 +17481,6 @@
     },
     "/api/assistant/chats/{chat_id}/stream": {
       "get": {
-        "description": "Streams the chat's running turn from what it has so far.",
         "operationId": "follow_api_assistant_chats__chat_id__stream_get",
         "parameters": [
           {
@@ -17664,7 +17752,6 @@
     },
     "/api/attachments/{attachment_id}/items/{item_id}": {
       "put": {
-        "description": "Names an item's product, on this receipt and every item with its label.",
         "operationId": "api_update_attachment_item_api_attachments__attachment_id__items__item_id__put",
         "parameters": [
           {
@@ -18318,6 +18405,24 @@
           }
         },
         "summary": "Api Category Merge Preview"
+      }
+    },
+    "/api/categories/options": {
+      "get": {
+        "operationId": "api_category_options_api_categories_options_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryOptionsResponseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Api Category Options"
       }
     },
     "/api/categories/{category_id}": {
@@ -19495,7 +19600,6 @@
     },
     "/api/portfolio/accounts/{account_id}/cfds": {
       "get": {
-        "description": "A paper depot's CFDs, open ones valued today and closed ones at their\nclose, and its CFD fees.",
         "operationId": "list_cfds_api_portfolio_accounts__account_id__cfds_get",
         "parameters": [
           {
@@ -19574,7 +19678,6 @@
     },
     "/api/portfolio/accounts/{account_id}/snapshots": {
       "get": {
-        "description": "The depot's holdings snapshots from bank files, oldest first.",
         "operationId": "list_snapshots_api_portfolio_accounts__account_id__snapshots_get",
         "parameters": [
           {
@@ -19614,7 +19717,6 @@
     },
     "/api/portfolio/allocation/tags": {
       "get": {
-        "description": "The real depots' value by tag, and where `invest_cents` would go.",
         "operationId": "get_tag_allocation_api_portfolio_allocation_tags_get",
         "parameters": [
           {
@@ -19900,7 +20002,6 @@
     },
     "/api/portfolio/derived-entries": {
       "get": {
-        "description": "The transfers the ledger derives from holdings snapshots and gaps, in\none depot or all real ones.",
         "operationId": "get_derived_entries_api_portfolio_derived_entries_get",
         "parameters": [
           {
@@ -19947,7 +20048,6 @@
     },
     "/api/portfolio/dividend-income": {
       "get": {
-        "description": "The last 12 months' dividends and the next 12 months at their rate.",
         "operationId": "get_dividend_income_api_portfolio_dividend_income_get",
         "parameters": [
           {
@@ -20149,7 +20249,6 @@
     },
     "/api/portfolio/imports/commit": {
       "post": {
-        "description": "Store an upload's new bookings in `account_id`, or in a new depot named\n`new_depot_name`, as the preview showed; duplicates, rows matching a booking\nfrom another source, documents of another depot, and skipped files are\nleft out. A holdings file is stored with `isins`, a JSON object of each\nWKN's ISIN as the preview showed or the user entered it.\n\nRefused as a whole when the preview would show errors.",
         "operationId": "commit_portfolio_import_api_portfolio_imports_commit_post",
         "requestBody": {
           "content": {
@@ -20188,7 +20287,6 @@
     },
     "/api/portfolio/imports/preview": {
       "post": {
-        "description": "The bookings an upload holds and the depot they go to, without storing\nthem. The depot is `account_id`, or a new one named `new_depot_name`, or\nelse the one the documents' depot numbers name; without numbers,\n`suggested_account_id`.",
         "operationId": "preview_portfolio_import_api_portfolio_imports_preview_post",
         "requestBody": {
           "content": {
@@ -20227,7 +20325,6 @@
     },
     "/api/portfolio/imports/template.csv": {
       "get": {
-        "description": "A CSV file the import reads: its columns and one example booking per kind.",
         "operationId": "get_portfolio_import_template_api_portfolio_imports_template_csv_get",
         "responses": {
           "200": {
@@ -20239,7 +20336,6 @@
     },
     "/api/portfolio/imports/undo": {
       "post": {
-        "description": "Remove what an import stored, as its result named it.",
         "operationId": "undo_portfolio_import_api_portfolio_imports_undo_post",
         "requestBody": {
           "content": {
@@ -20296,7 +20392,6 @@
     },
     "/api/portfolio/instruments": {
       "post": {
-        "description": "Find or add a security by ISIN and look up its Yahoo symbol (plan \u00a74).\n\nWith `yahoo_symbol`, that symbol is checked and used instead. A booking with\na new ISIN looks it up after its response.",
         "operationId": "add_instrument_api_portfolio_instruments_post",
         "requestBody": {
           "content": {
@@ -20335,7 +20430,6 @@
     },
     "/api/portfolio/instruments/{instrument_id}/intraday": {
       "get": {
-        "description": "Prices every 15 minutes for the holding chart's 1D and 1W, delayed.\n\nShown from the same date as the daily prices.",
         "operationId": "get_instrument_intraday_api_portfolio_instruments__instrument_id__intraday_get",
         "parameters": [
           {
@@ -20389,7 +20483,6 @@
     },
     "/api/portfolio/instruments/{instrument_id}/logo": {
       "get": {
-        "description": "The security's logo as PNG. A stored logo never changes.",
         "operationId": "instrument_logo_api_portfolio_instruments__instrument_id__logo_get",
         "parameters": [
           {
@@ -20465,7 +20558,6 @@
         "summary": "List Manual Prices"
       },
       "put": {
-        "description": "Set the user's price for the instrument on a date, replacing an earlier one.\n\nNot for a security the user only compares with: an own price would let\nthem change its shared symbol.",
         "operationId": "set_manual_price_api_portfolio_instruments__instrument_id__manual_prices_put",
         "parameters": [
           {
@@ -20564,7 +20656,6 @@
     },
     "/api/portfolio/instruments/{instrument_id}/prices": {
       "get": {
-        "description": "Daily prices for the holding chart; bookings give its buy and sell markers.\n\nPrices start a week before the user's first booking or manual price (see\n`_shown_from`).",
         "operationId": "get_price_history_api_portfolio_instruments__instrument_id__prices_get",
         "parameters": [
           {
@@ -20675,7 +20766,6 @@
         "summary": "Get Instrument Settings"
       },
       "patch": {
-        "description": "Change the fields sent; a security with none left has no settings row.",
         "operationId": "update_instrument_settings_api_portfolio_instruments__instrument_id__settings_patch",
         "parameters": [
           {
@@ -20725,7 +20815,6 @@
     },
     "/api/portfolio/intraday": {
       "get": {
-        "description": "Portfolio value every 15 minutes for the 1D and 1W charts, delayed.",
         "operationId": "get_intraday_api_portfolio_intraday_get",
         "parameters": [
           {
@@ -20786,7 +20875,6 @@
     },
     "/api/portfolio/net-worth": {
       "get": {
-        "description": "The expense balance plus the real depots' value; from the first booking\non unless `start` says otherwise.",
         "operationId": "get_net_worth_api_portfolio_net_worth_get",
         "parameters": [
           {
@@ -20851,7 +20939,6 @@
     },
     "/api/portfolio/performance": {
       "get": {
-        "description": "Daily value, invested capital and returns, and the comparison security's\nprice change; the range defaults to all time.",
         "operationId": "get_performance_api_portfolio_performance_get",
         "parameters": [
           {
@@ -20986,7 +21073,6 @@
     },
     "/api/portfolio/price-on": {
       "get": {
-        "description": "The price to prefill a booking with: the user's own price or the stored\nclose on or before the date, in the shares of that date: `depot_id`'s, as\nHoldings counts them, or else the market's. The splits are those Yahoo\nreports and those booked in Holdings' scope. None for a security the user\ndoes not use yet; its closes arrive once a booking of it is saved.",
         "operationId": "get_price_on_api_portfolio_price_on_get",
         "parameters": [
           {
@@ -21099,7 +21185,6 @@
     },
     "/api/portfolio/returns": {
       "get": {
-        "description": "Gain and time-weighted return per month and year.",
         "operationId": "get_returns_api_portfolio_returns_get",
         "parameters": [
           {
@@ -21201,7 +21286,6 @@
         "summary": "Get Tag Targets"
       },
       "put": {
-        "description": "Replace every target with the ones sent.",
         "operationId": "replace_tag_targets_api_portfolio_tag_targets_put",
         "requestBody": {
           "content": {
@@ -21441,7 +21525,6 @@
     },
     "/api/portfolio/year-summary": {
       "get": {
-        "description": "A calendar year of the real depots; this year unless `year` says otherwise.",
         "operationId": "get_year_summary_api_portfolio_year_summary_get",
         "parameters": [
           {
@@ -21490,7 +21573,6 @@
     },
     "/api/portfolio/year-summary.csv": {
       "get": {
-        "description": "The year's bookings, or its closed positions, as CSV (amounts in EUR).",
         "operationId": "get_year_summary_csv_api_portfolio_year_summary_csv_get",
         "parameters": [
           {
@@ -23217,6 +23299,46 @@
         "summary": "Api Tag Merge Preview"
       }
     },
+    "/api/tags/options": {
+      "get": {
+        "operationId": "api_tag_options_api_tags_options_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "include_archived",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Archived",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagOptionsResponseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Api Tag Options"
+      }
+    },
     "/api/tags/{tag_id}": {
       "delete": {
         "operationId": "api_delete_tag_api_tags__tag_id__delete",
@@ -23867,6 +23989,24 @@
           }
         },
         "summary": "Api Export Transactions Csv"
+      }
+    },
+    "/api/transactions/summary": {
+      "get": {
+        "operationId": "api_transactions_summary_api_transactions_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionsSummaryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Api Transactions Summary"
       }
     },
     "/api/transactions/uncategorized": {

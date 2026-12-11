@@ -31,7 +31,6 @@ def _closes(*rows: tuple[date, float]) -> list[tuple[date, int]]:
 
 
 def test_a_cfd_is_its_margin_plus_its_result_each_at_the_days_rate() -> None:
-    # Short 100 units of an HKD underlying on a USD margin, as eToro holds them.
     cfd = _cfd(
         _HKD,
         direction="short",
@@ -48,7 +47,6 @@ def test_a_cfd_is_its_margin_plus_its_result_each_at_the_days_rate() -> None:
         }
     )
     cfds = Cfds([cfd], [], book)
-    # 1,000 USD at 0.90 plus 100 × HK$10 at 0.12: the short gains as the price falls.
     assert cfds.value_cents(cfd, date(2026, 3, 3)) == 1_020_00
     out = cfds.out(cfd, date(2026, 3, 3))
     assert (out.margin_eur_cents, out.gain_cents, out.exposure_cents) == (
@@ -56,9 +54,7 @@ def test_a_cfd_is_its_margin_plus_its_result_each_at_the_days_rate() -> None:
         120_00,
         480_00,
     )
-    # HK$5,000 opened at 0.12 is 600 EUR over a 900 EUR margin.
     assert out.leverage == 0.67
-    # No rate on or before a day: unvalued, never at a guessed rate.
     assert cfds.value_cents(cfd, date(2026, 3, 1)) is None
 
 
@@ -84,7 +80,6 @@ def test_a_cfd_pays_in_its_margin_and_out_its_value_at_the_close() -> None:
     ledger = Ledger([], {}, cfds=Cfds([cfd], [fee], book))
     prices = PriceBook({})
     open_ = holdings(ledger, prices, date(2026, 3, 3))
-    # 1,000 USD and 10 × $10 at 0.80, less the 5 EUR fee.
     assert (open_.value_cents, open_.cost_cents, open_.cfd_fees_cents) == (
         875_00,
         900_00,
@@ -93,7 +88,6 @@ def test_a_cfd_pays_in_its_margin_and_out_its_value_at_the_close() -> None:
     assert holdings(ledger, prices, date(2026, 3, 4)).cfds == []
     result = performance(ledger, prices, None, date(2026, 3, 4))
     assert [point.value_cents for point in result.points] == [900_00, 875_00, -500]
-    # Paid in 900 EUR, paid out 1,000 + 10 × $20 at 0.80, less the fee.
     assert result.flow_cents == 900_00 - 960_00
     assert result.gain_cents == result.cfd_gain_cents == 55_00
     assert (result.fees_cents, result.price_gain_cents) == (500, 60_00)
@@ -134,7 +128,6 @@ def test_cfds_live_in_paper_depots(
     )
     assert rejected.status_code == 422
     created = client.post("/api/portfolio/cfds", headers=headers, json=body).json()
-    # 1,000 USD and 5 × $20 at 0.90; twice the margin's worth at opening.
     assert (created["series"]["currency"], created["value_cents"]) == ("USD", 990_00)
     assert created["leverage"] == 2.0
 
@@ -143,7 +136,6 @@ def test_cfds_live_in_paper_depots(
         990_00,
         [created["id"]],
     )
-    # Never in the real depots' totals.
     assert client.get("/api/portfolio/holdings").json()["value_cents"] == 0
     assert (
         client.put(

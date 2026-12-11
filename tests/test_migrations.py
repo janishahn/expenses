@@ -554,8 +554,6 @@ def test_category_color_migration_spreads_slots_evenly_and_rolls_back(
     get_settings.cache_clear()
     cfg = Config("alembic.ini")
     command.upgrade(cfg, "202611281200")
-    # 19 expense and 3 income categories for user 1, 5 expense for user 2.
-    # Display order runs against id order, and one category is archived.
     categories = [
         (index + 1, 1, f"Expense {index}", "expense", 30 - index, None)
         for index in range(19)
@@ -576,13 +574,11 @@ def test_category_color_migration_spreads_slots_evenly_and_rolls_back(
             """,
             categories,
         )
-        # A hex color that an older version could have stored is replaced too.
         conn.execute("UPDATE categories SET color = '#ffffff' WHERE id = 19")
 
     command.upgrade(cfg, "head")
     with sqlite3.connect(db_path) as conn:
         colors = dict(conn.execute("SELECT id, color FROM categories"))
-        # Display order: the expense with the lowest "order" (id 19) comes first.
         assert [colors[19 - index] for index in range(10)] == [
             1,
             2,
@@ -693,7 +689,6 @@ def test_portfolio_migration_defaults_modules_and_cascades_user_data(
         )
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute("UPDATE portfolio_holding_snapshots SET quantity_decimals = 9")
-        # A paper depot has no bank number.
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute("UPDATE portfolio_accounts SET kind = 'paper'")
         conn.execute(
@@ -709,7 +704,6 @@ def test_portfolio_migration_defaults_modules_and_cascades_user_data(
         )
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute("UPDATE portfolio_tag_targets SET target_bp = 10001")
-        # The benchmark goes when its instrument goes; the preferences stay.
         conn.execute("INSERT INTO instruments (id, isin) VALUES (2, 'IE00B5BMR087')")
         conn.execute("UPDATE portfolio_preferences SET benchmark_instrument_id = 2")
         conn.execute("DELETE FROM instruments WHERE id = 2")

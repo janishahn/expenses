@@ -78,7 +78,6 @@ def _csv_export_response(
             select(func.count(Transaction.id)).where(*conditions)
         ),
     )
-    # Streamed in batches so a large ledger is never held in memory at once.
     transactions = db.scalars(
         select(Transaction)
         .options(joinedload(Transaction.category))

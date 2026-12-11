@@ -158,7 +158,6 @@ def _parse_amount(value: str) -> int:
 
 def _describe(booking_text: str | None, payee: str | None, purpose: str | None) -> str:
     parts = [part for part in (booking_text, payee, purpose) if part]
-    # Stored, and part of the duplicate hash: changing it re-imports every statement.
     # ast-grep-ignore: no-dot-separator
     return " · ".join(dict.fromkeys(parts)) or "Bank transaction"
 
@@ -185,7 +184,6 @@ def _hash_row(
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-# The line breaks of str.splitlines(), so rows split exactly as they always have.
 _LINE = re.compile(r"[^\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]+")
 
 
@@ -209,7 +207,6 @@ def _read_csv_rows(content: bytes) -> Iterator[list[str]]:
 
 
 def _cell_too_long(row: int) -> str:
-    # The only error a lenient reader raises on lines split as above.
     return translate(
         "Row {row}: a cell is longer than {limit} characters",
         row=row,
@@ -236,10 +233,6 @@ def parse_commerzbank_csv(
         set(normalized_headers) & BOOKING_DATE_HEADERS
         and set(normalized_headers) & AMOUNT_HEADERS
     )
-    # Booking text is read from the first booking-text column. When that is
-    # Umsatzart and a row has no payee or purpose of its own, a later
-    # Buchungstext column holds them. The import hash keeps the description
-    # without it, so statements imported before match their rows again.
     booking_text_columns = [
         header for header in normalized_headers if header in BOOKING_TEXT_HEADERS
     ]
@@ -312,8 +305,6 @@ def parse_commerzbank_csv(
                     currency=currency,
                     raw_description=_describe(booking_text, payee, hash_purpose),
                 )
-                # Identical bookings in one file are separate payments; the first
-                # keeps the plain hash, so files imported before still match.
                 occurrence = hash_occurrences.get(import_hash, 0) + 1
                 hash_occurrences[import_hash] = occurrence
                 if occurrence > 1:
@@ -466,14 +457,11 @@ class BankReconciliationService:
             Transaction.user_id == self.user_id, Transaction.deleted_at.is_not(None)
         )
         matched_to_trash = BankStatementRow.matched_transaction_id.in_(trashed_ids)
-        # Permanently deleting the transaction sets the row's key to NULL.
         match_purged = and_(
             BankStatementRow.resolution.in_(("matched", "created")),
             BankStatementRow.matched_transaction_id.is_(None),
         )
         if view == "open":
-            # The same rows `_is_unresolved` accepts actions on, so the count
-            # never includes a row the To review bands cannot show.
             conditions = [
                 or_(
                     and_(
@@ -646,7 +634,6 @@ class BankReconciliationService:
         stmt = select(Transaction).where(
             Transaction.user_id == self.user_id, Transaction.id == transaction_id
         )
-        # Restoring a created row also takes its transaction back out of Trash.
         if resolution == "matched":
             stmt = stmt.where(Transaction.deleted_at.is_(None))
         txn = self.session.scalar(stmt)
@@ -664,7 +651,6 @@ class BankReconciliationService:
         self._resolve_matched(row, transaction_id)
         row.resolution = resolution
         self.session.commit()
-        # The amount the bank amount replaced, so the match can be undone.
         if txn.amount_cents == previous_amount_cents:
             return None
         return previous_amount_cents
@@ -744,7 +730,6 @@ class BankReconciliationService:
             and row.matched_transaction_id != expected_transaction_id
         ):
             raise BankRowChangedError("Bank row changed since this action")
-        # An amount edited since the match stays as it is.
         txn = row.matched_transaction
         if (
             restore_amount_cents is not None
@@ -771,7 +756,6 @@ class BankReconciliationService:
     ) -> int:
         row = self._get_row(row_id)
         self._require_unresolved(row)
-        # Transaction amounts are euros; other statement currencies would need FX.
         if row.currency != "EUR":
             raise ValueError(
                 translate(
@@ -839,7 +823,6 @@ class BankReconciliationService:
         row.ignore_reason = None
 
     def _set_amount_to_bank(self, txn: Transaction, row: BankStatementRow) -> None:
-        # Transaction amounts are euros; other statement currencies would need FX.
         if row.currency != "EUR":
             raise ValueError(
                 "Only a EUR bank amount can replace the transaction amount"
@@ -900,7 +883,6 @@ class BankReconciliationService:
     def _is_unresolved(row: BankStatementRow) -> bool:
         if row.reviewed_at is not None:
             return False
-        # A match to a trashed transaction no longer counts as resolved.
         return row.matched_transaction_id is None or (
             row.matched_transaction is not None
             and row.matched_transaction.deleted_at is not None
@@ -917,7 +899,6 @@ class BankReconciliationService:
     ) -> list[Transaction]:
         start = row.booking_date - timedelta(days=MATCH_WINDOW_DAYS)
         end = row.booking_date + timedelta(days=MATCH_WINDOW_DAYS)
-        # Transaction amounts are euros; a foreign row matches the amount entered in its currency.
         if row.currency == "EUR":
             same_amount = Transaction.amount_cents == abs(row.amount_cents)
         else:

@@ -94,7 +94,6 @@ class ReceiptAttachmentService:
             items_status=items_status,
         )
         self.session.add(attachment)
-        # A replacement swaps the two rows in one commit; its files go once that lands.
         replaced_files: list[Path] = []
         if replaces is not None:
             replaced_id = replaces.id
@@ -107,7 +106,6 @@ class ReceiptAttachmentService:
         try:
             self.session.commit()
         except Exception:
-            # Without its row the new file would be orphaned.
             self.path_for_storage_key(storage_key).unlink(missing_ok=True)
             raise
         self.session.refresh(attachment)
@@ -141,12 +139,9 @@ class ReceiptAttachmentService:
         return attachment
 
     def thumbnail_path_for(self, attachment: ReceiptAttachment) -> Path:
-        # Ids can be reused after a delete; the file hash ties a thumbnail to its image.
         name = f"{attachment.id}-{attachment.sha256_hex}.webp"
         return self._receipts_dir() / ".thumbnails" / name
 
-    # Thumbnails of earlier attachments with this id: left by a write that
-    # raced a delete, or named by id alone before the hash was added.
     def _stale_thumbnails(self, attachment: ReceiptAttachment) -> list[Path]:
         current = self.thumbnail_path_for(attachment)
         directory = current.parent
@@ -176,19 +171,15 @@ class ReceiptAttachmentService:
         settings = get_settings()
         edge = self.THUMBNAIL_MAX_EDGE
         thumb_path.parent.mkdir(parents=True, exist_ok=True)
-        # Written aside first, so a request during the encode never serves half a file.
         partial_path = thumb_path.with_name(f"{thumb_path.name}.{uuid4().hex}.partial")
         try:
             with Image.open(source_path) as image:
                 pixels = image.width * image.height
                 image.draft("RGB", (edge, edge))
-                # Baseline JPEGs decode at the reduced draft size. Progressive
-                # JPEGs still buffer every source pixel while decoding.
                 if not image.info.get("progressive"):
                     pixels = image.width * image.height
                 if pixels > settings.receipt_thumbnail_max_pixels:
                     raise ValueError("Attachment image is too large")
-                # Phone cameras store photos sideways with an EXIF turn.
                 rgb = ImageOps.exif_transpose(image).convert("RGB")
                 rgb.thumbnail((edge, edge))
                 rgb.save(partial_path, format="WEBP", quality=80, method=4)
@@ -238,7 +229,6 @@ class ReceiptAttachmentService:
             if path.exists():
                 path.unlink()
             self.session.delete(attachment)
-        # One directory pass for the batch: "<id>.webp" and "<id>-<hash>.webp".
         purged_ids = {str(attachment.id) for attachment in attachments}
         if purged_ids:
             for thumb_path in (self._receipts_dir() / ".thumbnails").glob("*.webp"):

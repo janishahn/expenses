@@ -54,8 +54,6 @@ class DigestService:
             (txn.date, int(txn.net_amount_cents)) for txn in current_expenses
         ]
         current_total = sum(amount for _, amount in current_amounts)
-        # A week in progress compares its days so far with the same weekdays of
-        # earlier weeks, never with whole weeks.
         today = local_today()
         compared_days = (
             7 if today < week_start else min(7, (today - week_start).days + 1)
@@ -81,7 +79,6 @@ class DigestService:
             )
         )
 
-        # Archived categories too: last week's spending can still sit in one.
         categories = CategoryService(self.session, self.user_id).list_all(
             include_archived=True
         )
@@ -240,7 +237,6 @@ class DigestService:
                 continue
             velocity_ratio = float(progress["velocity_ratio"])
             spent_cents = int(progress["spent_cents"])
-            # A zero budget has no pace to compare against; any spend is over it.
             zero_budget_spent = budget.amount_cents == 0 and spent_cents > 0
             if velocity_ratio > 1.1 or zero_budget_spent:
                 pace_state = "over"

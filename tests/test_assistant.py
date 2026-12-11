@@ -112,7 +112,6 @@ def _configure_backend(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _enable_chat(monkeypatch: pytest.MonkeyPatch) -> None:
     _configure_backend(monkeypatch)
-    # The backend doesn't say whether the model accepts images.
     monkeypatch.setattr(assistant_routes, "reads_images", lambda backend, model: None)
     sessions = app_main.app.dependency_overrides[get_db]()
     session = next(sessions)
@@ -283,7 +282,6 @@ def test_sql_query_reads_only_the_users_rows_with_net_amounts() -> None:
             "columns": ["category", "sum(net_cents)"],
             "rows": [["Groceries", 31_000], ["Free time", 18_000]],
         }
-        # Each _cents column comes with its amount as text for the model to quote.
         concert = reader.sql_query(
             sql="select amount_cents, reimbursed_cents, net_cents from transactions "
             f"where id = {ids['concert_id']}"
@@ -310,7 +308,6 @@ def test_sql_query_reads_only_the_users_rows_with_net_amounts() -> None:
         assert reader.sql_query(sql="select title, kind from trash")["rows"] == [
             ["Deleted dinner", "expense"]
         ]
-        # A table named in a query is always this user's copy.
         assert reader.sql_query(
             sql="with transactions as (select * from main.transactions) "
             "select count(*) from transactions"
@@ -328,7 +325,6 @@ def test_sql_query_reads_receipt_items_in_euro_with_their_transaction() -> None:
             txn_date=date(2026, 6, 5),
             category_id=ids["groceries_id"],
         )
-        # Paid 10.00 USD, booked as 9.00 EUR.
         abroad = _create_txn(
             service,
             title="Whole Foods",
@@ -410,7 +406,6 @@ def test_sql_query_refuses_writes_and_runaway_queries_then_deletes_its_copy(
             "where i < 150) select i from n"
         )
         assert (len(many["rows"]), many["more"]) == (100, True)
-        # Large cells stop the fetch early, and the model hears why.
         wide = reader.sql_query(
             sql="with recursive n(i) as (select 1 union all select i + 1 from n "
             "where i < 150) select printf('%.*c', 90000, 'x') as a, "
@@ -430,10 +425,8 @@ def test_sql_query_refuses_writes_and_runaway_queries_then_deletes_its_copy(
         )
         assert endless["status"] == "invalid_sql"
         assert endless["message"].startswith("The query ran longer than")
-        # The copy stays usable after a refused query.
         assert reader.sql_query(sql="select count(*) from tags")["rows"] == [[2]]
 
-        # The copy is one temporary file, deleted when the turn closes the reader.
         assert len(list(tmp_path.iterdir())) == 1
         reader.close()
         assert list(tmp_path.iterdir()) == []
@@ -467,7 +460,6 @@ def test_reader_reports_budgets_balance_and_reference() -> None:
 
 
 def _session_factory(path: Path | None = None):
-    # In memory, every session shares one connection; a file gives each its own.
     engine = (
         create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})
         if path
@@ -500,7 +492,6 @@ def _after_tool(messages: list[ModelMessage]) -> bool:
 
 
 def _prompts(messages: list[ModelMessage]) -> str:
-    """What the user's side sent the model: questions and the app's reference."""
     return "\n".join(
         part.content
         for message in messages
@@ -510,7 +501,6 @@ def _prompts(messages: list[ModelMessage]) -> str:
 
 
 def _apply(items: dict[str, dict], row: dict) -> None:
-    """Applies a stream event the way clients do."""
     if row["type"] == "item":
         items[row["item"]["id"]] = row["item"]
     elif row["type"] == "delta":
@@ -586,7 +576,6 @@ def test_assistant_route_streams_and_saves_a_turn(
         data={"message": "What did I spend most on?"},
     ) as response:
         assert response.status_code == 200
-        # GZipMiddleware would withhold every line until the turn ends.
         assert response.headers.get("content-encoding") == "identity"
         events = [json.loads(line) for line in response.iter_lines() if line.strip()]
 
@@ -608,7 +597,6 @@ def test_assistant_route_streams_and_saves_a_turn(
     assert turn["status"] == "completed"
     assert turn["items"] == items
     assert chat["running"] is None
-    # With no turn running there is nothing to follow or stop.
     assert api_client.get(f"{chat_url}/stream").status_code == 204
     assert api_client.post(f"{chat_url}/stop", headers=csrf_headers).status_code == 204
 
@@ -633,7 +621,6 @@ def _png() -> bytes:
 
 
 def _image_counts(messages: list[ModelMessage]) -> list[int]:
-    """How many images each question with images carries."""
     return [
         sum(isinstance(content, BinaryContent) for content in part.content)
         for message in messages
@@ -685,10 +672,8 @@ def test_assistant_keeps_images_for_retries_and_later_turns(
         data={"chat_id": chat_id, "message": "And the total?"},
     )
 
-    # The question, its retry, and the next turn's history each carry both images.
     assert seen == [[2], [2], [2]]
     first, second = api_client.get(f"/api/assistant/chats/{chat_id}").json()["turns"]
-    # The retry kept the images, so the links shown before it still work.
     assert first["images"] == sent["images"]
     assert len(first["images"]) == 2
     assert second["images"] == []
@@ -701,17 +686,14 @@ def test_assistant_keeps_images_for_retries_and_later_turns(
         session.flush()
         session.query(AssistantChat).update({AssistantChat.user_id: 2})
         session.commit()
-    # Another user's chat images stay hidden.
     assert api_client.get(image_path).status_code == 404
     with factory() as session:
         session.query(AssistantChat).update({AssistantChat.user_id: 1})
         session.commit()
-    # Each image is stored once, beside the messages.
     with factory() as session:
         stored = session.scalars(select(AssistantTurn.messages_json)).all()
     assert not any("image/jpeg" in messages for messages in stored)
 
-    # A model switched to one that takes no images won't answer the question without them.
     app_main.app.dependency_overrides[assistant_routes.get_assistant_model] = (
         lambda: replace(_test_model(stream), reads_images=False)
     )
@@ -768,7 +750,6 @@ def test_assistant_history_skips_images_of_failed_turns(
     ask(chat_id, 4)
     ask(chat_id, 0)
 
-    # The failed turns' eight images don't push out the answered turn's image.
     assert seen[-1] == [1]
 
 
@@ -801,7 +782,6 @@ def test_assistant_reports_a_model_that_doesnt_accept_images(
         "data": {"message": "What is this?"},
         "files": [("images", ("a.png", _png(), "image/png"))],
     }
-    # A model known not to accept images refuses them before the turn starts.
     app_main.app.dependency_overrides[assistant_routes.get_assistant_model] = (
         lambda: replace(_test_model(stream), reads_images=False)
     )
@@ -811,7 +791,6 @@ def test_assistant_reports_a_model_that_doesnt_accept_images(
     assert refused.status_code == 400
     assert refused.json()["detail"] == "The Assistant's model doesn't accept images."
 
-    # A model whose backend doesn't say fails the turn when it rejects them.
     app_main.app.dependency_overrides[assistant_routes.get_assistant_model] = (
         lambda: _test_model(stream)
     )
@@ -854,7 +833,6 @@ def test_assistant_allows_mobile_bearer_without_csrf(
     anonymous_api_client.cookies.clear()
 
     async def stream(messages, info):
-        # The bearer token marks the iOS app.
         assert "The user is in the iOS app." in _prompts(messages)
         yield "Net spending is down."
 
@@ -943,7 +921,6 @@ def test_assistant_keeps_chats_for_the_chosen_days(
     )
     assert saved.json() == {"chat_days": 7}
 
-    # The other user keeps the default 14 days. Chat d is old but had a recent message.
     now = datetime(2026, 6, 30, 4, 20)
     db_session.add(User(id=2, username="other", password_hash="unused"))
     db_session.flush()
@@ -1040,7 +1017,6 @@ async def test_assistant_follow_up_and_retry_use_earlier_turns() -> None:
     async def stream(messages, info):
         histories.append(
             [
-                # The app's reference block comes before the first question.
                 part.content.split("</reference>\n\n", 1)[-1]
                 for message in messages
                 for part in message.parts
@@ -1061,7 +1037,6 @@ async def test_assistant_follow_up_and_retry_use_earlier_turns() -> None:
         )
     ]
 
-    # A retry drops the turn it replaces.
     assert histories == [
         ["First question"],
         ["First question", "Answer 1.", "Second question"],
@@ -1099,7 +1074,6 @@ async def test_assistant_drops_a_retry_whose_turn_was_saved_again() -> None:
 
     with factory() as session:
         [turn] = AssistantService(session, user_id=1).chat_out(chat_id).turns
-    # The retry that started before the other one saved doesn't overwrite it.
     assert turn.items[0].text == "Answer 2."
 
 
@@ -1122,7 +1096,6 @@ async def test_assistant_turn_finishes_for_a_client_that_stopped_reading() -> No
     assert json.loads(await anext(lines))["type"] == "start"
     task = assistant._LIVE[turn.chat_id].task
     assert task is not None
-    # The client reads nothing more, as a suspended app holds its connection open.
     await asyncio.wait_for(task, timeout=5)
 
     with factory() as session:
@@ -1131,7 +1104,6 @@ async def test_assistant_turn_finishes_for_a_client_that_stopped_reading() -> No
     assert saved.status == "completed"
     [item] = ITEMS.validate_json(saved.items_json)
     assert item.text == " ".join(["word"] * chunks)
-    # The run didn't wait for that client; its response ended instead.
     assert [line async for line in lines] == []
     assert turn.chat_id not in assistant._LIVE
 
@@ -1152,7 +1124,6 @@ async def test_assistant_follows_and_stops_a_running_turn() -> None:
         turn = AssistantService(session, user_id=1).new_turn(
             chat_id=None, text="Summarize June"
         )
-        # The chat is saved before its first answer, so Recents lists it.
         assert [chat.id for chat in AssistantService(session, user_id=1).chats()] == [
             turn.chat_id
         ]
@@ -1161,7 +1132,6 @@ async def test_assistant_follows_and_stops_a_running_turn() -> None:
     )
     assert json.loads(await anext(lines))["type"] == "start"
     await asyncio.wait_for(wrote.wait(), timeout=5)
-    # Leaving the chat closes its response; the turn runs on.
     await lines.aclose()
     assert turn.chat_id in assistant._LIVE
 
@@ -1205,7 +1175,6 @@ async def test_assistant_keeps_a_chat_deleted_during_a_turn_deleted() -> None:
     release = asyncio.Event()
 
     async def stream(messages, info):
-        # The follow-up waits so the chat can be deleted while it runs.
         if len(messages) > 1:
             streaming.set()
             await release.wait()
@@ -1231,7 +1200,6 @@ async def test_assistant_keeps_a_chat_deleted_during_a_turn_deleted() -> None:
     with factory() as session:
         assert session.scalars(select(AssistantChat)).all() == []
         assert session.scalars(select(AssistantTurn)).all() == []
-        # Usage still counts both answers.
         assert len(session.scalars(select(LLMJob)).all()) == 2
 
 
@@ -1254,9 +1222,7 @@ async def test_assistant_failure_ends_with_a_message() -> None:
         saved = session.scalars(select(AssistantTurn)).one()
         job = session.scalars(select(LLMJob)).one()
     assert saved.status == "failed"
-    # A reopened chat shows the same reason.
     assert saved.error_message == events[-1]["message"]
-    # A failed turn adds nothing to what the model sees next time.
     assert saved.messages_json == "[]"
     assert job.status == "failed"
     assert "429" in (job.error or "")
@@ -1273,8 +1239,6 @@ async def test_assistant_tools_are_not_strict() -> None:
 
     await _collect(factory, stream, "Summarize June")
 
-    # Anthropic compiles strict schemas into a grammar and rejects propose_change's
-    # union of change kinds as too large, though it is within the documented limits.
     assert {tool.name for tool in tools} >= {"sql_query", "propose_change"}
     assert not [tool.name for tool in tools if tool.strict]
 
@@ -1373,7 +1337,6 @@ async def _decide(
 
 
 def _wire(instructions: str | None, messages: list[ModelMessage]) -> list:
-    """What a provider receives, without timestamps: instructions, then every part."""
     return [
         instructions,
         *(
@@ -1415,13 +1378,9 @@ async def test_assistant_requests_keep_their_prefix_across_approvals() -> None:
     await _collect(factory, stream, "Thanks", chat_id=chat_id)
     await _collect(factory, stream, "Thanks again", chat_id=chat_id)
 
-    # Each request repeats the one before it, so the provider keeps its cache and
-    # the model's earlier reasoning.
     assert len(requests) == 4
     for earlier, later in zip(requests, requests[1:], strict=False):
         assert later[: len(earlier)] == earlier
-    # The approval added a recent change, so the next question repeats only that
-    # part of the reference; an unchanged reference is not sent again.
     assert "Categories (" in requests[0][-1][1]
     assert "<changes>\\nChanges you made recently" in requests[0][-1][1]
     assert "- none\\n</changes>" in requests[0][-1][1]
@@ -1477,7 +1436,6 @@ async def test_assistant_applies_an_approved_allocation_and_undoes_it() -> None:
     card = items[2]["card"]
     assert card["title"] == f"Allocate 87,61{NBSP}€ from Trip refund"
     assert card["meta"] == "Marks it as a reimbursement"
-    # Half of 58,41 € rounds half up and the shares add up to the whole refund.
     assert [
         (row["title"], row["amount_cents"], row["of_cents"]) for row in card["rows"]
     ] == [("Hotel", 5_840, 11_680), ("Train", 2_921, 5_841)]
@@ -1554,7 +1512,6 @@ async def test_assistant_dismissed_or_ignored_proposals_change_nothing() -> None
         if returns or prompts == ["Never mind"]:
             yield "Okay."
             return
-        # Every turn reuses one tool call id, as some local backends do.
         yield _call(
             "propose_change",
             {
@@ -1586,7 +1543,6 @@ async def test_assistant_dismissed_or_ignored_proposals_change_nothing() -> None
     events = await _collect(factory, stream, "Add it after all", chat_id=chat_id)
     await _collect(factory, stream, "Never mind", chat_id=chat_id)
 
-    # Moving on closes the open card, and the model hears that with the new message.
     assert heard[-1]["status"] == "dismissed"
     assert "moved on" in heard[-1]["message"]
     with factory() as session:
@@ -1662,7 +1618,6 @@ async def test_assistant_shows_a_running_retry_in_its_turns_place() -> None:
     assert chat.turns == []
     assert chat.running is not None
     assert (chat.running.user_text, chat.running.items) == ("Add lunch for 12,50", [])
-    # The card the retry replaces can't be decided meanwhile.
     with pytest.raises(AssistantConflictError):
         await _decide(factory, stream, chat_id, approval["id"], approve=True)
     release.set()
@@ -1787,7 +1742,6 @@ def test_assistant_proposals_refuse_what_they_cannot_do_exactly() -> None:
                 build()
             return caught.value.status
 
-        # The friend's 120,00 € is already allocated in full to the concert.
         assert (
             refused(
                 lambda: propose_allocate(
@@ -1815,7 +1769,6 @@ def test_assistant_proposals_refuse_what_they_cannot_do_exactly() -> None:
             )
             == "category_type"
         )
-        # Tags match without case, so this asks for nothing new.
         assert (
             refused(
                 lambda: propose_edit(
@@ -1911,7 +1864,6 @@ def test_assistant_undo_restores_the_exact_earlier_state() -> None:
         big_run = session.scalars(
             select(Transaction).where(Transaction.title == "Big grocery run")
         ).one()
-        # One card gives each transaction its own changes.
         edit = propose_edit(
             reader,
             [
@@ -1952,9 +1904,7 @@ def test_assistant_undo_restores_the_exact_earlier_state() -> None:
             ["Festival", "Food"],
             "Stock-up",
         )
-        # An amount edited after the change doesn't block undoing it.
         supermarket.amount_cents += 100
-        # The onward budget below deletes this July budget; undo brings it back.
         budgets.upsert_override(
             BudgetOverrideIn(
                 year=2026, month=7, category_id=ids["groceries_id"], amount_cents=38_000
@@ -2006,7 +1956,6 @@ def test_assistant_undo_restores_the_exact_earlier_state() -> None:
             ["Food"],
             None,
         )
-        # An edit saved before notes could change still undoes.
         tagged = _apply_proposal(
             session,
             propose_edit(
@@ -2160,7 +2109,6 @@ def test_assistant_changes_untitled_transactions_and_keeps_them_untitled() -> No
         session.add(User(id=1, username="owner", password_hash="unused"))
         ids = _seed_spending_fixture(session)
         reader = _reader(session)
-        # Postings of rules saved without a name were stored without a title.
         untitled = Transaction(
             user_id=1,
             date=date(2026, 6, 20),
@@ -2251,7 +2199,6 @@ def test_assistant_adds_and_renames_categories_and_undoes_both() -> None:
                 reader, [CategoryName(category_id=category_id, name=name)]
             )
 
-        # Names match without case, within one type.
         assert refused(lambda: add(("groceries", "expense"))) == "name_taken"
         assert refused(lambda: add(("Trips", "expense"), ("trips", "expense"))) == (
             "duplicate"
@@ -2315,7 +2262,6 @@ def test_assistant_adds_transactions_exactly_as_the_card_shows() -> None:
 
         _apply_proposal(session, proposal)
 
-        # The rule would have chosen Travel, but the card said Uncategorized.
         lunch = session.scalars(
             select(Transaction).where(Transaction.title == "Lunch")
         ).one()
@@ -2345,7 +2291,6 @@ def test_assistant_undo_leaves_expenses_in_trash_as_they_are() -> None:
         assert undo.card.meta == "Skips 1 expense in Trash"
         _apply_proposal(session, undo)
 
-        # The expense in Trash keeps its allocation.
         assert session.scalars(
             select(ReimbursementAllocation.expense_transaction_id).where(
                 ReimbursementAllocation.reimbursement_transaction_id == ids["refund_id"]
@@ -2429,7 +2374,6 @@ def test_assistant_approvals_refuse_amounts_changed_since_the_card() -> None:
             share_percent=50,
             amounts_cents=[],
         )
-        # The card showed 87,61 € to allocate from.
         session.get(Transaction, ids["refund_id"]).amount_cents = 9_000
         session.commit()
 
@@ -2450,7 +2394,6 @@ def test_assistant_approvals_refuse_amounts_changed_since_the_card() -> None:
                 )
             ],
         )
-        # Edited elsewhere after the card showed the budget it replaces.
         BudgetService(session, user_id=1).upsert_override(
             BudgetOverrideIn(
                 year=2026, month=7, category_id=ids["groceries_id"], amount_cents=38_000
@@ -2472,7 +2415,6 @@ def test_assistant_approvals_refuse_amounts_changed_since_the_card() -> None:
                 )
             ],
         )
-        # The card showed 116,80 €.
         session.get(Transaction, ids["hotel_id"]).amount_cents = 12_000
         session.commit()
 
@@ -2498,7 +2440,6 @@ def test_assistant_approvals_refuse_amounts_changed_since_the_card() -> None:
             ),
         )
         proposal = propose_undo(reader, created.id)
-        # The card showed Jun 21.
         session.scalars(
             select(Transaction).where(Transaction.title == "Lunch")
         ).one().date = date(2026, 6, 22)
@@ -2546,7 +2487,6 @@ def test_assistant_approvals_refuse_amounts_changed_since_the_card() -> None:
                 ],
             ),
         )
-        # 0.8.0 stored plans without what the card showed.
         created.undo_json = json.dumps(
             {"kind": "trash_transactions", "transaction_ids": [ids["hotel_id"]]}
         )
@@ -2589,7 +2529,6 @@ async def test_assistant_cards_with_reused_call_ids_apply_only_their_change() ->
         ],
     }
 
-    # Every proposal reuses one tool call id, as some local backends do.
     async def stream(messages, info):
         prompts = " ".join(
             part.content
@@ -2623,7 +2562,6 @@ async def test_assistant_cards_with_reused_call_ids_apply_only_their_change() ->
     with factory() as session:
         service = AssistantService(session, user_id=1)
         [turn] = service.chat_out(chat_id).turns
-        # The applied card stays beside the next one, so the turn cannot run again.
         assert [
             (item.card.title, item.state)
             for item in turn.items
@@ -2637,7 +2575,6 @@ async def test_assistant_cards_with_reused_call_ids_apply_only_their_change() ->
 
     await _collect(factory, stream, "Trash the hotel", chat_id=chat_id)
 
-    # A view still showing the train card cannot approve the hotel proposal.
     with factory() as session:
         with pytest.raises(AssistantNotFoundError):
             AssistantService(session, user_id=1).decide(
@@ -2708,7 +2645,6 @@ async def test_assistant_concurrent_approvals_keep_both_cards(tmp_path: Path) ->
     second = threading.Thread(target=decide_second)
     second.start()
     assert second_read_the_turn.wait(5)
-    # The first approval arrives while the second one is applying.
     first = threading.Thread(target=decide_first)
     first.start()
     first.join(1)

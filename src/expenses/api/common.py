@@ -179,7 +179,6 @@ def _int_query_param(request: Request, name: str, default: int) -> int:
 
 
 def _month_query_param(raw: str, name: str) -> tuple[int, int]:
-    """Parse a `YYYY-MM` query value into a year and month inside the ledger range."""
     try:
         year_str, month_str = raw.split("-", 1)
         year = int(year_str)
@@ -248,17 +247,14 @@ def filters_from_request(request: Request) -> TransactionFilters:
 
 
 def _euro_cents(cents: int | None, txn) -> int | None:
-    """Converts receipt cents at the transaction's rate, as the Assistant reads them."""
     if cents is None or not txn.source_amount_cents:
         return cents
-    # Halves round away from zero, as SQLite's round() does in the Assistant.
     scaled = abs(cents) * txn.amount_cents * 2 + txn.source_amount_cents
     whole = scaled // (txn.source_amount_cents * 2)
     return whole if cents >= 0 else -whole
 
 
 def _item_price_cents(item) -> int | None:
-    """The price per unit, or the amount of a single item; None when it is neither."""
     if item.unit_price_cents is not None:
         return item.unit_price_cents
     if item.quantity is None or item.quantity == 1:
@@ -267,12 +263,10 @@ def _item_price_cents(item) -> int | None:
 
 
 def _previous_prices(attachment) -> dict[str, int]:
-    """Each printed line's price, in euro, on the latest earlier receipt with it."""
     txn = attachment.transaction
     labels = {item.label for item in attachment.items if item.kind == "item"}
     if not labels:
         return {}
-    # Only the latest earlier line with a price, per label, leaves the database.
     latest = (
         select(
             ReceiptItem.id.label("item_id"),
@@ -321,8 +315,6 @@ def _previous_prices(attachment) -> dict[str, int]:
 
 
 def _serialize_attachment(attachment) -> dict[str, object]:
-    # Items are stored in the receipt's currency; a payment in another currency
-    # converts them at the transaction's own rate.
     txn = attachment.transaction
     previous = _previous_prices(attachment)
 
@@ -359,14 +351,6 @@ def _serialize_attachment(attachment) -> dict[str, object]:
 
 
 def _occurred_at_iso(value: datetime | None) -> str | None:
-    """Serialize an occurred_at as a timezone-aware ISO string.
-
-    occurred_at is stored as a naive datetime in the configured local zone, as is a
-    balance anchor's as_of_at, which serializes the same way. Emitting it without an
-    offset is ambiguous: clients that assume UTC (the native iOS app) render it
-    shifted by the local offset. Attaching the configured zone makes the wall-clock
-    unambiguous while staying correct across DST.
-    """
     if value is None:
         return None
     if value.tzinfo is None:

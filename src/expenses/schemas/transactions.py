@@ -44,7 +44,6 @@ class TransactionListItemOut(OutModel):
     longitude: Optional[float] = None
     tags: list[TransactionTagOut] = Field(default_factory=list)
     has_attachments: bool = False
-    # Echo verbatim as expected_updated_at when saving.
     updated_at: datetime
 
 
@@ -63,7 +62,6 @@ class TransactionDetailOut(OutModel):
     net_amount_cents: int
     reimbursed_total_cents: int
     created_at: datetime
-    # Echo verbatim as expected_updated_at when saving.
     updated_at: datetime
     category_id: Optional[int] = None
     category: Optional[CategorySummaryOut] = None
@@ -90,6 +88,13 @@ class TransactionFiltersOut(OutModel):
     included_tag_ids: list[int] = Field(default_factory=list)
     excluded_tag_ids: list[int] = Field(default_factory=list)
     query: Optional[str] = None
+
+
+class TransactionsSummaryOut(OutModel):
+    income_cents: int
+    expense_cents: int
+    net_cents: int
+    count: int
 
 
 class TransactionsResponseOut(OutModel):
@@ -151,8 +156,6 @@ class TransactionIn(BaseModel):
     latitude: Optional[Decimal] = None
     longitude: Optional[Decimal] = None
     tags: list[str] = Field(default_factory=list)
-    # Update only: the updated_at the client loaded, echoed verbatim. A newer
-    # stored value means another save happened since, and the update is refused.
     expected_updated_at: Optional[datetime] = None
 
     @model_validator(mode="before")
@@ -271,7 +274,6 @@ class BulkOperationIn(BaseModel):
     set_category_id: Optional[int] = None
     tag_patch: Optional[BulkTagPatchIn] = None
     lifecycle: Literal["none", "soft_delete", "restore"] = "none"
-    # An Undo sends the category it reverses; transactions in another category are skipped.
     expected_category_id: Optional[int] = None
 
     @model_validator(mode="after")

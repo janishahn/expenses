@@ -172,11 +172,6 @@ class BalanceAnchorService:
     def month_end_history(
         self, *, months: int, now: datetime
     ) -> list[tuple[date, int]]:
-        """Month-end balances for the last `months` months; the current month ends now.
-
-        Months that end before the first anchor (or the first transaction when
-        there is no anchor) are omitted.
-        """
         current = month_start(now.year, now.month)
         starts = [add_months(current, offset) for offset in range(1 - months, 1)]
         targets = [

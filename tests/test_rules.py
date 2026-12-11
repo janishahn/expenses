@@ -18,7 +18,6 @@ from expenses.services.transactions import TransactionService
 
 
 def test_rule_applies_category_and_tags_when_uncategorized() -> None:
-    """Rules should apply when transaction has 'Uncategorized' category."""
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
 
@@ -48,7 +47,6 @@ def test_rule_applies_category_and_tags_when_uncategorized() -> None:
             )
         )
 
-        # When category_id is None, it resolves to "Uncategorized" and rules apply
         txn = TransactionService(session).create(
             TransactionIn(
                 date=date(2025, 1, 5),
@@ -68,7 +66,6 @@ def test_rule_applies_category_and_tags_when_uncategorized() -> None:
 
 
 def test_rule_applies_when_user_explicitly_selects_uncategorized() -> None:
-    """Even when user explicitly selects 'Uncategorized', rules should apply."""
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
 
@@ -97,7 +94,6 @@ def test_rule_applies_when_user_explicitly_selects_uncategorized() -> None:
             )
         )
 
-        # Even when user explicitly picks "Uncategorized", rules still apply
         txn = TransactionService(session).create(
             TransactionIn(
                 date=date(2025, 1, 5),
@@ -110,14 +106,12 @@ def test_rule_applies_when_user_explicitly_selects_uncategorized() -> None:
             )
         )
 
-        # Rule should have changed the category from Uncategorized to Subscriptions
         assert txn.category_id == subs.id
         tag_names = {t.name for t in txn.tags}
         assert "Streaming" in tag_names
 
 
 def test_rule_does_not_override_non_uncategorized_category() -> None:
-    """Rules should NOT apply when transaction has a category other than Uncategorized."""
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
 
@@ -146,7 +140,6 @@ def test_rule_does_not_override_non_uncategorized_category() -> None:
             )
         )
 
-        # When user picks a specific non-Uncategorized category, rules should NOT change it
         txn = TransactionService(session).create(
             TransactionIn(
                 date=date(2025, 1, 5),
@@ -159,9 +152,7 @@ def test_rule_does_not_override_non_uncategorized_category() -> None:
             )
         )
 
-        # Rule should NOT have changed the category - user explicitly chose Food
         assert txn.category_id == food.id
-        # But tags should still be added (tags are always safe to add)
         tag_names = {t.name for t in txn.tags}
         assert "Streaming" in tag_names
 

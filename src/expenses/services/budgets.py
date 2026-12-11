@@ -339,7 +339,7 @@ class BudgetService:
         scope_category_id: Optional[int]
         scope_label: str
         amount_cents: int
-        source: str  # "override" | "template"
+        source: str
         source_id: int
 
     @dataclass(frozen=True)
@@ -430,7 +430,6 @@ class BudgetService:
     def spent_by_category_for_month(
         self, year: int, month: int, *, through: Optional[date] = None
     ) -> dict[Optional[int], int]:
-        """Spend in the month, counting only days up to `through` when given."""
         start = month_start(year, month)
         end = month_end(year, month)
         if through is not None:
@@ -502,9 +501,6 @@ class BudgetService:
     def recurring_charges_for_month(
         self, year: int, month: int
     ) -> list["BudgetService.RecurringCharge"]:
-        """The month's recurring expenses: what rules posted, then what they are
-        still scheduled to post. Rules post every date before next_occurrence, so
-        the two never overlap."""
         start = month_start(year, month)
         end = month_end(year, month)
         posted_rows = self.session.execute(
@@ -535,7 +531,6 @@ class BudgetService:
             for row in posted_rows
         ]
 
-        # Manual rules post nothing themselves; their spend is entered by hand.
         rules = self.session.scalars(
             select(RecurringRule).where(
                 RecurringRule.user_id == self.user_id,
@@ -593,8 +588,6 @@ class BudgetService:
         effective = self.effective_budgets_for_month(year, month)
         if not effective:
             return {}
-        # Spend is counted to the same day as the pace, so a past week or a
-        # future-dated expense does not count as spent before its date.
         spent_by_scope = self.spent_by_category_for_month(
             year, month, through=as_of_date
         )
@@ -637,8 +630,6 @@ class BudgetService:
                 daily_remaining = int(round(remaining / days_remaining))
             else:
                 daily_remaining = remaining
-            # Recurring spend is fixed for the month, so only the rest of the
-            # spend is extrapolated from its daily rate so far.
             in_scope = [
                 charge
                 for charge in recurring
@@ -831,7 +822,6 @@ class BudgetService:
         sparkline_values: list[float] = []
         for offset in range(6, -1, -1):
             target = current - timedelta(days=offset)
-            # Each day's pace uses the spend up to that day.
             row = self._derive_progress(
                 effective,
                 self.spent_by_category_for_month(
@@ -917,7 +907,6 @@ class BudgetService:
         }
 
     def history(self, months: list[date]) -> list[dict[str, object]]:
-        """Budget and spend per scope for each month, using the monthly budget logic."""
         labels = [f"{month.year:04d}-{month.month:02d}" for month in months]
         budgets: dict[Optional[int], dict[str, int]] = {}
         spent: dict[str, dict[Optional[int], int]] = {}
@@ -1015,7 +1004,6 @@ class BudgetService:
     def spent_by_category_for_year(
         self, year: int, *, through: date
     ) -> dict[Optional[int], int]:
-        """Spend in the year, counting only days up to `through`."""
         start = date(year, 1, 1)
         end = min(date(year + 1, 1, 1) - date.resolution, through)
         gross_stmt = (

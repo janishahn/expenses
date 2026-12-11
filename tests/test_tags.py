@@ -165,7 +165,6 @@ def test_tags_differing_only_in_case_stay_editable() -> None:
     Base.metadata.create_all(engine)
 
     with Session(engine) as session:
-        # Earlier versions could store both spellings.
         session.add_all([Tag(user_id=1, name="ÖPNV"), Tag(user_id=1, name="öpnv")])
         session.commit()
         tag_service = TagService(session)

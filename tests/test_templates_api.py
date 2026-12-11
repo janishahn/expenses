@@ -156,7 +156,6 @@ def test_templates_and_pending_suggestions_follow_tag_changes(
         ["Holidays"],
         "pending",
     )
-    # Without the deleted tag the suggestion has nothing left to do.
     assert (json.loads(deleted.add_tags_json), deleted.status) == ([], "stale")
 
 

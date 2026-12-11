@@ -5,7 +5,6 @@ from expenses.core.config import get_settings
 
 
 def utc_now() -> datetime:
-    """The current time as naive UTC, the form every stored datetime uses."""
     return datetime.now(UTC).replace(tzinfo=None)
 
 

@@ -116,9 +116,6 @@ def test_api_create_transaction_stores_location(
 def test_transaction_occurred_at_is_timezone_aware(
     api_client: TestClient, csrf_headers: dict[str, str]
 ) -> None:
-    # occurred_at is stored as a naive local datetime; the API must emit it
-    # timezone-aware so clients that assume UTC (the native iOS app) do not shift
-    # the displayed wall-clock by the local offset.
     response = api_client.post(
         "/api/transactions",
         json={
@@ -140,7 +137,6 @@ def test_transaction_occurred_at_is_timezone_aware(
     assert parsed.utcoffset() is not None
     assert parsed.replace(tzinfo=None) == datetime(2025, 1, 10, 12, 0, 0)
 
-    # Every serialization site agrees (list endpoint matches detail endpoint).
     listing = api_client.get("/api/transactions?period=all")
     assert listing.status_code == 200
     item = next(row for row in listing.json()["items"] if row["id"] == transaction_id)
@@ -808,7 +804,6 @@ def test_attachment_download_and_thumbnail_caching(
 
     download = api_client.get(f"/api/attachments/{attachment_id}/download")
     assert download.status_code == 200
-    # Revalidated on every use, so a cached copy is not readable after sign-out.
     assert download.headers["cache-control"] == "private, no-cache"
     assert download.headers["content-disposition"].startswith("inline")
     etag = download.headers["etag"]
@@ -832,7 +827,6 @@ def test_attachment_download_and_thumbnail_caching(
         headers={"If-None-Match": thumb_etag},
     )
     assert thumb_not_modified.status_code == 304
-    # Copies cached under the earlier thumbnail scheme are sent again.
     earlier_etag = f'"{hashlib.sha256(one_by_one_png).hexdigest()}-thumbnail"'
     assert (
         api_client.get(
@@ -929,9 +923,7 @@ def test_late_thumbnail_of_a_deleted_attachment_is_not_served_for_its_id(
         ).status_code
         == 200
     )
-    # A thumbnail request that started before the delete finishes after it.
     late_thumbnail.write_bytes(late_bytes)
-    # Thumbnails written before the name carried the file hash.
     legacy_thumbnail = late_thumbnail.with_name(f"{first_id}.webp")
     legacy_thumbnail.write_bytes(late_bytes)
 
@@ -974,7 +966,6 @@ def test_purging_transactions_removes_their_attachment_thumbnails(
     kept_thumbnail = service.ensure_thumbnail(kept)
     legacy = current.with_name(f"{purged.id}.webp")
     stale = current.with_name(f"{purged.id}-otherhash.webp")
-    # Another attachment's id that starts with the purged id's digits.
     longer_id = current.with_name(f"{purged.id}2-otherhash.webp")
     for path in (legacy, stale, longer_id):
         path.write_bytes(b"thumbnail")
@@ -1008,7 +999,6 @@ def test_attachment_thumbnail_follows_photo_orientation(
 
     from PIL import Image
 
-    # Stored landscape; orientation 6 tells viewers to turn it into a portrait.
     photo = Image.new("RGB", (40, 20), color="white")
     exif = photo.getexif()
     exif[0x0112] = 6
@@ -1033,7 +1023,6 @@ def test_attachment_thumbnail_pixel_limit_applies_to_decoded_size(
     csrf_headers: dict[str, str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # A 2048 px square is over the limit, but a baseline JPEG of it decodes at 1024 px.
     monkeypatch.setenv("EXPENSES_RECEIPT_THUMBNAIL_MAX_PIXELS", "2000000")
     get_settings.cache_clear()
     category_id = _category(api_client, csrf_headers, "Large receipts")
@@ -1086,7 +1075,6 @@ def test_receipt_images_are_read_into_items_after_upload(
 ) -> None:
     monkeypatch.setenv("EXPENSES_AI_BACKENDS", "local")
     monkeypatch.setenv("EXPENSES_AI_LOCAL_KIND", "openai-compatible")
-    # Restored after the test; the stub's install() points it at the stub.
     monkeypatch.setenv("EXPENSES_AI_LOCAL_BASE_URL", "")
     runpy.run_path(str(Path(__file__).with_name("e2e_ai_provider.py")))["install"]()
     get_settings.cache_clear()
@@ -1144,7 +1132,6 @@ def test_receipt_images_are_read_into_items_after_upload(
     )
     assert enabled.status_code == 200, enabled.text
 
-    # The response comes before the reading; the test client finishes it.
     assert upload("rewe.png", _png(4))["items_status"] == "reading"
     assert upload("photo.png", _png(2))["items_status"] == "reading"
     assert (
@@ -1171,7 +1158,6 @@ def test_receipt_images_are_read_into_items_after_upload(
     assert rows["photo.png"]["items_error"] is None
     assert rows["photo.png"]["items"] == []
 
-    # Reading again replaces the items and passes the products read so far.
     again = api_client.post(
         f"/api/attachments/{rows['before.png']['id']}/items/read",
         headers=csrf_headers,
@@ -1188,7 +1174,6 @@ def test_receipt_images_are_read_into_items_after_upload(
     )
     assert pdf.status_code == 400
 
-    # Naming a product renames its label everywhere, and later readings keep it.
     milk = read["items"][1]
     renamed = api_client.put(
         f"/api/attachments/{read['id']}/items/{milk['id']}",
@@ -1211,7 +1196,6 @@ def test_receipt_images_are_read_into_items_after_upload(
     )
     assert other.status_code == 404
 
-    # A later receipt shows what a printed line cost when its price changed.
     db_session.query(ReceiptItem).filter_by(
         attachment_id=read["id"], label="BIO EIER M 10ST"
     ).update({"amount_cents": 279})
@@ -1238,7 +1222,6 @@ def test_receipt_images_are_read_into_items_after_upload(
     ]
     assert all(item["previous_price_cents"] is None for item in read["items"])
 
-    # A failed re-read keeps the items read before.
     stored = db_session.get(ReceiptAttachment, read["id"])
     path = ReceiptAttachmentService(
         db_session, user_id=stored.user_id
@@ -1252,7 +1235,6 @@ def test_receipt_images_are_read_into_items_after_upload(
     assert len(kept["items"]) == 5
     path.write_bytes(original)
 
-    # A receipt for a payment in another currency shows its items in euro.
     db_session.query(Transaction).filter_by(id=transaction_id).update(
         {"source_currency_code": "USD", "source_amount_cents": 1236}
     )
@@ -1261,8 +1243,6 @@ def test_receipt_images_are_read_into_items_after_upload(
     assert [item["amount_cents"] for item in converted] == [140, 119, 53, 13, -25]
     assert converted[1]["unit_price_cents"] == 60
 
-    # A reading cut off by a restart, or one that could not reach the model,
-    # is read again by itself.
     db_session.query(ReceiptAttachment).filter_by(id=read["id"]).update(
         {"items_status": "reading"}
     )
@@ -1346,7 +1326,6 @@ def test_receipt_recovery_leaves_a_replacement_upload_with_the_same_id(
     db_session.commit()
     engine = db_session.get_bind()
 
-    # The reading fails after the receipt was deleted and its id given to a new upload.
     async def replace_then_raise(self, attachment_id: int) -> None:
         with engine.begin() as connection:
             connection.execute(
@@ -1474,7 +1453,6 @@ def test_a_save_from_a_stale_copy_is_refused(
     )
     assert api_client.get(url).json()["amount_cents"] == 1_200
 
-    # Only the tags change: the stamp still moves, so the older copy is refused.
     tagged = save(1_200, ["work"], first.json()["updated_at"])
     assert tagged.status_code == 200
     assert save(1_200, [], first.json()["updated_at"]).status_code == 409
@@ -1493,7 +1471,6 @@ def test_a_save_returns_its_own_version_when_another_save_follows(
     engine = db_session.get_bind()
     armed = [True]
 
-    # Another request saves right after this one commits.
     def save_elsewhere(session) -> None:
         if not armed[0]:
             return
@@ -1550,7 +1527,6 @@ def test_transaction_amounts_and_dates_are_bounded(
 def test_default_periods_end_on_the_app_timezone_today(
     api_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # These zones are 25 hours apart, so one is always on another date than the host.
     zone = next(
         name
         for name in ("Pacific/Kiritimati", "Pacific/Pago_Pago")
@@ -1834,7 +1810,6 @@ def test_uncategorized_suggestions_use_the_local_model_and_can_be_dismissed(
     )
     assert missing.status_code == 404
 
-    # After a merge and retraining, the rejection still covers the merged category.
     bread = _category(api_client, csrf_headers, "Bread")
     merged = api_client.post(
         "/api/categories/merge",
@@ -1849,7 +1824,6 @@ def test_uncategorized_suggestions_use_the_local_model_and_can_be_dismissed(
             json={"enabled": enabled, "threshold": 0.8},
         )
     assert suggestion() is None
-    # The retrained model now picks the merged category, so the rejection is what hides it.
     other = _transaction(
         api_client, csrf_headers, amount_cents=500, title="Corner bakery"
     )

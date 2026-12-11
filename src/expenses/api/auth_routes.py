@@ -133,7 +133,6 @@ def _is_bootstrap_required(db: Session) -> bool:
 
 
 def _serialize_auth_user(user: User) -> dict[str, object]:
-    # No preference row means the defaults: expenses on, portfolio off.
     modules = user.portfolio_preference
     return {
         "id": user.id,
@@ -257,7 +256,6 @@ def api_auth_bootstrap_status(
         "ai_features": enabled_features(db),
         "authenticated": user is not None,
         "user": _serialize_auth_user(user) if user is not None else None,
-        # The web sidebar shows the Uncategorized row from its first paint.
         "uncategorized_count": (
             _uncategorized_count(db, user.id) if user is not None else None
         ),

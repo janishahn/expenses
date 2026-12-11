@@ -1,8 +1,3 @@
-"""The generic CSV: one booking per row, in the ledger's own fields.
-
-The net amount may be signed or not: the kind signs it, as the booking dialog does.
-"""
-
 import csv
 import re
 from datetime import date, datetime
@@ -13,7 +8,6 @@ from expenses.schemas.portfolio import PortfolioTransactionKind
 from expenses.services.portfolio.imports._common import Draft, exact, parse_decimal
 from expenses.services.portfolio.instruments import normalize_isin
 
-# Normalized header names (lower case, umlauts spelled out, letters and digits only).
 _COLUMNS = {
     "date": {"date", "datum"},
     "isin": {"isin"},
@@ -25,7 +19,6 @@ _COLUMNS = {
     "tax": {"tax", "taxes", "steuer", "steuern"},
     "net": {"net", "netto", "betrag"},
     "note": {"note", "notes", "notiz"},
-    # Optional: keeps equal fills from separate files apart in the import hash.
     "reference": {
         "reference",
         "order",
@@ -35,7 +28,6 @@ _COLUMNS = {
     },
 }
 _REQUIRED = ("date", "kind", "net")
-# The template the import dialog offers: every column, one example per kind the reader takes.
 TEMPLATE = (
     "date;isin;kind;quantity;price;gross;fee;tax;net;note;reference\n"
     "2026-01-02;IE00B4L5Y983;buy;10;95,50;955,00;1,50;0;956,50;Savings plan;\n"
@@ -64,7 +56,6 @@ _KINDS: dict[str, PortfolioTransactionKind] = {
 def parse_csv(
     content: bytes, *, max_rows: int
 ) -> tuple[list[tuple[int, Draft]], list[str]]:
-    """(row number, booking) per data row, and errors that name their row."""
     try:
         text = content.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -104,7 +95,6 @@ def parse_csv(
             if number - 1 > max_rows:
                 errors.append(translate("More than {max_rows} rows", max_rows=max_rows))
                 break
-            # An unquoted 1,005.00 in a comma-separated file splits into cells.
             if len(cells) > len(header):
                 errors.append(
                     translate(
@@ -138,7 +128,6 @@ def _draft(values: dict[str, str]) -> Draft:
     quantity, price = values.get("quantity", ""), values.get("price", "")
     tax = _amount(values.get("tax", ""), "tax")
     net = exact(parse_decimal(values["net"], "net amount"), 2, "net amount")
-    # The kind signs a net amount written without its sign; a written sign must agree.
     signed = values["net"].strip()[:1] in ("-", "+")
     if kind in ("buy", "fee"):
         if signed and net > 0:
@@ -158,7 +147,6 @@ def _draft(values: dict[str, str]) -> Draft:
             )
         net = abs(net)
     elif kind == "tax" and abs(net) == abs(tax):
-        # A tax takes its amount; a refund (a negative tax) returns it.
         net = -tax
     return Draft(
         kind=kind,
@@ -193,7 +181,6 @@ def _date(value: str) -> date:
         parsed = datetime.strptime(value, "%d/%m/%Y").date()
     except ValueError:
         raise ValueError(translate("Invalid date '{value}'", value=value)) from None
-    # 03/08/2026 is March or August depending on who wrote it.
     if parsed.day <= 12 and parsed.day != parsed.month:
         raise ValueError(
             translate("Ambiguous date '{value}'; write it as YYYY-MM-DD", value=value)

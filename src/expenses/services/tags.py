@@ -57,9 +57,6 @@ class TagService:
         )
         return self.session.scalars(stmt).all()
 
-    # Case-insensitive match done in Python: SQLite's lower() folds ASCII only.
-    # Rows that differ only in case can exist, so the exact name wins, then an
-    # active tag, then the oldest.
     def _named(self, clean_name: str, *, exclude_id: int | None = None) -> Tag | None:
         exact = self.session.scalar(
             select(Tag).where(Tag.user_id == self.user_id, Tag.name == clean_name)
@@ -95,7 +92,6 @@ class TagService:
         return tag
 
     def _touch_tagged_transactions(self, tag_id: int) -> None:
-        """Moves the version of transactions whose echoed tag names change."""
         self.session.execute(
             update(Transaction)
             .where(
@@ -111,7 +107,6 @@ class TagService:
         )
 
     def _replace_in_tag_name_lists(self, old_name: str, new_name: str | None) -> None:
-        """Renames a tag in templates and pending AI suggestions; None removes it."""
         old_lower = old_name.lower()
 
         def replaced(raw: str) -> list[str] | None:
@@ -161,8 +156,6 @@ class TagService:
                     names, ensure_ascii=False, sort_keys=True, separators=(",", ":")
                 )
 
-    # Tags typed by the user. An archived tag is refused unless the transaction
-    # already carries it, so a merged-away name does not come back unnoticed.
     def resolve_typed(
         self, names: list[str], *, attached: list[Tag] | None = None
     ) -> list[Tag]:
@@ -244,8 +237,6 @@ class TagService:
         if not clean_name:
             raise ValueError("Tag name cannot be empty")
 
-        # Names that differ only in case may already exist side by side; keeping
-        # a name unchanged must stay possible.
         if clean_name != tag.name and self._named(clean_name, exclude_id=tag_id):
             raise ValueError("Tag with this name already exists")
 

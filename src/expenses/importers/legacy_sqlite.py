@@ -255,8 +255,6 @@ class LegacySQLiteImportService:
                 _parse_legacy_datetime(row["max_d"]).date() if row["max_d"] else None
             )
 
-            # Every row the commit would store must fit the ledger, so a file
-            # it would refuse is refused here.
             cur.execute(
                 "select description, cast(amount as text) as amount_text, "
                 "transaction_date from transactions"

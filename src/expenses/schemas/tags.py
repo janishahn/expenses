@@ -50,6 +50,10 @@ class TagMutationOut(TransactionTagOut):
     created_at: datetime
 
 
+class TagOptionsResponseOut(OutModel):
+    tags: list[TagMutationOut]
+
+
 class TagsResponseOut(OutModel):
     period: PeriodOut
     tags: list[TagOut]

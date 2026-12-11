@@ -1,9 +1,3 @@
-"""Which depot an upload goes to, from the depot numbers its documents name.
-
-Consorsbank prints the depot's 10 digits in a statement and its last nine in
-the file name, so numbers are compared by their last nine digits.
-"""
-
 from collections import Counter
 from dataclasses import dataclass
 
@@ -16,30 +10,18 @@ class Depot:
     paper: bool
     archived: bool
     depot_number: str | None
-    # Where its bookings were imported from, such as "ing_pdf".
     import_sources: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
 class Target:
-    """An existing depot (`account_id`), or a new one named `name`."""
-
     account_id: int | None
     name: str
-    # The number the upload's documents must carry, if any carry one. The
-    # depot stores it at commit unless it has one or is a paper depot.
     depot_number: str | None
-    # What a new depot is called unless the user names it: the bank's name,
-    # told apart from the user's other depots.
     new_name: str
-    # Chosen by the user, or by the documents' number with nothing to weigh: the
-    # depot holding it, or a new one where no depot could take it. A guess
-    # (a depot adopting the number, or one without numbers) is not.
     certain: bool = False
 
 
-# The banks whose statements the import reads: their import source, and the
-# names a depot's institution may give them.
 _BANKS = {
     "Consorsbank": ("consorsbank_pdf", {"consorsbank", "consors"}),
     "ING": ("ing_pdf", {"ing", "ing-diba", "ing diba"}),
@@ -51,7 +33,6 @@ def number_key(number: str) -> str:
 
 
 def number_ending(number: str) -> str:
-    """The digits a depot number is shown by."""
     return f"…{number[-4:]}"
 
 
@@ -64,26 +45,14 @@ def choose(
     suggested_account_id: int | None,
     new_depot_name: str | None = None,
 ) -> Target:
-    """The depot an upload goes to.
-
-    `numbers` holds the number of each document that names one; `bank` is
-    the broker whose statements carry them, to name a new depot. A depot the
-    user chose (`account_id`, or a new one named `new_depot_name`) wins;
-    otherwise the depot with the most common number, then the user's only
-    real depot without a number that holds no imports from another source
-    and names no other bank, then a new depot. Without numbers the
-    suggested depot (such as the one Activity is filtered to) is the default.
-    """
     by_id = {depot.id: depot for depot in depots}
     numbered = {
         number_key(depot.depot_number): depot for depot in depots if depot.depot_number
     }
-    # The full number when a statement shows it, else the file name's nine digits.
     full: dict[str, str] = {}
     for number in numbers:
         if len(number) > len(full.get(number_key(number), "")):
             full[number_key(number)] = number
-    # The most common number no other depot holds.
     votes = Counter(number_key(number) for number in numbers)
 
     def free_number(depot_id: int | None) -> str | None:
@@ -127,8 +96,6 @@ def choose(
             depot = (same_bank or open_)[0]
             return Target(depot.id, depot.name, full[key], new_name)
         return Target(None, new_name, full[key], new_name, not open_)
-    # Statements don't belong in a paper depot or one of another bank; only
-    # Consorsbank's depots have numbers.
     fits = [
         depot
         for depot in depots
@@ -150,10 +117,6 @@ def choose(
 
 
 def _of_another_bank(depot: Depot, bank: str | None) -> bool:
-    """Whether a depot holds another source's imports, its institution is
-    another than the bank, or its name names another bank; a depot marked
-    as the bank's, by institution or imports, is the bank's whatever else
-    it holds."""
     source, names = _BANKS.get(bank or "", (None, set()))
     institution = (depot.institution or "").strip().casefold()
     if source in depot.import_sources or (institution and institution in names):

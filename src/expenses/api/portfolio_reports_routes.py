@@ -1,10 +1,3 @@
-"""Portfolio reports: the year summary and its CSV, dividend income, and the
-user's note and tag per security.
-
-The year summary and the tag allocation always cover the real depots: a paper
-depot never counts there.
-"""
-
 from __future__ import annotations
 
 from typing import Literal, Optional
@@ -81,8 +74,6 @@ def get_year_summary(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """A calendar year of the real depots; this year unless `year` says otherwise."""
-    # Live prices, as the Returns' year gain has them.
     ledger_, book, today = _priced_ledger(db, user_id)
     summary = year_summary(ledger_, year or today.year)
     value = year_value(ledger_, book, summary.year, today)
@@ -141,7 +132,6 @@ def get_year_summary_csv(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """The year's bookings, or its closed positions, as CSV (amounts in EUR)."""
     summary = _summary(db, user_id, year)
     names = dict(
         db.execute(
@@ -167,7 +157,6 @@ def get_dividend_income(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """The last 12 months' dividends and the next 12 months at their rate."""
     ledger_, book, today = _priced_ledger(db, user_id, depot_id, since=local_today())
     income = insights.dividend_income(ledger_, book, today)
     return PortfolioDividendIncomeOut(
@@ -241,7 +230,6 @@ def update_instrument_settings(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """Change the fields sent; a security with none left has no settings row."""
     try:
         user_instrument(db, user_id, instrument_id)
     except PortfolioNotFoundError as exc:
@@ -291,7 +279,6 @@ def replace_tag_targets(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """Replace every target with the ones sent."""
     db.execute(delete(PortfolioTagTarget).where(PortfolioTagTarget.user_id == user_id))
     db.add_all(
         PortfolioTagTarget(user_id=user_id, tag=target.tag, target_bp=target.target_bp)
@@ -307,7 +294,6 @@ def get_tag_allocation(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """The real depots' value by tag, and where `invest_cents` would go."""
     today = local_today()
     ledger_, book, _ = _priced_ledger(db, user_id, None, since=today)
     tags = {

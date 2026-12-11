@@ -1,10 +1,3 @@
-"""Changes the Assistant proposes, and how an approved change is applied and undone.
-
-A write tool never writes. It checks the request and builds an exact plan, which the
-user sees as an approval card, and the run ends there. Approving applies the stored
-plan in one commit and keeps the plan that undoes it.
-"""
-
 from __future__ import annotations
 
 import datetime as dt
@@ -55,8 +48,6 @@ MAX_RECURRING = 50
 
 
 class InvalidProposal(Exception):
-    """The request can't become a plan; the model hears why and can ask or retry."""
-
     def __init__(self, status: str, message: str) -> None:
         super().__init__(message)
         self.status = status
@@ -64,14 +55,9 @@ class InvalidProposal(Exception):
 
 
 class ActionConflict(Exception):
-    """The data changed after the proposal, so the plan no longer applies as shown."""
-
     def __init__(self, message: str) -> None:
         super().__init__(message)
         self.message = message
-
-
-# ───────── Cards ─────────
 
 
 class ApprovalCategory(OutModel):
@@ -83,14 +69,11 @@ class ApprovalCategory(OutModel):
 class ApprovalRow(OutModel):
     title: str
     detail: str | None = None
-    # Shown as tag pills after the detail.
     tags: list[str] = Field(default_factory=list)
-    # Muted lines under the title, one fact each, such as notes or each change an edit makes.
     lines: list[str] = Field(default_factory=list)
     category: ApprovalCategory | None = None
     date: dt.date | None = None
     amount_cents: int | None = None
-    # Shown as "amount of of_cents", such as an allocation of an expense.
     of_cents: int | None = None
     income: bool = False
 
@@ -98,17 +81,11 @@ class ApprovalRow(OutModel):
 class ApprovalCard(OutModel):
     title: str
     meta: str | None = None
-    # The approve button, such as Add, and the state after it, such as Added.
     verb: str
     done: str
-    # Every row the plan changes, so the user can check each one before approving.
     rows: list[ApprovalRow]
-    # Shown as "total_cents of total_of_cents" beside the buttons.
     total_cents: int | None = None
     total_of_cents: int | None = None
-
-
-# ───────── Plans ─────────
 
 
 class NewTransactionPlan(BaseModel):
@@ -128,8 +105,6 @@ class CreatePlan(BaseModel):
 
 class TrashRow(BaseModel):
     transaction_id: int
-    # As the card showed it; approval refuses once any of these changed. The
-    # category's type also fixes whether the card showed it as income.
     title: str
     date: date
     amount_cents: int
@@ -137,23 +112,16 @@ class TrashRow(BaseModel):
 
 
 class TrashPlan(BaseModel):
-    """Moves transactions to Trash; also undoes created transactions."""
-
     kind: Literal["trash_transactions"] = "trash_transactions"
     rows: list[TrashRow]
 
 
 class RestorePlan(BaseModel):
-    """Brings transactions back from Trash; undoes trash_transactions."""
-
     kind: Literal["restore_transactions"] = "restore_transactions"
     rows: list[TrashRow]
 
 
 class ArchivePlan(BaseModel):
-    """Archives categories and tags, or restores them to undo that. Archiving also
-    undoes create_categories."""
-
     kind: Literal["archive"] = "archive"
     category_ids: list[int]
     tag_ids: list[int]
@@ -172,23 +140,18 @@ class CreateCategoriesPlan(BaseModel):
 
 class RenameRow(BaseModel):
     category_id: int
-    # The name as the card showed it; approval refuses once it changed.
     before: str
     after: str
 
 
 class RenameCategoriesPlan(BaseModel):
-    """Renames categories; its inverse renames them back."""
-
     kind: Literal["rename_categories"] = "rename_categories"
     rows: list[RenameRow]
 
 
 class Classification(BaseModel):
     category_id: int
-    # Sorted case-insensitively, so equal tag sets compare equal.
     tags: list[str]
-    # As stored, so an edit that leaves the title alone keeps a missing one missing.
     title: str | None
 
 
@@ -199,12 +162,10 @@ class NotesChange(BaseModel):
 
 class EditRow(BaseModel):
     transaction_id: int
-    # As the card showed them; approval refuses once either changed.
     date: date
     amount_cents: int
     before: Classification
     after: Classification
-    # None leaves the notes alone, as edits saved before notes could change do.
     notes: NotesChange | None = None
 
 
@@ -215,28 +176,21 @@ class EditPlan(BaseModel):
 
 class AllocationRow(BaseModel):
     expense_id: int
-    # None means no allocation from this reimbursement to the expense.
     previous_cents: int | None
     cents: int | None
 
 
 class AllocationShown(BaseModel):
-    """The amounts a proposal's card showed; approval refuses once any changed."""
-
     reimbursement_cents: int
     expense_cents: dict[int, int]
-    # Every allocation from the reimbursement, by expense.
     allocated: dict[int, int]
 
 
 class AllocatePlan(BaseModel):
     kind: Literal["allocate_reimbursement"] = "allocate_reimbursement"
     reimbursement_id: int
-    # True marks the income as a reimbursement, False clears the mark once nothing
-    # is allocated from it, None leaves it.
     set_reimbursement: bool | None
     allocations: list[AllocationRow]
-    # None for an undo, which checks only the allocations it puts back.
     shown: AllocationShown | None = None
 
 
@@ -255,8 +209,6 @@ class OverrideRow(BaseModel):
 
 
 class BudgetScopeState(BaseModel):
-    """Every monthly budget row of one category, or of the overall budget."""
-
     templates: list[TemplateRow]
     overrides: list[OverrideRow]
 
@@ -266,9 +218,7 @@ class BudgetChange(BaseModel):
     year: int
     month: int
     amount_cents: int
-    # From this month on, or this month only.
     onward: bool
-    # The budget as the card showed it; approval refuses one that changed since.
     before: BudgetScopeState
 
 
@@ -279,10 +229,8 @@ class BudgetsPlan(BaseModel):
 
 class BudgetRemoval(BaseModel):
     category_id: int | None
-    # The first month without this budget.
     year: int
     month: int
-    # The budget as the card showed it; approval refuses one that changed since.
     before: BudgetScopeState
 
 
@@ -298,22 +246,17 @@ class BudgetRestore(BaseModel):
 
 
 class RestoreBudgetsPlan(BaseModel):
-    """Puts budget rows back as they were; undoes set_budgets and remove_budgets."""
-
     kind: Literal["restore_budgets"] = "restore_budgets"
     scopes: list[BudgetRestore]
 
 
 class RecurringEndRow(BaseModel):
     rule_id: int
-    # The end date as the card showed it; approval refuses once it changed.
     before: date | None
     after: date | None
 
 
 class EndRecurringPlan(BaseModel):
-    """Sets the last date recurring rules may occur; its inverse puts them back."""
-
     kind: Literal["end_recurring"] = "end_recurring"
     rows: list[RecurringEndRow]
 
@@ -356,14 +299,9 @@ INVERSE_PLAN = TypeAdapter(InversePlan)
 
 
 class Proposal(BaseModel):
-    """What a write tool hands to the approval card and the action log."""
-
     summary: str
     card: ApprovalCard
     plan: Plan
-
-
-# ───────── Shared lookups ─────────
 
 
 def _category_card(category: Category | None) -> ApprovalCategory | None:
@@ -448,7 +386,6 @@ def _unique(values: list[int]) -> list[int]:
 
 
 def _tag_names(session: Session, user_id: int, names: list[str]) -> list[str]:
-    """Unique names, spelled like the existing tag when there is one."""
     if not names:
         return []
     existing = {
@@ -471,7 +408,6 @@ def _sorted_tags(names: list[str]) -> list[str]:
 
 
 def _shown_title(txn: Transaction) -> str:
-    # Postings of rules saved without a name were stored without a title.
     title = txn.title or ""
     return title if title.strip() else CategoryService.display_name(txn.category.name)
 
@@ -496,7 +432,6 @@ def _classification(txn: Transaction) -> Classification:
 
 
 def _as_shown(txn: Transaction, row: EditRow) -> bool:
-    """Whether what the edit changes still looks as its card showed it."""
     return _classification(txn) == row.before and (
         row.notes is None or txn.description == row.notes.before
     )
@@ -515,9 +450,6 @@ def _month(value: str) -> tuple[int, int]:
             f"Pick a month between {MIN_LEDGER_DATE.year} and {MAX_LEDGER_DATE.year}.",
         )
     return parsed.year, parsed.month
-
-
-# ───────── Proposals ─────────
 
 
 class NewTransaction(BaseModel):
@@ -680,13 +612,11 @@ def propose_edit(reader: AssistantReader, edits: list[TransactionEdit]) -> Propo
         txn.id: txn for txn in _existing(reader.session, reader.user_id, ids)
     }
     rows: list[EditRow] = []
-    # A new tag named in two edits gets one spelling, as approval creates one tag.
     spelled: dict[str, str] = {}
     for edit in edits:
         new_title = edit.title.strip() if edit.title is not None else None
         if new_title is not None and not 1 <= len(new_title) <= 200:
             raise InvalidProposal("invalid_title", "A title needs 1 to 200 characters.")
-        # Empty notes remove them, as an empty Notes field does in the app.
         new_notes = (edit.notes.strip() or None) if edit.notes is not None else None
         added = [
             spelled.setdefault(tag.lower(), tag)
@@ -800,7 +730,6 @@ def propose_allocate(
         service.allocated_total_for_reimbursement(reimbursement.id) - replaced
     )
     available = reimbursement.amount_cents - allocated_elsewhere
-    # The same cap upsert_allocation enforces: what other incomes don't already cover.
     reimbursed_other = dict(
         session.execute(
             select(
@@ -1005,7 +934,6 @@ def propose_budgets(reader: AssistantReader, budgets: list[BudgetRequest]) -> Pr
 
 
 def _without_budget(state: BudgetScopeState, start: date) -> BudgetScopeState:
-    """The budget rows once the budget ends before start."""
     return BudgetScopeState(
         templates=[
             row
@@ -1240,7 +1168,6 @@ def _same_name(
     kind: TransactionType,
     other_than: int | None = None,
 ) -> Category | None:
-    """The category of this type with this name in any case, archived ones too."""
     return next(
         (
             category
@@ -1334,7 +1261,6 @@ class CategoryName(BaseModel):
 def _rename_row(category: Category, name: str) -> ApprovalRow:
     return ApprovalRow(
         title=category.name,
-        # The type tells apart an income and an expense category with the same name.
         detail=translate(
             "Income category"
             if category.type == TransactionType.income
@@ -1430,7 +1356,6 @@ def _recurring_row(rule: RecurringRule, detail: str) -> ApprovalRow:
         title=rule.name or CategoryService.display_name(rule.category.name),
         detail=detail,
         category=_category_card(rule.category),
-        # The card shows euros, so a dollar amount stays off it.
         amount_cents=rule.amount_cents
         if rule.currency_code == CurrencyCode.eur
         else None,
@@ -1517,7 +1442,6 @@ def _span(row: TemplateRow) -> str:
 
 
 def _span_phrase(row: TemplateRow) -> str:
-    """The span after a verb: "Removes the budget from Dec 2026 on"."""
     if row.ends_on is None:
         return translate("from {month} on", month=_display_month(row.starts_on))
     return translate(
@@ -1530,7 +1454,6 @@ def _span_phrase(row: TemplateRow) -> str:
 def _restore_rows(
     categories: dict[int, Category], scope: BudgetRestore
 ) -> list[ApprovalRow]:
-    """Each budget amount undoing puts back or removes, so the card shows them all."""
     category = (
         categories.get(scope.category_id) if scope.category_id is not None else None
     )
@@ -1596,7 +1519,6 @@ def _restore_rows(
         for template in scope.current.templates
         if template.id not in kept
     ]
-    # An undone override may come back under a new id, so months identify them.
     now = {(o.year, o.month): o for o in scope.current.overrides}
     before = {(o.year, o.month): o for o in scope.target.overrides}
     for (year, month), target in before.items():
@@ -1776,7 +1698,6 @@ def propose_undo(reader: AssistantReader, action_id: int) -> Proposal:  # noqa: 
             for row in inverse.rows:
                 txn = transactions.get(row.transaction_id)
                 if txn is not None and _as_shown(txn, row):
-                    # The card shows the date and amount as they are now.
                     safe.append(
                         row.model_copy(
                             update={"date": txn.date, "amount_cents": txn.amount_cents}
@@ -1856,9 +1777,6 @@ def propose_undo(reader: AssistantReader, action_id: int) -> Proposal:  # noqa: 
     )
 
 
-# ───────── Write tools ─────────
-
-
 def _propose(proposal: Proposal) -> dict[str, Any]:
     raise ApprovalRequired(metadata=proposal.model_dump(mode="json"))
 
@@ -1872,13 +1790,11 @@ def _checked(build) -> dict[str, Any]:
 
 
 def _kind_enum(schema: dict[str, Any]) -> None:
-    # Some backends drop const from tool schemas but keep enum.
     kind = schema["properties"]["kind"]
     kind["enum"] = [kind.pop("const")]
 
 
 def _no_discriminator(schema: dict[str, Any]) -> None:
-    # discriminator is OpenAPI, not JSON Schema; each change's kind tells them apart.
     schema.pop("discriminator")
 
 
@@ -1887,6 +1803,7 @@ class _Change(BaseModel):
 
 
 class CreateTransactions(_Change):
+    # ast-grep-ignore: no-docstrings
     """Add up to 20 transactions. Leave category_id empty when no category fits;
     tags are names, and new names become new tags. notes are optional."""
 
@@ -1895,6 +1812,7 @@ class CreateTransactions(_Change):
 
 
 class EditTransactions(_Change):
+    # ast-grep-ignore: no-docstrings
     """Change the category, tags, title, or notes of up to 200 transactions. Each
     edit sets its fields on its transactions; leave out the fields that stay as
     they are. Use one edit per set of values, so one change can give each transaction its
@@ -1906,6 +1824,7 @@ class EditTransactions(_Change):
 
 
 class TrashTransactions(_Change):
+    # ast-grep-ignore: no-docstrings
     """Move up to 200 transactions to Trash, where the user can restore them."""
 
     kind: Literal["trash_transactions"]
@@ -1913,6 +1832,7 @@ class TrashTransactions(_Change):
 
 
 class AllocateReimbursement(_Change):
+    # ast-grep-ignore: no-docstrings
     """Allocate an income to expenses as their reimbursement; the income becomes a
     reimbursement if it isn't one yet. split share takes share_percent of each
     expense, even splits what is left of the income evenly, and amounts uses
@@ -1928,6 +1848,7 @@ class AllocateReimbursement(_Change):
 
 
 class SetBudgets(_Change):
+    # ast-grep-ignore: no-docstrings
     """Set up to 20 monthly budgets, one per category. Leave category_id empty for
     the overall budget. month is like 2026-10; applies is month for that month only
     or onward for that month and later."""
@@ -1937,6 +1858,7 @@ class SetBudgets(_Change):
 
 
 class RemoveBudgets(_Change):
+    # ast-grep-ignore: no-docstrings
     """Remove up to 20 monthly budgets from a month on; earlier months keep them.
     category_id null is the overall budget, and month is like 2026-10."""
 
@@ -1945,6 +1867,7 @@ class RemoveBudgets(_Change):
 
 
 class Archive(_Change):
+    # ast-grep-ignore: no-docstrings
     """Archive categories and tags. Their transactions keep them."""
 
     kind: Literal["archive"]
@@ -1953,6 +1876,7 @@ class Archive(_Change):
 
 
 class CreateCategories(_Change):
+    # ast-grep-ignore: no-docstrings
     """Add up to 20 categories. The result has their ids."""
 
     kind: Literal["create_categories"]
@@ -1960,6 +1884,7 @@ class CreateCategories(_Change):
 
 
 class RenameCategories(_Change):
+    # ast-grep-ignore: no-docstrings
     """Rename up to 20 categories."""
 
     kind: Literal["rename_categories"]
@@ -1967,6 +1892,7 @@ class RenameCategories(_Change):
 
 
 class EndRecurring(_Change):
+    # ast-grep-ignore: no-docstrings
     """End recurring payments or income: end_date is the last date each may
     occur."""
 
@@ -1976,6 +1902,7 @@ class EndRecurring(_Change):
 
 
 class Undo(_Change):
+    # ast-grep-ignore: no-docstrings
     """Undo a change you made, by the action_id from its result or the recent
     changes list."""
 
@@ -2000,6 +1927,7 @@ Change = Annotated[
 
 
 def propose_change(ctx: RunContext[AssistantReader], change: Change) -> dict[str, Any]:
+    # ast-grep-ignore: no-docstrings
     """Propose one change to the user's data. The user sees it on an approval card,
     and nothing changes until they approve it. Amounts are euro cents.
 
@@ -2045,9 +1973,6 @@ def propose_change(ctx: RunContext[AssistantReader], change: Change) -> dict[str
                 return propose_undo(reader, change.action_id)
 
     return _checked(build)
-
-
-# ───────── Applying ─────────
 
 
 def _budget_state(
@@ -2309,7 +2234,6 @@ def _apply_edit(
             txn.auto_category_confidence = None
         if row.after.tags != row.before.tags:
             txn.tags = [tags.get_or_create(name) for name in row.after.tags]
-            # Tag links leave the row alone; stamp it for expected_updated_at.
             txn.updated_at = utc_now()
         txn.title = row.after.title
         if row.notes is not None:
@@ -2364,7 +2288,6 @@ def _apply_allocate(
         != plan.shown.expense_cents
     ):
         raise ActionConflict("An amount changed since this was proposed.")
-    # Shrinking first keeps every step within the reimbursement's amount.
     for row in sorted(
         plan.allocations, key=lambda row: (row.cents or 0) - (row.previous_cents or 0)
     ):
@@ -2487,8 +2410,6 @@ def _apply_restore_budgets(
             )
         )
         session.flush()
-        # The check above found this budget unchanged since, so each current template
-        # is still the user's own; a removed one comes back as a new row.
         kept_templates = {row.id for row in scope.current.templates}
         for row in scope.target.templates:
             template = (
@@ -2504,7 +2425,6 @@ def _apply_restore_budgets(
             template.starts_on = row.starts_on
             template.ends_on = row.ends_on
             session.add(template)
-        # An onward budget deletes that month's override; it comes back as a new row.
         kept_overrides = {row.id for row in scope.current.overrides}
         for row in scope.target.overrides:
             override = (
@@ -2568,11 +2488,6 @@ def _apply_inverse(session: Session, user_id: int, plan: InversePlan) -> dict[st
 
 
 def apply_action(session: Session, action: AssistantAction) -> dict[str, Any]:
-    """Applies an approved action without committing and keeps what undoes it.
-
-    Returns what the model hears. Raises ActionConflict when the data changed so the
-    plan no longer applies as the card showed it; the caller rolls back.
-    """
     try:
         plan = PLAN.validate_json(action.plan_json)
     except ValidationError:

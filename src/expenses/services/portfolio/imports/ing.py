@@ -1,9 +1,3 @@
-"""ING statements: Wertpapierabrechnung, dividends and the Vorabpauschale.
-
-Fields are found by their labels; extracted text may order or join lines
-differently from the printed page.
-"""
-
 import re
 from datetime import date
 from typing import Literal
@@ -28,19 +22,15 @@ from expenses.services.portfolio.imports._common import (
 )
 
 _SIGNED = rf"(- ?)?({NUMBER})"
-# (pattern, group holding the EUR amount); a minus before it is a refund.
 _TAX_LINES = (
     re.compile(
         rf"^(?:Kapitalertragsteuer|KapSt|Solidaritätszuschlag|Kirchensteuer)\b.*?"
         rf"EUR {_SIGNED} *$"
     ),
-    # Withholding tax on a foreign dividend shows its EUR amount in brackets.
     re.compile(rf"^QuSt\b.*?\(EUR {_SIGNED}\)"),
     re.compile(rf"^QuSt\b.*?EUR {_SIGNED} *$"),
-    # Financial transaction taxes on buys, such as France's and Spain's.
     re.compile(rf"^.*[Tt]ransaktionssteuer\b.*?EUR {_SIGNED} *$"),
 )
-# Lines that name a tax without taking it: bases, offsets and credits.
 _TAX_INFO = re.compile(
     r"Bemessungsgrundlage|Verrechnungstopf|verrechnet|Anrechenbare|KapSt-pflichtig"
     r"|Kirchensteuer einbehalten|Steuerbescheinigung|steuerliche",
@@ -78,7 +68,6 @@ def _trade(text: str, kind: Literal["buy", "sell"]) -> Draft:
     executed = find(rf"^Ausführungstag(?: / -zeit)? +({DATE})", text)
     quantity = find(rf"^Nominale +(?:Stück +({NUMBER})|({NUMBER}) +Stück)", text)
     price = find(rf"^Kurs(?: \(Festpreisgeschäft\))? +([A-Z]{{3}}) +({NUMBER})", text)
-    # A foreign market value is converted after any discount on it.
     converted = find(rf"^umger\. zum Devisenkurs +EUR +({NUMBER})", text)
     value = find(rf"^Kurswert +EUR +({NUMBER})", text)
     discount = find(rf"^Rabatt +EUR +- ?({NUMBER})", text)
@@ -135,7 +124,6 @@ def _dividend(text: str) -> Draft:
     elif converted := find(
         rf"^Umg\. z\. Dev\.-Kurs \([\d,.]+\) +EUR +({NUMBER})", text
     ):
-        # The converted amount is after withholding tax; add that tax back.
         withheld = sum(
             cents(match[2])
             for match in re.finditer(rf"^QuSt\b.*?\(EUR {_SIGNED}\)", text, re.M)
@@ -187,7 +175,6 @@ def _value_date(text: str) -> date:
 
 
 def _taxes(text: str, end: int) -> int:
-    """The EUR taxes the statement takes before its booked amount."""
     total = 0
     for line in text[:end].splitlines():
         line = line.strip()
@@ -203,7 +190,6 @@ def _taxes(text: str, end: int) -> int:
                 raise SkipDocument(
                     translate("Unrecognized tax line: {line}", line=line[:80])
                 )
-    # A tax printed after the booked amount would otherwise count as a fee.
     for line in text[end:].splitlines()[1:]:
         if any(pattern.match(line.strip()) for pattern in _TAX_LINES):
             raise SkipDocument("Tax line after the booked amount; enter this by hand")

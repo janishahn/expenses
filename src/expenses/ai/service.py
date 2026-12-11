@@ -67,20 +67,15 @@ TRANSACTION_TRIAGE_PROMPT = "transaction_triage_v2"
 RULE_MINING_PROMPT = "rule_mining_v2"
 RECEIPT_ITEMS_PROMPT = "receipt_items_v3"
 RECEIPT_PRODUCTS_PROMPT = "receipt_products_v1"
-# Long enough for small receipt print, small enough to keep the image's tokens low.
 MODEL_IMAGE_EDGE = 1600
 RECEIPT_PRODUCT_NAMES = 300
 READABLE_RECEIPT_TYPES = frozenset({"image/jpeg", "image/png", "image/webp"})
-# A reading that failed with this error is tried again, at startup and each night.
 RECEIPT_MODEL_UNREACHABLE = "The model could not be reached."
-# The merge pass sees each product with a few of its printed labels.
 MERGE_PRODUCT_NAMES = 1_000
 MERGE_SAMPLE_LABELS = 3
 
 DEFAULT_TRACE_KEEP_RECENT = 1_000
 DEFAULT_TRACE_MAX_AGE_DAYS = 30
-# No model call runs this long, so a run still running by then was cut off,
-# for example by a restart.
 ABANDONED_RUN_AGE = timedelta(days=1)
 
 
@@ -177,7 +172,6 @@ class LLMAssistantService:
         return suggestion
 
     async def read_receipt_items(self, attachment_id: int) -> None:
-        """Reads a receipt image marked reading into its items, or marks it failed."""
         attachment = self.session.get(ReceiptAttachment, attachment_id)
         if (
             attachment is None
@@ -208,11 +202,7 @@ class LLMAssistantService:
         except LLMOutputError:
             error = "The model's answer was not a readable list of items."
         except Exception:  # noqa: BLE001
-            # _run_llm has logged the cause.
             error = RECEIPT_MODEL_UNREACHABLE
-        # The receipt may have been deleted, replaced, or read again during the
-        # call. SQLite can give a deleted receipt's id to a new upload, so the
-        # owner and stored file must still match.
         self.session.expire_all()
         attachment = self.session.get(ReceiptAttachment, attachment_id)
         if (
@@ -224,7 +214,6 @@ class LLMAssistantService:
             return
         if output is None or not output.is_receipt:
             if attachment.items:
-                # A failed re-read keeps the items read before.
                 attachment.items_status = "read"
                 attachment.items_error = error or "This image is not a receipt."
             elif output is not None:
@@ -234,9 +223,6 @@ class LLMAssistantService:
                 attachment.items_status = "failed"
                 attachment.items_error = error
         else:
-            # A label read before keeps its product, also on this receipt when read
-            # again, so the same line always groups the same way and a product
-            # named by hand stays named.
             known = {
                 label: (product, by_user)
                 for label, product, by_user in self.session.execute(
@@ -244,9 +230,7 @@ class LLMAssistantService:
                         ReceiptItem.label,
                         ReceiptItem.product,
                         ReceiptItem.product_named_by_user,
-                    )
-                    # Only each label's latest item.
-                    .where(
+                    ).where(
                         ReceiptItem.id.in_(
                             select(func.max(ReceiptItem.id))
                             .where(
@@ -294,12 +278,6 @@ class LLMAssistantService:
         )
 
     async def merge_receipt_products(self) -> int:
-        """Lets the model merge product names that name the same kind of product.
-
-        Returns how many items took a new name.
-        """
-        # The most common products, and each one's most common labels, are
-        # chosen in SQL, so the history never loads whole.
         products: dict[str, dict[str, Any]] = {
             product: {"items": count, "labels": [], "named_by_owner": bool(by_user)}
             for product, count, by_user in self.session.execute(
@@ -427,7 +405,6 @@ class LLMAssistantService:
             if proposal.set_category_id is None and not proposal.add_tags:
                 continue
             low, high = proposal.min_amount_cents, proposal.max_amount_cents
-            # RuleIn refuses these on accept.
             if (low or 0) > MAX_AMOUNT_CENTS or (high or 0) > MAX_AMOUNT_CENTS:
                 continue
             if low is not None and high is not None and low > high:
@@ -597,10 +574,6 @@ class LLMAssistantService:
         keep_recent: int = DEFAULT_TRACE_KEEP_RECENT,
         max_age_days: int = DEFAULT_TRACE_MAX_AGE_DAYS,
     ) -> int:
-        """Fails runs cut off mid-call and clears older runs' prompts and outputs.
-
-        Every run's usage stays.
-        """
         reference = now or utc_now()
         self.session.execute(
             update(LLMJob)
@@ -655,7 +628,6 @@ class LLMAssistantService:
             status="running",
             prompt_version=prompt_version,
             model=getattr(runner, "model_name", "unknown"),
-            # Set before the call so a failed run keeps its backend.
             backend=(
                 runner.resolved.backend.name
                 if isinstance(runner, PydanticAILLMRunner)
@@ -669,8 +641,6 @@ class LLMAssistantService:
             started_at=utc_now(),
         )
         self.session.add(job)
-        # Commit before the model call: a pending insert would hold SQLite's
-        # write lock, and every other writer, for the whole round trip.
         self.session.commit()
         start = perf_counter()
         try:
@@ -731,8 +701,6 @@ class LLMAssistantService:
         job.output_json = output.model_dump_json()
         job.finished_at = utc_now()
         job.duration_ms = int((perf_counter() - start) * 1000)
-        # The running row is already committed, so a caller that stores nothing
-        # must not roll this back to running.
         self.session.commit()
         log_event(
             logger,
@@ -753,8 +721,6 @@ class LLMAssistantService:
         return PydanticAILLMRunner(resolve(self.session, feature))
 
     def _transaction_for_triage(self, transaction_id: int) -> Transaction | None:
-        # Reloads a row already in the session, so edits made during the model
-        # call reach the stale check.
         txn = self.session.scalar(
             select(Transaction)
             .options(joinedload(Transaction.category), joinedload(Transaction.tags))
@@ -880,7 +846,6 @@ class LLMAssistantService:
         ]
 
     def _correction_clusters(self, *, since: date | None) -> list[dict[str, Any]]:
-        # Events are stored in UTC; the window starts at local midnight.
         since_dt = (
             datetime.combine(
                 since or (local_today() - timedelta(days=90)),
@@ -1105,8 +1070,6 @@ async def read_receipt_in_background(
                 attachment_id
             )
         except Exception:  # noqa: BLE001 - one failed receipt must not stop the rest
-            # Left reading, it would stop the other receipts at startup and be
-            # read, and billed, again on every restart.
             session.rollback()
             log_event(
                 logger,
@@ -1115,7 +1078,6 @@ async def read_receipt_in_background(
                 attachment_id=attachment_id,
                 exc_info=True,
             )
-            # The id may belong to a new upload by now, so the stored file must match.
             session.execute(
                 update(ReceiptAttachment)
                 .where(
@@ -1136,13 +1098,11 @@ async def read_receipt_in_background(
 
 
 def merge_products_for_users_with_new_readings(bind: Engine | Connection) -> None:
-    """Runs the merge pass for each user with a receipt read since their last one."""
     with Session(bind) as session:
         merge_job = aliased(LLMJob)
         last_merge = (
             select(func.max(merge_job.created_at))
             .where(
-                # Correlates with the reading job's query directly around it.
                 merge_job.user_id == LLMJob.user_id,
                 merge_job.prompt_version == RECEIPT_PRODUCTS_PROMPT,
                 merge_job.status == "completed",
@@ -1174,15 +1134,10 @@ def merge_products_for_users_with_new_readings(bind: Engine | Connection) -> Non
             except LLMDisabledError:
                 return
             except Exception:  # noqa: BLE001
-                # _run_llm has logged a failed call; the next run tries again.
                 session.rollback()
 
 
 def retry_receipt_readings(bind: Engine | Connection, *, interrupted: bool) -> None:
-    """Reads again the receipts whose reading could not reach the model.
-
-    At startup, interrupted also takes the readings the restart cut off.
-    """
     retried = ReceiptAttachment.items_error == RECEIPT_MODEL_UNREACHABLE
     if interrupted:
         retried = or_(retried, ReceiptAttachment.items_status == "reading")
@@ -1198,31 +1153,23 @@ def retry_receipt_readings(bind: Engine | Connection, *, interrupted: bool) -> N
 
 
 def run_nightly_receipt_jobs(bind: Engine | Connection) -> None:
-    """Retries readings that could not reach the model, then merges product names.
-
-    One after the other, so the merge sees the items the retries read.
-    """
     retry_receipt_readings(bind, interrupted=False)
     merge_products_for_users_with_new_readings(bind)
 
 
 def model_image(source: Path | IO[bytes]) -> bytes:
-    """The image as a JPEG no longer than MODEL_IMAGE_EDGE on either side."""
     from PIL import Image, ImageOps, UnidentifiedImageError
 
     try:
         with Image.open(source) as image:
             pixels = image.width * image.height
             image.draft("RGB", (MODEL_IMAGE_EDGE, MODEL_IMAGE_EDGE))
-            # Baseline JPEGs decode at the reduced draft size. Progressive JPEGs
-            # still buffer every source pixel while decoding.
             if not image.info.get("progressive"):
                 pixels = image.width * image.height
             if pixels > get_settings().receipt_thumbnail_max_pixels:
                 raise ValueError("The image is too large to read.")
             rgba = ImageOps.exif_transpose(image).convert("RGBA")
             rgba.thumbnail((MODEL_IMAGE_EDGE, MODEL_IMAGE_EDGE))
-            # JPEG has no transparency, so transparent areas turn white, like paper.
             rgb = Image.new("RGB", rgba.size, "white")
             rgb.paste(rgba, mask=rgba)
             out = BytesIO()

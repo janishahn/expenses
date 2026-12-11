@@ -1,24 +1,3 @@
-"""Offline market data for browser tests and ui-shots only.
-
-Loaded in the server process, never in production. `install()` replaces the
-market-data clients with an in-process fake of OpenFIGI, Yahoo and Parqet that
-knows the invented securities of the mock seed (`expenses.cli.mock_db`):
-
-- Each ISIN in `DEMO_SECURITIES` resolves through its OpenFIGI ticker to
-  `<ticker>.DE` in EUR, with weekday closes for the last three years through
-  the last weekday before today. HALRB.DE split 4:1 on `demo_split_on`.
-  BRENW.DE last traded 30 days ago, so a new booking of it stays unresolved.
-  MERWE has a logo.
-- Any other ISIN has no listing and resolves to unresolved at once.
-- Consorsbank's market data knows no WKN.
-- Spark knows no symbol, as outside trading hours, so values come from closes.
-
-A request to anything else fails loudly.
-
-Install it after tests/e2e_ai_provider.py: importing the app reads the
-settings, which need the AI stub's URL by then.
-"""
-
 import json
 from datetime import date, datetime, time, timedelta, timezone
 from urllib.parse import unquote
@@ -38,7 +17,6 @@ _BY_SYMBOL = {security.symbol: security for security in mock_db.DEMO_SECURITIES}
 
 
 def client(*, pace_secs: float = 0.0, timeout: float = 10.0) -> httpx.Client:
-    """Stands in for `expenses.infra.market_data.new_client`; never waits."""
     return httpx.Client(transport=httpx.MockTransport(_handle))
 
 
@@ -60,7 +38,6 @@ def _handle(request: httpx.Request) -> httpx.Response:
             return httpx.Response(404)
         return httpx.Response(200, content=mock_db.demo_logo_png())
     if host == "www.consorsbank.de":
-        # Knows no WKN, so holdings rows take their ISIN from statements or the user.
         return httpx.Response(
             200, json=[{"BasicV1": {"ID": {"ISIN": None, "WKN": None}}}]
         )

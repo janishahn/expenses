@@ -1,6 +1,3 @@
-"""Holdings snapshots from bank files and the entries the ledger derives from
-them and from gaps (`ledger.derive_entries`)."""
-
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -83,8 +80,6 @@ def _instruments() -> tuple[Instrument, Instrument, Instrument]:
 
 
 class _Depot:
-    """One depot's bookings and snapshots, unsaved, with ids in order."""
-
     def __init__(self) -> None:
         self.bookings: list[PortfolioTransaction] = []
         self.snapshots: list[PortfolioHoldingSnapshot] = []
@@ -149,7 +144,6 @@ class _Depot:
         )
 
     def summary(self) -> list[tuple]:
-        """Each derived entry as (reason, day, ISIN, shares, cost, acquired, sale)."""
         return [
             (
                 entry.reason,
@@ -185,14 +179,9 @@ def test_each_reason_reconciles_the_bookings_with_the_bank() -> None:
 
     on = date(2026, 6, 30)
     assert depot.summary() == [
-        # More at the bank than booked: the file's average cost, acquired at
-        # the depot's first booking of it.
         ("not_in_history", on, _WORLD_ISIN, _e8("3"), 33_750, date(2025, 3, 3), None),
-        # Never booked: the file's cost, held from January.
         ("starting_balance", on, _SAP_ISIN, _e8("3"), 30_000, date(2026, 1, 1), None),
-        # Not listed by the bank.
         ("not_at_bank", on, _ALLIANZ_ISIN, _e8("2"), None, None, None),
-        # A sale beyond the shares held, at an unknown cost.
         ("missing_shares", date(2026, 7, 10), _SAP_ISIN, _e8("2"), None, None, sale.id),
     ]
     entries = depot.entries()
@@ -209,7 +198,6 @@ def test_each_reason_reconciles_the_bookings_with_the_bank() -> None:
     ledger = depot.ledger()
     assert _held(ledger) == {_WORLD_ISIN: _e8("8")}
     out = derived_entries(ledger).entries
-    # Newest first; a transfer out carries the FIFO cost it removes.
     assert [(entry.reason, entry.cost_cents) for entry in out] == [
         ("missing_shares", None),
         ("not_at_bank", 20_000),
@@ -234,8 +222,6 @@ def test_a_snapshot_applies_after_the_days_bookings() -> None:
     depot.book("buy", date(2026, 4, 1), world, "1", -10_000)
     depot.snapshot(date(2026, 3, 31), {world: ("10", 100_000)})
 
-    # The buy, the shortfall just before the sale, the sale, then the bank's
-    # end of day; the next day's buy comes after.
     order = [
         txn.reason or txn.kind
         for txn in sorted([*depot.bookings, *depot.entries()], key=ledger_order)
@@ -253,7 +239,6 @@ def test_each_snapshot_sees_the_entries_of_the_earlier_ones() -> None:
     depot.snapshot(date(2025, 12, 31), {world: ("10", 100_000)})
     depot.snapshot(date(2026, 6, 30), {world: ("12", 130_000)})
     depot.snapshot(date(2026, 9, 30), {sap: ("1", 10_000)})
-    # Two files of one day apply in the order they came.
     depot.snapshot(date(2026, 12, 31), {sap: ("1", 10_000)})
     depot.snapshot(date(2026, 12, 31), {sap: ("2", 21_000)})
 
@@ -316,7 +301,6 @@ def test_older_bookings_absorb_a_starting_balance_without_counting_twice() -> No
         )
     ]
 
-    # Older statements arrive later: what they book leaves the rest unknown.
     depot.book("buy", date(2025, 5, 2), world, "4", -40_000)
     assert depot.summary() == [
         ("not_in_history", on, _WORLD_ISIN, _e8("6"), 72_000, date(2025, 5, 2), None)
@@ -334,10 +318,8 @@ def test_older_bookings_absorb_a_starting_balance_without_counting_twice() -> No
 @pytest.mark.parametrize(
     ("decimals", "bank", "booked", "expected"),
     [
-        # Within the file's last decimal, either way: the bank's figure.
         (2, "9.99", "9.994", None),
         (2, "9.99", "9.9999", None),
-        # A full unit off: the exact difference.
         (2, "9.99", "9.98", ("not_in_history", "0.01")),
         (3, "9.990", "9.994", ("not_at_bank", "0.004")),
         (0, "10", "10.4", None),
@@ -369,9 +351,7 @@ def test_a_shortfall_the_file_rounded_away_is_no_gap() -> None:
     world, sap, _ = _instruments()
     depot = _Depot()
     depot.snapshot(date(2026, 6, 30), {world: ("9.99", 99_900), sap: ("1", 10_000)})
-    # The bank lists 2 decimals; the savings plan holds 9.994.
     sale = depot.book("sell", date(2026, 8, 3), world, "9.994", 110_000)
-    # A shortfall of a full unit or more is a gap.
     gap = depot.book("sell", date(2026, 8, 4), sap, "1.5", 15_000)
 
     reasons = [(entry.reason, entry.quantity_e8) for entry in depot.entries()]
@@ -382,7 +362,6 @@ def test_a_shortfall_the_file_rounded_away_is_no_gap() -> None:
         ("missing_shares", _e8("0.5")),
     ]
     ledger = depot.ledger()
-    # Quiet: no entry to act on, and a known cost at the file's average.
     assert [entry.reason for entry in derived_entries(ledger).entries] == [
         "missing_shares",
         "starting_balance",
@@ -414,11 +393,9 @@ def test_returns_start_at_the_snapshot_and_skip_a_never_priced_position() -> Non
 
     _, alone = result({world: ("10", 90_000)})
     ledger, with_unpriced = result({world: ("10", 90_000), sap: ("5", 50_000)})
-    # The shares enter at their value on the snapshot day: no return that day.
     assert alone.start == on
     assert [point.ttwror for point in alone.points] == [0.0, pytest.approx(0.1)]
     assert (alone.flow_cents, alone.gain_cents) == (100_000, 10_000)
-    # A position never bought and never priced stays out of the returns.
     assert with_unpriced.model_dump(exclude={"unpriced"}) == alone.model_dump(
         exclude={"unpriced"}
     )
@@ -444,9 +421,7 @@ def test_missing_shares_and_income_before_any_shares_move_no_return() -> None:
     )
     depot = _Depot()
     depot.book("buy", on, world, "10", -100_000)
-    # Sold for €100 a share, all of them missing, closing at €120.
     depot.book("sell", next_day, sap, "10", 100_000)
-    # Dividends before the history shows any shares, or on missing ones.
     depot.book("dividend", next_day, allianz, "0", 5_000)
     depot.book("dividend", next_day, sap, "0", 2_000)
 
@@ -499,7 +474,6 @@ def test_derived_transfers_are_never_shares_in_transit() -> None:
     depot = _Depot()
     depot.book("buy", date(2025, 3, 3), world, "10", -100_000)
     depot.book("sell", date(2025, 12, 1), world, "5", 60_000)
-    # The bank holds none at the end of the year, and a sale follows in January.
     depot.snapshot(date(2025, 12, 30), {})
     depot.book("sell", date(2026, 1, 4), world, "2", 30_000)
 
@@ -569,8 +543,6 @@ def test_derived_entries_close_every_gap_and_match_each_snapshot(
         )
     ledger = depot.ledger()
     replay_depot(ledger.transactions)
-    # At the end of the last snapshot's day, the depot holds what the bank
-    # reported, within the file's last decimal.
     if depot.snapshots:
         last = max(
             depot.snapshots, key=lambda snapshot: (snapshot.taken_on, snapshot.id)
@@ -583,9 +555,6 @@ def test_derived_entries_close_every_gap_and_match_each_snapshot(
         unit = 10 ** (8 - last.quantity_decimals)
         for isin in set(bank) | set(held):
             assert abs(held.get(isin, 0) - bank.get(isin, 0)) < unit
-
-
-# Stored depots
 
 
 @pytest.fixture
@@ -650,8 +619,6 @@ def test_a_manual_change_may_not_open_a_gap_but_an_import_may(db) -> None:
     )
     db.commit()
     assert depot_shortfalls(db, {account.id}) == {imported.id: 2 * 10**8}
-    # An edit that keeps the gap as it is, is fine; one that widens it or moves
-    # it to another security is not.
     update_transaction(
         db,
         user_id,
@@ -681,7 +648,6 @@ def test_a_manual_change_may_not_open_a_gap_but_an_import_may(db) -> None:
     with pytest.raises(LedgerError, match="exceeds the 0 held"):
         delete_transaction(db, user_id, buy.id)
     db.rollback()
-    # Removing a sale closes a gap; removing the bank's file is never refused.
     delete_transaction(db, user_id, whole.id)
     db.commit()
     assert depot_shortfalls(db, {account.id}) == {}
@@ -712,7 +678,6 @@ def test_a_snapshot_only_security_is_the_users_tracked_and_never_stored_twice(
     assert market_data._earliest_transaction(db, position.instrument_id) == date(
         2026, 1, 31
     )
-    # Bought, then a newer file without it: no longer held.
     create_transaction(db, account.user_id, _trade(account, "buy", date(2026, 2, 2), 5))
     create_snapshot(
         db,
@@ -785,7 +750,6 @@ def test_snapshots_and_derived_entries_over_the_api(
         )
         for position in shown["positions"]
     ] == [(_WORLD_ISIN, 10 * 10**8, 90_000)]
-    # The security is the user's though nothing is booked.
     assert (
         api_client.get(
             f"/api/portfolio/instruments/{instrument_id}/manual-prices"
@@ -915,7 +879,6 @@ def test_every_report_reads_depots_built_from_snapshots(
         )[0]
 
     snapshot(alone, date(2026, 1, 30), [(_WORLD_ISIN, "10", 90_000)], "a")
-    # All four reasons and a security that never has a price (SAP).
     book(mixed, "buy", date(2025, 3, 3), _ALLIANZ_ISIN, "2")
     book(mixed, "buy", date(2026, 2, 2), _SAP_ISIN, "0.5")
     snapshot(

@@ -11,9 +11,6 @@ from expenses.schemas.csv_import import CSVRow
 
 
 def sanitize_csv_value(value: str) -> str:
-    """
-    Sanitize CSV values to prevent formula injection by prefixing dangerous patterns with tab.
-    """
     if value == "":
         return ""
 
@@ -50,7 +47,6 @@ def parse_date(value: str):
     raise ValueError("Invalid date")
 
 
-# Decimals past the cents may only be trailing zeros, as in 1234,5600.
 _PLAIN_AMOUNT = re.compile(r"([0-9]+)(?:[.,](?:([0-9]{1,2})0*)?)?")
 _GERMAN_GROUPED_AMOUNT = re.compile(
     r"([0-9]{1,3}(?:\.[0-9]{3})+)(?:,(?:([0-9]{1,2})0*)?)?"
@@ -58,12 +54,10 @@ _GERMAN_GROUPED_AMOUNT = re.compile(
 _ENGLISH_GROUPED_AMOUNT = re.compile(
     r"([0-9]{1,3}(?:,[0-9]{3})+)(?:\.(?:([0-9]{1,2})0*)?)?"
 )
-# One separator before exactly three digits reads as 1000 or as 1.000.
 _AMBIGUOUS_AMOUNT = re.compile(r"[0-9]{1,3}[.,][0-9]{3}")
 
 
 def unsigned_amount_cents(value: str) -> int:
-    """Read an unsigned amount such as 12,50, 1.234,56 or 1,234.56 as cents."""
     if value[:1] in {".", ","} and value[1:2].isdigit():
         value = "0" + value
     if _AMBIGUOUS_AMOUNT.fullmatch(value):
@@ -105,7 +99,6 @@ def parse_amount(value: str, *, allow_negative: bool = False) -> int:
 def parse_csv(
     content: str, *, max_rows: int | None = None
 ) -> tuple[list[CSVRow], list[str]]:
-    # newline="" reads a lone carriage return as a line break, as csv expects.
     reader = csv.DictReader(StringIO(content, newline=""))
     rows: list[CSVRow] = []
     errors: list[str] = []
@@ -160,7 +153,6 @@ def parse_csv(
                     translate("Row {idx}: {exc}", idx=idx, exc=translate(str(exc)))
                 )
     except csv.Error:
-        # The only error a lenient reader raises: a cell past the field limit.
         errors.append(
             translate(
                 "Row {row}: a cell is longer than {limit} characters",
@@ -176,7 +168,6 @@ def export_transactions(transactions: Sequence[Transaction]) -> str:
 
 
 def iter_export_transactions(transactions: Iterable[Transaction]) -> Iterator[str]:
-    """Yield the export CSV in chunks so a large ledger never sits in memory."""
     output = StringIO()
     writer = csv.writer(output)
     writer.writerow(

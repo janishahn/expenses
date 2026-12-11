@@ -1,10 +1,3 @@
-"""Screenshot every authenticated web route against a throwaway demo backend.
-
-Usage:
-    uv run ui-shots [--out DIR] [--routes SUBSTR ...] [--layout desktop|mobile]
-                    [--scheme light|dark] [--language en|de] [--build] [--worst-case]
-"""
-
 import argparse
 import os
 import socket
@@ -16,7 +9,6 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-# Market data comes from an offline fake, so screenshots never reach the network.
 SERVER = """
 import runpy
 runpy.run_path("tests/e2e_market_provider.py")["install"]()
@@ -26,7 +18,9 @@ uvicorn.run("expenses.app:app", port={port})
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(
+        description="Screenshot every authenticated web route against a throwaway demo backend."
+    )
     parser.add_argument("--out", default=str(ROOT / "test-results" / "ui-shots"))
     parser.add_argument("--routes", nargs="+", default=[], metavar="SUBSTR")
     parser.add_argument("--layout", choices=["desktop", "mobile"])
@@ -45,7 +39,6 @@ def main() -> int:
         return 1
 
     with tempfile.TemporaryDirectory(prefix="expenses-ui-shots-") as tmp:
-        # The log dir defaults to a sibling of the data dir, so keep both inside tmp.
         os.environ.update(
             EXPENSES_DATA_DIR=str(Path(tmp) / "data"),
             EXPENSES_ENV="test",

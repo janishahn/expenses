@@ -94,7 +94,7 @@ and does not store them.
 
 
 class PortableExportError(Exception):
-    """A receipt attachment could not be exported faithfully."""
+    pass
 
 
 def _enum_value(value: Enum | None) -> str | None:

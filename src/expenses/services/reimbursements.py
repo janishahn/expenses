@@ -114,12 +114,6 @@ class ReimbursementService:
     def allocation_overrun(
         self, transaction_ids: list[int], *, restoring_ids: list[int] | None = None
     ) -> str | None:
-        """Names the first transaction next to these whose allocations exceed it.
-
-        An allocation counts, as in the rollups, when both sides are live (or
-        about to be restored), the expense is an expense and the reimbursement
-        a reimbursement income.
-        """
         restoring = restoring_ids or []
         expense = aliased(Transaction)
         reimbursement = aliased(Transaction)
@@ -342,7 +336,6 @@ class ReimbursementService:
         if allocated_other + amount_cents > reimbursement.amount_cents:
             raise ValueError("Allocation exceeds reimbursement amount")
 
-        # This reimbursement is live, so its own allocation is in the total.
         reimbursed_other = self.reimbursed_total_for_expense(expense_transaction_id) - (
             existing.amount_cents if existing else 0
         )
@@ -499,7 +492,6 @@ class ReimbursementService:
     def open_reimbursements_for_expense(
         self, expense_transaction_id: int, *, limit: int = 10
     ) -> dict[str, object]:
-        """Reimbursements with money left to allocate, newest first, for one expense."""
         expense = self.session.get(Transaction, expense_transaction_id)
         if not expense or expense.user_id != self.user_id:
             raise ValueError("Expense transaction not found")

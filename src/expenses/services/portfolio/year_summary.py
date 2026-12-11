@@ -1,11 +1,3 @@
-"""A calendar year of the real depots: realized gains, dividends, taxes, fees
-and the positions closed that year, with a CSV of the year's bookings.
-
-Gains are the app's economic FIFO (proceeds before tax minus cost, fees in
-both), not the taxable gain: no partial exemption, no Vorabpauschale credit and
-no loss pots. So this is a summary of booked figures, not a tax report.
-"""
-
 import csv
 from collections import defaultdict
 from collections.abc import Iterator
@@ -26,13 +18,10 @@ from expenses.services.portfolio.valuation import PriceBook
 
 _ADDS = ("buy", "transfer_in")
 _MOVES = ("buy", "sell", "transfer_in", "transfer_out", "split")
-# How long shares may take from one real depot to another.
 _IN_TRANSIT = timedelta(days=14)
 
 
 def is_booked_vorabpauschale(txn: PortfolioTransaction) -> bool:
-    """A tax booking for a fund that the importers (or the user) marked as the
-    Vorabpauschale."""
     return (
         txn.kind == "tax"
         and txn.instrument_id is not None
@@ -42,11 +31,8 @@ def is_booked_vorabpauschale(txn: PortfolioTransaction) -> bool:
 
 @dataclass
 class KindTotals:
-    """Realized gains and dividends of one instrument kind (None: unknown)."""
-
     kind: str | None
     sales: int = 0
-    # Without the sales of unknown cost, counted apart.
     realized_gain_cents: int = 0
     unknown_cost_sales: int = 0
     dividends_gross_cents: int = 0
@@ -56,14 +42,10 @@ class KindTotals:
 
 @dataclass
 class TaxLines:
-    """The year's taxes by where they were booked, each signed (a refund is
-    negative). The lines are disjoint and add up to `total_cents`."""
-
     on_purchases_cents: int = 0
     on_sales_cents: int = 0
     on_dividends_cents: int = 0
     vorabpauschale_cents: int = 0
-    # Standalone tax bookings other than the Vorabpauschale.
     other_cents: int = 0
     refunds_cents: int = 0
 
@@ -81,9 +63,6 @@ class TaxLines:
 
 @dataclass
 class FeeLines:
-    """The year's fees by where they were booked. Fees on purchases and sales
-    are already inside the realized gains (in the cost or the proceeds)."""
-
     on_purchases_cents: int = 0
     on_sales_cents: int = 0
     on_dividends_cents: int = 0
@@ -101,25 +80,18 @@ class FeeLines:
 
 @dataclass
 class ClosedPosition:
-    """A security whose shares across the real depots went to none this year,
-    by at least one sale, with the result since it was last opened."""
-
     instrument: Instrument
     opened_on: date
     closed_on: date
     account_ids: list[int]
     proceeds_cents: int = 0
-    # None once a sale took missing shares, whose cost is unknown.
     cost_cents: int | None = 0
-    # Proceeds before tax minus FIFO cost, as in the realized gains.
     realized_gain_cents: int | None = 0
     dividends_net_cents: int = 0
-    # Taxes on the sales and the security's own tax bookings, signed.
     taxes_cents: int = 0
 
     @property
     def result_cents(self) -> int | None:
-        """Gain after the taxes, with the dividends received after theirs."""
         if self.realized_gain_cents is None:
             return None
         return self.realized_gain_cents + self.dividends_net_cents - self.taxes_cents
@@ -128,7 +100,6 @@ class ClosedPosition:
 @dataclass(frozen=True)
 class Sale:
     transaction: PortfolioTransaction
-    # None when the sale took missing shares.
     cost_cents: int | None
 
     @property
@@ -145,13 +116,11 @@ class Sale:
 @dataclass
 class YearSummary:
     year: int
-    # Years with any booking in the real depots, ascending.
     years: list[int]
     kinds: list[KindTotals] = field(default_factory=list)
     taxes: TaxLines = field(default_factory=TaxLines)
     fees: FeeLines = field(default_factory=FeeLines)
     closed: list[ClosedPosition] = field(default_factory=list)
-    # The year's bookings that move cash, in ledger order.
     bookings: list[PortfolioTransaction] = field(default_factory=list)
     sales: dict[int, Sale] = field(default_factory=dict)
 
@@ -182,12 +151,6 @@ def _closed_positions(
     year: int,
     sales: dict[int, Sale],
 ) -> list[ClosedPosition]:
-    """Episodes per security, from the day shares were added to an empty
-    holding to the day the real depots held none again; listed when a sale
-    that year was part of it. Shares moved out and into another real depot
-    within a while stay in their episode, and dividends and taxes booked after
-    the close still belong to it."""
-    # Shares per (depot, instrument) at the end of each day a booking moved some.
     held_after: dict[tuple[int, int, date], int] = {}
     for account_id, replay in replays.items():
         for day, moved_id, quantity in replay.quantities:
@@ -201,17 +164,14 @@ def _closed_positions(
         by_day: dict[date, list[PortfolioTransaction]] = defaultdict(list)
         for txn in txns:
             by_day[txn.occurred_on].append(txn)
-        # Stored transfers only: a derived one moves no shares between depots.
         moved_in = sorted(
             txn.occurred_on
             for txn in txns
             if txn.kind == "transfer_in" and txn.reason is None
         )
-        # The day shares moved out are due in another real depot.
         arriving: date | None = None
         held: dict[int, int] = {}
         episode: ClosedPosition | None = None
-        # The episode last closed, for its late dividends and taxes.
         ended: ClosedPosition | None = None
         sold = False
         for day, booked in sorted(by_day.items()):
@@ -256,14 +216,12 @@ def _closed_positions(
             if sum(held.values()) > 0:
                 arriving = None
                 continue
-            # Moved out on their way into another real depot: still held.
             if any(txn.kind == "transfer_out" and txn.reason is None for txn in booked):
                 arriving = next(
                     (on for on in moved_in if day < on <= day + _IN_TRANSIT), None
                 )
             if arriving is not None and day < arriving:
                 continue
-            # Shares that only moved out of the real depots have no result.
             if sold and day.year == year:
                 episode.closed_on = day
                 episode.account_ids.sort()
@@ -275,7 +233,6 @@ def _closed_positions(
 
 
 def year_summary(ledger: Ledger, year: int) -> YearSummary:
-    """The summary of one year from a ledger of the real depots."""
     summary = YearSummary(
         year=year, years=sorted({txn.occurred_on.year for txn in ledger.transactions})
     )
@@ -342,14 +299,8 @@ def year_summary(ledger: Ledger, year: int) -> YearSummary:
 
 @dataclass(frozen=True)
 class YearValue:
-    """The year's value in the series of `period_returns`, whose year gain it
-    completes: start + net invested + gain = end."""
-
-    # 1 January, or the first booking's day when the history starts that year.
     start_on: date
-    # 31 December, or today while the year runs.
     end_on: date
-    # At the end of the day before `start_on`.
     start_value_cents: int
     net_invested_cents: int
     end_value_cents: int
@@ -362,7 +313,6 @@ class YearValue:
 def year_value(
     ledger: Ledger, book: PriceBook, year: int, today: date
 ) -> YearValue | None:
-    """The year through today; None when the history has no day in it."""
     first, last = date(year, 1, 1), min(date(year, 12, 31), today)
     if last < first:
         return None
@@ -428,11 +378,6 @@ CLOSED_COLUMNS = [
 
 
 def bookings_csv(summary: YearSummary, depot_names: dict[int, str]) -> Iterator[str]:
-    """The year's bookings, one row each. Every money column adds up to the
-    summary: Gain over the sales to the realized gain (a sale of unknown cost
-    has no Cost or Gain), Tax to the taxes, Fee to
-    the fees, Gross over the dividends to the gross dividends. Amounts in EUR,
-    Gross as booked, Tax signed (a refund is negative)."""
     output = StringIO()
     writer = csv.writer(output)
     writer.writerow(BOOKING_COLUMNS)
@@ -468,7 +413,6 @@ def bookings_csv(summary: YearSummary, depot_names: dict[int, str]) -> Iterator[
 
 
 def closed_csv(summary: YearSummary, depot_names: dict[int, str]) -> Iterator[str]:
-    """The positions closed in the year, one row each, amounts in EUR."""
     output = StringIO()
     writer = csv.writer(output)
     writer.writerow(CLOSED_COLUMNS)

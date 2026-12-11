@@ -83,10 +83,6 @@ _detached_log: _BoundedLog | None = None
 
 
 def _preflight_db() -> bool:
-    """Check for a usable DB. If missing/empty, offer to seed mock data.
-
-    Returns True if startup should proceed, False if it should abort.
-    """
     data_dir = Path(os.getenv("EXPENSES_DATA_DIR", "./data")).resolve()
     url = os.getenv("EXPENSES_DATABASE_URL", f"sqlite:///{data_dir}/expenses.db")
     db_path = db_path_from_url(url)

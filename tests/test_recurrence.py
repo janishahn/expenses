@@ -87,7 +87,6 @@ def test_recurring_engine_posts_usd_rule_with_historical_rate(monkeypatch):
             fetched_at=datetime(2024, 1, 2, tzinfo=timezone.utc),
             source="live",
         )
-        # 12345 * 0.85 = 10493.25 -> 10493 (half-up)
         return 10493, quote
 
     monkeypatch.setattr(
@@ -383,7 +382,6 @@ def _moved_to_monday(day: date) -> date:
 def _expected_nominal(
     anchor: date, months_step: int, count: int, policy: MonthDayPolicy
 ) -> list[date]:
-    """Nominal dates built without the engine: whole intervals from the anchor."""
     out: list[date] = []
     index = _month_index(anchor)
     while len(out) < count:
@@ -398,7 +396,6 @@ def _expected_nominal(
 
 
 def _expected_carry_forward(anchor: date, count: int) -> list[date]:
-    """Nominal "use previous month's day" dates: a day cut to a month end stays cut."""
     out: list[date] = []
     index = _month_index(anchor)
     day = anchor.day
@@ -411,48 +408,40 @@ def _expected_carry_forward(anchor: date, count: int) -> list[date]:
 
 
 def test_weekend_shift_carry_forward_keeps_a_scheduled_monday():
-    # Monday 2025-03-31 is the scheduled day itself, not a moved Saturday.
     rule = _schedule_rule(date(2025, 3, 31), policy=MonthDayPolicy.carry_forward)
     assert _walk(rule, date(2025, 3, 31), 15) == [
         date(2025, 3, 31),
         date(2025, 4, 30),
         date(2025, 5, 30),
-        date(2025, 6, 30),  # scheduled Monday
+        date(2025, 6, 30),
         date(2025, 7, 30),
-        date(2025, 9, 1),  # Saturday 30 August moved
+        date(2025, 9, 1),
         date(2025, 9, 30),
         date(2025, 10, 30),
-        date(2025, 12, 1),  # Sunday 30 November moved
+        date(2025, 12, 1),
         date(2025, 12, 30),
         date(2026, 1, 30),
-        date(2026, 3, 2),  # Saturday 28 February moved
-        date(2026, 3, 30),  # Saturday 28 March moved
+        date(2026, 3, 2),
+        date(2026, 3, 30),
         date(2026, 4, 28),
         date(2026, 5, 28),
-        date(2026, 6, 29),  # Sunday 28 June moved
+        date(2026, 6, 29),
     ]
-    # A Monday set by hand off the schedule still reads as a moved Sunday 28th.
     assert calculate_next_date(rule, date(2025, 9, 29)) == date(2025, 10, 28)
 
 
 def test_stored_monday_after_weekend_shift_resumes_on_rule_day():
-    # Stored before the fix: Sunday 2025-11-30 was moved to Monday 2025-12-01.
     rule = _schedule_rule(date(2025, 10, 30))
     assert calculate_next_date(rule, date(2025, 12, 1)) == date(2025, 12, 30)
-    # Saturday 2026-02-28 moved to Monday 2026-03-02.
     assert calculate_next_date(rule, date(2026, 3, 2)) == date(2026, 3, 30)
 
 
 def test_weekend_shift_keeps_off_anchor_cadence():
-    # Every two months on the 31st, set by the user to the months after the anchor's.
     rule = _schedule_rule(date(2025, 1, 31), count=2)
-    # Saturday 2026-02-28 moved to Monday; the stored Monday stands for February.
     assert calculate_next_date(rule, date(2026, 3, 2)) == date(2026, 4, 30)
     assert calculate_next_date(rule, date(2026, 4, 30)) == date(2026, 6, 30)
-    # A yearly rule stored in a month other than its anchor's stays there.
     yearly = _schedule_rule(date(2024, 1, 31), unit=IntervalUnit.year)
     assert calculate_next_date(yearly, date(2025, 4, 30)) == date(2026, 4, 30)
-    # A weekly rule keeps the weekday it is stored on.
     weekly = _schedule_rule(date(2025, 1, 4), unit=IntervalUnit.week)
     assert calculate_next_date(weekly, date(2025, 1, 7)) == date(2025, 1, 14)
 
@@ -480,7 +469,6 @@ def test_catch_up_with_weekend_shift_posts_each_month():
 
 
 def test_skip_policy_in_a_month_without_the_day_uses_its_last_day():
-    # A yearly rule on the 31st stored in April, which never has a 31st.
     rule = _schedule_rule(
         date(2024, 1, 31),
         unit=IntervalUnit.year,
@@ -539,8 +527,6 @@ def test_post_due_rules_skips_rule_that_cannot_advance():
 
 
 def _start_app_with_rules(monkeypatch, tmp_path, rules: list[dict]) -> Session:
-    """Start the app as the API tests do, with the scheduler's startup catch-up
-    reading a temporary database instead of the configured one."""
     from contextlib import contextmanager
 
     from fastapi.testclient import TestClient
@@ -597,7 +583,6 @@ def _start_app_with_rules(monkeypatch, tmp_path, rules: list[dict]) -> Session:
             session.close()
 
     monkeypatch.setattr(scheduling, "session_scope", temp_session_scope)
-    # The other startup jobs use the configured database; keep them from running.
     monkeypatch.setattr(app_main.scheduler_manager.scheduler, "start", lambda: None)
     monkeypatch.setattr(app_main.scheduler_manager, "stop", lambda: None)
     app_main.scheduler_manager.scheduler.remove_all_jobs()
@@ -651,7 +636,6 @@ def test_app_starts_when_startup_catch_up_fails(monkeypatch, tmp_path):
 
     monkeypatch.setattr(RecurringRuleService, "catch_up_all", fail)
     _start_app_with_rules(monkeypatch, tmp_path, []).close()
-    # The scheduler still registered the regular runs that retry the catch-up.
     assert app_main.scheduler_manager.scheduler.get_job("recurring_hourly_safety")
 
 
@@ -659,7 +643,6 @@ def test_app_starts_when_startup_catch_up_fails(monkeypatch, tmp_path):
 def _anchors(draw) -> date:
     year = draw(st.integers(2000, 2090))
     month = draw(st.integers(1, 12))
-    # Half the anchors fall on days 29 to 31, where the policies differ.
     day = draw(st.one_of(st.integers(1, 28), st.integers(29, 31)))
     return date(year, month, min(day, monthrange(year, month)[1]))
 
@@ -683,7 +666,6 @@ _schedules = st.one_of(
 )
 
 
-# A yearly rule on 29 February skips to the next leap year.
 @example(
     anchor=date(2024, 2, 29),
     schedule=(IntervalUnit.year, 1, MonthDayPolicy.skip),
@@ -705,7 +687,6 @@ def test_monthly_and_yearly_rules_post_once_per_scheduled_period(
         months_step = 12 if unit == IntervalUnit.year else count
         expected = _expected_nominal(anchor, months_step, 30, policy)
     if skip_weekends:
-        # The first date posts as stored; later ones move off weekends.
         expected = [anchor] + [_moved_to_monday(day) for day in expected[1:]]
 
     assert _walk(rule, anchor, 29) == expected

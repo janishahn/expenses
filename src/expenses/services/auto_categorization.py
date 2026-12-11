@@ -1,5 +1,3 @@
-"""Per-user local models, background training and create-only categorization."""
-
 import hashlib
 import json
 import logging
@@ -32,7 +30,6 @@ from expenses.services.category_model import (
 logger = logging.getLogger(__name__)
 _training_lock = Lock()
 MODEL_CACHE_SIZE = 4
-# Parsed models by user, keyed by training time, so reads do not reparse the JSON.
 _model_cache: dict[int, tuple[datetime, CategoryModel]] = {}
 
 
@@ -46,8 +43,6 @@ def settings_for(session: Session, user_id: int) -> AutoCategorizationSettingsOu
 
 
 def training_rows(session: Session, user_id: int) -> list[Example]:
-    # The title a transaction arrived with, e.g. a terminal's merchant string,
-    # also teaches the category the user settled on after renaming it.
     created_title = (
         select(TransactionClassificationEvent.after_title)
         .where(
@@ -89,8 +84,6 @@ def training_rows(session: Session, user_id: int) -> list[Example]:
         title = row.title
         original = " ".join((row.created_title or "").split())
         if original and original.casefold() != " ".join(title.split()).casefold():
-            # One example per transaction keeps support counts, votes and
-            # calibration splits per transaction while matching either title.
             title = f"{original} {title}"
         examples.append(
             Example(
@@ -105,7 +98,6 @@ def training_rows(session: Session, user_id: int) -> list[Example]:
 
 
 def train_user(bind: Engine | Connection, user_id: int) -> None:
-    # Serialize fits so simultaneous enables cannot multiply peak RAM on the Pi.
     with _training_lock:
         try:
             with Session(bind) as session:
@@ -137,8 +129,6 @@ def train_user(bind: Engine | Connection, user_id: int) -> None:
                 if model is None:
                     preference.training_status = "insufficient_data"
                 else:
-                    # Commit the artifact and timestamp together; readers continue
-                    # using the previous model until this transaction succeeds.
                     preference.model_json = model.model_dump_json()
                     preference.trained_at = utc_now()
                     preference.training_status = "ready"
@@ -171,14 +161,12 @@ def train_due_users(bind: Engine | Connection) -> None:
 def eligible_prediction(
     session: Session, txn: Transaction, model: CategoryModel
 ) -> Prediction | None:
-    """Predict a category for a still-uncategorized expense, or None if ineligible."""
     if (
         txn.type != TransactionType.expense
         or txn.origin_rule_id
         or not (txn.title or "").strip()
     ):
         return None
-    # RuleService can change category_id without refreshing the relationship.
     category = session.get(Category, txn.category_id)
     if category is None or category.name.lower() != "uncategorized":
         return None
@@ -229,7 +217,6 @@ def apply_prediction(session: Session, txn: Transaction) -> bool:
 def suggestions_for(
     session: Session, user_id: int, transactions: list[Transaction]
 ) -> dict[int, Prediction]:
-    """Local-model suggestions for the given transactions, keyed by transaction id."""
     preference = session.get(AutoCategorizationPreference, user_id)
     if preference is None or not preference.enabled or preference.trained_at is None:
         return {}

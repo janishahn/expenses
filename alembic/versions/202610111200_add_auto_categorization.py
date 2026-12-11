@@ -30,7 +30,6 @@ def upgrade() -> None:
         sa.Column("model_json", sa.Text()),
         sa.CheckConstraint("threshold >= 0 AND threshold <= 1"),
     )
-    # A nullable column preserves existing categories without backfilling the ledger.
     op.add_column("transactions", sa.Column("auto_category_confidence", sa.Float()))
 
 

@@ -435,7 +435,6 @@ def test_allocations_with_a_trashed_side_do_not_block_edits(
         == 200
     )
 
-    # A trashed expense's allocation does not block the reimbursement either.
     taxi = _api_txn(api_client, csrf_headers, title="Taxi", cents=3_000, on=july)
     refund = _api_txn(
         api_client,
@@ -460,9 +459,7 @@ _ROLES = {
     "income": ("income", False),
 }
 _SIDES = range(4)
-# A few round amounts make full, overlapping and exactly fitting allocations likely.
 _cents = st.sampled_from([4_000, 6_000, 10_000])
-# Sides 0 and 1 start as expenses and sides 2 and 3 as reimbursements paying them back.
 _ORIGINAL_ROLES = ["expense", "expense", "reimbursement", "reimbursement"]
 _allocation = st.tuples(
     st.just("allocate"), st.sampled_from([2, 3]), st.sampled_from([0, 1]), _cents
@@ -481,11 +478,6 @@ _change = st.one_of(
 
 @st.composite
 def _steps(draw):
-    """Allocations, then one side leaves and comes back while the others change.
-
-    While a side is in Trash or has another role its allocations do not count,
-    so the other sides can be allocated or edited past what fits on its return.
-    """
     out = draw(st.sampled_from(_SIDES))
     leave, back = draw(
         st.sampled_from(
@@ -506,10 +498,6 @@ def _steps(draw):
 
 
 def _type_locked(session, txn_id):
-    """Whether an allocation ties this side to a live counterpart in its role.
-
-    Such a side cannot change between expense and income.
-    """
     session.expire_all()
     txn = session.get(Transaction, txn_id)
     for row in session.scalars(select(ReimbursementAllocation)):
@@ -528,15 +516,6 @@ def _type_locked(session, txn_id):
 
 
 def _overruns(session, ids, revived=None, changed=None, added=None):
-    """Whether any side's counted allocations exceed its amount.
-
-    An allocation counts as the rollups count it: both sides are live, the
-    expense is an expense, and the reimbursement is reimbursement income.
-    A revived side counts as live, a changed side, given as (id, role,
-    amount), counts with that role and amount, and an added allocation, given
-    as (reimbursement id, expense id, amount), counts in place of any stored
-    one between the same pair.
-    """
     session.expire_all()
     sides = {
         t.id: (t.type.value, t.is_reimbursement, t.amount_cents, t.deleted_at is None)
@@ -560,7 +539,6 @@ def _overruns(session, ids, revived=None, changed=None, added=None):
         )
     ]
     if added is not None:
-        # Allocating to the same pair again replaces the amount.
         rows = [row for row in rows if row[:2] != added[:2]] + [added]
     totals = defaultdict(int)
     for reimbursement_id, expense_id, amount in rows:
@@ -578,12 +556,6 @@ def _overruns(session, ids, revived=None, changed=None, added=None):
 
 
 def _expected_rows(step, response, before, ids, role_change, removed):
-    """The stored allocations after a step, as (id, expense, reimbursement, amount).
-
-    Allocating sets the pair's amount and unallocating removes the row. Other
-    edits keep allocations or are refused, except that a reimbursement turned
-    into plain income gives its allocations up.
-    """
     if response.status_code != 200:
         return before
     match step:
@@ -608,10 +580,6 @@ def _june_rollup(session):
 
 
 def _june_spending(session, ids):
-    """These transactions' June 2025 spending, recomputed from the stored rows.
-
-    Live expenses count less what live reimbursements allocated to them.
-    """
     session.expire_all()
     txns = {
         t.id: t
@@ -644,7 +612,6 @@ def _june_spending(session, ids):
 
 
 def _trash_or_restore(client, headers, txn_id, how):
-    """Moves a transaction to Trash, or restores it alone, from Trash, or in bulk."""
     match how:
         case "delete":
             return client.delete(f"/api/transactions/{txn_id}", headers=headers)
@@ -668,7 +635,6 @@ def _trash_or_restore(client, headers, txn_id, how):
     raise ValueError(how)
 
 
-# Restoring an expense after its reimbursement paid another one.
 @example(
     amounts=[10_000, 10_000, 6_000, 6_000],
     steps=[
@@ -678,7 +644,6 @@ def _trash_or_restore(client, headers, txn_id, how):
         ("restore", 0, "one"),
     ],
 )
-# Restoring a reimbursement after its expense was lowered.
 @example(
     amounts=[10_000, 10_000, 8_000, 6_000],
     steps=[
@@ -688,7 +653,6 @@ def _trash_or_restore(client, headers, txn_id, how):
         ("restore", 2, "bulk"),
     ],
 )
-# Switching an expense back after its reimbursement paid another one.
 @example(
     amounts=[10_000, 10_000, 10_000, 6_000],
     steps=[
@@ -700,7 +664,6 @@ def _trash_or_restore(client, headers, txn_id, how):
         ("role", 0, "expense"),
     ],
 )
-# Two live reimbursements paying one expense exactly.
 @example(
     amounts=[10_000, 10_000, 6_000, 4_000],
     steps=[
@@ -710,7 +673,6 @@ def _trash_or_restore(client, headers, txn_id, how):
         ("restore", 0, "one"),
     ],
 )
-# Restoring a reimbursement after another one paid the same expense.
 @example(
     amounts=[10_000, 10_000, 6_000, 6_000],
     steps=[
@@ -809,7 +771,6 @@ def test_allocations_never_exceed_either_side(
                     roles[i] = previous
         assert response.status_code < 500, (step, response.text)
         assert not _overruns(db_session, ids), step
-        # Earlier examples' transactions stay as they were.
         assert _june_rollup(db_session) == earlier + _june_spending(db_session, ids)
         db_session.expire_all()
         for i in _SIDES:
@@ -821,8 +782,6 @@ def test_allocations_never_exceed_either_side(
 
         match step:
             case ("allocate", r, e, amount):
-                # Only live sides in their roles take an allocation, and it is
-                # refused only when it would push a side past its amount.
                 db_session.expire_all()
                 eligible = (
                     db_session.get(Transaction, ids[r]).deleted_at is None
@@ -845,16 +804,11 @@ def test_allocations_never_exceed_either_side(
         )
         assert stored_allocations() == expected, step
         if step[0] == "unallocate":
-            # A stored allocation can always be removed.
             stored = any(row[0] == removed for row in before)
             assert (response.status_code == 200) == stored, (step, response.text)
         if step[0] in ("allocate", "unallocate"):
             continue
 
-        # A refusal must have a reason: the step would push a side past its
-        # amount, change the type of a side with counted allocations, or edit
-        # a side in Trash. Changing such a side's type, or editing a side in
-        # Trash, is always refused.
         index = step[1]
         refused = response.status_code != 200
         db_session.expire_all()

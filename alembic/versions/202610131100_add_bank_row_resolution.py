@@ -14,8 +14,6 @@ def upgrade() -> None:
     op.add_column("bank_statement_rows", sa.Column("resolution", sa.String(20)))
     op.add_column("bank_statement_rows", sa.Column("resolved_at", sa.DateTime()))
     op.add_column("bank_statement_rows", sa.Column("ignore_reason", sa.String(200)))
-    # Rows created from a statement before this migration cannot be told apart
-    # from matched ones, so they backfill as "matched".
     op.execute(
         "UPDATE bank_statement_rows SET resolution = 'ignored', "
         "resolved_at = reviewed_at WHERE reviewed_at IS NOT NULL"

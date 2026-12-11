@@ -1,5 +1,3 @@
-"""Text from broker PDFs, and which broker's parser reads it."""
-
 import threading
 from dataclasses import dataclass
 from typing import Literal
@@ -10,28 +8,20 @@ from expenses.core.localization import translate
 from expenses.services.portfolio.imports import consorsbank, ing
 from expenses.services.portfolio.imports._common import Draft, SkipDocument, wkn_of
 
-# A broker statement has a few pages; this bounds the work per upload.
 MAX_PAGES = 20
-# PDFium is not thread-safe, even across documents, and sync routes run in a
-# thread pool.
 _pdfium_lock = threading.Lock()
 
 
 @dataclass(frozen=True)
 class Statement:
     source: Literal["consorsbank_pdf", "ing_pdf"]
-    # The depot the statement names, if it names one.
     depot_number: str | None
-    # The booking it holds, or why it holds none.
     draft: Draft | SkipDocument
-    # The security's WKN, when the statement prints it beside the ISIN.
     wkn: str | None = None
 
 
 def read_statement(content: bytes) -> Statement:
-    """A broker statement. Raises SkipDocument when the file is not one."""
     text = _text(content)
-    # BNP Paribas Wealth Management sends Consorsbank's statements.
     is_consorsbank = "Consorsbank" in text or "BNP Paribas Wealth Management" in text
     is_ing = "ING-DiBa" in text
     if is_consorsbank and not is_ing:
@@ -49,7 +39,7 @@ def read_statement(content: bytes) -> Statement:
         return Statement(source, number, draft, draft.isin and wkn_of(text, draft.isin))
     except SkipDocument as exc:
         return Statement(source, number, exc)
-    except ValueError as exc:  # such as a date that doesn't exist
+    except ValueError as exc:
         return Statement(
             source,
             number,
@@ -57,7 +47,7 @@ def read_statement(content: bytes) -> Statement:
                 translate("Unrecognized values: {error}", error=translate(str(exc)))
             ),
         )
-    except ArithmeticError:  # such as a zero quantity or an absurd number
+    except ArithmeticError:
         return Statement(source, number, SkipDocument("Unrecognized values"))
 
 

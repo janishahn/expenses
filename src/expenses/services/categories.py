@@ -297,8 +297,6 @@ class CategoryService:
         target = self.session.get(Category, target_category_id)
         if source is None or target is None:
             raise ValueError("Source or target category not found")
-        # A category has one budget per period, so merging two that both budget a
-        # period would drop one of the amounts. Refuse and name the budgets instead.
         templates = {
             category.id: self.session.scalars(
                 select(BudgetTemplate)
@@ -402,7 +400,6 @@ class CategoryService:
             ).rowcount
             or 0
         )
-        # A suggestion rejected for the source stays rejected for the target.
         self.session.execute(
             update(Transaction)
             .where(
