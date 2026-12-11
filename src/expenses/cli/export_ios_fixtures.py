@@ -1046,12 +1046,11 @@ def _install_market_with_intraday(market: dict[str, Any]) -> None:
                 }
         return httpx.Response(200, json=series)
 
-    def client(**_: float) -> httpx.Client:
+    def client(*, pace_secs: float = 0.0, timeout: float = 10.0) -> httpx.Client:  # noqa: ARG001
         return httpx.Client(transport=httpx.MockTransport(answer))
 
-    market_data.new_client = client
-    portfolio_routes.new_client = client
-    portfolio_cfd_routes.new_client = client
+    for module in (market_data, portfolio_routes, portfolio_cfd_routes):
+        module.new_client = client  # ty: ignore[invalid-assignment]
 
 
 def _png() -> bytes:
