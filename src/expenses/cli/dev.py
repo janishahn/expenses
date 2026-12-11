@@ -529,7 +529,106 @@ def _launch_detached(args: argparse.Namespace, root_dir: Path) -> int:
     return 1
 
 
-def _run_dev_impl(  # noqa: C901
+def _prepare_tailnet(
+    state_path: Path, requested_port: int | None
+) -> tuple[str, int] | None:
+    state = _read_tailnet_state(state_path)
+    if state is not None and _state_process_is_running(state):
+        print(f"Tailnet dev server is already running at {state['url']}")
+        return None
+    if state is not None:
+        if not _disable_owned_tailnet_serve(state):
+            return None
+        state_path.unlink(missing_ok=True)
+    try:
+        dns_name = _tailnet_dns_name()
+        tailnet_port = _select_tailnet_port(requested_port)
+    except (RuntimeError, json.JSONDecodeError, KeyError) as exc:
+        print(f"Could not prepare Tailscale Serve: {exc}", file=sys.stderr)
+        return None
+    return dns_name, tailnet_port
+
+
+def _backend_env(root_dir: Path) -> dict[str, str]:
+    backend_env = os.environ.copy()
+    src_dir = root_dir / "src"
+    python_path = backend_env.get("PYTHONPATH", "")
+    if python_path:
+        backend_env["PYTHONPATH"] = f"{src_dir}{os.pathsep}{python_path}"
+    else:
+        backend_env["PYTHONPATH"] = str(src_dir)
+    if sys.platform == "darwin" and Path("/opt/homebrew/lib").exists():
+        current = backend_env.get("DYLD_FALLBACK_LIBRARY_PATH", "")
+        if current:
+            parts = [p for p in current.split(":") if p]
+            if "/opt/homebrew/lib" not in parts:
+                backend_env["DYLD_FALLBACK_LIBRARY_PATH"] = (
+                    "/opt/homebrew/lib:" + current
+                )
+        else:
+            home_lib = str(Path.home() / "lib")
+            backend_env["DYLD_FALLBACK_LIBRARY_PATH"] = (
+                f"{home_lib}:/opt/homebrew/lib:/usr/local/lib:/usr/lib"
+            )
+    return backend_env
+
+
+def _tailnet_state_when_ready(
+    frontend_host: str,
+    frontend_port: int,
+    processes: tuple[subprocess.Popen[str], subprocess.Popen[str]],
+    tailnet_port: int,
+    tailnet_url: str,
+) -> TailnetState:
+    if not _wait_for_port(frontend_host, frontend_port, processes):
+        raise RuntimeError("The frontend did not become ready in time.")
+    started_at = _process_started_at(os.getpid())
+    if started_at is None:
+        raise RuntimeError("Could not record the dev server process identity.")
+    return TailnetState(
+        pid=os.getpid(),
+        port=tailnet_port,
+        started_at=started_at,
+        url=tailnet_url,
+        target=f"http://127.0.0.1:{frontend_port}",
+    )
+
+
+def _wait_for_exit(
+    backend: subprocess.Popen[str],
+    frontend: subprocess.Popen[str],
+    stop_requested: threading.Event,
+) -> int:
+    while True:
+        backend_rc = backend.poll()
+        frontend_rc = frontend.poll()
+
+        if stop_requested.is_set():
+            return 0
+
+        if backend_rc is not None:
+            print(f"Backend exited with code {backend_rc}. Stopping frontend...")
+            return backend_rc
+
+        if frontend_rc is not None:
+            print(f"Frontend exited with code {frontend_rc}. Stopping backend...")
+            return frontend_rc
+
+        time.sleep(0.3)
+
+
+def _clean_up_tailnet(
+    state_path: Path, tailnet_enabled: bool, tailnet_state: TailnetState | None
+) -> bool:
+    tailnet_cleanup_succeeded = True
+    if tailnet_enabled and tailnet_state is not None:
+        tailnet_cleanup_succeeded = _disable_owned_tailnet_serve(tailnet_state)
+    if tailnet_cleanup_succeeded:
+        _remove_owned_state(state_path, os.getpid())
+    return tailnet_cleanup_succeeded
+
+
+def _run_dev_impl(
     args: argparse.Namespace,
     root_dir: Path,
     release_startup_lock: Callable[[], None],
@@ -540,20 +639,10 @@ def _run_dev_impl(  # noqa: C901
     tailnet_state: TailnetState | None = None
     tailnet_enabled = False
     if args.tailnet:
-        state = _read_tailnet_state(state_path)
-        if state is not None and _state_process_is_running(state):
-            print(f"Tailnet dev server is already running at {state['url']}")
+        prepared = _prepare_tailnet(state_path, args.tailnet_port)
+        if prepared is None:
             return 1
-        if state is not None:
-            if not _disable_owned_tailnet_serve(state):
-                return 1
-            state_path.unlink(missing_ok=True)
-        try:
-            dns_name = _tailnet_dns_name()
-            tailnet_port = _select_tailnet_port(args.tailnet_port)
-        except (RuntimeError, json.JSONDecodeError, KeyError) as exc:
-            print(f"Could not prepare Tailscale Serve: {exc}", file=sys.stderr)
-            return 1
+        dns_name, tailnet_port = prepared
         tailnet_url = _tailnet_url(dns_name, tailnet_port)
 
     if not _preflight_db():
@@ -610,30 +699,11 @@ def _run_dev_impl(  # noqa: C901
     print_lock = threading.Lock()
     previous_sigint = signal.getsignal(signal.SIGINT)
     previous_sigterm = signal.getsignal(signal.SIGTERM)
-    backend_env = os.environ.copy()
+    backend_env = _backend_env(root_dir)
     frontend_env = os.environ.copy()
     frontend_env["VITE_API_PROXY_TARGET"] = backend_url
     if args.tailnet:
         frontend_env["__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS"] = dns_name
-    src_dir = root_dir / "src"
-    python_path = backend_env.get("PYTHONPATH", "")
-    if python_path:
-        backend_env["PYTHONPATH"] = f"{src_dir}{os.pathsep}{python_path}"
-    else:
-        backend_env["PYTHONPATH"] = str(src_dir)
-    if sys.platform == "darwin" and Path("/opt/homebrew/lib").exists():
-        current = backend_env.get("DYLD_FALLBACK_LIBRARY_PATH", "")
-        if current:
-            parts = [p for p in current.split(":") if p]
-            if "/opt/homebrew/lib" not in parts:
-                backend_env["DYLD_FALLBACK_LIBRARY_PATH"] = (
-                    "/opt/homebrew/lib:" + current
-                )
-        else:
-            home_lib = str(Path.home() / "lib")
-            backend_env["DYLD_FALLBACK_LIBRARY_PATH"] = (
-                f"{home_lib}:/opt/homebrew/lib:/usr/local/lib:/usr/lib"
-            )
 
     try:
         backend = subprocess.Popen(
@@ -691,19 +761,14 @@ def _run_dev_impl(  # noqa: C901
     exit_code = 0
     try:
         if args.tailnet:
-            if not _wait_for_port(frontend_host, frontend_port, (backend, frontend)):
-                raise RuntimeError("The frontend did not become ready in time.")
             assert tailnet_port is not None
             assert tailnet_url is not None
-            started_at = _process_started_at(os.getpid())
-            if started_at is None:
-                raise RuntimeError("Could not record the dev server process identity.")
-            tailnet_state = TailnetState(
-                pid=os.getpid(),
-                port=tailnet_port,
-                started_at=started_at,
-                url=tailnet_url,
-                target=f"http://127.0.0.1:{frontend_port}",
+            tailnet_state = _tailnet_state_when_ready(
+                frontend_host,
+                frontend_port,
+                (backend, frontend),
+                tailnet_port,
+                tailnet_url,
             )
             _enable_tailnet_serve(tailnet_port, frontend_port)
             tailnet_enabled = True
@@ -712,35 +777,13 @@ def _run_dev_impl(  # noqa: C901
             print(f"\nTailnet URL: {tailnet_url}")
             print("Press Ctrl+C to stop the servers and remove this Tailnet URL.\n")
 
-        while True:
-            backend_rc = backend.poll()
-            frontend_rc = frontend.poll()
-
-            if stop_requested.is_set():
-                break
-
-            if backend_rc is not None:
-                print(f"Backend exited with code {backend_rc}. Stopping frontend...")
-                exit_code = backend_rc
-                break
-
-            if frontend_rc is not None:
-                print(f"Frontend exited with code {frontend_rc}. Stopping backend...")
-                exit_code = frontend_rc
-                break
-
-            time.sleep(0.3)
+        exit_code = _wait_for_exit(backend, frontend, stop_requested)
     except RuntimeError as exc:
         print(f"Could not start Tailnet sharing: {exc}", file=sys.stderr)
         exit_code = 1
     finally:
-        tailnet_cleanup_succeeded = True
-        if tailnet_enabled and tailnet_state is not None:
-            tailnet_cleanup_succeeded = _disable_owned_tailnet_serve(tailnet_state)
-            if not tailnet_cleanup_succeeded:
-                exit_code = 1
-        if tailnet_cleanup_succeeded:
-            _remove_owned_state(state_path, os.getpid())
+        if not _clean_up_tailnet(state_path, tailnet_enabled, tailnet_state):
+            exit_code = 1
 
         if frontend is not None:
             _stop_process(frontend)
