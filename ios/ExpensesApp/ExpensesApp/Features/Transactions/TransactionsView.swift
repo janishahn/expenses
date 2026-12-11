@@ -23,156 +23,173 @@ struct TransactionsView: View {
     @State private var searchStartsHidden = true
 
     var body: some View {
-        @Bindable var model = model
         Group {
-            List(selection: $selection) {
-                if let transactions = model.transactions {
-                    if transactions.items.isEmpty {
-                        emptyState
-                    } else {
-                        ledger(transactions)
-                    }
-                } else if model.showsTransactionsLoadFailed {
-                    UnavailableStateSection(
-                        title: AppLanguage.text("Couldn't load transactions"),
-                        systemImage: "exclamationmark.triangle",
-                        message: model.lastError?.message
-                    ) {
-                        await model.loadTransactions()
-                    }
+            ledgerWithPresentations
+        }
+    }
+
+    private var ledgerList: some View {
+        @Bindable var model = model
+        return List(selection: $selection) {
+            if let transactions = model.transactions {
+                if transactions.items.isEmpty {
+                    emptyState
                 } else {
-                    LoadingStateSection(title: AppLanguage.text("Loading transactions"))
+                    ledger(transactions)
                 }
-            }
-            .refreshable {
-                await model.loadTransactions()
-            }
-            .checkedTint()
-            .quickAddButton(shown: !selecting)
-            .environment(\.editMode, .constant(selecting ? .active : .inactive))
-            .navigationTitle(selecting ? AppLanguage.text("\(selectionCount) Selected") : AppLanguage.text("Transactions"))
-            .navigationSubtitle(selecting ? "" : subtitle)
-            .expensesScreenStyle()
-            .ledgerSearch(text: $search, shown: !selecting)
-            .toolbar {
-                if selecting {
-                    selectionToolbar
-                } else {
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        PeriodMenu(period: $model.transactionQuery.period)
-                        Button {
-                            presentingFilters = true
-                        } label: {
-                            Label(
-                                AppLanguage.text("Filter"),
-                                systemImage: model.transactionQuery.hasFilters
-                                    ? "line.3.horizontal.decrease.circle.fill"
-                                    : "line.3.horizontal.decrease"
-                            )
-                        }
-                        Menu {
-                            Button("Select", systemImage: "checkmark.circle") {
-                                selecting = true
-                            }
-                            .disabled(model.transactions?.items.isEmpty != false)
-                            Button("Trash", systemImage: "trash") {
-                                path.append(TransactionsRoute.trash)
-                            }
-                            Button("Export CSV", systemImage: "square.and.arrow.up") {
-                                Task { await exportCSV() }
-                            }
-                            Divider()
-                            HideAmountsButton()
-                        } label: {
-                            Label("More", systemImage: "ellipsis")
-                        }
-                    }
-                }
-            }
-            .toolbar(selecting ? .hidden : .automatic, for: .tabBar)
-            .task(id: model.transactionQuery) {
-                if model.transactions == nil || model.loadedTransactionQuery != model.transactionQuery {
+            } else if model.showsTransactionsLoadFailed {
+                UnavailableStateSection(
+                    title: AppLanguage.text("Couldn't load transactions"),
+                    systemImage: "exclamationmark.triangle",
+                    message: model.lastError?.message
+                ) {
                     await model.loadTransactions()
                 }
+            } else {
+                LoadingStateSection(title: AppLanguage.text("Loading transactions"))
             }
-            .task(id: search) {
-                try? await Task.sleep(for: .milliseconds(250))
-                if !Task.isCancelled && search != model.transactionQuery.search {
-                    model.transactionQuery.search = search
-                }
-            }
-            .onChange(of: model.transactionQuery) {
-                clearSelection()
-            }
-            .onChange(of: model.transactionQuery.search) { _, value in
-                search = value
-            }
-            .onChange(of: selecting) {
-                clearSelection()
-            }
-            .onChange(of: selection) {
-                if selectsAllMatching && selection != loadedIDs {
-                    selectsAllMatching = false
-                }
-            }
-            .onChange(of: model.transactions?.items.count) {
-                if selectsAllMatching {
-                    selection = loadedIDs
-                }
-            }
-            .sheet(isPresented: $presentingFilters) {
-                TransactionFilterSheet(
-                    query: $model.transactionQuery,
-                    categories: model.transactions?.categories ?? model.knownCategories,
-                    tags: model.transactions?.tags ?? []
-                )
-            }
-            .sheet(item: $bulkSheet) { sheet in
-                switch sheet {
-                case .category:
-                    CategoryPickerSheet(title: AppLanguage.text("Set Category"), categories: model.activeKnownCategories) { category in
-                        Task {
-                            await prepareBulk(
-                                BulkOperationRequest(setCategoryID: category.id, tagPatch: nil, lifecycle: "none"),
-                                verb: AppLanguage.text("Change the category of"),
-                                confirmLabel: AppLanguage.text("Apply")
-                            )
-                        }
+        }
+        .refreshable {
+            await model.loadTransactions()
+        }
+        .checkedTint()
+        .quickAddButton(shown: !selecting)
+        .environment(\.editMode, .constant(selecting ? .active : .inactive))
+        .navigationTitle(selecting ? AppLanguage.text("\(selectionCount) Selected") : AppLanguage.text("Transactions"))
+        .navigationSubtitle(selecting ? "" : subtitle)
+        .expensesScreenStyle()
+        .ledgerSearch(text: $search, shown: !selecting)
+        .toolbar {
+            if selecting {
+                selectionToolbar
+            } else {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    PeriodMenu(period: $model.transactionQuery.period)
+                    Button {
+                        presentingFilters = true
+                    } label: {
+                        Label(
+                            AppLanguage.text("Filter"),
+                            systemImage: model.transactionQuery.hasFilters
+                                ? "line.3.horizontal.decrease.circle.fill"
+                                : "line.3.horizontal.decrease"
+                        )
                     }
-                case let .tags(mode):
-                    TagPickerSheet(title: mode.title, options: tagOptions, requiresSelection: true) { names in
-                        Task {
-                            await prepareBulk(
-                                BulkOperationRequest(setCategoryID: nil, tagPatch: BulkTagPatchRequest(mode: mode.rawValue, tags: names), lifecycle: "none"),
-                                verb: mode.verb,
-                                confirmLabel: AppLanguage.text("Apply")
-                            )
+                    Menu {
+                        Button("Select", systemImage: "checkmark.circle") {
+                            selecting = true
                         }
+                        .disabled(model.transactions?.items.isEmpty != false)
+                        Button("Trash", systemImage: "trash") {
+                            path.append(TransactionsRoute.trash)
+                        }
+                        Button("Export CSV", systemImage: "square.and.arrow.up") {
+                            Task { await exportCSV() }
+                        }
+                        Divider()
+                        HideAmountsButton()
+                    } label: {
+                        Label("More", systemImage: "ellipsis")
                     }
-                }
-            }
-            .bulkConfirmation($pendingBulk) { pending in
-                await applyBulk(pending)
-            }
-            .sensoryFeedback(.success, trigger: appliedBulk)
-            .fileExporter(
-                isPresented: Binding(get: { export != nil }, set: { if !$0 { export = nil } }),
-                document: export,
-                contentType: .commaSeparatedText,
-                defaultFilename: export?.filename
-            ) { _ in
-                export = nil
-            }
-            .failureAlert(AppLanguage.text("Couldn't complete the action"), message: $failure)
-            .navigationDestination(for: TransactionsRoute.self) { route in
-                switch route {
-                case let .transaction(id):
-                    TransactionDetailView(transactionID: id)
-                case .trash:
-                    TrashView()
                 }
             }
         }
+        .toolbar(selecting ? .hidden : .automatic, for: .tabBar)
+    }
+
+    private var ledgerWithLifecycle: some View {
+        ledgerList
+        .task(id: model.transactionQuery) {
+            if model.transactions == nil || model.loadedTransactionQuery != model.transactionQuery {
+                await model.loadTransactions()
+            }
+        }
+        .task(id: search) {
+            try? await Task.sleep(for: .milliseconds(250))
+            if !Task.isCancelled && search != model.transactionQuery.search {
+                model.transactionQuery.search = search
+            }
+        }
+        .onChange(of: model.transactionQuery) {
+            clearSelection()
+        }
+        .onChange(of: model.transactionQuery.search) { _, value in
+            search = value
+        }
+        .onChange(of: selecting) {
+            clearSelection()
+        }
+        .onChange(of: selection) {
+            if selectsAllMatching && selection != loadedIDs {
+                selectsAllMatching = false
+            }
+        }
+        .onChange(of: model.transactions?.items.count) {
+            if selectsAllMatching {
+                selection = loadedIDs
+            }
+        }
+    }
+
+    private var ledgerWithPresentations: some View {
+        @Bindable var model = model
+        return ledgerWithLifecycle
+        .sheet(isPresented: $presentingFilters) {
+            TransactionFilterSheet(
+                query: $model.transactionQuery,
+                categories: model.transactions?.categories ?? model.knownCategories,
+                tags: model.transactions?.tags ?? []
+            )
+        }
+        .sheet(item: $bulkSheet) { sheet in
+            switch sheet {
+            case .category:
+                CategoryPickerSheet(title: AppLanguage.text("Set Category"), categories: model.activeKnownCategories) { category in
+                    Task {
+                        await prepareBulk(
+                            BulkOperationRequest(setCategoryID: category.id, tagPatch: nil, lifecycle: "none"),
+                            verb: AppLanguage.text("Change the category of"),
+                            confirmLabel: AppLanguage.text("Apply")
+                        )
+                    }
+                }
+            case let .tags(mode):
+                TagPickerSheet(title: mode.title, options: tagOptions, requiresSelection: true) { names in
+                    Task {
+                        await prepareBulk(
+                            BulkOperationRequest(setCategoryID: nil, tagPatch: BulkTagPatchRequest(mode: mode.rawValue, tags: names), lifecycle: "none"),
+                            verb: mode.verb,
+                            confirmLabel: AppLanguage.text("Apply")
+                        )
+                    }
+                }
+            }
+        }
+        .bulkConfirmation($pendingBulk) { pending in
+            await applyBulk(pending)
+        }
+        .sensoryFeedback(.success, trigger: appliedBulk)
+        .fileExporter(
+            isPresented: exportPresented,
+            document: export,
+            contentType: .commaSeparatedText,
+            defaultFilename: export?.filename
+        ) { _ in
+            export = nil
+        }
+        .failureAlert(AppLanguage.text("Couldn't complete the action"), message: $failure)
+        .navigationDestination(for: TransactionsRoute.self) { route in
+            switch route {
+            case let .transaction(id):
+                TransactionDetailView(transactionID: id)
+            case .trash:
+                TrashView()
+            }
+        }
+    }
+
+    private var exportPresented: Binding<Bool> {
+        Binding(get: { export != nil }, set: { if !$0 { export = nil } })
     }
 
     @ToolbarContentBuilder

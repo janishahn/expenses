@@ -30,20 +30,32 @@ struct RootView: View {
         .id(language)
         .preferredColorScheme(colorScheme(for: model.appearancePreference))
         .onChange(of: model.hasSession) { _, hasSession in
-            if !hasSession {
-                selectedTab = nil
-                paths = [:]
-                transactionsSelecting = false
-                budgetsMonth = .current
-            }
+            sessionChanged(hasSession)
         }
         .onChange(of: scenePhase) { _, phase in
-            model.assistantSceneChanged(active: phase == .active, background: phase == .background)
+            sceneChanged(phase)
         }
         .task {
-            await model.testConnection()
-            await model.loadCurrentSession()
+            await start()
         }
+    }
+
+    private func sessionChanged(_ hasSession: Bool) {
+        if !hasSession {
+            selectedTab = nil
+            paths = [:]
+            transactionsSelecting = false
+            budgetsMonth = .current
+        }
+    }
+
+    private func sceneChanged(_ phase: ScenePhase) {
+        model.assistantSceneChanged(active: phase == .active, background: phase == .background)
+    }
+
+    private func start() async {
+        await model.testConnection()
+        await model.loadCurrentSession()
     }
 
     private var primaryTabs: some View {
