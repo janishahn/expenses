@@ -105,7 +105,19 @@
 		001000000000000000000070 /* LegacyImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000070 /* LegacyImportView.swift */; };
 		001000000000000000000071 /* BankRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000071 /* BankRowView.swift */; };
 		001000000000000000000072 /* BankStatementSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000072 /* BankStatementSheets.swift */; };
+		0A0000000000000000000003 /* APIContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000001 /* APIContractTests.swift */; };
+		0A000000000000000000000F /* Fixtures in Resources */ = {isa = PBXBuildFile; fileRef = 0A000000000000000000000E /* Fixtures */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		0A0000000000000000000009 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 008000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 005000000000000000000001;
+			remoteInfo = ExpensesApp;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		002000000000000000000100 /* PortfolioModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioModels.swift; sourceTree = "<group>"; };
@@ -209,10 +221,20 @@
 		002000000000000000000071 /* BankRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BankRowView.swift; sourceTree = "<group>"; };
 		002000000000000000000072 /* BankStatementSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BankStatementSheets.swift; sourceTree = "<group>"; };
 		002000000000000000000074 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
+		0A0000000000000000000001 /* APIContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIContractTests.swift; sourceTree = "<group>"; };
+		0A0000000000000000000002 /* ExpensesAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ExpensesAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		0A000000000000000000000E /* Fixtures */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Fixtures; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		003000000000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0A0000000000000000000007 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -303,6 +325,8 @@
 			isa = PBXGroup;
 			children = (
 				004000000000000000000002 /* ExpensesApp */,
+				0A0000000000000000000004 /* ExpensesAppTests */,
+				0A000000000000000000000E /* Fixtures */,
 				002000000000000000000074 /* Signing.xcconfig */,
 				004000000000000000000011 /* Products */,
 			);
@@ -433,6 +457,7 @@
 			isa = PBXGroup;
 			children = (
 				002000000000000000000012 /* ExpensesApp.app */,
+				0A0000000000000000000002 /* ExpensesAppTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -553,6 +578,14 @@
 			path = Assistant;
 			sourceTree = "<group>";
 		};
+		0A0000000000000000000004 /* ExpensesAppTests */ = {
+			isa = PBXGroup;
+			children = (
+				0A0000000000000000000001 /* APIContractTests.swift */,
+			);
+			path = ExpensesAppTests;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -573,6 +606,24 @@
 			productReference = 002000000000000000000012 /* ExpensesApp.app */;
 			productType = "com.apple.product-type.application";
 		};
+		0A0000000000000000000005 /* ExpensesAppTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0A000000000000000000000D /* Build configuration list for PBXNativeTarget "ExpensesAppTests" */;
+			buildPhases = (
+				0A0000000000000000000006 /* Sources */,
+				0A0000000000000000000007 /* Frameworks */,
+				0A0000000000000000000008 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				0A000000000000000000000A /* PBXTargetDependency */,
+			);
+			name = ExpensesAppTests;
+			productName = ExpensesAppTests;
+			productReference = 0A0000000000000000000002 /* ExpensesAppTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -585,6 +636,10 @@
 				TargetAttributes = {
 					005000000000000000000001 = {
 						CreatedOnToolsVersion = 16.0;
+					};
+					0A0000000000000000000005 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = 005000000000000000000001;
 					};
 				};
 			};
@@ -603,6 +658,7 @@
 			projectRoot = "";
 			targets = (
 				005000000000000000000001 /* ExpensesApp */,
+				0A0000000000000000000005 /* ExpensesAppTests */,
 			);
 		};
 /* End PBXProject section */
@@ -616,6 +672,14 @@
 				001000000000000000000161 /* InfoPlist.xcstrings in Resources */,
 				001000000000000000000160 /* Localizable.xcstrings in Resources */,
 				001000000000000000000033 /* AppIcon.icon in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0A0000000000000000000008 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0A000000000000000000000F /* Fixtures in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -723,7 +787,23 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		0A0000000000000000000006 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0A0000000000000000000003 /* APIContractTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		0A000000000000000000000A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 005000000000000000000001 /* ExpensesApp */;
+			targetProxy = 0A0000000000000000000009 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		010000000000000000000001 /* Debug */ = {
@@ -895,6 +975,46 @@
 			};
 			name = Release;
 		};
+		0A000000000000000000000B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.expenses.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/ExpensesApp.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/ExpensesApp";
+			};
+			name = Debug;
+		};
+		0A000000000000000000000C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.expenses.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/ExpensesApp.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/ExpensesApp";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -912,6 +1032,15 @@
 			buildConfigurations = (
 				010000000000000000000003 /* Debug */,
 				010000000000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		0A000000000000000000000D /* Build configuration list for PBXNativeTarget "ExpensesAppTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0A000000000000000000000B /* Debug */,
+				0A000000000000000000000C /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

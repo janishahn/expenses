@@ -68,20 +68,6 @@ struct AssistantApprovalCard: Decodable, Equatable {
             case amountCents = "amount_cents"
             case ofCents = "of_cents"
         }
-
-        // A server from before tags and lines sends neither.
-        init(from decoder: Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            title = try container.decode(String.self, forKey: .title)
-            detail = try container.decodeIfPresent(String.self, forKey: .detail)
-            tags = try container.decodeIfPresent([String].self, forKey: .tags) ?? []
-            lines = try container.decodeIfPresent([String].self, forKey: .lines) ?? []
-            category = try container.decodeIfPresent(Category.self, forKey: .category)
-            date = try container.decodeIfPresent(Date.self, forKey: .date)
-            amountCents = try container.decodeIfPresent(Int.self, forKey: .amountCents)
-            ofCents = try container.decodeIfPresent(Int.self, forKey: .ofCents)
-            income = try container.decode(Bool.self, forKey: .income)
-        }
     }
 
     let title: String

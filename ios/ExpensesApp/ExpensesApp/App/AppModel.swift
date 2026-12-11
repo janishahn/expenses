@@ -1275,14 +1275,7 @@ final class AppModel {
         let client = apiClient
         async let reimbursementsRequest = client.transactionReimbursements(id: id, token: token)
         let detail = try await client.transactionDetail(id: id, token: token)
-        var open: OpenReimbursementsResponse?
-        if detail.type == "expense" {
-            do {
-                open = try await client.openReimbursements(expenseID: id, token: token)
-            } catch let error as APIErrorInfo where error.statusCode == 404 {
-                // A server from before this list answers 404; the expense still opens.
-            }
-        }
+        let open = detail.type == "expense" ? try await client.openReimbursements(expenseID: id, token: token) : nil
         let reimbursements = try await reimbursementsRequest
         guard replacingShown || selectedTransaction?.id == id else {
             return
@@ -2052,8 +2045,8 @@ final class AppModel {
                 let saved = try await apiClient.updateTransaction(id: id, body: body, token: token)
                 response = saved
                 // The next save sends this version, even when the refresh below fails.
-                if let updatedAt = saved.updatedAt, selectedTransaction?.id == id {
-                    selectedTransaction?.updatedAt = updatedAt
+                if selectedTransaction?.id == id {
+                    selectedTransaction?.updatedAt = saved.updatedAt
                 }
             } catch let error as APIErrorInfo where error.statusCode == 409 {
                 // Saved elsewhere since it loaded: show that version with the server's message.

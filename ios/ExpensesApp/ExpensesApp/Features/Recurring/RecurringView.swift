@@ -50,7 +50,7 @@ struct RecurringView: View {
     @ViewBuilder
     private func content(_ recurring: RecurringResponse) -> some View {
         // The audit counts what the rules cost now, as the server's totals do.
-        let expenses = recurring.rules.filter { $0.type == .expense && $0.ended != true }
+        let expenses = recurring.rules.filter { $0.type == .expense && !$0.ended }
         if recurring.rules.isEmpty {
             empty(AppLanguage.text("No recurring rules yet"))
         } else {

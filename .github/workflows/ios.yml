@@ -1,0 +1,93 @@
+name: iOS
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios-tests:
+    name: iOS tests
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # The job always runs so it can be a required check; without iOS or API changes
+      # it passes here and skips the build.
+      - name: Check for changes the iOS app depends on
+        id: changes
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "Cannot diff against '$BASE'; running the tests."
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --name-only "$BASE" HEAD)
+          if echo "$changed" | grep -qE '^(ios/|src/expenses/|alembic/|pyproject\.toml$|uv\.lock$|tests/e2e_(ai|market)_provider\.py$|\.github/workflows/ios\.yml$)'; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No iOS, backend, or workflow changes; skipping the iOS tests."
+            echo "relevant=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Python
+        if: steps.changes.outputs.relevant == 'true'
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Setup uv
+        if: steps.changes.outputs.relevant == 'true'
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Install Python dependencies
+        if: steps.changes.outputs.relevant == 'true'
+        run: uv sync --frozen --group dev
+
+      - name: Export API fixtures
+        if: steps.changes.outputs.relevant == 'true'
+        run: uv run export-ios-fixtures
+
+      - name: Pick an iPhone simulator
+        if: steps.changes.outputs.relevant == 'true'
+        id: simulator
+        run: |
+          udid=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          runtimes = sorted(
+              (key for key in devices if ".iOS-" in key),
+              key=lambda key: [int(part) for part in key.rsplit("iOS-", 1)[1].split("-")],
+              reverse=True,
+          )
+          print(next(d["udid"] for key in runtimes for d in devices[key] if d["name"].startswith("iPhone")))
+          ')
+          xcrun simctl list devices | grep "$udid"
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+
+      - name: Run iOS tests
+        if: steps.changes.outputs.relevant == 'true'
+        run: >-
+          xcodebuild test
+          -project ios/ExpensesApp/ExpensesApp.xcodeproj
+          -scheme ExpensesApp
+          -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}"
+          -derivedDataPath ios/DerivedData
+          -quiet

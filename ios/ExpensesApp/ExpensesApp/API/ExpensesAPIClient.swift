@@ -1485,7 +1485,7 @@ struct ExpensesAPIClient {
         return String(cleaned.prefix(120))
     }
 
-    private func parseErrorMessage(_ data: Data) -> String? {
+    func parseErrorMessage(_ data: Data) -> String? {
         guard let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             return String(data: data, encoding: .utf8)
         }

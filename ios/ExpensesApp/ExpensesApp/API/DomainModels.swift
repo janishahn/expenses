@@ -1004,8 +1004,7 @@ struct RecurringRule: Codable, Equatable, Identifiable {
     let autoPost: Bool
     let skipWeekends: Bool
     let monthDayPolicy: MonthDayPolicy
-    // Past its end date, so the server's totals leave it out; older servers don't send it.
-    let ended: Bool?
+    let ended: Bool
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -1318,8 +1317,6 @@ struct TransactionListItem: Codable, Equatable, Identifiable {
     let longitude: Double?
     let tags: [TransactionTag]
     let hasAttachments: Bool
-    // The server's text, as an edit sends it back; older servers leave it out.
-    let updatedAt: String?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -1337,7 +1334,6 @@ struct TransactionListItem: Codable, Equatable, Identifiable {
         case longitude
         case tags
         case hasAttachments = "has_attachments"
-        case updatedAt = "updated_at"
     }
 }
 
@@ -1383,9 +1379,9 @@ struct TransactionDetail: Codable, Equatable, Identifiable {
     let durablePurchase: DurablePurchase?
     let attachments: [ReceiptAttachment]
     let bankRow: TransactionBankRow?
-    // The server's text, sent back so a save can't overwrite a newer edit; older servers leave it out.
+    // The server's text, sent back so a save can't overwrite a newer edit.
     // A save sets it to the version the server returned.
-    var updatedAt: String?
+    var updatedAt: String
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -1978,8 +1974,7 @@ struct TransactionMutationRequest: Encodable, Equatable {
             try container.encode(longitude, forKey: .longitude)
         }
         try container.encode(tags, forKey: .tags)
-        // Older servers refuse unknown fields, so it is left out when there is none.
-        try container.encodeIfPresent(expectedUpdatedAt, forKey: .expectedUpdatedAt)
+        try container.encode(expectedUpdatedAt, forKey: .expectedUpdatedAt)
     }
 }
 
@@ -2106,8 +2101,8 @@ struct IDResponse: Codable, Equatable {
 /// The answer to a transaction save.
 struct TransactionSavedResponse: Codable, Equatable {
     let id: Int
-    // The saved version, as the server's text; older servers leave it out.
-    let updatedAt: String?
+    // The saved version, as the server's text.
+    let updatedAt: String
 
     enum CodingKeys: String, CodingKey {
         case id

@@ -1,7 +1,8 @@
 import json
+import subprocess
+import sys
 from pathlib import Path
 
-from expenses.cli.export_ios_fixtures import export_ios_fixtures
 from expenses.cli.export_openapi import export_openapi
 
 
@@ -62,24 +63,16 @@ def test_every_json_response_declares_its_fields() -> None:
     assert untyped == []
 
 
-def test_export_ios_fixtures_writes_curated_foundation_snapshots(tmp_path) -> None:
+def test_export_ios_fixtures_covers_every_ios_api_path(tmp_path) -> None:
+    # The exporter seeds its own backend, so it runs apart from this process's app.
+    # It fails on an unexpected status and on an iOS path with no fixture or reason.
     output_dir = tmp_path / "fixtures"
+    result = subprocess.run(
+        [sys.executable, "-m", "expenses.cli.export_ios_fixtures"]
+        + ["--output-dir", str(output_dir)],
+        capture_output=True,
+        text=True,
+    )
 
-    written_dir = export_ios_fixtures(output_dir)
-
-    assert written_dir == output_dir
-    status = json.loads((output_dir / "mobile_status.json").read_text())
-    identity = json.loads((output_dir / "mobile_auth_identity.json").read_text())
-    api_error = json.loads((output_dir / "api_error.json").read_text())
-    dashboard = json.loads((output_dir / "dashboard.json").read_text())
-    transactions = json.loads((output_dir / "transactions.json").read_text())
-
-    assert status["app"] == "expenses"
-    assert status["timezone"] == "Europe/Berlin"
-    assert identity["authenticated"] is True
-    assert identity["session"]["device_name"] == "iPhone Simulator"
-    assert api_error["request_id"] == "fixture-request-id"
-    assert dashboard["kpis"]["balance"] == 235450
-    assert dashboard["category_budget_summary"]["total"] == 1
-    assert transactions["items"][0]["title"] == "Weekly groceries"
-    assert "search" not in transactions
+    assert result.returncode == 0, result.stderr[-4000:]
+    assert len(list(output_dir.glob("*.json"))) > 100

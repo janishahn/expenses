@@ -59,3 +59,6 @@ output/playwright/
 
 # Per-developer iOS signing (see ios/ExpensesApp/Signing.xcconfig)
 ios/ExpensesApp/Local.xcconfig
+
+# iOS contract fixtures, written by `uv run export-ios-fixtures`
+ios/ExpensesApp/Fixtures/
