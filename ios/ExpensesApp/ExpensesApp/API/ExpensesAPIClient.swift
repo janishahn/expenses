@@ -4,7 +4,6 @@ struct ExpensesAPIClient {
     var baseURL: URL?
     var session: URLSession = Self.ephemeralSession
 
-    // Responses such as receipt images are cached in memory only, never on disk.
     private static let ephemeralSession = URLSession(configuration: .ephemeral)
 
     let decoder: JSONDecoder = {
@@ -314,8 +313,6 @@ struct ExpensesAPIClient {
         try await request(path: "/api/assistant/chats/\(id)", bearerToken: token)
     }
 
-    /// Sends a message, starting a chat when `chatID` is nil. The answer runs on the server whether or not
-    /// the stream is read; cancelling the stream only stops reading it.
     func assistantMessageStream(
         _ body: AssistantMessageRequest,
         token: String
@@ -350,27 +347,22 @@ struct ExpensesAPIClient {
         try await request(path: "/api/assistant/capabilities", bearerToken: token)
     }
 
-    /// A JPEG sent with a question.
     func assistantImage(id: Int, token: String) async throws -> Data {
         try await dataRequest(path: "/api/assistant/images/\(id)", bearerToken: token).0
     }
 
-    /// Answers the chat's last message again, replacing its last turn.
     func assistantRetryStream(chatID: String, token: String) -> AsyncThrowingStream<AssistantStreamEvent, Error> {
         assistantStream(path: "/api/assistant/chats/\(chatID)/retry/stream", body: nil, token: token)
     }
 
-    /// Follows the chat's running answer from what it has so far. Ends at once when no answer is running.
     func assistantFollowStream(chatID: String, token: String) -> AsyncThrowingStream<AssistantStreamEvent, Error> {
         assistantStream(path: "/api/assistant/chats/\(chatID)/stream", method: "GET", body: nil, token: token)
     }
 
-    /// Stops the chat's running answer; its stream then ends as stopped.
     func stopAssistantTurn(chatID: String, token: String) async throws {
         let _: EmptyResponse = try await request(path: "/api/assistant/chats/\(chatID)/stop", method: "POST", bearerToken: token)
     }
 
-    /// Approves or dismisses a proposed change; the turn then continues.
     func assistantDecisionStream(
         chatID: String,
         _ body: AssistantDecisionRequest,
@@ -445,12 +437,10 @@ struct ExpensesAPIClient {
         return try await request(path: components.string!, bearerToken: token)
     }
 
-    // Archived categories too, without usage, so it loads quickly.
     func categoryOptions(token: String) async throws -> CategoryOptionsResponse {
         try await request(path: "/api/categories/options", bearerToken: token)
     }
 
-    // Archived tags too, which the Tags screen lists and pickers leave out.
     func tags(period: PeriodSelection, token: String) async throws -> TagsResponse {
         var components = URLComponents()
         components.path = "/api/tags"
@@ -509,7 +499,6 @@ struct ExpensesAPIClient {
         try await request(path: "/api/ai/rules/suggestions/\(id)/reject", method: "POST", bearerToken: token)
     }
 
-    /// The month's budgets with the year's annual budgets and every template.
     func budgets(month: String, token: String) async throws -> BudgetsResponse {
         try await request(path: "/api/budgets?view=workspace&month=\(month)&year=\(month.prefix(4))", bearerToken: token)
     }
@@ -559,8 +548,6 @@ struct ExpensesAPIClient {
         )
     }
 
-    /// Insights for the query's period and tags; it takes no type, category or search.
-    /// With `spreadDurables`, the monthly figures count each durable's cost per day of its life.
     func insights(_ query: TransactionQuery, spreadDurables: Bool, token: String) async throws -> InsightsResponse {
         var components = URLComponents()
         components.path = "/api/insights"
@@ -568,7 +555,6 @@ struct ExpensesAPIClient {
         return try await request(path: components.string!, bearerToken: token)
     }
 
-    /// `kind` is "expense", "income" or "tag".
     func insightsMonthGrid(kind: String, spreadDurables: Bool, token: String) async throws -> InsightsMonthGridResponse {
         try await request(path: "/api/insights/month-grid?kind=\(kind)&spread_durables=\(spreadDurables)", bearerToken: token)
     }
@@ -612,7 +598,6 @@ struct ExpensesAPIClient {
         )
     }
 
-    /// Streams the archive to a temporary file, since it holds every receipt.
     func downloadPortableArchive(token: String) async throws -> URL {
         let baseURL = try validatedBaseURL()
         guard let url = URL(string: "/api/export/portable.zip", relativeTo: baseURL) else {
@@ -894,8 +879,6 @@ struct ExpensesAPIClient {
         )
     }
 
-    /// Changes the budget from `starts_on` on. The template that covered that day is split
-    /// there, and the new one keeps its end.
     func applyBudgetTemplateFrom(_ body: BudgetTemplateRequest, token: String) async throws {
         let _: EmptyResponse = try await request(
             path: "/api/budgets/templates/apply-from",
@@ -1104,7 +1087,6 @@ struct ExpensesAPIClient {
         )
     }
 
-    /// `replacing` swaps that receipt for the new file in one request.
     func uploadAttachment(
         transactionID: Int,
         filename: String,
@@ -1137,7 +1119,6 @@ struct ExpensesAPIClient {
         )
     }
 
-    /// A WebP preview of an image receipt. The server makes none for PDFs.
     func attachmentThumbnail(id: Int, token: String) async throws -> Data {
         try await dataRequest(path: "/api/attachments/\(id)/thumbnail", bearerToken: token).0
     }
@@ -1171,7 +1152,6 @@ struct ExpensesAPIClient {
         )
     }
 
-    /// Starts a new background read of an image receipt's items.
     func readReceiptItems(attachmentID: Int, token: String) async throws -> ReceiptAttachment {
         try await request(path: "/api/attachments/\(attachmentID)/items/read", method: "POST", bearerToken: token)
     }
@@ -1269,7 +1249,6 @@ struct ExpensesAPIClient {
         }
         let trimmedSearch = search.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedSearch.isEmpty {
-            // The search replaces a filter's text, as on the web; the server reads one.
             items.removeAll { $0.name == "q" }
             items.append(URLQueryItem(name: "q", value: trimmedSearch))
         }
@@ -1358,11 +1337,7 @@ struct ExpensesAPIClient {
         contentType: String?,
         bodyData: Data?
     ) async throws -> ResponseBody {
-        let baseURL = try validatedBaseURL()
-        // URLQueryItem leaves "+" as is, which the server reads as a space.
-        guard let url = URL(string: path.replacingOccurrences(of: "+", with: "%2B"), relativeTo: baseURL) else {
-            throw APIErrorInfo(message: AppLanguage.text("Request URL is invalid."))
-        }
+        let url = try urlKeepingPlusSigns(path)
 
         var request = URLRequest(url: url)
 
@@ -1404,11 +1379,7 @@ struct ExpensesAPIClient {
         contentType: String? = nil,
         bodyData: Data? = nil
     ) async throws -> (Data, HTTPURLResponse) {
-        let baseURL = try validatedBaseURL()
-        // URLQueryItem leaves "+" as is, which the server reads as a space.
-        guard let url = URL(string: path.replacingOccurrences(of: "+", with: "%2B"), relativeTo: baseURL) else {
-            throw APIErrorInfo(message: AppLanguage.text("Request URL is invalid."))
-        }
+        let url = try urlKeepingPlusSigns(path)
 
         var request = URLRequest(url: url)
 
@@ -1431,6 +1402,13 @@ struct ExpensesAPIClient {
             )
         }
         return (data, http)
+    }
+
+    func urlKeepingPlusSigns(_ path: String) throws -> URL {
+        guard let url = URL(string: path.replacingOccurrences(of: "+", with: "%2B"), relativeTo: try validatedBaseURL()) else {
+            throw APIErrorInfo(message: AppLanguage.text("Request URL is invalid."))
+        }
+        return url
     }
 
     private func validatedBaseURL() throws -> URL {
@@ -1485,14 +1463,13 @@ struct ExpensesAPIClient {
         return String(cleaned.prefix(120))
     }
 
-    private func parseErrorMessage(_ data: Data) -> String? {
+    func parseErrorMessage(_ data: Data) -> String? {
         guard let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             return String(data: data, encoding: .utf8)
         }
         if let detail = payload["detail"] as? String {
             return detail
         }
-        // A validation error lists each problem with its own message, which the web joins.
         let messages = (payload["detail"] as? [Any] ?? [])
             .compactMap { (($0 as? [String: Any])?["msg"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }

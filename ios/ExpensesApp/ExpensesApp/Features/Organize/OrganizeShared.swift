@@ -1,11 +1,9 @@
 import SwiftUI
 
-/// "1 use", "12 uses".
 func usesText(_ count: Int) -> String {
     count == 1 ? AppLanguage.text("1 use") : AppLanguage.text("\(count) uses")
 }
 
-/// A key a list sorts by, with a phrase for each direction.
 protocol ListSortKey: Hashable, CaseIterable, Identifiable where AllCases == [Self] {
     var title: String { get }
     var ascendingTitle: String { get }
@@ -18,7 +16,6 @@ struct ListSort<Key: ListSortKey>: Equatable {
     var ascending: Bool
 }
 
-/// The sort key and direction, as a toolbar menu. A new key starts in its usual direction.
 struct SortMenu<Key: ListSortKey>: View {
     @Binding var sort: ListSort<Key>
 
@@ -39,8 +36,6 @@ struct SortMenu<Key: ListSortKey>: View {
     }
 }
 
-/// One value typed in a popover. `onSave` returns why the value was not accepted, or
-/// nil to close.
 struct ValuePopover: View {
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focused: Bool
@@ -78,7 +73,6 @@ struct ValuePopover: View {
     }
 }
 
-/// Category icons in a grid; search reaches every icon the app can draw.
 struct IconPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
@@ -144,14 +138,12 @@ struct IconPickerSheet: View {
     }
 }
 
-/// A category or tag another one can merge into.
 struct MergeTarget: Identifiable {
     let id: Int
     let name: String
     var systemImage: String?
 }
 
-/// Merges a category or tag into another: choose the target, see what moves, then merge.
 struct MergeSheet: View {
     @Environment(\.dismiss) private var dismiss
 
@@ -160,7 +152,6 @@ struct MergeSheet: View {
     let targets: [MergeTarget]
     let preview: (Int) async -> Result<MergeResponse, APIErrorInfo>
     let countRows: ([String: Int]) -> [(label: String, value: String)]
-    // Returns why the merge failed, or nil once it is done.
     let merge: (Int) async -> String?
     let onMerged: () -> Void
 

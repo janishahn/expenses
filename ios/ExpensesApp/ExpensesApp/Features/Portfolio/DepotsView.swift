@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// Settings › Depots: every depot with its institution, real ones first, archived ones last.
-/// A row opens its edit sheet.
 struct DepotsView: View {
     @Environment(AppModel.self) private var model
     @State private var editing: Editing?
@@ -31,7 +29,6 @@ struct DepotsView: View {
                 UnavailableStateSection(title: AppLanguage.text("No depots yet"), systemImage: "building.columns")
             case .success(let depots):
                 Section {
-                    // As the scope menu lists them: real depots, then paper ones, archived last.
                     ForEach((depots.filter { !$0.isPaper } + depots.filter(\.isPaper)).archivedLast) { depot in
                         Button {
                             editing = .depot(depot)
@@ -81,7 +78,6 @@ struct DepotsView: View {
             }
         } trailing: {
             if let archivedAt = depot.archivedAt {
-                // The server's wall-clock time decodes as UTC, so its day reads in UTC.
                 Text("Archived \(AppFormatters.portfolioDate(archivedAt))")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -96,8 +92,6 @@ struct DepotsView: View {
     }
 }
 
-/// Adds a depot, or edits one with Archive or Restore and Delete. Also opened where a depot is
-/// chosen, such as the booking sheet's New Depot…; `onSaved` gets the saved depot.
 struct DepotEditSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss

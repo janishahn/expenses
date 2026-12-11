@@ -8,8 +8,6 @@ struct LocalUnlockGate<Content: View>: View {
     @State private var lastProtectedAt: Date?
     @State private var coversProtectedContent = false
     @State private var coverWindow = PrivacyCoverWindow()
-    // Once shown, the content stays behind the lock, so unlocking returns to the last
-    // screen. A password sign-in starts a new session, so its content starts over.
     @State private var keepsContent = false
     @State private var contentSession = 0
 
@@ -63,7 +61,6 @@ struct LocalUnlockGate<Content: View>: View {
             }
         }
         .task(id: unlockTaskID) {
-            // Face ID starts by itself on a fresh lock, not again after it was canceled.
             if requiresLocalUnlock, scenePhase == .active, unlockState == .locked {
                 await unlock()
             }
@@ -147,39 +144,21 @@ struct LocalUnlockGate<Content: View>: View {
             return
         }
 
-        switch phase {
-        case .active:
-            coversProtectedContent = false
-            // Only unlocked content locks again. Canceling the passcode sheet also returns here,
-            // and locking then would present the sheet again, endlessly.
-            guard let lastProtectedAt, isUnlocked else {
-                return
-            }
-            if Date().timeIntervalSince(lastProtectedAt) >= unlockGraceInterval {
-                concealPresentedContent()
-                unlockState = .locked
-            } else if isUnlocked {
-                self.lastProtectedAt = nil
-            }
-        case .inactive, .background:
-            if isUnlocked {
-                if lastProtectedAt == nil {
-                    lastProtectedAt = Date()
-                }
-                coversProtectedContent = true
-            } else if phase == .background, !isAuthenticating {
-                // Opening the app again starts with Face ID again, or offers it once a
-                // device passcode was set.
-                unlockState = .locked
-            }
-        @unknown default:
-            break
+        let current = LocalUnlockStatus(
+            state: unlockState,
+            lastProtectedAt: lastProtectedAt,
+            coversProtectedContent: coversProtectedContent
+        )
+        let (next, dismissesPresentedContent) = current.after(phase, now: Date(), grace: unlockGraceInterval)
+        if dismissesPresentedContent {
+            dismissPresentedSheetsAndKeyboard()
         }
+        unlockState = next.state
+        lastProtectedAt = next.lastProtectedAt
+        coversProtectedContent = next.coversProtectedContent
     }
 
-    /// Sheets and alerts would show above the lock screen, and a focused field would
-    /// keep its keyboard, so they close before the kept content locks.
-    private func concealPresentedContent() {
+    private func dismissPresentedSheetsAndKeyboard() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         let root = UIApplication.shared.connectedScenes
             .compactMap { ($0 as? UIWindowScene)?.keyWindow }
@@ -206,7 +185,6 @@ struct LocalUnlockGate<Content: View>: View {
 
         let context = LAContext()
         context.localizedCancelTitle = AppLanguage.text("Cancel")
-        // Without a device passcode, only the account password unlocks the app.
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else {
             unlockState = .unavailable
             return
@@ -257,16 +235,46 @@ private final class PrivacyCoverWindow {
     }
 }
 
-private enum LocalUnlockState: Equatable {
+enum LocalUnlockState: Equatable {
     case locked
     case authenticating
     case unlocked
-    // Canceled, with no message, or failed; the sign-in screen waits for the person.
     case failed(String?)
     case unavailable
 }
 
-/// The locked app's sign-in screen: the account password, or Face ID again.
+struct LocalUnlockStatus: Equatable {
+    var state: LocalUnlockState
+    var lastProtectedAt: Date?
+    var coversProtectedContent: Bool
+
+    func after(_ phase: ScenePhase, now: Date, grace: TimeInterval) -> (LocalUnlockStatus, dismissesPresentedContent: Bool) {
+        var next = self
+        switch phase {
+        case .active:
+            next.coversProtectedContent = false
+            guard let lastProtectedAt, state == .unlocked else {
+                return (next, false)
+            }
+            if now.timeIntervalSince(lastProtectedAt) >= grace {
+                next.state = .locked
+                return (next, true)
+            }
+            next.lastProtectedAt = nil
+        case .inactive, .background:
+            if state == .unlocked {
+                next.lastProtectedAt = lastProtectedAt ?? now
+                next.coversProtectedContent = true
+            } else if phase == .background, state != .authenticating {
+                next.state = .locked
+            }
+        @unknown default:
+            break
+        }
+        return (next, false)
+    }
+}
+
 private struct LockedSignInView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var username = ""
@@ -367,7 +375,6 @@ private struct LockedSignInView: View {
     }
 }
 
-/// Covers the app in the app switcher.
 private struct LockCover: View {
     var body: some View {
         Image(systemName: "lock.fill")

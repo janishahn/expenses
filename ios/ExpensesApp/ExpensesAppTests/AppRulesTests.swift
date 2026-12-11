@@ -1,0 +1,177 @@
+import SwiftUI
+import XCTest
+@testable import ExpensesApp
+
+final class AppRulesTests: XCTestCase {
+    private let nbsp = "\u{00A0}"
+    private let minus = "\u{2212}"
+
+    func testTheLockReturnsOnlyAfterTheGracePeriodAndNeverLoopsAfterACancel() {
+        let protectedAt = Date(timeIntervalSince1970: 1_000)
+        let grace: TimeInterval = 20
+        let afterGrace = protectedAt.addingTimeInterval(grace + 1)
+        let rows: [(LocalUnlockStatus, ScenePhase, Date, LocalUnlockStatus, Bool)] = [
+            (
+                LocalUnlockStatus(state: .failed(nil), lastProtectedAt: protectedAt, coversProtectedContent: true),
+                .active, afterGrace,
+                LocalUnlockStatus(state: .failed(nil), lastProtectedAt: protectedAt, coversProtectedContent: false),
+                false
+            ),
+            (
+                LocalUnlockStatus(state: .unlocked, lastProtectedAt: protectedAt, coversProtectedContent: true),
+                .active, afterGrace,
+                LocalUnlockStatus(state: .locked, lastProtectedAt: protectedAt, coversProtectedContent: false),
+                true
+            ),
+            (
+                LocalUnlockStatus(state: .unlocked, lastProtectedAt: protectedAt, coversProtectedContent: true),
+                .active, protectedAt.addingTimeInterval(grace - 1),
+                LocalUnlockStatus(state: .unlocked, lastProtectedAt: nil, coversProtectedContent: false),
+                false
+            ),
+            (
+                LocalUnlockStatus(state: .failed(nil), lastProtectedAt: protectedAt, coversProtectedContent: false),
+                .background, afterGrace,
+                LocalUnlockStatus(state: .locked, lastProtectedAt: protectedAt, coversProtectedContent: false),
+                false
+            ),
+            (
+                LocalUnlockStatus(state: .unlocked, lastProtectedAt: nil, coversProtectedContent: false),
+                .inactive, protectedAt,
+                LocalUnlockStatus(state: .unlocked, lastProtectedAt: protectedAt, coversProtectedContent: true),
+                false
+            ),
+        ]
+        for (status, phase, now, expected, dismisses) in rows {
+            let (next, dismissesPresentedContent) = status.after(phase, now: now, grace: grace)
+            XCTAssertEqual(next, expected, "\(status.state) on \(phase)")
+            XCTAssertEqual(dismissesPresentedContent, dismisses, "\(status.state) on \(phase)")
+        }
+    }
+
+    func testFiguresReadAsTheWebWritesThem() {
+        let rows: [(String, String)] = [
+            (AppFormatters.euros(123_456), "1\(nbsp)234,56\(nbsp)€"),
+            (AppFormatters.euros(-420), "\(minus)4,20\(nbsp)€"),
+            (AppFormatters.signedEuros(305_000), "+3\(nbsp)050,00\(nbsp)€"),
+            (AppFormatters.signedEuros(-420), "\(minus)4,20\(nbsp)€"),
+            (AppFormatters.euros(250, decimals: false), "3\(nbsp)€"),
+            (AppFormatters.euros(-250, decimals: false), "\(minus)3\(nbsp)€"),
+            (AppFormatters.percent(0.43), "43\(nbsp)%"),
+            (AppFormatters.share(0.004), "<1\(nbsp)%"),
+            (AppFormatters.percentChange(0.006), "+0,6\(nbsp)%"),
+            (AppFormatters.percentChange(-0.012), "\(minus)1,2\(nbsp)%"),
+            (AppFormatters.percentChange(0), "0,0\(nbsp)%"),
+            (AppFormatters.points(-23.2), "\(minus)23,2\(nbsp)pp"),
+            (AppFormatters.shares(21_769_710_000), "217,6971"),
+            (AppFormatters.shares(120_000_000_000), "1\(nbsp)200"),
+            (AppFormatters.shares(125_000), "0,00125"),
+            (AppFormatters.price(104_820_000), "104,82\(nbsp)€"),
+            (AppFormatters.price(312_500), "0,3125\(nbsp)€"),
+            (AppFormatters.price(47_486_910_000, currency: "USD"), "47\(nbsp)486,91\(nbsp)$"),
+        ]
+        for (actual, expected) in rows {
+            XCTAssertEqual(actual, expected)
+        }
+    }
+
+    func testAmountFieldsReadOnlyUnambiguousCents() {
+        let amounts: [(String, Int?)] = [
+            ("12,34", 1234),
+            ("12.34", 1234),
+            ("1 234,56", 123_456),
+            ("12,345", nil),
+            ("-1", nil),
+            ("abc", nil),
+        ]
+        for (raw, cents) in amounts {
+            XCTAssertEqual(AppFormatters.parseAmountCents(raw), cents, raw)
+        }
+        XCTAssertEqual(AppFormatters.parseSignedAmountCents("\(minus)4,20"), -420)
+
+        let scaled: [(String, Int, Int?)] = [
+            ("238,15", 6, 238_150_000),
+            ("1.234,56", 2, 123_456),
+            ("1,234.56", 2, 123_456),
+            ("1.500", 2, nil),
+            ("0,123", 2, nil),
+        ]
+        for (raw, places, units) in scaled {
+            XCTAssertEqual(AppFormatters.parseScaled(raw, places: places), units, raw)
+        }
+        let shares = 12_345_678_000
+        XCTAssertEqual(AppFormatters.parseScaled(AppFormatters.scaledInput(shares, places: 8), places: 8), shares)
+    }
+
+    func testMarketValueRoundsHalfUpPastInt64() {
+        XCTAssertEqual(AppFormatters.marketValueCents(quantityE8: 1_000_000_000, priceMicros: 104_825_000), 104_825)
+        XCTAssertEqual(AppFormatters.marketValueCents(quantityE8: 100_000_000, priceMicros: 5_000), 1)
+        XCTAssertEqual(AppFormatters.marketValueCents(quantityE8: 100_000_000_000_000, priceMicros: 1_000_000_000), 100_000_000_000)
+    }
+
+    func testBookingAmountsReadGroupingOnlyWhenItIsUnambiguous() {
+        let rows: [(String, Int?)] = [
+            (",5", 50),
+            ("1.234,56 €", 123_456),
+            ("1,234.56", 123_456),
+            ("1.234.567", 123_456_700),
+            ("1.234", nil),
+            ("12.34,56", nil),
+            ("12,345", nil),
+            ("9999999999999", 999_999_999_999_900),
+            ("99999999999999", nil),
+            ("", nil),
+        ]
+        for (raw, cents) in rows {
+            XCTAssertEqual(bookingCents(raw), cents, raw)
+        }
+        XCTAssertEqual(bookingSignedCents("\(minus)12,5"), -1250)
+    }
+
+    func testAssistantAnswersLoadNoImagesAndLinkOnlyIntoTheApp() throws {
+        let withImage = MarkdownBlock.plainText("Total ![receipt](https://example.com/leak?q=Rent) shown")
+        XCTAssertFalse(withImage.contains("receipt"))
+        XCTAssertFalse(withImage.contains("example.com"))
+
+        let blocks = MarkdownBlock.parse("[Budgets](page:budgets), [Rent](transaction:42) and [a site](https://example.com)")
+        guard case let .paragraph(text) = try XCTUnwrap(blocks.first) else {
+            return XCTFail("Expected a paragraph")
+        }
+        XCTAssertEqual(text.runs.compactMap(\.link), [URL(string: "page:budgets")!, URL(string: "transaction:42")!])
+        XCTAssertTrue(String(text.characters).contains("a site"))
+    }
+
+    func testDownloadsKeepOnlyASafeBaseName() {
+        let rows: [(String?, String?)] = [
+            ("attachment; filename=\"../../etc/passwd\"", "passwd"),
+            ("attachment; filename=\"a;b.csv\"", "a_b.csv"),
+            ("attachment; filename*=UTF-8''Kassenbon%20M%C3%A4rz.pdf", "Kassenbon März.pdf"),
+            ("attachment; filename=\"..\"", nil),
+            (nil, nil),
+        ]
+        let client = ExpensesAPIClient()
+        for (disposition, filename) in rows {
+            let response = HTTPURLResponse(
+                url: URL(string: "https://example.com")!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: disposition.map { ["Content-Disposition": $0] }
+            )!
+            XCTAssertEqual(client.filename(from: response), filename, disposition ?? "no header")
+        }
+    }
+
+    func testAPIDatesDecodeInUTCUnlessTheyCarryAZone() throws {
+        let rows: [(String, String)] = [
+            ("2026-05-17", "2026-05-17T00:00:00Z"),
+            ("2026-05-17T03:00:00", "2026-05-17T03:00:00Z"),
+            ("2026-05-17T03:00:00+02:00", "2026-05-17T01:00:00Z"),
+        ]
+        let decoder = ExpensesAPIClient().decoder
+        let utc = ISO8601DateFormatter()
+        for (value, expected) in rows {
+            let date = try decoder.decode(Date.self, from: Data("\"\(value)\"".utf8))
+            XCTAssertEqual(date, utc.date(from: expected), value)
+        }
+    }
+}

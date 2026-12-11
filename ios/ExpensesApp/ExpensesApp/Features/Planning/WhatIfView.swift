@@ -1,7 +1,6 @@
 import Charts
 import SwiftUI
 
-/// A temporary change to the forecast, as the API names it.
 private enum AdjustmentKind: String, CaseIterable, Identifiable {
     case removeRule = "remove_rule"
     case addRule = "add_rule"
@@ -61,8 +60,6 @@ private enum Repeat: String, CaseIterable, Identifiable {
     }
 }
 
-/// The forecast with temporary changes to rules, one-time events, and category
-/// estimates, against the forecast as it is.
 struct WhatIfView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -70,8 +67,6 @@ struct WhatIfView: View {
     @State private var adjustments: [ForecastScenarioModificationRequest] = []
     @State private var adding: AdjustmentKind?
     @State private var baseline: (options: ForecastOptions, result: Result<ForecastResponse, APIErrorInfo>)?
-    // The adjustments travel with their result, so rows keep their figures while a newer one loads.
-    // A result for other options never shows under the chosen ones.
     @State private var scenario: (options: ForecastOptions, adjustments: [ForecastScenarioModificationRequest], response: ForecastScenarioResponse)?
     @State private var scenarioFailed = false
 
@@ -177,7 +172,6 @@ struct WhatIfView: View {
         } ?? [:]
         return Section {
             if scenarioFailed {
-                // An error message, so it reads as a sentence.
                 // ast-grep-ignore: ios-title-case
                 Label("Unable to calculate this scenario.", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(ExpensesTheme.expense(for: scheme))
@@ -196,7 +190,6 @@ struct WhatIfView: View {
             }
             if let result, result.adjustments.count > 1 {
                 let total = result.response.impact.finalDeltaCents
-                // Lines up with the adjustments' titles and amounts.
                 HStack(spacing: Spacing.m) {
                     TrailingRow {
                         Image(systemName: "plus")
@@ -309,7 +302,6 @@ private struct WhatIfMetricsSection: View {
     }
 }
 
-/// The scenario's balance against the baseline, with the difference between them.
 private struct WhatIfBalanceSection: View {
     @Environment(AppModel.self) private var model
     @State private var selected: Int?
@@ -468,7 +460,6 @@ private struct AdjustmentRow: View {
         }
     }
 
-    /// The amount, then when it applies: "50 € every month", "45,00 € from Jan 2027", "500 € in Jan 2027".
     @ViewBuilder
     private func detail(_ kind: AdjustmentKind) -> some View {
         let income = adjustment.txType == "income"
@@ -479,7 +470,6 @@ private struct AdjustmentRow: View {
             AmountText(adjustment.amountCents ?? 0, decimals: false, signed: income)
             Text((Repeat(rawValue: adjustment.interval ?? "")?.title ?? "").lowercased())
         case .modifyRule:
-            // A rule's new amount is in the rule's currency.
             AmountText(adjustment.newAmountCents ?? 0, currencyCode: rules.first { $0.id == adjustment.ruleID }?.currencyCode ?? "EUR")
             Text("from \(CalendarMonth(adjustment.effectiveMonth ?? "").abbreviatedTitle)")
         case .oneTime:
@@ -492,8 +482,6 @@ private struct AdjustmentRow: View {
     }
 }
 
-/// One adjustment, entered like a transaction: the amount in large figures, then
-/// chips for what it changes and when.
 private struct AdjustmentSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -607,7 +595,6 @@ private struct AdjustmentSheet: View {
         !amount.isEmpty || !name.isEmpty || ruleID != nil || categoryID != nil
     }
 
-    // A new amount for a rule is in the rule's currency; other amounts are in euros.
     private var currencyCode: String {
         kind == .modifyRule ? rules.first { $0.id == ruleID }?.currencyCode ?? "EUR" : "EUR"
     }
@@ -615,7 +602,6 @@ private struct AdjustmentSheet: View {
     private var ruleChip: some View {
         let rule = rules.first { $0.id == ruleID }
         return Menu {
-            // A button with two texts shows the amount as the item's subtitle.
             ForEach(rules) { rule in
                 Button {
                     ruleID = rule.id

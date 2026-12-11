@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// The server's temperature, load, memory, and disk, and what its data takes up.
 struct AdminHealthView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme

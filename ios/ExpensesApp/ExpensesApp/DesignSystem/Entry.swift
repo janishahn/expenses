@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Places chips left to right and wraps to a new row when one is full.
 struct ChipFlow: Layout {
     var spacing: CGFloat = 8
 
@@ -23,7 +22,6 @@ struct ChipFlow: Layout {
         }
     }
 
-    // A chip wider than the row gets the whole row and truncates.
     private func rows(for subviews: Subviews, width: CGFloat) -> [(indices: [Int], width: CGFloat, height: CGFloat)] {
         var rows: [(indices: [Int], width: CGFloat, height: CGFloat)] = []
         for index in subviews.indices {
@@ -40,8 +38,6 @@ struct ChipFlow: Layout {
     }
 }
 
-/// A capsule in the add sheet's chip row. A set chip has a stronger ink fill than an
-/// unset one; Increase Contrast also outlines the unset ones.
 struct EntryChip<Leading: View, Title: View>: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -49,7 +45,6 @@ struct EntryChip<Leading: View, Title: View>: View {
     let leading: Leading
     let title: Title
 
-    /// A chip whose title is more than text, such as an amount.
     init(isSet: Bool, @ViewBuilder leading: () -> Leading, @ViewBuilder title: () -> Title) {
         self.isSet = isSet
         self.leading = leading()
@@ -74,7 +69,6 @@ struct EntryChip<Leading: View, Title: View>: View {
                     .strokeBorder(Color.primary.opacity(0.45), lineWidth: 1)
             }
         }
-        // A 44-point touch target around the smaller capsule.
         .contentShape(Rectangle().inset(by: -5))
     }
 }
@@ -95,14 +89,12 @@ extension EntryChip where Leading == Image, Title == Text {
     }
 }
 
-/// An amount typed in large figures, green for income.
 struct EntryAmountField: View {
     @Environment(\.colorScheme) private var scheme
 
     @Binding var text: String
     let income: Bool
     var prompt = AppFormatters.euros(0)
-    // A balance can be negative, and the decimal pad has no minus key.
     var keyboard = UIKeyboardType.decimalPad
 
     var body: some View {
@@ -114,7 +106,6 @@ struct EntryAmountField: View {
     }
 }
 
-/// Why a field's value was not accepted or did not save.
 struct FieldError: View {
     @Environment(\.colorScheme) private var scheme
 
@@ -128,9 +119,7 @@ struct FieldError: View {
         Text(message)
             .font(.footnote)
             .foregroundStyle(ExpensesTheme.expense(for: scheme))
-            // A list row would cut a long message to one line.
             .fixedSize(horizontal: false, vertical: true)
-            // VoiceOver says why a submit or save did not go through.
             .task(id: message) {
                 AccessibilityNotification.Announcement(message).post()
             }
@@ -138,7 +127,6 @@ struct FieldError: View {
 }
 
 extension View {
-    /// Shows `message` under the view when there is one.
     func fieldError(_ message: String?) -> some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
             self
@@ -149,8 +137,6 @@ extension View {
     }
 }
 
-/// Cancel for an entry sheet. With unsaved input it asks before discarding it; pair it
-/// with `interactiveDismissDisabled` so a swipe cannot discard the input either.
 struct DiscardButton: View {
     @Environment(\.dismiss) private var dismiss
     @State private var confirming = false

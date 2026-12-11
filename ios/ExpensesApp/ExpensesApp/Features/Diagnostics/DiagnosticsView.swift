@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// The server this device talks to, and what that server reports about itself.
 struct DiagnosticsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -72,7 +71,6 @@ struct DiagnosticsView: View {
         .onAppear {
             server = model.baseURLString
         }
-        // A new address replaces this server's session, so it applies only once confirmed.
         .alert("Switch server?", isPresented: $confirmingSwitch) {
             Button("Cancel", role: .cancel) {
                 server = model.baseURLString

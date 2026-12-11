@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// The server log, newest first, filtered by kind and searched by text or request ID.
 struct AdminLogsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -66,7 +65,6 @@ struct AdminLogsView: View {
         .navigationSubtitle(query.filter.label)
         .expensesScreenStyle()
         .searchable(text: $search, prompt: AppLanguage.text("Request ID, event, text"))
-        // Searching reads the log files, so it runs on submit, not on every key.
         .onSubmit(of: .search) {
             query.search = search
         }
@@ -152,7 +150,6 @@ struct AdminLogsView: View {
     }
 }
 
-/// One log entry: its request, the captured body, and the full payload.
 private struct AdminLogEntryView: View {
     let entry: AdminLogEntry
 

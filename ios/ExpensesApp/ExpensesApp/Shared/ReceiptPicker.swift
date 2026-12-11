@@ -3,14 +3,12 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// Where a new receipt comes from.
 enum ReceiptSource {
     case files
     case photos
     case camera
 }
 
-/// A receipt chosen but not uploaded yet.
 enum ReceiptUpload {
     case file(URL)
     case photo(Data)
@@ -25,7 +23,6 @@ enum ReceiptUpload {
     }
 }
 
-/// The receipt sources, as items for a menu.
 struct ReceiptSourceButtons: View {
     let choose: (ReceiptSource) -> Void
 
@@ -45,8 +42,6 @@ struct ReceiptSourceButtons: View {
 }
 
 extension View {
-    /// Presents the picker for `source` and passes on the receipt chosen there. `onStart` runs when
-    /// a photo starts being prepared, before its `onPick` or `onFailure`.
     func receiptPicker(
         _ source: Binding<ReceiptSource?>,
         onStart: @escaping () -> Void = {},
@@ -123,7 +118,6 @@ private struct ReceiptPicker: ViewModifier {
 }
 
 extension AppModel {
-    /// Uploads `receipt` to the transaction, in place of `replacing` when given.
     func uploadReceipt(_ receipt: ReceiptUpload, transactionID: Int, replacing: Int? = nil) async -> Bool {
         switch receipt {
         case let .file(url):

@@ -1,9 +1,6 @@
-// Owner: D
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// ‹ 2026 › in a toolbar menu, as Budgets steps its month, for the pages that run by
-/// calendar year. "This Year" returns to the current one.
 struct PortfolioYearMenu: View {
     @Binding var year: Int
     let years: ClosedRange<Int>
@@ -26,7 +23,6 @@ struct PortfolioYearMenu: View {
     }
 }
 
-/// A CSV file the server built, saved through the Files export dialog.
 struct PortfolioCSVDocument: FileDocument {
     static let readableContentTypes: [UTType] = [.commaSeparatedText]
 
@@ -49,7 +45,6 @@ struct PortfolioCSVDocument: FileDocument {
 }
 
 extension View {
-    /// Saves `document` through the Files export dialog while it is set.
     func portfolioCSVExporter(_ document: Binding<PortfolioCSVDocument?>) -> some View {
         fileExporter(
             isPresented: Binding(get: { document.wrappedValue != nil }, set: { if !$0 { document.wrappedValue = nil } }),
@@ -62,8 +57,6 @@ extension View {
     }
 }
 
-/// A section header that opens the screen with every figure of its list, with an optional
-/// meta on the right, such as "3 funds".
 struct PortfolioLinkHeader<Route: Hashable>: View {
     let title: String
     var meta: String?
@@ -72,7 +65,6 @@ struct PortfolioLinkHeader<Route: Hashable>: View {
     var body: some View {
         NavigationLink(value: route) {
             HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
-                // The meta goes under the title when the line can't hold both.
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
                         Text(title)
@@ -107,8 +99,6 @@ struct PortfolioLinkHeader<Route: Hashable>: View {
     }
 }
 
-/// A plain label and an amount, as the year's property lists show them; `day` names the day
-/// it stands for below the label.
 struct PortfolioAmountLine: View {
     let label: String
     let cents: Int
@@ -131,8 +121,6 @@ struct PortfolioAmountLine: View {
     }
 }
 
-/// A word and its amount, such as "Tax 39,15 €", on one line, or the amount under the word
-/// when the line can't hold both.
 struct PortfolioFigureLine: View {
     let label: String
     let cents: Int
@@ -151,7 +139,6 @@ struct PortfolioFigureLine: View {
     }
 }
 
-/// The screens behind the year summary's section headers.
 enum YearSummaryRoute: Hashable {
     case byKind
     case closed
@@ -165,9 +152,6 @@ private func kindLabel(_ kind: InstrumentKind?) -> String {
     kind?.label ?? AppLanguage.text("Unknown kind")
 }
 
-// MARK: - Summary
-
-/// Gain (the year's row of Returns), Realized gain, Dividends, and Taxes.
 struct YearSummaryCard: View {
     @Environment(\.colorScheme) private var scheme
 
@@ -213,7 +197,6 @@ struct YearSummaryCard: View {
         return data.years.first { $0.year == summary.year }
     }
 
-    // The value line's gain, which adds up with it; the year's row of Returns without one.
     @ViewBuilder
     private var gain: some View {
         if let gain = summary.value?.gainCents ?? period?.gainCents {
@@ -223,8 +206,6 @@ struct YearSummaryCard: View {
         }
     }
 
-    // A year without a row has no gain to show; a failed request says so. One text, so it
-    // wraps as a sentence at large sizes; the change is colored as PercentChangeText does.
     @ViewBuilder
     private var gainDetail: some View {
         if let ttwror = period?.ttwror {
@@ -247,7 +228,6 @@ struct YearSummaryCard: View {
 
     private var realized: some View {
         Metric(AppLanguage.text("Realized gain")) {
-            // Only sales of shares never booked: no known cost to total.
             if sales > 0 && summary.unknownCostSales == sales {
                 Text("–")
             } else {
@@ -256,7 +236,6 @@ struct YearSummaryCard: View {
                 }
             }
         } detail: {
-            // Wraps in full at large text sizes; the metric's two lines would cut it.
             Text(summary.unknownCostSales > 0 ? unknownCostText(summary.unknownCostSales) : salesCount(sales))
                 .lineLimit(nil)
         }
@@ -283,10 +262,6 @@ struct YearSummaryCard: View {
     }
 }
 
-// MARK: - Value
-
-/// What the real depots held when the year began and at its end (or today), with the money
-/// paid in between; the summary's Gain closes the gap.
 struct YearValueSection: View {
     let value: PortfolioYearValue
 
@@ -300,10 +275,6 @@ struct YearValueSection: View {
     }
 }
 
-// MARK: - By kind
-
-/// Realized gain per instrument kind, with its sale count below. Every figure is behind the
-/// header.
 struct YearByKindSection: View {
     let summary: PortfolioYearSummary
 
@@ -346,7 +317,6 @@ struct YearByKindSection: View {
     }
 }
 
-/// A kind's realized gain, or "–" when every sale of it has an unknown cost.
 private struct YearRealizedGain: View {
     let totals: PortfolioKindTotals
 
@@ -359,7 +329,6 @@ private struct YearRealizedGain: View {
     }
 }
 
-/// Every figure per kind: sales, realized gain, gross and net dividends.
 struct YearByKindList: View {
     let summary: PortfolioYearSummary
 
@@ -387,10 +356,6 @@ struct YearByKindList: View {
     }
 }
 
-// MARK: - Closed positions
-
-/// The securities the real depots sold out of in the year, with their result over the time
-/// held. A row opens the holding.
 struct YearClosedSection: View {
     let summary: PortfolioYearSummary
 
@@ -416,7 +381,6 @@ struct YearClosedSection: View {
             if summary.closed.isEmpty {
                 Text("Closed positions")
             } else {
-                // Each row's line names the time held, which earlier years' sales count in.
                 PortfolioLinkHeader(title: AppLanguage.text("Closed positions"), route: YearSummaryRoute.closed)
             }
         }
@@ -424,7 +388,6 @@ struct YearClosedSection: View {
     }
 }
 
-/// A gain, or "–" when it is unknown.
 private struct YearResult: View {
     let cents: Int?
 
@@ -437,8 +400,6 @@ private struct YearResult: View {
     }
 }
 
-/// Every figure of each closed position: held dates, realized gain, dividends, tax on
-/// sales, and the result.
 struct YearClosedList: View {
     let summary: PortfolioYearSummary
 
@@ -477,10 +438,6 @@ struct YearClosedList: View {
     }
 }
 
-// MARK: - Taxes and fees
-
-/// The year's taxes by kind, adding up to the total. A refund is negative; a Vorabpauschale
-/// booked in January is the one for the year before.
 struct YearTaxesSection: View {
     let summary: PortfolioYearSummary
 
@@ -504,7 +461,6 @@ struct YearTaxesSection: View {
     }
 }
 
-/// The year's fees, adding up to the total. Fees on trades are already in the realized gains.
 struct YearFeesSection: View {
     let summary: PortfolioYearSummary
 

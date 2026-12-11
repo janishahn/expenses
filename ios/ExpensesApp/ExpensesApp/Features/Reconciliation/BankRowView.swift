@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// One bank row. An open row lists its candidates and searches every transaction;
-/// picking one with another amount offers to set it to the bank amount.
 struct BankRowView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -43,7 +41,6 @@ struct BankRowView: View {
                 Section {
                     LabeledContent("Booked", value: AppFormatters.day(AppFormatters.localDay(row.bookingDate)))
                     LabeledContent("Account", value: row.accountLabel)
-                    // The title is the payee when there is one, so the booking text gets its own row.
                     if let bookingText = row.bookingText, !bookingText.isEmpty, row.payee?.isEmpty == false {
                         LabeledContent("Booking text", value: bookingText)
                     }
@@ -71,7 +68,6 @@ struct BankRowView: View {
                     .expensesRowBackground()
                 }
 
-                // Payee and booking text show above, so only a real purpose shows here.
                 if let purpose = row.purpose {
                     Section("Purpose") {
                         Text(purpose)
@@ -85,7 +81,6 @@ struct BankRowView: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
-            // Results land at the bottom of the screen; bring them up above the keyboard.
             .onChange(of: found) {
                 if found != nil {
                     withAnimation {
@@ -148,7 +143,6 @@ struct BankRowView: View {
         .onChange(of: selected) {
             selectionError = nil
             setAmount = true
-            // Searching covers the toolbar; close it so Match is reachable. The chosen result stays listed.
             searching = false
         }
         .bankRowPrompt($prompt, failure: $failure) { succeeded in
@@ -213,7 +207,6 @@ struct BankRowView: View {
         )
     }
 
-    // The candidates, then search results; a chosen result stays listed while the search changes.
     private var listed: [BankReconciliationTransaction] {
         var listed = row.candidates + (found ?? [])
         if let selected, !listed.contains(where: { $0.id == selected.id }) {
@@ -226,7 +219,6 @@ struct BankRowView: View {
         !row.candidates.isEmpty || selected != nil
     }
 
-    // Transactions are kept in euros, so only a euro statement amount can replace theirs.
     private var canSetAmount: Bool {
         guard let selected else {
             return false
@@ -276,7 +268,6 @@ struct BankRowView: View {
     }
 }
 
-// Search belongs to an open row only.
 private struct CandidateSearch: ViewModifier {
     let enabled: Bool
     @Binding var text: String

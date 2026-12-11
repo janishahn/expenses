@@ -1,14 +1,10 @@
-// Owner: B
 import SwiftUI
 
-/// What the holding's sections read from its loaded data, for one scope: the chosen depot, or
-/// every real depot.
 struct HoldingFacts {
     let data: HoldingData
     let instrument: PortfolioInstrument
     let holding: PortfolioHolding?
     let unpriced: PortfolioUnpriced?
-    /// The bookings the figures cover, newest first.
     let bookings: [PortfolioTransaction]
     let sales: [PortfolioRealizedGain]
     let dividendsCents: Int
@@ -28,15 +24,11 @@ struct HoldingFacts {
         dividendCount = bookings.count { $0.kind == .dividend }
     }
 
-    /// What the shares held cost per share, in price micros: from 1 € rounded to the cent,
-    /// below it at a quote's precision, so a sub-cent position is not shown above its cost.
-    /// Nil without shares held, or for a cost per share past what a price can hold.
     var averageCostMicros: Int? {
         let cost = holding?.costCents ?? unpriced?.costCents ?? 0
         guard heldQuantity > 0 else {
             return nil
         }
-        // Cents × 1e12 passes Int64, and a few shares at a large carried cost pass it per share.
         let exact = (Int128(cost) * 1_000_000_000_000 + Int128(heldQuantity / 2)) / Int128(heldQuantity)
         let micros = exact >= 1_000_000 ? (exact + 5_000) / 10_000 * 10_000 : exact
         return Int(exactly: micros)
@@ -46,8 +38,6 @@ struct HoldingFacts {
         holding?.quantityE8 ?? unpriced?.quantityE8 ?? 0
     }
 
-    /// Value, Unrealized gain and Average cost; Dividends and Realized gain only once the scope
-    /// has one. A position sold off leads with Realized gain, then Dividends.
     var metrics: [HoldingMetric] {
         var held: [HoldingMetric] = [.value, .unrealized]
         if heldQuantity > 0 {
@@ -63,7 +53,6 @@ struct HoldingFacts {
         return holding != nil || unpriced != nil || past.isEmpty ? held + past : past.reversed()
     }
 
-    /// The open lots, oldest first.
     var lots: [HoldingLot] {
         (holding?.accounts ?? [])
             .flatMap { account in
@@ -87,8 +76,6 @@ struct HoldingLot: Identifiable {
     let lot: PortfolioLot
 }
 
-/// A booking's shares × price ("10 × 104,82 €") or a split's ratio; nil when it has neither.
-/// The price hides with the amounts, as on the web.
 func bookingDetail(_ booking: PortfolioTransaction, hidden: Bool) -> String? {
     if booking.kind == .split, let numerator = booking.splitNumerator, let denominator = booking.splitDenominator {
         return AppFormatters.splitRatio(numerator: numerator, denominator: denominator)
@@ -102,14 +89,10 @@ func bookingDetail(_ booking: PortfolioTransaction, hidden: Bool) -> String? {
     return "\(AppFormatters.shares(quantity)) × \(privatePrice(price, hidden: hidden))"
 }
 
-/// A price in running text, masked like the web's while amounts are hidden: "•••• €".
 func privatePrice(_ micros: Int, hidden: Bool) -> String {
     hidden ? "••••\u{00A0}€" : AppFormatters.price(micros)
 }
 
-// MARK: - Head and summary
-
-/// The security's name, the depot while one is chosen, and the lead figure, on the cards' edge.
 struct HoldingHeadSection: View {
     let facts: HoldingFacts
     let depotName: String?
@@ -124,7 +107,6 @@ struct HoldingHeadSection: View {
                             .font(.title2.weight(.semibold))
                     }
                     if let depotName {
-                        // The depot's glyph sits in the security glyph's column, at the line's size.
                         HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
                             Image(systemName: "building.columns")
                                 .font(.footnote)
@@ -145,7 +127,6 @@ struct HoldingHeadSection: View {
     }
 }
 
-/// The figures after the lead, two to a row.
 struct HoldingSummarySection: View {
     let facts: HoldingFacts
 
@@ -169,7 +150,6 @@ struct HoldingSummarySection: View {
     }
 }
 
-/// One summary figure with its label and detail; the lead one larger, in the head.
 struct HoldingMetricView: View {
     let metric: HoldingMetric
     let facts: HoldingFacts
@@ -262,7 +242,6 @@ struct HoldingMetricView: View {
                     }
                 }
             } else if facts.unpriced == nil {
-                // Without a price, the warning below says so.
                 Text("No shares held")
             }
         case .unrealized:
@@ -273,7 +252,6 @@ struct HoldingMetricView: View {
                 }
             }
         case .averageCost:
-            // While a split is pending the price counts other shares than the cost.
             if let holding = facts.holding, holding.pendingSplit == nil {
                 FigureLine {
                     Text("Price")
@@ -284,16 +262,12 @@ struct HoldingMetricView: View {
             Text(facts.dividendCount == 1 ? AppLanguage.text("1 payment") : AppLanguage.text("\(facts.dividendCount.formatted(.number.locale(AppLanguage.locale))) payments"))
         case .realized:
             let unknown = facts.sales.count { $0.gainCents == nil }
-            // Wraps in full at large text sizes; the metric's two lines would cut it.
             Text(unknown > 0 ? unknownCostText(unknown) : facts.sales.count == 1 ? AppLanguage.text("1 sale") : AppLanguage.text("\(facts.sales.count.formatted(.number.locale(AppLanguage.locale))) sales"))
                 .lineLimit(nil)
         }
     }
 }
 
-// MARK: - Warnings
-
-/// A pending split with Book Split, and an unpriced security with Set Symbol and Set Price.
 struct HoldingWarningsSection: View {
     @Environment(\.colorScheme) private var scheme
 
@@ -320,7 +294,6 @@ struct HoldingWarningsSection: View {
             Section {
                 VStack(alignment: .leading, spacing: Spacing.s) {
                     warning(AppLanguage.text("No price for this security yet"))
-                    // Each button acts on its own; the row itself does nothing.
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: Spacing.l) {
                             actions
@@ -353,9 +326,6 @@ struct HoldingWarningsSection: View {
     }
 }
 
-// MARK: - Lots, sales and bookings
-
-/// The three oldest open lots, with a row that opens all of them, as the web's All N lots.
 struct HoldingLotsSection: View {
     let facts: HoldingFacts
     let depots: [PortfolioAccount]
@@ -391,7 +361,6 @@ struct HoldingLotsSection: View {
     }
 }
 
-/// A section's title with the name of the figure its rows end with.
 private struct HoldingColumnHeader: View {
     let title: String
     let figure: String?
@@ -407,7 +376,6 @@ private struct HoldingColumnHeader: View {
     }
 }
 
-/// Every open lot of the holding, oldest first.
 struct HoldingLotsList: View {
     let facts: HoldingFacts
     let depots: [PortfolioAccount]
@@ -430,8 +398,6 @@ struct HoldingLotsList: View {
     }
 }
 
-/// A lot: when it was acquired (or the holdings file's reason), its value, and its
-/// unrealized gain under the value. Its shares, cost and depot are in its accessible label.
 private struct HoldingLotRow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -463,7 +429,6 @@ private struct HoldingLotRow: View {
     }
 }
 
-/// The scope's sales of the security: proceeds over the gain; a sale opens its booking.
 struct HoldingSalesSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -514,7 +479,6 @@ struct HoldingSalesSection: View {
     }
 }
 
-/// The latest three bookings, with a link to the security's Activity.
 struct HoldingBookingsSection: View {
     let facts: HoldingFacts
     let open: (PortfolioTransaction) -> Void
@@ -545,9 +509,6 @@ struct HoldingBookingsSection: View {
     }
 }
 
-/// A booking: its type, what it moves as Activity shows it, and its shares × price on its
-/// day below. A transfer's shares and a split's ratio are its trailing figure, so its line
-/// below is the day.
 private struct HoldingBookingRow: View {
     @Environment(AppModel.self) private var model
 
@@ -578,9 +539,6 @@ private struct HoldingBookingRow: View {
     }
 }
 
-// MARK: - Security
-
-/// The security's properties: ISIN, symbol, kind, depots, shares, own price and tag.
 struct HoldingSecuritySection: View {
     @Environment(AppModel.self) private var model
 
@@ -625,7 +583,6 @@ struct HoldingSecuritySection: View {
                         .monospacedDigit()
                         .foregroundStyle(.primary)
                 }
-                // Of the scope's priced value, as the Allocation legend shows it.
                 if facts.data.holdings.valueCents > 0 {
                     LabeledContent("Share") {
                         Text(AppFormatters.share(Double(holding.valueCents) / Double(facts.data.holdings.valueCents)))
@@ -638,7 +595,6 @@ struct HoldingSecuritySection: View {
             case nil:
                 EmptyView()
             case .failure:
-                // The security's own price, tag and notes come from a second request.
                 HStack(spacing: Spacing.m) {
                     Text("Couldn't load the own price, tag and notes")
                         .foregroundStyle(.secondary)
@@ -700,8 +656,6 @@ struct HoldingSecuritySection: View {
     }
 }
 
-/// A property's value with the mark of what a tap opens, as a form's rows show it: a sheet
-/// (›) or a menu (up and down chevrons).
 private struct EditableValue<Content: View>: View {
     enum Opens {
         case sheet, menu
@@ -721,7 +675,6 @@ private struct EditableValue<Content: View>: View {
     }
 }
 
-/// A figure and the words beside it, or under it when they don't fit on one line.
 struct FigureLine<Content: View>: View {
     @ViewBuilder let content: Content
 
@@ -730,7 +683,6 @@ struct FigureLine<Content: View>: View {
             HStack(spacing: Spacing.xs) {
                 content
             }
-            // A figure too wide even on its own line scales down, as the head's do.
             FittingAmount {
                 VStack(alignment: .leading, spacing: Spacing.xxs) {
                     content

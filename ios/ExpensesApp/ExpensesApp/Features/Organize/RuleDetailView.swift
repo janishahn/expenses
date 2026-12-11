@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// One rule, edited in place: when it applies, what it sets, and the recent
-/// transactions it would match. Each change saves the whole rule, one after another.
 struct RuleDetailView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -20,7 +18,6 @@ struct RuleDetailView: View {
     @State private var deleteError: String?
     @State private var matches: Result<RulePreview, APIErrorInfo>?
 
-    // In the order entered values apply, so a category chosen after a type change stays.
     private enum Field: CaseIterable, Hashable {
         case name
         case enabled
@@ -106,7 +103,6 @@ struct RuleDetailView: View {
                 commitName()
             }
         }
-        // Back can close the screen before the field reports losing focus.
         .onDisappear {
             commitName()
         }
@@ -129,8 +125,6 @@ struct RuleDetailView: View {
             }
         }
     }
-
-    // MARK: Sections
 
     private var head: some View {
         Section {
@@ -277,7 +271,6 @@ struct RuleDetailView: View {
                     ForEach(hiddenTags) { tag in
                         Text("Excluded with \(tag.name)").tag(Optional(tag.id))
                     }
-                    // A tag no longer hidden from budgets stays shown while the rule uses it.
                     if let current = rule.budgetExcludeTag, !hiddenTags.contains(where: { $0.id == current.id }) {
                         Text("Excluded with \(current.name)").tag(Optional(current.id))
                     }
@@ -322,8 +315,6 @@ struct RuleDetailView: View {
         .expensesRowBackground()
     }
 
-    // MARK: Saving
-
     private func shown(_ rule: RuleRow) -> RuleMutationRequest {
         saves.shown(RuleMutationRequest(rule))
     }
@@ -334,7 +325,6 @@ struct RuleDetailView: View {
         }, change)
     }
 
-    // A category of the other type could never apply, so a new type clears it.
     private func changeType(_ next: TransactionKind?, _ shown: RuleMutationRequest) {
         guard next != shown.transactionType else {
             return
@@ -379,7 +369,6 @@ struct RuleDetailView: View {
     }
 }
 
-/// A transaction a rule would match: its title, the category change, and its amount.
 private struct MatchRow: View {
     @Environment(\.colorScheme) private var scheme
 

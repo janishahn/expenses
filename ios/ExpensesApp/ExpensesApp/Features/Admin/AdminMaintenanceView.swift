@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Backups and repair jobs for the whole server, and purging old deleted transactions.
 struct AdminMaintenanceView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -104,7 +103,6 @@ struct AdminMaintenanceView: View {
         }
         .navigationTitle("Maintenance")
         .expensesScreenStyle()
-        // The count for other days must not show, or confirm a purge, while the new one loads.
         .onChange(of: days) {
             purgeCount = nil
         }
@@ -123,7 +121,6 @@ struct AdminMaintenanceView: View {
             }
             exportedFile = nil
         } onCancellation: { [exportedFile] in
-            // A canceled move leaves the file in the temporary directory.
             if let exportedFile {
                 try? FileManager.default.removeItem(at: exportedFile)
             }
@@ -144,7 +141,6 @@ struct AdminMaintenanceView: View {
         }
     }
 
-    // Zero until the count loads.
     private var purgeableCount: Int {
         guard case .success(let count) = purgeCount else {
             return 0

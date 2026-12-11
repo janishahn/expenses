@@ -82,7 +82,7 @@ API contracts, and tests for those facts.
   navigation titles. Use sentence case for section headers, form rows, body text,
   placeholders, empty-state titles, and descriptions.
 - Take padding and stack spacing from the `Spacing` scale in `Theme.swift`
-  (2, 4, 8, 12, 16, 20, 24). Snap a gap by its role; mark an optical one-off with
+  (2, 4, 8, 12, 16, 20, 24). Snap a gap by its role; name an optical one-off by
   its reason.
 - An inset that makes text as tall as a control is not a gap. Scale it with the
   control (`@ScaledMetric` on the same text style) instead of snapping it to a

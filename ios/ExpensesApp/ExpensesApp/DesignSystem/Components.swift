@@ -1,38 +1,29 @@
 import Charts
 import SwiftUI
 
-/// One category's part of a total, with its share already worded.
 struct CategoryShare: Identifiable {
     let id: String
     let categoryID: Int?
     let name: String
-    /// The category's palette slot; nil is gray.
     let color: Int?
     let cents: Int
     let share: String
 }
 
-/// At most this many categories keep their own color in a chart or legend; the rest
-/// share one gray Other.
 let chartCategoryLimit = 7
 
-// Other's id; the control character keeps it apart from any category name.
 private let otherShareID = "\u{0}other"
 
-/// Category shares as a donut, the largest seven by amount and the rest as Other, each
-/// named beside it.
 struct CategoryShareDonut<Center: View>: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
-    // The total in the middle grows with the text, so the ring does too.
     @ScaledMetric(relativeTo: .footnote) private var diameter = 112.0
 
     let slices: [CategoryShare]
     @ViewBuilder let center: Center
 
     var body: some View {
-        // At accessibility sizes the names go under the ring.
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.l))
             : AnyLayout(HStackLayout(spacing: Spacing.l))
@@ -74,7 +65,6 @@ struct CategoryShareDonut<Center: View>: View {
         slices.sorted { $0.cents > $1.cents }
     }
 
-    // The seven largest keep their color; the rest fold into Other.
     private var shownSlices: [CategoryShare] {
         let sorted = sorted
         guard sorted.count > chartCategoryLimit else {
@@ -86,7 +76,6 @@ struct CategoryShareDonut<Center: View>: View {
         return Array(sorted.prefix(chartCategoryLimit)) + [other]
     }
 
-    // Other names what it holds, with each amount.
     private func accessibilityValue(_ slice: CategoryShare) -> String {
         guard slice.id == otherShareID else {
             return model.amountString(slice.cents)
@@ -96,9 +85,6 @@ struct CategoryShareDonut<Center: View>: View {
     }
 }
 
-/// A euro amount that follows privacy mode. While amounts are hidden it shows a blurred
-/// fixed placeholder, so neither the digits nor the length of the real amount show.
-/// An amount never wraps, truncates or shrinks; a row that cannot fit it stacks instead.
 struct AmountText: View {
     @Environment(AppModel.self) private var model
 
@@ -106,7 +92,6 @@ struct AmountText: View {
     private let decimals: Bool
     private let currencyCode: String?
 
-    /// `signed` puts + or − in front, as for changes and nets.
     init(_ cents: Int, decimals: Bool = true, signed: Bool = false) {
         text = signed ? AppFormatters.signedEuros(cents, decimals: decimals) : AppFormatters.euros(cents, decimals: decimals)
         self.decimals = decimals
@@ -138,13 +123,11 @@ struct AmountText: View {
 }
 
 extension AppModel {
-    /// An amount for accessibility values and other plain strings, hidden in privacy mode.
     func amountString(_ cents: Int, decimals: Bool = true) -> String {
         amountsHidden ? AppLanguage.text("Hidden amount") : AppFormatters.euros(cents, decimals: decimals)
     }
 }
 
-// Blurs by a share of the line height, so large and small amounts look equally soft.
 private struct BlurredText: TextRenderer {
     var displayPadding: EdgeInsets {
         EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12)
@@ -159,8 +142,6 @@ private struct BlurredText: TextRenderer {
     }
 }
 
-/// A label with its figures on one line, or stacked when the line doesn't fit, as at
-/// large text sizes.
 struct AdaptiveRow<Leading: View, Trailing: View>: View {
     var alignment = VerticalAlignment.center
     @ViewBuilder let leading: Leading
@@ -171,8 +152,6 @@ struct AdaptiveRow<Leading: View, Trailing: View>: View {
             HStack(alignment: alignment, spacing: Spacing.s) {
                 leading
                 Spacer(minLength: 0)
-                // This line is only used when the figures fit whole, so a word between
-                // them, as in "72 € of 800 €", must not give way to the label.
                 trailing
                     .fixedSize()
             }
@@ -185,11 +164,6 @@ struct AdaptiveRow<Leading: View, Trailing: View>: View {
     }
 }
 
-/// A list row: an optional glyph, the title, a value or control at the trailing edge,
-/// and optional content under the title, such as a budget's bar. The glyph and the
-/// trailing value sit on the title's first line; the title takes the room up to the
-/// value and truncates there. At accessibility sizes the trailing part moves under the
-/// title, and the title wraps instead of truncating.
 struct TrailingRow<Glyph: View, Content: View, Trailing: View, Below: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     private let glyph: Glyph
@@ -225,7 +199,6 @@ struct TrailingRow<Glyph: View, Content: View, Trailing: View, Below: View>: Vie
                         content
                             .lineLimit(1)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        // The value keeps its full width; the title gives way.
                         trailing
                             .layoutPriority(1)
                     }
@@ -249,8 +222,6 @@ extension TrailingRow where Glyph == EmptyView, Below == EmptyView {
     }
 }
 
-/// Holds a row's leading symbol in a column that grows with the text size, so titles
-/// line up and a large symbol does not run into its title.
 private struct GlyphColumn: ViewModifier {
     @ScaledMetric private var width: CGFloat
 
@@ -263,8 +234,6 @@ private struct GlyphColumn: ViewModifier {
     }
 }
 
-/// Gives a view without text a first baseline half a cap height below its center, so a
-/// baseline-aligned row centers it on the letters of the first line at every text size.
 private struct FirstLineCentered: ViewModifier {
     @Environment(\.dynamicTypeSize) private var typeSize
     let style: UIFont.TextStyle
@@ -277,8 +246,6 @@ private struct FirstLineCentered: ViewModifier {
 }
 
 extension View {
-    /// Centers a shape, bitmap, or spinner on the first line of `style` text beside it in a
-    /// baseline-aligned row. Without it, the view's bottom edge sits on the baseline.
     func centeredOnFirstLine(_ style: UIFont.TextStyle) -> some View {
         modifier(FirstLineCentered(style: style))
     }
@@ -287,8 +254,6 @@ extension View {
         modifier(GlyphColumn(width: width, relativeTo: style))
     }
 
-    /// Widens a small control's touch area by `amount` on each side without moving it,
-    /// toward the 44-point minimum. Apply it to a button's label.
     func expandedTouchArea(_ amount: CGFloat = 12) -> some View {
         padding(amount)
             .contentShape(.rect)
@@ -296,8 +261,6 @@ extension View {
     }
 }
 
-/// An info button beside a label that opens an explanation in a popover, as the web's term
-/// popovers do. Explanations live here, not in footers or notes on the screen.
 struct InfoButton: View {
     let accessibilityLabel: String
     let text: String
@@ -317,18 +280,12 @@ struct InfoButton: View {
                 .foregroundStyle(.secondary)
                 .expandedTouchArea()
         }
-        // Borderless, so in a form row only the icon opens it.
         .buttonStyle(.borderless)
         .accessibilityLabel(accessibilityLabel)
-        // Below the icon: an icon near a sheet's top has no room above it, and beside it
-        // the popover's fixed width clips the text.
         .popover(isPresented: $showing, arrowEdge: .top) {
             Text(text)
                 .font(.subheadline)
-                // Color.primary, not the hierarchical .primary, which resolves to the gray of
-                // a section header the button sits in.
                 .foregroundStyle(Color.primary)
-                // The popover doesn't scroll; capped, the longest definition still fits a phone.
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .padding()
                 .fixedSize(horizontal: false, vertical: true)
@@ -337,7 +294,6 @@ struct InfoButton: View {
     }
 }
 
-/// Definitions of the web's glossary terms (`ui/src/app/terms.ts`), word for word.
 enum Glossary {
     static var comparison: String {
         AppLanguage.text("The chosen ETF's price change over the same range, from its first price if that comes later. An accumulating ETF's price includes its dividends; your return is after taxes and fees, the ETF's is not.")
@@ -350,7 +306,6 @@ enum Glossary {
     }
 }
 
-/// A section header that opens the full screen for its content.
 struct SectionLink: View {
     let title: String
     let destination: String
@@ -365,7 +320,6 @@ struct SectionLink: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
-            // The space between the title and the chevron opens it too.
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -373,8 +327,6 @@ struct SectionLink: View {
     }
 }
 
-/// Spent against a budget, with a tick at even pace through the period when it is
-/// under way. The tick reaches past the bar without making it taller.
 struct BudgetBar: View {
     @Environment(\.colorScheme) private var scheme
 
@@ -414,7 +366,6 @@ struct BudgetBar: View {
     }
 }
 
-/// A budget in a summary list: its scope, what is left or over, and the bar.
 struct BudgetPulseRow: View {
     @Environment(\.colorScheme) private var scheme
 
@@ -448,18 +399,12 @@ struct BudgetPulseRow: View {
     }
 }
 
-/// A transaction as one ledger line: category glyph, title, and amount. Income is
-/// green with a plus; an expense is ink with no sign. A reimbursed expense shows what it
-/// cost after reimbursements. Reimbursement income is muted, since its expense already
-/// counts it. Both carry the reimbursement mark.
 struct LedgerRow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
 
     enum Reimbursement {
-        /// An expense paid back in part or full, with what was charged.
         case reimbursed(chargedCents: Int)
-        /// Income that paid back an expense.
         case reimbursement
 
         init?(_ transaction: TransactionListItem) {
@@ -491,14 +436,12 @@ struct LedgerRow: View {
             iconKey: category?.icon,
             categoryName: category?.name,
             color: category?.color,
-            // Income's net is its amount.
             amountCents: transaction.netAmountCents,
             income: transaction.type == "income",
             reimbursement: Reimbursement(transaction)
         )
     }
 
-    /// `detail` is a second line, such as when a deleted transaction went to Trash.
     init(
         title: String,
         detail: String? = nil,
@@ -524,7 +467,6 @@ struct LedgerRow: View {
     var body: some View {
         TrailingRow {
             CategoryGlyph(categoryID: categoryID, iconKey: iconKey, name: categoryName, color: color)
-                // The glyph is the row's only sign of its category.
                 .accessibilityRepresentation {
                     Text(categoryName?.categoryDisplayName ?? AppLanguage.text("Uncategorized"))
                 }
@@ -575,7 +517,6 @@ struct LedgerRow: View {
 }
 
 extension View {
-    /// An alert for an action that failed, with the server's message.
     func failureAlert(_ title: String, message: Binding<String?>) -> some View {
         alert(
             title,
@@ -595,10 +536,8 @@ extension View {
     }
 }
 
-/// A one-line state inside a chart or card: loading, unavailable, or empty.
 struct ChartMessage: View {
     let text: String
-    /// The chart's own height, so the card keeps its size when the chart arrives.
     var minHeight: CGFloat = 120
 
     var body: some View {
@@ -608,7 +547,6 @@ struct ChartMessage: View {
     }
 }
 
-/// A screen's first load. The spinner waits 250 ms, so fast loads don't flash.
 struct LoadingStateSection: View {
     let title: String
     @State private var visible = false
@@ -628,7 +566,6 @@ struct LoadingStateSection: View {
     }
 }
 
-/// A screen that could not load, or has nothing to show. A failed load passes `retry`.
 struct UnavailableStateSection: View {
     let title: String
     let systemImage: String
@@ -655,8 +592,6 @@ struct UnavailableStateSection: View {
     }
 }
 
-/// A screen's filters in a sheet. Changes apply as they are made: Clear resets them
-/// and keeps the sheet open, and Done closes it.
 struct FilterSheet<Content: View>: View {
     @Environment(\.dismiss) private var dismiss
 
@@ -688,7 +623,6 @@ struct FilterSheet<Content: View>: View {
     }
 }
 
-/// Hides or shows every amount. It is the last item of each tab's More menu.
 struct HideAmountsButton: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -737,7 +671,6 @@ struct TagExclusionSection: View {
     }
 }
 
-/// A figure in a screen's summary: its label, the value, and an optional detail line.
 struct Metric<Value: View, Detail: View>: View {
     let label: String
     let value: Value
@@ -761,16 +694,11 @@ struct Metric<Value: View, Detail: View>: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
         }
-        // A grid row sizes before a detail wraps; without this the detail truncates
-        // and the value shrinks.
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-/// A head or summary amount at the reader's text size, or at a capped one when it is too wide
-/// for its place, as a value in the billions is at the accessibility sizes. The amount stays
-/// whole; rows keep `AmountText`'s own rule.
 struct FittingAmount<Amount: View>: View {
     @ViewBuilder let amount: Amount
 
@@ -784,7 +712,6 @@ struct FittingAmount<Amount: View>: View {
     }
 }
 
-/// Metrics in grid rows, or one under another at accessibility text sizes.
 struct MetricGrid<Rows: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @ViewBuilder let rows: Rows
@@ -799,7 +726,6 @@ struct MetricGrid<Rows: View>: View {
     }
 }
 
-/// The values at a chart's chosen point, floating over the chart.
 struct ChartTooltip<Rows: View>: View {
     let title: String
     @ViewBuilder let rows: Rows
@@ -813,8 +739,6 @@ struct ChartTooltip<Rows: View>: View {
         .font(.footnote)
         .padding(.horizontal, Spacing.m)
         .padding(.vertical, Spacing.s)
-        // Its ideal width, narrowed by `chartTooltip` to the plot's, where a long name
-        // truncates and the amounts stay whole.
         .fixedSize(horizontal: false, vertical: true)
         .background(.regularMaterial, in: .rect(cornerRadius: 10))
     }
@@ -830,7 +754,6 @@ struct TooltipRow<Value: View>: View {
     var body: some View {
         HStack(spacing: Spacing.s) {
             if let color {
-                // Resolved, so the material doesn't turn an ink line's dot grey.
                 Circle()
                     .fill(Color(color.resolve(in: environment)))
                     .frame(width: 7, height: 7)
@@ -845,14 +768,11 @@ struct TooltipRow<Value: View>: View {
 }
 
 extension View {
-    /// The values at a chart's chosen point, floating at the top of the plot beside it.
     func chartTooltip<X: Plottable, Tip: View>(at x: X?, @ViewBuilder tip: @escaping () -> Tip) -> some View {
         chartOverlay(alignment: .topLeading) { proxy in
             GeometryReader { geometry in
                 if let x, let plot = proxy.plotFrame, let position = proxy.position(forX: x) {
                     TooltipPlacement(x: position, plot: geometry[plot]) {
-                        // It stops growing where the capped charts' text does, so its
-                        // amounts stay whole at the largest sizes.
                         tip()
                             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                     }
@@ -863,11 +783,6 @@ extension View {
     }
 }
 
-/// Puts the tooltip at the plot's top beside `x`, on the side with more room and a
-/// fingertip's width away, so the finger on the point hides neither it nor the line next to
-/// the point. It stays within the plot, clear of the axis labels; where it can't fit beside
-/// the point, it keeps to that side's edge. One taller than the plot ends at the plot's foot
-/// and rises above it, so the date axis stays readable.
 private struct TooltipPlacement: Layout {
     let x: CGFloat
     let plot: CGRect
@@ -890,13 +805,10 @@ private struct TooltipPlacement: Layout {
     }
 }
 
-/// Whole-euro labels on three grid lines, for amount charts. While amounts
-/// are hidden only the grid lines show.
 private struct AmountYAxis: ViewModifier {
     @Environment(AppModel.self) private var model
 
     func body(content: Content) -> some View {
-        // Read here, so the chart redraws its axis when Hide Amounts changes.
         let hidden = model.amountsHidden
         content.chartYAxis {
             AxisMarks(values: .automatic(desiredCount: 3)) { value in
@@ -922,7 +834,6 @@ struct ChartLegendItem: View {
         case line
         case dash
         case area
-        /// The dashed outline around a period in progress.
         case outline
     }
 
@@ -961,7 +872,6 @@ struct ChartLegendItem: View {
     }
 }
 
-/// A chart's legend items in one row, or one per line when the row doesn't fit.
 struct ChartLegend<Items: View>: View {
     @ViewBuilder let items: Items
 
@@ -978,8 +888,6 @@ struct ChartLegend<Items: View>: View {
 }
 
 
-/// A sign-in screen: the form sits mid-screen and its buttons in a bottom bar, within
-/// reach of a thumb. The bar rides above the keyboard.
 struct AuthScreen<Content: View, Actions: View>: View {
     @ViewBuilder let content: Content
     @ViewBuilder let actions: Actions
@@ -1006,7 +914,6 @@ struct AuthScreen<Content: View, Actions: View>: View {
     }
 }
 
-/// Form rows on one rounded card with separators between them, as in a Form section.
 struct AuthCard<Rows: View>: View {
     @Environment(\.colorScheme) private var scheme
     @ViewBuilder let rows: Rows
@@ -1027,8 +934,6 @@ struct AuthCard<Rows: View>: View {
     }
 }
 
-/// A sign-in screen's main button. The ink tint is light in dark mode, so the label
-/// takes the page color.
 struct AuthPrimaryButton: View {
     @Environment(\.colorScheme) private var scheme
     let title: String
@@ -1051,7 +956,6 @@ struct AuthPrimaryButton: View {
     }
 }
 
-/// A full-width text button below a sign-in screen's main button.
 struct AuthTextButton<Label: View>: View {
     let action: () -> Void
     @ViewBuilder let label: Label
@@ -1066,15 +970,12 @@ struct AuthTextButton<Label: View>: View {
 }
 
 extension View {
-    /// A Form-height row on an `AuthCard`.
     func authRow() -> some View {
         padding(.horizontal, 16)
             .padding(.vertical, Spacing.m)
             .frame(minHeight: 52)
     }
 
-    /// A field's `AuthCard` row, which focuses the field from anywhere in the row as a
-    /// Form row does.
     func authFieldRow<Field: Hashable>(_ field: Field, focus: FocusState<Field?>.Binding) -> some View {
         focused(focus, equals: field)
             .authRow()

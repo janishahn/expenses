@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Which backend, model, and thinking level each AI feature uses, for the whole server.
 struct AdminAIView: View {
     @Environment(AppModel.self) private var model
 
@@ -70,7 +69,6 @@ struct AdminAIView: View {
         return Section(feature.name) {
             Toggle("On", isOn: choice.enabled)
 
-            // A model belongs to one backend, so switching backend clears it.
             Picker("Backend", selection: Binding(
                 get: { choice.wrappedValue.backend },
                 set: { choice.wrappedValue.backend = $0; choice.wrappedValue.model = "" }
@@ -134,7 +132,6 @@ struct AdminAIView: View {
         guard !Task.isCancelled else {
             return
         }
-        // A refresh keeps unsaved edits.
         var edited = false
         if case .success(let previous) = stored {
             edited = choices != previous.features
@@ -150,7 +147,6 @@ struct AdminAIView: View {
         }
     }
 
-    // Lists the models of each chosen backend once; a failed listing stays until a refresh.
     private func loadModels() async {
         for backend in Set(choices.map(\.backend)) where !backend.isEmpty && catalogs[backend] == nil {
             let result = await model.chart { try await $0.adminAIModels(backend: backend, token: $1) }

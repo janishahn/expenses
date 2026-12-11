@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// Bank statement rows checked one by one against tracked transactions. It never compares
-/// totals: a statement covers one account, while the app may track several.
 struct ReconciliationView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -17,7 +15,6 @@ struct ReconciliationView: View {
     @State private var pending = false
     @State private var failure: BankRowFailure?
     @State private var changed = 0
-    // Counts the reloads, so a page requested before one isn't appended to the rows it replaced.
     @State private var reloads = 0
 
     private struct Query: Hashable {
@@ -77,7 +74,6 @@ struct ReconciliationView: View {
                     NextPageSection(page: loaded.pages) {
                         await loadNextPage()
                     }
-                    // A reload drops a page that was loading, so the page loads again.
                     .id(reloads)
                 }
             }
@@ -320,19 +316,16 @@ struct ReconciliationView: View {
         }
     }
 
-    // "Rewe weekly shop on 3 Dec" dates the transaction itself, which can differ from the booking day.
     private func transactionLine(_ transaction: BankReconciliationTransaction) -> String {
         "\(transaction.displayTitle) on \(AppFormatters.shortDay(AppFormatters.localDay(transaction.date)))"
     }
 
     private func resolvedDetail(_ row: BankStatementRow, resolution: BankRowResolution) -> String {
         let day = AppFormatters.shortDay(AppFormatters.localDay(row.bookingDate))
-        // The glyph (link, plus, eye-slash) and the Resolved segment already say what happened.
         switch resolution {
         case .matched, .created:
             return row.suggestedTransaction.map(transactionLine) ?? day
         case .ignored:
-            // The eye-slash glyph already says Ignored, so the line gives the reason.
             return row.ignoreReason.map { "\($0) on \(day)" } ?? AppLanguage.text("Ignored")
         }
     }
@@ -420,7 +413,6 @@ struct ReconciliationView: View {
         await run(AppLanguage.text("Couldn't reopen the row")) { await model.reopenBankRow(row, trashCreatedTransaction: false) }
     }
 
-    // One action at a time, so a second tap can't send it again before the rows reload.
     private func run(_ failedTitle: String, _ action: () async -> Bool) async {
         guard !pending else {
             return
@@ -430,7 +422,6 @@ struct ReconciliationView: View {
         if await action() {
             changed += 1
         } else if failure == nil {
-            // An action may have set a more specific failure already.
             failure = BankRowFailure(title: failedTitle, message: model.lastError?.message ?? AppLanguage.text("The bank row could not be updated."))
         }
         await reload()
@@ -523,7 +514,6 @@ extension BankReconciliationTransaction {
         title.flatMap { $0.isEmpty ? nil : $0 } ?? AppLanguage.text("Untitled transaction")
     }
 
-    /// How far the transaction's date is from the booking: "same day", "2 days earlier".
     var dayDistance: String {
         if dateDeltaDays == 0 {
             return AppLanguage.text("Same day")
@@ -536,7 +526,6 @@ extension BankReconciliationTransaction {
     }
 }
 
-/// A bank row's name: the payee, else the booking text or purpose.
 private func bankRowTitle(payee: String?, bookingText: String?, purpose: String?) -> String {
     [payee, bookingText, purpose].compactMap { $0 }.first { !$0.isEmpty } ?? AppLanguage.text("Bank transaction")
 }
@@ -545,7 +534,6 @@ func rowCount(_ count: Int) -> String {
     count == 1 ? AppLanguage.text("1 row") : AppLanguage.text("\(count) rows")
 }
 
-/// A bank amount in its own currency; income is green with a plus.
 struct BankAmount: View {
     @Environment(\.colorScheme) private var scheme
 
@@ -563,7 +551,6 @@ private struct BankRowLabel: View {
     let row: BankStatementRow
     let symbol: String
     let detail: String
-    /// Resolved rows: the outcome the glyph shows, such as Ignored, for VoiceOver.
     var outcome: String? = nil
 
     var body: some View {
@@ -577,7 +564,6 @@ private struct BankRowLabel: View {
         } content: {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(row.title)
-                // "Salary transfer - ACME GmbH on 2 Dec" wraps rather than lose its date.
                 Text(detail)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -590,7 +576,6 @@ private struct BankRowLabel: View {
     }
 }
 
-/// The ignore reasons, with a last item for a reason of one's own.
 struct BankRowIgnoreMenu: View {
     let ignore: (String) -> Void
     let otherReason: () -> Void
@@ -601,7 +586,6 @@ struct BankRowIgnoreMenu: View {
         let symbol: String
     }
 
-    // The values match the web's, so a reason reads the same everywhere.
     private static var reasons: [Reason] { [
         Reason(title: AppLanguage.text("Cash Withdrawal"), value: "Cash withdrawal", symbol: "banknote"),
         Reason(title: AppLanguage.text("Transfer Between My Accounts"), value: "Transfer between my accounts", symbol: "arrow.left.arrow.right"),
@@ -625,7 +609,6 @@ struct BankRowIgnoreMenu: View {
     }
 }
 
-/// A bank row action that asks for more first.
 enum BankRowPrompt: Identifiable {
     case create(BankStatementRow)
     case ignore(BankStatementRow)
@@ -643,16 +626,12 @@ enum BankRowPrompt: Identifiable {
     }
 }
 
-/// A bank row action that failed; the title names the action.
 struct BankRowFailure {
     let title: String
     let message: String
 }
 
 extension View {
-    /// Presents `prompt`: the create sheet, a reason for ignoring, or what happens to a
-    /// created transaction when its row reopens. `onDone` runs after the action, with
-    /// whether it succeeded.
     func bankRowPrompt(
         _ prompt: Binding<BankRowPrompt?>,
         failure: Binding<BankRowFailure?>,

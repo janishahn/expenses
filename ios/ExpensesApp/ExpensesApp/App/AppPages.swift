@@ -1,7 +1,5 @@
 import Foundation
 
-/// A page of the app: a tab, or a row in More. The tab bar follows the user's modules and
-/// stored choice as the web's `nav.ts` does.
 enum AppDestination: String, CaseIterable, Identifiable {
     case dashboard
     case transactions
@@ -34,8 +32,6 @@ enum AppDestination: String, CaseIterable, Identifiable {
     static let manage: [AppDestination] = [.recurring, .templates, .rules, .categories, .tags]
     static let tools: [AppDestination] = [.whatIf, .reconcile, .reports, .digest, .assistant]
 
-    /// Every page the tab bar and More can hold, in the web's order, for the modules and AI
-    /// features that are on.
     static func available(_ modules: AppModules, aiFeatures: [String]) -> [AppDestination] {
         let pages = (modules.expenses ? expensesPrimary : [])
             + (modules.portfolio ? portfolioPages : [])
@@ -47,9 +43,6 @@ enum AppDestination: String, CaseIterable, Identifiable {
         modules.expenses ? [.dashboard, .transactions, .budgets, .insights] : [.portfolio, .portfolioActivity, .portfolioDividends]
     }
 
-    /// The tabs before More: the stored choice without pages that are off, or the default when
-    /// none of it is left. When the modules that are off took some of the choice, with the
-    /// portfolio alone, Portfolio leads what is left.
     static func tabs(stored: [PhoneTab]?, modules: AppModules, aiFeatures: [String]) -> [AppDestination] {
         let available = available(modules, aiFeatures: aiFeatures)
         let chosen = (stored ?? []).compactMap(AppDestination.init(phoneTab:)).filter(available.contains)
@@ -86,7 +79,6 @@ enum AppDestination: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The stored name of a page the tab bar can hold.
     var phoneTab: PhoneTab? {
         PhoneTab.allCases.first { AppDestination(phoneTab: $0) == self }
     }
@@ -119,7 +111,6 @@ enum AppDestination: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The name where a portfolio sub-page stands without Portfolio, as in the tab picker.
     var fullTitle: String {
         switch self {
         case .portfolioActivity: AppLanguage.text("Portfolio Activity")
@@ -157,7 +148,6 @@ enum AppDestination: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The page an Assistant link names, as in [Budgets](page:budgets).
     init?(pageName: String) {
         switch pageName {
         case "dashboard": self = .dashboard

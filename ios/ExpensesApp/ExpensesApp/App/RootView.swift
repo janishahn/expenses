@@ -7,7 +7,6 @@ struct RootView: View {
     @AppStorage(AppLanguage.preferenceKey) private var language = AppLanguage.system
 
     @State private var selectedTab: AppDestination?
-    // Each tab's stack, and More's under `.more`.
     @State private var paths: [AppDestination: NavigationPath] = [:]
     @State private var transactionsSelecting = false
     @State private var budgetsMonth = CalendarMonth.current
@@ -31,21 +30,32 @@ struct RootView: View {
         .id(language)
         .preferredColorScheme(colorScheme(for: model.appearancePreference))
         .onChange(of: model.hasSession) { _, hasSession in
-            // The next session starts on its first tab, not where the last one ended.
-            if !hasSession {
-                selectedTab = nil
-                paths = [:]
-                transactionsSelecting = false
-                budgetsMonth = .current
-            }
+            sessionChanged(hasSession)
         }
         .onChange(of: scenePhase) { _, phase in
-            model.assistantSceneChanged(active: phase == .active, background: phase == .background)
+            sceneChanged(phase)
         }
         .task {
-            await model.testConnection()
-            await model.loadCurrentSession()
+            await start()
         }
+    }
+
+    private func sessionChanged(_ hasSession: Bool) {
+        if !hasSession {
+            selectedTab = nil
+            paths = [:]
+            transactionsSelecting = false
+            budgetsMonth = .current
+        }
+    }
+
+    private func sceneChanged(_ phase: ScenePhase) {
+        model.assistantSceneChanged(active: phase == .active, background: phase == .background)
+    }
+
+    private func start() async {
+        await model.testConnection()
+        await model.loadCurrentSession()
     }
 
     private var primaryTabs: some View {
@@ -63,8 +73,6 @@ struct RootView: View {
         .environment(\.openAppPage, OpenAppPage(open: openPage))
     }
 
-    // The chosen tab while it is still one, else the first: a module switched off or a new
-    // tab choice may take the chosen one away.
     private var shownTab: AppDestination {
         if let selectedTab, selectedTab == .more || tabs.contains(selectedTab) {
             return selectedTab
@@ -76,7 +84,6 @@ struct RootView: View {
         Binding(get: { paths[destination] ?? NavigationPath() }, set: { paths[destination] = $0 })
     }
 
-    // A tab's stack, which also pushes and presents the portfolio's screens.
     private func stack<Root: View>(_ destination: AppDestination, @ViewBuilder root: () -> Root) -> some View {
         NavigationStack(path: path(destination)) {
             root()
@@ -85,7 +92,6 @@ struct RootView: View {
         .portfolioNavigator(path: path(destination))
     }
 
-    // Opens a page the Assistant links to. A page outside the tabs opens in More.
     private func openPage(_ name: String) -> Bool {
         if name == "trash" {
             guard model.modules.expenses else {
@@ -94,7 +100,6 @@ struct RootView: View {
             open(.transactions, then: [TransactionsRoute.trash])
             return true
         }
-        // Pages of a module that is off don't open.
         guard let destination = AppDestination(pageName: name),
               available.contains(destination) || destination == .settings || destination == .uncategorized && model.modules.expenses else {
             return false
@@ -110,8 +115,6 @@ struct RootView: View {
         return true
     }
 
-    // Opens a page at its root: its tab, else in More. Opened from a page in More, such as
-    // the Assistant, it goes on top, so Back returns there.
     private func open(_ destination: AppDestination, then routes: [any Hashable] = []) {
         transactionsSelecting = false
         if tabs.contains(destination) {
@@ -128,13 +131,11 @@ struct RootView: View {
         }
     }
 
-    // Opens Transactions at its root on this query.
     private func openTransactions(_ query: TransactionQuery) {
         model.transactionQuery = query
         open(.transactions)
     }
 
-    // Opens Budgets at its root on this month.
     private func openBudgets(_ month: CalendarMonth) {
         budgetsMonth = month
         open(.budgets)
@@ -191,7 +192,6 @@ struct RootView: View {
         case .settings:
             SettingsView()
         case .assistant:
-            // Pushed in More, the chat takes the whole screen; as a tab it keeps the tab bar.
             AssistantView()
                 .toolbar(tabs.contains(.assistant) ? .automatic : .hidden, for: .tabBar)
         case .more:
@@ -203,7 +203,6 @@ struct RootView: View {
         let others = available.filter { !tabs.contains($0) }
         return NavigationStack(path: path(.more)) {
             List {
-                // Transactions to file come first while there are any.
                 if model.modules.expenses && model.uncategorizedCount > 0 {
                     moreDestinationSection(nil, destinations: [.uncategorized])
                 }

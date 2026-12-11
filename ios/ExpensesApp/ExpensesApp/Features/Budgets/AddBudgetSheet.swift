@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// Adds a monthly or annual budget, for all expense categories or one category, from a
-/// start period with an optional end.
 struct AddBudgetSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -116,12 +114,10 @@ struct AddBudgetSheet: View {
         .onChange(of: end) { formError = nil }
     }
 
-    // The period kind and start are defaults, so they alone are no input to lose.
     private var hasInput: Bool {
         !amount.isEmpty || categoryID != nil || end != nil
     }
 
-    // A new period kind starts at the shown month or year, with no end.
     private var yearlySelection: Binding<Bool> {
         Binding(
             get: { yearly },
@@ -192,7 +188,6 @@ struct AddBudgetSheet: View {
     }
 }
 
-/// A month, or a year for an annual budget, picked on wheels.
 private struct PeriodPopover: View {
     @Environment(\.dismiss) private var dismiss
 

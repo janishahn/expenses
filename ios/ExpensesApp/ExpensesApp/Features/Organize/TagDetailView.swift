@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// One tag, edited in place: its name, budgets, filter menus and auto-add days, with
-/// what it spent in the Tags period, where, and its latest transactions.
 struct TagDetailView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -118,7 +116,6 @@ struct TagDetailView: View {
                 commitName()
             }
         }
-        // Back can close the screen before the field reports losing focus.
         .onDisappear {
             commitName()
         }
@@ -146,8 +143,6 @@ struct TagDetailView: View {
         }
     }
 
-    // MARK: Sections
-
     private func head(_ tag: TagRow) -> some View {
         Section {
             VStack(alignment: .leading, spacing: Spacing.xs) {
@@ -155,7 +150,6 @@ struct TagDetailView: View {
                     .focused($nameFocused)
                     .detailNameField($nameDraft) { nameFocused = false }
                     .fieldError(saves.errors[.name])
-                // At accessibility sizes the label goes under the amount.
                 let layout = typeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
                     : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Spacing.s))
@@ -278,8 +272,6 @@ struct TagDetailView: View {
             .expensesRowBackground()
         }
     }
-
-    // MARK: Saving
 
     private func shown(_ tag: TagRow) -> TagMutationRequest {
         saves.shown(TagMutationRequest(tag))

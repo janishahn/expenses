@@ -1,20 +1,14 @@
-// Owner: B
 import Charts
 import SwiftUI
 
-/// The security's price over a range, with its buys and sells on the line and the average
-/// cost per share held as a dashed level. 1D and 1W draw delayed intraday prices; 1W falls
-/// back to daily closes without them.
 struct HoldingPriceSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
 
     let facts: HoldingFacts
-    // Bumped by pull to refresh, which reloads the intraday prices too.
     let refreshes: Int
 
     @State private var selection = PortfolioRangeSelection(.oneYear)
-    // The intraday prices with the range they were asked for.
     @State private var intraday: (range: IntradayRange, result: Result<PortfolioInstrumentIntraday, APIErrorInfo>)?
     @State private var selected: Int?
 
@@ -30,7 +24,6 @@ struct HoldingPriceSection: View {
         let intradayPoints = try? shownIntraday?.get().points
         let plot = PricePlot(range: selection.range, history: facts.data.history, intraday: intradayPoints, bookings: facts.bookings)
         let cost = plot.flatMap { averageCost($0) }
-        // A security that never had a price has no range to choose.
         let neverPriced = facts.data.history.prices.isEmpty && (intradayPoints ?? []).isEmpty
         Section("Price") {
             VStack(alignment: .leading, spacing: Spacing.m) {
@@ -42,7 +35,6 @@ struct HoldingPriceSection: View {
                     chart(plot, cost: cost)
                     legend(plot, cost: cost)
                 } else if neverPriced {
-                    // One line: the warning above already offers Set Symbol and Set Price.
                     Text(emptyText(neverPriced: true))
                         .foregroundStyle(.secondary)
                 } else {
@@ -67,9 +59,6 @@ struct HoldingPriceSection: View {
         }
     }
 
-    // The latest quote as quoted, also once no shares are held: the holding's price with its
-    // time, else the last close. The holding's price counts the shares held, which differ from
-    // the quote's after a split booked since; an intraday price is never before one.
     @ViewBuilder
     private var latest: some View {
         if let price = facts.holding?.price, let at = price.at {
@@ -91,7 +80,6 @@ struct HoldingPriceSection: View {
         }
     }
 
-    // The intraday prices of the range shown, once loaded; another range's never stand in.
     private var shownIntraday: Result<PortfolioInstrumentIntraday, APIErrorInfo>? {
         guard let range = selection.range.intraday, let intraday, intraday.range == range else {
             return nil
@@ -112,18 +100,12 @@ struct HoldingPriceSection: View {
         return selection.range == .oneDay ? AppLanguage.text("No prices today yet") : AppLanguage.text("No prices in this range")
     }
 
-    // The average cost per share held as a level beside the daily prices. It leaves the chart
-    // while a split is pending, since the quotes then count other shares. It starts when the
-    // oldest share held was bought, and at the latest split booked so far in any depot (shares
-    // moved in keep their purchase date), before which the quotes count the old shares. A
-    // single point draws no line, so it leaves the chart.
     private func averageCost(_ plot: PricePlot) -> [Int?]? {
         guard selection.range.intraday == nil, let holding = facts.holding, holding.pendingSplit == nil, let micros = facts.averageCostMicros else {
             return nil
         }
         let firstLot = holding.accounts.flatMap { $0.lots.map(\.acquiredOn) }.min() ?? .distantPast
         let today = PortfolioDay.today
-        // Splits in the real depots, and in the paper depot shown; another paper depot's never count.
         let paper = Set(facts.data.depots.filter(\.isPaper).map(\.id))
         let lastSplit = facts.data.bookings
             .filter { $0.kind == .split && $0.occurredOn <= today && (!paper.contains($0.accountID) || $0.accountID == facts.data.scope) }
@@ -139,12 +121,9 @@ struct HoldingPriceSection: View {
         let shown = selected.map { min(max($0, 0), last) }
         let hidden = model.amountsHidden
         let domain = priceDomain(plot)
-        // An average cost outside the prices' scale sits on its edge, labelled with its value.
         let costLevel = cost?.compactMap(\.self).first
         let pinnedCost = costLevel.map { min(max(euros($0), domain.lowerBound), domain.upperBound) }
         let costPinned = costLevel.map { !domain.contains(euros($0)) } ?? false
-        // Its label goes at the end of the level where the prices keep further from that edge,
-        // so it doesn't cover the line. A label is about a quarter of the plot wide.
         let costIndexes = cost?.indices.filter { cost?[$0] != nil } ?? []
         let labelSpan = max(plot.values.count / 4, 1)
         func clearance(_ indexes: ArraySlice<Int>) -> Double {
@@ -159,7 +138,6 @@ struct HoldingPriceSection: View {
                     .accessibilityLabel(plot.labels[index])
                     .accessibilityValue(accessibleValue(plot, cost: cost, index))
             }
-            // A single price draws no line, so it shows as a point.
             if plot.values.count == 1 {
                 PointMark(x: .value(AppLanguage.text("Point"), 0), y: .value(AppLanguage.text("Price"), euros(plot.values[0])))
                     .foregroundStyle(Color.primary)
@@ -212,7 +190,6 @@ struct HoldingPriceSection: View {
             AxisMarks(values: plot.ticks) { value in
                 AxisGridLine()
                 if let index = value.as(Int.self) {
-                    // The first and last labels keep inside the plot.
                     AxisValueLabel(anchor: index == 0 ? .topLeading : index == last ? .topTrailing : .top) {
                         Text(plot.axisLabel(index))
                     }
@@ -222,7 +199,6 @@ struct HoldingPriceSection: View {
         .chartYAxis {
             AxisMarks(values: .automatic(desiredCount: 3)) { value in
                 AxisGridLine()
-                // Prices hide with the amounts.
                 if !hidden, let euros = value.as(Double.self) {
                     AxisValueLabel {
                         Text(axisPrice(euros, plot: plot))
@@ -255,7 +231,6 @@ struct HoldingPriceSection: View {
 
     @ViewBuilder
     private func legend(_ plot: PricePlot, cost: [Int?]?) -> some View {
-        // A buy or sell entry only for the marks the range draws.
         let buys = plot.markers.contains { !$0.sell }
         let sells = plot.markers.contains(where: \.sell)
         ChartLegend {
@@ -272,8 +247,6 @@ struct HoldingPriceSection: View {
         }
     }
 
-    // A booking on a day without a price of its own, such as a Saturday, sits on the price
-    // before it and names its own day.
     private func bookingLabel(_ booking: PortfolioTransaction, plot: PricePlot, _ index: Int) -> String {
         booking.occurredOn == plot.days[index] ? booking.kind.label : "\(booking.kind.label) on \(AppFormatters.portfolioShortDate(booking.occurredOn))"
     }
@@ -289,8 +262,6 @@ struct HoldingPriceSection: View {
         return parts.joined(separator: ", ")
     }
 
-    // The prices' own scale in euros, with a little room above and below, so the line fills
-    // the plot.
     private func priceDomain(_ plot: PricePlot) -> ClosedRange<Double> {
         let low = euros(plot.values.min() ?? 0)
         let high = euros(plot.values.max() ?? 0)
@@ -302,30 +273,22 @@ struct HoldingPriceSection: View {
         Double(micros) / 1_000_000
     }
 
-    // At the precision prices use on a narrow scale, such as a bond's or a cheap stock's;
-    // whole euros otherwise.
     private func axisPrice(_ euros: Double, plot: PricePlot) -> String {
         let span = Double((plot.values.max() ?? 0) - (plot.values.min() ?? 0)) / 1_000_000
         return span < 10 ? AppFormatters.price(Int((euros * 1_000_000).rounded())) : AppFormatters.euros(Int((euros * 100).rounded()), decimals: false)
     }
 }
 
-/// The points one range of the price chart draws, by index, so a week's nights and weekends
-/// leave no gaps.
 struct PricePlot {
     struct Marker: Hashable {
         let index: Int
         let sell: Bool
     }
 
-    /// Prices in micros.
     let values: [Int]
-    /// Each point's day, as an API day.
     let days: [Date]
-    /// Each point's name in the tooltip: "6 Nov 2026", or "Fri 6 Sep, 14:20" for intraday.
     let labels: [String]
     let intraday: Bool
-    /// The buys and sells drawn at each point.
     let bookingsAt: [Int: [PortfolioTransaction]]
     let ticks: [Int]
     private let axisLabels: [String]
@@ -342,12 +305,10 @@ struct PricePlot {
         axisLabels[index]
     }
 
-    /// Nil when the range has nothing to draw.
     init?(range: PortfolioRange, history: PortfolioPriceHistory, intraday: [PortfolioPriceIntradayPoint]?, bookings: [PortfolioTransaction]) {
         if let intraday, !intraday.isEmpty {
             let points = thinned(intraday)
             let days = points.map { PortfolioDay.fromLocal($0.at) }
-            // A day's bookings sit at its first point.
             let firstOfDay = days.indices.map { $0 == 0 || days[$0 - 1] != days[$0] ? days[$0] : nil }
             values = points.map(\.priceMicros)
             self.days = days
@@ -368,7 +329,6 @@ struct PricePlot {
         }
         let start = PortfolioRangeSelection(range).window().start
         let all = history.prices.filter { start == nil || $0.on >= start! }
-        // Thinning keeps each trade's close, so its marker and tooltip keep the trade's day.
         let tradeCloses = Self.bookingIndexes(all.map(\.on), bookings: bookings, at: Self.lastOnOrBefore)
         let points = thinned(all, keep: { tradeCloses[$0] != nil })
         guard !points.isEmpty else {
@@ -380,7 +340,6 @@ struct PricePlot {
         labels = days.map(AppFormatters.portfolioDate)
         self.intraday = false
         bookingsAt = Self.bookingIndexes(days, bookings: bookings, at: Self.lastOnOrBefore)
-        // Labelled as the other portfolio charts' date axes.
         let dateTicks = portfolioDateTicks(days, daily: true)
         var axisLabels = days.map { _ in "" }
         for tick in dateTicks {
@@ -390,7 +349,6 @@ struct PricePlot {
         ticks = dateTicks.map(\.index)
     }
 
-    // Buys and sells on the line; a trade dated after today has no price yet and no place.
     private static func bookingIndexes<Day>(
         _ days: [Day],
         bookings: [PortfolioTransaction],
@@ -406,18 +364,15 @@ struct PricePlot {
         return at
     }
 
-    // The last close on or before the booking's day; none before the first.
     private static func lastOnOrBefore(_ booking: PortfolioTransaction, _ days: [Date]) -> Int? {
         days.lastIndex { $0 <= booking.occurredOn }
     }
 
-    // Three labelled points: the first, the middle and the last.
     private static func ticks(count: Int) -> [Int] {
         count < 3 ? Array(0..<count) : [0, (count - 1) / 2, count - 1]
     }
 }
 
-/// A buy as a filled dot, a sell as a ring, on the price line.
 private struct BookingMark: View {
     @Environment(\.colorScheme) private var scheme
 

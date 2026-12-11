@@ -1,8 +1,5 @@
-// Owner: A
 import SwiftUI
 
-/// Sets the ETF the return compares with by its ISIN, for one the Compare With menu doesn't
-/// offer. The server fetches its prices back to the first booking after it answers.
 struct OverviewCompareSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -79,7 +76,6 @@ struct OverviewCompareSheet: View {
             return
         }
         current = result
-        // A comparison set by its ISIN starts the field; a preset's is in the menu.
         if case .success(let preferences) = result, let benchmark = preferences.benchmark,
            !BenchmarkPreset.all.contains(where: { $0.isin == benchmark.isin }) {
             isin = benchmark.isin
@@ -105,7 +101,6 @@ struct OverviewCompareSheet: View {
     }
 }
 
-/// One target share per tag, together at most 100 %.
 struct OverviewTargetsSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -113,7 +108,6 @@ struct OverviewTargetsSheet: View {
     let tags: [String]
     let targets: [PortfolioTagTarget]
 
-    // Edited fields; the others show the saved target.
     @State private var drafts: [String: String] = [:]
     @State private var formError: String?
     @State private var working = false
@@ -185,7 +179,6 @@ struct OverviewTargetsSheet: View {
         drafts[tag] ?? AppFormatters.scaledInput(targets.first { $0.tag == tag }?.targetBP ?? 0, places: 2)
     }
 
-    // A percent with up to two decimals as basis points; an empty field is no target.
     private func parse(_ text: String) -> Int? {
         text.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : AppFormatters.parseScaled(text, places: 2)
     }
@@ -205,7 +198,6 @@ struct OverviewTargetsSheet: View {
     }
 }
 
-/// Every month's or year's gain and time-weighted return, newest first.
 struct OverviewReturnsList: View {
     let route: OverviewReturnsRoute
 
@@ -213,7 +205,6 @@ struct OverviewReturnsList: View {
         List {
             Section {
                 ForEach(Array(route.periods.enumerated().reversed()), id: \.offset) { index, period in
-                    // The latest period is in progress.
                     let title = index == route.periods.count - 1 ? AppLanguage.text("\(overviewPeriodTitle(period)) so far") : overviewPeriodTitle(period)
                     TrailingRow {
                         EmptyView()
@@ -242,8 +233,6 @@ struct OverviewReturnsList: View {
     }
 }
 
-// MARK: - CFDs
-
 enum CfdSheetMode: Identifiable, Hashable {
     case add
     case edit(PortfolioCfd)
@@ -268,7 +257,6 @@ enum CfdFeeSheetMode: Identifiable, Hashable {
     }
 }
 
-/// Adds a CFD with the figures the broker shows, or changes, closes, or deletes one.
 struct CfdSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -276,7 +264,6 @@ struct CfdSheet: View {
     let depotID: Int
     let mode: CfdSheetMode
 
-    // Currencies a margin can be kept in; each needs a rate to euros on Yahoo.
     private static let marginCurrencies = ["USD", "EUR", "GBP", "CHF"]
 
     private struct Fields: Equatable {
@@ -284,7 +271,6 @@ struct CfdSheet: View {
         var direction = CfdDirection.long
         var units = ""
         var openPrice = ""
-        // Days are local noon, as the date pickers show them.
         var openedOn = PortfolioDay.toLocal(PortfolioDay.today)
         var margin = ""
         var marginCurrency = "USD"
@@ -303,8 +289,6 @@ struct CfdSheet: View {
 
     private let initial: Fields
     @State private var fields: Fields
-    // The symbol the underlying was looked up for, once a new one is entered; an edited CFD's
-    // own symbol needs no lookup.
     @State private var checked = ""
     @State private var lookup: Result<PortfolioMarketSeriesLookup, APIErrorInfo>?
     @State private var errors: [Field: String] = [:]
@@ -347,7 +331,6 @@ struct CfdSheet: View {
         fields != initial
     }
 
-    // The underlying's currency, which its prices are in.
     private var currency: String? {
         (try? lookup?.get())?.currency ?? cfd?.series.currency
     }
@@ -490,7 +473,6 @@ struct CfdSheet: View {
         }
     }
 
-    // The looked-up underlying's latest close, or an edited CFD's own price.
     private var shownPrice: (micros: Int, currency: String)? {
         if case .success(let found) = lookup {
             return (found.priceMicros, found.currency)
@@ -621,8 +603,6 @@ struct CfdSheet: View {
     }
 }
 
-/// A charge on the depot's CFDs of one underlying, such as overnight financing, as the broker
-/// reports it. A booked fee can only be deleted.
 struct CfdFeeSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -641,7 +621,6 @@ struct CfdFeeSheet: View {
     @State private var committed = 0
     @FocusState private var amountFocused: Bool
 
-    // Each underlying once, by its symbol.
     private var underlyings: [PortfolioMarketSeries] {
         var seen = Set<String>()
         return cfds.map(\.series).filter { seen.insert($0.symbol).inserted }

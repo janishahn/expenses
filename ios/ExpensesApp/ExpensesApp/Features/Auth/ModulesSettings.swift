@@ -1,13 +1,10 @@
 import SwiftUI
 
-/// Settings › Modules: what the user tracks. One module always stays on, and a change saves
-/// at once; the tabs, More and Settings follow it.
 struct ModulesSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openAppPage) private var openAppPage
     @State private var pending: AppModules?
     @State private var error: String?
-    // Portfolio was just switched on here, so its way in shows, as the web's toast does.
     @State private var portfolioTurnedOn = false
 
     var body: some View {
@@ -48,9 +45,6 @@ struct ModulesSection: View {
     }
 }
 
-/// Settings › Tab Bar: the pages in the phone's tab bar before More, in order. The first tab
-/// is required, a later one opens once the one before is set, and picking a page another tab
-/// holds swaps the two. Stored on the server.
 struct TabBarSettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var pending: [AppDestination]?
@@ -75,7 +69,6 @@ struct TabBarSettingsView: View {
                         }
                     }
                     .pickerStyle(.menu)
-                    // Tabs fill from the first, so only the first empty slot can take a page.
                     .disabled(pending != nil || slot > shown.count)
                 }
                 if let error {

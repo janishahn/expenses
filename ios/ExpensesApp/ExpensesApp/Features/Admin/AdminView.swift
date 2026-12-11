@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// The server sections, as the web lists them, behind the admin password.
 struct AdminView: View {
     @Environment(AppModel.self) private var model
 
@@ -24,7 +23,6 @@ struct AdminView: View {
         }
         .navigationTitle("Admin")
         .expensesScreenStyle()
-        // Admin access expires, so this checks again on each appearance and when it ends.
         .task(id: elevatedUntil) {
             now = .now
             if let elevatedUntil, elevatedUntil > now {
@@ -54,8 +52,6 @@ struct AdminView: View {
     }
 }
 
-/// The admin password, which grants admin access for a while. `onUnlock` runs once it
-/// is accepted.
 struct AdminUnlockSection: View {
     @Environment(AppModel.self) private var model
 

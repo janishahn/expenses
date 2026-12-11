@@ -1,14 +1,5 @@
 import Foundation
 
-// The portfolio API's types (`/api/portfolio`, `src/expenses/api/portfolio_routes.py` and
-// `portfolio_reports_routes.py`). Money is integer cents (`…Cents`), shares are units of
-// 1e-8 (`quantityE8`), prices are micros of a euro (`priceMicros`). Days (`on`,
-// `occurredOn`, …) decode as UTC midnight, as every API day does; send days back as
-// `PortfolioDay.iso(_:)` strings.
-
-// MARK: - Enums
-
-/// A page the phone tab bar can hold, as the server stores it.
 enum PhoneTab: String, Codable, CaseIterable, Hashable {
     case dashboard
     case transactions
@@ -48,7 +39,6 @@ enum PortfolioTransactionKind: String, Codable, CaseIterable, Hashable, Identifi
 
     var id: String { rawValue }
 
-    /// The web's type names (`BOOKING_KIND_LABEL`).
     var label: String {
         switch self {
         case .buy: AppLanguage.text("Buy")
@@ -106,7 +96,6 @@ enum PortfolioImportRowSource: String, Codable, Hashable {
     case ingPDF = "ing_pdf"
 }
 
-/// Why the ledger derives an entry or a lot from a holdings file or a sale (`DERIVED_LABEL`).
 enum PortfolioDerivedReason: String, Codable, Hashable {
     case startingBalance = "starting_balance"
     case notInHistory = "not_in_history"
@@ -129,13 +118,10 @@ enum ISINLookup: String, Codable, Hashable {
     case unreachable
 }
 
-/// The intraday ranges: 1D and 1W draw delayed intraday points.
 enum IntradayRange: String, Codable, Hashable {
     case oneDay = "1d"
     case fiveDays = "5d"
 }
-
-// MARK: - Preferences and depots
 
 struct PortfolioPreferences: Decodable, Equatable {
     let expensesEnabled: Bool
@@ -160,15 +146,11 @@ struct PortfolioPreferences: Decodable, Equatable {
 }
 
 extension PhoneTab {
-    /// The stored tab choice. A page a newer server knows and this app doesn't is left out,
-    /// so signing in never fails on it.
     static func decodeStored<Key: CodingKey>(_ container: KeyedDecodingContainer<Key>, forKey key: Key) throws -> [PhoneTab]? {
         try container.decodeIfPresent([String].self, forKey: key)?.compactMap(PhoneTab.init(rawValue:))
     }
 }
 
-/// A change to the preferences: each field is left out unless set. `.set(nil)` sends null,
-/// which resets the tab bar to its default or removes the comparison security.
 struct PortfolioPreferencesUpdate: Encodable {
     var expensesEnabled: Bool?
     var portfolioEnabled: Bool?
@@ -203,7 +185,6 @@ struct PortfolioPreferencesUpdate: Encodable {
     }
 }
 
-/// A depot. The API calls it an account.
 struct PortfolioAccount: Decodable, Equatable, Hashable, Identifiable {
     let id: Int
     let name: String
@@ -235,7 +216,6 @@ struct PortfolioAccountRequest: Encodable {
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(name, forKey: .name)
-        // Null clears a stored institution.
         try container.encode(institution, forKey: .institution)
         try container.encode(kind, forKey: .kind)
     }
@@ -250,8 +230,6 @@ struct PortfolioAccountRequest: Encodable {
 struct PortfolioStatus: Decodable {
     let status: String
 }
-
-// MARK: - Securities
 
 struct PortfolioInstrument: Decodable, Equatable, Hashable, Identifiable {
     let id: Int
@@ -275,7 +253,6 @@ struct PortfolioInstrument: Decodable, Equatable, Hashable, Identifiable {
 
 struct PortfolioInstrumentRequest: Encodable {
     let isin: String
-    /// A symbol to check and use instead of the looked-up one.
     var yahooSymbol: String?
 
     enum CodingKeys: String, CodingKey {
@@ -287,7 +264,6 @@ struct PortfolioInstrumentRequest: Encodable {
 struct PortfolioPricePoint: Decodable, Equatable, Hashable {
     let on: Date
     let priceMicros: Int
-    /// `manual` or `close`.
     let source: PortfolioPriceSource
 
     enum CodingKeys: String, CodingKey {
@@ -332,7 +308,6 @@ struct PortfolioManualPrices: Decodable {
 }
 
 struct PortfolioManualPriceRequest: Encodable {
-    /// `PortfolioDay.iso(_:)`.
     let priceDate: String
     let priceMicros: Int
 
@@ -362,7 +337,6 @@ struct PortfolioInstrumentSettingsList: Decodable {
     let settings: [PortfolioInstrumentSettings]
 }
 
-/// Saves only the fields given; `.some(nil)` clears one.
 struct PortfolioInstrumentSettingsUpdate: Encodable {
     var note: String??
     var tag: String??
@@ -374,13 +348,10 @@ struct PortfolioInstrumentSettingsUpdate: Encodable {
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        // An outer value is a field to save; its inner nil is sent as null.
         if let note { try container.encode(note, forKey: .note) }
         if let tag { try container.encode(tag, forKey: .tag) }
     }
 }
-
-// MARK: - Bookings
 
 struct PortfolioTransaction: Decodable, Equatable, Hashable, Identifiable {
     let id: Int
@@ -393,7 +364,6 @@ struct PortfolioTransaction: Decodable, Equatable, Hashable, Identifiable {
     let grossCents: Int
     let feeCents: Int
     let taxCents: Int
-    /// Signed: negative when money is paid out (a buy, a fee, a tax), positive when received.
     let netCents: Int
     let splitNumerator: Int?
     let splitDenominator: Int?
@@ -429,11 +399,9 @@ struct PortfolioTransactionsResponse: Decodable {
     let transactions: [PortfolioTransaction]
 }
 
-/// A booking to create or replace. The server checks which fields each kind holds.
 struct PortfolioTransactionRequest: Encodable {
     var accountID: Int
     var kind: PortfolioTransactionKind
-    /// `PortfolioDay.iso(_:)`.
     var occurredOn: String
     var isin: String?
     var quantityE8: Int?
@@ -445,7 +413,6 @@ struct PortfolioTransactionRequest: Encodable {
     var splitNumerator: Int?
     var splitDenominator: Int?
     var carriedCostCents: Int?
-    /// `PortfolioDay.iso(_:)`.
     var carriedAcquiredOn: String?
     var note: String?
 
@@ -468,14 +435,10 @@ struct PortfolioTransactionRequest: Encodable {
     }
 }
 
-/// What the ledger derives from holdings files and from sales of shares never booked.
-/// Never stored or edited; a booking that explains one makes it go away.
 struct PortfolioDerivedEntry: Decodable, Equatable, Hashable, Identifiable {
-    /// Negative and large; unique within one response.
     let id: Int
     let accountID: Int
     let reason: PortfolioDerivedReason
-    /// `transferIn` or `transferOut`.
     let kind: PortfolioTransactionKind
     let occurredOn: Date
     let instrument: PortfolioInstrument
@@ -504,12 +467,10 @@ struct PortfolioDerivedEntries: Decodable {
     let entries: [PortfolioDerivedEntry]
 }
 
-/// A bank's holdings file stored for a depot.
 struct PortfolioSnapshot: Decodable, Equatable, Hashable, Identifiable {
     let id: Int
     let accountID: Int
     let takenOn: Date
-    /// `consorsbank_csv`.
     let source: String
     let quantityDecimals: Int
     let createdAt: Date
@@ -542,15 +503,11 @@ struct PortfolioSnapshots: Decodable {
     let snapshots: [PortfolioSnapshot]
 }
 
-// MARK: - Holdings
-
 struct PortfolioPrice: Decodable, Equatable, Hashable {
     let on: Date
-    /// Set for an intraday quote.
     let at: Date?
     let priceMicros: Int
     let source: PortfolioPriceSource
-    /// Older than the market's latest close, so its change is not today's.
     let stale: Bool
 
     enum CodingKeys: String, CodingKey {
@@ -567,7 +524,6 @@ struct PortfolioLot: Decodable, Equatable, Hashable {
     let quantityE8: Int
     let costCents: Int
     let valueCents: Int
-    /// Set for a lot from a holdings file, which reads its reason in place of the date.
     let reason: PortfolioDerivedReason?
 
     enum CodingKeys: String, CodingKey {
@@ -595,10 +551,8 @@ struct PortfolioHoldingAccount: Decodable, Equatable, Hashable {
     }
 }
 
-/// A split the market reports or another depot booked, held into by depots that have not booked it.
 struct PortfolioSplit: Decodable, Equatable, Hashable {
     let on: Date
-    /// "4:1".
     let ratio: String
     let accountIDs: [Int]
 
@@ -608,7 +562,6 @@ struct PortfolioSplit: Decodable, Equatable, Hashable {
         case accountIDs = "account_ids"
     }
 
-    /// The ratio's numerator and denominator, as a split booking takes them.
     var parts: (numerator: Int, denominator: Int)? {
         let numbers = ratio.split(separator: ":").compactMap { Int($0) }
         return numbers.count == 2 ? (numbers[0], numbers[1]) : nil
@@ -621,7 +574,6 @@ struct PortfolioHolding: Decodable, Equatable, Hashable, Identifiable {
     let costCents: Int
     let valueCents: Int
     let unrealizedGainCents: Int
-    /// Unrealized gain over cost, as a fraction.
     let unrealizedReturn: Double?
     let price: PortfolioPrice
     let dayChangeCents: Int?
@@ -644,7 +596,6 @@ struct PortfolioHolding: Decodable, Equatable, Hashable, Identifiable {
     }
 }
 
-/// A held security without any price, left out of every total.
 struct PortfolioUnpriced: Decodable, Equatable, Hashable, Identifiable {
     let instrument: PortfolioInstrument
     let quantityE8: Int
@@ -685,15 +636,12 @@ struct PortfolioHoldings: Decodable, Equatable {
     let costCents: Int
     let unrealizedGainCents: Int
     let dayChangeCents: Int
-    /// The price day the change is from; nil without an earlier price.
     let dayChangeOn: Date?
     let holdings: [PortfolioHolding]
     let unpriced: [PortfolioUnpriced]
     let kinds: [PortfolioKindValue]
     let accounts: [PortfolioAccountValue]
-    /// A paper depot's open CFDs, which the value includes.
     let cfds: [PortfolioCfd]
-    /// Their fees, which the value is after.
     let cfdFeesCents: Int
 
     enum CodingKeys: String, CodingKey {
@@ -712,7 +660,6 @@ struct PortfolioHoldings: Decodable, Equatable {
     }
 }
 
-/// A security whose latest price is old.
 struct PortfolioStale: Decodable, Equatable, Hashable {
     let instrument: PortfolioInstrument
     let priceOn: Date
@@ -723,13 +670,10 @@ struct PortfolioStale: Decodable, Equatable, Hashable {
     }
 }
 
-// MARK: - Performance and returns
-
 struct PortfolioPerformancePoint: Decodable, Equatable, Hashable {
     let date: Date
     let valueCents: Int
     let investedCents: Int
-    /// The time-weighted return since the range's start, as a fraction.
     let ttwror: Double
 
     enum CodingKeys: String, CodingKey {
@@ -761,8 +705,6 @@ struct PortfolioBenchmark: Decodable, Equatable {
     }
 }
 
-/// A security's gain over the range: its value at the end less its value before the start
-/// and its flows in the range.
 struct PortfolioHoldingGain: Decodable, Equatable, Hashable {
     let instrumentID: Int
     let gainCents: Int
@@ -773,7 +715,6 @@ struct PortfolioHoldingGain: Decodable, Equatable, Hashable {
     }
 }
 
-/// A security whose figures start at its first price, later than the range.
 struct PortfolioPricedFrom: Decodable, Equatable, Hashable {
     let instrument: PortfolioInstrument
     let on: Date
@@ -784,19 +725,14 @@ struct PortfolioPerformance: Decodable, Equatable {
     let end: Date
     let startValueCents: Int
     let endValueCents: Int
-    /// Net invested within the range.
     let flowCents: Int
     let gainCents: Int
-    /// The gain's parts: price gain + dividends − taxes − fees = gain. Dividends are gross;
-    /// taxes and fees are positive when paid.
     let priceGainCents: Int
     let dividendsCents: Int
     let taxesCents: Int
     let feesCents: Int
-    /// No entry for a security without a price or anything counted in the range.
     let holdingGains: [PortfolioHoldingGain]
     let ttwror: Double?
-    /// Money-weighted return.
     let irr: Double?
     let irrAnnualized: Bool
     let maxDrawdown: Double?
@@ -834,7 +770,6 @@ struct PortfolioPerformance: Decodable, Equatable {
     }
 }
 
-/// A month's (`month` set) or a year's return.
 struct PortfolioPeriodReturn: Decodable, Equatable, Hashable {
     let year: Int
     let month: Int?
@@ -892,14 +827,11 @@ struct PortfolioNetWorthPoint: Decodable, Equatable, Hashable {
     }
 }
 
-/// The bank balance plus the value of all real depots, from the first booking.
 struct PortfolioNetWorth: Decodable, Equatable {
     let points: [PortfolioNetWorthPoint]
     let unpriced: [PortfolioUnpriced]
     let stale: [PortfolioStale]
 }
-
-// MARK: - Gains, dividends, fees and taxes
 
 struct PortfolioRealizedGain: Decodable, Equatable, Hashable, Identifiable {
     let transactionID: Int
@@ -908,7 +840,6 @@ struct PortfolioRealizedGain: Decodable, Equatable, Hashable, Identifiable {
     let occurredOn: Date
     let quantityE8: Int
     let proceedsCents: Int
-    /// Nil when the sale took missing shares, whose cost is unknown.
     let costCents: Int?
     let gainCents: Int?
 
@@ -982,7 +913,6 @@ struct PortfolioIncomeHolding: Decodable, Equatable, Hashable {
     let costCents: Int
     let receivedGrossCents: Int
     let projectedGrossCents: Int
-    /// The estimate over the value now; nil while unpriced or stale.
     let dividendYield: Double?
     let yieldOnCost: Double?
 
@@ -997,7 +927,6 @@ struct PortfolioIncomeHolding: Decodable, Equatable, Hashable {
     }
 }
 
-/// The 12 months through today: what was received and what the shares held now would get.
 struct PortfolioDividendIncome: Decodable, Equatable {
     let start: Date
     let end: Date
@@ -1034,8 +963,6 @@ struct PortfolioFeesTaxes: Decodable, Equatable {
     let years: [PortfolioFeesTaxesYear]
 }
 
-// MARK: - Year summary
-
 struct PortfolioKindTotals: Decodable, Equatable, Hashable {
     let kind: InstrumentKind?
     let sales: Int
@@ -1066,7 +993,6 @@ struct PortfolioClosedPosition: Decodable, Equatable, Hashable {
     let realizedGainCents: Int?
     let dividendsNetCents: Int
     let taxesCents: Int
-    /// Gain plus dividends minus taxes; nil when the gain is unknown.
     let resultCents: Int?
 
     enum CodingKeys: String, CodingKey {
@@ -1089,7 +1015,6 @@ struct PortfolioYearTaxes: Decodable, Equatable {
     let onPurchasesCents: Int
     let vorabpauschaleCents: Int
     let otherCents: Int
-    /// Negative: refunds lower the total.
     let refundsCents: Int
     let totalCents: Int
 
@@ -1120,10 +1045,8 @@ struct PortfolioYearFees: Decodable, Equatable {
     }
 }
 
-/// A calendar year of the real depots.
 struct PortfolioYearSummary: Decodable, Equatable {
     let year: Int
-    /// Every year with a booking, for the stepper.
     let years: [Int]
     let realizedGainCents: Int
     let unknownCostSales: Int
@@ -1134,7 +1057,6 @@ struct PortfolioYearSummary: Decodable, Equatable {
     let closed: [PortfolioClosedPosition]
     let taxes: PortfolioYearTaxes
     let fees: PortfolioYearFees
-    /// Nil when the history has no day in the year.
     let value: PortfolioYearValue?
 
     enum CodingKeys: String, CodingKey {
@@ -1153,7 +1075,6 @@ struct PortfolioYearSummary: Decodable, Equatable {
     }
 }
 
-/// The year's value line: start + net invested + gain = end.
 struct PortfolioYearValue: Decodable, Equatable {
     let startOn: Date
     let endOn: Date
@@ -1172,17 +1093,13 @@ struct PortfolioYearValue: Decodable, Equatable {
     }
 }
 
-/// The year summary's CSV tables.
 enum YearSummaryTable: String {
     case bookings
     case closed
 }
 
-// MARK: - Tags
-
 struct PortfolioTagTarget: Codable, Equatable, Hashable {
     let tag: String
-    /// Basis points: 2500 is 25 %.
     let targetBP: Int
 
     enum CodingKeys: String, CodingKey {
@@ -1191,17 +1108,14 @@ struct PortfolioTagTarget: Codable, Equatable, Hashable {
     }
 }
 
-/// Also the body of a replace, which sets every target at once.
 struct PortfolioTagTargets: Codable, Equatable {
     let targets: [PortfolioTagTarget]
 }
 
 struct PortfolioTagRow: Decodable, Equatable, Hashable {
-    /// Nil for the untagged holdings (No tag).
     let tag: String?
     let valueCents: Int
     let targetBP: Int?
-    /// Where an invest amount goes; nil without one.
     let suggestedCents: Int?
     let instruments: [PortfolioInstrument]
 
@@ -1230,16 +1144,11 @@ struct PortfolioTagAllocation: Decodable, Equatable {
     }
 }
 
-// MARK: - Imports
-
 struct PortfolioImportDepot: Decodable, Equatable {
-    /// Nil for a new depot the import would create, named `newName`.
     let accountID: Int?
     let name: String
     let newName: String
-    /// The last digits of the depot number the files name.
     let numberEnding: String?
-    /// The depot holds the files' number, or no depot could take it.
     let certain: Bool
 
     enum CodingKeys: String, CodingKey {
@@ -1283,7 +1192,6 @@ struct PortfolioImportHoldings: Decodable, Equatable {
     }
 }
 
-/// New entries the ledger will derive after the import.
 struct PortfolioImportDerived: Decodable, Equatable {
     let startingBalances: Int
     let differences: Int
@@ -1297,11 +1205,9 @@ struct PortfolioImportDerived: Decodable, Equatable {
 }
 
 struct PortfolioImportRow: Decodable, Equatable, Hashable {
-    /// Where the row comes from, such as "Row 2" or a file name.
     let origin: String
     let source: PortfolioImportRowSource
     let duplicate: Bool
-    /// A booking from another source that this row repeats; the import skips it.
     let matchesTransactionID: Int?
     let kind: PortfolioTransactionKind
     let occurredOn: Date
@@ -1311,7 +1217,6 @@ struct PortfolioImportRow: Decodable, Equatable, Hashable {
     let grossCents: Int
     let feeCents: Int
     let taxCents: Int
-    /// Signed like a booking's net.
     let netCents: Int
     let note: String?
 
@@ -1361,11 +1266,9 @@ struct PortfolioImportPreview: Decodable, Equatable {
     let newCount: Int
     let duplicateCount: Int
     let matchedCount: Int
-    /// Documents without bookings, such as account statements.
     let notBookingCount: Int
     let otherDepots: [PortfolioImportOtherDepot]
     let skipped: [PortfolioImportSkipped]
-    /// The import refuses the files as a whole while there are any.
     let errors: [String]
 
     enum CodingKeys: String, CodingKey {
@@ -1408,7 +1311,6 @@ struct PortfolioImportResult: Decodable, Equatable {
         case snapshotID = "snapshot_id"
     }
 
-    /// The body that undoes this import.
     var undo: PortfolioImportUndoRequest {
         PortfolioImportUndoRequest(
             accountID: accountID,
@@ -1436,15 +1338,12 @@ struct PortfolioImportUndoRequest: Encodable {
     }
 }
 
-/// Where an import's bookings go: a depot, or a new one the commit creates.
 enum PortfolioImportTarget: Equatable {
-    /// The preview picks the depot the files' number names, else `suggested`.
     case automatic(suggested: Int?)
     case depot(Int)
     case newDepot(name: String)
 }
 
-/// A file picked for an import, read into memory.
 struct PortfolioImportFile: Equatable {
     let name: String
     let data: Data
@@ -1459,9 +1358,6 @@ struct PortfolioImportFile: Equatable {
     }
 }
 
-// MARK: - CFDs
-
-/// A CFD's underlying: a Yahoo series quoted in `currency`.
 struct PortfolioMarketSeries: Decodable, Equatable, Hashable {
     let id: Int
     let symbol: String
@@ -1483,18 +1379,14 @@ enum CfdDirection: String, Codable, CaseIterable, Hashable {
     }
 }
 
-/// A CFD in a paper depot with its value on a day: an open one's at the latest close, a closed
-/// one's at its close price. Euro figures are nil without a price or rate.
 struct PortfolioCfd: Decodable, Equatable, Hashable, Identifiable {
     let id: Int
     let accountID: Int
     let series: PortfolioMarketSeries
     let direction: CfdDirection
     let unitsE8: Int
-    /// In micros of the underlying's currency, as are the other prices.
     let openPriceMicros: Int
     let openedOn: Date
-    /// In cents of `marginCurrency`.
     let marginCents: Int
     let marginCurrency: String
     let closedOn: Date?
@@ -1507,11 +1399,9 @@ struct PortfolioCfd: Decodable, Equatable, Hashable, Identifiable {
     let valueCents: Int?
     let gainCents: Int?
     let exposureCents: Int?
-    /// The exposure at opening over the margin.
     let leverage: Double?
     let dayChangeCents: Int?
 
-    /// "Long 2×": the direction and the leverage, to one decimal.
     var positionLabel: String {
         guard let leverage else {
             return direction.label
@@ -1521,7 +1411,6 @@ struct PortfolioCfd: Decodable, Equatable, Hashable, Identifiable {
         return "\(direction.label) \(text)×"
     }
 
-    /// The result over the margin, as a broker shows it.
     var resultFraction: Double? {
         guard let gainCents, let marginEURCents, marginEURCents != 0 else {
             return nil
@@ -1554,7 +1443,6 @@ struct PortfolioCfd: Decodable, Equatable, Hashable, Identifiable {
     }
 }
 
-/// A charge on a depot's CFDs of one underlying, in euros.
 struct PortfolioCfdFee: Decodable, Equatable, Hashable, Identifiable {
     let id: Int
     let accountID: Int
@@ -1573,7 +1461,6 @@ struct PortfolioCfdFee: Decodable, Equatable, Hashable, Identifiable {
     }
 }
 
-/// A depot's CFDs, open and closed, and its CFD fees.
 struct PortfolioCfds: Decodable, Equatable {
     let asOf: Date
     let cfds: [PortfolioCfd]
@@ -1586,7 +1473,6 @@ struct PortfolioCfds: Decodable, Equatable {
     }
 }
 
-/// A Yahoo symbol that can underlie a CFD, with its latest close.
 struct PortfolioMarketSeriesLookup: Decodable, Equatable {
     let symbol: String
     let name: String?
@@ -1609,7 +1495,6 @@ struct PortfolioCfdRequest: Encodable {
     let direction: CfdDirection
     let unitsE8: Int
     let openPriceMicros: Int
-    /// `PortfolioDay.iso(_:)`, as `closedOn`.
     let openedOn: String
     let marginCents: Int
     let marginCurrency: String
@@ -1635,7 +1520,6 @@ struct PortfolioCfdRequest: Encodable {
 struct PortfolioCfdFeeRequest: Encodable {
     let accountID: Int
     let symbol: String
-    /// `PortfolioDay.iso(_:)`.
     let chargedOn: String
     let amountCents: Int
 

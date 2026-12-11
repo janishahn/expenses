@@ -56,7 +56,6 @@ struct AuthUser: Codable, Equatable {
     let id: Int
     let username: String
     let isAdmin: Bool
-    // The user's modules and phone tab bar, which a saved preference change updates.
     var expensesEnabled: Bool
     var portfolioEnabled: Bool
     var phoneTabs: [PhoneTab]?
@@ -75,9 +74,8 @@ struct AuthUser: Codable, Equatable {
         id = try container.decode(Int.self, forKey: .id)
         username = try container.decode(String.self, forKey: .username)
         isAdmin = try container.decode(Bool.self, forKey: .isAdmin)
-        // A server from before modules tracks expenses alone.
-        expensesEnabled = try container.decodeIfPresent(Bool.self, forKey: .expensesEnabled) ?? true
-        portfolioEnabled = try container.decodeIfPresent(Bool.self, forKey: .portfolioEnabled) ?? false
+        expensesEnabled = try container.decode(Bool.self, forKey: .expensesEnabled)
+        portfolioEnabled = try container.decode(Bool.self, forKey: .portfolioEnabled)
         phoneTabs = try PhoneTab.decodeStored(container, forKey: .phoneTabs)
     }
 }

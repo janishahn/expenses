@@ -1,8 +1,5 @@
-// Owner: C
 import SwiftUI
 
-/// The ledger of bookings with its filters, missing bookings and the ledger's own entries.
-/// A tab root (`filter` empty) or pushed with filters set.
 struct PortfolioActivityView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -10,17 +7,12 @@ struct PortfolioActivityView: View {
 
     @State private var filter: PortfolioActivityFilter
     @State private var ledger: Result<ActivityLedger, APIErrorInfo>?
-    /// Why the last reload failed while the list from before stays shown.
     @State private var refreshFailure: APIErrorInfo?
-    /// Pending splits by security, in the depots the list shows, which explain a file's extra
-    /// shares. Until they load, the purchase is offered.
     @State private var splits: [Int: PortfolioSplit] = [:]
     @State private var shownPages = 1
-    // Counts loads, so one that finishes after a later one is dropped.
     @State private var loads = 0
     @State private var presentingFilters = false
     @State private var openSnapshot: PortfolioSnapshot?
-    // Kept after the alert closes, so its title never empties while it animates away.
     @State private var deleting: PortfolioTransaction?
     @State private var confirmingDelete = false
     @State private var removing: PortfolioSnapshot?
@@ -124,7 +116,6 @@ struct PortfolioActivityView: View {
             emptyState(ledger)
         } else {
             let pages = ActivityMonth.pages(shown.items)
-            // A month's net counts real depots only, unless the list shows one depot.
             let paper = Set(ledger.depots.filter(\.isPaper).map(\.id))
             ForEach(Array(pages.prefix(shownPages).joined())) { month in
                 Section {
@@ -141,7 +132,6 @@ struct PortfolioActivityView: View {
                             }
                             return booking
                         }
-                        // Transfers and splits move no cash; a month of only those has no net.
                         if cash.contains(where: { $0.netCents != 0 }) {
                             AmountText(cash.reduce(0) { $0 + $1.netCents }, signed: true)
                         }
@@ -159,7 +149,6 @@ struct PortfolioActivityView: View {
 
     @ViewBuilder
     private func row(_ item: ActivityItem, depots: [PortfolioAccount]) -> some View {
-        // Rows name their depot while the list can show several.
         let showsDepot = filter.depotID == nil && depots.count > 1
         switch item {
         case .booking(let booking):
@@ -217,7 +206,6 @@ struct PortfolioActivityView: View {
     private func refreshFailureSection(_ failure: APIErrorInfo) -> some View {
         Section {
             VStack(alignment: .leading, spacing: Spacing.s) {
-                // A status line, so it reads as a sentence.
                 // ast-grep-ignore: ios-title-case
                 Label("Couldn't refresh the bookings", systemImage: "exclamationmark.triangle")
                 Text(failure.message)
@@ -273,7 +261,6 @@ struct PortfolioActivityView: View {
         loaded?.depots ?? []
     }
 
-    // "All time, Buy, Trading, Meridian World Equity UCITS ETF": what the list is filtered to.
     private var subtitle: String {
         var parts = [filter.year.map(String.init) ?? AppLanguage.text("All time")]
         if let kind = filter.kind {
@@ -288,7 +275,6 @@ struct PortfolioActivityView: View {
         return parts.joined(separator: ", ")
     }
 
-    // Splits explain only a file's extra shares, so they load only while one is missing.
     private var needsSplits: Bool {
         loaded?.missing(filter).contains { $0.reason == .notInHistory } ?? false
     }
@@ -299,8 +285,6 @@ struct PortfolioActivityView: View {
         let needed: Bool
     }
 
-    /// Bookings, depots, and each depot's holdings files and derived entries. A reload that
-    /// fails keeps the list already shown.
     private func load() async {
         loads += 1
         let load = loads
@@ -354,7 +338,6 @@ struct PortfolioActivityView: View {
     private func delete(_ booking: PortfolioTransaction) async {
         switch await model.portfolioWrite({ try await $0.deletePortfolioTransaction(id: booking.id, token: $1) }) {
         case .success:
-            // Gone at once, whether or not the reload that follows succeeds.
             if var list = loaded {
                 list.bookings.removeAll { $0.id == booking.id }
                 ledger = .success(list)

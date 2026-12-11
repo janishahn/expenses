@@ -1,4 +1,3 @@
-// Owner: D
 import SwiftUI
 
 private let previewRows = 3
@@ -8,7 +7,6 @@ func importedBookingCount(_ count: Int) -> String {
     count == 1 ? AppLanguage.text("1 booking") : AppLanguage.text("\(count.formatted(.number.locale(AppLanguage.locale))) bookings")
 }
 
-/// "2 ZIP archives and 5 PDFs", or the CSV file's name.
 func importFilesLabel(_ files: [PortfolioImportFile]) -> String {
     let csv = files.filter { $0.name.lowercased().hasSuffix(".csv") }
     let zips = files.filter { $0.name.lowercased().hasSuffix(".zip") }.count
@@ -20,12 +18,10 @@ func importFilesLabel(_ files: [PortfolioImportFile]) -> String {
     return importList(parts)
 }
 
-/// "a, b and c".
 private func importList(_ parts: [String]) -> String {
     AppFormatters.list(parts)
 }
 
-/// "Imported 3 bookings, skipped 1 already imported and 2 files".
 func importedMessage(_ result: PortfolioImportResult) -> String {
     let skipped = [
         result.duplicateCount > 0 ? AppLanguage.text("\(result.duplicateCount.formatted(.number.locale(AppLanguage.locale))) already imported") : nil,
@@ -46,7 +42,6 @@ func importedMessage(_ result: PortfolioImportResult) -> String {
     return AppLanguage.text("Imported \(imported), skipped \(importList(skipped))")
 }
 
-/// The first and last day the files' bookings fall on.
 func importDates(_ preview: PortfolioImportPreview) -> String? {
     let days = preview.rows.map(\.occurredOn)
     guard let first = days.min(), let last = days.max() else {
@@ -55,7 +50,6 @@ func importDates(_ preview: PortfolioImportPreview) -> String? {
     return AppFormatters.dateRange(first, last)
 }
 
-/// A line of the preview or result: a warning, an ok, or a plain or muted note.
 struct ImportLine: View {
     enum Tone {
         case bad
@@ -94,9 +88,6 @@ struct ImportLine: View {
     }
 }
 
-/// The files an upload leaves out: another depot's documents as one line per depot, the others
-/// with their reasons (the first five, then Show More), and documents without bookings as one
-/// count.
 struct ImportSkippedLines: View {
     @State private var showsAll = false
 
@@ -124,8 +115,6 @@ struct ImportSkippedLines: View {
     }
 }
 
-/// The entries the ledger will derive once imported: differences and missing shares as body
-/// text, since they will ask for attention on Activity, starting balances muted.
 struct ImportDerivedLines: View {
     let derived: PortfolioImportDerived
 
@@ -158,13 +147,11 @@ extension PortfolioImportDerived {
     }
 }
 
-/// A booking the files hold: its security, what happened and when, and its amount.
 struct ImportBookingRow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
 
     let row: PortfolioImportRow
-    /// Booked securities' names by ISIN.
     let names: [String: String]
 
     var body: some View {
@@ -182,7 +169,6 @@ struct ImportBookingRow: View {
         .accessibilityElement(children: .combine)
     }
 
-    // "Buy 2 × 115,40 € on 3 Nov", or "Buy 2 shares on 3 Nov" while amounts are hidden.
     private var event: String {
         var text = row.kind.label
         if let quantity = row.quantityE8, let price = row.priceMicros {
@@ -192,8 +178,6 @@ struct ImportBookingRow: View {
         return "\(text) on \(AppFormatters.portfolioShortDate(row.occurredOn))"
     }
 
-    // Paid out is ink without a sign, received is green with a plus; a split names its
-    // ratio and a transfer its shares.
     @ViewBuilder
     private var amount: some View {
         if row.netCents < 0 {
@@ -208,9 +192,6 @@ struct ImportBookingRow: View {
     }
 }
 
-/// A position of the bank's holdings file: the name found for its ISIN, else the file's
-/// (wrapped, never cut), its cost, and its shares below. Without an ISIN, its WKN and an
-/// ISIN field follow in the same row, so each holding reads as one.
 struct ImportHoldingRow: View {
     let holding: PortfolioImportHolding
     @Binding var typed: String
@@ -234,8 +215,6 @@ struct ImportHoldingRow: View {
                     LabeledContent {
                         TextField("Required", text: Binding(
                             get: { typed },
-                            // Not cut to 12 characters: a field whose value stays the same keeps
-                            // showing what was typed. Import waits for a valid ISIN instead.
                             set: { typed = $0.trimmingCharacters(in: .whitespaces).uppercased() }
                         ))
                         .multilineTextAlignment(.trailing)
@@ -249,13 +228,10 @@ struct ImportHoldingRow: View {
                 }
             }
         }
-        // The ISIN field stays its own element.
         .accessibilityElement(children: holding.isin == nil ? .contain : .combine)
     }
 }
 
-/// Why holdings lack an ISIN: Consorsbank failed to answer, which may pass on another try, or
-/// it doesn't know the WKN, so only the user can enter it.
 struct ImportISINLookupLines: View {
     let positions: [PortfolioImportHolding]
     let disabled: Bool
@@ -282,26 +258,19 @@ struct ImportISINLookupLines: View {
     }
 }
 
-/// What an upload holds: the depot number its documents name, the files and their dates, new
-/// and already imported counts, errors that block the import, the files skipped and why, the
-/// holdings with ISIN fields where none was found, the first new bookings, then every row that
-/// repeats a booking the depot holds from another source, which the import skips.
 struct ImportPreviewSections: View {
     let preview: PortfolioImportPreview
     let files: [PortfolioImportFile]
     let names: [String: String]
     @Binding var typed: [String: String]
-    /// While a request runs.
     let disabled: Bool
     let retry: () -> Void
-    /// Nil when there is nothing new to import, as Choose Other Files is then the main action.
     let chooseOther: (() -> Void)?
 
     var body: some View {
         let blocked = !preview.errors.isEmpty
         let fresh = preview.rows.filter { !$0.duplicate && $0.matchesTransactionID == nil }
         let booked = preview.rows.filter { $0.matchesTransactionID != nil }
-        // Said once, by the line below the files.
         let allImported = !blocked && fresh.isEmpty && preview.duplicateCount > 0 && booked.isEmpty
 
         Section {
@@ -403,7 +372,6 @@ struct ImportPreviewSections: View {
     }
 }
 
-/// A band's title with its count.
 struct ImportBandHeader: View {
     let title: String
     let count: Int
@@ -417,7 +385,6 @@ struct ImportBandHeader: View {
     }
 }
 
-/// "Remove the imported holdings and 5 bookings and the new depot Consorsbank?"
 func undoQuestion(_ result: PortfolioImportResult, depotName: String) -> String {
     let bookings = importedBookingCount(result.importedCount)
     let stored = if result.holdingsImported && result.importedCount > 0 {
@@ -433,9 +400,6 @@ func undoQuestion(_ result: PortfolioImportResult, depotName: String) -> String 
     return AppLanguage.text("Remove \(stored)?")
 }
 
-/// What an import stored: what it imported and skipped, the depot (marked new when the import
-/// created it), the files and their dates, the files left out and why, the gaps the ledger
-/// now fills, which Activity lists, and Undo Import, which asks first.
 struct ImportDoneSections: View {
     @State private var confirming = false
 
@@ -483,7 +447,6 @@ struct ImportDoneSections: View {
     }
 }
 
-/// Files the depot holds already: said once, with the depot, the files, and what was left out.
 struct ImportNothingNewSections: View {
     let preview: PortfolioImportPreview
     let files: [PortfolioImportFile]

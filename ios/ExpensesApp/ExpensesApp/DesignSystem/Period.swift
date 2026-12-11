@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// A page period as the server resolves it: this month, last month, all time, or a
-/// range of calendar days.
 enum PeriodSelection: Hashable {
     case thisMonth
     case lastMonth
@@ -21,7 +19,6 @@ enum PeriodSelection: Hashable {
         }
     }
 
-    /// The custom range as ISO days, which the server needs next to the slug.
     var range: (start: String, end: String)? {
         if case let .custom(start, end) = self {
             return (AppFormatters.isoDay(start), AppFormatters.isoDay(end))
@@ -38,7 +35,6 @@ enum PeriodSelection: Hashable {
         return items
     }
 
-    /// "October 2026" for one calendar month, "All time", or the custom range.
     var title: String {
         if self == .all {
             return AppLanguage.text("All time")
@@ -52,12 +48,10 @@ enum PeriodSelection: Hashable {
         return (min(start, end)..<max(start, end)).formatted(.interval.locale(AppFormatters.displayLocale).day().month(.abbreviated).year())
     }
 
-    /// "Oct 2026" for one calendar month, otherwise the full title.
     var abbreviatedTitle: String {
         monthOffset.map { CalendarMonth.current.adding($0).abbreviatedTitle } ?? title
     }
 
-    /// The neighbouring month, or nil when the period is not one calendar month.
     func stepped(by months: Int) -> PeriodSelection? {
         monthOffset.map { Self.month(offset: $0 + months) }
     }
@@ -75,7 +69,6 @@ enum PeriodSelection: Hashable {
         }
     }
 
-    // Months from the current one, or nil when the period is not exactly one month.
     private var monthOffset: Int? {
         switch self {
         case .thisMonth:
@@ -103,8 +96,6 @@ enum PeriodSelection: Hashable {
 }
 
 extension Calendar {
-    /// Gregorian days and months in the device's zone. The API counts in them whatever
-    /// calendar the device is set to, so dates and months for it come from this one.
     static var gregorianDays: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = .current
@@ -112,7 +103,6 @@ extension Calendar {
     }
 }
 
-/// A calendar month as the API names it, such as "2026-10".
 struct CalendarMonth: Hashable, Comparable {
     let year: Int
     let month: Int
@@ -130,33 +120,27 @@ struct CalendarMonth: Hashable, Comparable {
         Self.calendar.range(of: .day, in: .month, for: start)!.count
     }
 
-    /// The first day at UTC midnight, as the API's days decode.
     var start: Date {
         Self.calendar.date(from: DateComponents(year: year, month: month, day: 1))!
     }
 
-    /// "October 2026".
     var title: String {
         start.formatted(Date.FormatStyle(locale: AppFormatters.displayLocale, timeZone: .gmt).month(.wide).year())
     }
 
-    /// "Oct 2026".
     var abbreviatedTitle: String {
         start.formatted(Date.FormatStyle(locale: AppFormatters.displayLocale, timeZone: .gmt).month(.abbreviated).year())
     }
 
-    /// "Oct".
     var shortTitle: String {
         start.formatted(Date.FormatStyle(locale: AppFormatters.displayLocale, timeZone: .gmt).month(.abbreviated))
     }
 
-    /// The month as a page period, as a ledger opens on it.
     var period: PeriodSelection {
         let current = Self.current
         return .month(offset: (year - current.year) * 12 + month - current.month)
     }
 
-    /// Days that have passed: all of a past month, none of a future one.
     var daysElapsed: Int {
         let current = Self.current
         if self < current {
@@ -165,7 +149,6 @@ struct CalendarMonth: Hashable, Comparable {
         return self > current ? 0 : Calendar.gregorianDays.component(.day, from: .now)
     }
 
-    /// The share of the month that has passed, while it is under way.
     var pace: Double? {
         self == .current ? Double(daysElapsed) / Double(days) : nil
     }
@@ -191,13 +174,11 @@ struct CalendarMonth: Hashable, Comparable {
 }
 
 extension CalendarMonth {
-    /// "2026-10".
     init(_ value: String) {
         self.init(year: Int(value.prefix(4))!, month: Int(value.suffix(2))!)
     }
 }
 
-/// The page period as a toolbar menu: step by month, pick a preset, or set a range.
 struct PeriodMenu: View {
     @Binding var period: PeriodSelection
     @State private var editingRange = false
@@ -236,8 +217,6 @@ struct PeriodMenu: View {
     }
 }
 
-/// ‹ Oct 2026 › in one menu row. The menu stays open, so several taps step
-/// several months, and the label between the chevrons follows.
 struct MonthSteps: View {
     let title: String
     let step: (Int) -> Void
@@ -253,7 +232,6 @@ struct MonthSteps: View {
         .menuActionDismissBehavior(.disabled)
     }
 
-    // Menus read the chevrons as "Back" and "Forward" and drop any other label.
     private func button(_ months: Int, _ image: String) -> some View {
         Button {
             step(months)
