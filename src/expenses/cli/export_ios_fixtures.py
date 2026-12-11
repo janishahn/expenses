@@ -274,11 +274,6 @@ def _capture_all(c: Capture, scratch: Path) -> None:
         path_args={"id": expense["id"]},
     )
     c.get(
-        "/api/transactions/{id}/open-reimbursements",
-        "open_reimbursements",
-        path_args={"id": expense["id"]},
-    )
-    c.get(
         "/api/reimbursements/{id}/expense-search",
         "search_reimbursement_expenses",
         path_args={"id": reimbursement["id"]},
@@ -305,7 +300,11 @@ def _capture_all(c: Capture, scratch: Path) -> None:
         "match_value": "fixture",
         "set_category_id": expense_category["id"],
     }
-    c.post("/api/rules/preview", "preview_rule", json=rule_body)
+    c.post(
+        "/api/rules/preview",
+        "preview_rule",
+        json={**rule_body, "match_value": expense["title"]},
+    )
     rule = c.post("/api/rules", "create_rule", json=rule_body)
     c.put(
         "/api/rules/{id}",
@@ -525,6 +524,11 @@ def _capture_all(c: Capture, scratch: Path) -> None:
         "/api/reimbursements/allocations/{id}",
         path_args={"id": allocation["allocation_id"]},
     )
+    c.get(
+        "/api/transactions/{id}/open-reimbursements",
+        "open_reimbursements",
+        path_args={"id": created["id"]},
+    )
 
     bulk_selection = {"mode": "ids", "transaction_ids": [created["id"]]}
     bulk_operation = {"set_category_id": detail["category"]["id"]}
@@ -610,9 +614,14 @@ def _capture_all(c: Capture, scratch: Path) -> None:
         path_args={"id": suggested[0]["id"]},
     )
     c.post(
+        "/api/reconciliation/bank-rows/{id}/reopen",
+        path_args={"id": suggested[0]["id"]},
+        json={},
+    )
+    c.post(
         "/api/reconciliation/bank-rows/accept-suggestions",
         "accept_bank_row_suggestions",
-        json={"row_ids": [row["id"] for row in suggested[1:]]},
+        json={"row_ids": [suggested[0]["id"]]},
     )
     c.post(
         "/api/reconciliation/bank-rows/{id}/ignore",
