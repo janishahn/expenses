@@ -1,6 +1,7 @@
+from collections.abc import Generator
 from contextlib import contextmanager
 from decimal import Decimal
-from typing import Any, Iterator, cast
+from typing import Any, cast
 
 from rapidfuzz import fuzz
 from sqlalchemy import create_engine, event
@@ -90,7 +91,7 @@ class Base(DeclarativeBase):
 
 
 @contextmanager
-def session_scope() -> Iterator[Session]:
+def session_scope() -> Generator[Session]:
     session: Session = SessionLocal()
     try:
         yield session

@@ -164,7 +164,8 @@ def eligible_prediction(
     if (
         txn.type != TransactionType.expense
         or txn.origin_rule_id
-        or not (txn.title or "").strip()
+        or not txn.title
+        or not txn.title.strip()
     ):
         return None
     category = session.get(Category, txn.category_id)
@@ -209,7 +210,7 @@ def apply_prediction(session: Session, txn: Transaction) -> bool:
     prediction = eligible_prediction(session, txn, model)
     if prediction is None or prediction.confidence < preference.threshold:
         return False
-    txn.category = session.get(Category, prediction.category_id)
+    txn.category = session.get_one(Category, prediction.category_id)
     txn.auto_category_confidence = prediction.confidence
     return True
 
