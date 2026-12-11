@@ -17,7 +17,7 @@ concurrency:
 jobs:
   ios-tests:
     name: iOS tests
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 45
 
     steps:
