@@ -30,7 +30,6 @@ export type AuthContextValue = AuthState & {
   login: (credentials: AuthCredentials) => Promise<void>
   signup: (credentials: AuthCredentials) => Promise<void>
   logout: () => Promise<void>
-  // `signal` stops a check that no longer matters, such as one from before a sign-out.
   ensureAdminElevation: (force?: boolean, signal?: AbortSignal) => Promise<AdminElevationState>
   elevateAdmin: (password: string) => Promise<void>
 }
@@ -47,7 +46,6 @@ export function useAuth(): AuthContextValue {
   return context
 }
 
-// The modules a user has switched on; at least one always is.
 export type Modules = { expenses: boolean; portfolio: boolean }
 
 export function useModules(): Modules {

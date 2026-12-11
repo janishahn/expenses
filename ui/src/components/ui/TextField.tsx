@@ -21,17 +21,12 @@ const FieldContext = createContext<{ id?: string; errorId?: string; invalid: boo
 
 type TextFieldProps = InputHTMLAttributes<HTMLInputElement> & {
   icon?: Icon
-  // Unit or trailing text inside the field, such as "%" or "€".
   suffix?: ReactNode
   invalid?: boolean
-  // A few characters wide, such as a percentage or a number of days.
   short?: boolean
-  // Shows a clear button while the field has a value, in place of the browser's own. Its
-  // space stays reserved while the field is empty, so the field keeps its width.
   onClear?: () => void
 }
 
-// Search fields filter as you type: no form history, and no correcting of payee names or IDs.
 const SEARCH_KEYBOARD = {
   enterKeyHint: "search",
   autoComplete: "off",
@@ -104,8 +99,6 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
   )
 })
 
-// Label column plus control column; one column on mobile. `stacked` puts labels above
-// their controls on every layout, for narrow sheets such as sign in.
 export function FieldGrid({
   narrow = false,
   stacked = false,
@@ -125,9 +118,7 @@ export function Field({
   children,
 }: {
   label: ReactNode
-  // Shown under the control, or in the footer of a dialog; the control is marked invalid.
   error?: string | null
-  // Spans both columns, for controls such as notes that need the width.
   full?: boolean
   children: ReactNode
 }) {
@@ -146,7 +137,6 @@ export function Field({
   )
 }
 
-// A standalone error line, for errors that belong to a control outside a Field.
 export function FieldError({ children }: { children: ReactNode }) {
   return (
     <span role="alert" className={s.errText}>

@@ -62,10 +62,6 @@ _START = date(2024, 1, 2)
 _ISIN = "IE00B4L5Y983"
 _OTHER_ISIN = "DE0005933931"
 
-# One step: (kind, instrument 0 or 1, size). A buy's size is its quantity and
-# cost; a sell's is the share of the holding it sells, in thousandths, and its
-# proceeds; a split's is its ratio; a transfer in's is its quantity, carried
-# cost, and how many days before arrival it was bought.
 _steps = st.lists(
     st.one_of(
         st.tuples(
@@ -101,7 +97,6 @@ def _scaled(quantity: int, numerator: int, denominator: int) -> int:
 
 
 def _ledger(steps) -> tuple[list[PortfolioTransaction], list[int]]:
-    """Bookings for the steps and the quantity a plain running total holds."""
     held = [0, 0]
     ledger = []
     for index, (kind, instrument, size) in enumerate(steps):
@@ -139,7 +134,6 @@ def _ledger(steps) -> tuple[list[PortfolioTransaction], list[int]]:
     return ledger, held
 
 
-# Three one-share lots after a 1:3 reverse split still make one share.
 @example(
     steps=[
         ("buy", 0, (10**8, 7)),
@@ -166,7 +160,6 @@ def test_fifo_lots_keep_quantity_and_cost(steps) -> None:
             if disposal.transaction.instrument_id == instrument_id
         ]
         assert sum(lot.quantity_e8 for lot in lots) == held[instrument_id - 1]
-        # First in, first out goes by acquisition date, also for transfers.
         assert [lot.acquired_on for lot in lots] == sorted(
             lot.acquired_on for lot in lots
         )
@@ -174,8 +167,6 @@ def test_fifo_lots_keep_quantity_and_cost(steps) -> None:
         added_cost += sum(
             txn.carried_cost_cents or 0 for txn in bookings if txn.kind == "transfer_in"
         )
-        # Cost only moves between open lots and sells: none is lost or made up,
-        # also across splits.
         assert (
             sum(lot.cost_cents for lot in lots)
             + sum(disposal.cost_cents for disposal in disposals)
@@ -216,7 +207,6 @@ def test_split_keeps_total_cost_and_scales_quantity(steps, ratio) -> None:
         sum(quantities_before), numerator, denominator
     )
     for lot, quantity in zip(after, quantities_before, strict=True):
-        # Each lot stays within one 1e-8 share of its exact new quantity.
         assert abs(lot.quantity_e8 * denominator - quantity * numerator) < denominator
 
 
@@ -264,7 +254,6 @@ def test_imported_bookings_are_checked_together(db_session) -> None:
         )
         return PortfolioTransactionIn.model_validate(booking), "csv", import_hash
 
-    # A file may list a sale before the buy it sells from.
     created = create_transactions(
         db_session,
         user_id,
@@ -277,7 +266,6 @@ def test_imported_bookings_are_checked_together(db_session) -> None:
         ("sell", "csv", "b"),
         ("buy", "csv", "a"),
     ]
-    # An import is never refused for a gap: the sale gets missing shares.
     [sale] = create_transactions(
         db_session, user_id, [row("sell", "2026-01-20", 5, 50_000, "c")]
     )
@@ -289,7 +277,6 @@ def test_ledger_edits_never_leave_a_depot_short(
     api_client: TestClient, csrf_headers: dict[str, str], monkeypatch
 ) -> None:
     client, headers = api_client, csrf_headers
-    # New ISINs are looked up after the response; this market knows none.
     monkeypatch.setattr(portfolio_routes, "new_client", FakeMarket().client)
 
     def post(path: str, body: dict) -> int:
@@ -332,18 +319,13 @@ def test_ledger_edits_never_leave_a_depot_short(
     assert post("/api/portfolio/transactions", sell) == 200
 
     refused = [
-        # More than the six shares still held.
         post(
             "/api/portfolio/transactions",
             sell | {"quantity_e8": 6 * 10**8 + 1, "occurred_on": "2026-03-02"},
         ),
-        # Before the buy.
         post("/api/portfolio/transactions", sell | {"occurred_on": "2026-01-04"}),
-        # Another instrument.
         post("/api/portfolio/transactions", sell | {"isin": _OTHER_ISIN}),
-        # A wrong check digit.
         post("/api/portfolio/transactions", buy | {"isin": "IE00B4L5Y984"}),
-        # Signs and fields that do not fit the kind.
         post("/api/portfolio/transactions", buy | {"net_cents": 100_500}),
         post("/api/portfolio/transactions", buy | {"split_numerator": 2}),
         post(
@@ -375,7 +357,6 @@ def test_ledger_edits_never_leave_a_depot_short(
         == 409
     )
 
-    # A 1:2 split doubles the remaining six shares, so twelve can be sold.
     assert (
         post(
             "/api/portfolio/transactions",
@@ -436,7 +417,6 @@ def test_the_phone_tab_bar_is_stored_per_user(
         "phone_tabs": tabs,
         "benchmark": None,
     }
-    # Fields left out keep their value.
     assert put({"portfolio_enabled": True}).json()["phone_tabs"] == tabs
     assert put({"expenses_enabled": False}).status_code == 200
     assert api_client.get("/api/auth/me").json()["user"]["phone_tabs"] == tabs
@@ -446,7 +426,7 @@ def test_the_phone_tab_bar_is_stored_per_user(
         {"phone_tabs": ["settings"]},
         {"phone_tabs": [*tabs, "budgets", "tags"]},
         {"expenses_enabled": None},
-        {"portfolio_enabled": False},  # the last module on
+        {"portfolio_enabled": False},
     ):
         assert put(refused).status_code == 422
     assert put({"phone_tabs": None}).json() == {
@@ -460,7 +440,6 @@ def test_the_phone_tab_bar_is_stored_per_user(
 def test_lots_add_up_to_the_depot_value() -> None:
     instrument = Instrument(id=1, isin=_ISIN, symbol_status="resolved", has_logo=False)
     days = [_START + timedelta(days=day) for day in range(3)]
-    # Three thirds of a share at 1 EUR: 33.33 cents each, one euro together.
     ledger = Ledger(
         [
             PortfolioTransaction(
@@ -492,7 +471,6 @@ def test_lots_add_up_to_the_depot_value() -> None:
 
 
 def _buy_one(txn_id: int, instrument: Instrument, day: date) -> PortfolioTransaction:
-    """One share at 100 EUR."""
     return PortfolioTransaction(
         id=txn_id,
         account_id=1,
@@ -521,7 +499,6 @@ def test_a_holding_shows_its_price_in_the_shares_held() -> None:
         split_denominator=1,
     )
     ledger = Ledger([_buy_one(1, instrument, _START), split], {1: instrument})
-    # Booked before a close after the split arrives.
     book = PriceBook({1: {_START: Quote(100_000_000, _START, "close")}})
     [held] = holdings(ledger, book, split_on).holdings
     assert (held.quantity_e8, held.price.price_micros, held.value_cents) == (
@@ -550,17 +527,14 @@ def test_the_day_change_counts_only_the_latest_prices() -> None:
     )
     book = PriceBook(
         {
-            # 5 EUR up on the latest day.
             1: {
                 days[0]: Quote(100_000_000, days[0], "close"),
                 days[2]: Quote(105_000_000, days[2], "close"),
             },
-            # 20 EUR up the day before, with no price since.
             2: {
                 days[0]: Quote(100_000_000, days[0], "close"),
                 days[1]: Quote(120_000_000, days[1], "close"),
             },
-            # A first own price, later still: nothing to change from.
             3: {days[3]: Quote(90_000_000, days[3], "manual")},
         }
     )
@@ -576,8 +550,6 @@ def test_the_day_change_counts_only_the_latest_prices() -> None:
 def _priced(
     closes: list[int], extra: tuple[int, int] | None
 ) -> tuple[Ledger, PriceBook]:
-    """One instrument: ten shares bought at the first close, and an optional
-    extra trade of (day, signed whole shares) at that day's close, no fees."""
     instrument = Instrument(id=1, isin=_ISIN, symbol_status="resolved", has_logo=False)
     trades = [(0, 10), *([extra] if extra else [])]
     ledger = []
@@ -620,10 +592,7 @@ def _priced(
     data=st.data(),
 )
 def test_trading_at_the_close_without_fees_keeps_ttwror(closes, data) -> None:
-    """A sale at the close changes no return. A buy is paid at the start of
-    its day, so it takes that day's move from the previous close."""
     day = data.draw(st.integers(1, len(closes) - 1))
-    # Selling all ten shares would leave nothing to earn a return on.
     shares = data.draw(st.integers(-9, 50).filter(bool))
     end = _START + timedelta(days=len(closes) - 1)
 
@@ -634,8 +603,6 @@ def test_trading_at_the_close_without_fees_keeps_ttwror(closes, data) -> None:
     if shares < 0:
         assert returns((day, shares)) == returns(None)
         return
-    # In cents: ten shares at yesterday's close plus the buy, against all the
-    # shares at the day's close.
     held, bought = 10 * closes[day - 1] // 10**4, shares * closes[day] // 10**4
     factor = Decimal((10 + shares) * closes[day] // 10**4) / (held + bought)
     adjustment = factor / (Decimal(closes[day]) / closes[day - 1])
@@ -646,15 +613,12 @@ def test_trading_at_the_close_without_fees_keeps_ttwror(closes, data) -> None:
     assert returns((day, shares)) == pytest.approx(expected, rel=1e-9, abs=1e-12)
 
 
-# Bookings by day: (kind, security 1 or 2, shares, net cents), and a
-# transfer's depot instead of its net. Closes are euros per day.
 _Step = tuple[str, int | None, int, int]
 
 
 def _case(
     days: list[list[_Step]], closes: dict[int, list[int | None]]
 ) -> tuple[Ledger, PriceBook, date]:
-    """The ledger, prices and last day of a case."""
     instruments = {
         instrument_id: Instrument(
             id=instrument_id, isin=isin, symbol_status="resolved", has_logo=False
@@ -704,7 +668,6 @@ def _case(
 def _ttwror_case(
     days: list[list[_Step]], closes: dict[int, list[int | None]]
 ) -> tuple[float | None, int]:
-    """The TTWROR and gain of the whole range."""
     result = performance(*_case(days, closes)[:2], None, _case(days, closes)[2])
     return result.ttwror, result.gain_cents
 
@@ -799,7 +762,6 @@ def test_a_closed_unpriced_round_trip_counts_in_gain_only() -> None:
         {1: [100, 101, 102]},
     )
     assert (with_trip, gain) == (without, without_gain + 2_000)
-    # Priced only after a rebuy: the first round trip counts once.
     _, later_gain = _ttwror_case(
         [
             held + [("buy", 2, 1, -10_000)],
@@ -817,8 +779,6 @@ def _no_cash(**fields) -> PortfolioTransaction:
     )
 
 
-# A 4:1 split booked before Yahoo has the day's close, and the shares moved
-# that day to a depot that held none at the split.
 @example(
     closes=[10**8, 10**8, 10**8],
     day=1,
@@ -827,7 +787,6 @@ def _no_cash(**fields) -> PortfolioTransaction:
     moved=0,
     late=0,
 )
-# The broker books a split a day after the market's day, without that day's close.
 @example(
     closes=[10**8, 10**8, 10**8],
     day=1,
@@ -854,7 +813,6 @@ def test_a_split_changes_no_value_or_return(
     split_on = _START + timedelta(days=day)
     end = _START + timedelta(days=len(closes) - 1)
     numerator, denominator = ratio
-    # The broker books the market's split a few days off.
     booked_on = min(max(split_on + timedelta(days=late), _START + timedelta(1)), end)
     booking = _no_cash(
         id=2,
@@ -872,8 +830,6 @@ def test_a_split_changes_no_value_or_return(
             1, 1, moved_on
         )
         if gap is not None:
-            # The ledger refuses a transfer while the depot's shares and the
-            # market's are in different units.
             assert min(split_on, booked_on) <= moved_on < max(split_on, booked_on)
             return
 
@@ -882,7 +838,6 @@ def test_a_split_changes_no_value_or_return(
         if split:
             ledger.transactions.append(booking)
             ledger.market_splits = market_splits
-            # Closes from the split on are in the new shares.
             book = PriceBook(
                 {
                     1: {
@@ -930,7 +885,6 @@ def test_a_split_changes_no_value_or_return(
     assert points(True) == points(False)
 
 
-# Ten per cent over exactly one year.
 @example(flows=[(0, 10_000)], end_day=365, end_value=11_000)
 @settings(max_examples=300, deadline=None)
 @given(
@@ -962,8 +916,6 @@ def test_irr_solves_its_own_equation(flows, end_day, end_value) -> None:
 
     base = 1 + growth
     scale = sum(abs(amount) for _, amount in nonzero) + end_value
-    # Near -100 % the equation is too steep for floats to reach 0; there the
-    # rate must still sit between a positive and a negative surplus.
     assert abs(surplus(base)) <= 1e-6 * scale or (
         (surplus(base * (1 - 1e-9)) > 0) != (surplus(base * (1 + 1e-9)) > 0)
     )
@@ -975,7 +927,6 @@ def test_valuation_reports_exact_amounts(
     api_client: TestClient, csrf_headers: dict[str, str], db_session, monkeypatch
 ) -> None:
     client, headers = api_client, csrf_headers
-    # New ISINs are looked up after the response; this market knows none.
     monkeypatch.setattr(portfolio_routes, "new_client", FakeMarket().client)
     days = [
         "2026-01-05",
@@ -1050,7 +1001,6 @@ def test_valuation_reports_exact_amounts(
             net_cents=1_000,
         )
     )
-    # Two of the six remaining shares move to the second depot with their cost.
     book(_booking(main, "transfer_out", days[4], isin=_ISIN, quantity_e8=2 * share))
     book(
         _booking(
@@ -1097,7 +1047,6 @@ def test_valuation_reports_exact_amounts(
         (main, 40_200, 48_000),
         (second, 20_100, 24_000),
     ]
-    # The moved shares keep their purchase date.
     assert [row["lots"] for row in held["accounts"]] == [
         [
             {
@@ -1126,7 +1075,6 @@ def test_valuation_reports_exact_amounts(
     later = client.get("/api/portfolio/holdings", params={"as_of": "2026-01-20"}).json()
     [stale] = later["holdings"]
     assert stale["price"]["stale"] is True
-    # The total leaves out the change of a stale price.
     assert (stale["day_change_cents"], later["day_change_cents"]) == (3_000, 0)
     history = client.get(
         f"/api/portfolio/instruments/{instrument_id}/prices",
@@ -1161,8 +1109,6 @@ def test_valuation_reports_exact_amounts(
         ).json()
         return performance["points"][-1] | {"gain_cents": performance["gain_cents"]}
 
-    # Paid in: the buy, the fee; paid out: the sale and the dividend. The
-    # unpriced security counts nowhere, and the transfer between depots nets out.
     assert last_point() | {"ttwror": None} == {
         "date": days[5],
         "value_cents": 72_000,
@@ -1170,8 +1116,6 @@ def test_valuation_reports_exact_amounts(
         "ttwror": None,
         "gain_cents": 14_000,
     }
-    # From its first price on, a security's earlier buy counts as paid in, so
-    # its gain since shows.
     response = client.put(
         f"/api/portfolio/instruments/{unpriced['instrument']['id']}/manual-prices",
         headers=headers,
@@ -1209,9 +1153,6 @@ def test_valuation_reports_exact_amounts(
         "total_cents": 0,
     }
 
-    # Yahoo reports a 2:1 split, booked in the main depot only and before the
-    # day's close is stored: the eight main shares are worth the four before.
-    # Until the second depot books it, its two shares count in the new units.
     split_day = "2026-01-13"
     book(
         _booking(
@@ -1248,7 +1189,6 @@ def test_valuation_reports_exact_amounts(
 
     pending = {"on": split_day, "ratio": "2:1", "account_ids": [second]}
     assert split_holding() == ([48_000, 12_000], 2_500, pending)
-    # The same split, booked as 4:2, counts once.
     book(
         _booking(
             second,
@@ -1286,7 +1226,7 @@ def test_a_security_added_by_isin_is_valued_from_yahoo(
             date(2026, 11, 30): 100.0,
             date(2026, 12, 1): 101.0,
             date(2026, 12, 2): 102.0,
-            thursday: 103.5,  # still trading at noon
+            thursday: 103.5,
         },
     )
     monkeypatch.setattr(market_data, "_now", lambda: _at(thursday, 12))
@@ -1304,7 +1244,6 @@ def test_a_security_added_by_isin_is_valued_from_yahoo(
     depot = client.post(
         "/api/portfolio/accounts", headers=headers, json={"name": "Main"}
     ).json()["id"]
-    # The first booking fetches the closes of the finished days.
     response = client.post(
         "/api/portfolio/transactions",
         headers=headers,
@@ -1352,7 +1291,6 @@ def test_a_security_added_by_isin_is_valued_from_yahoo(
         "intraday_series",
         lambda symbols, range_: {
             symbol: [
-                # A point of yesterday's session, still in the cache.
                 (_at(thursday - timedelta(days=1), 17, 30).astimezone(UTC), 1),
                 (_at(thursday, 9).astimezone(UTC), 102_500_000),
                 (traded_at, 103_400_000),
@@ -1380,7 +1318,6 @@ def test_a_security_added_by_isin_is_valued_from_yahoo(
     )
     assert refused.status_code == 422
 
-    # A booking with a new ISIN looks up its listing and closes after the response.
     market.figi[_OTHER_ISIN] = [
         {"ticker": "EXS1", "name": "CORE DAX", "securityType": "ETP"}
     ]
@@ -1413,7 +1350,6 @@ def test_a_security_added_by_isin_is_valued_from_yahoo(
 _minutes = st.integers(-3 * 24 * 60, 12 * 24 * 60)
 
 
-# A snapshot at the same time as a transaction already includes it.
 @example(
     anchors=[(600, 1_000), (600, 2_000)],
     entries=[(600, True, 50, False), (601, False, 70, False)],
@@ -1504,7 +1440,6 @@ def test_net_worth_counts_today_up_to_now_like_the_dashboard_balance(
             -1
         ]["balance_cents"]
 
-    # A past day counts whole; today counts only what is booked by now.
     assert last_balance() == -1_500
     monkeypatch.setattr(
         analytics, "local_now", lambda: datetime.combine(day, time(12), UTC)
@@ -1516,7 +1451,6 @@ def test_an_upload_is_previewed_then_imported_once(
     api_client: TestClient, csrf_headers: dict[str, str], monkeypatch
 ) -> None:
     client, headers = api_client, csrf_headers
-    # New ISINs are looked up after the response; this market knows none.
     market = FakeMarket()
     monkeypatch.setattr(portfolio_routes, "new_client", market.client)
     depot = client.post(
@@ -1576,15 +1510,12 @@ def test_an_upload_is_previewed_then_imported_once(
         1,
         [{"file_name": "notes.pdf", "reason": "Not a readable PDF"}],
     )
-    # The new securities were looked up after the response.
     assert {
         txn["instrument"]["symbol_status"]
         for txn in client.get("/api/portfolio/transactions").json()["transactions"]
     } == {"unresolved"}
     assert upload("preview", ("a.csv", csv), ("b.csv", csv)).status_code == 422
 
-    # Moved to a paper depot, the booking no longer counts as imported into
-    # this one.
     paper = client.post(
         "/api/portfolio/accounts",
         headers=headers,
@@ -1622,10 +1553,8 @@ def test_an_upload_is_previewed_then_imported_once(
     move(paper)
     assert upload("preview", ("depot.csv", csv)).json()["new_count"] == 1
     assert upload("preview", ("depot.csv", csv), into=paper).json()["new_count"] == 0
-    # Moved back, it counts as imported there again.
     move(depot)
     assert upload("preview", ("depot.csv", csv)).json()["new_count"] == 0
-    # A depot that imported the same row refuses a second copy.
     assert (
         upload("commit", ("depot.csv", csv), into=paper).json()["imported_count"] == 1
     )
@@ -1633,7 +1562,6 @@ def test_an_upload_is_previewed_then_imported_once(
     assert upload("preview", ("depot.csv", csv)).json()["new_count"] == 0
     assert upload("preview", ("depot.csv", csv), into=paper).json()["new_count"] == 0
 
-    # Statements go to the depot their number names; a new depot holds it.
     numbered = _pdf("Depotnummer: 1123 456 789\n" + CONSORSBANK_BUY)
 
     def undo(result: dict):
@@ -1652,7 +1580,6 @@ def test_an_upload_is_previewed_then_imported_once(
             files=[("files", ("statements.zip", _zip(("a/buy.pdf", numbered))))],
         ).json()
 
-    # The only unnumbered real depot holds CSV imports, so it is not proposed.
     assert route("preview", suggested_account_id=str(paper))["depot"] == {
         "account_id": None,
         "name": "Consorsbank",
@@ -1662,7 +1589,6 @@ def test_an_upload_is_previewed_then_imported_once(
     }
     created = route("commit", new_depot_name=" Consorsbank ")
     assert created["imported_count"] == 1
-    # Undone, the booking and the depot the import created are gone.
     assert (created["depot_created"], len(created["transaction_ids"])) == (True, 1)
     assert undo(created).status_code == 200
     assert created["account_id"] not in {
@@ -1683,8 +1609,6 @@ def test_an_upload_is_previewed_then_imported_once(
         "A depot with this name already exists"
     )
 
-    # The bank's holdings file goes to the depot with its number. Its WKNs take
-    # their ISINs from the statements imported before, or the bank's data.
     market.wkns["514000"] = ("DE0005140008", "BANK AG")
     held = (
         "depot.csv",
@@ -1728,7 +1652,6 @@ def test_an_upload_is_previewed_then_imported_once(
         ],
         "already_imported": False,
     }
-    # The statement's shares match the bank's; the other security starts here.
     assert preview["derived"] == {
         "starting_balances": 1,
         "differences": 0,
@@ -1739,8 +1662,6 @@ def test_an_upload_is_previewed_then_imported_once(
         "commit", account_id=str(created["account_id"]), isins=isins
     )
     assert (stored["holdings_imported"], stored["imported_count"]) == (True, 0)
-    # Undone, the holdings file is gone and the depot, which the import didn't
-    # create, stays with its number.
     assert undo(stored).status_code == 200
     snapshots = client.get(f"/api/portfolio/accounts/{created['account_id']}/snapshots")
     assert snapshots.json()["snapshots"] == []
@@ -1748,7 +1669,6 @@ def test_an_upload_is_previewed_then_imported_once(
     stored = upload_holdings(
         "commit", account_id=str(created["account_id"]), isins=isins
     )
-    # Dropped again with a later statement, only the statement is new.
     later = (
         "sell.pdf",
         _pdf(
@@ -1783,7 +1703,6 @@ def test_a_paper_depot_counts_only_on_its_own(
         json={"name": "Ideas", "kind": "paper"},
     ).json()
     assert (real["kind"], paper["kind"]) == ("real", "paper")
-    # A rename leaves the kind as it is.
     renamed = client.put(
         f"/api/portfolio/accounts/{paper['id']}",
         headers=headers,
@@ -1842,7 +1761,6 @@ def test_a_paper_depot_counts_only_on_its_own(
     ):
         assert client.get(f"/api/portfolio/{path}?depot_id=999").status_code == 404
 
-    # A paper depot's split never changes real values; its own scope has it.
     user_id = db_session.scalar(select(User.id))
     ledger = load_ledger(db_session, user_id)
     assert {txn.account_id for txn in ledger.transactions} == {real["id"]}
@@ -1888,7 +1806,6 @@ def test_a_second_equal_split_and_a_tax_off_its_net_are_refused(
     )
     assert post(split) == 200
     assert post(split | {"split_numerator": 8, "split_denominator": 2}) == 422
-    # Booked again a few days later, as from the statement after the notice.
     assert post(split | {"occurred_on": "2026-02-05"}) == 422
     assert post(split | {"occurred_on": "2026-01-30"}) == 422
     assert post(split | {"occurred_on": "2026-02-13"}) == 200
@@ -1900,7 +1817,6 @@ def test_a_second_equal_split_and_a_tax_off_its_net_are_refused(
 
 
 def test_drawdown_benchmark_and_monthly_returns_follow_the_return_index() -> None:
-    # Bought on 2024-01-30; the price rises, falls 20 % from the high, recovers.
     start = date(2024, 1, 30)
     offset = (start - _START).days
     closes = [100] * offset + [100, 110, 88, 99, 121]
@@ -1926,22 +1842,17 @@ def test_drawdown_benchmark_and_monthly_returns_follow_the_return_index() -> Non
         0.0,
         0.0,
     ]
-    # From 60 down to 50.
     assert series.max_drawdown == pytest.approx(-1 / 6)
     assert (series.max_drawdown_from, series.max_drawdown_to) == (
         start + timedelta(days=2),
         start + timedelta(days=3),
     )
-    # A range from the low: indexed to the day before it.
     later = performance(ledger, book, start + timedelta(days=3), end)
     assert later.max_drawdown is None
     series = benchmark_series(benchmark, [], book, later.start, end, date.min)
     assert [point.ttwror for point in series.points] == pytest.approx([-1 / 6, -1 / 6])
-    # Down from the day before the range.
     assert series.max_drawdown == pytest.approx(-1 / 6)
     assert series.max_drawdown_from == later.start - timedelta(days=1)
-    # Two 2:1 splits Yahoo reports in the range change the closes, not the
-    # comparison.
     splits = [later.start, end]
     split_book = PriceBook(
         {
@@ -1964,8 +1875,6 @@ def test_drawdown_benchmark_and_monthly_returns_follow_the_return_index() -> Non
         date.min,
     )
     assert [point.ttwror for point in series.points] == pytest.approx([-1 / 6, -1 / 6])
-    # Prices before the user's history stay hidden: the first one shown is
-    # the base.
     series = benchmark_series(benchmark, [], book, later.start, end, end)
     assert [(point.date, point.ttwror) for point in series.points] == [(end, 0.0)]
 
@@ -1980,15 +1889,10 @@ def test_drawdown_benchmark_and_monthly_returns_follow_the_return_index() -> Non
 
 
 _GAIN_END = date(2025, 7, 31)
-# A first price five weeks after the first booking of security 3.
 _LATE_PRICE = date(2025, 3, 10)
 
 
 def _gain_ledger(sale_tax: int = 900, depot_fee: int = 500) -> tuple[Ledger, PriceBook]:
-    """Three securities and a depot over 2025: buys and sales with fees and
-    taxes, dividends with tax, a 2:1 split, standalone fees and taxes and a tax
-    refund, security 2 closed in May with a dividend after, and security 3
-    priced only from `_LATE_PRICE`, with a dividend before it."""
     bookings = _Bookings(_instrument(1), _instrument(2, "stock"), _instrument(3))
 
     def trade(kind, on, instrument_id, shares, euros, fee=0, tax=0):
@@ -2017,7 +1921,6 @@ def _gain_ledger(sale_tax: int = 900, depot_fee: int = 500) -> tuple[Ledger, Pri
         )
 
     trade("buy", date(2025, 1, 2), 1, 10, 100, fee=150)
-    # With a financial transaction tax on the purchase.
     trade("buy", date(2025, 1, 2), 2, 20, 50, fee=100, tax=25)
     trade("buy", date(2025, 2, 3), 3, 5, 40, fee=99)
     dividend(date(2025, 2, 20), 3, 300, 79)
@@ -2036,12 +1939,10 @@ def _gain_ledger(sale_tax: int = 900, depot_fee: int = 500) -> tuple[Ledger, Pri
     trade("sell", date(2025, 5, 2), 2, 40, 30, fee=120, tax=4_500)
     bookings.add("tax", date(2025, 6, 2), None, tax_cents=-1_000, net_cents=1_000)
     bookings.add("tax", date(2025, 6, 16), None, tax_cents=250, net_cents=-250)
-    # Paid after the position closed.
     dividend(date(2025, 7, 1), 2, 400, 105)
     trade("sell", date(2025, 7, 15), 1, 4, 115, fee=80, tax=sale_tax)
 
     def close(instrument_id: int, offset: int) -> int:
-        """Euros in micros, with cents, moving day by day."""
         base = {1: 100, 2: 50, 3: 45}[instrument_id] * 10**6
         return base + (offset * 37_310 % 9_000_000) - 3_000_000
 
@@ -2065,7 +1966,6 @@ _GAIN_RANGES = [
     pytest.param(date(2025, 1, 1), id="YTD"),
     pytest.param(date(2024, 7, 31), id="1Y"),
     pytest.param(None, id="Max"),
-    # Through the first price of security 3, with its waiting bookings.
     pytest.param(date(2025, 3, 1), id="across-a-first-price"),
     pytest.param(_LATE_PRICE, id="from-a-first-price"),
     pytest.param(_LATE_PRICE + timedelta(days=1), id="after-a-first-price"),
@@ -2092,7 +1992,6 @@ def test_the_gain_splits_by_source_and_by_holding(start, end) -> None:
 def test_the_gain_by_source_adds_the_bookings_whose_money_counts() -> None:
     ledger, book = _gain_ledger()
     everything = performance(ledger, book, None, _GAIN_END)
-    # All priced by the end: every booking counts.
     assert everything.dividends_cents == 1_200 + 300 + 400
     assert everything.taxes_cents == 25 + 79 + 316 + 4_500 - 1_000 + 250 + 105 + 900
     assert everything.fees_cents == 150 + 100 + 99 + 500 + 120 + 80
@@ -2102,10 +2001,8 @@ def test_the_gain_by_source_adds_the_bookings_whose_money_counts() -> None:
         for holding in everything.holding_gains
     }
     assert set(gains) == {1, 2, 3}
-    # Closed: what its sale and dividend paid out less what its buy paid in.
     assert gains[2] == 115_380 + 295 - 100_125
 
-    # Ranges next to each other add up, per source and per holding.
     middle = date(2025, 4, 15)
     first = performance(ledger, book, None, middle - timedelta(days=1))
     second = performance(ledger, book, middle, _GAIN_END)
@@ -2129,8 +2026,6 @@ def test_the_gain_by_source_adds_the_bookings_whose_money_counts() -> None:
         for holding in everything.holding_gains
     }
 
-    # Security 3's buy fee and early dividend count on its first priced day,
-    # with whatever range holds that day.
     across = performance(ledger, book, date(2025, 3, 1), date(2025, 3, 31))
     assert (across.dividends_cents, across.taxes_cents, across.fees_cents) == (
         300 + 1_200,
@@ -2146,8 +2041,6 @@ def test_the_gain_by_source_adds_the_bookings_whose_money_counts() -> None:
         0,
     )
 
-    # Security 3 enters at its first price: what it is worth then beyond its
-    # cost so far counts as its gain that day.
     gains = {
         holding.instrument_id: holding.gain_cents for holding in across.holding_gains
     }
@@ -2155,7 +2048,6 @@ def test_the_gain_by_source_adds_the_bookings_whose_money_counts() -> None:
     assert end_quote is not None
     assert gains[3] == value_cents(5 * 10**8, end_quote.price_micros) - (20_099 - 221)
 
-    # The year's value line agrees with the Returns' year gain.
     value = year_value(ledger, book, 2025, _GAIN_END)
     assert value is not None
     [year] = period_returns(ledger, book, _GAIN_END).years
@@ -2164,14 +2056,12 @@ def test_the_gain_by_source_adds_the_bookings_whose_money_counts() -> None:
     assert value.net_invested_cents == everything.flow_cents
     assert value.end_value_cents == everything.end_value_cents
 
-    # A tax refund lowers the taxes, here below 0.
     june = performance(ledger, book, date(2025, 6, 1), date(2025, 6, 30))
     assert (june.taxes_cents, june.fees_cents, june.unattributed_gain_cents) == (
         -750,
         0,
         750,
     )
-    # Security 2, closed in May, earns its late dividend after tax in July.
     july = performance(ledger, book, date(2025, 7, 1), _GAIN_END)
     gains = {
         holding.instrument_id: holding.gain_cents for holding in july.holding_gains
@@ -2202,7 +2092,6 @@ def test_an_unpriced_position_closing_in_one_depot_counts_that_day() -> None:
         ],
         {1: [100, 100, 100]},
     )
-    # The second buy and sale of security 2 are in another depot.
     ledger.transactions[2].account_id = ledger.transactions[4].account_id = 2
     day = _START + timedelta(days=1)
     assert performance(ledger, book, day, day).gain_cents == 2_000
@@ -2237,7 +2126,6 @@ def test_a_benchmark_and_prices_on_a_date_show_only_what_the_user_uses(
     assert (
         client.post("/api/portfolio/transactions", headers=headers, json=booking)
     ).status_code == 200
-    # Another user's security, priced for them.
     other_isin = "US0378331005"
     db_session.add(Instrument(isin=other_isin, symbol_status="resolved"))
     db_session.commit()
@@ -2253,7 +2141,7 @@ def test_a_benchmark_and_prices_on_a_date_show_only_what_the_user_uses(
         PriceDaily(instrument_id=instruments[isin], trade_date=day, close_micros=close)
         for isin in instruments
         for day, close in (
-            (date(2025, 12, 1), 90_000_000),  # before the user's history
+            (date(2025, 12, 1), 90_000_000),
             (date(2026, 1, 2), 100_000_000),
             (date(2026, 1, 9), 110_000_000),
         )
@@ -2271,7 +2159,6 @@ def test_a_benchmark_and_prices_on_a_date_show_only_what_the_user_uses(
         "source": "close",
     }
     assert price_on(_OTHER_ISIN, "2026-01-10")["price_micros"] == 110_000_000
-    # A split the market reports since the latest close, booked nowhere.
     reported = InstrumentSplit(
         instrument_id=instruments[_OTHER_ISIN],
         split_on=date(2026, 1, 10),
@@ -2284,7 +2171,6 @@ def test_a_benchmark_and_prices_on_a_date_show_only_what_the_user_uses(
     assert price_on(_OTHER_ISIN, "2026-01-10")["price_micros"] == 55_000_000
     db_session.delete(reported)
     db_session.commit()
-    # A split booked since the latest price puts it in the new shares.
     split = _booking(
         depot, "split", "2026-01-12", isin=_ISIN, split_numerator=4, split_denominator=1
     )
@@ -2296,7 +2182,6 @@ def test_a_benchmark_and_prices_on_a_date_show_only_what_the_user_uses(
         "price_micros": 27_500_000,
         "source": "close",
     }
-    # A paper depot's split counts only in its own scope.
     paper = client.post(
         "/api/portfolio/accounts",
         headers=headers,
@@ -2336,7 +2221,6 @@ def test_a_benchmark_and_prices_on_a_date_show_only_what_the_user_uses(
         (point["date"], round(point["ttwror"], 4))
         for point in performance_["benchmark"]["points"]
     ][::4] == [("2026-01-05", 0.0), ("2026-01-09", 0.1)]
-    # The same line in a depot that doesn't hold the benchmark.
     paper = client.post(
         "/api/portfolio/accounts",
         headers=headers,
@@ -2349,7 +2233,6 @@ def test_a_benchmark_and_prices_on_a_date_show_only_what_the_user_uses(
         ).json()["benchmark"]
         == performance_["benchmark"]
     )
-    # Comparing with a security does not allow changing its shared symbol.
     resolved = db_session.get(Instrument, instruments[_OTHER_ISIN])
     resolved.symbol_status, resolved.yahoo_symbol = "resolved", "EXS1.DE"
     db_session.commit()
@@ -2361,7 +2244,6 @@ def test_a_benchmark_and_prices_on_a_date_show_only_what_the_user_uses(
         ).status_code
         == 403
     )
-    # Nor through an own price, which would count as using it.
     assert (
         client.put(
             f"/api/portfolio/instruments/{instruments[_OTHER_ISIN]}/manual-prices",
@@ -2377,13 +2259,11 @@ def test_a_benchmark_and_prices_on_a_date_show_only_what_the_user_uses(
 
 def test_shares_sold_on_their_first_priced_day_stay_out_of_the_returns() -> None:
     held = [("buy", 1, 1, -10_000)]
-    # Security 2, unpriced until day 2, is sold that day below its first price.
     sold, gain = _ttwror_case(
         [held + [("buy", 2, 1, -10_000)], [], [("sell", 2, 1, 9_800)]],
         {1: [100, 100, 100], 2: [None, None, 100]},
     )
     assert (sold, gain) == (0.0, -200)
-    # Bought and sold that day: the trade counts as usual.
     same_day, _ = _ttwror_case(
         [held, [], [("buy", 2, 1, -10_000), ("sell", 2, 1, 9_800)]],
         {1: [100, 100, 100], 2: [None, None, 100]},
@@ -2408,7 +2288,6 @@ def test_one_split_booked_by_two_depots_on_different_days_counts_once() -> None:
     bookings[1].occurred_on += timedelta(days=1)
     ledger = Ledger(bookings, {})
     assert ledger.units(1, june + timedelta(days=5)) == 2
-    # The same ratio again months later is another split.
     ledger = Ledger([*bookings, _split_booking(3, 1, june + timedelta(days=200))], {})
     assert ledger.units(1, june + timedelta(days=300)) == 4
 
@@ -2416,9 +2295,6 @@ def test_one_split_booked_by_two_depots_on_different_days_counts_once() -> None:
 def _late_split(
     booked: dict[int, int | None], market: int | None
 ) -> tuple[Ledger, PriceBook]:
-    """Ten shares bought at 100 in each depot of `booked`; a 2:1 split each
-    depot books on its day (None: never), and the market on its own when
-    given. Closes are 50 from day 2 on."""
     ledger, book = _priced([10**8, 10**8] + [5 * 10**7] * 18, None)
     bought = ledger.transactions[0]
     for account_id, day in booked.items():
@@ -2465,7 +2341,6 @@ def test_a_split_booked_off_the_market_day_keeps_the_value(booked, market) -> No
     result = performance(ledger, book, None, _START + timedelta(days=19))
     assert {point.value_cents for point in result.points} == {100_000 * len(booked)}
     assert {point.ttwror for point in result.points} == {0.0}
-    # Never below its peak.
     assert result.max_drawdown is None
     [held] = holdings(ledger, book, _START + timedelta(days=19)).holdings
     assert (held.value_cents, held.price.price_micros, held.pending_split) == (
@@ -2477,8 +2352,6 @@ def test_a_split_booked_off_the_market_day_keeps_the_value(booked, market) -> No
 
 @pytest.mark.parametrize("older", [-700, 0], ids=["years-before", "on-the-buy-day"])
 def test_an_early_booking_belongs_to_the_next_split_not_an_older_one(older) -> None:
-    # Booked the day before the market's split; Yahoo also reports a split of
-    # the same ratio from before the shares were held.
     ledger, book = _late_split({1: 1}, 2)
     ledger.market_splits[1].insert(0, (_START + timedelta(days=older), Fraction(2)))
     result = performance(ledger, book, None, _START + timedelta(days=19))
@@ -2488,7 +2361,6 @@ def test_an_early_booking_belongs_to_the_next_split_not_an_older_one(older) -> N
 
 
 def test_the_split_warning_names_only_the_depots_without_a_booking() -> None:
-    # Depot 1 books the split the day before the market, depot 2 never.
     ledger, book = _late_split({1: 1, 2: None}, 2)
     [held] = holdings(ledger, book, _START + timedelta(days=5)).holdings
     assert held.pending_split is not None
@@ -2521,7 +2393,6 @@ def test_a_transfer_while_a_depot_lags_the_market_split_is_refused(
         net_cents=-100_000,
     )
     assert post(buy).status_code == 200
-    # The market splits 2:1 on Monday; the depot books it on Wednesday.
     instrument_id = db_session.scalar(
         select(Instrument.id).where(Instrument.isin == _ISIN)
     )
@@ -2553,7 +2424,6 @@ def test_a_transfer_while_a_depot_lags_the_market_split_is_refused(
         )
         return response.json()["price"]["price_micros"]
 
-    # On Tuesday the depot still counts old shares; the market new ones.
     assert price_on(depot_id=depot) == 100_000_000
     assert price_on() == 50_000_000
     assert price_on(depot_id=other) == 50_000_000
@@ -2562,7 +2432,6 @@ def test_a_transfer_while_a_depot_lags_the_market_split_is_refused(
     refused = post(_booking(depot, "transfer_out", "2026-01-13", **moved))
     assert refused.status_code == 422
     assert "on 2026-01-14" in refused.json()["detail"]
-    # From the depot's booking on, both count new shares.
     moved |= {"quantity_e8": 20 * 10**8}
     assert (
         post(_booking(depot, "transfer_out", "2026-01-14", **moved)).status_code == 200
@@ -2588,7 +2457,6 @@ def test_a_depots_price_prefill_matches_its_split_bookings_as_holdings_do(
     def post(body: dict):
         return client.post("/api/portfolio/transactions", headers=headers, json=body)
 
-    # Bought after a 2:1 split in January.
     buy = _booking(
         depot,
         "buy",
@@ -2619,7 +2487,6 @@ def test_a_depots_price_prefill_matches_its_split_bookings_as_holdings_do(
         ]
     )
     db_session.commit()
-    # Another 2:1 split, booked before Yahoo reports it.
     split = _booking(
         depot, "split", "2026-11-09", isin=_ISIN, split_numerator=2, split_denominator=1
     )
@@ -2671,8 +2538,6 @@ def test_a_split_conflict_found_later_blocks_only_its_own_bookings(
     assert (
         post(_booking(other, "transfer_in", "2026-01-13", **arrived)).status_code == 200
     )
-    # Yahoo then reports the split on Monday: Tuesday's transfer falls in the
-    # depot's gap.
     instrument_id = db_session.scalar(
         select(Instrument.id).where(Instrument.isin == _ISIN)
     )
@@ -2698,7 +2563,6 @@ def test_a_split_conflict_found_later_blocks_only_its_own_bookings(
 def test_intraday_values_shares_of_a_split_booked_later_in_their_units(
     monkeypatch,
 ) -> None:
-    # Market and the first depot on Monday, the second depot on Wednesday.
     ledger, book = _late_split({1: 2, 2: 4}, 2)
     instrument = ledger.instruments[1]
     instrument.symbol_status, instrument.yahoo_symbol = "resolved", "AAA.DE"
@@ -2720,7 +2584,6 @@ def test_intraday_values_shares_of_a_split_booked_later_in_their_units(
 
 
 def test_a_price_after_a_split_the_broker_books_later_stays_as_traded() -> None:
-    # The market splits on day 2, the broker books it on day 3.
     ledger, _ = _late_split({1: 3}, 2)
     split_on = _START + timedelta(days=2)
     assert price_in_units(

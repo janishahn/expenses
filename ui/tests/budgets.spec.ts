@@ -10,7 +10,6 @@ function localMonth(offset = 0): string {
   return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}`
 }
 
-// Only a month before its last day has a projection.
 function monthInProgress(): boolean {
   const now = new Date()
   return now.getDate() < new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
@@ -44,7 +43,6 @@ async function createTemplate(
   expect(response.ok()).toBeTruthy()
 }
 
-// The empty state offers a second "Add budget" button below the header action.
 function addBudgetButton(page: Page) {
   return page.getByRole("button", { name: "Add budget", exact: true }).first()
 }
@@ -115,7 +113,6 @@ test.describe("Budgets Page", () => {
     await expect(peek).toContainText(/Usually\s*300,00\s?€/)
     await expect(peek.getByText("Every month")).toBeVisible()
     const row = page.getByRole("listitem", { name: categoryName })
-    // The flag hides beside the open peek, which shows Usually instead.
     await expect(row.getByRole("img", { name: /^Adjusted from 300\s?€$/, includeHidden: true })).toBeAttached()
     await expect(row).toContainText(/450\s?€/)
 
@@ -175,7 +172,6 @@ test.describe("Budgets Page", () => {
   })
 
   test("shows pace details, top spending days and the overall pace table", async ({ page }) => {
-    // Overall pace sums all of the user's spending, so other tests' expenses must not count.
     await page.goto("/")
     const { request, csrfToken: token } = await loginAsIsolatedUser(page)
     const categoryName = `E2E Burndown ${Date.now()}`
@@ -218,7 +214,6 @@ test.describe("Budgets Page", () => {
     const peek = page.getByRole("complementary", { name: categoryName })
     await expect(peek).toContainText(/500,00\s?€\s*of 400,00\s?€/)
     await expect(peek.getByText("Projected", { exact: true })).toHaveCount(monthInProgress() ? 1 : 0)
-    // Over budget, there is no daily allowance left.
     await expect(peek.getByText("Allowance")).toHaveCount(0)
     await expect(peek.getByRole("heading", { name: "Pace" })).toBeVisible()
     await expect(peek.getByRole("heading", { name: "Top spending days" })).toBeVisible()
@@ -260,7 +255,6 @@ test.describe("Budgets Page", () => {
   })
 
   test("shows spending against zero budgets as over on Budgets, the dashboard and Insights", async ({ page }) => {
-    // A zero budget has no pace ratio; each page shows the spending as over instead.
     await page.goto("/")
     const { request, csrfToken } = await loginAsIsolatedUser(page)
     const categoryName = `E2E Zero budget ${Date.now()}`
@@ -300,7 +294,6 @@ test.describe("Budgets Page", () => {
 
     await page.goto("/insights")
     const history = page.getByRole("region", { name: "Budget history" })
-    // The current month is the last cell of the row.
     await history.locator('[class*="_hmRow_"]').filter({ hasText: categoryName }).locator('[class*="_bc_"]').last().hover()
     const tooltip = page.locator('[class*="_chartTip_"]')
     await expect(tooltip).toContainText("Over budget")

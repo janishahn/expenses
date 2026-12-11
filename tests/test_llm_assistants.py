@@ -74,8 +74,6 @@ class FailingLLMRunner:
 
 
 class WritingLLMRunner(FakeLLMRunner):
-    """Writes through another connection while the model call is in flight."""
-
     def __init__(self, output, engine, sql="UPDATE llm_jobs SET error = error"):
         super().__init__(output)
         self.engine = engine
@@ -217,7 +215,6 @@ async def test_llm_job_leaves_database_writable_during_model_call(tmp_path) -> N
             session, user_id=1, runner=runner
         ).suggest_uncategorized_transaction(txn.id)
 
-        # A no-op suggestion commits nothing else; request teardown rolls back.
         session.rollback()
         assert session.scalar(select(LLMJob)).status == "completed"
 
@@ -228,7 +225,6 @@ async def test_uncategorized_triage_drops_result_when_transaction_changes_during
 ) -> None:
     engine = create_engine(f"sqlite:///{tmp_path / 'expenses.db'}")
     Base.metadata.create_all(engine)
-    # Like the app's sessions, this one keeps loaded rows across commits.
     with Session(engine, expire_on_commit=False) as session:
         groceries = CategoryService(session).create(
             CategoryIn(name="Groceries", type=TransactionType.expense, order=0)
@@ -831,7 +827,6 @@ def test_trace_clearing_keeps_recent_payloads_and_every_runs_usage() -> None:
                     input_json='{"title": "Corner bakery"}',
                     output_json='{"category_id": 1}',
                     usage_total_tokens=100,
-                    # One run past the age limit, two beyond the newest three.
                     created_at=now - timedelta(days=45 if index == 5 else index),
                 )
             )
@@ -982,7 +977,6 @@ async def test_receipt_products_follow_known_labels_and_merges(
             ),
         ).read_receipt_items(first.id)
 
-        # The same printed label keeps the product it was read as before.
         second = receipt("second.jpg")
         await LLMAssistantService(
             session,
@@ -997,7 +991,6 @@ async def test_receipt_products_follow_known_labels_and_merges(
         ).read_receipt_items(second.id)
         assert [item.product for item in second.items] == ["Basmatireis", "Haferdrink"]
 
-        # A name the owner typed is never merged away.
         second.items[1].product_named_by_user = True
         session.commit()
         runner = FakeLLMRunner(
@@ -1023,7 +1016,6 @@ async def test_receipt_products_follow_known_labels_and_merges(
             select(ReceiptItem.product).order_by(ReceiptItem.id)
         ).all() == ["Reis", "Reis", "Reis", "Haferdrink"]
 
-        # The nightly pass skips users with no reading since their last merge.
         merged_users = []
 
         async def record(self):
@@ -1043,8 +1035,6 @@ async def test_receipt_products_follow_known_labels_and_merges(
         await asyncio.to_thread(nightly, engine)
         assert merged_users == [1]
 
-        # A reading whose receipt was replaced by another upload during the call,
-        # as when SQLite gives a deleted receipt's id to a new one, is dropped.
         replaced = receipt("replaced.jpg")
 
         class ReplacingRunner(FakeLLMRunner):
@@ -1070,7 +1060,6 @@ def test_receipt_image_limit_counts_progressive_jpegs_at_full_size(
 ) -> None:
     from PIL import Image
 
-    # A 4000 px square is over the limit, but a baseline JPEG of it decodes at 2000 px.
     monkeypatch.setenv("EXPENSES_RECEIPT_THUMBNAIL_MAX_PIXELS", "5000000")
     get_settings.cache_clear()
     for name, progressive in (("baseline.jpg", False), ("progressive.jpg", True)):
@@ -1088,7 +1077,6 @@ def test_model_image_turns_transparent_areas_white(tmp_path) -> None:
 
     from PIL import Image
 
-    # A black mark on a transparent background, like an exported chart.
     image = Image.new("RGBA", (40, 20), (0, 0, 0, 0))
     image.paste((0, 0, 0, 255), (0, 0, 20, 20))
     image.save(tmp_path / "chart.png")
@@ -1112,7 +1100,6 @@ def test_model_image_turns_transparent_areas_white(tmp_path) -> None:
             False,
         ),
         (b'{"data": [{"id": "m"}]}', "application/json", None),
-        # A server that answers with a web page leaves it unknown.
         (b"<html>Welcome</html>", "text/html", None),
     ],
 )

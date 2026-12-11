@@ -14,7 +14,6 @@ from expenses.core.clock import utc_now
 from expenses.core.config import get_settings
 from expenses.db.models import AuthSession, MobileAuthSession, User
 
-# A write on every request would queue each iOS read behind SQLite's write lock.
 MOBILE_SESSION_TOUCH_INTERVAL = timedelta(minutes=5)
 
 

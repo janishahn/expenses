@@ -195,7 +195,6 @@ def _next_occurrence_after_start_change(
     assert response.status_code == 200
     rule_id = int(response.json()["id"])
 
-    # Clients send the stored next occurrence back unchanged.
     response = client.put(
         f"/api/recurring/{rule_id}",
         headers=headers,
@@ -244,7 +243,6 @@ def test_recurring_rule_start_on_a_later_day_moves_next_occurrence_forward(
         next_occurrence=old_next,
         new_anchor=date(today.year - 1, 1, 25),
     )
-    # The 25th of the month before would post a second time before the 15th.
     assert next_occurrence == old_next.replace(day=25).isoformat()
 
 
@@ -262,17 +260,14 @@ def test_recurring_rule_start_on_an_earlier_day_moves_next_occurrence_back(
         next_occurrence=old_next,
         new_anchor=date(today.year - 1, 1, 5),
     )
-    # The 5th of the following month would skip a posting.
     assert next_occurrence == old_next.replace(day=5).isoformat()
 
 
 @pytest.mark.parametrize(
     ("anchor", "old_next", "new_anchor", "expected"),
     [
-        # March already posted on the 1st; the 28th of March would post it again.
         (date(2026, 1, 1), date(2026, 4, 1), date(2026, 1, 28), "2026-04-28"),
         (date(2026, 1, 15), date(2026, 4, 15), date(2026, 1, 14), "2026-04-14"),
-        # The 1st of March is already past, while the pending 28 March was not.
         (date(2026, 1, 28), date(2026, 3, 28), date(2026, 1, 1), "2026-04-01"),
     ],
 )
@@ -301,7 +296,6 @@ def test_recurring_rule_start_move_keeps_the_pending_month(
 @pytest.mark.parametrize(
     ("today", "unit", "count", "anchor", "old_next", "new_anchor", "expected"),
     [
-        # Moved to December: no January occurrence, so the nearest one stays.
         (
             date(2026, 11, 20),
             "year",
@@ -361,7 +355,6 @@ def test_recurring_rule_start_move_to_another_month_keeps_the_nearest_occurrence
 @pytest.mark.parametrize(
     ("today", "extra", "anchor", "old_next", "new_anchor", "expected"),
     [
-        # Saturday 28 Feb was stored as Monday 2 Mar; February is still pending.
         (
             date(2026, 2, 25),
             {"skip_weekends": True},
@@ -370,7 +363,6 @@ def test_recurring_rule_start_move_to_another_month_keeps_the_nearest_occurrence
             date(2026, 1, 27),
             "2026-02-27",
         ),
-        # February has no 31st, so the next payment is in March, not January.
         (
             date(2026, 1, 29),
             {"month_day_policy": "skip"},
@@ -419,7 +411,6 @@ def test_recurring_rule_changed_from_weekly_keeps_a_monday_in_its_month(
         "expenses.services.recurring_rules.local_today", lambda: date(2026, 5, 26)
     )
     category_id = _create_category(api_client, csrf_headers, "Cleaning", "expense")
-    # A weekly rule's Monday is its own day, not a weekend moved from May.
     payload = {
         **_rule_payload(category_id, date(2026, 3, 30), date(2026, 6, 1)),
         "interval_unit": "week",
@@ -497,7 +488,6 @@ def test_recurring_rule_start_change_does_not_move_next_occurrence_into_the_past
         for r in api_client.get("/api/recurring").json()["rules"]
         if r["id"] == rule_id
     )
-    # Yesterday is nearer, but it would post a payment that is already past.
     assert rule["next_occurrence"] == (today + timedelta(days=6)).isoformat()
 
 
@@ -677,7 +667,6 @@ def test_switching_manual_rule_to_automatic_posts_no_past_occurrences(
     }
     for rule_id in ids:
         next_occurrence = date.fromisoformat(rules[rule_id]["next_occurrence"])
-        # Still on the weekly schedule from the start date.
         assert (next_occurrence - start).days % 7 == 0
         posted = _rule_transaction_dates(api_client, rule_id)
         assert all(day >= today.isoformat() for day in posted), posted
@@ -788,7 +777,6 @@ def test_unnamed_stored_rule_posts_and_its_transactions_stay_readable(
         skip_weekends=False,
         month_day_policy=MonthDayPolicy.snap_to_end,
     )
-    # A transaction an older server posted for an unnamed rule.
     legacy = Transaction(
         user_id=user_id,
         date=start - timedelta(days=30),

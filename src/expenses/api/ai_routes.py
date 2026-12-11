@@ -1,5 +1,3 @@
-"""Admin settings and usage for the server's AI features."""
-
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response

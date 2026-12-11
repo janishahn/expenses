@@ -187,7 +187,6 @@ def legacy_target():
     return sessionmaker(engine)
 
 
-# A legacy value: text, or bytes stored as text that is not UTF-8.
 legacy_value = st.one_of(hostile_cell, st.binary(max_size=6))
 legacy_amount = st.one_of(
     st.integers(0, MAX_AMOUNT_CENTS).map(
@@ -221,9 +220,6 @@ legacy_amount = st.one_of(
         max_size=2,
     ),
 )
-# Text that is not UTF-8 raised sqlite3.OperationalError; a transaction amount
-# or date outside the ledger's bounds was stored or raised OverflowError, and an
-# amount past Decimal's exponent range raised decimal.Overflow.
 @example(transactions=[("1", b"\xff", "", "2025-01-03 08:15:00", "expense")], rules=[])
 @example(
     transactions=[("1e20", "Food", "", "2025-01-03 08:15:00", "expense")], rules=[]
@@ -239,7 +235,6 @@ def test_any_legacy_database_imports_exactly_or_is_refused(
     legacy_target, transactions, rules
 ) -> None:
     with tempfile.TemporaryDirectory() as directory, legacy_target() as db:
-        # Each example imports for its own user, so the database needs no reset.
         user_id = (db.scalar(select(func.max(User.id))) or 0) + 1
         db.add(User(id=user_id, username=f"owner{user_id}", password_hash="x"))
         db.commit()
@@ -290,11 +285,9 @@ def test_any_legacy_database_imports_exactly_or_is_refused(
             assert (
                 db.scalars(select(Transaction).filter_by(user_id=user_id)).all() == []
             )
-            # The preview already refuses rows outside the ledger's bounds.
             assert not refusal.startswith("Transaction '")
             return
 
-        # Every stored amount is the legacy text to the exact cent, within bounds.
         for txn in db.scalars(select(Transaction).filter_by(user_id=user_id)):
             written = transactions[int(txn.title)][0]
             assert 0 <= txn.amount_cents <= MAX_AMOUNT_CENTS

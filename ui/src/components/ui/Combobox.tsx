@@ -10,9 +10,7 @@ import s from "./kit.module.css"
 export type ComboboxOption<T extends string | number> = {
   value: T
   label: string
-  // Glyph or swatch before the label.
   leading?: ReactNode
-  // Secondary text on the right, such as an amount or a date.
   end?: ReactNode
   group?: string
 }
@@ -21,14 +19,11 @@ type ComboboxProps<T extends string | number> = {
   trigger: ReactElement
   label: string
   options: ReadonlyArray<ComboboxOption<T>>
-  // Single choice closes on pick; multiple choice toggles and stays open.
   selected: ReadonlyArray<T>
   onSelect: (value: T) => void
   multiple?: boolean
   placeholder?: string
-  // Offers "Create “query”" when nothing matches exactly.
   onCreate?: (query: string) => void
-  // Server-side search: called with the query instead of filtering locally.
   onQueryChange?: (query: string) => void
   emptyText?: string
   align?: "start" | "end"
@@ -106,7 +101,6 @@ export function Combobox<T extends string | number>({
             <div className={s.comboQuery}>
               <MagnifyingGlassIcon aria-hidden="true" />
               <input
-                // On touch, the keyboard would cover half the list; tapping the field opens it.
                 autoFocus={!window.matchMedia("(pointer: coarse)").matches}
                 role="combobox"
                 aria-expanded="true"

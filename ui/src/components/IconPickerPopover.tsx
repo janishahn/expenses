@@ -5,7 +5,6 @@ import { Popover } from "./ui/Popover"
 
 const IconPicker = lazy(() => import("./IconPicker"))
 
-// Picks a category icon; the picker and its icon search load when first opened.
 export function IconPickerPopover({
   value,
   onChange,

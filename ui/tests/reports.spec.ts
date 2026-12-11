@@ -17,7 +17,6 @@ async function createTag(
   return ((await response.json()) as { id: number }).id
 }
 
-// Generates the report and returns the request body the page sent; the PDF is rendered by the backend.
 async function generate(page: Page): Promise<Record<string, unknown>> {
   const responsePromise = page.waitForResponse("**/api/reports/pdf")
   const popupPromise = page.waitForEvent("popup")

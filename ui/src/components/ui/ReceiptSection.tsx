@@ -19,8 +19,6 @@ import { RECEIPT_ACCEPT, downloadFile, type ReceiptFile } from "./receipt-file"
 import { ReceiptViewer } from "./ReceiptViewer"
 import s from "./kit.module.css"
 
-// Receipts are provenance: a capped preview of one file, its name and size, and a strip
-// when there are several. Without files the section is one drop row.
 // oxlint-disable-next-line complexity
 export function ReceiptSection({
   files,
@@ -35,7 +33,6 @@ export function ReceiptSection({
   onUpload: (file: File) => void
   onReplace: (target: ReceiptFile, file: File) => void
   onRemove: (target: ReceiptFile) => void
-  // Reads an image's items; unset while reading receipts is off.
   onReadItems?: (target: ReceiptFile) => void
   uploading?: boolean
   error?: string | null
@@ -46,11 +43,9 @@ export function ReceiptSection({
   const [selected, setSelected] = useState(0)
   const [viewerOpen, setViewerOpen] = useState(false)
   const [dragging, setDragging] = useState(false)
-  // Natural aspect ratios of loaded previews, and previews the server could not make.
   const [ratios, setRatios] = useState<Record<number, number>>({})
   const [missing, setMissing] = useState<Record<number, true>>({})
 
-  // After this section adds or replaces a file, the preview moves to the new one.
   const [awaitingFile, setAwaitingFile] = useState(false)
   const [knownIds, setKnownIds] = useState(() => files.map((entry) => entry.id))
   if (files.length !== knownIds.length || files.some((entry, position) => entry.id !== knownIds[position])) {

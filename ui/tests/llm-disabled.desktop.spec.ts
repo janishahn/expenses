@@ -22,7 +22,6 @@ test("hides AI surfaces and blocks the Assistant route when LLM is disabled", as
   await expect(page).toHaveURL("/")
   await expect(page.locator("main h1")).toContainText("Dashboard")
 
-  // Plain search still filters the ledger, without the smart-search control.
   await page.goto("/transactions")
   await expect(page.locator("main h1")).toContainText("Transactions")
   await page.getByRole("button", { name: "Search", exact: true }).click()

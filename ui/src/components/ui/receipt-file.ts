@@ -1,14 +1,10 @@
-// A stored receipt as the receipt components show it.
 export type ReceiptFile = {
   id: number
   name: string
   sizeBytes: number
   pdf: boolean
-  // The server thumbnail; null when the server makes none (PDFs).
   previewUrl: string | null
-  // The original file, served inline.
   fileUrl: string
-  // Reading the receipt's items; null when it was never read.
   itemsStatus: "reading" | "read" | "not_receipt" | "failed" | null
 }
 

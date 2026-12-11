@@ -2,7 +2,6 @@ import type { ReactNode } from "react"
 import clsx from "clsx"
 import s from "./kit.module.css"
 
-// Groups rows by date or by kind; the right side carries the group's total or a band action.
 export function DayBand({
   label,
   count,
@@ -11,12 +10,9 @@ export function DayBand({
   anchor,
 }: {
   label: ReactNode
-  // The rows in the group, after the label.
   count?: number
   end?: ReactNode
-  // Ledger bands indent to the title column.
   ledger?: boolean
-  // The id a JumpLink scrolls to; it focuses the band's first row.
   anchor?: string
 }) {
   return (

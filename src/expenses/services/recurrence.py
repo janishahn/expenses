@@ -39,9 +39,6 @@ def _add_months(
 
     dim = days_in_month(year, month)
     if policy == MonthDayPolicy.skip and desired_day > dim:
-        # Skip whole intervals so the rule stays on its months. 48 steps cover
-        # every month of the cycle across a leap cycle; a rule whose months never
-        # have the day (one moved off its anchor month) falls back to month end.
         for _ in range(48):
             total_months += months
             candidate_year = base.year + total_months // 12
@@ -53,7 +50,6 @@ def _add_months(
     return date(year, month, day)
 
 
-# A century of monthly occurrences.
 _MAX_CARRY_FORWARD_REPLAY = 1200
 
 
@@ -71,7 +67,6 @@ def _fits_rule_day(rule: RecurrenceRuleLike, day: date) -> bool:
         return day.day == anchor_day
     if day.day == min(anchor_day, days_in_month(day.year, day.month)):
         return True
-    # "Use previous month's day" keeps a month end it was cut to (31 -> 30 -> 28).
     return (
         rule.month_day_policy == MonthDayPolicy.carry_forward
         and rule.interval_unit == IntervalUnit.month
@@ -80,8 +75,6 @@ def _fits_rule_day(rule: RecurrenceRuleLike, day: date) -> bool:
 
 
 def _unshifted_date(rule: RecurrenceRuleLike, stored: date) -> date:
-    """The scheduled date a stored occurrence stands for before "Skip weekends"
-    moved it to Monday, so the next date follows the rule's own months."""
     if not rule.skip_weekends or stored.weekday() != 0:
         return stored
     for days_back in (2, 1):
@@ -94,9 +87,6 @@ def _unshifted_date(rule: RecurrenceRuleLike, stored: date) -> date:
         rule.month_day_policy == MonthDayPolicy.carry_forward
         and rule.interval_unit == IntervalUnit.month
     ):
-        # The carried day lives only in the dates, so a Monday can be the
-        # scheduled day itself (the 30th) or a moved weekend (the 28th). Replay
-        # the schedule from the anchor; a date set by hand off it keeps the guess.
         scheduled = rule.anchor_date
         for _ in range(_MAX_CARRY_FORWARD_REPLAY):
             if scheduled > stored:
@@ -146,7 +136,6 @@ def calculate_next_date(rule: RecurrenceRuleLike, from_date: date) -> date:
 
 
 def next_date_in_range(rule: RecurrenceRuleLike, from_date: date) -> Optional[date]:
-    """The next occurrence, or None when it lies beyond the dates Python can hold."""
     try:
         return calculate_next_date(rule, from_date)
     except (ValueError, OverflowError):
@@ -253,7 +242,6 @@ class RecurringEngine:
             category_id=rule.category_id,
             origin_rule_id=rule.id,
             occurrence_date=occurrence_date,
-            # Rules saved before names were required post under their category.
             title=(rule.name or "").strip() or rule.category.name,
         )
         self.session.add(txn)

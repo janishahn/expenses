@@ -1,9 +1,3 @@
-"""Consorsbank statements: order statements, dividends and the Vorabpauschale.
-
-Fields are found by their labels; extracted text may order or join lines
-differently from the printed page.
-"""
-
 import re
 from datetime import date
 
@@ -27,7 +21,6 @@ from expenses.services.portfolio.imports._common import (
 )
 
 _TRADE = rf"^((?i:KAUF|VERKAUF))\b.*?\bAM ({DATE})(.*)$"
-# Tax amounts in EUR, last on their line.
 _TAX_LINES = (
     re.compile(
         rf"^abzgl\. *(?:Kapitalertrags?steuer|Solidaritätszuschlag|Kirchensteuer"
@@ -35,12 +28,9 @@ _TAX_LINES = (
     ),
     re.compile(rf"^Quellensteuer in EUR ({NUMBER}) EUR *$"),
     re.compile(rf"^(?:KAPST|SOLZ|KIST)(?![-\w]).*EUR +({NUMBER}) *$"),
-    # Financial transaction taxes on buys, such as France's and Spain's.
     re.compile(rf"^.*[Tt]ransaktionssteuer\b.*?({NUMBER}) EUR *$"),
     re.compile(rf"^.*[Tt]ransaktionssteuer\b.*?EUR ({NUMBER}) *$"),
 )
-# Lines that name a tax without taking it: bases, offsets, credits, and the
-# withholding tax in the dividend's own currency (taken again in EUR below it).
 _TAX_INFO = re.compile(
     r"Bemessungsgrundlage|Verrechnungstopf|verrechnet|Anrechenbare|KAPST-PFL"
     r"|steuerpflichtig|Steuerfrei|Steuerbescheinigung|^abzgl\. *Quellensteuer\b.* (?!EUR)[A-Z]{3} *$",
@@ -48,14 +38,10 @@ _TAX_INFO = re.compile(
 )
 
 
-# Labels before the depot's 10 digits, which may be grouped by spaces.
 _DEPOT_NUMBER = re.compile(r"(?:Depotnummer:?|\bDepot Nr\.) *(\d{4} ?\d{3} ?\d{3})\b")
-# File names start with the document type, then the depot number's last nine digits:
-# KAUF_<9>_ord…, DIVIDENDENGUTSCHRIFT_<9>_wkn…, KONTOAUSZUG_VERRECHNUNGSKONTO_<9>_dat….
 _FILE_NAME = re.compile(
     r"([A-Z][A-Z_-]*?)_(?:(\d{9})_)?(?:ord|wkn|dat)[0-9A-Z]", re.IGNORECASE
 )
-# Document types without a booking, counted but never read.
 NOT_BOOKINGS = (
     "KONTOAUSZUG_VERRECHNUNGSKONTO",
     "KONTOABSCHLUSS_VERRECHNUNGSKONTO",
@@ -65,25 +51,20 @@ NOT_BOOKINGS = (
     "VERTRAGSRELEVANTE_DOKUMENTE",
     "WICHTIGE_MITTEILUNG",
 )
-# Document types that change holdings but are not imported, and why.
 UNSUPPORTED = {
     "KUNDENBELEG_KAPITALMASSNAHME": (
         "Corporate action: not imported yet; a newer holdings file accounts for it"
     ),
-    # Fractions sold for cash after a reverse split, often for less than the fee.
     "VERK_TEIL-_BEZUGSR": "Sale of fractions after a reverse split: not imported",
 }
 
 
 def file_name_parts(file_name: str) -> tuple[str, str | None] | None:
-    """The document type and the depot number's last nine digits a file name
-    carries, if it is named the way Consorsbank names its documents."""
     match = _FILE_NAME.match(file_name)
     return (match[1].upper(), match[2]) if match else None
 
 
 def depot_number(text: str) -> str | None:
-    """The depot number a statement names, unless it names several."""
     found = {match[1].replace(" ", "") for match in _DEPOT_NUMBER.finditer(text)}
     return found.pop() if len(found) == 1 else None
 
@@ -95,8 +76,6 @@ def parse(text: str) -> Draft:
         )
     if find(r"^Kurs +[\d.,]+ *%|Letzte Fälligkeit|Stückzinsen", text):
         raise SkipDocument("Bonds are not supported")
-    # Some dividend statements print an amount on the line above a label
-    # without one.
     paired = re.sub(
         rf"^({NUMBER} [A-Z]{{3}}) *\n(?!.*{NUMBER} [A-Z]{{3}} *$)(.+?) *$",
         r"\2 \1",
@@ -122,7 +101,6 @@ def _trade(text: str, trade: re.Match[str]) -> Draft:
     kind = "buy" if trade[1].upper() == "KAUF" else "sell"
     quantity = find(rf"^(?:Einheit Umsatz *)?ST +({NUMBER})", text)
     price = find(rf"^(?:Preis pro Anteil|Kurs) +({NUMBER}) +([A-Z]{{3}})\b", text)
-    # Funds state their market value as the net asset value of the order.
     gross = find(
         rf"^(?:Kurswert(?: in EUR)?|Nettoinventarwert) +"
         rf"(?:({NUMBER}) +EUR|EUR +({NUMBER})) *$",
@@ -134,8 +112,6 @@ def _trade(text: str, trade: re.Match[str]) -> Draft:
     )
     gross_text = (gross[1] or gross[2]) if gross else None
     if gross_text is None and net is not None:
-        # A foreign market value converted to EUR. After the total, the same
-        # label converts the total instead.
         converted = find(
             rf"^umger\. zum Devisenkurs\b.* EUR +({NUMBER}) *$", text[: net.start()]
         )
@@ -218,7 +194,6 @@ def _value_date(text: str) -> date:
 
 
 def _taxes(text: str, end: int) -> int:
-    """The EUR taxes the statement takes before its booked amount."""
     total = 0
     for line in text[:end].splitlines():
         line = line.strip()
@@ -233,7 +208,6 @@ def _taxes(text: str, end: int) -> int:
                 raise SkipDocument(
                     translate("Unrecognized tax line: {line}", line=line[:80])
                 )
-    # A tax printed after the booked amount would otherwise count as a fee.
     for line in text[end:].splitlines()[1:]:
         if any(pattern.match(line.strip()) for pattern in _TAX_LINES):
             raise SkipDocument("Tax line after the booked amount; enter this by hand")

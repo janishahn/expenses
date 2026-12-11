@@ -2,8 +2,6 @@ import type { ComponentType } from "react"
 
 type PageModule = { default: ComponentType }
 
-// One shared download per page: React.lazy and preloadRoute call the same loader. A failed
-// download is forgotten, so the next render can retry it.
 function page(load: () => Promise<PageModule>): () => Promise<PageModule> {
   let promise: Promise<PageModule> | undefined
   return () =>
@@ -49,8 +47,6 @@ export const pages = {
   UncategorizedInboxPage: page(() => import("../pages/UncategorizedInboxPage")),
 }
 
-// Path prefixes, most specific first. A prefix ending in "/" matches any deeper path;
-// others match the path itself or paths below it.
 const ROUTE_PAGES: Array<[string, keyof typeof pages]> = [
   ["/portfolio/holdings/", "HoldingPage"],
   ["/portfolio/activity", "PortfolioActivityPage"],
@@ -95,9 +91,7 @@ function routePage(pathname: string): keyof typeof pages | null {
   return null
 }
 
-// Starts downloading the page for `pathname`, so it arrives alongside the auth check.
 export function preloadRoute(pathname: string): void {
   const name = routePage(pathname)
-  // A failed preload is retried, and reported, when the route renders.
   if (name) void pages[name]().catch(() => null)
 }

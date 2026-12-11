@@ -85,9 +85,6 @@ const OUTCOMES: Record<BankRowResolution, { label: string; empty: string; icon: 
   ignored: { label: t("Ignored"), empty: t("No ignored rows"), icon: EyeSlashIcon },
 }
 
-// The match cell drops beside the peek, and the row actions too when the list is tight, since the
-// peek's footer holds them; mobile rows show the icon, name, and amount.
-// The actions column has one width, so Ignore and Match, Choose or Create… line up across bands.
 const OPEN_COLUMNS: Columns = {
   columns: "18px minmax(0, 220px) 56px minmax(0, 1fr) 160px 110px",
   narrowColumns: "18px minmax(0, 1fr) 56px 160px 110px",
@@ -138,8 +135,6 @@ function ignoreTrigger(disabled = false) {
   )
 }
 
-// An open row: the candidates as radio rows, a search over every transaction, and the actions.
-// Picking a transaction with another amount offers to set it to the bank amount.
 function OpenRowPeek({
   row,
   pending,
@@ -177,7 +172,6 @@ function OpenRowPeek({
   if (selected && !listed.some((item) => item.id === selected.id)) listed.unshift(selected)
   const hasCandidates = row.candidates.length > 0
   const bankCents = Math.abs(row.amount_cents)
-  // Transactions are kept in euros, so only a euro statement amount can replace theirs.
   const canSetAmount =
     selected !== null && selected.amount_cents !== bankCents && selected.type === rowKind(row) && row.currency === "EUR"
   const title = bankRowTitle(row)
@@ -309,8 +303,6 @@ function ResolvedRowPeek({
   )
 }
 
-// Bank statement rows checked one by one against tracked transactions. It never compares totals:
-// a statement covers one account, while the app may track several.
 // oxlint-disable-next-line complexity
 function ReconciliationPage() {
   const categoryColors = useCategoryColors()
@@ -328,10 +320,8 @@ function ReconciliationPage() {
   const [ignoring, setIgnoring] = useState<BankStatementRow | null>(null)
   const [reopening, setReopening] = useState<BankStatementRow | null>(null)
   const [dialogError, setDialogError] = useState<string | null>(null)
-  // Rows with an action on its way; only their buttons wait.
   const [pendingIds, setPendingIds] = useState<ReadonlySet<number>>(new Set())
   const actionQueue = useRef(Promise.resolve())
-  // Single-row actions whose row left the list at the click and whose request has not finished.
   const leaving = useRef(0)
   const transactionsChanged = useRef(false)
 
@@ -345,10 +335,8 @@ function ReconciliationPage() {
   const rows = useQuery({
     queryKey: ["reconciliation", "rows", view, rowsParams],
     queryFn: () => apiFetch<BankRowsPage>(`/api/reconciliation/bank-rows?${rowsParams}`),
-    // Filter and page changes keep the shown rows until the new ones arrive; a view change shows the loading state.
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === view ? previous : undefined),
   })
-  // The To review count while Resolved is shown.
   const openParams = listParams("open", 1, 1)
   const openCount = useQuery({
     queryKey: ["reconciliation", "rows", "open", openParams],
@@ -373,7 +361,6 @@ function ReconciliationPage() {
   const latestImport = [...accounts]
     .filter((entry) => entry.last_import_at && (!account || entry.label === account))
     .sort((a, b) => (b.last_import_at ?? "").localeCompare(a.last_import_at ?? ""))[0]
-  // The view row stays in every state, so the page does not move when the rows arrive.
   const viewRow = (
     <ViewRow end={isDesktop && latestImport?.last_import_at ? t("{label} last imported {value}", { label: latestImport.label, value: shortDateLabel(latestImport.last_import_at.slice(0, 10)) }) : null}>
       <SegmentedControl
@@ -460,8 +447,6 @@ function ReconciliationPage() {
   }
 
   const { items, total } = rows.data
-  // Resolving the last rows of a later page moves to the last page that has rows, once no action is
-  // pending: a failed action brings its row back, and an open dialog keeps what was typed.
   if (!items.length && page > 1 && total > 0 && !rows.isPlaceholderData && pendingIds.size === 0) {
     const next = new URLSearchParams(searchParams)
     next.set("page", String(Math.ceil(total / PAGE_SIZE)))
@@ -476,8 +461,6 @@ function ReconciliationPage() {
   const closePeek = () => update({ peek: null }, true)
 
   const refresh = (transactions: boolean) => {
-    // A list fetched while a row is still leaving would bring that row back, so the last action to finish
-    // refreshes. Transaction data includes the reconciliation lists, so it waits too.
     transactionsChanged.current ||= transactions
     if (leaving.current > 0) return
     void queryClient.invalidateQueries({ queryKey: ["reconciliation"] })
@@ -489,12 +472,9 @@ function ReconciliationPage() {
       `/api/reconciliation/bank-rows/${path}`,
       { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) }
     )
-  // An Undo passes the outcome it reverses, so the server leaves a row changed since then as it is.
-  // It also passes the amount a match replaced, which the server restores unless it was edited since.
   const reopen = (
     rowId: number,
     reversing: { resolution: BankRowResolution; transactionId?: number; restoreAmountCents?: number } | undefined,
-    // Every caller states this, so undoing "Create and match" cannot leave the new transaction behind.
     trashCreatedTransaction: boolean
   ) =>
     post(`${rowId}/reopen`, {
@@ -503,7 +483,6 @@ function ReconciliationPage() {
       expected_transaction_id: reversing?.transactionId,
       restore_amount_cents: reversing?.restoreAmountCents,
     })
-  // Undoes a bulk action in one request per 500 rows; rows changed since are left as they are.
   const reopenMany = async (
     rows: Array<{ row_id: number; expected_resolution: "matched" | "ignored"; expected_transaction_id?: number }>
   ) => {
@@ -512,10 +491,7 @@ function ReconciliationPage() {
     }
   }
 
-  // Resolved rows leave the cached page at once; a resolved row in the peek hands the peek to the
-  // next row still to review, or closes it.
   const settleRows = (resolvedIds: number[]) => {
-    // The URL as it is now: the peek or filters may have moved while the action ran.
     const current = new URLSearchParams(window.location.search)
     const openId = Number(current.get("peek")) || null
     const currentWithoutPeek = new URLSearchParams(current)
@@ -544,7 +520,6 @@ function ReconciliationPage() {
     })
   }
 
-  // Serializes reconciliation mutations (including Undo) so two requests cannot race on one transaction.
   const enqueue = async <T,>(task: () => Promise<T>): Promise<T> => {
     const previous = actionQueue.current
     let release!: () => void
@@ -559,9 +534,6 @@ function ReconciliationPage() {
     }
   }
 
-  // Runs one row action, then confirms it in a toast whose Undo runs `undo`. `rows` wait while it
-  // runs; `resolved` names the rows it took off this list, by default `rows`.
-  // Returns the error message when the action fails.
   const act = async ({
     rows: acting,
     run,
@@ -579,8 +551,6 @@ function ReconciliationPage() {
   }): Promise<string | null> => {
     const ids = acting.map((row) => row.id)
     setPendingIds((current) => new Set([...current, ...ids]))
-    // A row the action resolves leaves at the click, so the next row does not move under the pointer
-    // when the request finishes. It comes back in place if the request fails.
     const rowsKey = ["reconciliation", "rows", view, rowsParams]
     const optimistic = !resolved
     const before = queryClient.getQueryData<BankRowsPage>(rowsKey)
@@ -605,7 +575,6 @@ function ReconciliationPage() {
           const restored = [...data.items, ...missing].sort((a, b) => (order.get(a.id) ?? order.size) - (order.get(b.id) ?? order.size))
           return { ...data, items: restored, total: data.total + missing.length }
         })
-        // The peek returns to the row too, unless it has moved or the user has left Reconcile since.
         const current = new URLSearchParams(window.location.search)
         if (window.location.pathname === pathBefore && peekBefore !== peekAfter && current.get("peek") === peekAfter) {
           if (peekBefore) current.set("peek", peekBefore)
@@ -659,7 +628,6 @@ function ReconciliationPage() {
     )
   }
   const matchAll = async (band: BankStatementRow[]) => {
-    // The server skips rows that no longer have exactly one candidate; Undo leaves them as they are.
     let matches: Array<{ row_id: number; transaction_id: number }> = []
     reportFailure(
       await act({
@@ -685,7 +653,6 @@ function ReconciliationPage() {
       })
     )
   }
-  // Every row to review in the account filter, on every page.
   const ignoreRemaining = async () => {
     const rows = rowCount(openTotal ?? 0)
     const confirmed = await confirmDialog({
@@ -710,7 +677,6 @@ function ReconciliationPage() {
           return t("Ignored {value}.", { value: rowCount(rowIds.length) })
         },
         message: t("Ignored."),
-        // Rows on other pages, or in the Resolved view, are not on this list.
         resolved: () => (view === "open" ? rowIds : []),
         undo: () => reopenMany(rowIds.map((id) => ({ row_id: id, expected_resolution: "ignored" as const }))),
       })
@@ -731,7 +697,6 @@ function ReconciliationPage() {
         message: t("Matched with {value}.", { value: candidateTitle(transaction) }),
         undo: () =>
           reopen(row.id, { resolution: "matched", transactionId: transaction.id, restoreAmountCents: replacedAmount }, false),
-        // Matched from the peek, the row stays until the server confirms, so a failure keeps the search and choices made there.
         resolved: () => [row.id],
         transactions: setAmount,
       })
@@ -744,7 +709,6 @@ function ReconciliationPage() {
       message: t("Ignored."),
       undo: () => reopen(row.id, { resolution: "ignored" }, false),
     })
-  // Undoing a create moves the new transaction to Trash.
   const createFromRow = async (row: BankStatementRow, payload: CreateFromRowPayload, receipt: File | null) => {
     setDialogError(null)
     let createdId: number | undefined
@@ -774,7 +738,6 @@ function ReconciliationPage() {
     const { resolution, ignore_reason: reason } = row
     const error = await act({
       rows: [row],
-      // The shown outcome is passed too, so a row changed elsewhere since is left as it is.
       run: () =>
         reopen(row.id, resolution ? { resolution, transactionId: transaction?.id } : undefined, trashCreatedTransaction).then(
           () => {}

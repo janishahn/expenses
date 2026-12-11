@@ -41,8 +41,6 @@ def _enable_sqlite_pragmas(dbapi_conn, _record):
 
 
 class _DecimalSum:
-    """Adds decimal text, such as AI costs, exactly where SQLite's sum would round."""
-
     def __init__(self) -> None:
         self.total = Decimal(0)
 

@@ -8,7 +8,6 @@ test.describe.configure({ mode: "parallel" })
 const daysAgo = (days: number) =>
   new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10)
 
-// Auto-post rules are posted by the scheduler; an elevated admin session runs the same catch-up now.
 async function runCatchUp(baseURL: string): Promise<void> {
   const admin = await playwrightRequest.newContext({
     baseURL,

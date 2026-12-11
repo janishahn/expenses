@@ -38,7 +38,6 @@ test("mobile More sheet and controlled overlays preserve modal focus", async ({ 
   await expect(menuTrigger).toBeFocused()
 
   const addTrigger = page.getByRole("button", { name: "Add transaction", exact: true })
-  // WebKit does not focus a tapped button, so openers are focused first, as a keyboard user would.
   await addTrigger.focus()
   await addTrigger.press("Enter")
   const addDialog = page.getByRole("dialog", { name: "Add transaction" })

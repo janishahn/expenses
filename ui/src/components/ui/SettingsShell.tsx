@@ -11,7 +11,6 @@ import { Panel } from "./Panel"
 import s from "./kit.module.css"
 
 export type SettingsSection = { key: string; label: string; icon: Icon; to: string }
-// The first group has no heading (DESIGN.md: Account, Appearance; Data: …; Server: …).
 export type SettingsGroup = { label?: string; sections: SettingsSection[] }
 
 function SectionLinks({ groups, current }: { groups: SettingsGroup[]; current: string }) {
@@ -33,8 +32,6 @@ function SectionLinks({ groups, current }: { groups: SettingsGroup[]; current: s
   ))
 }
 
-// Settings and Admin: a section list and one section at a time. On desktop the list
-// replaces the sidebar under "Back to app"; on mobile it is a chip row under the header.
 export function SettingsShell({
   title,
   groups,
@@ -44,20 +41,16 @@ export function SettingsShell({
   peek,
   children,
 }: {
-  // "Settings" or "Admin"; the header shows it on mobile and the section name on desktop.
   title: string
   groups: SettingsGroup[]
   current: string
-  // A page inside the current section, such as the legacy import under Maintenance.
   page?: string
   actions?: ReactNode
-  // Sections whose rows open a peek, such as Logs, pass it here: null while it is closed.
   peek?: ReactNode
   children: ReactNode
 }) {
   const isDesktop = useIsDesktop()
   const chipsRef = useRef<HTMLElement>(null)
-  // The mobile chip row scrolls sideways; the current section's chip stays in view.
   useLayoutEffect(() => {
     const chips = chipsRef.current
     const chip = chips?.querySelector<HTMLElement>("[aria-current='page']")
@@ -68,7 +61,6 @@ export function SettingsShell({
   }, [current, isDesktop])
   const sidebar = useFrameSidebar()
   const { setOverridden } = sidebar
-  // Before paint, so the app nav and the section list never show together.
   useLayoutEffect(() => {
     if (!isDesktop) return
     setOverridden(true)
@@ -121,8 +113,6 @@ export function SettingsShell({
   )
 }
 
-// One setting: its label on the left, the control or value on the right. `stack`
-// puts the value under the label for long values such as status text or a token.
 export function SettingRow({
   label,
   detail,
@@ -130,7 +120,6 @@ export function SettingRow({
   children,
 }: {
   label: ReactNode
-  // One secondary fact on a faint line under the label, such as when a token was last used.
   detail?: ReactNode
   stack?: boolean
   children?: ReactNode
@@ -146,7 +135,6 @@ export function SettingRow({
   )
 }
 
-// A server section before the admin password is entered: one small form card in place of the section.
 export function LockedCard({
   title,
   onSubmit,
@@ -155,12 +143,10 @@ export function LockedCard({
 }: {
   title: string
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
-  // Cancel and the submit button, right-aligned.
   actions: ReactNode
   children: ReactNode
 }) {
   return (
-    // The page shows its own errors, never the browser's bubble.
     <form noValidate className={clsx(s.card, s.locked)} onSubmit={onSubmit}>
       <h2 className={s.lockedTitle}>{title}</h2>
       {children}

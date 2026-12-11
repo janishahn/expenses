@@ -27,11 +27,6 @@ def add_months(base: date, count: int) -> date:
 
 
 def previous_period(period: Period) -> Period:
-    """The comparison window just before `period`.
-
-    A run of whole calendar months compares with the same number of whole
-    months before it; any other range with the same number of days before it.
-    """
     prev_end = period.start - timedelta(days=1)
     if period.start.day == 1 and period.end == month_end(
         period.end.year, period.end.month
@@ -48,13 +43,6 @@ def previous_period(period: Period) -> Period:
 
 
 def comparison_windows(period: Period, today: date) -> tuple[Period, Period]:
-    """The part of `period` to compare and the earlier window to compare it with.
-
-    A period that contains today is in progress: its days so far compare with
-    the same number of days at the start of the previous period, clamped to that
-    period's length (1–31 Mar on the 31st compares with all of February). Any
-    other period compares whole with `previous_period`.
-    """
     previous = previous_period(period)
     if not period.start <= today <= period.end:
         return period, previous

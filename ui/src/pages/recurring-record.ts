@@ -11,7 +11,6 @@ export function ruleFullView(ruleId: number): string {
   return `/recurring/${ruleId}/occurrences`
 }
 
-// The next four dates of a schedule; a saved rule previews from its next occurrence.
 export function useUpcoming(start: string, schedule: Schedule & { skipWeekends: boolean }, anchor?: string) {
   return useQuery({
     queryKey: ["recurring", "preview", start, anchor ?? null, schedule.unit, schedule.count, schedule.policy, schedule.skipWeekends],
@@ -32,20 +31,15 @@ export function useUpcoming(start: string, schedule: Schedule & { skipWeekends: 
   })
 }
 
-// Counts the list reads that follow a save, across every open view of every rule.
 let listReads = 0
 
-// A rule's edit state: each change saves at once, in order.
 export function useRuleRecord(stored: RecurringRule) {
   const queryClient = useQueryClient()
   return useQueuedSave<RecurringRule, RulePayload, RuleField>({
     url: `/api/recurring/${stored.id}`,
     source: stored,
     toPayload: rulePayload,
-    // The server moves the next occurrence when the start or automatic posting changes.
     reload: async () => {
-      // Its own request: a list fetch already running would return the rule as it was.
-      // The newest of these reads fills the list; an older fetch must not replace it.
       const turn = ++listReads
       const fresh = await apiFetch<RecurringResponse>("/api/recurring")
       if (turn === listReads) {

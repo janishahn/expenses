@@ -79,7 +79,6 @@ def test_csv_import_previews_commits_and_ignores_a_reimport(db):
     content = (
         "Datum;ISIN;Art;Stück;Kurs;Brutto;Gebühr;Steuer;Netto;Notiz\n"
         f"02.01.2026;{SAP};Kauf;10;100,00;1.000,00;5,00;0;-1.005,00;Erster Teil\n"
-        # The kind signs a net amount written without its sign.
         f"02.01.2026;{SAP};Kauf;10;100,00;1.000,00;5,00;0;1.005,00;\n"
         f"10.03.2026;{SAP};Verkauf;5;120,5;602,50;5,00;10,00;587,50;\n"
         f"15.04.2026;{SAP};Dividende;;;30,00;;7,91;22,09;\n"
@@ -105,7 +104,6 @@ def test_csv_import_previews_commits_and_ignores_a_reimport(db):
     ]
     assert stored[2].price_micros == 120_500_000
     assert {t.source for t in stored} == {"csv"}
-    # The equal buys are two bookings with their own hashes.
     assert len({t.import_hash for t in stored}) == 6
     assert db.scalar(select(Instrument.symbol_status)) == "pending"
 
@@ -164,7 +162,6 @@ def test_csv_errors_name_their_row_and_block_the_commit(db):
     assert imports.read_csv(two_nets, account_id=account.id, max_rows=10).errors == [
         "The CSV file has several columns for net"
     ]
-    # Equal fills from separate files stay apart by their order numbers.
     fills = [
         f"date;isin;kind;quantity;price;gross;net;order_number\n"
         f"2026-01-02;{SAP};buy;1;100;100;-100;{order}\n".encode()
@@ -183,7 +180,6 @@ def test_csv_errors_name_their_row_and_block_the_commit(db):
         no_gross.encode(), account_id=account.id, max_rows=10
     ).errors == ["Row 2: A dividend needs its gross amount"]
 
-    # A written sign that contradicts the kind is refused, not flipped.
     wrong_sign = (
         "date;isin;kind;quantity;price;gross;fee;net\n"
         f"2026-01-02;{SAP};sell;1;2;2;7;-5\n"
@@ -200,7 +196,6 @@ def test_csv_errors_name_their_row_and_block_the_commit(db):
 @pytest.mark.parametrize(
     ("row", "error"),
     [
-        # An unquoted English amount splits at its thousands separator.
         (f"2026-01-02,{APPLE},buy,1,1005,1005.00,0,-1,005.00", "more cells"),
         (f'2026-01-02,{APPLE},buy,1,10,10,0,"-10', "unexpected end"),
         (f"03/08/2026,{APPLE},buy,1,10,10,0,-10", "Ambiguous date '03/08/2026'"),
@@ -251,7 +246,6 @@ def test_any_bookings_csv_reads_rows_or_names_their_errors(
         for booking in parsed.bookings
         for value in (booking.gross_cents, booking.fee_cents, booking.net_cents)
     )
-    # Well-formed fees among them import to the exact cent.
     content = "date;kind;net\n" + "".join(
         f'2026-12-31;fee;"{written_amount(cents, style)}"\n' for cents, style in fees
     )
@@ -260,8 +254,6 @@ def test_any_bookings_csv_reads_rows_or_names_their_errors(
     assert sum(draft.net_cents for _, draft in drafts) == -sum(c for c, _ in fees)
 
 
-# Whole numbers as Consorsbank writes them, such as 1.234,56, up to far past
-# what the ledger stores.
 german_number = st.tuples(st.integers(0, 10**22), st.integers(0, 99)).map(
     lambda parts: f"{parts[0]:,}".replace(",", ".") + f",{parts[1]:02d}"
 )
@@ -279,7 +271,6 @@ german_number = st.tuples(st.integers(0, 10**22), st.integers(0, 99)).map(
     day=st.one_of(st.just("05.12.2026"), hostile_cell),
     cut=st.integers(0, 2000),
 )
-# A cost past what the database stores read as a position.
 @example(
     position=("", "716460", "0,01", "100.000.000.000.000.000,00"),
     depot="123456789",
@@ -294,7 +285,6 @@ def test_any_holdings_file_reads_or_is_refused(position, depot, day, cut):
             parsed = holdings_csv.parse_holdings(candidate)
         except holdings_csv.HoldingsFileError:
             continue
-        # Within what the database stores.
         assert all(
             0 < row.quantity_e8 < 2**63 and 0 <= row.cost_cents < 2**63
             for row in parsed.rows
@@ -318,8 +308,6 @@ def test_a_row_repeating_a_booking_from_another_source_is_left_out(db):
         ),
     )
     db.commit()
-    # The same trade twice in the file: the manual booking matches one row,
-    # the other is a second fill. A different price still matches.
     content = (
         "date;isin;kind;quantity;price;gross;net\n"
         f"2026-02-02;{SAP};buy;10;100,01;1000;-1000\n"
@@ -338,8 +326,6 @@ def test_a_row_repeating_a_booking_from_another_source_is_left_out(db):
     db.commit()
     assert (result.imported_count, result.matched_count) == (2, 1)
 
-    # Again: the first row still matches the manual booking, the stored rows
-    # are plain duplicates.
     again = imports.preview_import(
         db,
         account.user_id,
@@ -357,10 +343,8 @@ def test_a_stored_booking_its_own_row_repeats_matches_no_other_row(db):
         f"{header}{fill}A\n".encode(), account_id=account.id, max_rows=10
     )
     imports.commit_import(db, account.user_id, first)
-    # As if it came from a statement with the same order number.
     _stored(db)[0].source = "consorsbank_pdf"
     db.commit()
-    # The stored fill again, and an equal second fill, in either order.
     for order, expected in (
         ("AB", [(True, None), (False, None)]),
         ("BA", [(False, None), (True, None)]),
@@ -409,7 +393,6 @@ def test_a_statement_the_ledger_refuses_skips_only_its_file(monkeypatch):
             net_cents=-923,
         ),
     }
-    # The refused one names a depot, but doesn't choose it.
     monkeypatch.setattr(
         imports,
         "read_statement",
@@ -447,8 +430,6 @@ def test_preview_checks_holdings_in_ledger_order(db):
     )
     db.commit()
     header = "date;isin;kind;quantity;price;gross;net\n"
-    # A same-day sell before its buy in the file, and a buy on the day of the
-    # stored one: the ledger orders both.
     fine = (
         header + f"2026-02-03;{SAP};sell;15;110;1650;1650\n"
         f"2026-02-03;{SAP};buy;5;100;500;-500\n"
@@ -457,7 +438,6 @@ def test_preview_checks_holdings_in_ledger_order(db):
     parsed = imports.read_csv(fine, account_id=account.id, max_rows=100)
     assert imports.preview_import(db, account.user_id, parsed).errors == []
 
-    # A sale beyond the shares held never blocks: it gets missing shares.
     short = (header + f"2026-02-04;{APPLE};sell;5;100;500;500\n").encode()
     parsed = imports.read_csv(short, account_id=account.id, max_rows=100)
     assert imports.preview_import(db, account.user_id, parsed).errors == []
@@ -495,7 +475,6 @@ Provision EUR 5,00
 Wert 06.03.2026 EUR 165,00
 """
 
-# Amounts may sit on the line above their label.
 CONSORSBANK_DIVIDEND = f"""Consorsbank
 Dividendengutschrift
 Datum: 21.03.2026
@@ -684,7 +663,6 @@ def test_statements_read_into_bookings(parse, text, expected):
             "Vorabpauschale without tax",
         ),
         (
-            # The dividend prints its amount above its label.
             consorsbank.parse,
             CONSORSBANK_BUY + f"Dividendengutschrift\n{SAP}\nBrutto 10,00 EUR\n"
             "10,00 EUR\nNetto zugunsten IBAN DE00 1234\nValuta 20.03.2026\n",
@@ -729,7 +707,6 @@ def test_statements_without_a_booking_are_skipped(parse, text, reason):
 
 
 def _pdf(text: str) -> bytes:
-    """A one-page PDF that prints each line of text in Helvetica."""
     lines = [
         line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
         for line in text.splitlines()
@@ -781,7 +758,6 @@ def test_pdf_import_reads_statements_and_archives_and_skips_other_files(db):
         ("readme.txt", b"hello"),
         ("packed.pdf", b"bzip2"),
         ("../huge.pdf", b"\0" * (MAX_PDF_BYTES + 1)),
-        # Types without bookings are counted without being read.
         ("KONTOAUSZUG_VERRECHNUNGSKONTO_123456789_dat20260101_id1.pdf", b"x"),
         ("VERTRAGSRELEVANTE_DOKUMENTE_dat20260101_id2.pdf", b"x"),
         ("KUNDENBELEG_KAPITALMASSNAHME_wkn716460_id3.pdf", b"x"),
@@ -790,7 +766,6 @@ def test_pdf_import_reads_statements_and_archives_and_skips_other_files(db):
         ("ing.pdf", statement), ("archive.zip", archive), ("broken.zip", b"PK..")
     )
     assert upload.not_booking_count == 2
-    # Documents that import nothing don't name the depot of those that do.
     target = imports.choose_depot(db, account.user_id, upload, account_id=account.id)
     assert target.depot_number is None
     parsed = imports.bind(upload, account.id, target, max_rows=100)
@@ -813,7 +788,6 @@ def test_pdf_import_reads_statements_and_archives_and_skips_other_files(db):
     result = imports.commit_import(db, account.user_id, parsed)
     db.commit()
     assert (result.imported_count, result.duplicate_count) == (3, 1)
-    # Stored in ledger order.
     assert [
         (t.occurred_on, t.kind, t.source, t.fee_cents, t.tax_cents, t.net_cents)
         for t in _stored(db)
@@ -843,23 +817,18 @@ A, B = "1123456789", "2987654321"
 @pytest.mark.parametrize(
     ("depots", "numbers", "choice", "expected"),
     [
-        # The depot with the most common number, over the suggested one.
         (
             [_depot(1, "ING"), _depot(2, "Consors", A)],
             [B, A[1:], A],
             {"suggested_account_id": 1},
             routing.Target(2, "Consors", A, "Consorsbank", True),
         ),
-        # Else the only real depot without a number takes it; the full number
-        # wins over a file name's nine digits.
         (
             [_depot(1, "Mine"), _depot(2, "Paper", paper=True), _depot(3, "Old", B)],
             [A[1:], A],
             {},
             routing.Target(1, "Mine", A, "Consorsbank"),
         ),
-        # Not one holding another bank's imports or naming another bank;
-        # manual bookings and the same bank's imports are fine.
         (
             [_depot(1, "Mine", sources={"ing_pdf"}), _depot(2, "Hand")],
             [A],
@@ -896,28 +865,24 @@ A, B = "1123456789", "2987654321"
             {},
             routing.Target(None, "Consorsbank", A, "Consorsbank", True),
         ),
-        # Of several, the one named after the bank.
         (
             [_depot(1, "ING"), _depot(2, "Broker", institution="consorsbank")],
             [A[1:]],
             {},
             routing.Target(2, "Broker", A[1:], "Consorsbank"),
         ),
-        # Of several without a hint, none: a new depot, which the user confirms.
         (
             [_depot(1, "Mine"), _depot(2, "Hand")],
             [A],
             {},
             routing.Target(None, "Consorsbank", A, "Consorsbank"),
         ),
-        # Else a new depot named after the bank, told apart from one so named.
         (
             [_depot(1, "Consorsbank", B), _depot(2, "Paper", paper=True)],
             [A],
             {},
             routing.Target(None, "Consorsbank 6789", A, "Consorsbank 6789", True),
         ),
-        # A chosen depot takes the most common number no other depot holds.
         (
             [_depot(1, "Mine"), _depot(2, "Other", A)],
             [A, A, B],
@@ -930,7 +895,6 @@ A, B = "1123456789", "2987654321"
             {"new_depot_name": "New"},
             routing.Target(None, "New", A, "Consorsbank", True),
         ),
-        # Without numbers, the suggested depot, else the first real one.
         (
             [_depot(1, "Paper", paper=True), _depot(2, "Mine"), _depot(3, "Two")],
             [],
@@ -973,14 +937,12 @@ def test_another_banks_statements_stay_out_of_numbered_depots():
         2, "Mine", None, "ING"
     )
     assert choose([consors], 1) == routing.Target(None, "ING", None, "ING")
-    # Nor one marked as another bank's, nor a paper depot.
     marked = _depot(1, "Broker", institution="Consorsbank")
     paper = _depot(3, "Paper", paper=True)
     assert choose([marked, paper, _depot(2, "Mine")], 1) == routing.Target(
         2, "Mine", None, "ING"
     )
     assert choose([paper], 3) == routing.Target(None, "ING", None, "ING")
-    # The bank's own depot stays its own after a CSV import.
     own = _depot(4, "Broker", institution="ING", sources={"csv"})
     assert choose([own, paper], None) == routing.Target(4, "Broker", None, "ING")
 
@@ -1009,13 +971,11 @@ def test_documents_of_another_depot_are_counted_and_left_out(db):
         "buy.pdf",
         "KAUF_123456789_ord555000112_001_wkn865985.pdf",
     ]
-    # ING's statements name no depot, so a numbered one never takes them.
     assert [(s.file_name, s.reason) for s in parsed.skipped] == [
         ("ing.pdf", "ING statement, not of this depot. Upload it on its own.")
     ]
     assert parsed.other_depots == [imports.OtherDepot("…4321", 2)]
 
-    # A new depot is named after the bank and holds the number.
     target = routing.Target(None, "Consorsbank", "2987654321", "Consorsbank")
     depot = imports.open_depot(db, account.user_id, target)
     assert (depot.name, depot.kind, depot.depot_number) == (
@@ -1026,7 +986,6 @@ def test_documents_of_another_depot_are_counted_and_left_out(db):
 
 
 def test_an_upload_of_too_many_documents_is_refused():
-    # Folders and the copies macOS adds don't count.
     archive = _zip(
         *(
             entry
@@ -1037,13 +996,11 @@ def test_an_upload_of_too_many_documents_is_refused():
     assert len(upload_documents([("archive.zip", io.BytesIO(archive))])) == 1000
     with pytest.raises(imports.UploadRefusedError, match="at most 1000 documents"):
         _upload(("archive.zip", archive), ("one.pdf", b"x"))
-    # A list of entries too large to read is refused before it is read.
     huge = _zip(*((f"{index:0200}.pdf", b"") for index in range(6000)))
     with pytest.raises(imports.UploadRefusedError, match="too many files"):
         _upload(("huge.zip", huge))
 
 
-# The real export's 20 column names; several end in "Währung".
 _HOLDINGS_HEADER = ";".join(
     [
         "Name",
@@ -1077,7 +1034,6 @@ def holdings_file(
     price: str = "10,00",
     currency: str = "EUR",
 ) -> bytes:
-    """A synthetic Depotübersicht: (name, WKN, Stück, Einstandswert) rows."""
     lines = [
         "Depot;Inhaber;Portfolio Ansicht;Exportdatum",
         f"{depot};Erika Muster;Alle Positionen;{day}, 14:03:22",
@@ -1116,7 +1072,6 @@ def test_a_holdings_file_reads_into_positions():
         holdings_csv.HoldingsRow("WELT ETF", "A0RPWH", 312_500_000, 30_000),
     ]
     assert parsed.errors == []
-    # Prices change between exports of the same day; the holdings don't.
     again = holdings_csv.parse_holdings(
         holdings_file(
             ("MUSTER AG", "716460", "12,00", "1.140,50"),
@@ -1125,7 +1080,6 @@ def test_a_holdings_file_reads_into_positions():
         )
     )
     assert again.content_hash == parsed.content_hash
-    # A bond's Nominal is its face value, not shares: it is left out and listed.
     with_bond = holdings_file(
         ("MUSTER AG", "716460", "12,00", "1.140,50"),
         ("BUND 2030", "113546", "1.000,00", "990,00"),
@@ -1137,14 +1091,12 @@ def test_a_holdings_file_reads_into_positions():
     assert [(s.file_name, s.reason) for s in bound.skipped] == [
         ("BUND 2030", "Bonds are not supported")
     ]
-    # With only bonds, nothing is left to import, so the file is refused.
     only_bond = holdings_file(("BUND 2030", "113546", "1.000,00", "990,00")).replace(
         b"Aktie;1.000,00;9,500000;EUR", b"Anleihe;1.000,00;99,000000;%"
     )
     assert holdings_csv.parse_holdings(only_bond).errors == [
         "No position in this file can be imported"
     ]
-    # A stray quote would join rows into one.
     with pytest.raises(holdings_csv.HoldingsFileError, match="not readable"):
         holdings_csv.parse_holdings(
             content.replace(b";Aktie;12,00", b';"Aktie;12,00', 1)
@@ -1155,7 +1107,6 @@ def test_a_holdings_file_reads_into_positions():
                 b"WELT ETF;", b'"WELT ETF";', 1
             )
         )
-    # So would an extra field.
     wide = holdings_csv.parse_holdings(
         content.replace(b";Aktie;12,00", b";Aktie;;12,00", 1)
     )
@@ -1166,7 +1117,6 @@ def test_a_holdings_file_reads_into_positions():
     assert foreign.errors == ["MUSTER INC: cost in USD; only EUR is read"]
     with pytest.raises(holdings_csv.HoldingsFileError, match="no positions"):
         holdings_csv.parse_holdings(content.split(b"\nPositionen")[0])
-    # Cut short after the header, it would store an empty depot.
     with pytest.raises(holdings_csv.HoldingsFileError, match="no positions"):
         holdings_csv.parse_holdings(holdings_file())
     with pytest.raises(holdings_csv.HoldingsFileError, match="currency"):
@@ -1179,7 +1129,6 @@ def test_a_holdings_file_reads_into_positions():
 
 def test_holdings_wkns_resolve_from_statements_then_securities_then_the_bank(db):
     account = _user(db)
-    # Securities give their WKN only to users who booked them.
     db.add(Instrument(isin=WORLD, wkn="A0RPWH", name="World ETF"))
     db.add(Instrument(isin=APPLE, wkn="865985", name="Apple"))
     db.flush()
@@ -1214,7 +1163,6 @@ def test_holdings_wkns_resolve_from_statements_then_securities_then_the_bank(db)
 
     def lookup(wkn: str) -> Security | None:
         asked.append(wkn)
-        # The bank's first answer stalls; a second try finds the security.
         if wkn == "514000" and asked.count(wkn) > 1:
             return Security("DE0005140008", "BANK AG")
         if wkn == "999999":
@@ -1222,7 +1170,6 @@ def test_holdings_wkns_resolve_from_statements_then_securities_then_the_bank(db)
         raise MarketDataError("timed out")
 
     resolved = imports.resolve_wkns(db, account.user_id, upload, lookup, budget_secs=10)
-    # A failure ends neither the lookup nor the next WKN's.
     assert asked == ["514000", "514000", "999999", *["865985"] * 3]
     assert resolved == {
         "716460": imports.Resolution(SAP, None, "found"),
@@ -1232,8 +1179,6 @@ def test_holdings_wkns_resolve_from_statements_then_securities_then_the_bank(db)
         "865985": imports.Resolution(None, None, "unreachable"),
     }
 
-    # Without a WKN's ISIN the commit is refused; with all of them the
-    # holdings and the statement's WKN are stored.
     isins = {wkn: found.isin for wkn, found in resolved.items()}
     preview = imports.preview_import(db, account.user_id, parsed, isins)
     assert preview.derived is None
@@ -1243,7 +1188,6 @@ def test_holdings_wkns_resolve_from_statements_then_securities_then_the_bank(db)
         imports.commit_import(db, account.user_id, parsed, {})
     isins |= {"999999": "DE0009999995", "865985": APPLE}
     preview = imports.preview_import(db, account.user_id, parsed, isins)
-    # The buy is booked; the four others start from the file.
     assert preview.derived == imports.DerivedCounts(4, 0, 0)
     result = imports.commit_import(db, account.user_id, parsed, isins)
     db.commit()
@@ -1268,7 +1212,6 @@ def test_an_upload_refuses_bookings_csv_with_statements_and_derives_nothing_from
         imports.read_upload(
             [csv.encode()], [("buy.pdf", io.BytesIO(_pdf(CONSORSBANK_BUY)))]
         )
-    # Documents without bookings don't outvote the holdings file's depot.
     statements = _zip(
         *(
             (f"KONTOAUSZUG_VERRECHNUNGSKONTO_987654321_dat2026110{i}_id{i}.pdf", b"x")
@@ -1284,7 +1227,6 @@ def test_an_upload_refuses_bookings_csv_with_statements_and_derives_nothing_from
         [("archive.zip", io.BytesIO(statements))],
     )
     assert mixed.depot_numbers == ["123456789"]
-    # Nor do they send an ING statement to a Consorsbank depot.
     ing = imports.read_upload(
         [],
         [

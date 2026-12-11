@@ -7,7 +7,6 @@ from sqlalchemy import engine_from_config, pool
 
 from alembic import context
 
-# Add the project root to the path before importing project modules
 BASE_DIR = Path(__file__).resolve().parents[1]
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
@@ -16,7 +15,6 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 
-# Import project modules after path modification
 def _get_settings():
     from expenses.core.config import get_settings
 
@@ -29,8 +27,6 @@ def _get_base():
     return Base
 
 
-# this is the Alembic Config object, which provides
-# access to the values within the .ini file in use.
 config = context.config
 
 if config.config_file_name is not None and config.attributes.get(

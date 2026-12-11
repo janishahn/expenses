@@ -40,10 +40,6 @@ class FxRateService:
     def __init__(self, session: Session, *, cache_in_session: bool = False) -> None:
         self.session = session
         self.settings = get_settings()
-        # A caller that writes and commits (recurring posting) caches fetched
-        # quotes in its own transaction: a second connection would wait for, or
-        # invalidate, the write lock that transaction holds. Read-only callers
-        # never commit, so they cache through a separate session.
         self.cache_in_session = cache_in_session
 
     def resolve_usd_to_eur_quotes(

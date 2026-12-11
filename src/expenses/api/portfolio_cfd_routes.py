@@ -1,9 +1,3 @@
-"""CFDs in paper depots: look up an underlying, add, change, close and remove
-positions, and book their fees.
-
-Yahoo is asked before anything is written, so no SQLite write lock waits on it.
-"""
-
 from __future__ import annotations
 
 from datetime import date, timedelta
@@ -50,12 +44,10 @@ def _paper_depot(db: Session, user_id: int, account_id: int) -> PortfolioAccount
     return account
 
 
-# How far back a looked-up symbol must have traded.
 _RECENT = timedelta(days=7)
 
 
 def _lookup(symbol: str) -> yahoo.DailyChart:
-    """The symbol's recent closes; 422 when Yahoo has none."""
     try:
         with new_client() as client:
             chart = market_data.fetch_series(client, symbol, local_today() - _RECENT)
@@ -95,8 +87,6 @@ def lookup_underlying(
 def _store_series(
     db: Session, symbol: str, margin_currency: str, opened_on: date
 ) -> MarketSeries:
-    """The symbol's series with closes from a week before `opened_on`, and the
-    rates to euros of its and the margin's currency, fetched before writing."""
     start = market_data.history_start(opened_on)
     charts: dict[str, yahoo.DailyChart] = {}
     fetching = symbol
@@ -155,8 +145,6 @@ def list_cfds(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """A paper depot's CFDs, open ones valued today and closed ones at their
-    close, and its CFD fees."""
     try:
         ledger.user_account(db, user_id, account_id)
     except PortfolioNotFoundError as exc:

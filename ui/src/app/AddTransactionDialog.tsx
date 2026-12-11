@@ -117,7 +117,6 @@ function AddTransactionDialog({ open, onClose }: { open: boolean; onClose: () =>
   const category = categories.find((entry) => entry.id === categoryId) ?? null
   const templates = templatesData?.templates ?? []
 
-  // Tags scheduled for the chosen date join automatically unless removed.
   const date = occurredAt.slice(0, 10)
   const scheduledTags = (tagsData?.tags ?? [])
     .filter((tag) => tag.auto_attach_period && tag.auto_attach_period.start <= date && tag.auto_attach_period.end >= date)
@@ -144,7 +143,6 @@ function AddTransactionDialog({ open, onClose }: { open: boolean; onClose: () =>
   const applyTemplate = (template: TemplateRow) => {
     setType(template.type === "income" ? "income" : "expense")
     setCategoryId(template.category_id)
-    // Templates have no notes, and a template without a title or amount keeps what was typed.
     if (template.title) setTitle(template.title)
     setExplicitTags(template.tags)
     setErrors({})

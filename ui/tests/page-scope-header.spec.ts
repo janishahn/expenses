@@ -19,7 +19,6 @@ test.describe("Page scope headers", () => {
         await expect(title).toBeVisible()
         await expect(action).toBeVisible()
 
-        // The header can remount its actions when the page data arrives; measure again until it settles.
         await expect(async () => {
           const [headerBox, titleBox, actionBox] = await Promise.all([
             header.boundingBox(),

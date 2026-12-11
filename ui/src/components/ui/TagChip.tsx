@@ -26,7 +26,6 @@ export function TagChip({
   )
 }
 
-// Up to `max` chips, then "+N". In a row the chips shorten to fit; `wrap` shows each in full on as many lines as needed.
 export function TagChips({ names, max = 2, wrap = false }: { names: string[]; max?: number; wrap?: boolean }) {
   return (
     <span className={clsx(s.tags, wrap && s.tagsWrap)}>

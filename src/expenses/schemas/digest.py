@@ -11,8 +11,6 @@ from expenses.schemas.common import DateRangeOut
 
 class DigestHeadlineOut(OutModel):
     total_spent_cents: int
-    # For a week in progress both comparisons use its days so far: the same
-    # weekdays of last week (`comparison_period`) and of the four weeks before.
     vs_last_week_cents: int
     vs_four_week_avg_cents: int
     transaction_count: int

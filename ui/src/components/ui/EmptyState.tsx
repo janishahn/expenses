@@ -3,7 +3,6 @@ import type { Icon } from "@phosphor-icons/react"
 import clsx from "clsx"
 import s from "./kit.module.css"
 
-// One line of text that ends in an action. Inline empty states sit inside cards and sections.
 export function EmptyState({
   icon: IconComponent,
   children,
@@ -12,7 +11,6 @@ export function EmptyState({
 }: {
   icon?: Icon
   children: ReactNode
-  // One button, or several side by side (a fragment).
   action?: ReactNode
   inline?: boolean
 }) {
@@ -25,7 +23,6 @@ export function EmptyState({
   )
 }
 
-// A state label with its icon: ok uses the income tone, bad uses the problem tone.
 export function Status({
   icon: IconComponent,
   tone = "neutral",
@@ -34,10 +31,8 @@ export function Status({
   children,
 }: {
   icon?: Icon
-  // neutral is muted; ink reads as body text, for a line that asks for attention later.
   tone?: "neutral" | "ink" | "ok" | "bad"
   wrap?: boolean
-  // Facts about the state, one muted line each under it.
   lines?: ReactNode[]
   children: ReactNode
 }) {

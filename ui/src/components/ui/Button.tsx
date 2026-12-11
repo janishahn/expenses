@@ -61,9 +61,6 @@ export const LinkButton = forwardRef<
   )
 })
 
-// A text link to a part of the same page, such as a figure's note to the rows it leaves out. It
-// scrolls the element with that id into view and focuses it, or for a band the row after it;
-// `onJump` first reveals it.
 export function JumpLink({ target, onJump, children }: { target: string; onJump?: () => void; children: ReactNode }) {
   return (
     <a
@@ -72,7 +69,6 @@ export function JumpLink({ target, onJump, children }: { target: string; onJump?
       onClick={(event) => {
         event.preventDefault()
         onJump?.()
-        // The render that `onJump` started may take a few frames, such as a route change.
         const jump = (framesLeft: number) => {
           const element = document.getElementById(target)
           if (!element) {
@@ -95,7 +91,6 @@ type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children">
   icon: Icon
   label: string
   size?: "default" | "small"
-  // Inside menus and triggers that already show a tooltip, skip the extra one.
   tooltip?: boolean
 }
 

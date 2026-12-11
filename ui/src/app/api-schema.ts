@@ -476,10 +476,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Stop
-         * @description Stops the chat's running turn, which keeps what it wrote. Idle chats stay as they are.
-         */
+        /** Stop */
         post: operations["stop_api_assistant_chats__chat_id__stop_post"];
         delete?: never;
         options?: never;
@@ -494,10 +491,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Follow
-         * @description Streams the chat's running turn from what it has so far.
-         */
+        /** Follow */
         get: operations["follow_api_assistant_chats__chat_id__stream_get"];
         put?: never;
         post?: never;
@@ -618,10 +612,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /**
-         * Api Update Attachment Item
-         * @description Names an item's product, on this receipt and every item with its label.
-         */
+        /** Api Update Attachment Item */
         put: operations["api_update_attachment_item_api_attachments__attachment_id__items__item_id__put"];
         post?: never;
         delete?: never;
@@ -931,6 +922,23 @@ export interface paths {
         put?: never;
         /** Api Category Merge Preview */
         post: operations["api_category_merge_preview_api_categories_merge_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/categories/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Api Category Options */
+        get: operations["api_category_options_api_categories_options_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1558,11 +1566,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * List Cfds
-         * @description A paper depot's CFDs, open ones valued today and closed ones at their
-         *     close, and its CFD fees.
-         */
+        /** List Cfds */
         get: operations["list_cfds_api_portfolio_accounts__account_id__cfds_get"];
         put?: never;
         post?: never;
@@ -1596,10 +1600,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * List Snapshots
-         * @description The depot's holdings snapshots from bank files, oldest first.
-         */
+        /** List Snapshots */
         get: operations["list_snapshots_api_portfolio_accounts__account_id__snapshots_get"];
         put?: never;
         post?: never;
@@ -1616,10 +1617,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Tag Allocation
-         * @description The real depots' value by tag, and where `invest_cents` would go.
-         */
+        /** Get Tag Allocation */
         get: operations["get_tag_allocation_api_portfolio_allocation_tags_get"];
         put?: never;
         post?: never;
@@ -1722,11 +1720,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Derived Entries
-         * @description The transfers the ledger derives from holdings snapshots and gaps, in
-         *     one depot or all real ones.
-         */
+        /** Get Derived Entries */
         get: operations["get_derived_entries_api_portfolio_derived_entries_get"];
         put?: never;
         post?: never;
@@ -1743,10 +1737,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Dividend Income
-         * @description The last 12 months' dividends and the next 12 months at their rate.
-         */
+        /** Get Dividend Income */
         get: operations["get_dividend_income_api_portfolio_dividend_income_get"];
         put?: never;
         post?: never;
@@ -1816,16 +1807,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Commit Portfolio Import
-         * @description Store an upload's new bookings in `account_id`, or in a new depot named
-         *     `new_depot_name`, as the preview showed; duplicates, rows matching a booking
-         *     from another source, documents of another depot, and skipped files are
-         *     left out. A holdings file is stored with `isins`, a JSON object of each
-         *     WKN's ISIN as the preview showed or the user entered it.
-         *
-         *     Refused as a whole when the preview would show errors.
-         */
+        /** Commit Portfolio Import */
         post: operations["commit_portfolio_import_api_portfolio_imports_commit_post"];
         delete?: never;
         options?: never;
@@ -1842,13 +1824,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Preview Portfolio Import
-         * @description The bookings an upload holds and the depot they go to, without storing
-         *     them. The depot is `account_id`, or a new one named `new_depot_name`, or
-         *     else the one the documents' depot numbers name; without numbers,
-         *     `suggested_account_id`.
-         */
+        /** Preview Portfolio Import */
         post: operations["preview_portfolio_import_api_portfolio_imports_preview_post"];
         delete?: never;
         options?: never;
@@ -1863,10 +1839,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Portfolio Import Template
-         * @description A CSV file the import reads: its columns and one example booking per kind.
-         */
+        /** Get Portfolio Import Template */
         get: operations["get_portfolio_import_template_api_portfolio_imports_template_csv_get"];
         put?: never;
         post?: never;
@@ -1885,10 +1858,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Undo Portfolio Import
-         * @description Remove what an import stored, as its result named it.
-         */
+        /** Undo Portfolio Import */
         post: operations["undo_portfolio_import_api_portfolio_imports_undo_post"];
         delete?: never;
         options?: never;
@@ -1922,13 +1892,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Add Instrument
-         * @description Find or add a security by ISIN and look up its Yahoo symbol (plan §4).
-         *
-         *     With `yahoo_symbol`, that symbol is checked and used instead. A booking with
-         *     a new ISIN looks it up after its response.
-         */
+        /** Add Instrument */
         post: operations["add_instrument_api_portfolio_instruments_post"];
         delete?: never;
         options?: never;
@@ -1943,12 +1907,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Instrument Intraday
-         * @description Prices every 15 minutes for the holding chart's 1D and 1W, delayed.
-         *
-         *     Shown from the same date as the daily prices.
-         */
+        /** Get Instrument Intraday */
         get: operations["get_instrument_intraday_api_portfolio_instruments__instrument_id__intraday_get"];
         put?: never;
         post?: never;
@@ -1965,10 +1924,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Instrument Logo
-         * @description The security's logo as PNG. A stored logo never changes.
-         */
+        /** Instrument Logo */
         get: operations["instrument_logo_api_portfolio_instruments__instrument_id__logo_get"];
         put?: never;
         post?: never;
@@ -1987,13 +1943,7 @@ export interface paths {
         };
         /** List Manual Prices */
         get: operations["list_manual_prices_api_portfolio_instruments__instrument_id__manual_prices_get"];
-        /**
-         * Set Manual Price
-         * @description Set the user's price for the instrument on a date, replacing an earlier one.
-         *
-         *     Not for a security the user only compares with: an own price would let
-         *     them change its shared symbol.
-         */
+        /** Set Manual Price */
         put: operations["set_manual_price_api_portfolio_instruments__instrument_id__manual_prices_put"];
         post?: never;
         delete?: never;
@@ -2026,13 +1976,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Price History
-         * @description Daily prices for the holding chart; bookings give its buy and sell markers.
-         *
-         *     Prices start a week before the user's first booking or manual price (see
-         *     `_shown_from`).
-         */
+        /** Get Price History */
         get: operations["get_price_history_api_portfolio_instruments__instrument_id__prices_get"];
         put?: never;
         post?: never;
@@ -2056,10 +2000,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /**
-         * Update Instrument Settings
-         * @description Change the fields sent; a security with none left has no settings row.
-         */
+        /** Update Instrument Settings */
         patch: operations["update_instrument_settings_api_portfolio_instruments__instrument_id__settings_patch"];
         trace?: never;
     };
@@ -2070,10 +2011,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Intraday
-         * @description Portfolio value every 15 minutes for the 1D and 1W charts, delayed.
-         */
+        /** Get Intraday */
         get: operations["get_intraday_api_portfolio_intraday_get"];
         put?: never;
         post?: never;
@@ -2090,11 +2028,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Net Worth
-         * @description The expense balance plus the real depots' value; from the first booking
-         *     on unless `start` says otherwise.
-         */
+        /** Get Net Worth */
         get: operations["get_net_worth_api_portfolio_net_worth_get"];
         put?: never;
         post?: never;
@@ -2111,11 +2045,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Performance
-         * @description Daily value, invested capital and returns, and the comparison security's
-         *     price change; the range defaults to all time.
-         */
+        /** Get Performance */
         get: operations["get_performance_api_portfolio_performance_get"];
         put?: never;
         post?: never;
@@ -2150,14 +2080,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Price On
-         * @description The price to prefill a booking with: the user's own price or the stored
-         *     close on or before the date, in the shares of that date: `depot_id`'s, as
-         *     Holdings counts them, or else the market's. The splits are those Yahoo
-         *     reports and those booked in Holdings' scope. None for a security the user
-         *     does not use yet; its closes arrive once a booking of it is saved.
-         */
+        /** Get Price On */
         get: operations["get_price_on_api_portfolio_price_on_get"];
         put?: never;
         post?: never;
@@ -2191,10 +2114,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Returns
-         * @description Gain and time-weighted return per month and year.
-         */
+        /** Get Returns */
         get: operations["get_returns_api_portfolio_returns_get"];
         put?: never;
         post?: never;
@@ -2230,10 +2150,7 @@ export interface paths {
         };
         /** Get Tag Targets */
         get: operations["get_tag_targets_api_portfolio_tag_targets_get"];
-        /**
-         * Replace Tag Targets
-         * @description Replace every target with the ones sent.
-         */
+        /** Replace Tag Targets */
         put: operations["replace_tag_targets_api_portfolio_tag_targets_put"];
         post?: never;
         delete?: never;
@@ -2285,10 +2202,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Year Summary
-         * @description A calendar year of the real depots; this year unless `year` says otherwise.
-         */
+        /** Get Year Summary */
         get: operations["get_year_summary_api_portfolio_year_summary_get"];
         put?: never;
         post?: never;
@@ -2305,10 +2219,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Year Summary Csv
-         * @description The year's bookings, or its closed positions, as CSV (amounts in EUR).
-         */
+        /** Get Year Summary Csv */
         get: operations["get_year_summary_csv_api_portfolio_year_summary_csv_get"];
         put?: never;
         post?: never;
@@ -2921,6 +2832,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tags/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Api Tag Options */
+        get: operations["api_tag_options_api_tags_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tags/{tag_id}": {
         parameters: {
             query?: never;
@@ -3139,6 +3067,23 @@ export interface paths {
         };
         /** Api Export Transactions Csv */
         get: operations["api_export_transactions_csv_api_transactions_export_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transactions/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Api Transactions Summary */
+        get: operations["api_transactions_summary_api_transactions_summary_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3717,10 +3662,7 @@ export interface components {
             /** Name */
             name: string;
         };
-        /**
-         * ApprovalItem
-         * @description A change the model proposed. Nothing changes until the user approves it.
-         */
+        /** ApprovalItem */
         ApprovalItem: {
             card: components["schemas"]["ApprovalCard"];
             /** Id */
@@ -3800,10 +3742,7 @@ export interface components {
             /** Item Id */
             item_id: string;
         };
-        /**
-         * AssistantMessageIn
-         * @description A question, sent as a form so it can carry images.
-         */
+        /** AssistantMessageIn */
         AssistantMessageIn: {
             /** Chat Id */
             chat_id?: string | null;
@@ -3815,10 +3754,7 @@ export interface components {
             /** Message */
             message: string;
         };
-        /**
-         * AssistantRunningTurnOut
-         * @description The turn still running in a chat, as far as it got.
-         */
+        /** AssistantRunningTurnOut */
         AssistantRunningTurnOut: {
             /** Images */
             images: number[];
@@ -4790,6 +4726,28 @@ export interface components {
             counts: {
                 [key: string]: number;
             };
+        };
+        /** CategoryOptionOut */
+        CategoryOptionOut: {
+            /** Archived At */
+            archived_at: string | null;
+            /** Color */
+            color: number;
+            /** Icon */
+            icon: string | null;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Order */
+            order: number;
+            /** Type */
+            type: string | null;
+        };
+        /** CategoryOptionsResponseOut */
+        CategoryOptionsResponseOut: {
+            /** Categories */
+            categories: components["schemas"]["CategoryOptionOut"][];
         };
         /** CategoryOut */
         CategoryOut: {
@@ -6034,10 +5992,7 @@ export interface components {
          * @enum {string}
          */
         MonthDayPolicy: "snap_to_end" | "skip" | "carry_forward";
-        /**
-         * NoteItem
-         * @description What the model says about its next step before it calls a tool.
-         */
+        /** NoteItem */
         NoteItem: {
             /** Id */
             id: string;
@@ -6132,12 +6087,7 @@ export interface components {
             /** Accounts */
             accounts: components["schemas"]["PortfolioAccountOut"][];
         };
-        /**
-         * PortfolioBenchmarkOut
-         * @description The comparison security's price return over the range: an accumulating
-         *     ETF's price includes its reinvested dividends. One point per day it has a
-         *     price.
-         */
+        /** PortfolioBenchmarkOut */
         PortfolioBenchmarkOut: {
             instrument: components["schemas"]["PortfolioInstrumentOut"];
             /** Max Drawdown */
@@ -6192,11 +6142,7 @@ export interface components {
             note: string | null;
             series: components["schemas"]["PortfolioMarketSeriesOut"];
         };
-        /**
-         * PortfolioCfdIn
-         * @description A CFD as the broker shows it. A closed one has both its close date and
-         *     price.
-         */
+        /** PortfolioCfdIn */
         PortfolioCfdIn: {
             /** Account Id */
             account_id: number;
@@ -6227,12 +6173,7 @@ export interface components {
             /** Units E8 */
             units_e8: number;
         };
-        /**
-         * PortfolioCfdOut
-         * @description A CFD with its value on a day: an open one's at the latest close, a
-         *     closed one's at its close price. Euro figures are null without a price or
-         *     rate on or before the day.
-         */
+        /** PortfolioCfdOut */
         PortfolioCfdOut: {
             /** Account Id */
             account_id: number;
@@ -6285,11 +6226,7 @@ export interface components {
             /** Value Cents */
             value_cents: number | null;
         };
-        /**
-         * PortfolioCfdsOut
-         * @description A depot's CFDs, open and closed, valued today or at their close, and
-         *     its CFD fees.
-         */
+        /** PortfolioCfdsOut */
         PortfolioCfdsOut: {
             /**
              * As Of
@@ -6334,11 +6271,7 @@ export interface components {
             /** Entries */
             entries: components["schemas"]["PortfolioDerivedEntryOut"][];
         };
-        /**
-         * PortfolioDerivedEntryOut
-         * @description A transfer the ledger derives from holdings snapshots and gaps; never
-         *     stored, not editable, gone once bookings explain it.
-         */
+        /** PortfolioDerivedEntryOut */
         PortfolioDerivedEntryOut: {
             /** Account Id */
             account_id: number;
@@ -6371,11 +6304,7 @@ export interface components {
             /** Snapshot Id */
             snapshot_id: number | null;
         };
-        /**
-         * PortfolioDividendIncomeOut
-         * @description The dividends of the 12 months after `start` through `end`, and the
-         *     next 12 months at their rate per share, before tax (an estimate).
-         */
+        /** PortfolioDividendIncomeOut */
         PortfolioDividendIncomeOut: {
             /**
              * End
@@ -6445,12 +6374,7 @@ export interface components {
             /** Value Cents */
             value_cents: number;
         };
-        /**
-         * PortfolioHoldingGainOut
-         * @description A security's gain over the range: its value at the end, less its value
-         *     the day before the start, less the money its bookings paid in over the
-         *     range. One per security held or booked in the range, closed ones too.
-         */
+        /** PortfolioHoldingGainOut */
         PortfolioHoldingGainOut: {
             /** Gain Cents */
             gain_cents: number;
@@ -6510,10 +6434,7 @@ export interface components {
             /** Value Cents */
             value_cents: number;
         };
-        /**
-         * PortfolioImportDepotOut
-         * @description The depot an upload goes to: an existing one, or a new one to create.
-         */
+        /** PortfolioImportDepotOut */
         PortfolioImportDepotOut: {
             /** Account Id */
             account_id: number | null;
@@ -6526,10 +6447,7 @@ export interface components {
             /** Number Ending */
             number_ending: string | null;
         };
-        /**
-         * PortfolioImportDerivedOut
-         * @description Entries the ledger will derive once the upload is imported; new ones only.
-         */
+        /** PortfolioImportDerivedOut */
         PortfolioImportDerivedOut: {
             /** Differences */
             differences: number;
@@ -6538,10 +6456,7 @@ export interface components {
             /** Starting Balances */
             starting_balances: number;
         };
-        /**
-         * PortfolioImportHoldingOut
-         * @description A position of the bank's holdings file.
-         */
+        /** PortfolioImportHoldingOut */
         PortfolioImportHoldingOut: {
             /** Cost Cents */
             cost_cents: number;
@@ -6573,10 +6488,7 @@ export interface components {
              */
             taken_on: string;
         };
-        /**
-         * PortfolioImportOtherDepotOut
-         * @description Documents of an upload that name another depot; they are left out.
-         */
+        /** PortfolioImportOtherDepotOut */
         PortfolioImportOtherDepotOut: {
             /** Document Count */
             document_count: number;
@@ -6628,10 +6540,7 @@ export interface components {
             /** Transaction Ids */
             transaction_ids: number[];
         };
-        /**
-         * PortfolioImportRowOut
-         * @description A booking read from an upload, as it would be stored.
-         */
+        /** PortfolioImportRowOut */
         PortfolioImportRowOut: {
             /** Duplicate */
             duplicate: boolean;
@@ -6671,20 +6580,14 @@ export interface components {
             /** Tax Cents */
             tax_cents: number;
         };
-        /**
-         * PortfolioImportSkippedOut
-         * @description An uploaded file without a booking to import, and why.
-         */
+        /** PortfolioImportSkippedOut */
         PortfolioImportSkippedOut: {
             /** File Name */
             file_name: string;
             /** Reason */
             reason: string;
         };
-        /**
-         * PortfolioImportUndoIn
-         * @description An import's result, to remove what it stored.
-         */
+        /** PortfolioImportUndoIn */
         PortfolioImportUndoIn: {
             /** Account Id */
             account_id: number;
@@ -6760,10 +6663,7 @@ export interface components {
             /** Yahoo Symbol */
             yahoo_symbol: string | null;
         };
-        /**
-         * PortfolioInstrumentSettingsIn
-         * @description Only the fields sent change; null clears one.
-         */
+        /** PortfolioInstrumentSettingsIn */
         PortfolioInstrumentSettingsIn: {
             /** Note */
             note?: string | null;
@@ -6808,10 +6708,7 @@ export interface components {
             /** Value Cents */
             value_cents: number;
         };
-        /**
-         * PortfolioKindTotalsOut
-         * @description Realized gains and dividends of one instrument kind; null kind is unknown.
-         */
+        /** PortfolioKindTotalsOut */
         PortfolioKindTotalsOut: {
             /** Dividends Gross Cents */
             dividends_gross_cents: number;
@@ -6835,10 +6732,7 @@ export interface components {
             /** Value Cents */
             value_cents: number;
         };
-        /**
-         * PortfolioLotOut
-         * @description Shares still held from one buy or transfer in, at the holding's price.
-         */
+        /** PortfolioLotOut */
         PortfolioLotOut: {
             /**
              * Acquired On
@@ -6879,10 +6773,7 @@ export interface components {
             /** Prices */
             prices: components["schemas"]["PortfolioManualPriceOut"][];
         };
-        /**
-         * PortfolioMarketSeriesLookupOut
-         * @description A Yahoo symbol that can underlie a CFD, with its latest close.
-         */
+        /** PortfolioMarketSeriesLookupOut */
         PortfolioMarketSeriesLookupOut: {
             /** Currency */
             currency: string;
@@ -6898,10 +6789,7 @@ export interface components {
             /** Symbol */
             symbol: string;
         };
-        /**
-         * PortfolioMarketSeriesOut
-         * @description A CFD's underlying: a Yahoo series quoted in `currency`.
-         */
+        /** PortfolioMarketSeriesOut */
         PortfolioMarketSeriesOut: {
             /** Currency */
             currency: string;
@@ -7019,10 +6907,7 @@ export interface components {
             /** Year */
             year: number;
         };
-        /**
-         * PortfolioPreferencesIn
-         * @description Fields left out keep their value.
-         */
+        /** PortfolioPreferencesIn */
         PortfolioPreferencesIn: {
             /** Benchmark Isin */
             benchmark_isin?: string | null;
@@ -7097,13 +6982,7 @@ export interface components {
              */
             source: "manual" | "close";
         };
-        /**
-         * PortfolioPricedFromOut
-         * @description A security first priced after its first booking.
-         *
-         *     Its value and earlier bookings count from `on`. For the returns, the shares
-         *     held then enter at that day's price instead, as if transferred in.
-         */
+        /** PortfolioPricedFromOut */
         PortfolioPricedFromOut: {
             instrument: components["schemas"]["PortfolioInstrumentOut"];
             /**
@@ -7149,20 +7028,14 @@ export interface components {
             /** Year */
             year: number;
         };
-        /**
-         * PortfolioReturnsOut
-         * @description Oldest first, from the first booking's month; the last is in progress.
-         */
+        /** PortfolioReturnsOut */
         PortfolioReturnsOut: {
             /** Months */
             months: components["schemas"]["PortfolioPeriodReturnOut"][];
             /** Years */
             years: components["schemas"]["PortfolioPeriodReturnOut"][];
         };
-        /**
-         * PortfolioSnapshotOut
-         * @description A depot's holdings as its bank reported them at the end of `taken_on`.
-         */
+        /** PortfolioSnapshotOut */
         PortfolioSnapshotOut: {
             /** Account Id */
             account_id: number;
@@ -7201,11 +7074,7 @@ export interface components {
             /** Snapshots */
             snapshots: components["schemas"]["PortfolioSnapshotOut"][];
         };
-        /**
-         * PortfolioSplitOut
-         * @description A split, reported by Yahoo or booked in another depot, that depots held
-         *     through without booking it.
-         */
+        /** PortfolioSplitOut */
         PortfolioSplitOut: {
             /** Account Ids */
             account_ids: number[];
@@ -7217,10 +7086,7 @@ export interface components {
             /** Ratio */
             ratio: string;
         };
-        /**
-         * PortfolioStaleOut
-         * @description A held security whose latest price is older than five weekdays.
-         */
+        /** PortfolioStaleOut */
         PortfolioStaleOut: {
             instrument: components["schemas"]["PortfolioInstrumentOut"];
             /**
@@ -7229,11 +7095,7 @@ export interface components {
              */
             price_on: string;
         };
-        /**
-         * PortfolioTagAllocationOut
-         * @description The real depots' value by tag, and where an amount would go to move
-         *     the tags toward their targets.
-         */
+        /** PortfolioTagAllocationOut */
         PortfolioTagAllocationOut: {
             /** Invest Cents */
             invest_cents: number;
@@ -7273,10 +7135,7 @@ export interface components {
             /** Target Bp */
             target_bp: number;
         };
-        /**
-         * PortfolioTagTargetsIn
-         * @description Replaces every target. Each tag once; together at most 100 %.
-         */
+        /** PortfolioTagTargetsIn */
         PortfolioTagTargetsIn: {
             /** Targets */
             targets: components["schemas"]["PortfolioTagTargetIn"][];
@@ -7286,10 +7145,7 @@ export interface components {
             /** Targets */
             targets: components["schemas"]["PortfolioTagTargetOut"][];
         };
-        /**
-         * PortfolioTransactionIn
-         * @description One booking. net_cents is the broker's signed cash effect and is authoritative.
-         */
+        /** PortfolioTransactionIn */
         PortfolioTransactionIn: {
             /** Account Id */
             account_id: number;
@@ -7395,10 +7251,7 @@ export interface components {
             /** Transactions */
             transactions: components["schemas"]["PortfolioTransactionOut"][];
         };
-        /**
-         * PortfolioUnpricedOut
-         * @description A position without any price, left out of every total.
-         */
+        /** PortfolioUnpricedOut */
         PortfolioUnpricedOut: {
             /** Cost Cents */
             cost_cents: number;
@@ -7406,10 +7259,7 @@ export interface components {
             /** Quantity E8 */
             quantity_e8: number;
         };
-        /**
-         * PortfolioYearFeesOut
-         * @description Fees by where they were booked; those on trades are inside the gains.
-         */
+        /** PortfolioYearFeesOut */
         PortfolioYearFeesOut: {
             /** On Dividends Cents */
             on_dividends_cents: number;
@@ -7422,11 +7272,7 @@ export interface components {
             /** Total Cents */
             total_cents: number;
         };
-        /**
-         * PortfolioYearSummaryOut
-         * @description A calendar year of the real depots. Not a tax report: gains are the
-         *     app's FIFO before tax, with no partial exemption or loss pots.
-         */
+        /** PortfolioYearSummaryOut */
         PortfolioYearSummaryOut: {
             /** Closed */
             closed: components["schemas"]["PortfolioClosedPositionOut"][];
@@ -7450,11 +7296,7 @@ export interface components {
             /** Years */
             years: number[];
         };
-        /**
-         * PortfolioYearTaxesOut
-         * @description Taxes by where they were booked, signed (a refund is negative); the
-         *     lines are disjoint and add up to the total.
-         */
+        /** PortfolioYearTaxesOut */
         PortfolioYearTaxesOut: {
             /** On Dividends Cents */
             on_dividends_cents: number;
@@ -7471,11 +7313,7 @@ export interface components {
             /** Vorabpauschale Cents */
             vorabpauschale_cents: number;
         };
-        /**
-         * PortfolioYearValueOut
-         * @description The year's value in the series of the Returns' year gain:
-         *     start + net invested + gain = end.
-         */
+        /** PortfolioYearValueOut */
         PortfolioYearValueOut: {
             /**
              * End On
@@ -8268,6 +8106,11 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** TagOptionsResponseOut */
+        TagOptionsResponseOut: {
+            /** Tags */
+            tags: components["schemas"]["TagMutationOut"][];
+        };
         /** TagOut */
         TagOut: {
             /** Archived At */
@@ -8657,6 +8500,17 @@ export interface components {
         TransactionsRestoredOut: {
             /** Restored */
             restored: number;
+        };
+        /** TransactionsSummaryOut */
+        TransactionsSummaryOut: {
+            /** Count */
+            count: number;
+            /** Expense Cents */
+            expense_cents: number;
+            /** Income Cents */
+            income_cents: number;
+            /** Net Cents */
+            net_cents: number;
         };
         /** UncategorizedDefinitionOut */
         UncategorizedDefinitionOut: {
@@ -10430,6 +10284,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    api_category_options_api_categories_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryOptionsResponseOut"];
                 };
             };
         };
@@ -14224,6 +14098,37 @@ export interface operations {
             };
         };
     };
+    api_tag_options_api_tags_options_get: {
+        parameters: {
+            query?: {
+                include_archived?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagOptionsResponseOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     api_tag_detail_api_tags__tag_id__get: {
         parameters: {
             query?: never;
@@ -14768,6 +14673,26 @@ export interface operations {
                 };
                 content: {
                     "text/csv": unknown;
+                };
+            };
+        };
+    };
+    api_transactions_summary_api_transactions_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionsSummaryOut"];
                 };
             };
         };

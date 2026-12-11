@@ -22,7 +22,6 @@ const THEME_CHROME_DEFAULTS: Record<
   },
 }
 
-// On mobile the panel reaches the screen edges, so the browser chrome takes the panel's color.
 const PANEL_THEME_COLORS: Record<EffectiveTheme, string> = {
   light: "#f5f5f3",
   dark: "#181715",

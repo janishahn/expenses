@@ -19,11 +19,9 @@ export function CategoryGlyph({
   name,
   inline = false,
 }: {
-  // The category's stored palette slot; none is Other.
   color: number | null | undefined
   icon: string | null | undefined
   name: string | null | undefined
-  // Inline glyphs sit before text in cells, pills, and tags.
   inline?: boolean
 }) {
   return (
@@ -33,8 +31,6 @@ export function CategoryGlyph({
   )
 }
 
-// A faint glyph for rows that stand for an action or kind rather than a category.
-// With a label, the glyph names a state, such as a bank row's outcome, and shows it as a tooltip.
 export function IconGlyph({ icon: IconComponent, label }: { icon: Icon; label?: string }) {
   if (!label)
     return (
@@ -51,7 +47,6 @@ export function IconGlyph({ icon: IconComponent, label }: { icon: Icon; label?: 
   )
 }
 
-// The glyph of a row that has no category or suggestion yet.
 export function UnknownGlyph() {
   return <IconGlyph icon={QuestionIcon} />
 }
@@ -64,8 +59,6 @@ const KIND_ICON: Record<NonNullable<PortfolioInstrument["kind"]>, Icon> = {
   other: CoinIcon,
 }
 
-// A security's glyph: its company logo when the server has one, else its kind's icon in the
-// security's palette slot. Unknown kinds (before symbol lookup) show a coin.
 export function InstrumentGlyph({ instrument }: { instrument: Pick<PortfolioInstrument, "id" | "kind" | "has_logo"> }) {
   if (instrument.has_logo) {
     return (

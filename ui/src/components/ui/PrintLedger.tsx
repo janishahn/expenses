@@ -10,9 +10,6 @@ import s from "./kit.module.css"
 
 const CONDITIONS = new Intl.ListFormat(formatLocale("en-GB"))
 
-// The Transactions ledger on paper: every row of `list`, then the server's totals for the
-// same period and filters. It shows only in print, opens the print dialog when it mounts,
-// and calls onDone when the dialog closes.
 export function PrintLedger({
   list,
   summary,
@@ -27,10 +24,8 @@ export function PrintLedger({
 
   useEffect(() => {
     const pageTitle = document.title
-    // Browsers print the title in the page header and name a saved PDF after it.
     document.title = t("Transactions {period}", { period })
     window.addEventListener("afterprint", onDone)
-    // A timer, so Strict Mode's second mount in development opens one dialog.
     const timer = window.setTimeout(() => window.print())
     return () => {
       window.clearTimeout(timer)
@@ -41,7 +36,6 @@ export function PrintLedger({
 
   const { filters } = list
   const tagNames = (ids: number[]) => ids.map((id) => list.tags.find((tag) => tag.id === id)?.name ?? t("1 tag")).join(", ")
-  // One sentence: "Expenses in Food & Groceries tagged Essential and matching “rewe”".
   const category = categoryLabel(list.categories.find((category) => category.id === filters.category_id)?.name)
   const conditions = [
     filters.included_tag_ids.length ? t("tagged {tags}", { tags: tagNames(filters.included_tag_ids) }) : null,

@@ -13,7 +13,6 @@ export type RecurringRule = {
   type: "income" | "expense"
   currency_code: Currency
   amount_cents: number
-  // In euros, converted for dollar rules.
   monthly_equivalent_cents: number
   category_id: number
   category: CategorySummary | null
@@ -25,7 +24,6 @@ export type RecurringRule = {
   auto_post: boolean
   skip_weekends: boolean
   month_day_policy: MonthDayPolicy
-  // Past its end date; left out of the totals.
   ended: boolean
 }
 
@@ -66,8 +64,6 @@ export type OccurrencesResponse = {
   }>
 }
 
-// The body of POST and PUT /api/recurring.
-// The body of PUT /api/recurring/{id}; a rule saved before names were required may stay unnamed.
 export type RulePayload = components["schemas"]["RecurringRuleUpdateIn"]
 
 export const MONTH_DAY_POLICIES: Array<{ value: MonthDayPolicy; label: string }> = [
@@ -83,7 +79,6 @@ function isoDate(iso: string): Date {
   return new Date(`${iso}T00:00:00Z`)
 }
 
-// "13 Nov"; en-GB would write "Sept".
 function dayMonth(date: Date): string {
   return language === "de" ? `${date.getUTCDate()}. ${SHORT_MONTH.format(date)}` : `${date.getUTCDate()} ${SHORT_MONTH.format(date)}`
 }
@@ -110,7 +105,6 @@ export function rulePayload(rule: RecurringRule): RulePayload {
   }
 }
 
-// "Every month", "Every 4 weeks".
 export function repeatsText(unit: IntervalUnit, count: number): string {
   switch (unit) {
     case "day": return count === 1 ? t("Every day") : t("Every {count} days", { count })
@@ -126,7 +120,6 @@ function ordinal(day: number): string {
   return `${day}${suffix}`
 }
 
-// "Every month on the 13th", "Every year on 1 Mar", "Every 2 weeks on Friday".
 export function scheduleText(unit: IntervalUnit, count: number, anchor: string): string {
   const date = isoDate(anchor)
   const repeats = repeatsText(unit, count)
@@ -136,18 +129,15 @@ export function scheduleText(unit: IntervalUnit, count: number, anchor: string):
   return repeats
 }
 
-// Days past the 28th need a rule for shorter months.
 export function needsMonthDayPolicy(unit: IntervalUnit, anchor: string): boolean {
   return (unit === "month" || unit === "year") && Number(anchor.slice(8, 10)) > 28
 }
 
-// "13 Nov" this year, "13 Nov 2027" otherwise.
 export function shortDate(iso: string, now: Date): string {
   const date = isoDate(iso)
   return date.getUTCFullYear() === now.getFullYear() ? dayMonth(date) : `${dayMonth(date)} ${date.getUTCFullYear()}`
 }
 
-// "Next on 4 Dec, then 4 Jan, 4 Feb and 4 Mar 2027": a year closes each run of dates outside this year.
 export function nextDatesText(dates: string[], now: Date): string {
   const years = dates.map((iso) => isoDate(iso).getUTCFullYear())
   const labels = dates.map((iso, index) =>

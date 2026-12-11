@@ -10,19 +10,13 @@ import {
   userTurns,
 } from "./assistant-journeys"
 
-// tests/e2e_ai_provider.py scripts the AI backend from the question: "slow", "long",
-// "fail once", "add lunch", the write scenarios, or the default turn with reasoning, a
-// note, one ledger read, and this answer.
-// A 1×1 PNG to attach to a question.
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64")
 
 const ANSWER = "You spent **1 234,56 €** in May.\n\n- Groceries: 800,00 €\n- Rent: 434,56 €\n\nThat is less than in April. See [Budgets](page:budgets) or [this offer](https://example.invalid/offer).\n\n![Chart](https://example.invalid/chart.png)"
 
-// The ledger footer shows "1–50 of 120" across pages, or only "3 transactions" on one page.
 const ledgerFooter = (page: Page) => page.getByText(/^(\d+–\d+ of \d+|\d+ transactions?)$/)
 const ledgerCount = (total: number) => new RegExp(`(^| of )${total}( transactions?)?$`)
 
-// Loads Transactions, so its cached list has to refresh after a change, and returns its total.
 async function ledgerTotal(page: Page): Promise<number> {
   await page.goto("/transactions")
   await expect(ledgerFooter(page).or(page.getByText("No transactions yet"))).toBeVisible()
@@ -41,14 +35,12 @@ test.describe("Assistant", () => {
     await expect(userTurns(page).last()).toContainText(question)
     await expect(assistant).toContainText("You spent 1 234,56 € in May.")
     await expect(assistant.locator("strong")).toHaveText("1 234,56 €")
-    // In-app links stay links; links to other sites show as plain text.
     await expect(assistant.getByRole("link", { name: "Budgets" })).toHaveAttribute("href", "/budgets")
     await expect(assistant.getByText("this offer")).toBeVisible()
     await expect(assistant.getByRole("link", { name: "this offer" })).toHaveCount(0)
     await expect(page.getByRole("button", { name: "Send" })).toBeVisible()
     await expect(page).toHaveURL(/\?chat=[0-9a-f]{32}$/)
 
-    // The finished activity folds into the one ledger read; opening it lists every step.
     const activity = assistant.getByRole("button", { name: "Spending by category, May 2026" })
     await expect(activity).toHaveAttribute("aria-expanded", "false")
     await activity.click()
@@ -61,19 +53,16 @@ test.describe("Assistant", () => {
     await expect(assistant.getByText("the statement page")).toBeVisible()
     await expect(assistant.getByRole("link", { name: "the statement page" })).toHaveCount(0)
 
-    // Copy keeps the answer's Markdown source.
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
     await assistant.getByRole("button", { name: "Copy response" }).click()
     await expect(assistant.getByRole("button", { name: "Copied" })).toBeVisible()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(ANSWER)
 
-    // The chat lives on the server: a reload shows it again.
     await page.reload()
     await expect(userTurns(page)).toHaveCount(1)
     await expect(assistantTurns(page).last()).toContainText("You spent 1 234,56 € in May.")
     await expect(assistantTurns(page).last().getByRole("button", { name: "Spending by category, May 2026" })).toBeVisible()
 
-    // New chat clears the thread and lists the chat under Recent.
     await page.getByRole("button", { name: "New chat" }).click()
     await expect(userTurns(page)).toHaveCount(0)
     await expect(page).toHaveURL(/\/assistant$/)
@@ -82,7 +71,6 @@ test.describe("Assistant", () => {
     await recent.getByRole("button").filter({ hasText: question }).click()
     await expect(assistantTurns(page).last()).toContainText("You spent 1 234,56 € in May.")
 
-    // The header menu opens the same chats from inside another chat.
     const chatId = chatIdFrom(page)
     await page.getByRole("button", { name: "New chat" }).click()
     await page.getByRole("button", { name: "Recent chats" }).click()
@@ -90,7 +78,6 @@ test.describe("Assistant", () => {
     await expect(userTurns(page).last()).toContainText(question)
     expect(chatIdFrom(page)).toBe(chatId)
 
-    // A question can carry images, which the model receives and the reopened chat shows.
     await page.getByRole("button", { name: "New chat" }).click()
     const chooser = page.waitForEvent("filechooser")
     await page.getByRole("button", { name: "Attach images" }).click()
@@ -109,7 +96,6 @@ test.describe("Assistant", () => {
     await page.getByRole("link", { name: "Assistant", exact: true }).click()
     await sendQuestion(page, unique("Add lunch for 12,50"))
 
-    // The proposal ends the turn with a card; nothing is saved yet.
     const assistant = assistantTurns(page).last()
     const card = assistant.getByRole("region", { name: "Add 1 transaction" })
     await expect(card).toContainText("Lunch")
@@ -121,7 +107,6 @@ test.describe("Assistant", () => {
     await expect(card).toContainText("Added")
     await expect(card.getByRole("button")).toHaveCount(0)
     await expect(assistant).toContainText("Added Lunch.")
-    // An answer that changed data can't run again.
     await expect(assistant.getByRole("button", { name: "Retry" })).toHaveCount(0)
 
     await page.getByRole("link", { name: "Transactions", exact: true }).click()
@@ -129,7 +114,6 @@ test.describe("Assistant", () => {
     await page.goBack()
     await expect(assistant).toContainText("Added Lunch.")
 
-    // The linked transaction opens in a peek beside the chat, and its full view returns to the chat.
     await assistant.getByRole("link", { name: "Lunch" }).click()
     const peek = page.getByRole("complementary", { name: "Lunch" })
     await expect(peek).toContainText("12,50")

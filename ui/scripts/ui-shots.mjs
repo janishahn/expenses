@@ -1,4 +1,3 @@
-// Driven by `uv run ui-shots`: full-page screenshots of every authenticated route.
 import { chromium, devices, webkit } from "@playwright/test"
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
@@ -39,7 +38,6 @@ for (const layout of only(process.env.SHOTS_LAYOUT, Object.keys(layouts))) {
       }
       const slug = path.replace(/^\//, "").replace(/[^a-z0-9]+/gi, "-").replace(/-$/, "") || "dashboard"
       const file = join(out, `${layout}-${scheme}-${slug}.png`)
-      // Pages scroll inside the app frame, so grow the viewport until the tallest scroller fits.
       const hidden = await page.evaluate(() =>
         Math.max(
           0,

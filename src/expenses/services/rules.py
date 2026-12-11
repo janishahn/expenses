@@ -154,12 +154,6 @@ class RuleService:
     def apply_rules(
         self, txn: Transaction, *, regex_budget: RegexBudget | None = None
     ) -> dict[str, object]:
-        """
-        Apply enabled rules to a transaction (category + tags).
-        Returns a lightweight summary for UI/debugging.
-        Category rules only apply if the transaction currently has the "Uncategorized" category.
-        Tag rules always apply.
-        """
         stmt = (
             select(Rule)
             .options(joinedload(Rule.set_category), joinedload(Rule.budget_exclude_tag))

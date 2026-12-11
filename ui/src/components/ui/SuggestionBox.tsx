@@ -4,12 +4,10 @@ import clsx from "clsx"
 import { formatPercent } from "../../app/format"
 import s from "./kit.module.css"
 
-// "72 %" for a 0–1 confidence.
 function percent(confidence: number): string {
   return formatPercent(confidence * 100)
 }
 
-// A suggested value at the top of a peek, with its confidence and the accept and reject buttons.
 export function SuggestionBox({
   leading,
   name,
@@ -19,7 +17,6 @@ export function SuggestionBox({
   leading?: ReactNode
   name: string
   confidence: number
-  // Accept and Reject.
   children: ReactNode
 }) {
   return (
@@ -36,7 +33,6 @@ export function SuggestionBox({
   )
 }
 
-// The confidence column of a triage row.
 export function Confidence({ value }: { value: number | null }) {
   return (
     <span className={clsx(s.cell, s.cellR, s.muted, s.tab)}>

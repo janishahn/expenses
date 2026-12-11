@@ -48,7 +48,6 @@ function isIsoDate(value: string | null): value is string {
   return value !== null && /^\d{4}-\d{2}-\d{2}$/.test(value)
 }
 
-// This month, unless the link names a range (start and end).
 function initialRange(params: URLSearchParams): DateRange {
   const start = params.get("start")
   const end = params.get("end")
@@ -63,7 +62,6 @@ function initialRange(params: URLSearchParams): DateRange {
 type Missing = { sections: string | null; categories: string | null; tags: string | null }
 const NOTHING_MISSING: Missing = { sections: null, categories: null, tags: null }
 
-// The choices a report needs before it can be generated, as the message for each group.
 function missingChoices(sections: number, categoryMode: "all" | "selected", categories: number, tagMode: "all" | "include" | "exclude", tags: number): Missing {
   return {
     sections: sections ? null : t("Select at least one report section."),
@@ -72,7 +70,6 @@ function missingChoices(sections: number, categoryMode: "all" | "selected", cate
   }
 }
 
-// Like the rest of the form, the range applies as soon as both dates make one.
 function RangePopover({ value, onChange }: { value: DateRange; onChange: (next: DateRange) => void }) {
   const [draft, setDraft] = useState(value)
   const edit = (next: DateRange) => {
@@ -117,7 +114,6 @@ function ReportBuilderPage() {
   const [tagMode, setTagMode] = useState<"all" | "include" | "exclude">("all")
   const [tagIds, setTagIds] = useState<number[]>([])
   const [generating, setGenerating] = useState(false)
-  // Missing choices show at their groups once Generate has been tried.
   const [checked, setChecked] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [file, setFile] = useState<GeneratedFile | null>(null)
@@ -133,7 +129,6 @@ function ReportBuilderPage() {
   })
 
   const activeCategories = (categories.data?.categories ?? []).filter((category) => category.archived_at === null)
-  // Archived tags stay choosable for past periods; they sort last.
   const filterTags = (tags.data?.tags ?? [])
     .filter((tag) => !tag.is_hidden_from_filters)
     .sort((a, b) => Number(Boolean(a.archived_at)) - Number(Boolean(b.archived_at)) || a.name.localeCompare(b.name))
@@ -157,7 +152,6 @@ function ReportBuilderPage() {
     const activeIds = activeCategories.map((category) => category.id)
     const chosenCategories = categoryIds.filter((id) => activeIds.includes(id))
     const chosenTags = tagIds.filter((id) => filterTags.some((tag) => tag.id === id))
-    // Opened before the request so the browser treats it as a response to the click.
     const popup = window.open("about:blank", "_blank")
     if (popup) popup.opener = null
     setGenerating(true)

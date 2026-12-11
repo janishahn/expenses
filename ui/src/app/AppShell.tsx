@@ -16,9 +16,6 @@ export type AppShellOutletContext = {
   openAddTransaction: () => void
 }
 
-// A page that failed to render, usually because its code could not load: the server is
-// down, or an update renamed the files. React keeps a failed lazy import failed, so
-// recovering reloads the page. Opening another page clears the failure.
 class PageBoundary extends Component<{ pathname: string; children: ReactNode }, { pathname: string; failed: boolean }> {
   state = { pathname: this.props.pathname, failed: false }
 
@@ -36,7 +33,6 @@ class PageBoundary extends Component<{ pathname: string; children: ReactNode }, 
 }
 
 function PageFailed({ pathname }: { pathname: string }) {
-  // Asked once each time a page fails.
   const server = useQuery({ queryKey: ["server-answers"], queryFn: serverAnswers, staleTime: Infinity, gcTime: 0 })
 
   const title = navLabel(pathname) ?? "Expenses"
@@ -52,8 +48,6 @@ function PageFailed({ pathname }: { pathname: string }) {
   )
 }
 
-// The add form failed to render, usually because its code could not load. React keeps a
-// failed lazy import failed, so recovering reloads the page.
 class AddTransactionBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false }
 
@@ -78,8 +72,6 @@ function AppShell() {
   const { pathname } = useLocation()
   const { user, aiFeatures, logout } = useAuth()
   const [addTransactionOpen, setAddTransactionOpen] = useState(false)
-  // Each open mounts a fresh dialog under a new key; the dialog stays mounted after
-  // closing so its exit animation can play.
   const [addTransactionKey, setAddTransactionKey] = useState(0)
   const openAddTransaction = () => {
     setAddTransactionKey((key) => key + 1)

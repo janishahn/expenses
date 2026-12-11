@@ -11,29 +11,21 @@ import { MARKDOWN_FOOTNOTES } from "./markdown"
 import s from "./kit.module.css"
 
 const NotesEditor = lazy(() => import("./NotesEditor"))
-// Notes can hold imported bank text, so they never load images: an image URL would
-// reach another server as soon as the note renders.
 const NO_IMAGES = ["img"]
 
-// The Notes section of a peek or full view: Markdown, edited in place. Blur or ⌘/Ctrl+Enter
-// saves, Esc cancels and asks first when the text changed. A failed save keeps the editor open
-// with the entered text.
 export function Notes({
   value,
   onSave,
   error,
 }: {
   value: string
-  // Returns false when the save failed.
   onSave: (next: string) => boolean | void | Promise<boolean | void>
   error?: string | null
 }) {
   const [draft, setDraft] = useState<string | null>(null)
   const editing = draft !== null
-  // The editor blurs as it unmounts after Esc or a save; only a blur during an open edit may save.
   const open = useRef(false)
 
-  // Typing also reopens the edit, so text typed while a save runs can be saved in turn.
   const edit = (text: string) => {
     open.current = true
     setDraft(text)
@@ -52,7 +44,6 @@ export function Notes({
     open.current = false
     const result = await onSave(submitted.trim())
     if (result === false) open.current = true
-    // Text typed while the save ran stays open for its own save.
     else setDraft((current) => (current === submitted ? null : current))
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -63,7 +54,6 @@ export function Notes({
         close()
         return
       }
-      // The editor blurs as the confirmation opens; holding the edit keeps that blur from saving.
       open.current = false
       void confirmDialog({
         title: t("Discard changes to notes?"),
@@ -78,7 +68,6 @@ export function Notes({
       void commit()
     }
   }
-  // Clicking the text edits it too, except on its links.
   const onTextClick = (event: MouseEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).closest("a")) return
     edit(value)

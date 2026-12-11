@@ -7,7 +7,6 @@ language = ContextVar("language", default="en")
 
 
 def request_language(header: str) -> str:
-    """Choose the highest-weight supported language in Accept-Language."""
     choices: list[tuple[float, str]] = []
     for entry in header.lower().split(","):
         tag, _, weight = entry.strip().partition(";")
@@ -33,7 +32,6 @@ def translate(message: str, **values: object) -> str:
 
 
 def validation_message(error: dict) -> str:
-    """Localize the message while preserving Pydantic's codes, inputs and paths."""
     message = error["msg"]
     if language.get() == "en":
         return message

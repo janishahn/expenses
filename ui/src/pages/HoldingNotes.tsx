@@ -14,7 +14,6 @@ import { Property, PropertyButton } from "../components/ui/PropertyList"
 
 const NO_TAG = ""
 
-// The security's tag, a property for the Security card's list.
 export function HoldingTagProperties({ instrument }: { instrument: PortfolioInstrument }) {
   const settings = useInstrumentSettings(instrument.id)
   const all = useAllInstrumentSettings()
@@ -48,7 +47,6 @@ export function HoldingTagProperties({ instrument }: { instrument: PortfolioInst
   )
 }
 
-// The security's own notes, below the Security card's properties.
 export function HoldingNotes({ instrumentId }: { instrumentId: number }) {
   const settings = useInstrumentSettings(instrumentId)
   const update = useUpdateInstrumentSettings(instrumentId)

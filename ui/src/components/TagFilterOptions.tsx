@@ -4,7 +4,6 @@ import { SegmentedControl } from "./ui/SegmentedControl"
 
 export type TagMode = "include" | "exclude"
 
-// Only include or exclude the ticked tags. Used inside a Filter popover or sheet.
 export function TagFilterOptions({
   tags,
   mode,

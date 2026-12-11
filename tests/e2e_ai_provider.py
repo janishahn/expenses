@@ -1,40 +1,3 @@
-"""Stub OpenAI-compatible AI backend for browser tests only.
-
-Loaded in the Playwright child process, never in production. It serves the
-model list for the "local" backend and streams scripted chat completions, so
-Assistant turns run through the real agent, tools, and storage.
-
-The last user message picks the script:
-- "slow": a long answer streamed slowly, for stopping mid-answer.
-- "long": eighty short paragraphs, for scrolling.
-- "fail once": an authentication error the first time, then the default script.
-- "add lunch" or "add ten lunches": proposes new transactions, then links the first
-  or accepts the dismissal.
-- "tag ...": finds the transactions matching the question's last word and proposes
-  tagging them "work".
-- "pay ...": finds the reimbursement and the expenses matching the last
-  word and proposes allocating half of each expense.
-- "budget ...": proposes a 300,00 € budget from this month for the category whose
-  name ends with the last word.
-- "remove ...": proposes removing that category's budget from this month on.
-- "archive ...": proposes archiving that category.
-- "trash ...": finds the expenses matching the last word and proposes moving them
-  to Trash.
-- "end ...": finds the recurring payment matching the last word and proposes ending
-  it on 30 June 2021.
-- "undo ...": proposes undoing the latest change applied in the chat.
-- a question with images: counts them, such as "I see 1 image."
-- anything else: reasoning, a note, a ledger read, then a short answer.
-
-Write scenarios read ids only from tool results and the app's reference, as a model
-would.
-
-A request with an image that is not streamed is a receipt to read. An image 2 pixels
-wide is not a receipt; any other image reads as RECEIPT, whose lines add up to 6,18 €.
-
-The model list says e2e-large accepts images and e2e-small does not.
-"""
-
 import base64
 import io
 import json
@@ -154,9 +117,7 @@ def _propose(messages: list[dict], change: dict) -> list[dict]:
 
 
 def _write_script(messages: list[dict], question: str) -> list[dict] | None:
-    """A write scenario's next step, or None when the question names none."""
     words = question.lower().split()
-    # Tool results needed before the proposal.
     steps = {
         "tag": 1,
         "pay": 2,
@@ -233,7 +194,6 @@ def _write_script(messages: list[dict], question: str) -> list[dict] | None:
                 "end_date": "2021-06-30",
             },
         )
-    # The latest reference block the app sent comes first.
     reference = "\n".join(
         m["content"]
         for m in reversed(messages)
@@ -281,7 +241,6 @@ def _write_script(messages: list[dict], question: str) -> list[dict] | None:
 
 
 def _script(messages: list[dict]) -> tuple[list[dict], float]:
-    """The chunks to stream and the pause between them."""
     last = messages[-1]
     user = next(m for m in reversed(messages) if m["role"] == "user")
     if not isinstance(user["content"], str):
@@ -451,7 +410,6 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(b"data: [DONE]\n\n")
             self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError):
-            # The Assistant stopped the run.
             return
 
     def _json(self, status: int, payload: dict) -> None:

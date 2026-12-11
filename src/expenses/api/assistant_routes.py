@@ -1,5 +1,3 @@
-"""The Assistant's chats and streamed turns."""
-
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Callable
@@ -66,7 +64,6 @@ def _resolved(db: Session) -> ResolvedFeature:
 def get_assistant_model(
     request: Request, db: Session = Depends(get_db)
 ) -> AssistantModel:
-    # Checked before the model lookup, which may call the AI backend.
     _require_current_user_id(request, db)
     _require_csrf(request, db)
     resolved = _resolved(db)
@@ -84,7 +81,6 @@ def get_stream_session_factory() -> Callable[[], Session]:
 
 
 def _client(request: Request) -> AssistantClient:
-    # The iOS app signs in with a bearer token; the web app uses a session cookie.
     return "ios" if _parse_bearer_token(request) else "web"
 
 
@@ -96,8 +92,6 @@ def _stream(lines: AsyncIterator[str]) -> StreamingResponse:
     return StreamingResponse(
         lines,
         media_type="application/x-ndjson",
-        # GZipMiddleware's deflate buffer withholds every NDJSON line until the
-        # response closes. Marking the body as already encoded streams each line.
         headers={"Cache-Control": "no-cache", "Content-Encoding": "identity"},
     )
 
@@ -108,8 +102,6 @@ def _start(
     model: AssistantModel,
     session_factory: Callable[[], Session],
 ) -> StreamingResponse:
-    # The turn starts on the event loop before the response, so it runs even when
-    # the client is gone before the first line.
     try:
         lines = from_thread.run_sync(
             partial(
@@ -179,7 +171,6 @@ def delete_chat(chat_id: str, request: Request, db: Session = Depends(get_db)):
     responses={204: {"description": "No turn is running in the chat."}},
 )
 def follow(chat_id: str, request: Request, db: Session = Depends(get_db)):
-    """Streams the chat's running turn from what it has so far."""
     try:
         _service(request, db).chat(chat_id)
     except AssistantNotFoundError as exc:
@@ -193,7 +184,6 @@ def follow(chat_id: str, request: Request, db: Session = Depends(get_db)):
 
 @router.post("/chats/{chat_id}/stop", status_code=204)
 def stop(chat_id: str, request: Request, db: Session = Depends(get_db)):
-    """Stops the chat's running turn, which keeps what it wrote. Idle chats stay as they are."""
     service = _service(request, db)
     _require_csrf(request, db)
     try:
@@ -214,7 +204,6 @@ def image(image_id: int, request: Request, db: Session = Depends(get_db)):
         data = _service(request, db).image(image_id)
     except AssistantNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    # A returned response skips the router's no_store header.
     return Response(
         data, media_type="image/jpeg", headers={"Cache-Control": "no-store"}
     )
@@ -249,7 +238,6 @@ def send_message(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except AssistantConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    # The turn opens its own sessions; this one would hold a connection until it ends.
     db.close()
     return _start(request, turn, model, session_factory)
 
@@ -272,7 +260,6 @@ def retry(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if turn.images:
         _refuse_images(model)
-    # The turn opens its own sessions; this one would hold a connection until it ends.
     db.close()
     return _start(request, turn, model, session_factory)
 
@@ -294,6 +281,5 @@ def decide(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except AssistantConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    # The turn opens its own sessions; this one would hold a connection until it ends.
     db.close()
     return _start(request, turn, model, session_factory)

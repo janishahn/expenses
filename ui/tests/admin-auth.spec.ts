@@ -82,7 +82,6 @@ test.describe.serial("Admin navigation and elevation guards", () => {
 
     await ensureOrdinaryUser(request)
 
-    // Signed out, an admin deep link asks for sign-in; after it, admin still needs elevation.
     await page.goto("/admin")
     await expect(page).toHaveURL(/\/login\?redirect=/)
     await loginWith(page, ADMIN_USER)

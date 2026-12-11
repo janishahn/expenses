@@ -46,7 +46,6 @@ def test_checked_in_openapi_contract_is_fresh(tmp_path) -> None:
 def test_every_json_response_declares_its_fields() -> None:
     from expenses.app import app
 
-    # An empty schema or a bare dict gives iOS and the web types nothing to check.
     untyped = [
         f"{method.upper()} {path} {status}"
         for path, operations in app.openapi()["paths"].items()

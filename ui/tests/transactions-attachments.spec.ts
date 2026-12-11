@@ -27,7 +27,6 @@ test.describe("Transaction receipts", () => {
     await peek.getByRole("button", { name: "Drop a receipt or choose a file" }).click()
     await (await chooserPromise).setFiles({ name: "groceries.png", mimeType: "image/png", buffer: onePixelPng })
 
-    // The stub reads every other image as the same grocery receipt, 6,18 € in all.
     const items = peek.getByRole("list", { name: "Receipt items" })
     await expect(items.getByRole("listitem")).toHaveCount(5)
     const item = (product: string) => items.getByRole("listitem").filter({ hasText: product })
@@ -36,14 +35,12 @@ test.describe("Transaction receipts", () => {
     await expect(item("Milch")).toContainText("H-MILCH 3,5%")
     await expect(item("Milch")).toContainText("2 × 1,19 €")
     await expect(item("Milch")).toContainText("2,38 €")
-    // The receipt label shows only when it says more than the product name.
     await expect(item("Bananen")).not.toContainText("BANANEN")
     await expect(item("Bananen")).toContainText("0,532 kg × 1,99 €")
     await expect(item("Rabatt")).toContainText("−0,50 €")
     await expect(peek.getByText("Items cover 6,18 € of 10,00 €")).toBeVisible()
     await expect(peek.getByText("Reading receipt…")).toHaveCount(0)
 
-    // Later readings keep a renamed label's name, so the name stays findable as Bananen.
     const bananas = `Bananen ${Date.now()}`
     await item("Bananen").getByRole("button", { name: "Edit product of BANANEN" }).click()
     await items.getByRole("textbox", { name: "product of BANANEN" }).fill(bananas)

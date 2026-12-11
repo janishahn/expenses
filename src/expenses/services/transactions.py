@@ -64,7 +64,7 @@ def _tag_names_json(tags: list[Tag]) -> str:
 
 
 class TransactionConflict(ValueError):
-    """The request conflicts with the stored state; the caller should reload."""
+    pass
 
 
 class TransactionService:
@@ -85,8 +85,6 @@ class TransactionService:
         *,
         source: str = "user",
         commit: bool = True,
-        # Rules and the category model may set the category and tags; False keeps
-        # them exactly as given.
         auto_classify: bool = True,
     ) -> Transaction:
         if data.is_reimbursement and data.type != TransactionType.income:
@@ -307,8 +305,6 @@ class TransactionService:
             txn.tags = TagService(self.session, self.user_id).resolve_typed(
                 data.tags, attached=txn.tags
             )
-        # Tag changes leave the transactions row alone, so stamp it here for the
-        # expected_updated_at check.
         txn.updated_at = utc_now()
 
         self.session.flush()
@@ -374,8 +370,6 @@ class TransactionService:
                     "Reimbursement amount cannot be less than allocated total"
                 )
 
-        # A type change can bring back allocations to a counterpart that was
-        # trashed or edited meanwhile; they must still fit on the other side.
         if old_type != txn.type or old_is_reimbursement != txn.is_reimbursement:
             overrun = reimbursements.allocation_overrun([txn.id])
             if overrun:
@@ -396,7 +390,6 @@ class TransactionService:
         metrics._invalidate_period_cache(Period("transaction", old_date, old_date))
         metrics._invalidate_period_cache(Period("transaction", data.date, data.date))
 
-        # Read before commit: a refresh afterwards can see a later save's version.
         saved_updated_at = txn.updated_at
         self.session.commit()
         self.session.refresh(txn)
@@ -517,9 +510,6 @@ class TransactionService:
         self._require_allocations_fit([txn])
         self._set_deleted_at([txn], None, commit=commit)
 
-    # While a transaction is in Trash its allocations do not count, so the other
-    # side may have been allocated or edited since. Restoring must not push any
-    # transaction past its amount.
     def _require_allocations_fit(self, transactions: list[Transaction]) -> None:
         ids = [txn.id for txn in transactions]
         overrun = ReimbursementService(self.session, self.user_id).allocation_overrun(
@@ -530,8 +520,6 @@ class TransactionService:
                 translate("Can't restore. {overrun}", overrun=overrun)
             )
 
-    # Moves transactions to the trash (a time) or restores them (None),
-    # recomputing each affected month once.
     def _set_deleted_at(
         self,
         transactions: list[Transaction],

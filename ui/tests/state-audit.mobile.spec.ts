@@ -67,8 +67,4 @@ test.describe("Mobile state audit", () => {
       await member.request.dispose()
     }
   })
-
-  // Playwright's WebKit keeps a failed page chunk failed for the tab, even across
-  // reloads, so the reload after the server answers is covered on desktop only.
-  // Safari fetches the chunk again on reload.
 })

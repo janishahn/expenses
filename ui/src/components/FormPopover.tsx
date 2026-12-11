@@ -4,8 +4,6 @@ import { Button } from "./ui/Button"
 import { Popover, PopoverActions } from "./ui/Popover"
 import { Field, FieldError, FieldGrid, TextField } from "./ui/TextField"
 
-// A small editor for one property: fields, an error line, and a submit button. The owner keeps
-// the draft; `onOpen` resets it and `onSubmit` returns whether the popover may close.
 export function FormPopover({
   label,
   trigger,
@@ -22,7 +20,6 @@ export function FormPopover({
   onSubmit: () => boolean
   error: string | null
   submitLabel?: string
-  // A second action before the submit button, such as "Turn off"; it closes the popover.
   extraAction?: { label: string; onClick: () => void }
   children: ReactNode
 }) {
@@ -73,7 +70,6 @@ export function FormPopover({
   )
 }
 
-// One text value. `onSave` returns an error message to keep the popover open.
 export function ValuePopover({
   label,
   value,

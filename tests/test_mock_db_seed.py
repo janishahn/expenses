@@ -126,7 +126,6 @@ def test_mock_db_seed_leaves_later_current_month_schedule_unposted(
             )
         }
 
-    # Rent is scheduled for the 2nd and the farmers market for the 27th.
     assert "Salary transfer - ACME GmbH" in titles_today
     assert "Rent - Sonnenallee apartment" not in titles_today
     assert "Farmers market" not in titles_today
@@ -140,7 +139,6 @@ def test_mock_db_seed_counts_only_reconcile_rows_it_lists(
             view="open", outcome=None, account=None, page=1, limit=50
         )
 
-    # The To review count and its three bands come from the same rows.
     assert open_rows["total"] == len(open_rows["items"]) > 0
     assert {row["status"] for row in open_rows["items"]} <= {
         "suggested",
@@ -154,7 +152,6 @@ def test_mock_db_seed_portfolio_matches_the_offline_market(
 ) -> None:
     today = mock_db.date(2026, 12, 3)
     monkeypatch.setattr("expenses.core.clock.local_today", lambda: today)
-    # After Xetra's close, so the sync asks for today's close as well.
     monkeypatch.setattr(
         market_data,
         "_now",
@@ -190,7 +187,6 @@ def test_mock_db_seed_portfolio_matches_the_offline_market(
             )
 
         seeded = stored()
-        # Fetch every close, split and the logo again, as for a new instrument.
         session.execute(delete(PriceDaily))
         session.execute(delete(InstrumentSplit))
         session.execute(update(Instrument).values(prices_synced_through=None))
@@ -207,7 +203,6 @@ def test_mock_db_seed_portfolio_matches_the_offline_market(
                 lambda response: statuses.append(response.status_code)
             )
             market_data.run_market_daily_sync(session.get_bind(), client=client)
-        # The fake knows every seeded listing and serves what the seed stores.
         assert statuses
         assert set(statuses) == {200}
         session.expire_all()

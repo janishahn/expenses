@@ -1,9 +1,3 @@
-"""The server's AI usage over a period, split by feature and model, with Assistant chats.
-
-SQLite adds the figures up, so a report's memory stays bounded however many runs
-the server keeps.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -24,12 +18,9 @@ from expenses.db.models import AssistantChat, LLMJob, User
 UsagePeriod = Literal["week", "month", "all"]
 UsageBucket = Literal["day", "week", "month"]
 RunStatus = Literal["running", "completed", "failed", "stopped"]
-# own: the viewer's chat, with its title. private: another user's chat. deleted:
-# the chat is gone, and its usage stays.
 ChatAccess = Literal["own", "private", "deleted"]
 
 PERIOD_DAYS = {"week": 7, "month": 30}
-# As many turns as the Assistant shows of a chat.
 CHAT_RUNS = 100
 
 RUN_COLUMNS = (
@@ -54,7 +45,6 @@ def _total(column):
 TOKENS = func.coalesce(LLMJob.usage_input_tokens, 0) + func.coalesce(
     LLMJob.usage_output_tokens, 0
 )
-# Every aggregate row carries these, and _Tally adds them up.
 FIGURES = (
     func.count().label("runs"),
     func.count().filter(LLMJob.status == "failed").label("failed_runs"),
@@ -72,7 +62,6 @@ class AIUsageFigures(BaseModel):
     runs: int
     failed_runs: int
     stopped_runs: int
-    # Runs whose backend reported a cost. cost_usd sums only these.
     priced_runs: int
     input_tokens: int
     output_tokens: int
@@ -92,7 +81,6 @@ class AIUsageSlice(AIUsageFigures):
     feature: Feature
     backend: str | None
     model: str
-    # One value per bucket, in the order of AIUsageOut.buckets.
     bucket_tokens: list[int]
     bucket_cost_usd: list[str]
 
@@ -114,13 +102,10 @@ class AIUsageOut(OutModel):
     period: UsagePeriod
     started_at: datetime | None
     bucket: UsageBucket
-    # The first local day of each bucket.
     buckets: list[date]
     totals: AIUsageTotals
-    # Costliest first; a slice is one model serving one feature.
     slices: list[AIUsageSlice]
     chat_count: int
-    # Costliest first, then most tokens.
     chats: list[AIUsageChat]
 
 
@@ -146,9 +131,7 @@ class AIUsageModel(BaseModel):
 
 class AIUsageChatDetailOut(AIUsageChat):
     tool_calls: int
-    # In the order the chat first used them.
     models: list[AIUsageModel]
-    # The latest CHAT_RUNS turns, oldest first; turns counts them all.
     runs: list[AIUsageRun]
 
 
@@ -214,7 +197,6 @@ def _utc_start(day: date, zone: ZoneInfo) -> datetime:
 
 
 def _buckets(first: date, today: date) -> tuple[UsageBucket, list[date]]:
-    """Days for up to a month, weeks for up to half a year, then months."""
     span = (today - first).days
     if span < 31:
         return "day", [first + timedelta(days=index) for index in range(span + 1)]
@@ -309,8 +291,6 @@ def usage_report(
     if feature is not None:
         conditions.append(LLMJob.feature == feature)
     if model is not None:
-        # A model's backend is part of its slice, so no backend selects the runs
-        # that recorded none.
         conditions.append(LLMJob.model == model)
         conditions.append(
             LLMJob.backend.is_(None) if backend is None else LLMJob.backend == backend
@@ -337,7 +317,6 @@ def usage_report(
     totals = _Tally()
     slices: dict[tuple[Feature, str | None, str], _Slice] = {}
     if buckets:
-        # The latest bucket that started by the run's time.
         bucket_index = case(
             *(
                 (LLMJob.created_at >= _utc_start(day, zone), index)
@@ -368,7 +347,6 @@ def usage_report(
     timed_runs = session.scalar(
         select(func.count(LLMJob.duration_ms)).where(*conditions)
     )
-    # Counted from the slowest, so SQLite's sort keeps only a twentieth of the runs.
     p95_rank = max(0, -(-timed_runs * 95 // 100) - 1)
     p95_duration_ms = (
         session.scalar(
@@ -386,7 +364,6 @@ def usage_report(
     )
     ranked_chats = session.execute(
         _chat_figures(*conditions)
-        # Ranks by the float sum of the cost text; the reported costs stay exact.
         .order_by(
             func.total(cast(LLMJob.usage_cost_decimal, Float)).desc(),
             func.sum(TOKENS).desc(),

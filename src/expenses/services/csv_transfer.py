@@ -88,7 +88,6 @@ class CSVService:
             raise ValueError("; ".join(errors))
         dates = set()
         rule_service = RuleService(self.session, self.user_id)
-        # Bounds the whole import, which holds the database write lock meanwhile.
         regex_budget = RegexBudget(get_settings().rule_regex_timeout_seconds * 60)
         months: set[tuple[int, int]] = set()
         for row in preview_rows:

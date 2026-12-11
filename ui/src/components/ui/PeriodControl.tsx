@@ -23,8 +23,6 @@ import s from "./kit.module.css"
 
 type CustomDraft = { start: string; end: string; error: string | null }
 
-// The page period: ‹ label ›. The arrows step by month when the period is one calendar
-// month; the label opens the presets and a custom range.
 export function PeriodControl({
   value,
   onChange,
@@ -34,7 +32,6 @@ export function PeriodControl({
   value: PeriodSelection
   onChange: (next: PeriodSelection) => void
   presets?: PeriodPreset[]
-  // The page still shows the previous period's data while this one loads.
   loading?: boolean
 }) {
   const [draft, setDraft] = useState<CustomDraft | null>(null)
@@ -133,9 +130,7 @@ export function PeriodControl({
 
 const MONTH_NAMES = [t("Jan"), t("Feb"), t("Mar"), t("Apr"), t("May"), t("Jun"), t("Jul"), t("Aug"), t("Sep"), t("Oct"), t("Nov"), t("Dec")]
 const MONTH_LABEL = new Intl.DateTimeFormat(formatLocale("en-GB"), { month: "long", year: "numeric", timeZone: "UTC" })
-// Every label a stepper can show, one per line; the label reserves the widest so ‹ › hold still.
 const MONTH_SIZER = Array.from({ length: 12 }, (_, month) => MONTH_LABEL.format(new Date(Date.UTC(2000, month, 1)))).join("\n")
-// December 28 runs into the next year, so the widest label spans two years.
 const WEEK_SIZER = Array.from({ length: 12 }, (_, month) =>
   formatDateRange(new Date(Date.UTC(2000, month, 28)).toISOString().slice(0, 10), new Date(Date.UTC(2000, month + 1, 3)).toISOString().slice(0, 10))
 ).join("\n")
@@ -146,7 +141,6 @@ function shiftMonth(month: string, delta: number): string {
   return date.toISOString().slice(0, 7)
 }
 
-// One month (YYYY-MM) for month-scoped pages such as Budgets: ‹ October 2026 › with a month grid.
 export function MonthPicker({
   value,
   onChange,
@@ -154,7 +148,6 @@ export function MonthPicker({
 }: {
   value: string
   onChange: (month: string) => void
-  // The page still shows the previous month's data while this one loads.
   loading?: boolean
 }) {
   const [year, setYear] = useState(() => Number(value.slice(0, 4)))
@@ -214,8 +207,6 @@ export function MonthPicker({
   )
 }
 
-// One week or year for pages scoped to one, such as the Digest: ‹ 12 – 18 Oct 2026 ›, ‹ 2026 ›.
-// An arrow that would step past the data is disabled.
 export function WeekStepper({
   label,
   onStep,

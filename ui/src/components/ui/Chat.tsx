@@ -48,11 +48,6 @@ import { useLatest } from "./hooks"
 import { MARKDOWN_FOOTNOTES } from "./markdown"
 import s from "./kit.module.css"
 
-// The Assistant: one conversation column above a bottom-fixed composer.
-
-// Where the thread scrolls once its turns have rendered: to the end, such as when a saved chat
-// opens, or with a sent question at the top and just enough room below it for the answer
-// (`answer`, a ChatTurn id) to render in reading position. The room is consumed as the answer grows.
 export type ThreadScroll = { to: "end" } | { to: "question"; question: string; answer: string }
 
 export type ChatThreadHandle = { scrollToLatest: () => void }
@@ -64,17 +59,13 @@ export const ChatThread = forwardRef<
   {
     empty: boolean
     announcement: string
-    // Each new value scrolls once.
     scroll: ThreadScroll | null
-    // Whether the latest turn's content ends below the visible thread, for a return-to-latest control.
     onLatestHiddenChange: (hidden: boolean) => void
     children: ReactNode
   }
 >(function ChatThread({ empty, announcement, scroll, onLatestHiddenChange, children }, ref) {
   const threadRef = useRef<HTMLDivElement>(null)
   const [reserve, setReserve] = useState<{ id: string; px: number } | null>(null)
-  // The newest turn can be taller than its content (the answer reserve), so the latest content is
-  // measured where it actually ends.
   const latestOverflow = () => {
     const thread = threadRef.current
     const body = thread?.querySelector("[data-turn-id]:last-of-type > [data-turn-body]")
@@ -110,7 +101,6 @@ export const ChatThread = forwardRef<
       thread.scrollTo({ top: Math.max(0, top) })
     })
   }, [scroll])
-  // Turns change size as they render, so the latest is measured again after each render.
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => reportLatest.current())
     return () => window.cancelAnimationFrame(frame)
@@ -152,13 +142,11 @@ export function ChatTurn({ id, from, children }: { id: string; from: "user" | "a
   )
 }
 
-// A question sent from this page rises into place; loaded chats appear as they are.
 export function ChatBubble({ enter = false, children }: { enter?: boolean; children: ReactNode }) {
   const [entering] = useState(enter)
   return <div className={clsx(s.bubble, entering && s.bubbleEnter)}>{children}</div>
 }
 
-// Images sent with a question; each opens at full size in a new tab.
 export function ChatImages({ sources }: { sources: string[] }) {
   return (
     <div className={s.chatImages}>
@@ -171,7 +159,6 @@ export function ChatImages({ sources }: { sources: string[] }) {
   )
 }
 
-// In privacy mode each amount in the text is covered like an Amount, at about its width.
 export function PrivateText({ text }: { text: string }) {
   const privacy = usePrivacy()
   if (!privacy) return text
@@ -193,7 +180,6 @@ export function PrivateText({ text }: { text: string }) {
   )
 }
 
-// The same masks inside rendered Markdown. A link's title shows as a tooltip, so it is masked too.
 function maskAmounts(node: Root | Element) {
   const children: (RootContent | ElementContent)[] = []
   for (const child of node.children) {
@@ -223,9 +209,6 @@ function rehypeMaskAmounts() {
   return (tree: Root) => maskAmounts(tree)
 }
 
-// Splits text into word spans so streamed words fade in. Elements are keyed by their
-// position among same-named siblings, so words already shown keep their spans and only
-// new words mount.
 function splitWords(node: Root | Element) {
   if (node.type === "element" && (node.tagName === "code" || node.tagName === "pre")) return
   const children: (RootContent | ElementContent)[] = []
@@ -251,8 +234,6 @@ function rehypeWords() {
   return (tree: Root) => splitWords(tree)
 }
 
-// Closes markup the stream has opened but not yet closed, so half-written bold or code
-// does not flash as literal characters.
 function healPartial(text: string): string {
   if ((text.match(/```/g)?.length ?? 0) % 2) return `${text}\n\`\`\``
   let healed = text
@@ -261,10 +242,8 @@ function healPartial(text: string): string {
   return healed
 }
 
-// The Assistant links a transaction a tool returned as [title](transaction:<id>).
 const TRANSACTION_HREF = /^transaction:(\d+)$/
 
-// Opens the transaction in the page's peek, which the URL names as on the ledger.
 function TransactionLink({ id, children }: { id: string; children: ReactNode }) {
   const [searchParams] = useSearchParams()
   const next = new URLSearchParams(searchParams)
@@ -276,7 +255,6 @@ function TransactionLink({ id, children }: { id: string; children: ReactNode }) 
   )
 }
 
-// The Assistant links a page as [Budgets](page:budgets).
 const PAGE_PREFIX = "page:"
 const PAGE_PATHS = new Map([
   ["dashboard", "/"],
@@ -304,8 +282,6 @@ const REMARK_PLUGINS = [remarkGfm, remarkSmartypants]
 const WORD_PLUGINS = [rehypeWords]
 const MASK_PLUGINS = [rehypeMaskAmounts]
 const MASK_WORD_PLUGINS = [rehypeMaskAmounts, rehypeWords]
-// Answers can quote imported transaction text, so they never load images: an image
-// URL would send whatever it carries to another server as soon as it renders.
 const NO_IMAGES = ["img"]
 function heading(Tag: "h3" | "h4" | "h5" | "h6"): Components["h1"] {
   return ({ node, ...props }) => {
@@ -323,19 +299,15 @@ const MARKDOWN_COMPONENTS: Components = {
       const path = PAGE_PATHS.get(href.slice(PAGE_PREFIX.length))
       return path ? <Link to={path}>{props.children}</Link> : props.children
     }
-    // Footnote references and their way back stay within the answer.
     // oxlint-disable-next-line jsx-a11y/anchor-has-content -- Markdown passes the link text in props.
     if (href?.startsWith("#")) return <a href={href} {...props} />
-    // Answers can quote imported transaction text, so links to other sites stay plain text.
     return props.children
   },
-  // Answer headings rank below the page title and section headings.
   h1: heading("h3"),
   h2: heading("h4"),
   h3: heading("h5"),
   h4: heading("h6"),
   h5: heading("h6"),
-  // Wide tables scroll sideways instead of breaking amounts.
   table: ({ node, ...props }) => {
     void node
     return (
@@ -352,10 +324,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   partial = false,
 }: {
   content: string
-  // Fade in words as they arrive. Only for answers streamed on this page; an answer
-  // shown before keeps its words in place when the turn continues.
   animate?: boolean
-  // The text is still streaming.
   partial?: boolean
 }) {
   const [fadeWords] = useState(animate)
@@ -376,7 +345,6 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   )
 })
 
-// Copy and retry under a turn. On a pointer device the user's own turn shows them on hover.
 export function ChatActions({ children }: { children: ReactNode }) {
   return <div className={s.msgActions}>{children}</div>
 }
@@ -400,10 +368,7 @@ function doneLabel(items: ActivityItem[]): string {
   return !last || last.kind === "thinking" ? t("Thought") : liveLabel(last)
 }
 
-// A new label rises in while the old one leaves upward. A note that grows, or a step that
-// reads the same as the last, keeps its label.
 function ActivityLabel({ labelKey, text, working }: { labelKey: string; text: string; working: boolean }) {
-  // n counts the labels shown, so each one mounts once.
   const [shown, setShown] = useState({ key: labelKey, text, n: 0 })
   const [leaving, setLeaving] = useState<{ text: string; n: number } | null>(null)
   const [changed, setChanged] = useState(false)
@@ -443,7 +408,6 @@ function StepLead({ item }: { item: ActivityItem }) {
 }
 
 function ActivityStep({ item, enter, working }: { item: ActivityItem; enter: boolean; working: boolean }) {
-  // Steps that arrive while the list is open rise in; the ones already there stay put.
   const [entering] = useState(enter)
   const [summaryOpen, setSummaryOpen] = useState(false)
   const running = working && ((item.kind === "tool" && item.state === "running") || (item.kind === "thinking" && item.state === "active"))
@@ -488,18 +452,13 @@ function ActivityStep({ item, enter, working }: { item: ActivityItem; enter: boo
   )
 }
 
-// Reasoning, progress notes, and ledger reads in one line. While the Assistant works the
-// line names the current step; when the answer starts it folds into a summary. Opening it
-// lists every step.
 export function ChatActivity({ items, working }: { items: ActivityItem[]; working: boolean }) {
   const [open, setOpen] = useState(false)
-  // The steps listed when the user opened the list; later ones rise in as they arrive.
   const [openedWith, setOpenedWith] = useState<ReadonlySet<string>>(new Set())
   const last = items[items.length - 1]
   const labelKey = working ? (last?.id ?? "start") : "done"
   const text = working ? (last ? liveLabel(last) : t("Thinking")) : doneLabel(items)
   const expandable = items.length > 1 || (last?.kind === "thinking" && last.text !== "") || last?.kind === "tool"
-  // A retried answer starts over in the same line, closed.
   if (open && items.length === 0) setOpen(false)
   const head = (
     <>
@@ -535,19 +494,14 @@ export function ChatActivity({ items, working }: { items: ActivityItem[]; workin
   )
 }
 
-// en-US, because en-GB writes September as "Sept".
 const CARD_MONTH = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "short", timeZone: "UTC" })
 
-// "15 Oct", or "15 Oct 2025" outside the current year.
 function cardDate(isoDate: string): string {
   const date = new Date(`${isoDate}T00:00:00Z`)
   const dayMonth = `${formatDayOfMonth(date.getUTCDate())} ${CARD_MONTH.format(date)}`
   return date.getUTCFullYear() === new Date().getFullYear() ? dayMonth : `${dayMonth} ${date.getUTCFullYear()}`
 }
 
-// A change the Assistant proposed. Nothing changes until the user approves it; the card
-// then keeps the outcome in place of its buttons.
-// Rows a card lists before the rest open on request.
 const CARD_ROWS = 8
 
 export function ChatApproval({
@@ -558,15 +512,12 @@ export function ChatApproval({
   onDecide,
 }: {
   item: ApprovalItem
-  // Cards streamed on this page rise in; loaded chats show them as they are.
   enter: boolean
   disabled: boolean
-  // Rows carry only the category id; the page resolves its stored palette slot.
   categoryColor: (categoryId: number) => number | null
   onDecide: (approve: boolean) => void
 }) {
   const [entering] = useState(enter)
-  // The outcome fades in only when it changes while the card is on screen.
   const [decidedHere] = useState(item.state === "pending")
   const [allRows, setAllRows] = useState(false)
   const privacy = usePrivacy()
@@ -606,7 +557,6 @@ export function ChatApproval({
             {row.category ? (
               <CategoryGlyph color={categoryColor(row.category.id)} icon={row.category.icon} name={row.category.name} />
             ) : row.date ? (
-              // A transaction without a category yet; rows such as the overall budget have no glyph.
               <UnknownGlyph />
             ) : (
               <span />
@@ -626,7 +576,6 @@ export function ChatApproval({
                   <PrivateText text={line} />
                 </div>
               ))}
-              {/* Narrow cards give the date its own line; wide ones show it in its column. */}
               {row.date ? <span className={s.approvalSubDate}>{cardDate(row.date)}</span> : null}
             </div>
             <span className={s.approvalDate}>{row.date ? cardDate(row.date) : null}</span>
@@ -678,7 +627,6 @@ export function ChatApproval({
 
 export type ChatRecentEntry = { id: string; title: string; when: string }
 
-// The empty Assistant lists recent chats instead of suggested questions.
 export function ChatRecent({ chats, onOpen }: { chats: ChatRecentEntry[]; onOpen: (id: string) => void }) {
   return (
     <div className={s.chatEmpty}>
@@ -699,7 +647,6 @@ export function ChatRecent({ chats, onOpen }: { chats: ChatRecentEntry[]; onOpen
   )
 }
 
-// A chat that failed to load, in the place of its turns. A missing one leads to a new chat.
 export function ChatLoadError({ message, missing }: { message: string; missing: boolean }) {
   return (
     <div className={s.chatEmpty}>
@@ -740,10 +687,8 @@ export function ChatRecentMenu({
 }
 
 const MAX_COMPOSER_HEIGHT = 160
-// Raster types only: a full-size preview opens on this origin, where an SVG could run script.
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"]
 
-// Enter sends and Shift+Enter starts a new line. While an answer streams, the send button stops it.
 export const ChatComposer = forwardRef<
   HTMLTextAreaElement,
   {
@@ -752,13 +697,10 @@ export const ChatComposer = forwardRef<
     onSend: () => void
     onStop: () => void
     busy: boolean
-    // Sending waits, such as while the chat loads.
     disabled: boolean
     label: string
     placeholder: string
-    // Shown above the composer when the newest content is below the fold.
     onScrollToLatest?: () => void
-    // Present when the model accepts images: the images attached so far.
     images?: { sources: string[]; full: boolean; onAdd: (files: File[]) => void; onRemove: (index: number) => void }
   }
 >(function ChatComposer({ value, onChange, onSend, onStop, busy, disabled, label, placeholder, onScrollToLatest, images }, ref) {
@@ -766,7 +708,6 @@ export const ChatComposer = forwardRef<
   const fileRef = useRef<HTMLInputElement>(null)
   useImperativeHandle(ref, () => inputRef.current as HTMLTextAreaElement)
 
-  // The field grows with its text up to a limit, and shrinks back once the message is sent.
   useLayoutEffect(() => {
     const element = inputRef.current
     if (!element) return
@@ -817,7 +758,6 @@ export const ChatComposer = forwardRef<
               hidden
               onChange={(event: ChangeEvent<HTMLInputElement>) => {
                 images.onAdd(Array.from(event.target.files ?? []).filter((file) => IMAGE_TYPES.includes(file.type)))
-                // Choosing the same file again still adds it.
                 event.target.value = ""
               }}
             />
@@ -855,7 +795,6 @@ export const ChatComposer = forwardRef<
             onClick={
               busy
                 ? (event) => {
-                    // Stopping re-renders this button as submit before the click's default action runs.
                     event.preventDefault()
                     onStop()
                   }

@@ -1,6 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react"
 
-// Loading placeholders appear only after this delay, so fast loads never flash.
 const LOADING_DELAY_MS = 250
 
 export function useLoadingDelayElapsed(): boolean {
@@ -28,8 +27,6 @@ export function useIsDesktop(): boolean {
   )
 }
 
-// Mobile allows one bottom-anchored layer at a time: while a sheet or the bulk
-// bar shows, the tab bar hides. Layers register here while they are visible.
 let bottomLayers = 0
 const layerSubscribers = new Set<() => void>()
 

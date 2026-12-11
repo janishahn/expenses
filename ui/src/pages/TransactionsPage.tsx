@@ -75,14 +75,11 @@ type BulkResponse = {
   changes?: { deleted?: number }
 }
 
-// Every selected row, or every row matching the filters across pages.
 type Selection = { mode: "ids"; ids: number[] } | { mode: "query" }
 
 type TagPatchMode = "add" | "remove" | "replace"
 
 const LIST_KEYS = ["period", "start", "end", "type", "category", "tag", "tags", "exclude_tags", "q", "page"]
-// Pages whose chart marks open the ledger scoped to a slice (`from` in the URL); the
-// breadcrumb leads back to them.
 const ORIGINS = {
   dashboard: { label: t("Dashboard"), to: "/" },
   insights: { label: t("Insights"), to: "/insights" },
@@ -116,7 +113,6 @@ function TransactionsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const peekId = Number(searchParams.get("peek")) || null
   const searchQuery = searchParams.get("q") ?? ""
-  // Typed text shows at once; the URL follows a moment later and would reset a fast typist's field.
   const [searchDraft, setSearchDraft] = useState<string | null>(null)
   if (searchDraft !== null && searchDraft === searchQuery) setSearchDraft(null)
   const searchText = searchDraft ?? searchQuery
@@ -126,7 +122,6 @@ function TransactionsPage() {
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   const searchButtonRef = useRef<HTMLButtonElement | null>(null)
 
-  // The server sees only the list's own parameters, never the open peek.
   const listParams = useMemo(() => {
     const params = new URLSearchParams()
     for (const key of LIST_KEYS) {
@@ -146,13 +141,10 @@ function TransactionsPage() {
     return params.toString()
   }, [listParams, settledSearch])
 
-  // A link that both includes and excludes tags keeps only the exclusion.
   const canonicalSearch = canonicalizeTagScope(searchParams).toString()
   const canonicalRedirect =
     canonicalSearch === searchParams.toString() ? null : <Navigate to={`?${canonicalSearch}`} replace />
 
-  // A selection belongs to the filters and page it was made on; a change starts a new one.
-  // The typed search counts at once, before the debounced query catches up.
   const selectionKey = `${queryString}\n${searchQuery}`
   const [selectionState, setSelectionState] = useState<{ query: string; selection: Selection }>({
     query: selectionKey,
@@ -160,10 +152,8 @@ function TransactionsPage() {
   })
   const selection: Selection = selectionState.query === selectionKey ? selectionState.selection : { mode: "ids", ids: [] }
   const setSelection = (next: Selection) => setSelectionState({ query: selectionKey, selection: next })
-  // Mobile rows have no hover checkbox; Select in the ⋯ menu turns row taps into toggles.
   const [selectMode, setSelectMode] = useState(false)
   const selecting = selectMode && !isDesktop
-  // The URL holds no tag mode while no tag is chosen, so the chosen mode is kept here.
   const [emptyTagMode, setEmptyTagMode] = useState<TagMode>("include")
 
   const { data, isLoading, isFetching, isPlaceholderData, error } = useQuery({
@@ -174,12 +164,10 @@ function TransactionsPage() {
     queryKey: ["tags", "options"],
     queryFn: () => apiFetch<TagsResponse>("/api/tags/options"),
   })
-  // Loaded ahead for the add dialog, whose templates row would otherwise appear after it opens and move the form.
   useQuery({
     queryKey: ["templates"],
     queryFn: () => apiFetch<TemplatesResponse>("/api/templates"),
   })
-  // Query-wide bulk edits trust only a count fetched for the current filters.
   const settled = isFetching || isPlaceholderData ? undefined : data
 
   useSearchKey(() => {
@@ -187,13 +175,10 @@ function TransactionsPage() {
     searchInputRef.current?.focus()
   })
 
-  // The list's first showing brings an open peek's row into view; a later remount keeps its scroll.
   const [revealPeek, setRevealPeek] = useState(true)
 
-  // Shift held while a checkbox toggles selects the range from the last toggled row.
   const rangeAnchor = useRef<{ key: string; id: number } | null>(null)
 
-  // Resting on a row loads its record and the peek's code, so a click opens it filled in.
   const prefetchTimer = useTimeout()
   const warmPeek = (id: number) => {
     prefetchTimer.clear()
@@ -202,7 +187,6 @@ function TransactionsPage() {
   }
   const warmPeekSoon = (id: number) => prefetchTimer.start(() => warmPeek(id), 100)
 
-  // Printing loads every row for the filters first; the ledger then opens the print dialog.
   const [printout, setPrintout] = useState<{ list: TransactionsResponse; summary: TransactionsSummary } | "loading" | null>(
     null
   )
@@ -232,8 +216,6 @@ function TransactionsPage() {
       showToast({ message: getApiErrorMessage(failure, t("Unable to prepare the printout.")) })
     }
   }, [listParams])
-  // Cmd+P (Ctrl+P off the Mac, where Ctrl+P moves the text cursor) prints the whole ledger
-  // rather than the screen, once there is a ledger to print.
   const printable = !error && (data?.total ?? 0) > 0
   useWindowKeyDown((event) => {
     const command = MAC ? event.metaKey : event.ctrlKey
@@ -242,7 +224,6 @@ function TransactionsPage() {
     if (printout === null) void startPrint()
   }, printable)
 
-  // The header and period control stay, so a period that fails to load can be left.
   const addButton = (
     <Button key="add" variant="primary" icon={PlusIcon} aria-label={t("Add transaction")} onClick={openAddTransaction}>
       {isDesktop ? t("Add transaction") : t("Add")}
@@ -257,7 +238,6 @@ function TransactionsPage() {
       />
     </ViewRow>
   )
-  // Search and ⋯ hold their places until the list arrives, so Add does not move.
   const loadingActions = (
     <>
       <IconButton icon={MagnifyingGlassIcon} label={t("Search")} disabled />
@@ -283,7 +263,6 @@ function TransactionsPage() {
   }
 
   const { items, has_more, page, limit, total, categories, tags } = data
-  // Filters come from the URL, so controls show a change, and each tag tick builds on the last, before the list refetches.
   const typeParam = listParams.get("type")
   const typeFilter: TypeFilter | null = typeParam === "income" || typeParam === "expense" ? typeParam : null
   const categoryId = Number(listParams.get("category")) || null
@@ -299,7 +278,6 @@ function TransactionsPage() {
     fromParam === "dashboard" || fromParam === "insights" || fromParam === "categories" || fromParam === "digest"
       ? ORIGINS[fromParam]
       : null
-  // A drill-down names its category, such as "Travel"; the period pill below shows the period.
   const title = (origin && categoryLabel(categoryFilter?.name)) || t("Transactions")
   const searchVisible = searchOpen || Boolean(searchQuery)
 
@@ -340,7 +318,6 @@ function TransactionsPage() {
     next.delete("peek")
     setSearchParams(next, { replace: true })
   }
-  // The full view's breadcrumb, and a delete there, return to the list without reopening the peek.
   const listSearch = new URLSearchParams(searchParams)
   listSearch.delete("peek")
   const listHref = `${location.pathname}${listSearch.toString() ? `?${listSearch.toString()}` : ""}`
@@ -354,11 +331,9 @@ function TransactionsPage() {
   exportParams.delete("page")
   const exportHref = `/api/transactions/export.csv?${exportParams.toString()}`
 
-  // Selection. Rows that left the list since they were checked drop out of it.
   const selectedIds = selection.mode === "ids" ? selection.ids.filter((id) => items.some((row) => row.id === id)) : []
   const selectionCount = selection.mode === "ids" ? selectedIds.length : total
   const isChecked = (id: number) => selection.mode === "query" || selectedIds.includes(id)
-  // Rows by day, in the order shown.
   const groups = groupByDay(items)
   const setChecked = (id: number, checked: boolean, shiftKey: boolean) => {
     const current = selection.mode === "ids" ? selectedIds : items.map((row) => row.id)
@@ -400,11 +375,9 @@ function TransactionsPage() {
     }
   }
 
-  // Previews the change, confirms it with the affected count, then applies it.
   const runBulk = async (operation: BulkOperation, verb: string, confirmLabel: string, detail?: string): Promise<boolean> => {
     const payload = bulkPayload(operation)
     if (!payload) return false
-    // Undo restores the rows it moved to Trash; a query-wide selection does not list them.
     const trashedIds = operation.lifecycle === "soft_delete" && selection.mode === "ids" ? selectedIds : null
     setBulkPending(true)
     try {
@@ -481,9 +454,6 @@ function TransactionsPage() {
     if (applied) setTagPatch(null)
   }
 
-  // The bands holding the page's first and last rows may continue on the previous or next
-  // page, so they show no net rather than a partial one. So may a band with a row whose
-  // time falls on another day, when there are other pages.
   const bandNet = (index: number): ReactNode => {
     const rows = groups[index].rows
     if ((page > 1 && rows.includes(items[0])) || (has_more && rows.includes(items[items.length - 1]))) return null
@@ -494,7 +464,6 @@ function TransactionsPage() {
   const searchField = searchVisible ? (
     <TextField
       ref={searchInputRef}
-      // Opening the search mounts the field; one shown for a query from the URL waits for a click.
       autoFocus={searchOpen}
       type="search"
       icon={MagnifyingGlassIcon}
@@ -508,7 +477,6 @@ function TransactionsPage() {
         if (event.key !== "Escape") return
         event.preventDefault()
         if (searchText) {
-          // The first Esc clears; the field stays open for a second Esc, even when the query came from the URL.
           setSearchOpen(true)
           setSearch("")
         } else {
@@ -691,14 +659,12 @@ function TransactionsPage() {
           <List
             label={t("Transactions")}
             restoreScroll
-            // Back restores the scroll offset; a peek opened without one (a link or a reload) brings its row into view once.
             revealSelected={revealPeek && isDesktop && peekId !== null}
             onShown={() => setRevealPeek(false)}
             hasSelection={selectionCount > 0 || selecting}
             footer={
               items.length ? (
                 <ListFooter>
-                  {/* One page needs no range or paging, only the count. */}
                   {page > 1 || has_more ? (
                     <>
                       {first}–{first + items.length - 1} {t("of")} {total}
@@ -792,7 +758,6 @@ function TransactionsPage() {
           </>
         }
       >
-        {/* Bulk edits move rows to a category; they cannot clear one. */}
         <CategoryPicker
           grouped
           label={t("Set category")}

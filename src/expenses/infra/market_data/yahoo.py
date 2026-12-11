@@ -1,5 +1,3 @@
-"""Yahoo Finance's unofficial chart, spark and search endpoints."""
-
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
@@ -15,10 +13,9 @@ from expenses.infra.market_data import MarketDataError, send
 
 _BASE_URL = "https://query1.finance.yahoo.com"
 SPARK_MAX_SYMBOLS = 20
-# Yahoo symbols such as EUNL.DE, ^GDAXI or EURUSD=X.
 SYMBOL_PATTERN = re.compile(r"[A-Za-z0-9.^=-]{1,32}")
 
-_Timestamp = Annotated[int, Field(ge=0, le=4_102_444_800)]  # through 2100
+_Timestamp = Annotated[int, Field(ge=0, le=4_102_444_800)]
 _Ratio = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 
 
@@ -38,16 +35,13 @@ class DailyChart:
     currency: str | None
     instrument_type: str | None
     name: str | None
-    # Time of the listing's last trade, regardless of the requested period.
     market_time: datetime | None
-    # Unadjusted closing prices in micros, by trading date in the exchange's zone.
     closes: dict[date, int]
     splits: list[Split]
 
 
 @dataclass(frozen=True)
 class IntradaySeries:
-    # (time, price micros); the last point is the latest trade.
     points: list[tuple[datetime, int]]
     previous_close_micros: int | None
 
@@ -112,11 +106,6 @@ class _SearchResponse(BaseModel):
 def fetch_daily_chart(
     client: httpx.Client, symbol: str, start: date, end: date
 ) -> DailyChart | None:
-    """Daily closes from start through end, without split adjustment.
-
-    Returns None when Yahoo has no such symbol. The latest bar can be a day
-    still trading; callers drop dates that have not closed yet.
-    """
     response = send(
         client,
         "GET",
@@ -158,7 +147,6 @@ def fetch_daily_chart(
         if value is None:
             continue
         trade_date = datetime.fromtimestamp(timestamp, zone).date()
-        # Yahoo adjusts earlier closes for later splits; undo that.
         price = _decimal(value)
         for split in splits:
             if split.on > trade_date:
@@ -185,10 +173,6 @@ def fetch_daily_chart(
 def fetch_spark(
     client: httpx.Client, symbols: list[str], range_: Literal["1d", "5d"]
 ) -> dict[str, IntradaySeries]:
-    """15-minute prices for up to 20 symbols in one request, without retries.
-
-    Symbols Yahoo omits or sends malformed are missing from the result.
-    """
     if len(symbols) > SPARK_MAX_SYMBOLS:
         raise ValueError(f"spark takes at most {SPARK_MAX_SYMBOLS} symbols")
     response = send(
@@ -198,7 +182,6 @@ def fetch_spark(
         params={"symbols": ",".join(symbols), "range": range_, "interval": "15m"},
         retries=False,
     )
-    # Yahoo answers 404 when it knows none of the symbols.
     if response.status_code == 404:
         return {}
     if response.status_code != 200:
@@ -237,7 +220,6 @@ def fetch_spark(
 
 
 def search_symbols(client: httpx.Client, query: str) -> list[str]:
-    """Yahoo symbols that a search for `query` (such as an ISIN) returns, in its order."""
     response = send(
         client,
         "GET",
@@ -269,9 +251,6 @@ def _unix(day: date) -> int:
 
 
 def _decimal(value: float) -> Decimal:
-    # Yahoo sends daily closes as float32 values (25.12 arrives as
-    # 25.1200008392334). Seven significant digits, the precision of float32,
-    # recover the quoted price.
     exact = Decimal(str(value))
     if not exact:
         return exact

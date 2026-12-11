@@ -30,13 +30,11 @@ test.describe("Portfolio (mobile)", () => {
 
     await page.getByLabel("Tab 4").selectOption({ label: "Portfolio" })
     await expect(tabLinks(page)).toHaveText(["Dashboard", "Transactions", "Budgets", "Portfolio"])
-    // A page another tab holds swaps places with it.
     await page.getByLabel("Tab 1").selectOption({ label: "Portfolio" })
     await expect(tabLinks(page)).toHaveText(["Portfolio", "Transactions", "Budgets", "Dashboard"])
     await page.getByLabel("Tab 2").selectOption({ label: "None" })
     await expect(tabLinks(page)).toHaveText(["Portfolio", "Budgets", "Dashboard"])
 
-    // The choice is the user's, stored on the server; More keeps every other page.
     await page.reload()
     await expect(tabLinks(page)).toHaveText(["Portfolio", "Budgets", "Dashboard"])
     await page.getByRole("navigation", { name: "Tabs" }).getByRole("button", { name: "More" }).click()
@@ -46,7 +44,6 @@ test.describe("Portfolio (mobile)", () => {
     await page.keyboard.press("Escape")
     await expect(more).toBeHidden()
 
-    // With the portfolio alone, Portfolio leads what is left of the choice.
     await page.getByLabel("Tab 1").selectOption({ label: "Portfolio dividends" })
     await expect(tabLinks(page)).toHaveText(["Dividends", "Budgets", "Dashboard"])
     await setModules(request, csrfToken, { expenses_enabled: false })
@@ -73,7 +70,6 @@ test.describe("Portfolio (mobile)", () => {
       carried_cost_cents: 100_000,
       carried_acquired_on: isoDaysAgo(60),
     })
-    // Unpriced, so the totals carry their note.
     await createBooking(request, csrfToken, {
       account_id: depot,
       kind: "transfer_in",
@@ -83,7 +79,6 @@ test.describe("Portfolio (mobile)", () => {
       carried_cost_cents: 50_000,
       carried_acquired_on: isoDaysAgo(60),
     })
-    // Sold off, so Closed has a row.
     await createBooking(request, csrfToken, {
       account_id: depot,
       kind: "transfer_in",
@@ -103,7 +98,6 @@ test.describe("Portfolio (mobile)", () => {
       gross_cents: 12_000,
       net_cents: 12_000,
     })
-    // A paper depot, so the page offers a depot scope.
     const ideas = await request.post("/api/portfolio/accounts", { headers: { "X-CSRF-Token": csrfToken }, data: { name: "Ideas", kind: "paper" } })
     expect(ideas.ok()).toBeTruthy()
     await createBooking(request, csrfToken, {
@@ -115,7 +109,6 @@ test.describe("Portfolio (mobile)", () => {
       carried_cost_cents: 20_000,
       carried_acquired_on: isoDaysAgo(40),
     })
-    // A split booked in Broker that a second depot held into.
     const second = await createDepot(request, csrfToken, "Second")
     await createBooking(request, csrfToken, {
       account_id: second,
@@ -140,7 +133,6 @@ test.describe("Portfolio (mobile)", () => {
     await expect(page.getByRole("list", { name: "Holdings" }).getByRole("listitem", { name: holding.instrument.name })).toBeVisible()
     await page.getByRole("radiogroup", { name: "Range" }).getByRole("radio", { name: "1M" }).click()
     await expect(page).toHaveURL(/range=1m/)
-    // Sorted by the range, a row's one change is its gain over the range.
     await page.getByRole("button", { name: /^Sort by Value/ }).click()
     await page.getByRole("menuitemcheckbox", { name: "1M" }).click()
     await expect(page.getByRole("list", { name: "Holdings" }).getByRole("listitem", { name: holding.instrument.name })).toContainText(
@@ -159,8 +151,6 @@ test.describe("Portfolio (mobile)", () => {
     const warning = page.getByText(/^A 2:1 split on .+ is not booked$/)
     await expect(warning).toBeVisible()
     await expect(page.getByRole("button", { name: "Book split" })).toBeVisible()
-    // The bank's file after the split shows Second's shares doubled: Activity offers the split, which
-    // explains them, and starts it in the depot that has not booked it.
     seedHoldingsFile(backend.dataDir, { accountId: second, takenOn: isoDaysAgo(3), positions: [{ isin: "XXDEMO000015", quantity_e8: 10e8, cost_cents: 50_000 }] })
     await page.goto(`/portfolio/activity?depot=${second}`)
     const missing = page.getByRole("region", { name: "Missing bookings" })
@@ -174,18 +164,15 @@ test.describe("Portfolio (mobile)", () => {
     await page.goBack()
     await expect(warning).toHaveCount(0)
 
-    // A tap opens a term's definition.
     await page.goto("/portfolio")
     await page.getByRole("button", { name: "Unrealized gain" }).tap()
     await expect(page.getByRole("dialog", { name: "Unrealized gain" })).toContainText("Before tax.")
     await page.getByRole("button", { name: "Unrealized gain" }).tap()
     await expect(page.getByRole("dialog", { name: "Unrealized gain" })).toHaveCount(0)
-    // A custom window with its period, returns and the return chart; then one depot's scope.
     await page.getByRole("radiogroup", { name: "Range" }).getByRole("radio", { name: "Custom" }).click()
     await expect(page.getByLabel("From")).toBeVisible()
     await page.getByRole("radiogroup", { name: "Chart" }).getByRole("radio", { name: "Return" }).click()
     await expect(page).toHaveURL(/chart=return/)
-    // The comparison's presets open in a sheet; Other ISIN… alone asks for more.
     await page.getByRole("button", { name: "Compare with…" }).click()
     await page.getByRole("menuitemcheckbox", { name: "Other ISIN…" }).click()
     const other = page.getByRole("dialog").filter({ has: page.getByLabel("ISIN") })
@@ -204,7 +191,6 @@ test.describe("Portfolio (mobile)", () => {
       await expect(page.getByTestId("route-loading")).toHaveCount(0)
       await expectFitsThePhone(page)
     }
-    // The import preview, with its depot choice, fits the phone.
     await page.goto("/portfolio/activity")
     await page.getByRole("button", { name: "Import", exact: true }).click()
     const importing = page.getByRole("dialog", { name: "Import bookings" })
@@ -217,7 +203,6 @@ test.describe("Portfolio (mobile)", () => {
     await expect(importing.getByLabel("Name")).toHaveValue("Depot")
     await expect(importing.getByRole("button", { name: "Import 1 booking" })).toBeEnabled()
     await expectFitsThePhone(page)
-    // So does a holding whose ISIN the user enters.
     await importing.getByRole("button", { name: "Other files" }).click()
     await importing.getByLabel("Consorsbank or ING statements, ZIP archives of them, or a CSV file").setInputFiles({
       name: "Depotuebersicht.csv",
@@ -229,8 +214,6 @@ test.describe("Portfolio (mobile)", () => {
     expect((await isin.boundingBox())?.width).toBeGreaterThan(120)
     await expectFitsThePhone(page)
 
-    // A depot from the bank's holdings file alone: its lot reads Starting balance, and the file
-    // opens from Activity with its positions and Remove, as the phone has no context menu.
     const bank = await createDepot(request, csrfToken, "Bank")
     seedHoldingsFile(backend.dataDir, {
       accountId: bank,

@@ -1,10 +1,3 @@
-"""Portfolio analytics, derived on request from the ledger and prices (plan §7).
-
-Money is integer cents throughout. Returns are ratios, computed in Decimal for
-the time-weighted return and in float for the money-weighted one (it needs
-fractional powers), and sent as floats.
-"""
-
 from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Container, Iterable
@@ -88,11 +81,7 @@ from expenses.services.portfolio.valuation import (
 
 @dataclass
 class Split:
-    """One split of an instrument: on the market's day, or without one on the
-    earliest booking of it; with the day each depot booked it."""
-
     on: date
-    # New shares per old.
     ratio: Fraction
     market: bool
     booked: dict[int, date] = field(default_factory=dict)
@@ -102,12 +91,8 @@ class Split:
 class Ledger:
     transactions: list[PortfolioTransaction]
     instruments: dict[int, Instrument]
-    # Split bookings of the user's real depots outside the scope: shares moved from
-    # one arrive in the new units (see `units`).
     other_splits: list[PortfolioTransaction] = field(default_factory=list)
-    # The splits Yahoo reports per instrument, by day.
     market_splits: dict[int, list[tuple[date, Fraction]]] = field(default_factory=dict)
-    # A paper depot's CFDs; a scope of real depots has none.
     cfds: Cfds = field(default_factory=Cfds)
 
     @property
@@ -115,7 +100,6 @@ class Ledger:
         return set(self.instruments)
 
     def replays(self, through: date | None = None) -> dict[int, DepotReplay]:
-        """Replay each depot, with bookings up to a date when one is given."""
         by_account: dict[int, list[PortfolioTransaction]] = defaultdict(list)
         for txn in self.transactions:
             if through is None or txn.occurred_on <= through:
@@ -126,17 +110,10 @@ class Ledger:
 
     @cached_property
     def splits(self) -> dict[int, list[Split]]:
-        """The splits per instrument by day, each once however many depots
-        booked it. Brokers book a split days apart, so a booking belongs to the
-        nearest market split of its ratio the depot has not booked: any before
-        it that came after the depot's first shares, or one within `SAME_SPLIT`
-        after it; else to another booking's split of its ratio within
-        `SAME_SPLIT`."""
         splits = {
             instrument_id: [Split(on, ratio, True) for on, ratio in reported]
             for instrument_id, reported in self.market_splits.items()
         }
-        # When each depot in scope first got shares; other depots' are unknown.
         first_held: dict[tuple[int, int | None], date] = {}
         for txn in self.transactions:
             if txn.kind in ("buy", "transfer_in"):
@@ -194,11 +171,6 @@ class Ledger:
     def units(
         self, instrument_id: int, day: date, account_id: int | None = None
     ) -> Fraction:
-        """New shares per original share at the end of `day`: for prices by the
-        market's days of the splits, for a depot's shares by the days it booked
-        them. A depot without a booking counts a split from its day: shares moved
-        in after it arrive in the new units, and a depot that held into it shows
-        `pending_split` until it books it."""
         units = Fraction(1)
         for split in self.splits.get(instrument_id, ()):
             on = (
@@ -211,9 +183,6 @@ class Ledger:
         return units
 
     def split_gap(self, account_id: int, instrument_id: int, day: date) -> Split | None:
-        """A split the depot books on another day than the market's, with `day`
-        from the earlier of the two to before the later: the depot's shares and
-        the market's are then in different units."""
         for split in self.splits.get(instrument_id, ()):
             booked_on = split.booked.get(account_id)
             if booked_on is not None and (
@@ -225,8 +194,6 @@ class Ledger:
     def per_share(
         self, account_id: int, instrument_id: int, priced_on: date, counted_on: date
     ) -> tuple[int, int]:
-        """The `split` for `value_cents` that puts a price of `priced_on` in the
-        units of a depot's shares of `counted_on`."""
         if instrument_id not in self.splits:
             return 1, 1
         ratio = self.units(instrument_id, counted_on, account_id) / self.units(
@@ -238,8 +205,6 @@ class Ledger:
 def price_in_units(
     ledger: Ledger, instrument_id: int, micros: int, on: date, through: date
 ) -> Decimal:
-    """A price of `on` in the share units of `through`, by the market's days of
-    the splits."""
     ratio = ledger.units(instrument_id, on) / ledger.units(instrument_id, through)
     return Decimal(micros) * ratio.numerator / ratio.denominator
 
@@ -260,14 +225,6 @@ def market_splits(
 
 
 def load_ledger(db: Session, user_id: int, depot_id: int | None = None) -> Ledger:
-    """The bookings of one depot, or of all real depots when `depot_id` is None,
-    with the entries derived from them and the depots' holdings snapshots
-    (see `ledger.derive_entries`).
-
-    A paper depot counts only on its own. The split bookings of the user's
-    other real depots come along for `units`; a paper depot's never
-    change real values.
-    """
     in_scope = (
         PortfolioAccount.kind == "real"
         if depot_id is None
@@ -331,8 +288,6 @@ def _ratio(numerator: int, denominator: int) -> float | None:
 def _price_out(
     quote: Quote, as_of: date, split: tuple[int, int] = (1, 1)
 ) -> PortfolioPriceOut:
-    """`split` puts the price in other share units, as in `value_cents`: after
-    a 4:1 split since the price, a quarter of it."""
     numerator, denominator = split
     price = Decimal(quote.price_micros) * denominator / numerator
     return PortfolioPriceOut(
@@ -349,7 +304,6 @@ def _instrument_out(instrument: Instrument) -> PortfolioInstrumentOut:
 
 
 def held_positions(ledger: Ledger, day: date) -> dict[tuple[int, int], int]:
-    """Shares per (depot, instrument) at the end of a day."""
     return {
         (account_id, instrument_id): quantity
         for account_id, replay in ledger.replays(day).items()
@@ -359,7 +313,6 @@ def held_positions(ledger: Ledger, day: date) -> dict[tuple[int, int], int]:
 
 
 def _symbols(ledger: Ledger, instrument_ids: set[int]) -> dict[str, list[int]]:
-    """The instruments listed under each Yahoo symbol; several ISINs may share one."""
     symbols: dict[str, list[int]] = defaultdict(list)
     for instrument_id, instrument in ledger.instruments.items():
         if (
@@ -372,10 +325,6 @@ def _symbols(ledger: Ledger, instrument_ids: set[int]) -> dict[str, list[int]]:
 
 
 def live_quotes(ledger: Ledger, today: date) -> dict[int, Quote]:
-    """The latest delayed intraday prices of the instruments held today.
-
-    A stored close of the same day takes precedence (see `PriceBook`).
-    """
     held = {instrument_id for _, instrument_id in held_positions(ledger, today)}
     symbols = _symbols(ledger, held)
     if not symbols:
@@ -383,7 +332,6 @@ def live_quotes(ledger: Ledger, today: date) -> dict[int, Quote]:
     live = {}
     for symbol, quote in market_data.intraday_quotes(symbols).items():
         on = quote.price_at.astimezone(market_data.BERLIN).date()
-        # Not only today's: east of Berlin, the date changes during the session.
         if on <= today:
             for instrument_id in symbols[symbol]:
                 live[instrument_id] = Quote(
@@ -392,25 +340,13 @@ def live_quotes(ledger: Ledger, today: date) -> dict[int, Quote]:
     return live
 
 
-# Five trading sessions span at most two calendar weeks.
 INTRADAY_WINDOW = timedelta(days=14)
 
 
 def intraday(
     ledger: Ledger, book: PriceBook, today: date, range_: Literal["1d", "5d"]
 ) -> PortfolioIntradayOut:
-    """Portfolio value at each 15-minute point of the last session or week.
-
-    A position counts at the user's manual price for the day if there is one;
-    else at its instrument's last point at or before the time on that day;
-    before that day's first point at the latest price before the day (or,
-    without one, at that first point); and on a day without points at the
-    latest price on or before it, which `holdings` also uses. Quantities are
-    those held at the end of each day. CFDs count at their daily closes: at the
-    day's start at the day before's.
-    """
     since = today - INTRADAY_WINDOW
-    # Everything held in the window, which the five sessions fall into.
     held = {
         instrument_id
         for _, instrument_id in held_positions(ledger, since - timedelta(days=1))
@@ -423,7 +359,6 @@ def intraday(
     )
     symbols = _symbols(ledger, held)
     fetched = market_data.intraday_series(symbols, range_)
-    # Times and prices per (instrument, Berlin day) in the window.
     sessions: dict[tuple[int, date], tuple[list[datetime], list[int]]] = defaultdict(
         lambda: ([], [])
     )
@@ -437,7 +372,6 @@ def intraday(
                     prices.append(price)
     moments = sorted({at for times, _ in sessions.values() for at in times})
     if range_ == "1d" and moments:
-        # Cached symbols may still hold an earlier session.
         last_day = moments[-1].astimezone(market_data.BERLIN).date()
         moments = [
             at for at in moments if at.astimezone(market_data.BERLIN).date() == last_day
@@ -445,7 +379,6 @@ def intraday(
     positions_by_day: dict[date, dict[tuple[int, int], int]] = {}
 
     def value_at(at: datetime | None, day: date) -> int:
-        """The value at a time of the day; at its start when `at` is None."""
         if day not in positions_by_day:
             positions_by_day[day] = held_positions(ledger, day)
         value = ledger.cfds.value_on(day if at is not None else day - timedelta(days=1))
@@ -453,7 +386,6 @@ def intraday(
             times, prices = sessions.get((instrument_id, day), ([], []))
             index = bisect_right(times, at) - 1 if at is not None else -1
             manual = book.quote(instrument_id, day)
-            # The day's prices, in the units of the depot's shares that day.
             same_day = ledger.per_share(account_id, instrument_id, day, day)
             if (
                 at is not None
@@ -461,7 +393,6 @@ def intraday(
                 and manual.on == day
                 and manual.source == "manual"
             ):
-                # The user's price for the day overrides Yahoo's, as in holdings.
                 value += value_cents(quantity, manual.price_micros, same_day)
                 continue
             if index >= 0:
@@ -469,7 +400,6 @@ def intraday(
                 continue
             quote = book.previous(instrument_id, day) if at is None or times else None
             if quote is None and times:
-                # First traded that day: until then, its first price.
                 value += value_cents(quantity, prices[0], same_day)
                 continue
             if quote is None:
@@ -500,7 +430,6 @@ def intraday(
 
 
 def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsOut:
-    """Open positions on a date, valued at the latest price on or before it."""
     positions: dict[int, list[tuple[int, int, int, list[Lot]]]] = defaultdict(list)
     for account_id, replay in sorted(ledger.replays(as_of).items()):
         for instrument_id, lots in replay.lots.items():
@@ -515,8 +444,6 @@ def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsO
     def pending_split(
         instrument: Instrument, account_ids: list[int]
     ) -> PortfolioSplitOut | None:
-        """The latest split depots held the instrument into without booking it,
-        with those depots."""
         for split in reversed(ledger.splits.get(instrument.id, [])):
             if split.on > as_of:
                 continue
@@ -604,7 +531,6 @@ def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsO
                 )
                 for account in accounts
             )
-        # The price in the market's shares of `as_of`.
         price_split = ledger.units(instrument_id, as_of) / ledger.units(
             instrument_id, quote.on
         )
@@ -629,9 +555,6 @@ def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsO
             )
         )
     held.sort(key=lambda holding: -holding.value_cents)
-    # The day's change counts only prices of the latest day with a change: an
-    # older price changed on an earlier day, a stale one long ago, and a first
-    # price has nothing to change from.
     cfds = [
         ledger.cfds.out(cfd, as_of)
         for cfd in ledger.cfds.positions
@@ -698,20 +621,11 @@ def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsO
 class DayValue:
     day: date
     value_cents: int
-    # Money paid into the depots that day (negative when paid out), plan §7.
     flow_cents: int
-    # The flow the returns use: an instrument's first price stands in for its
-    # earlier bookings (see `value_series`).
     measured_flow_cents: int
-    # The day's time-weighted return; None on a day without capital to earn one.
     day_return: Decimal | None
-    # The bookings whose flow counts this day, each with the money it paid in;
-    # they add up to `flow_cents`.
     counted: tuple[tuple[PortfolioTransaction, int], ...] = ()
-    # The value per instrument, on the days `value_series` is asked for.
     instrument_values: dict[int, int] | None = None
-    # The CFDs' value less their fees so far, and their margins paid in less
-    # their values paid out that day; both are in the figures above.
     cfd_value_cents: int = 0
     cfd_flow_cents: int = 0
 
@@ -727,7 +641,6 @@ def _worth(
     quantity_e8: int,
     counted_on: date,
 ) -> int:
-    """The value of a depot's quantity in its share units of `counted_on`."""
     return value_cents(
         quantity_e8,
         quote.price_micros,
@@ -741,9 +654,6 @@ def _paid_in(
     quotes: dict[int, Quote],
     sales: dict[int, PortfolioTransaction],
 ) -> int:
-    """Money a booking paid in; a transfer at the shares' value, and shares
-    moved in for a sale at their part of its proceeds, so selling them moves
-    nothing."""
     if txn.kind not in _TRANSFERS:
         return -txn.net_cents
     assert txn.instrument_id is not None
@@ -764,16 +674,10 @@ def _paid_in(
     return moved if txn.kind == "transfer_in" else -moved
 
 
-# How long a transfer between two depots may take from leaving one to arriving
-# in the other.
 TRANSFER_DAYS = 31
 
 
 def _transfer_pairs(ledger: Ledger) -> dict[int, PortfolioTransaction]:
-    """Transfers between two depots of the ledger: each out leg's id with its in
-    leg, the same shares arriving in another depot within `TRANSFER_DAYS`. Only
-    booked transfers count, never a holdings file's entries, and only a match
-    that is the sole candidate both ways."""
     legs = [
         txn
         for txn in ledger.transactions
@@ -808,34 +712,12 @@ def value_series(  # noqa: C901
     end: date,
     instrument_values_on: Container[date] = (),
 ) -> list[DayValue]:
-    """Daily values and flows from the first booking to `end` (plan §7), with
-    the value per instrument on the days of `instrument_values_on`.
-
-    An instrument counts from its first price on. On that day its earlier
-    bookings' flows count, and for the returns the shares then held enter at
-    that price instead, as a transfer in would, so a missing price never shows
-    as a loss or a gain. A position that closes before its first price adds
-    its cash result to the flows, never to the returns. Shares moved between
-    two depots of the ledger stay valued on their way and move no money.
-
-    The day's return is after taxes and fees. Buys (B) are paid at the start
-    of the day; sales, dividends and refunds (S) and fee and tax debits (K) at
-    its end; transfers and first-price entries (T) at the close, so they move
-    nothing, except for shares moved in that are no longer held at the close,
-    which count with B. With base = yesterday's value + B, the return is
-    (value − T + S) / (base + K) − 1, and there is none when base is 0.
-
-    A CFD counts from the first day it has a value: its margin is paid in then,
-    with B, and its value at the close price is paid out on its closing day,
-    with S. Its fees lower the value from their day.
-    """
     cfds = ledger.cfds
     if not ledger.transactions and not cfds:
         return []
     bookings: dict[date, list[PortfolioTransaction]] = defaultdict(list)
     for txn in ledger.transactions:
         bookings[txn.occurred_on].append(txn)
-    # CFDs whose margin is paid in, by id.
     cfds_counted: set[int] = set()
     sales = {txn.id: txn for txn in ledger.transactions if txn.kind == "sell"}
     moves: dict[date, list[tuple[int, int, int]]] = defaultdict(list)
@@ -846,8 +728,6 @@ def value_series(  # noqa: C901
         instrument_id: book.first_on(instrument_id)
         for instrument_id in ledger.instrument_ids
     }
-    # Only shares priced when they leave stay valued on their way; others enter
-    # at their first price as usual.
     left_on = {txn.id: txn.occurred_on for txn in ledger.transactions}
     pairs = {
         out_id: arrival
@@ -857,7 +737,6 @@ def value_series(  # noqa: C901
         and first <= left_on[out_id]
     }
     arrived = {arrival.id: out_id for out_id, arrival in pairs.items()}
-    # Shares on their way between two depots, by the out leg's id.
     transit: dict[int, PortfolioTransaction] = {}
 
     def paid_in(txn: PortfolioTransaction) -> int:
@@ -872,10 +751,7 @@ def value_series(  # noqa: C901
         return first is not None and first <= day
 
     held: dict[tuple[int, int], int] = {}
-    # Positions that ended a day with shares, unlike missing shares moved in
-    # and sold at once.
     exposed: set[tuple[int, int]] = set()
-    # Bookings of instruments not priced yet, per depot and instrument.
     waiting: dict[tuple[int, int], list[PortfolioTransaction]] = defaultdict(list)
     series: list[DayValue] = []
     previous_value = 0
@@ -890,15 +766,11 @@ def value_series(  # noqa: C901
         counted_bookings: list[tuple[PortfolioTransaction, int]] = []
         measured = 0
         bought = received = charged = at_close = 0
-        # Shares held before their first price and sold on its day had no
-        # value to measure from: they and their part of the sales stay out of
-        # the returns, like earlier bookings. FIFO sells them first.
         sold: dict[tuple[int, int], int] = defaultdict(int)
         for txn in bookings.get(day, []):
             if txn.kind == "sell" and counted_from.get(txn.instrument_id) == day:
                 assert txn.instrument_id is not None
                 assert txn.quantity_e8 is not None
-                # In the depot's shares of the day before.
                 ratio = ledger.units(
                     txn.instrument_id, day - timedelta(days=1), txn.account_id
                 ) / ledger.units(txn.instrument_id, day, txn.account_id)
@@ -931,10 +803,8 @@ def value_series(  # noqa: C901
             for account_id, instrument_id, _ in moves.get(day, [])
             if held[(account_id, instrument_id)] > 0
         )
-        # The shares held at the close, each counted for one transfer in.
         at_close_left = dict(held)
         for txn in bookings.get(day, []):
-            # A same-day transfer is never on its way.
             if txn.id in pairs and pairs[txn.id].occurred_on > day:
                 transit[txn.id] = txn
             if txn.id in arrived:
@@ -947,9 +817,6 @@ def value_series(  # noqa: C901
                     and txn.kind in ("dividend", "fee", "tax")
                     and (txn.account_id, txn.instrument_id) not in exposed
                 ):
-                    # Paid on shares the history does not show held, as a
-                    # dividend before a starting balance or on missing shares:
-                    # cash, no return.
                     continue
                 if txn.kind == "sell":
                     share = unmeasured_share.get((txn.account_id, txn.instrument_id))
@@ -963,8 +830,6 @@ def value_series(  # noqa: C901
                 if txn.kind == "buy":
                     bought += amount
                 elif txn.kind == "transfer_in" and txn.sale_id is None:
-                    # Shares moved in and sold the same day are not in the
-                    # value at the close: that part counts from the start.
                     assert txn.quantity_e8 is not None
                     assert txn.instrument_id is not None
                     position = (txn.account_id, txn.instrument_id)
@@ -984,10 +849,6 @@ def value_series(  # noqa: C901
                 assert txn.instrument_id is not None
                 waiting[(txn.account_id, txn.instrument_id)].append(txn)
         for position, waited in list(waiting.items()):
-            # Held and closed in its depot before any price: the cash result
-            # is known, the returns stay without it. A transfer would need a
-            # price, unless it brought shares for a sale; a booking of a
-            # position never held waits for one.
             if held.get(position) == 0 and not any(
                 txn.kind in _TRANSFERS and txn.sale_id not in sales for txn in waited
             ):
@@ -1066,20 +927,12 @@ def value_series(  # noqa: C901
 def irr(
     flows: Iterable[tuple[date, int]], end: date, end_value_cents: int
 ) -> tuple[float, bool] | None:
-    """Money-weighted return: the rate at which the flows grow into the end value.
-
-    Flows are money paid in (negative when paid out). Returns the rate and
-    whether it is annualized, which it is only over a year or more; None when
-    no growth over the period between -100 % and a factor of 10**15 solves it.
-    """
     dated = [(day, amount) for day, amount in flows if amount]
     if not dated:
         return None
     days = (end - min(day for day, _ in dated)).days
     if days <= 0:
         return None
-    # Solve for the growth g over the whole period: each flow grows by
-    # (1 + g) ** (its share of the period), so no power overflows.
     exponents = [((end - day).days / days, amount) for day, amount in dated]
 
     def surplus(growth: float) -> float:
@@ -1115,7 +968,6 @@ def _stale(held: PortfolioHoldingsOut) -> list[PortfolioStaleOut]:
 
 
 def _priced_from(ledger: Ledger, book: PriceBook) -> list[PortfolioPricedFromOut]:
-    """Securities first priced after their first booking (see `value_series`)."""
     first_booked: dict[int, date] = {}
     for txn in ledger.transactions:
         if txn.instrument_id is not None:
@@ -1134,9 +986,6 @@ def _priced_from(ledger: Ledger, book: PriceBook) -> list[PortfolioPricedFromOut
 def max_drawdown(
     factors: Iterable[tuple[date, Decimal]], before: date
 ) -> tuple[Decimal, date, date] | None:
-    """The deepest fall of a return index from an earlier high, as a ratio,
-    with the high's day and the low's. The index is 1 on `before`; None
-    without a fall."""
     peak, peak_on = Decimal(1), before
     deepest = None
     for day, factor in factors:
@@ -1155,10 +1004,6 @@ def benchmark_series(
     end: date,
     shown_from: date,
 ) -> PortfolioBenchmarkOut:
-    """The benchmark's price change since the day before `start`, or since its
-    first price in the range when it has none before. Prices before
-    `shown_from` stay hidden. Closes are stored as traded, so Yahoo's `splits`
-    put each in the shares of the next."""
     ledger = Ledger([], {}, market_splits={instrument.id: splits})
     base = book.quote(instrument.id, start - timedelta(days=1))
     if base is not None and base.on < shown_from:
@@ -1190,14 +1035,6 @@ def benchmark_series(
 def performance(
     ledger: Ledger, book: PriceBook, start: date | None, end: date
 ) -> PortfolioPerformanceOut:
-    """The range's value, flows and returns, without the benchmark (see
-    `benchmark_series`).
-
-    The gain splits into price gain, dividends, taxes and fees over the
-    bookings whose flow counts in the range, and per instrument: its value at
-    the end, less before the start, less its flows. Bookings without an
-    instrument stay unattributed.
-    """
     asked = {end}
     if start is not None and start > date.min:
         asked.add(start - timedelta(days=1))
@@ -1219,8 +1056,6 @@ def performance(
     factors = []
     points = []
     dividends = taxes = fees = 0
-    # Shares a sale took that the history does not show: their part of its
-    # proceeds is moved in for it and nets out, so their tax and fees do too.
     missing: dict[int, int] = defaultdict(int)
     for txn in ledger.transactions:
         if txn.kind in _TRANSFERS and txn.sale_id is not None:
@@ -1251,7 +1086,6 @@ def performance(
                 ttwror=float(factor - 1),
             )
         )
-    # The deepest fall of the return index from an earlier high.
     drawdown = max_drawdown(factors, start - timedelta(days=1))
     end_value = in_range[-1].value_cents if in_range else start_value
     flows = sum(point.flow_cents for point in in_range)
@@ -1306,7 +1140,6 @@ def performance(
         ],
         unattributed_gain_cents=-flows_by_instrument.get(None, 0),
         cfd_gain_cents=cfd_gain,
-        # None without a day with capital to earn a return on.
         ttwror=float(factor - 1) if measured_any else None,
         irr=money_weighted[0] if money_weighted else None,
         irr_annualized=money_weighted[1] if money_weighted else False,
@@ -1321,8 +1154,6 @@ def performance(
 
 
 def period_returns(ledger: Ledger, book: PriceBook, end: date) -> PortfolioReturnsOut:
-    """Gain and time-weighted return per calendar month and year, from the
-    first booking's month through `end`."""
     months: dict[tuple[int, int | None], list] = {}
     previous_value = 0
     for point in value_series(ledger, book, end):
@@ -1350,8 +1181,6 @@ def period_returns(ledger: Ledger, book: PriceBook, end: date) -> PortfolioRetur
 
 
 def derived_entries(ledger: Ledger) -> PortfolioDerivedEntriesOut:
-    """The derived entries in scope, newest first; a transfer out's cost is
-    the FIFO cost it removes. The quiet `rounding` ones stay out."""
     removed = {
         disposal.transaction.id: disposal.cost_cents
         for replay in ledger.replays().values()
@@ -1410,7 +1239,6 @@ def realized_gains(ledger: Ledger) -> PortfolioRealizedGainsOut:
                 )
             )
     sales.sort(key=lambda sale: (sale.occurred_on, sale.transaction_id), reverse=True)
-    # Per year: the gain of the sales of known cost, and how many are not.
     years: dict[int, list[int]] = defaultdict(lambda: [0, 0])
     for sale in sales:
         year = years[sale.occurred_on.year]
@@ -1479,7 +1307,6 @@ def fees_and_taxes(ledger: Ledger) -> PortfolioFeesTaxesOut:
 
 
 def net_worth_dates(start: date, end: date) -> list[date]:
-    """Every day over a year at most, else month ends and the end date."""
     if (end - start).days <= 366:
         return [
             start + timedelta(days=offset) for offset in range((end - start).days + 1)
@@ -1495,13 +1322,6 @@ def net_worth_dates(start: date, end: date) -> list[date]:
 def expense_balances(
     db: Session, user_id: int, days: list[date], now: datetime | None = None
 ) -> list[int]:
-    """The expense balance at the end of each of the ascending days, or at
-    `now` for the day it falls on, like the dashboard's balance "as of today".
-
-    The rule of `BalanceAnchorService.balances_as_of`: the latest balance
-    snapshot at or before the time, plus income and minus expenses after it.
-    Computed in one pass instead of two SQL columns per day.
-    """
     ends = [min(datetime.combine(day, time.max), now or datetime.max) for day in days]
     earliest = datetime(1970, 1, 1)
     anchors = db.execute(
@@ -1559,7 +1379,6 @@ def net_worth(
     start: date,
     end: date,
 ) -> PortfolioNetWorthOut:
-    """The expense balance plus the portfolio value at the end of each day."""
     days = net_worth_dates(start, end)
     balances = expense_balances(db, user_id, days, now=local_now().replace(tzinfo=None))
     values = {point.day: point.value_cents for point in value_series(ledger, book, end)}

@@ -7,8 +7,6 @@ function includesName(names: string[], name: string): boolean {
   return names.some((entry) => entry.toLowerCase() === lower)
 }
 
-// Toggles existing tag names on a record; new tags are created on the Tags page. Assigned
-// tags that are no longer offered (archived) stay listed so they can be removed.
 export function TagPicker({
   trigger,
   options,
@@ -18,7 +16,6 @@ export function TagPicker({
   align,
 }: {
   trigger: ReactElement
-  // Names of the active tags offered for new assignments.
   options: string[]
   selected: string[]
   onChange: (next: string[]) => void

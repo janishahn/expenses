@@ -39,7 +39,6 @@ import type { components } from "../app/api-schema"
 
 type TemplateType = "expense" | "income"
 type TemplateField = "name" | "type" | "category" | "amount" | "title" | "tags"
-// The body of POST /api/templates and PUT /api/templates/{id}.
 type TemplatePayload = components["schemas"]["TransactionTemplateIn"]
 
 const TEMPLATE_COLUMNS: Columns = {
@@ -60,7 +59,6 @@ function templatePayload(template: TemplateRow): TemplatePayload {
   }
 }
 
-// An empty amount keeps the template variable.
 function parseDefaultAmount(raw: string): number | null | "invalid" {
   if (!raw.trim()) return null
   return parseAmountCents(raw) ?? "invalid"
@@ -203,7 +201,6 @@ function AddTemplateDialog({
   )
 }
 
-// The template's actions, in the peek's ⋯ menu and the row's context menu.
 function TemplateMenuItems({ template, onDeleted }: { template: TemplateRow; onDeleted: () => void }) {
   const queryClient = useQueryClient()
   return (
@@ -366,7 +363,6 @@ function TemplatePeek({
   )
 }
 
-// Quick-add shortcuts for the add dialog, in the order they appear there.
 function TemplatesPage() {
   const isDesktop = useIsDesktop()
   const queryClient = useQueryClient()
@@ -412,7 +408,6 @@ function TemplatesPage() {
     },
   })
 
-  // The header stays in every state, so the page does not move when the templates arrive.
   const addButton = (
     <Button variant="primary" icon={PlusIcon} aria-label={t("Add template")} disabled={!data} onClick={() => setAdding(true)}>
       {isDesktop ? t("Add template") : t("Add")}

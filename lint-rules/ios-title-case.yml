@@ -8,8 +8,8 @@ note: >-
   Capitalize every word except short function words (a, an, and, as, at, by,
   for, in, of, on, or, the, to, vs), as in "Add Budget" or "Hide Amounts".
   Section headers, body text, placeholders and descriptions stay in sentence case.
-  A Label that is a status line or message, not an action, says why in a comment
-  and takes `// ast-grep-ignore: ios-title-case` on the line above it.
+  A Label that is a status line or message, not an action, takes
+  `// ast-grep-ignore: ios-title-case` on the line above it.
 rule:
   kind: line_string_literal
   all:

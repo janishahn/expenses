@@ -1,5 +1,3 @@
-"""Server-wide AI backends from EXPENSES_AI_* and the pydantic-ai models they serve."""
-
 from __future__ import annotations
 
 from functools import cache
@@ -92,14 +90,11 @@ def list_models(backend: AIBackend) -> list[dict[str, str]]:
 
 
 def reads_images(backend: AIBackend, model_name: str) -> bool | None:
-    """Whether the model accepts images, as its backend reports it. None when the
-    backend doesn't say or can't be reached."""
     import anthropic
     import openai
 
     try:
         return _reads_images(backend, model_name)
-    # The SDKs don't validate responses, so an unexpected body raises AttributeError.
     except (anthropic.APIError, openai.APIError, AttributeError):
         return None
 
@@ -109,8 +104,6 @@ def _reads_images(backend: AIBackend, model_name: str) -> bool | None:
     if backend.kind == "anthropic":
         from anthropic import Anthropic
 
-        # Every Assistant request asks until a lookup succeeds, so a down backend
-        # fails fast.
         with Anthropic(
             api_key=backend.api_key,
             base_url=backend.base_url,
@@ -120,10 +113,7 @@ def _reads_images(backend: AIBackend, model_name: str) -> bool | None:
             capabilities = client.models.retrieve(model_name).capabilities
         return None if capabilities is None else capabilities.image_input.supported
     if backend.kind == "openai":
-        # OpenAI's model list names no input types.
         return None
-    # OpenRouter lists each model's input types; an OpenAI-compatible server may
-    # list them the same way.
     with _openai_client(backend, timeout=5, max_retries=0) as client:
         for model in client.models.list():
             if model.id != model_name:

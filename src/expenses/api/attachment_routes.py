@@ -78,7 +78,6 @@ def api_upload_transaction_attachment(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     service = ReceiptAttachmentService(db, user_id=user_id)
-    # A replacement takes its target's slot, so it works at the attachment limit.
     replaced = None
     if replaces_attachment_id is not None:
         try:
@@ -204,7 +203,6 @@ def api_update_attachment_item(
     request: Request,
     db: Session = Depends(get_db),
 ):
-    """Names an item's product, on this receipt and every item with its label."""
     user_id = _require_current_user_id(request, db)
     _require_csrf(request, db)
     try:
@@ -214,7 +212,6 @@ def api_update_attachment_item(
     item = next((item for item in attachment.items if item.id == item_id), None)
     if item is None:
         raise HTTPException(status_code=404, detail="Item not found")
-    # Label memory reads earlier items with this label, so they all take the name.
     db.execute(
         update(ReceiptItem)
         .where(ReceiptItem.user_id == user_id, ReceiptItem.label == item.label)
@@ -293,7 +290,6 @@ def api_attachment_thumbnail(
     if thumb_path is None:
         raise HTTPException(status_code=404, detail="No thumbnail available")
 
-    # Named after the cached file, so copies from earlier cache layouts revalidate.
     etag = f'"{thumb_path.stem}"'
     cache_control = "private, no-cache"
     if request.headers.get("if-none-match") == etag:

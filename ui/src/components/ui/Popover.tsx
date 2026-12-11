@@ -5,7 +5,6 @@ import { BottomSheet } from "./BottomSheet"
 import { useIsDesktop } from "./layout-state"
 import s from "./kit.module.css"
 
-// Pickers anchored to a value or control. Mobile shows the same content in a bottom sheet.
 export function Popover({
   trigger,
   label,
@@ -20,18 +19,13 @@ export function Popover({
   className,
 }: {
   trigger: ReactElement
-  // Accessible name of the popover and of the mobile sheet.
   label: string
   align?: "start" | "center" | "end"
   open?: boolean
   onOpenChange?: (open: boolean) => void
   children: ReactNode | ((close: () => void) => ReactNode)
-  // Small editors (a date, a durable period) get form padding instead of list padding.
   form?: boolean
-  // A short read-only text, such as a term's definition: anchored on phones too, and it leaves focus
-  // where it was, so hovering a label never moves it.
   note?: boolean
-  // The pointer over the floating content, so a note opened by hover stays while it is read.
   onPointerEnter?: (event: PointerEvent) => void
   onPointerLeave?: (event: PointerEvent) => void
   className?: string
@@ -73,7 +67,6 @@ export function Popover({
   )
 }
 
-// The buttons that end a popover editor: `start` on the left (such as Stop tracking), the rest right-aligned.
 export function PopoverActions({ start, children }: { start?: ReactNode; children: ReactNode }) {
   return (
     <div className={s.popoverActions}>

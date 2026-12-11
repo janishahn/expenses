@@ -81,8 +81,6 @@ def _create_transaction(
         max_size=4,
     ),
 )
-# A cell past the csv module's field limit, and a byte that neither UTF-8 nor
-# Windows-1252 decodes, raised instead of returning an error.
 @example(
     header="",
     rows=[["x" * 140_000]],
@@ -112,7 +110,6 @@ def test_any_bank_file_reads_rows_or_names_their_errors(
 
     assert all(isinstance(error, str) for error in errors)
     assert all(type(row.amount_cents) is int for row in parsed)
-    # Well-formed bookings among them import to the exact cent.
     bookings, errors = parse_commerzbank_csv(
         _csv_bytes(
             [
@@ -149,7 +146,6 @@ def test_parse_commerzbank_csv_handles_german_dates_amounts_and_cp1252() -> None
 
 
 def test_import_hashes_of_supported_layouts_stay_stable() -> None:
-    # Stored rows are de-duplicated by these hashes; a change re-imports them.
     layouts = {
         _csv_bytes(
             [
@@ -288,7 +284,6 @@ def test_commerzbank_csv_upload_rejects_oversized_file(
 def test_identical_bookings_in_one_upload_import_once_each(
     api_client: TestClient, csrf_headers: dict[str, str]
 ) -> None:
-    # Two coffees at one café on one day are two real payments.
     single = _csv_bytes(["06.05.2026;06.05.2026;Online-Zahlung;Amazon;-9,99;EUR;"])
     content = _csv_bytes(
         [
@@ -435,8 +430,6 @@ def test_commerzbank_buchungstext_next_to_umsatzart_is_kept() -> None:
         ("Lastschrift", "SPOTIFY Premium Ref 456"),
     ]
     assert rows[0].raw_description == "Lastschrift · NETFLIX Abo Mai Ref 123"
-    # The hash keeps the description earlier releases stored ("Lastschrift"),
-    # so a statement imported before matches its rows again.
     legacy_hash = hashlib.sha256(
         b"giro|2026-05-05|2026-05-05|-999|EUR|lastschrift"
     ).hexdigest()
@@ -811,7 +804,7 @@ def test_row_matched_to_trashed_transaction_is_open_again(
 
     api_client.delete(f"/api/transactions/{transaction_id}", headers=csrf_headers)
 
-    assert _rows(api_client)["Cafe"]["status"] == "matched"  # legacy view unchanged
+    assert _rows(api_client)["Cafe"]["status"] == "matched"
     open_page = api_client.get("/api/reconciliation/bank-rows").json()
     assert [(i["id"], i["status"]) for i in open_page["items"]] == [(row_id, "missing")]
     resolved_url = "/api/reconciliation/bank-rows?view=resolved"
@@ -876,7 +869,6 @@ def test_undo_reopen_skips_a_changed_row_and_restores_a_created_row(
     second = _post(api_client, csrf_headers, f"{row_id}/create-transaction")
     second_id = second.json()["transaction_id"]
 
-    # A stale Undo of the first create must not trash the second transaction.
     stale = _post(
         api_client,
         csrf_headers,
@@ -899,7 +891,6 @@ def test_undo_reopen_skips_a_changed_row_and_restores_a_created_row(
         == 409
     )
 
-    # Undoing a reopen that trashed the transaction restores both.
     _post(
         api_client,
         csrf_headers,
@@ -962,7 +953,6 @@ def test_accept_suggestions_only_accepts_rows_with_one_candidate(
         api_client, csrf_headers, "accept-suggestions", {"row_ids": [*row_ids, 999_999]}
     )
 
-    # Both cafe rows suggest the same transaction; the newer row takes it.
     assert response.json() == {
         "matches": [
             {"row_id": rows["Shop"]["id"], "transaction_id": ids["Shop"]},
@@ -1048,7 +1038,6 @@ def test_bulk_undo_reopens_only_rows_still_in_the_undone_outcome(
     )
     rows = _rows(api_client)
     row_ids = _post(api_client, csrf_headers, "ignore-open", {}).json()["row_ids"]
-    # Cafe is matched after the bulk ignore, so its Undo leaves it matched.
     _post(api_client, csrf_headers, f"{rows['Cafe']['id']}/reopen")
     _post(api_client, csrf_headers, f"{rows['Cafe']['id']}/accept-suggestion")
 
@@ -1104,7 +1093,6 @@ def test_foreign_rows_suggest_only_the_amount_entered_in_their_currency(
         {"row_ids": [row["id"] for row in rows.values()]},
     )
 
-    # USD 12.00 is not EUR 12.00; it matches the transaction entered as USD 12.00.
     assert {
         (match["row_id"], match["transaction_id"])
         for match in response.json()["matches"]
@@ -1125,7 +1113,6 @@ def test_candidate_search_ignores_amount_and_skips_transactions_matched_elsewher
             ("2026-05-06", 1_200, "Bakery"),
         )
     }
-    # Income never matches a debit row.
     _create_transaction(
         api_client,
         csrf_headers,
@@ -1161,9 +1148,8 @@ def test_candidate_search_ignores_amount_and_skips_transactions_matched_elsewher
         assert response.status_code == 200
         return [item["id"] for item in response.json()["items"]]
 
-    # Nearest booking date first; the transaction matched by the other row is hidden.
     assert search(second, "cafe") == [ids["Cafe Luna"], ids["CAFE old"]]
-    assert ids["Cafe taken"] in search(first, "cafe")  # own match stays listed
+    assert ids["Cafe taken"] in search(first, "cafe")
     assert search(second, "cafe", limit=1) == [ids["Cafe Luna"]]
     assert len(search(second, "")) == 3
     assert search(second, "100%") == []
@@ -1223,12 +1209,10 @@ def test_match_can_update_transaction_amount_to_the_bank_amount(
     wrong_type = match("Three", income)
     wrong_type_updated = match("Three", income, update_amount_to_bank=True)
     missing = match("Three", 999_999)
-    # Transaction amounts are euros, so a dollar amount cannot replace one.
     foreign = match("Four", dollars, update_amount_to_bank=True)
 
     statuses = [plain, updated, wrong_type, wrong_type_updated, missing, foreign]
     assert [r.status_code for r in statuses] == [200, 200, 400, 400, 400, 400]
-    # The replaced amount lets the web undo the change.
     assert plain.json()["previous_amount_cents"] is None
     assert updated.json()["previous_amount_cents"] == 1_900
 
@@ -1245,8 +1229,6 @@ def test_match_can_update_transaction_amount_to_the_bank_amount(
     ) == (1_500, 1_200, 1_200, 1_900)
     assert _rows(api_client)["Three"]["resolution"] is None
 
-    # Undo reopens the row and restores the replaced amount in one request,
-    # unless the amount was edited since the match.
     def reopen(name: str) -> None:
         response = _post(
             api_client,

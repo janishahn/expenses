@@ -281,7 +281,6 @@ def test_ingest_matches_non_ascii_and_archived_category_names_exactly() -> None:
 
         assert ingest("Ärzte").category_id == doctors.id
         assert ingest("übernachtung").category_id == stay.id
-        # A merged-away name keeps going to the active category one edit away.
         assert ingest("food2").category_id == food.id
         names = session.scalars(
             select(Category.name).where(
@@ -297,7 +296,6 @@ def test_ingest_prefers_the_category_with_the_exact_spelling() -> None:
     Base.metadata.create_all(engine)
 
     with Session(engine) as session:
-        # SQLite's lower() folds ASCII only, so both names can exist.
         categories = CategoryService(session)
         upper = categories.create(
             CategoryIn(name="ÖPNV", type=TransactionType.expense, order=0)

@@ -43,12 +43,6 @@ class InsightsService:
         tag_ids: Optional[list[int]] = None,
         excluded_tag_ids: Optional[list[int] | tuple[int, ...]] = None,
     ) -> list[tuple[Transaction, date, int]]:
-        """Each durable's amount after reimbursements, as a share per day of its life.
-
-        Every day of the lifespan takes an equal share. An item that ended early
-        puts what is left on its end date, so its shares add up to the amount.
-        Only days from start to end, and none after today, are returned.
-        """
         end = min(end, local_today())
         stmt = (
             select(DurablePurchase)
@@ -250,11 +244,6 @@ class InsightsService:
         excluded_tag_ids: Optional[list[int] | tuple[int, ...]] = None,
         spread_durables: bool = False,
     ) -> list[dict[str, object]]:
-        """One point per month of the period that the records reach.
-
-        The series starts at the first transaction's month and ends at today's
-        or the last transaction's month, whichever is later.
-        """
         first_date, last_date = self.session.execute(
             select(func.min(Transaction.date), func.max(Transaction.date)).where(
                 Transaction.user_id == self.user_id,
@@ -1047,14 +1036,6 @@ class InsightsService:
         excluded_tag_ids: Optional[list[int] | tuple[int, ...]] = None,
         exclude_durables: bool = False,
     ) -> dict[tuple, int]:
-        """Sum amounts per `dims(Transaction)` key in SQL.
-
-        Expenses are net of reimbursement allocations and income excludes
-        reimbursements, matching the other insight queries. `dims` receives the
-        Transaction (or alias) and returns the grouping columns. Callers that
-        spread durables leave them out here and add their `durable_spread`.
-        """
-
         def scoped(stmt, txn):
             stmt = stmt.where(
                 txn.user_id == self.user_id,

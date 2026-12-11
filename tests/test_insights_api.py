@@ -292,16 +292,12 @@ def test_insights_totals_cover_the_exact_period(
     partial = api_client.get(
         "/api/insights?period=custom&start=2025-10-10&end=2025-10-13"
     ).json()
-    # The monthly series counts the whole month; the totals keep to the dates.
     assert sum(point["expense_cents"] for point in partial["series"]) == 105_000
     assert (partial["expense_cents"], partial["month_count"]) == (5_000, 1)
 
-    # All time averages over the months with transactions, not the gaps between them.
     all_time = api_client.get("/api/insights?period=all").json()
     assert (all_time["expense_cents"], all_time["month_count"]) == (107_000, 2)
 
-    # The monthly average leaves out the month in progress and months the
-    # period covers only in part.
     whole_october = api_client.get(
         "/api/insights?period=custom&start=2025-10-01&end=2025-10-31"
     ).json()
@@ -348,9 +344,6 @@ def test_insights_totals_cover_the_exact_period(
         before_records = api_client.get(
             "/api/insights?period=custom&start=2020-01-01&end=2020-03-31"
         ).json()
-    # All time charts every month from the first transaction's. The average
-    # takes the months with spending, January 2024, October 2025, September
-    # and November 2026, without the month in progress.
     assert all_time["series"][0]["label"] == "2024-01"
     assert all_time["series"][-1]["label"] == "2026-12"
     assert len(all_time["series"]) == 36
@@ -361,13 +354,10 @@ def test_insights_totals_cover_the_exact_period(
         4,
         28_500,
     )
-    # October and November; September starts before the period.
     assert (
         mid_month["full_month_count"],
         mid_month["average_monthly_expense_cents"],
     ) == (2, 1_500)
-    # A custom range charts all its months from the first transaction's on,
-    # and averages over every one of them, the months without spending too.
     assert [point["label"] for point in long_range["series"]][::17] == [
         "2024-01",
         "2025-06",
@@ -377,9 +367,7 @@ def test_insights_totals_cover_the_exact_period(
         long_range["full_month_count"],
         long_range["average_monthly_expense_cents"],
     ) == (35, 3_257)
-    # Months after today and the last transaction take no slot either.
     assert [point["label"] for point in far_range["series"]] == ["2026-11", "2026-12"]
-    # A period wholly after the records, or before them, charts nothing.
     assert future.status_code == 200
     assert future.json()["series"] == []
     assert before_records["series"] == []
@@ -421,7 +409,6 @@ def test_month_grid_returns_thirteen_months_per_category_income_and_tag(
         category_id=salary,
         txn_type="income",
     )
-    # Older than twelve full months: outside the grid.
     _transaction(
         api_client,
         csrf_headers,
@@ -680,7 +667,6 @@ def test_spread_durables_counts_each_day_of_their_life(
     monkeypatch.setattr("expenses.api.insight_routes.local_today", lambda: today)
     gear = _create_category(api_client, csrf_headers, "Gear", "expense")
     refunds = _create_category(api_client, csrf_headers, "Refunds", "income")
-    # 11,000 less a 1,000 refund over 100 days: 100 a day from 22 May.
     bike = _transaction(
         api_client,
         csrf_headers,
@@ -704,7 +690,6 @@ def test_spread_durables_counts_each_day_of_their_life(
         headers=csrf_headers,
         json={"expense_transaction_id": bike, "amount_cents": 1_000},
     )
-    # 5,000 over 50 days that ended after 10: 100 a day, then 4,000 on its end date.
     lamp = _transaction(
         api_client,
         csrf_headers,
@@ -731,7 +716,6 @@ def test_spread_durables_counts_each_day_of_their_life(
     cash = api_client.get(query).json()
     spread = api_client.get(f"{query}&spread_durables=true").json()
     assert [point["expense_cents"] for point in cash["series"]] == [10_000, 5_000, 0]
-    # July counts its days up to today.
     assert [point["expense_cents"] for point in spread["series"]] == [
         1_000,
         8_000,

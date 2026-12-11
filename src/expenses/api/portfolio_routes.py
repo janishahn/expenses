@@ -1,5 +1,3 @@
-"""Portfolio: module switches, depots, the booking ledger, prices and analytics."""
-
 from __future__ import annotations
 
 import hashlib
@@ -99,10 +97,7 @@ from expenses.services.portfolio.valuation import PriceBook
 
 router = APIRouter(prefix="/api/portfolio")
 logger = get_logger("expenses.portfolio")
-# The market data backfill starts this long before an instrument's first booking.
 _HISTORY_LEAD = timedelta(days=7)
-# Seconds the import preview waits for Consorsbank to name a WKN's ISIN, per
-# request and in all. It usually answers within half a second.
 _WKN_LOOKUP_TIMEOUT = 2.0
 _WKN_LOOKUP_BUDGET = 20.0
 _WKN_ISINS = TypeAdapter(dict[str, str])
@@ -144,7 +139,6 @@ def update_preferences(
             user_id=user_id, expenses_enabled=True, portfolio_enabled=False
         )
         db.add(preference)
-    # The schema refuses null for the switches, so None means left out.
     if data.expenses_enabled is not None:
         preference.expenses_enabled = data.expenses_enabled
     if data.portfolio_enabled is not None:
@@ -167,7 +161,6 @@ def update_preferences(
             detail="At least one of expenses and portfolio must stay on",
         )
     db.commit()
-    # Its history starts at the user's first booking, like a booked security's.
     first_booked = db.scalar(
         select(func.min(PortfolioTransaction.occurred_on)).where(
             PortfolioTransaction.user_id == user_id
@@ -258,7 +251,6 @@ def update_account(
         )
     if data.kind is not None:
         account.kind = data.kind
-    # The bank's number only routes imports, which a paper depot never gets.
     if account.kind == "paper":
         account.depot_number = None
     return _save_account(db, account)
@@ -310,7 +302,6 @@ def delete_account(
         detail="This depot has transactions or imported holdings. Archive it, "
         "or delete them first.",
     )
-    # Holdings files would cascade with the depot; transactions block it below.
     if db.scalar(
         select(PortfolioHoldingSnapshot.id)
         .where(PortfolioHoldingSnapshot.account_id == account.id)
@@ -330,7 +321,6 @@ def delete_account(
 def list_transactions(
     account_id: Optional[int] = None,
     instrument_id: Optional[int] = None,
-    # The newest bookings only, such as one to tell whether there are any.
     limit: Optional[int] = Query(None, ge=1),
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
@@ -374,12 +364,6 @@ def _fetch_history_later(
     booked_on: date | None,
     background_tasks: BackgroundTasks,
 ) -> None:
-    """After the response, look up a new security's listing and logo and fetch
-    its closes, or fetch closes when a booking predates the first stored one.
-
-    Yahoo may take a while to answer, or to fail, and the booking is already
-    saved. When it cannot be reached, the sync job catches up.
-    """
     if instrument is None or booked_on is None:
         return
     if instrument.symbol_status == "pending" or (
@@ -406,7 +390,6 @@ def _fetch_history(bind: Engine | Connection, instrument_id: int) -> None:
             with new_client() as client:
                 if instrument.symbol_status == "pending":
                     market_data.resolve_instrument(db, instrument, client=client)
-                    # No write lock may wait on the history fetch.
                     db.commit()
                 market_data.backfill_prices(db, instrument, client=client)
             db.commit()
@@ -418,7 +401,6 @@ def _fetch_history(bind: Engine | Connection, instrument_id: int) -> None:
                 isin=instrument.isin,
                 reason=str(exc),
             )
-        # After the closes, so a slow or unreachable Parqet can't hold them up.
         with new_client() as client:
             market_data.fetch_instrument_logo(db, instrument, client=client)
         db.commit()
@@ -471,7 +453,6 @@ def list_snapshots(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """The depot's holdings snapshots from bank files, oldest first."""
     try:
         ledger.user_account(db, user_id, account_id)
     except PortfolioNotFoundError as exc:
@@ -495,8 +476,6 @@ def get_derived_entries(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """The transfers the ledger derives from holdings snapshots and gaps, in
-    one depot or all real ones."""
     return analytics.derived_entries(_ledger(db, user_id, depot_id))
 
 
@@ -533,7 +512,6 @@ def instrument_logo(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ) -> Response:
-    """The security's logo as PNG. A stored logo never changes."""
     try:
         instrument = ledger.user_instrument(db, user_id, instrument_id)
     except PortfolioNotFoundError as exc:
@@ -555,20 +533,12 @@ def add_instrument(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """Find or add a security by ISIN and look up its Yahoo symbol (plan §4).
-
-    With `yahoo_symbol`, that symbol is checked and used instead. A booking with
-    a new ISIN looks it up after its response.
-    """
     try:
         instrument = ensure_instrument(db, data.isin)
     except InvalidIsinError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    # Commit first: no SQLite write lock may wait on Yahoo.
     db.commit()
     if data.yahoo_symbol is not None and instrument.symbol_status == "resolved":
-        # The symbol is shared: only someone who books or prices the security
-        # may replace it, not someone who only compares with it.
         try:
             ledger.user_instrument(db, user_id, instrument.id, benchmark=False)
         except PortfolioNotFoundError as exc:
@@ -582,7 +552,6 @@ def add_instrument(
                 if data.yahoo_symbol is None:
                     market_data.resolve_instrument(db, instrument, client=client)
                 else:
-                    # Also replaces the stored closes.
                     market_data.set_instrument_symbol(
                         db,
                         instrument,
@@ -629,11 +598,6 @@ def get_price_history(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """Daily prices for the holding chart; bookings give its buy and sell markers.
-
-    Prices start a week before the user's first booking or manual price (see
-    `_shown_from`).
-    """
     try:
         instrument = ledger.user_instrument(db, user_id, instrument_id)
     except PortfolioNotFoundError as exc:
@@ -658,10 +622,6 @@ def get_instrument_intraday(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """Prices every 15 minutes for the holding chart's 1D and 1W, delayed.
-
-    Shown from the same date as the daily prices.
-    """
     try:
         instrument = ledger.user_instrument(db, user_id, instrument_id)
     except PortfolioNotFoundError as exc:
@@ -678,7 +638,6 @@ def get_instrument_intraday(
         if at.astimezone(market_data.BERLIN).date() >= shown_from
     ]
     if range_ == "1d" and points:
-        # The cache may still hold an earlier session.
         last_day = points[-1][0].astimezone(market_data.BERLIN).date()
         points = [
             (at, price)
@@ -692,11 +651,6 @@ def get_instrument_intraday(
 
 
 def _shown_from(db: Session, user_id: int, instrument_id: int) -> date:
-    """A week before the user's first booking, holdings snapshot or manual
-    price of an instrument, or their first booking or snapshot at all for their
-    benchmark, where a history fetched
-    for them alone would start, so earlier prices fetched for another user's
-    bookings stay hidden."""
     benchmark = db.scalar(
         select(PortfolioPreference.benchmark_instrument_id).where(
             PortfolioPreference.user_id == user_id
@@ -748,10 +702,6 @@ def set_manual_price(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """Set the user's price for the instrument on a date, replacing an earlier one.
-
-    Not for a security the user only compares with: an own price would let
-    them change its shared symbol."""
     try:
         ledger.user_instrument(db, user_id, instrument_id, benchmark=False)
     except PortfolioNotFoundError as exc:
@@ -796,7 +746,6 @@ def delete_manual_price(
 
 
 def _ledger(db: Session, user_id: int, depot_id: int | None) -> analytics.Ledger:
-    """One depot's ledger, or all real depots' when `depot_id` is None."""
     if depot_id is not None:
         try:
             ledger.user_account(db, user_id, depot_id)
@@ -813,8 +762,6 @@ def _priced_ledger(
     live: bool = True,
     since: date | None = None,
 ) -> tuple[analytics.Ledger, PriceBook, date]:
-    """The ledger in scope and its prices, with intraday prices when `live`,
-    for dates from `since` on."""
     today = local_today()
     ledger_ = _ledger(db, user_id, depot_id)
     quotes = analytics.live_quotes(ledger_, today) if live else {}
@@ -845,8 +792,6 @@ def get_performance(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """Daily value, invested capital and returns, and the comparison security's
-    price change; the range defaults to all time."""
     preference = db.get(PortfolioPreference, user_id)
     benchmark = (
         db.get(Instrument, preference.benchmark_instrument_id)
@@ -858,7 +803,6 @@ def get_performance(
     )
     result = analytics.performance(ledger_, book, start, min(end or today, today))
     if benchmark is not None:
-        # Stored prices only, so every depot scope shows the same line.
         result.benchmark = analytics.benchmark_series(
             benchmark,
             analytics.market_splits(db, {benchmark.id}).get(benchmark.id, []),
@@ -876,7 +820,6 @@ def get_returns(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """Gain and time-weighted return per month and year."""
     ledger_, book, today = _priced_ledger(db, user_id, depot_id)
     return analytics.period_returns(ledger_, book, today)
 
@@ -889,11 +832,6 @@ def get_price_on(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """The price to prefill a booking with: the user's own price or the stored
-    close on or before the date, in the shares of that date: `depot_id`'s, as
-    Holdings counts them, or else the market's. The splits are those Yahoo
-    reports and those booked in Holdings' scope. None for a security the user
-    does not use yet; its closes arrive once a booking of it is saved."""
     if depot_id is not None:
         try:
             ledger.user_account(db, user_id, depot_id)
@@ -913,8 +851,6 @@ def get_price_on(
     quote = PriceBook.load(db, user_id, {instrument_id}).quote(instrument_id, on)
     if quote is None or quote.on < _shown_from(db, user_id, instrument_id):
         return {"price": None}
-    # The bookings Holdings uses for the scope, with this security's splits
-    # even when the scope holds none of it.
     holdings_scope = analytics.load_ledger(db, user_id, depot_id)
     scope = analytics.Ledger(
         holdings_scope.transactions,
@@ -969,8 +905,6 @@ def get_net_worth(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """The expense balance plus the real depots' value; from the first booking
-    on unless `start` says otherwise."""
     preference = db.get(PortfolioPreference, user_id)
     if preference is None or not (
         preference.expenses_enabled and preference.portfolio_enabled
@@ -995,7 +929,6 @@ def get_intraday(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """Portfolio value every 15 minutes for the 1D and 1W charts, delayed."""
     ledger_, book, today = _priced_ledger(
         db, user_id, depot_id, since=local_today() - analytics.INTRADAY_WINDOW
     )
@@ -1003,8 +936,6 @@ def get_intraday(
 
 
 def _read_upload(files: list[UploadFile]) -> imports.Upload:
-    """At most one CSV file, and PDF statements and ZIP archives of them (plan
-    §9). Reading touches no database."""
     settings = get_settings()
     csvs = [file for file in files if (file.filename or "").lower().endswith(".csv")]
     if len(csvs) > 2:
@@ -1044,9 +975,6 @@ def _open_depot(
     suggested_account_id: Optional[int] = None,
     new_depot_name: Optional[str],
 ) -> tuple[imports.routing.Target, PortfolioAccount, bool]:
-    """The depot an upload goes to, flushed (a new one too), and whether an
-    existing depot just took the documents' number; the caller commits or
-    rolls back."""
     try:
         target = imports.choose_depot(
             db,
@@ -1092,7 +1020,6 @@ def _skipped_out(
     dependencies=[Depends(current_user_id)],
 )
 def get_portfolio_import_template() -> Response:
-    """A CSV file the import reads: its columns and one example booking per kind."""
     return Response(
         content=generic_csv.TEMPLATE,
         media_type="text/csv",
@@ -1111,12 +1038,7 @@ def preview_portfolio_import(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """The bookings an upload holds and the depot they go to, without storing
-    them. The depot is `account_id`, or a new one named `new_depot_name`, or
-    else the one the documents' depot numbers name; without numbers,
-    `suggested_account_id`."""
     upload = _read_upload(files)
-    # Before any write, so the database is never locked while the bank answers.
     with new_client(timeout=_WKN_LOOKUP_TIMEOUT) as client:
         resolved = imports.resolve_wkns(
             db,
@@ -1144,7 +1066,6 @@ def preview_portfolio_import(
             db, user_id, parsed, {wkn: found.isin for wkn, found in resolved.items()}
         )
     finally:
-        # A new depot or a depot number exists only once the import commits.
         db.rollback()
     rows = []
     for row in preview.rows:
@@ -1228,14 +1149,6 @@ def commit_portfolio_import(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """Store an upload's new bookings in `account_id`, or in a new depot named
-    `new_depot_name`, as the preview showed; duplicates, rows matching a booking
-    from another source, documents of another depot, and skipped files are
-    left out. A holdings file is stored with `isins`, a JSON object of each
-    WKN's ISIN as the preview showed or the user entered it.
-
-    Refused as a whole when the preview would show errors.
-    """
     if (account_id is None) == (new_depot_name is None):
         raise HTTPException(status_code=422, detail="Choose a depot.")
     try:
@@ -1315,7 +1228,6 @@ def undo_portfolio_import(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ):
-    """Remove what an import stored, as its result named it."""
     _save_transaction(
         db,
         lambda: imports.undo_import(

@@ -70,7 +70,6 @@ function DeletedTransactionsPage() {
 
   const rows = data.transactions
   const total = data.total
-  // A page past the end, from a bookmark or removals elsewhere, moves to the last page with rows.
   if (!rows.length && page > 1 && total > 0 && !isPlaceholderData) {
     const lastPage = Math.ceil(total / LIMIT)
     return (
@@ -81,7 +80,6 @@ function DeletedTransactionsPage() {
     )
   }
   const first = (page - 1) * LIMIT + 1
-  // Rows restored or purged elsewhere drop out of the selection.
   const selected = selectedIds.filter((id) => rows.some((row) => row.id === id))
   const isChecked = (id: number) => selected.includes(id)
   const setChecked = (id: number, checked: boolean) =>
@@ -90,7 +88,6 @@ function DeletedTransactionsPage() {
     setSelectedIds([])
     setSearchParams(buildSearchParams(searchParams, { page: nextPage > 1 ? String(nextPage) : null }))
   }
-  // A page emptied by the last action falls back to the previous one.
   const afterRemoval = (removed: number) => {
     setSelectedIds([])
     if (removed >= rows.length && page > 1) changePage(page - 1)

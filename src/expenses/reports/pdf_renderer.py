@@ -7,7 +7,6 @@ from expenses.db.models import CurrencyCode, TransactionType
 from expenses.schemas.reports import ReportOptions
 from expenses.services.categories import CategoryService
 
-# A true minus sign, attached to the figure: −4,20.
 MINUS = "\u2212"
 
 
@@ -20,7 +19,6 @@ def _format_currency(cents: int, include_cents: bool) -> str:
 
 
 def _format_percent(value: float) -> str:
-    """43,2 % with a no-break space before the sign."""
     return f"{value:.1f}".replace(".", ",") + "\u00a0%"
 
 
@@ -33,7 +31,6 @@ def _format_eurodatetime(value: datetime) -> str:
 
 
 def _listed(names: list[str], word: str) -> str:
-    """ "A", "A and B", "A, B and C"; `word` joins the last two."""
     if len(names) < 2:
         return "".join(names)
     return f"{', '.join(names[:-1])} {word} {names[-1]}"
@@ -45,7 +42,6 @@ def _scope(
     tags: list[str],
     excluded_tags: list[str],
 ) -> str | None:
-    """The filters as one phrase: "Expenses in Food tagged Trip and not tagged Work"."""
     if not (options.transaction_type or categories or tags or excluded_tags):
         return None
     kind = {
@@ -358,7 +354,6 @@ def render_report_html(data: dict[str, object]) -> str:
             f"<div class='table-wrap'><table><thead><tr><th>{translate('Name')}</th><th>{translate('Type')}</th><th class='right'>{translate('Amount')}</th><th>{translate('Next occurrence')}</th><th>{translate('Interval')}</th></tr></thead><tbody>"
         )
         for rule in recurring_upcoming:
-            # Rule amounts are in the rule's own currency, not converted.
             symbol = "$" if rule.currency_code == CurrencyCode.usd else "€"
             parts.append(
                 "<tr>"

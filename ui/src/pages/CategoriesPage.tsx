@@ -45,7 +45,6 @@ type CategoriesPageResponse = {
   categories: CategoryListItem[]
 }
 type CategoryField = "name" | "icon" | "color" | "order"
-// The body of PUT /api/categories/{id}; the type is fixed once created.
 type CategoryPayload = Omit<components["schemas"]["CategoryUpdateIn"], "color"> & { color: number }
 type SortField = "usage" | "name"
 
@@ -86,8 +85,6 @@ function invalidateCategories(queryClient: ReturnType<typeof useQueryClient>) {
   void queryClient.invalidateQueries({ queryKey: ["categories"] })
 }
 
-// The slot the server gives a new category without one: the least used by active categories
-// of its type, the lowest on a tie.
 function leastUsedSlot(categories: CategoriesResponse["categories"], type: "expense" | "income"): number {
   const counts = Array.from({ length: CATEGORY_PALETTE.length }, () => 0)
   for (const category of categories) if (category.type === type && !category.archived_at) counts[category.color - 1] += 1
@@ -119,7 +116,6 @@ function AddCategoryDialog({ onClose }: { onClose: () => void }) {
   const submit = () => {
     setError(null)
     if (!name.trim()) return setError(t("Enter a category name."))
-    // Before the options load, the server picks the same least-used slot.
     create.mutate({ name: name.trim(), type, icon, color: chosenColor ?? (options.data ? color : undefined), order })
   }
   return (
@@ -197,7 +193,6 @@ function categoryMergeCounts(counts: Record<string, number>) {
   )
 }
 
-// Archive offers Undo. The hooks live in the menu, so they run only while a menu is open.
 function useCategoryLifecycle(category: CategoryListItem) {
   const queryClient = useQueryClient()
   const restore = useMutation({
@@ -216,7 +211,6 @@ function useCategoryLifecycle(category: CategoryListItem) {
   return { archive: () => archive.mutate(), restore: () => restore.mutate() }
 }
 
-// The app files transactions without a category under this one, found by its name.
 function isFixedCategory(category: CategoryListItem): boolean {
   return category.name.toLowerCase() === "uncategorized"
 }
@@ -225,13 +219,11 @@ function mergeTargetsOf(category: CategoryListItem, categories: CategoryListItem
   return categories.filter((entry) => entry.id !== category.id && entry.type === category.type && !entry.archived_at)
 }
 
-// The peek's ⋯ menu and the row's context menu; an active fixed category has none.
 function categoryMenu(category: CategoryListItem, categories: CategoryListItem[], onMerge: () => void) {
   if (!category.archived_at && isFixedCategory(category)) return
   return <CategoryMenuItems category={category} onMerge={mergeTargetsOf(category, categories).length ? onMerge : undefined} />
 }
 
-// Absent `onMerge` means there is no category to merge into.
 function CategoryMenuItems({ category, onMerge }: { category: CategoryListItem; onMerge?: () => void }) {
   const { archive, restore } = useCategoryLifecycle(category)
   if (category.archived_at) {
@@ -339,7 +331,6 @@ function CategoryPeek({
           }}
         />
       )}
-      {/* Uses count reimbursements too, so the amount and the count are separate facts. */}
       <PeekHeadline
         figure={<Amount cents={income ? category.income_cents : category.expense_cents} kind={income ? "income" : "expense"} />}
         detail={income ? "received" : "spent"}
@@ -428,8 +419,6 @@ function CategoriesPage() {
     queryFn: () => apiFetch<CategoriesPageResponse>(`/api/categories?${queryString}`),
   })
 
-  // The header and view row stay in every state, so the page does not move when the list arrives,
-  // and a period that fails to load can be left.
   const addButton = (
     <Button variant="primary" icon={PlusIcon} aria-label={t("Add category")} onClick={() => setAdding(true)}>
       {isDesktop ? t("Add category") : t("Add")}
@@ -533,7 +522,6 @@ function CategoriesPage() {
           onMerged={(target) => {
             setMerging(null)
             showToast({ message: t("Merged {name} into {name2}.", { name: merging.name, name2: target.name }) })
-            // A merge from the open peek moves the peek to the target; one from a row leaves it.
             if (merging.id === peekId) update({ peek: String(target.id) }, true)
           }}
         />

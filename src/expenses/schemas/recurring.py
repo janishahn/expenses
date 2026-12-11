@@ -16,7 +16,6 @@ from expenses.db.models import (
 from expenses.schemas.categories import CategoryColor
 from expenses.schemas.common import MAX_AMOUNT_CENTS, MAX_LEDGER_DATE, MIN_LEDGER_DATE
 
-# Keeps a recurring schedule's steps far inside what `date` can hold.
 MAX_RECURRING_INTERVAL_COUNT = 1000
 
 
@@ -26,7 +25,6 @@ class RecurringPreviewIn(BaseModel):
     interval_count: int = Field(default=1, ge=1, le=MAX_RECURRING_INTERVAL_COUNT)
     month_day_policy: MonthDayPolicy = MonthDayPolicy.snap_to_end
     skip_weekends: bool = False
-    # A saved rule's anchor, when previewing from its next occurrence rather than its start.
     rule_anchor_date: Optional[date] = None
 
     @property
@@ -64,8 +62,6 @@ class RecurringRuleIn(BaseModel):
 
 
 class RecurringRuleUpdateIn(RecurringRuleIn):
-    # Rules saved before names were required stay unnamed until given one; the
-    # service refuses a blank name for a rule that has one.
     name: Optional[str] = Field(None, max_length=120)
 
     @field_validator("name")
@@ -121,7 +117,6 @@ class RecurringRuleOut(OutModel):
     auto_post: bool
     skip_weekends: Optional[bool] = None
     month_day_policy: Optional[str] = None
-    # Past its end date, or its next occurrence lies beyond it.
     ended: bool
 
 

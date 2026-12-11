@@ -1,5 +1,3 @@
-"""Read tools the Assistant uses to answer questions about the user's money."""
-
 from __future__ import annotations
 
 import os
@@ -114,7 +112,6 @@ REFERENCE_SECTION = re.compile(r"<(\w+)>\n(.*?)\n</\1>", re.DOTALL)
 
 
 def reference_block(sections: dict[str, str]) -> str:
-    """The block that starts a question, one tagged part per section."""
     return "\n".join(
         [
             REFERENCE_START,
@@ -124,7 +121,6 @@ def reference_block(sections: dict[str, str]) -> str:
     )
 
 
-# Prompt space for the category and tag lists stays bounded.
 CATALOG_LIMIT = 200
 RECENT_ACTIONS = 10
 
@@ -143,12 +139,9 @@ CLIENT_LINES: dict[AssistantClient, str] = {
 SQL_ROWS = 100
 SQL_SECONDS = 2
 SQL_TEXT = 300
-# What one query may fetch before its rows are cut, by the size of their values.
 SQL_BYTES = 1_000_000
-# Bounds one row's size, which is fetched whole: columns times SQLITE_LIMIT_LENGTH.
 SQL_COLUMNS = 64
 
-# What sql_query reads: one user's rows, copied so a query reaches nothing else.
 SQL_TABLES = {
     "transactions": """
         select t.id, t.date,
@@ -188,8 +181,6 @@ SQL_TABLES = {
         join transactions t on t.id = tt.transaction_id
         where t.user_id = :user and t.deleted_at is null
     """,
-    # Receipts for payments in another currency are converted at the
-    # transaction's own rate, so every amount here is in euro cents.
     "receipt_items": """
         select i.id, t.id as transaction_id, t.date, t.title as store,
             i.position, i.product, i.label, i.kind, i.quantity, i.unit,
@@ -274,8 +265,6 @@ def _cell(value: object) -> object:
 
 
 class AssistantReader:
-    """Read-only queries over one user's data, shaped for the model."""
-
     def __init__(
         self,
         session: Session,
@@ -301,8 +290,6 @@ class AssistantReader:
             self._sql_path = None
 
     def reference(self) -> dict[str, str]:
-        """The date, client, categories, tags, and recent changes the model needs to
-        call tools, by section."""
         categories = self.session.scalars(
             select(Category)
             .where(Category.user_id == self.user_id)
@@ -352,7 +339,6 @@ class AssistantReader:
             .order_by(AssistantAction.decided_at.desc())
             .limit(RECENT_ACTIONS)
         ).all()
-        # Always present, so an emptied list replaces the one the model saw before.
         sections["changes"] = "\n".join(
             [
                 "Changes you made recently (action_id: summary, date):",
@@ -369,26 +355,18 @@ class AssistantReader:
         return sections
 
     def _sql_copy(self) -> sqlite3.Connection:
-        """The user's rows in a private temporary database, copied once per turn and
-        deleted by close()."""
         if self._sql is not None:
             return self._sql
-        # On disk, the copy holds only SQLite's page cache in memory, however large
-        # the ledger is.
         handle, name = tempfile.mkstemp(prefix="expenses_assistant_", suffix=".db")
         os.close(handle)
         self._sql_path = Path(name)
-        # SQLite copies the rows itself, many times faster than Python can. A pooled
-        # connection of its own has no open transaction that would block DETACH.
         pooled = self.session.get_bind().raw_connection()
         try:
             source = pooled.driver_connection
             source.execute("attach ? as assistant_copy", (name,))
             try:
-                # The copy never outlives the turn, so it needs no journal or fsync.
                 source.execute("pragma assistant_copy.journal_mode = off")
                 source.execute("pragma assistant_copy.synchronous = off")
-                # One transaction, so every table shows the ledger at the same moment.
                 source.execute("begin")
                 for table, query in SQL_TABLES.items():
                     source.execute(
@@ -452,7 +430,6 @@ class AssistantReader:
             for index, value in enumerate(row):
                 shown.append(_cell(value))
                 if index in amounts:
-                    # Model-written SQL can put anything in a column it names _cents.
                     shown.append(
                         _amount(value) if isinstance(value, int | float) else None
                     )
@@ -555,6 +532,7 @@ def sql_query(
     label: str,  # noqa: ARG001 - the activity line reads it from the tool call.
     sql: str,
 ) -> dict[str, Any]:
+    # ast-grep-ignore: no-docstrings
     """Run one read-only SQLite SELECT over the user's data. Returns up to 100 rows;
     `more` means there are others, so aggregate in SQL or page with LIMIT and OFFSET.
     Text past 300 characters is cut and ends in …; read the rest with substr.
@@ -606,6 +584,7 @@ def get_budgets(
     month: int,
     category_id: int | None = None,
 ) -> dict[str, Any]:
+    # ast-grep-ignore: no-docstrings
     """Monthly budgets with spent, remaining, and projected spending for a month,
     in euro cents."""
     return ctx.deps.get_budgets(year=year, month=month, category_id=category_id)
@@ -616,6 +595,7 @@ def get_balance(
     months_back: int = 12,
     months_ahead: Literal[0, 3, 6, 12] = 0,
 ) -> dict[str, Any]:
+    # ast-grep-ignore: no-docstrings
     """The account balance at the end of recent months and, with months_ahead, the
     forecast: projected income, expenses, and end balance with a p10 to p90 range.
     Amounts are euro cents.
@@ -645,14 +625,12 @@ CHANGE_LABELS = {
 
 
 def _eur(cents: int) -> str:
-    """Formats cents like the app: 1 234,56 €, and −4,20 € with a true minus."""
     sign = "\u2212" if cents < 0 else ""
     euros = f"{abs(cents) // 100:,}".replace(",", " ")
     return f"{sign}{euros},{abs(cents) % 100:02d} €"
 
 
 def _amount(cents: int | float) -> str:
-    """Cents as the model writes them, without the currency: 1 234,56, −4,20."""
     cents = round(cents)
     sign = "\u2212" if cents < 0 else ""
     units = f"{abs(cents) // 100:,}".replace(",", " ")
@@ -660,9 +638,6 @@ def _amount(cents: int | float) -> str:
 
 
 def with_amounts(value: Any) -> Any:
-    """Puts the text of each *_cents number in a tool result beside it, such as net
-    "19,00" beside net_cents 1900, so the model quotes amounts instead of converting
-    cents."""
     if isinstance(value, list):
         return [with_amounts(item) for item in value]
     if not isinstance(value, dict):
@@ -676,7 +651,6 @@ def with_amounts(value: Any) -> Any:
 
 
 def tool_label(tool_name: str, args: dict[str, Any]) -> str:
-    """What a tool step says it looks at, from the model's arguments."""
     match tool_name:
         case "sql_query":
             return str(args.get("label") or translate("Query"))[:80]
@@ -710,7 +684,6 @@ def tool_label(tool_name: str, args: dict[str, Any]) -> str:
 
 
 def tool_detail(tool_name: str, content: dict[str, Any]) -> str | None:
-    """One line on what a tool found."""
     match tool_name:
         case "sql_query":
             count = len(content["rows"])

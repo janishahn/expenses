@@ -8,7 +8,6 @@ test.describe("Assistant (mobile)", () => {
     await expect(composer(page)).toBeVisible()
     await expect(page.getByRole("button", { name: "Add transaction" })).toHaveCount(0)
 
-    // The composer docks just above the tab bar.
     const tabs = page.getByRole("navigation", { name: "Tabs" })
     const composerBounds = await page.locator("form").filter({ has: composer(page) }).boundingBox()
     const tabBarBounds = await tabs.boundingBox()
@@ -20,13 +19,11 @@ test.describe("Assistant (mobile)", () => {
       expect(gap).toBeLessThan(48)
     }
 
-    // Typing gives the bottom edge to the keyboard.
     await composer(page).focus()
     await expect(tabs).toBeHidden()
     await composer(page).blur()
     await expect(tabs).toBeVisible()
 
-    // The page action is route-specific: Add returns on other mobile pages.
     await page.goto("/transactions")
     await expect(page.getByRole("button", { name: "Add transaction", exact: true })).toBeVisible()
   })
@@ -46,7 +43,6 @@ test.describe("Assistant (mobile)", () => {
     await expect(card).toContainText("Added")
     await expect(assistantTurns(page).last()).toContainText("Added Lunch.")
 
-    // The peek replaces the conversation, and its back button returns to it.
     await assistantTurns(page).last().getByRole("link", { name: "Lunch" }).click()
     const peek = page.getByRole("complementary", { name: "Lunch" })
     await expect(peek).toContainText("12,50")

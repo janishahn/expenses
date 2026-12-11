@@ -1,6 +1,5 @@
 export type ToastRequest = {
   message: string
-  // Usually Undo; the toast stays a little longer when it offers an action.
   action?: { label: string; onClick: () => void }
 }
 

@@ -121,7 +121,6 @@ class DurablePurchaseService:
             amount_cents = int(transaction.amount_cents)
             net_cents = int(transaction.net_amount_cents)
             lifespan_days = int(row.expected_lifespan_days)
-            # Days owned stop at the end date, and by then the whole amount is spent.
             ended = row.ended_on is not None and row.ended_on <= current_day
             last_day = row.ended_on if ended else current_day
             days_owned = max(0, (last_day - row.acquired_on).days)
@@ -136,7 +135,6 @@ class DurablePurchaseService:
                 100.0 if ended else min(100.0, days_owned / lifespan_days * 100)
             )
             fully_amortized = ended or days_owned >= lifespan_days
-            # Stored rows can have lifespans that reach past the last date.
             paid_for_itself_on = row.acquired_on + timedelta(
                 days=min(lifespan_days, (date.max - row.acquired_on).days)
             )

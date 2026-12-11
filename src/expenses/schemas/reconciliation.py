@@ -87,7 +87,6 @@ class BankReconciliationResponseOut(OutModel):
 
 class BankRowActionResponseOut(StatusOut):
     transaction_id: Optional[int] = None
-    # Set when a match changed the transaction amount to the bank amount.
     previous_amount_cents: Optional[int] = None
 
 
@@ -120,10 +119,8 @@ class BankRowIgnoreIn(BaseModel):
 
 class BankRowReopenIn(BaseModel):
     trash_created_transaction: bool = False
-    # An Undo sends the outcome it reverses, so a row changed since is left as it is.
     expected_resolution: Optional[Literal["matched", "created", "ignored"]] = None
     expected_transaction_id: Optional[int] = None
-    # Undoing a match that set the bank amount restores the amount it replaced.
     restore_amount_cents: Optional[int] = Field(None, ge=0)
 
 
@@ -134,7 +131,6 @@ class BankRowsReopenItemIn(BaseModel):
 
 
 class BankRowsReopenIn(BaseModel):
-    # An Undo of a bulk action; rows changed since are left as they are.
     rows: list[BankRowsReopenItemIn] = Field(..., max_length=500)
 
 
@@ -143,12 +139,10 @@ class BankAcceptSuggestionsIn(BaseModel):
 
 
 class BankIgnoreOpenIn(BaseModel):
-    # The account filter; without it every row to review is ignored.
     account: Optional[str] = None
 
 
 class BankIgnoreOpenOut(OutModel):
-    # The rows ignored by this request, so an Undo can reopen them.
     row_ids: list[int]
 
 
@@ -158,7 +152,6 @@ class BankAcceptedMatchOut(OutModel):
 
 
 class BankAcceptSuggestionsOut(OutModel):
-    # The rows matched by this request; rows without exactly one candidate are skipped.
     matches: list[BankAcceptedMatchOut]
 
 
@@ -169,8 +162,6 @@ class BankRowCandidatesOut(OutModel):
 class BankRowMatchIn(BaseModel):
     transaction_id: int
     update_amount_to_bank: bool = False
-    # `created` restores a created row when its reopening is undone, taking its
-    # transaction back out of Trash.
     resolution: Literal["matched", "created"] = "matched"
 
 

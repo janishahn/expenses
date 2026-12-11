@@ -9,7 +9,6 @@ from expenses.core.response_model import OutModel
 from expenses.db.models import CATEGORY_COLOR_SLOTS, TransactionType
 from expenses.schemas.common import PeriodOut
 
-# A category's palette slot; clients map each slot to a color per theme.
 CategoryColor = Annotated[int, Field(ge=1, le=CATEGORY_COLOR_SLOTS)]
 
 
@@ -34,6 +33,15 @@ class CategoryOut(CategorySummaryOut):
     order: int
 
 
+class CategoryOptionOut(CategorySummaryOut):
+    order: int
+    archived_at: Optional[datetime] = None
+
+
+class CategoryOptionsResponseOut(OutModel):
+    categories: list[CategoryOptionOut]
+
+
 class CategoriesResponseOut(OutModel):
     period: PeriodOut
     categories: list[CategoryListItemOut]
@@ -43,7 +51,6 @@ class CategoryIn(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     type: TransactionType
     icon: Optional[str] = Field(None, max_length=50)
-    # Without one, the category gets the slot its type uses least.
     color: Optional[CategoryColor] = None
     order: int = 0
 
@@ -59,7 +66,6 @@ class CategoryIn(BaseModel):
 class CategoryUpdateIn(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     icon: Optional[str] = Field(None, max_length=50)
-    # Without one, the category keeps its color.
     color: Optional[CategoryColor] = None
     order: int = 0
 

@@ -11,11 +11,8 @@ function getMarkdown(editor: Editor): string {
   return (editor.storage as unknown as MarkdownStorage).markdown.getMarkdown()
 }
 
-// StarterKit has no table or task-list nodes, so the rich editor would flatten them.
 const UNSUPPORTED_GFM = /^\s*\|.*\|\s*$|^\s*[-*+]\s+\[[ xX]\]\s/m
 
-// The rich-text editor behind Notes, loaded only when someone edits. Notes with GFM tables or
-// task lists are edited as plain Markdown so saving keeps them intact.
 export default function NotesEditor(props: { value: string; label: string; onChange: (markdown: string) => void; onBlur: () => void }) {
   const [plain] = useState(() => UNSUPPORTED_GFM.test(props.value))
   return plain ? <PlainNotesEditor {...props} /> : <RichNotesEditor {...props} />

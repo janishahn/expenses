@@ -1,6 +1,4 @@
-// Resolves whether the text reached the clipboard.
 export async function copyText(text: string): Promise<boolean> {
-  // Self-hosted plain-HTTP deployments have no navigator.clipboard.
   if (navigator.clipboard) {
     try {
       await navigator.clipboard.writeText(text)

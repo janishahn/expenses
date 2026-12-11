@@ -12,8 +12,6 @@ from expenses.services.csv_utils import (
     sanitize_csv_value,
 )
 
-# Export prefixes text that could run in a spreadsheet, so it does not read
-# back unchanged; the import strips titles and category names.
 text = st.text(
     st.characters(exclude_categories=["Cs"], exclude_characters="\x00"), max_size=40
 )
@@ -35,7 +33,6 @@ name = plain.map(str.strip).filter(bool)
         max_size=5,
     )
 )
-# Whitespace in a note is kept, such as Markdown indentation and a hard break.
 @example(
     rows=[
         (
@@ -94,9 +91,6 @@ def test_parse_csv_enforces_row_limit() -> None:
     assert errors == ["CSV row limit exceeded (max 1)"]
 
 
-# Cells a broken or hostile file may hold: separators, quotes, line breaks, NUL,
-# signs and currency marks, numbers in every grouping, impossible dates, a cell
-# past the csv module's field limit, and random text.
 hostile_cell = st.one_of(
     st.sampled_from(
         [
@@ -136,7 +130,6 @@ hostile_cell = st.one_of(
 
 
 def written_amount(cents: int, style: str) -> str:
-    """cents as a person or a bank writes them, with or without grouping."""
     whole, fraction = divmod(abs(cents), 100)
     sign = "-" if cents < 0 else ""
     if style == "plain":
@@ -153,7 +146,6 @@ def written_amount(cents: int, style: str) -> str:
     rows=st.lists(st.lists(hostile_cell, max_size=9), max_size=6),
     delimiter=st.sampled_from([",", ";", "\t"]),
 )
-# A cell past the csv module's field limit raised instead of naming its row.
 @example(rows=[["x" * 140_000]], delimiter=",")
 def test_any_ledger_csv_reads_rows_or_names_their_errors(rows, delimiter) -> None:
     content = (
@@ -192,7 +184,6 @@ def test_written_amounts_import_to_the_exact_cent(amounts, noise) -> None:
 
     assert errors == []
     assert sum(row.amount_cents for row in parsed) == sum(cents for cents, _ in amounts)
-    # Any other text is an amount or a clean error.
     try:
         cents = parse_amount(noise, allow_negative=True)
     except ValueError:

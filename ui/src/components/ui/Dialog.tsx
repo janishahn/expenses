@@ -15,15 +15,11 @@ type DialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   title: string
-  // Replaces the visible title in the top row (e.g. the Expense/Income control); the title stays as the accessible name.
   header?: ReactNode
   size?: "narrow" | "default" | "wide"
-  // One line on a consequence ("This cannot be undone."); it is the dialog's accessible description.
   warning?: ReactNode
-  // Confirmations have no ✕; Cancel and Esc dismiss them.
   closable?: boolean
   footer?: ReactNode
-  // A destructive action at the left end of the footer, such as Delete in an edit dialog.
   footerStart?: ReactNode
   children?: ReactNode
   onCloseAutoFocus?: (event: Event) => void
@@ -31,12 +27,9 @@ type DialogProps = {
 
 const sizeClass = { narrow: s.dialogNarrow, default: undefined, wide: s.dialogWide }
 
-// The grabber's row joins the top row as one grab area on mobile.
 const GRAB_AREA = { touchAction: "none", margin: "-12px -12px 0", padding: "8px 12px 4px" } as const
 const TOP_GRAB = { touchAction: "none" } as const
 
-// Where focus returns when a dialog closes. A menu item is gone once its menu closes, so focus returns
-// to the button that opened the menu. Read while the menu is still open: its trigger names it only then.
 function focusReturnTarget() {
   const active = document.activeElement instanceof HTMLElement ? document.activeElement : null
   const menu = active?.matches("[role^='menuitem']") ? active.closest("[role='menu'], [role='dialog']") : null
@@ -44,11 +37,8 @@ function focusReturnTarget() {
   return opener ?? active
 }
 
-// Where the errors of a dialog's fields go: its footer, beside the buttons, so the form never moves
-// when one appears. Undefined outside a dialog with a footer; null until the footer has mounted.
 const FooterErrors = createContext<HTMLElement | null | undefined>(undefined)
 
-// A field's error line. In a dialog with a footer it shows in the footer; elsewhere in place.
 export function ErrorText({ id, children }: { id?: string; children: ReactNode }) {
   const slot = useContext(FooterErrors)
   const text = (
@@ -60,7 +50,6 @@ export function ErrorText({ id, children }: { id?: string; children: ReactNode }
   return slot ? createPortal(text, slot) : null
 }
 
-// Centered on desktop, a bottom sheet on mobile (kit CSS handles the placement).
 export function Dialog({
   open,
   onOpenChange,
@@ -77,8 +66,6 @@ export function Dialog({
   const isDesktop = useIsDesktop()
   useBottomLayer(open && !isDesktop)
   const { ref: dragRef, overlayRef, handleProps: dragHandleProps, beforeClose } = useSheetDrag(!isDesktop, () => onOpenChange(false))
-  // Dialogs open without a Radix trigger, so focus returns to whatever had it as the dialog opened.
-  // It is read while rendering the open state, before an autofocused field inside takes focus.
   const [opener, setOpener] = useState(() => ({ open, element: open ? focusReturnTarget() : null }))
   const [errorSlot, setErrorSlot] = useState<HTMLElement | null>(null)
   if (opener.open !== open) setOpener({ open, element: open ? focusReturnTarget() : opener.element })
@@ -137,9 +124,7 @@ export function Dialog({
   )
 }
 
-// The shared confirmation dialog behind confirmDialog() in ../confirm.
 export function ConfirmDialogHost() {
-  // The request outlives `open` so the text stays while the close animation plays.
   const [request, setRequest] = useState<ConfirmRequest | null>(null)
   const [open, setOpen] = useState(false)
   const returnFocusRef = useRef<HTMLElement | null>(null)
@@ -171,7 +156,6 @@ export function ConfirmDialogHost() {
       closable={false}
       onCloseAutoFocus={(event) => {
         event.preventDefault()
-        // A confirmed delete can remove the opener before the dialog finishes closing.
         if (returnFocusRef.current?.isConnected) returnFocusRef.current.focus()
         else restoreRowFocus()
         setRequest(null)

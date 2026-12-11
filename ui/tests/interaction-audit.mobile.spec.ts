@@ -13,8 +13,6 @@ const onePixelPng = Buffer.from(
 )
 const TOUCH_TARGET = 44
 
-// A control reaches the touch target size through its own box, a hit area drawn by a
-// pseudo-element, or the label that wraps it.
 async function effectiveTarget(locator: Locator) {
   await expect(locator).toBeVisible()
   return locator.evaluate((element) => {
@@ -23,8 +21,6 @@ async function effectiveTarget(locator: Locator) {
       const parsed = Number.parseFloat(value)
       return Number.isFinite(parsed) ? parsed : 0
     }
-    // The used size of a rendered pseudo-element. Offsets would be wrong for inline elements,
-    // whose containing block differs from their bounding box.
     const hitArea = (pseudo: "::before" | "::after") => {
       const style = window.getComputedStyle(element, pseudo)
       if (style.content === "none") return { width: 0, height: 0 }

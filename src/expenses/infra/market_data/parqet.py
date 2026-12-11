@@ -1,5 +1,3 @@
-"""Company logos by ISIN from Parqet's unofficial asset endpoint."""
-
 import httpx
 
 from expenses.infra.market_data import MarketDataError
@@ -10,17 +8,11 @@ _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
 def fetch_logo(client: httpx.Client, isin: str) -> bytes | None:
-    """The logo Parqet has for a normalized ISIN, as PNG bytes; None if it has none.
-
-    Anything but a PNG of at most 64 KiB counts as no logo. Raises
-    MarketDataError when Parqet cannot be reached or answers with an error.
-    """
     try:
         with client.stream(
             "GET",
             _LOGO_URL.format(isin=isin),
             params={"format": "png"},
-            # Uncompressed, so the size cap holds for what is read.
             headers={"Accept-Encoding": "identity"},
         ) as response:
             if response.status_code == 404:

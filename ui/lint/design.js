@@ -1,10 +1,5 @@
-// Local design rules from DESIGN.md "Enforcement". Loaded by .oxlintrc.json as a JS plugin.
-
-// Tailwind is only the CSS reset; its single utility in use hides text visually but keeps it for assistive technology.
 const ALLOWED_CLASSES = new Set(["sr-only"])
 
-// Strings that end up as class names: literals in value positions of conditionals,
-// logical fallbacks, arrays, clsx-style calls and objects, never conditions or comparisons.
 function classParts(node, parts) {
   switch (node?.type) {
     case "Literal":
@@ -64,7 +59,6 @@ const noRawVisualClasses = {
   },
 }
 
-// DESIGN.md: three icon sizes, as constants, so a page cannot invent a fourth.
 const iconSize = {
   meta: {
     type: "problem",
@@ -90,8 +84,6 @@ const iconSize = {
 const SIGN = /^[+\u2212-]\s?$/
 const FORMAT_HINT = "app/format.ts: formatPercent for percentages, formatSigned or formatAmount for signs, formatRatio, formatCurrency, or formatAmountInput."
 
-// Numbers are formatted in app/format.ts only, so every page writes percentages, signs and decimals
-// the same way ("43 %", "−4,20 €", "+12 %").
 const noHandFormattedNumbers = {
   meta: {
     type: "problem",
@@ -107,7 +99,6 @@ const noHandFormattedNumbers = {
         if (!node.expressions.length) return
         const last = node.quasis[node.quasis.length - 1].value.cooked ?? ""
         if (/^[\s\u00a0\u202f]*%/.test(last)) report(node, "A percent built in a template")
-        // A sign that opens the template, or follows a space: "+${amount}", "vs −${change}".
         node.quasis.slice(0, -1).forEach((quasi, index) => {
           const text = quasi.value.cooked ?? ""
           if ((index === 0 && SIGN.test(text)) || /\s[+\u2212]\s?$/.test(text)) report(quasi, "A sign built in a template")
@@ -135,7 +126,6 @@ const noHandFormattedNumbers = {
   },
 }
 
-// DESIGN.md "Copy": one label says one thing, so a middle dot never joins two facts.
 const DOT = String.fromCharCode(0xb7)
 const noDotSeparator = {
   meta: {
@@ -163,9 +153,6 @@ const noDotSeparator = {
   },
 }
 
-// Effects belong to the kit's DOM, browser and lifecycle adapters; product code derives what it
-// shows in render and does its work in event handlers. An effect hook imported under its own name
-// from any module counts, so a re-export cannot pass one through.
 const EFFECT_HOOKS = new Set(["useEffect", "useLayoutEffect", "useInsertionEffect"])
 const EFFECT_HINT =
   "load data with useQuery, compute values in render, do the work in the event handler, or use a kit primitive or hook from src/components/ui/."
@@ -176,7 +163,6 @@ const noProductEffect = {
   },
   create(context) {
     const report = (node, name) => context.report({ node, message: `${name} outside the kit: ${EFFECT_HINT}` })
-    // Names bound to the React module itself, such as `React` in `import * as React from "react"`.
     const reactNames = new Set()
     return {
       ImportDeclaration(node) {
@@ -194,6 +180,28 @@ const noProductEffect = {
   },
 }
 
+const TOOL_DIRECTIVE = /^\s*(oxlint-(disable|enable)(-next-line|-line)?(\s|$)|@vite-ignore\s*$|ast-grep-ignore(:|\s|$))/
+const noComments = {
+  meta: {
+    type: "problem",
+    docs: { description: "Write no comments; only tool directives." },
+  },
+  create(context) {
+    return {
+      Program() {
+        for (const comment of context.sourceCode.getAllComments()) {
+          if (TOOL_DIRECTIVE.test(comment.value)) continue
+          context.report({
+            node: comment,
+            message:
+              "Comment: put the knowledge in a name, a type, a lint rule message, or a test, or delete it. Only tool directives such as oxlint-disable with a -- reason stay.",
+          })
+        }
+      },
+    }
+  },
+}
+
 export default {
   meta: { name: "design" },
   rules: {
@@ -202,5 +210,6 @@ export default {
     "icon-size": iconSize,
     "no-hand-formatted-numbers": noHandFormattedNumbers,
     "no-dot-separator": noDotSeparator,
+    "no-comments": noComments,
   },
 }

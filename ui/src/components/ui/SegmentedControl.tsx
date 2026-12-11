@@ -6,15 +6,11 @@ export type SegmentOption<T extends string> = {
   value: T
   label: string
   icon?: Icon
-  // Icon-only segments still need a name.
   iconOnly?: boolean
-  // A count after the label, such as the rows left to review.
   count?: number
-  // A way the current data cannot show, such as a return over one day.
   disabled?: boolean
 }
 
-// A radio group drawn as segments: page views, ranges, Expense/Income.
 export function SegmentedControl<T extends string>({
   value,
   options,
@@ -35,7 +31,6 @@ export function SegmentedControl<T extends string>({
     event.preventDefault()
     let next = (index + step + options.length) % options.length
     while (options[next].disabled && next !== index) next = (next + step + options.length) % options.length
-    // Nowhere to move when every other option is disabled.
     if (next === index) return
     onChange(options[next].value)
     refs.current[next]?.focus()

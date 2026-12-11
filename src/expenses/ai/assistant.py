@@ -1,14 +1,3 @@
-"""The Assistant: chats stored on the server, agent turns, and the stream clients render.
-
-A turn runs in a background task, one per chat, and finishes and saves whether or
-not a client reads it. Each HTTP response that streams it reads its own queue, and a
-client that left can follow the turn again from what it has so far. Stop cancels the
-run through pydantic-ai, which keeps the partial messages, and the turn is still saved.
-
-A write tool ends the run with an approval card. Deciding it applies the stored plan
-and records the tool result in one commit, and only then does the same turn continue.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -98,20 +87,12 @@ from expenses.db.models import (
 
 logger = get_logger("expenses.ai.assistant")
 
-# Text that grows past this or breaks a line is the answer, not a note about the next step.
 PROMOTE_AT = 160
 HISTORY_TURNS = 20
-# The latest images history sends again; older questions keep only their text.
 HISTORY_IMAGES = 8
-# Turns an opened chat shows, newest last, so a long-running chat stays light.
 CHAT_TURNS = 100
-# Lines a turn holds for a client that stopped reading before it drops that client,
-# which follows the turn again once it's back. The run never waits for a client.
 STREAM_BUFFER_LINES = 1024
-# Caps a turn's model output, reasoning included. It is checked here rather than
-# sent to the backend, so models with a smaller output limit still accept requests.
 TURN_OUTPUT_TOKENS = 100_000
-# How long shutdown waits for the turns it stops to save.
 SHUTDOWN_SAVE_SECONDS = 5
 TurnStatus = Literal["completed", "stopped", "failed"]
 
@@ -119,15 +100,12 @@ TurnStatus = Literal["completed", "stopped", "failed"]
 class ThinkingItem(OutModel):
     kind: Literal["thinking"] = "thinking"
     id: str
-    # Empty when the provider keeps its reasoning hidden.
     text: str
     seconds: int | None = None
     state: Literal["active", "done"]
 
 
 class NoteItem(OutModel):
-    """What the model says about its next step before it calls a tool."""
-
     kind: Literal["note"] = "note"
     id: str
     text: str
@@ -151,18 +129,11 @@ class TextItem(OutModel):
 
 
 class ApprovalItem(OutModel):
-    """A change the model proposed. Nothing changes until the user approves it."""
-
     kind: Literal["approval"] = "approval"
-    # approval-<random>, so a tool call id a backend reuses never names another card.
-    # Older saved cards use approval-<tool call id>.
     id: str
     card: ApprovalCard
     state: Literal["pending", "applied", "dismissed", "failed"]
-    # Why an approved change couldn't be applied.
     message: str | None = None
-    # The proposed change this card applies; set when the turn is saved. Internal,
-    # so it stays out of the API contract.
     action_id: SkipJsonSchema[int | None] = None
 
 
@@ -174,8 +145,6 @@ ITEMS = TypeAdapter(list[AssistantItem])
 
 
 class AssistantMessageIn(BaseModel):
-    """A question, sent as a form so it can carry images."""
-
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     chat_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
@@ -184,7 +153,6 @@ class AssistantMessageIn(BaseModel):
 
 
 class AssistantCapabilitiesOut(OutModel):
-    # False only when the model's backend says it accepts no images.
     images: bool
 
 
@@ -197,7 +165,6 @@ class AssistantChatSummaryOut(OutModel):
 class AssistantTurnOut(OutModel):
     id: int
     user_text: str
-    # The ids of the images sent with the question.
     images: list[int]
     items: list[AssistantItem]
     status: TurnStatus
@@ -206,17 +173,12 @@ class AssistantTurnOut(OutModel):
 
 
 class AssistantRunningTurnOut(OutModel):
-    """The turn still running in a chat, as far as it got."""
-
     user_text: str
-    # The ids of the images sent with the question; a new question's images are
-    # saved when its turn ends.
     images: list[int]
     items: list[AssistantItem]
 
 
 class AssistantChatOut(AssistantChatSummaryOut):
-    # Without the turn that is running, which a retry or a decided card rewrites.
     turns: list[AssistantTurnOut]
     running: AssistantRunningTurnOut | None
 
@@ -256,10 +218,8 @@ class AssistantSettingsOut(OutModel):
 class AssistantModel:
     model: Model
     settings: ModelSettings
-    # The configured backend's name and kind.
     backend: str
     llm_provider: str
-    # Whether the model accepts images; None when its backend doesn't say.
     reads_images: bool | None = None
 
 
@@ -271,12 +231,8 @@ def _item_id() -> str:
 class AssistantEventStream(
     UIEventStream[None, dict[str, Any], AssistantReader, str | DeferredToolRequests]
 ):
-    """Turns pydantic-ai events into item upserts and text deltas."""
-
     items: list[AssistantItem] = field(default_factory=list)
     error: Exception | None = None
-    # Write tool calls waiting for the user, by tool call id, with the tool's name
-    # and the id of their card.
     proposals: dict[str, tuple[str, Proposal, str]] = field(default_factory=dict)
     _text: NoteItem | TextItem | None = None
     _thinking: ThinkingItem | None = None
@@ -344,7 +300,6 @@ class AssistantEventStream(
             return
         if event.next_part_kind == "text" or self._text is None:
             return
-        # Text right before a tool call stays a note; any other text is the answer.
         if isinstance(self._text, NoteItem) and event.next_part_kind not in (
             "tool-call",
             "builtin-tool-call",
@@ -456,7 +411,6 @@ class AssistantEventStream(
         yield
 
     def finish(self, status: TurnStatus) -> list[dict[str, Any]]:
-        """Settles items a stopped or failed run left open."""
         events = []
         for item in self.items:
             match item:
@@ -484,9 +438,6 @@ def _agent(model: AssistantModel) -> Agent[AssistantReader, str | DeferredToolRe
         model_settings=model.settings,
         deps_type=AssistantReader,
         output_type=[str, DeferredToolRequests],
-        # No tool is strict: Anthropic rejects the grammar compiled from
-        # propose_change's union of change kinds as too large. The server validates
-        # every change before it shows a card.
         toolsets=[
             _ReleasingToolset(
                 FunctionToolset(
@@ -510,9 +461,6 @@ def _agent(model: AssistantModel) -> Agent[AssistantReader, str | DeferredToolRe
 
 
 class _ReleasingToolset(WrapperToolset[AssistantReader]):
-    """Ends each tool's read, so a turn holds no pooled connection while it waits
-    for the model."""
-
     async def call_tool(
         self,
         name: str,
@@ -523,7 +471,6 @@ class _ReleasingToolset(WrapperToolset[AssistantReader]):
         try:
             return await super().call_tool(name, tool_args, ctx, tool)
         finally:
-            # Tools only read.
             ctx.deps.session.rollback()
 
 
@@ -536,7 +483,6 @@ def _failure_message(
         return "The AI backend rejected the server's credentials."
     if isinstance(error, ModelHTTPError) and error.status_code == 429:
         return "The AI backend is busy or over its limit. Try again in a moment."
-    # Providers answer an image a model can't read with differing client errors.
     if (
         isinstance(error, ModelHTTPError)
         and 400 <= error.status_code < 500
@@ -544,8 +490,6 @@ def _failure_message(
     ):
         if images_from == "question":
             return "The Assistant's model doesn't accept images. Send the question without them."
-        # A question without images fails for other reasons too, so the error must
-        # name them.
         if images_from == "history" and "image" in str(error.body).lower():
             return "The Assistant's model doesn't accept the images earlier in this chat. Ask in a new chat."
     return "The Assistant couldn't finish this answer. Try again."
@@ -562,13 +506,9 @@ class TurnRequest:
     chat_id: str
     title: str
     user_text: str
-    # JPEGs sent with the question.
     images: tuple[bytes, ...] = ()
-    # Retry replaces this turn and every later one.
     replace_seq: int | None = None
-    # When the retried turn was saved; a different time means another save replaced it.
     replace_saved_at: datetime | None = None
-    # Continues this turn after the user decided its approval cards.
     continue_seq: int | None = None
 
 
@@ -605,8 +545,6 @@ class AssistantService:
 
     def chat_out(self, chat_id: str) -> AssistantChatOut:
         chat = self.chat(chat_id)
-        # Read before the turns: a turn that saves in between then shows twice until
-        # the client follows it, instead of not at all.
         live = _LIVE.get(chat.id)
         turns = self.session.scalars(
             select(AssistantTurn)
@@ -614,7 +552,6 @@ class AssistantService:
             .order_by(AssistantTurn.seq.desc())
             .limit(CHAT_TURNS)
         ).all()
-        # A retry or a decided card rewrites the chat's last turn as it runs.
         rewrites = (
             None
             if live is None
@@ -654,7 +591,6 @@ class AssistantService:
                     (images.get(turn.id, []) for turn in turns if turn.seq == rewrites),
                     [],
                 ),
-                # The run adds to its items meanwhile, so this reads a copy.
                 items=list(live.items),
             ),
         )
@@ -698,7 +634,6 @@ class AssistantService:
         self.session.commit()
 
     def _claim(self, action: AssistantAction, status: str) -> bool:
-        """Moves a proposed action on; False when another request decided it first."""
         result = self.session.execute(
             update(AssistantAction)
             .where(
@@ -712,7 +647,6 @@ class AssistantService:
     def _action_for(self, chat_id: str, item: ApprovalItem) -> AssistantAction | None:
         if item.action_id is not None:
             return self.session.get(AssistantAction, item.action_id)
-        # An older card names its tool call; a reused id belongs to the latest action.
         return self.session.scalar(
             select(AssistantAction)
             .where(
@@ -724,14 +658,11 @@ class AssistantService:
         )
 
     def _lock_chat(self, chat: AssistantChat) -> None:
-        """Takes the write lock, so the turn read next stays current until commit and
-        two decisions on one turn cannot overwrite each other."""
         chat.updated_at = utc_now()
         self.session.flush()
         self.session.expire_all()
 
     def _dismiss_pending(self, chat: AssistantChat) -> None:
-        """Closes cards the user left undecided, so the model hears nothing changed."""
         turn = self._last_turn(chat.id)
         if turn is None or not any(
             isinstance(item, ApprovalItem) and item.state == "pending"
@@ -775,7 +706,6 @@ class AssistantService:
         self, *, chat_id: str | None, text: str, images: tuple[bytes, ...] = ()
     ) -> TurnRequest:
         if chat_id is None:
-            # Saved before the turn runs, so a client that leaves finds it in Recents.
             now = utc_now()
             chat = AssistantChat(
                 id=uuid4().hex,
@@ -817,7 +747,6 @@ class AssistantService:
             chat_id=chat.id,
             title=chat.title,
             user_text=last.user_text,
-            # Retry deletes the turn, so its images go with the request.
             images=tuple(
                 self.session.scalars(
                     select(AssistantTurnImage.data)
@@ -830,11 +759,6 @@ class AssistantService:
         )
 
     def decide(self, chat_id: str, item_id: str, *, approve: bool) -> TurnRequest:
-        """Applies or dismisses a proposed change and records what the model hears.
-
-        The change, the card's state, and the tool result commit together, so the
-        turn can continue, or fail to, without the change applying twice.
-        """
         chat = self.chat(chat_id)
         _require_idle(chat.id)
         self._lock_chat(chat)
@@ -905,7 +829,6 @@ class AssistantService:
 
 
 def prune_chats(session: Session, now: datetime) -> int:
-    """Deletes each user's chats and change records older than they keep chats."""
     deleted = 0
     for user_id, days in session.execute(select(User.id, User.assistant_chat_days)):
         cutoff = now - timedelta(days=days)
@@ -918,7 +841,6 @@ def prune_chats(session: Session, now: datetime) -> int:
                 AssistantChat.user_id == user_id, AssistantChat.updated_at < cutoff
             )
         ).rowcount
-        # A change stays undoable while its chat is kept.
         session.execute(
             delete(AssistantAction).where(
                 AssistantAction.user_id == user_id,
@@ -933,7 +855,6 @@ def prune_chats(session: Session, now: datetime) -> int:
 
 
 def _with_tool_return(messages_json: str, part: ToolReturnPart) -> str:
-    """Adds a tool result to the request that answers the model's tool calls."""
     messages = ModelMessagesTypeAdapter.validate_json(messages_json)
     last = messages[-1]
     if isinstance(last, ModelRequest):
@@ -944,7 +865,6 @@ def _with_tool_return(messages_json: str, part: ToolReturnPart) -> str:
 
 
 def _without_images(messages: list[ModelMessage]) -> list[ModelMessage]:
-    """The messages without the question's images, which the turn stores once."""
     return [
         replace(
             message,
@@ -972,7 +892,6 @@ def _without_images(messages: list[ModelMessage]) -> list[ModelMessage]:
 def _with_images(
     messages: list[ModelMessage], images: list[bytes]
 ) -> list[ModelMessage]:
-    """Puts a turn's images back after its question, which alone has list content."""
     for index, message in enumerate(messages):
         if not isinstance(message, ModelRequest):
             continue
@@ -1000,7 +919,6 @@ def _with_images(
 def _turn_images(
     session: Session, turn_ids: list[int], limit: int | None = None
 ) -> dict[int, list[bytes]]:
-    """The turns' images in the order sent, only the latest `limit` of them."""
     rows = session.execute(
         select(AssistantTurnImage.turn_id, AssistantTurnImage.data)
         .where(AssistantTurnImage.turn_id.in_(turn_ids))
@@ -1016,8 +934,6 @@ def _turn_images(
 def _history(
     session: Session, chat_id: str, before_seq: int | None, *, images: bool
 ) -> list[ModelMessage]:
-    """The chat's recent turns as model messages, with their images unless the
-    model is known not to accept any."""
     query = select(AssistantTurn.id, AssistantTurn.messages_json).where(
         AssistantTurn.chat_id == chat_id
     )
@@ -1030,7 +946,6 @@ def _history(
         (turn_id, ModelMessagesTypeAdapter.validate_json(messages_json))
         for turn_id, messages_json in reversed(rows)
     ]
-    # A failed turn keeps its images for a retry, but has no question to carry them.
     turn_images = (
         _turn_images(
             session, [turn_id for turn_id, turn in turns if turn], HISTORY_IMAGES
@@ -1047,13 +962,11 @@ def _history(
 
 
 def _seen_reference(history: list[ModelMessage]) -> dict[str, str]:
-    """The latest of each reference section the model can see in this history."""
     seen: dict[str, str] = {}
     for message in history:
         for part in message.parts:
             if not isinstance(part, UserPromptPart):
                 continue
-            # A question with images is a list that starts with its text.
             text = part.content if isinstance(part.content, str) else part.content[0]
             if isinstance(text, str) and text.startswith(REFERENCE_START):
                 block = text.removeprefix(REFERENCE_START)
@@ -1068,10 +981,7 @@ def _line(event: dict[str, Any]) -> str:
 
 @dataclass(eq=False)
 class _LiveTurn:
-    """A turn running in the background, and the responses streaming it."""
-
     request: TurnRequest
-    # The turn's items so far, which the run updates in place.
     items: list[AssistantItem] = field(default_factory=list)
     listeners: set[asyncio.Queue[str | None]] = field(default_factory=set)
     events: AgentRunEvents[str | DeferredToolRequests] | None = None
@@ -1086,7 +996,6 @@ class _LiveTurn:
     def send(self, line: str | None) -> None:
         for queue in list(self.listeners):
             if line is not None and queue.qsize() >= STREAM_BUFFER_LINES:
-                # The response ends, and its client follows the turn again later.
                 self.listeners.discard(queue)
                 while not queue.empty():
                     queue.get_nowait()
@@ -1095,7 +1004,6 @@ class _LiveTurn:
                 queue.put_nowait(line)
 
     def follow(self) -> AsyncIterator[str]:
-        """Streams the turn from its start line and the items it has so far."""
         queue: asyncio.Queue[str | None] = asyncio.Queue()
         queue.put_nowait(
             _line(
@@ -1118,11 +1026,9 @@ class _LiveTurn:
             while (line := await queue.get()) is not None:
                 yield line
         finally:
-            # A client that leaves stops reading; the turn runs on.
             self.listeners.discard(queue)
 
 
-# Running turns by chat. The app runs in one process, so this holds every turn.
 _LIVE: dict[str, _LiveTurn] = {}
 
 
@@ -1138,10 +1044,6 @@ def stream_turn(
     session_factory: Callable[[], Session],
     client: AssistantClient,
 ) -> AsyncIterator[str]:
-    """Starts the turn in the background and streams it from its first line.
-
-    Runs on the event loop. The turn finishes and saves whether or not anyone reads.
-    """
     _require_idle(request.chat_id)
     live = _LiveTurn(request)
     lines = live.follow()
@@ -1153,22 +1055,16 @@ def stream_turn(
 
 
 def follow_turn(chat_id: str) -> AsyncIterator[str] | None:
-    """Streams the chat's running turn from what it has so far, or None when idle.
-
-    Runs on the event loop.
-    """
     live = _LIVE.get(chat_id)
     return live.follow() if live is not None else None
 
 
 def stop_turn(chat_id: str) -> None:
-    """Stops the chat's running turn, which saves what it wrote. Runs on the event loop."""
     if (live := _LIVE.get(chat_id)) is not None:
         live.stop()
 
 
 async def stop_turns() -> None:
-    """Stops every running turn and waits for them to save, as the app shuts down."""
     tasks = [live.task for live in _LIVE.values() if live.task is not None]
     for live in _LIVE.values():
         live.stop()
@@ -1219,9 +1115,6 @@ async def _run_turn(
             ]
         now = datetime.now(ZoneInfo(get_settings().timezone))
         deps = AssistantReader(session, user_id=request.user_id, now=now, client=client)
-        # The reference rides on the question, not in the instructions, so every
-        # request repeats the one before it. A question repeats only the sections
-        # that changed since the model last saw them.
         if prompt is not None:
             seen = _seen_reference(history)
             changed = {
@@ -1232,8 +1125,6 @@ async def _run_turn(
             if changed:
                 prompt = f"{reference_block(changed)}\n\n{prompt}"
         user_prompt: str | list[str | BinaryContent] | None = prompt
-        # A question with images stays a list even without them, which marks where
-        # history puts them back.
         if prompt is not None and request.images:
             user_prompt = [
                 prompt,
@@ -1254,8 +1145,6 @@ async def _run_turn(
             for part in message.parts
         ):
             images_from = "history"
-        # Returns the connection to the pool while the model runs; tools and the
-        # save take one again.
         session.commit()
         stream = AssistantEventStream(items=items)
         started_at = utc_now()
@@ -1283,7 +1172,6 @@ async def _run_turn(
                 usage = stream.cancelled.usage
             elif stream.error is not None:
                 status = "failed"
-                # A failed turn stays visible but adds nothing to the model's history.
                 messages = []
                 usage = events.usage
             else:
@@ -1343,7 +1231,6 @@ async def _run_turn(
                 deps.close()
             session.close()
         finally:
-            # Gone before the last line, so a client that reads it finds the turn saved.
             if _LIVE.get(request.chat_id) is live:
                 del _LIVE[request.chat_id]
             live.send(None)
@@ -1374,16 +1261,11 @@ def _save_turn(
     started_at: datetime,
     duration_ms: int,
 ) -> None:
-    """Saves the turn, its proposed changes, and its usage in one commit."""
     now = utc_now()
     chat = session.get(AssistantChat, request.chat_id)
     if chat is not None:
         chat.updated_at = now
-        # Writing the chat first takes the write lock, so the reads below stay
-        # current until this commits, even when another turn on it finishes now.
         session.flush()
-        # A change approved while a retry ran keeps the turn that shows it, and a
-        # turn saved again since the retry began keeps that save.
         if request.replace_seq is not None and (
             session.scalar(
                 select(AssistantTurn.created_at).where(
@@ -1404,8 +1286,6 @@ def _save_turn(
             )
         ):
             chat = None
-    # A chat deleted while the turn ran stays deleted, and a retry that lost to an
-    # approval or another save replaces nothing; only the usage is kept.
     if chat is not None:
         if request.continue_seq is not None:
             turn = _turn(session, chat.id, request.continue_seq)
@@ -1427,7 +1307,6 @@ def _save_turn(
                         AssistantTurn.seq > request.replace_seq,
                     )
                 )
-                # The retried turn is rewritten in place, so its images keep their ids.
                 replaced = session.scalars(
                     select(AssistantTurn).where(
                         AssistantTurn.chat_id == chat.id,
@@ -1490,7 +1369,6 @@ def _save_turn(
             session.add(action)
             session.flush()
             card.action_id = action.id
-            # The card applies only the change it shows, whatever its tool call id.
             turn.items_json = ITEMS.dump_json(items).decode()
     model_name = model.model.model_name
     job = LLMJob(

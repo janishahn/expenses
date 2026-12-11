@@ -84,7 +84,6 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     try:
         yield
     finally:
-        # A restart would otherwise drop running answers; stopped ones keep what they wrote.
         await stop_turns()
         scheduler_manager.stop()
         log_event(app_logger, 20, "app_shutdown")
@@ -98,7 +97,6 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 FRONTEND_DIST_DIR = PROJECT_ROOT / "ui" / "dist"
 FRONTEND_ASSETS_DIR = FRONTEND_DIST_DIR / "assets"
 FRONTEND_INDEX_PATH = FRONTEND_DIST_DIR / "index.html"
-# Unhashed files Vite copies from ui/public to the dist root.
 FRONTEND_ROOT_FILES = {
     "manifest.webmanifest": "application/manifest+json",
     "apple-touch-icon.png": "image/png",
@@ -109,8 +107,6 @@ FRONTEND_ROOT_FILES = {
 
 
 class ImmutableStaticFiles(StaticFiles):
-    """Serve Vite's content-hashed assets with a long-lived immutable cache."""
-
     async def get_response(self, path: str, scope):
         response = await super().get_response(path, scope)
         if response.status_code == 200:
@@ -313,7 +309,6 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
             exc.__traceback__,
         ),
     )
-    # Starlette's 500 handler runs after the request middleware resets its context.
     locale_token = language.set(
         request_language(request.headers.get("Accept-Language", ""))
     )

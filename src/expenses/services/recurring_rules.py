@@ -27,7 +27,7 @@ from expenses.services.recurrence import (
 
 
 class RecurringRuleNameRequired(ValueError):
-    """A named rule cannot lose its name."""
+    pass
 
 
 class RecurringRuleService:
@@ -71,13 +71,11 @@ class RecurringRuleService:
 
     @staticmethod
     def has_ended(rule: RecurringRule, today: date) -> bool:
-        # Manual rules never advance next_occurrence, so the end date alone counts too.
         return rule.end_date is not None and (
             rule.end_date < today or rule.next_occurrence > rule.end_date
         )
 
     def _advance_to(self, rule: RecurringRule, today: date) -> None:
-        """Moves next_occurrence to the first scheduled date on or after today."""
         occurrence = rule.next_occurrence
         while occurrence < today:
             next_occurrence = next_date_in_range(rule, occurrence)
@@ -90,12 +88,6 @@ class RecurringRuleService:
     def _nearest_on_schedule(
         rule: RecurringRule, old_next: date, old_scheduled: date
     ) -> date:
-        """The rule's scheduled date nearest old_next (the later one on a tie), so
-        moving the schedule neither drops nor adds a posting. It lies in the past
-        only when old_next already did. Month and year rules keep the pending
-        occurrence in its billing month (old_scheduled's, before "Skip weekends"
-        moved it) when the schedule has one there; a monthly rule without one
-        takes the first occurrence after it."""
         old_month = (old_scheduled.year, old_scheduled.month)
         if rule.interval_unit in (IntervalUnit.month, IntervalUnit.year):
 
@@ -280,14 +272,11 @@ class RecurringRuleService:
                 raise ValueError("Category type mismatch")
         was_auto_post = rule.auto_post
         old_next = rule.next_occurrence
-        # Read under the old schedule, before the new anchor is set. A day or
-        # week rule's Monday is its own day.
         old_scheduled = (
             _unshifted_date(rule, old_next)
             if rule.interval_unit in (IntervalUnit.month, IntervalUnit.year)
             else old_next
         )
-        # A new start with the stored next occurrence: the client left it to us.
         moves_schedule = (
             data.anchor_date != rule.anchor_date and data.next_occurrence == old_next
         )
@@ -297,10 +286,7 @@ class RecurringRuleService:
             rule.next_occurrence = self._nearest_on_schedule(
                 rule, old_next, old_scheduled
             )
-        # The anchor is the schedule's first occurrence, so a later start must not
-        # leave an earlier next occurrence for catch-up to post.
         rule.next_occurrence = max(rule.next_occurrence, rule.anchor_date)
-        # Payments made while the rule was manual were recorded by hand.
         if rule.auto_post and not was_auto_post:
             self._advance_to(rule, local_today())
         self.session.commit()
@@ -320,7 +306,6 @@ class RecurringRuleService:
         rule = self.session.get(RecurringRule, rule_id)
         if not rule or rule.user_id != self.user_id:
             raise ValueError("Rule not found")
-        # Payments made while the rule was manual were recorded by hand.
         if auto_post and not rule.auto_post:
             self._advance_to(rule, local_today())
         rule.auto_post = auto_post

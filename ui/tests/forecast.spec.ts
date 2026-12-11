@@ -41,7 +41,6 @@ test.describe("Forecast Page", () => {
       "income",
       `E2E Forecast Savings ${Date.now()}`,
     )
-    // A positive starting balance, so the rule below is what takes it below zero.
     await createTransaction(request, token, {
       date: new Date().toISOString().slice(0, 10),
       occurred_at: new Date().toISOString(),

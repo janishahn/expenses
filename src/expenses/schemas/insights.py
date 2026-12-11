@@ -90,15 +90,9 @@ class InsightsResponseOut(OutModel):
     budget_effective: list[InsightsBudgetEffectiveOut]
     budget_progress: dict[str, InsightsBudgetProgressOut]
     recurring_cents: int
-    # Totals for the exact period, net of reimbursements. `series` covers whole
-    # months and at most 12 of them.
     income_cents: int
     expense_cents: int
-    # Calendar months the period spans; for all time, the months with transactions.
     month_count: int
-    # Months over before today that `series` shows wholly inside the period
-    # (for all time, only those with transactions), and their average spending.
-    # The month in progress never counts; the average is null without one.
     full_month_count: int
     average_monthly_expense_cents: Optional[int] = None
 

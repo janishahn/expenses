@@ -59,7 +59,6 @@ export function AutoAddPopover({
   )
 }
 
-// Budgets, filter menus, and the auto-add range, saved as they change; `lead` and `children` add rows around them.
 export function TagSettingsList({
   tag,
   errors,
@@ -116,7 +115,6 @@ export function TagMenuItems({
   onDelete,
 }: {
   archived: boolean
-  // Absent when there is no other tag to merge into.
   onMerge?: () => void
   onArchive: () => void
   onRestore: () => void

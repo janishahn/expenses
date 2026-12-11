@@ -164,7 +164,6 @@ test.describe("Recurring page", () => {
     expect((await fetchRule(request, id)).name).toBe(renamed)
   })
 
-  // A weekly rule from Thursday 1 Jan 2026 whose next posting is a Thursday at least four days ahead.
   async function seedThursdayRule(request: APIRequestContext) {
     const { token, categoryId } = await seedExpenseCategory(request, "Start")
     const next = new Date(Date.now() + 4 * 86_400_000)
@@ -195,7 +194,6 @@ test.describe("Recurring page", () => {
   }) => {
     const { id, name, monday } = await seedThursdayRule(request)
     await page.goto(`/recurring?peek=${id}`)
-    // The start's save is held, so the next edit queues behind it as on a slow connection.
     let release = () => {}
     const held = new Promise<void>((resolve) => (release = resolve))
     await page.route(

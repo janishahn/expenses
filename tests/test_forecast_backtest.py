@@ -120,7 +120,6 @@ def test_backtest_compares_baselines_and_counts_actuals_outside_range() -> None:
 
         result = ForecastService(session, user_id=1).backtest(today=date(2026, 2, 15))
 
-    # Only the last month is unusual: it is the one actual outside the range.
     assert result == {
         "history_months": 13,
         "horizons": [

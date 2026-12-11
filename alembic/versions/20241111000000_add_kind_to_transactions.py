@@ -10,7 +10,6 @@ import sqlalchemy as sa
 
 from alembic import op
 
-# revision identifiers, used by Alembic.
 revision = "add_kind_to_transactions"
 down_revision = "202405291200"
 branch_labels = None

@@ -21,7 +21,6 @@ export function RadioGroup({
   )
 }
 
-// The radio dot alone, for rows whose content is laid out by the row (candidates, choices).
 export function Radio({ value, label }: { value: string; label: string }) {
   return <RadioPrimitive.Item value={value} aria-label={label} className={s.radio} />
 }
@@ -35,7 +34,6 @@ export function RadioField({ value, children }: { value: string; children: React
   )
 }
 
-// The category palette as a row of swatches; the value is the stored slot, 1 to 8.
 export function PaletteRadio({ value, onValueChange, label }: { value: number; onValueChange: (slot: number) => void; label: string }) {
   return (
     <RadioPrimitive.Root

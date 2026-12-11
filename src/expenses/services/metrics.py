@@ -131,18 +131,12 @@ class MetricsService:
             expenses = max(0, expense_gross - reimbursed)
             return income, expenses
 
-        # Balance calculation currently ignores tags because it's account-level.
-        # Ideally, we should support calculating balance for a tag (income - expense),
-        # but BalanceAnchor is global.
-        # For now, if tag_ids are present, "balance" in KPI means "net flow for this tag".
-
         balance_at_end = 0
         if not tag_ids:
             balance_at_end = BalanceAnchorService(
                 self.session, self.user_id
             ).balance_as_of(datetime.combine(period.end, time.max))
 
-        # If filtering by tags, we cannot use MonthlyRollup as it doesn't have tag info.
         if tag_ids or excluded_tag_ids:
             income, expenses = kpis_from_transactions(period.start, period.end)
             return {
@@ -484,7 +478,6 @@ class MetricsService:
 
         current_balance_offset = 0
         if tag_ids:
-            # For tags, balance is cumulative net flow
             current_balance_offset = 0
 
         for index, month in enumerate(months):

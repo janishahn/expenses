@@ -48,7 +48,6 @@ type SortField = "spent" | "usage" | "name" | "created"
 
 const DEFAULT_PERIOD: PeriodSelection = { slug: "all" }
 
-// Tags that add themselves now or later carry a flag; an ended period shows only in the peek.
 function autoAddFlag(tag: TagRecord, now: Date) {
   const period = tag.auto_attach_period
   if (!period || tag.archived_at) return null
@@ -97,7 +96,6 @@ function sortTags(rows: TagRow[], field: SortField, direction: SortDirection): T
   })
 }
 
-// Spending in ink; income, when present, as a smaller + figure before it (desktop only), or alone.
 function TagAmount({ tag }: { tag: TagRow }) {
   if (!tag.expense_cents && tag.income_cents) return <Amount cents={tag.income_cents} kind="income" />
   return (
@@ -175,7 +173,6 @@ function AddTagDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
-// The peek's ⋯ menu and the row's context menu. The hooks live in the menu, so they run only while it is open.
 function TagMenu({ tag, onMerge, onDeleted }: { tag: TagRow; onMerge?: () => void; onDeleted: () => void }) {
   const { archive, restore, confirmDelete } = useTagLifecycle(tag, onDeleted)
   return (
@@ -252,7 +249,6 @@ function TagPeek({
       <PeekSection
         title={t("Recent")}
         action={
-          // The tag page also has its totals and breakdown, and on mobile this is the only way there.
           recent.data?.total ? (
             <Button variant="ghost" size="small" onClick={() => navigate(fullView)}>{t("All {total}", { total: recent.data.total })}</Button>
           ) : undefined
@@ -302,8 +298,6 @@ function TagsPage() {
     queryFn: () => apiFetch<TagsResponse>(`/api/tags?${queryString}`),
   })
 
-  // The header and view row stay in every state, so the page does not move when the list arrives,
-  // and a period that fails to load can be left.
   const addButton = (
     <Button variant="primary" icon={PlusIcon} aria-label={t("Add tag")} onClick={() => setAdding(true)}>
       {isDesktop ? t("Add tag") : t("Add")}
@@ -424,7 +418,6 @@ function TagsPage() {
           onMerged={(target) => {
             setMerging(null)
             showToast({ message: t("Merged {name} into {name2}.", { name: merging.name, name2: target.name }) })
-            // A merge from the open peek moves the peek to the target; one from a row leaves it.
             if (merging.id === peekId) update({ peek: String(target.id) }, true)
           }}
         />

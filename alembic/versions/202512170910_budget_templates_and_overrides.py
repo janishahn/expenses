@@ -86,7 +86,6 @@ def upgrade() -> None:
         "ON budget_overrides(user_id, year, month, IFNULL(category_id, -1))"
     )
 
-    # Migrate existing monthly budgets into overrides.
     conn = op.get_bind()
     inspector = sa.inspect(conn)
     if "budgets" in inspector.get_table_names():
@@ -110,7 +109,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Recreate old budgets table (data loss for templates; overrides copied back).
     op.create_table(
         "budgets",
         sa.Column("id", sa.Integer(), primary_key=True),

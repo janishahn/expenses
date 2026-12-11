@@ -14,7 +14,6 @@ SWIFT_SPECIFIER = re.compile(
 )
 
 
-# Skip comments and unrelated string literals before checking simple UI calls.
 SWIFT_UI_LITERAL = re.compile(
     r'//[^\n]*|/\*[\s\S]*?\*/|(?P<raw>#+)(?:"""[\s\S]*?"""|"[^\n]*?")(?P=raw)'
     r'|"""[\s\S]*?"""'

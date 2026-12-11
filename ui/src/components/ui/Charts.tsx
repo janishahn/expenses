@@ -7,16 +7,12 @@ import { TipOpen, useChartTip, useInlineSize, type PointerAt } from "./chart-poi
 import { EmptyState } from "./EmptyState"
 import s from "./kit.module.css"
 
-// Chart bodies drawn inside a ChartCard. Marks under the pointer or a hovered legend
-// entry keep full opacity; the others dim to 22 %.
-
 const W = 600
 
 function dimmed(focus: ChartFocus | undefined, key: string): boolean {
   return Boolean(focus?.key) && focus?.key !== key
 }
 
-// Round steps of about (hi − lo) / count; a smaller step when the round one leaves fewer than two ticks.
 function niceTicks(lo: number, hi: number, count: number): number[] {
   const raw = (hi - lo) / count
   const magnitude = 10 ** Math.floor(Math.log10(raw))
@@ -36,8 +32,6 @@ function niceTicks(lo: number, hi: number, count: number): number[] {
   )
 }
 
-// Ticks whose labels read the same, such as "0 €" on a chart of tiny values, keep only the one nearest zero.
-// Compares the real labels, so privacy mode keeps the same ticks.
 function labelTicks(all: number[], hidden: boolean, formatY?: (value: number) => string) {
   const kept: Array<{ tick: number; text: string }> = []
   for (const tick of all) {
@@ -49,12 +43,10 @@ function labelTicks(all: number[], hidden: boolean, formatY?: (value: number) =>
   return { ticks: kept.map((entry) => entry.tick), yLabels: kept.map((entry) => (hidden ? "••••" : entry.text)) }
 }
 
-// Widens the y-axis for long tick labels, such as a negative amount in the thousands.
 function yAxisStyle(labels: string[]): CSSProperties {
   return { "--yw": `${Math.ceil(Math.max(0, ...labels.map((label) => label.length)) * 6.5)}px` } as CSSProperties
 }
 
-// Splits a series at missing values so gaps stay gaps.
 function runs(values: Array<number | null>): number[][] {
   const out: number[][] = []
   let run: number[] = []
@@ -68,11 +60,8 @@ function runs(values: Array<number | null>): number[][] {
   return out
 }
 
-// The tooltip keeps this far from the screen's sides.
 const SCREEN_INSET = 8
 
-// The floating box beside the pointer. `open` is a pinned touch tooltip's drill-down. A box that
-// would cross a side of the screen moves back inside it.
 export function PointerTip({ at, open, children }: { at: PointerAt; open?: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -97,7 +86,6 @@ export function PointerTip({ at, open, children }: { at: PointerAt; open?: () =>
   )
 }
 
-// Canvas text measurement, created on first use.
 let measureContext: CanvasRenderingContext2D | null | undefined
 
 function textWidth(text: string, font: string): number {
@@ -107,15 +95,11 @@ function textWidth(text: string, font: string): number {
   return measureContext.measureText(text).width
 }
 
-// The axis labels' font, from the theme tokens.
 function axisFont(): string {
   const style = getComputedStyle(document.documentElement)
   return `${style.getPropertyValue("--text-12")} ${style.getPropertyValue("--font-ui")}`
 }
 
-// The x-axis labels that fit side by side: the first and last pinned to the plot's edges, the
-// others centred on their points. A label that would touch the one before it, or the pinned last
-// label, is left out.
 function fittingLabels(candidates: number[], labels: string[], at: (index: number) => number, plotWidth: number, font: string) {
   const n = labels.length
   const box = (index: number): [number, number] => {
@@ -140,21 +124,14 @@ function fittingLabels(candidates: number[], labels: string[], at: (index: numbe
 export type LineSeries = {
   key: string
   values: Array<number | null>
-  // Defaults to ink, the actual values.
   color?: string
   dash?: boolean
   width?: number
-  // Holds each value until the next one, for running totals that change in steps such as invested capital.
   step?: boolean
 }
 
-// A point event on a line, such as a buy (filled) or a sell (ring) at that day's price. `group` is
-// its legend entry, which dims the others while hovered.
 export type LineMarker = { key: string; index: number; value: number; group: string; ring?: boolean; color?: string }
 
-// A shaded area between two value lists, such as the forecast's 80 % range. `clip` keeps only the
-// part above or below the lo line, such as where income is above or below expenses. `stepLo`
-// follows a lo line drawn as a `step` series.
 export type LineBand = {
   key: string
   lo: Array<number | null>
@@ -187,27 +164,17 @@ export function LineChart({
   series: LineSeries[]
   bands?: LineBand[]
   height?: number
-  // Keeps zero in range and draws the zero line when values cross it.
   zero?: boolean
-  // Today: a dotted vertical mark at this index.
   mark?: number
-  // The first index with incomplete values, such as the month in progress: lines dash into it
-  // and bands stop before it.
   partial?: number
-  // The index whose points show while the pointer is elsewhere.
   idle?: number
-  // Full-page analysis charts label the y-axis; dashboard and peek charts do not.
   yAxis?: boolean
   formatY?: (value: number) => string
-  // Labels every nth point, counted from the mark.
   xEvery?: number
-  // The indexes to label instead, such as the first day of each month; thinned to fit.
   ticks?: number[]
   markers?: LineMarker[]
   focus?: ChartFocus
   tooltip: (index: number) => ReactNode
-  // Opens the records behind a point, such as its month in the ledger: a click, or a finger's
-  // second tap on the same point or the pinned tooltip's link.
   onSelect?: (index: number) => void
 }) {
   const hidden = usePrivacy()
@@ -221,11 +188,8 @@ export function LineChart({
   )
   const width = useInlineSize(root, n > 0 && values.length > 0)
   if (!n || !values.length) return null
-  // Thins labels further when the chart is too narrow to fit them about 40px apart. The measured
-  // width is the plot's: the y-axis sits in the root's padding.
   const plotWidth = width
   const every = plotWidth > 0 && n > 1 ? Math.max(xEvery, Math.ceil((40 * (n - 1)) / plotWidth)) : xEvery
-  // Explicit ticks keep at least 40px apart, from the first.
   const shownTicks = new Set<number>()
   if (xTicks) {
     const gap = plotWidth > 0 && n > 1 ? (40 * (n - 1)) / plotWidth : 0
@@ -251,20 +215,17 @@ export function LineChart({
   const { ticks, yLabels } = labelTicks(niceTicks(lo, hi, 3), hidden, formatY)
   const cut = partial ?? n
 
-  // The point nearest the pointer.
   const indexAt = (event: MouseEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect()
     const ratio = (event.clientX - box.left) / box.width
     return Math.max(0, Math.min(n - 1, n > 1 ? Math.round(((ratio * W - 8) / (W - 16)) * (n - 1)) : 0))
   }
   const selectAt = (index: number) => (onSelect ? () => onSelect(index) : undefined)
-  // A finger scrubs the line too; its tooltip stays until a tap outside the chart.
   const track = (event: PointerEvent<HTMLDivElement>) => {
     const index = indexAt(event)
     move(String(index), index, event, true, selectAt(index))
   }
   const active = hover?.item ?? idle
-  // Thinned labels step from today's mark; the last point keeps one unless another sits close before it.
   const labelled = (index: number) => {
     if (xTicks) return shownTicks.has(index)
     const offset = (((index - (mark ?? 0)) % every) + every) % every
@@ -381,7 +342,6 @@ export function LineChart({
                   points={run
                     .flatMap((index, position) => {
                       const point = `${x(index)},${y(entry.values[index] as number)}`
-                      // A step runs level to the next day, then changes.
                       return entry.step && position > 0
                         ? [`${x(index)},${y(entry.values[run[position - 1]] as number)}`, point]
                         : [point]
@@ -447,12 +407,9 @@ export function LineChart({
   )
 }
 
-// `selectable: false` keeps a mark to its tooltip where the ledger can't show that slice, such as Other.
 export type BandSegment = { key: string; value: number; color: string; selectable?: boolean }
-// `partial` marks the month in progress: its segments sit inside one dashed outline.
 export type StackedRow = { key: string; label: ReactNode; total: ReactNode; segments: BandSegment[]; partial?: boolean }
 
-// One horizontal band per period, its segments scaled against the largest period.
 export function StackedBands({
   rows,
   max,
@@ -481,7 +438,6 @@ export function StackedBands({
               const total = row.segments.reduce((sum, segment) => sum + segment.value, 0)
               const segments = row.segments.map((segment) => {
                 const key = `${row.key}:${segment.key}`
-                // Inside the month-in-progress outline, widths are shares of the row.
                 const width = row.partial ? (total ? segment.value / total : 0) : segment.value / max
                 return (
                   <span
@@ -517,7 +473,6 @@ export function StackedBands({
   )
 }
 
-// `selectable: false` as on a BandSegment.
 export type DonutItem = {
   key: string
   label: ReactNode
@@ -528,12 +483,10 @@ export type DonutItem = {
   selectable?: boolean
 }
 
-// The drill-down for an item, unless it opts out.
 function selectItem(item: DonutItem, onSelect?: (item: DonutItem) => void) {
   return onSelect && item.selectable !== false ? () => onSelect(item) : undefined
 }
 
-// A ring of shares with the total in the center, beside a list of amounts and percentages.
 export function Donut({
   items,
   center,
@@ -546,7 +499,6 @@ export function Donut({
   items: DonutItem[]
   center: ReactNode
   centerLabel?: ReactNode
-  // A small ring beside the five largest shares, for phones; the card's table lists them all.
   compact?: boolean
   focus: ChartFocus
   tooltip: (item: DonutItem) => ReactNode
@@ -559,7 +511,6 @@ export function Donut({
   const L = 2 * Math.PI * R
   const lengths = items.map((item) => (total ? (item.value / total) * L : 0))
   const offsets = lengths.map((_, index) => lengths.slice(0, index).reduce((sum, length) => sum + length, 0))
-  // A single share closes the ring; several leave a small gap after each.
   const gap = items.length > 1 ? 1.5 : 0
   return (
     <div ref={root} className={clsx(s.donutWrap, compact && s.donutCompact)} onPointerDown={down}>
@@ -605,13 +556,11 @@ export function Donut({
   )
 }
 
-// A share's name as a button that opens its records: the keyboard path to the chart's drill-down.
 const shareButton: CSSProperties = {
   display: "flex",
   alignItems: "center",
   minWidth: 0,
   maxWidth: "100%",
-  // A 24px target in the row's 4px padding.
   margin: "-3px 0",
   padding: "3px 0",
   border: 0,
@@ -623,7 +572,6 @@ const shareButton: CSSProperties = {
   outlineOffset: -2,
 }
 
-// Each share's name, amount, and percentage; hovering one dims the others in the chart.
 function ShareList({
   items,
   focus,
@@ -676,7 +624,6 @@ function ShareList({
   )
 }
 
-// One bar split into shares, such as a week's spending by category, above the list of amounts.
 export function ShareBar({
   items,
   focus,
@@ -715,7 +662,6 @@ export function ShareBar({
   )
 }
 
-// Spent against a limit: a neutral fill, the over tone past the limit, and an ink tick at today's even pace.
 export function BudgetBar({ ratio, over = false, pace }: { ratio: number; over?: boolean; pace?: number | null }) {
   return (
     <span className={s.bt} aria-hidden="true">
@@ -725,22 +671,16 @@ export function BudgetBar({ ratio, over = false, pace }: { ratio: number; over?:
   )
 }
 
-// Cards side by side on desktop, stacked on mobile. Wide gives the first card 1.5 shares.
 export function CardRow({ wide = false, children }: { wide?: boolean; children: ReactNode }) {
   return <div className={clsx(s.cardRow, wide && s.cardRowWide)}>{children}</div>
 }
 
-// Cards stacked in one column of a CardRow, such as a record's settings above its chart.
 export function CardStack({ children }: { children: ReactNode }) {
   return <div className={s.cardStack}>{children}</div>
 }
 
-// A missing value (null) draws no column.
 export type ColumnSeries = { key: string; values: Array<number | null>; color: string }
 
-// Stacked columns per period on a y-axis, such as recurring and other spending by month.
-// Series stack top to bottom in the given order. With `negativeColor` the chart is signed: one
-// series around a zero line, values below it drawn down in that color, such as monthly returns.
 export function ColumnChart({
   labels,
   shortLabels,
@@ -755,20 +695,15 @@ export function ColumnChart({
   onSelect,
 }: {
   labels: string[]
-  // One-letter labels for mobile widths.
   shortLabels?: string[]
   series: ColumnSeries[]
   height?: number
-  // The first index with incomplete values, such as the month in progress: its columns sit
-  // inside one dashed outline.
   partial?: number
   formatY?: (value: number) => string
   focus?: ChartFocus
   negativeColor?: string
-  // The least the axis spans, so tiny values keep tick labels apart at the labels' precision.
   minSpan?: number
   tooltip: (index: number) => ReactNode
-  // Opens the records behind a column, as LineChart's does.
   onSelect?: (index: number) => void
 }) {
   const hidden = usePrivacy()
@@ -779,16 +714,13 @@ export function ColumnChart({
   let bottom = signed ? Math.min(...totals, 0) * 1.06 : 0
   let top = Math.max(...totals, 0) * 1.06 || (bottom < 0 ? 0 : 1)
   if (top - bottom < minSpan) {
-    // Grow the side the values lean to.
     if (top >= -bottom) top = bottom + minSpan
     else bottom = top - minSpan
   }
   const span = top - bottom
-  // A value's height above the chart's bottom, as a share of the chart.
   const at = (value: number) => (value - bottom) / span
   const { ticks, yLabels } = labelTicks(niceTicks(bottom, top, 4), hidden, formatY)
   const columns = { "--n": labels.length } as CSSProperties
-  // Short labels once full ones would run into each other.
   const width = useInlineSize(root)
   const short = Boolean(shortLabels) && width > 0 && (width - 56) / labels.length < 30
   return (
@@ -839,7 +771,6 @@ export function ColumnChart({
                   <span
                     key={entry.key}
                     data-dim={dimmed(focus, entry.key) || (hover !== null && hover.item !== index) ? "" : undefined}
-                    // Inside the month-in-progress outline, heights are shares of the column.
                     style={{
                       height: `${(inProgress ? (total ? (entry.values[index] ?? 0) / total : 0) : (entry.values[index] ?? 0) / top) * 100}%`,
                       background: entry.color,
@@ -874,7 +805,6 @@ export function ColumnChart({
   )
 }
 
-// Averages per weekday, Monday first; `marked` days (the weekend) use the second tone.
 export function WeekdayBars({
   values,
   labels,
@@ -927,9 +857,6 @@ export function WeekdayBars({
   )
 }
 
-// "Loading…" in a frame the size of the chart it stands for, so nothing below moves when the chart
-// arrives. `height` stands for a LineChart or ColumnChart (`axis`), `bands` for StackedBands with that
-// many rows, and children for any other chart, drawn without data.
 export function ChartLoading(
   props: { height: number; axis?: "line" | "columns" } | { bands: number } | { children: ReactNode }
 ) {
@@ -958,7 +885,6 @@ export function ChartLoading(
                 </div>
               ))}
             </div>
-            {/* Spending always names at least one category, so its legend's first line is reserved too. */}
             <div className={s.legend}>
               <span className={s.legendItem}>
                 <Swatch color="transparent" />
@@ -975,7 +901,6 @@ export function ChartLoading(
   )
 }
 
-// A wide chart with a narrow companion beside it on desktop, below it on mobile.
 export function ChartWithAside({ chart, aside }: { chart: ReactNode; aside: ReactNode }) {
   return (
     <div className={s.chartAside}>

@@ -57,7 +57,6 @@ class CategoryShareOut(OutModel):
     id: int
     name: str
     amount_cents: int
-    # 0 stays an integer when nothing was spent or earned.
     percent: int | float
 
 
@@ -74,7 +73,6 @@ class CategoryBandSegmentOut(OutModel):
 
 class CategoryBandMonthOut(OutModel):
     month: str
-    # None for a month that ends before the first balance anchor.
     balance_cents: Optional[int] = None
     total_cents: int
     segments: list[CategoryBandSegmentOut]
@@ -94,7 +92,6 @@ class TagDetailDonutOut(OutModel):
 class TagDetailTransactionOut(OutModel):
     id: int
     date: date
-    # Preformatted with the configured zone's offset, which may include seconds.
     occurred_at: str
     type: TransactionType
     amount_cents: int
@@ -148,8 +145,6 @@ class DashboardResponseOut(OutModel):
     kpis: DashboardKpisOut
     sparklines: DashboardSparklinesOut
     deltas: Optional[DashboardDeltasOut] = None
-    # The window `deltas` compares with; for a period in progress, as many days
-    # at the start of the previous period as have passed (null with `deltas`).
     comparison_period: Optional[DateRangeOut] = None
     donut: DashboardDonutOut
     recent: list[TransactionListItemOut]

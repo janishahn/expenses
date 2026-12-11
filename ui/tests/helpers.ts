@@ -7,8 +7,6 @@ import { loginWith } from "./auth-helpers"
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..")
 
-// Radix starts handling outside presses and Escape a moment after a layer
-// mounts. Wait for the entrance and one timer tick before dismissing it.
 export async function waitForEntrance(layer: Locator): Promise<void> {
   await layer.evaluate(async (node) => {
     await Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished))
@@ -22,9 +20,6 @@ export async function getCsrfToken(request: APIRequestContext): Promise<string> 
   return payload.token
 }
 
-// Signs the browser page in as a brand-new account so tests can assert exact
-// dashboard states (budget counts, empty states, exact KPI amounts) without
-// interference from data other tests seeded for the shared worker admin user.
 export async function loginAsIsolatedUser(
   page: Page
 ): Promise<{ request: APIRequestContext; csrfToken: string }> {
@@ -176,8 +171,6 @@ export async function createUncategorizedExpense(
   return ((await response.json()) as { id: number }).id
 }
 
-// Two months of Insights data for a fresh user: last month 2.000 € Salary income and a 500 €
-// Rent expense tagged Trip; this month a 120 € Dining expense with a 300 € monthly Dining budget.
 export async function provisionInsightsData(request: APIRequestContext, csrfToken: string) {
   const now = new Date()
   const key = (offset: number) => {
@@ -229,7 +222,6 @@ export async function provisionInsightsData(request: APIRequestContext, csrfToke
   return { lastMonth, thisMonth, rentId, diningId, tagId }
 }
 
-// Portfolio: module switches, depots, bookings and manual prices through the API.
 export async function setModules(
   request: APIRequestContext,
   csrfToken: string,
@@ -255,7 +247,6 @@ export async function createDepot(
   return ((await response.json()) as { id: number }).id
 }
 
-// A booking as the API takes it: quantities in 1e-8 shares, prices in micros, amounts in cents.
 export async function createBooking(
   request: APIRequestContext,
   csrfToken: string,
@@ -298,8 +289,6 @@ export async function setManualPrice(
   expect(response.ok()).toBeTruthy()
 }
 
-// A security's holding once the server has looked up its symbol and stored its prices, which it
-// does in the background after the first booking.
 export async function waitForPricedHolding(
   request: APIRequestContext,
   isin: string
@@ -320,16 +309,12 @@ export async function waitForPricedHolding(
   return found!
 }
 
-// YYYY-MM-DD for a day this many days before today, in the browser's time zone.
 export function isoDaysAgo(days: number): string {
   const date = new Date()
   date.setDate(date.getDate() - days)
   return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-")
 }
 
-// Stores a bank's holdings file for a depot, and sales of shares the depot never booked, through
-// the ledger in the worker's database: only an import stores a holdings file, and the API refuses
-// a sale beyond the shares held.
 export function seedHoldingsFile(
   dataDir: string,
   file: {
@@ -360,7 +345,6 @@ export function seedHoldingsFile(
   expect(stored.status, stored.stderr).toBe(0)
 }
 
-// A synthetic Consorsbank Depotübersicht with (name, WKN, Stück, Einstandswert) rows.
 export function holdingsFile(rows: [string, string, string, string][]): Buffer {
   const header =
     "Name;WKN;Gattung;Stück/Nominal;Einstandskurs inkl. NK;Einstandskurs inkl. NK Währung/Prozent;Einstandswert;Einstandswert Währung;Kurs;Kurs Währung/Prozent;Datum/Uhrzeit;Handelsplatz;Gesamtwert;Gesamtwert Währung;Entwicklung absolut (Heute);Entwicklung absolut (Heute) Währung;Entwicklung prozentual (Heute);Entwicklung absolut (Seit Kauf);Entwicklung absolut (Seit Kauf) Währung;Entwicklung prozentual (Seit Kauf)"

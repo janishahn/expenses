@@ -814,7 +814,6 @@ def test_portfolio_data_is_user_scoped(
     anonymous_api_client: TestClient, monkeypatch
 ) -> None:
     client = anonymous_api_client
-    # New ISINs are looked up after the response; this market knows none.
     monkeypatch.setattr(portfolio_routes, "new_client", FakeMarket().client)
     _setup_bootstrap(client)
     headers = _csrf_headers(client)
@@ -852,7 +851,6 @@ def test_portfolio_data_is_user_scoped(
         json={"expenses_enabled": True, "portfolio_enabled": True},
     )
     assert preferences.status_code == 200
-    # Closes and a split, as the sync job stores them for the owner's buy.
     db_gen = app_main.app.dependency_overrides[get_db]()
     db = next(db_gen)
     db.execute(
@@ -949,7 +947,6 @@ def test_portfolio_data_is_user_scoped(
     assert [response.status_code for response in foreign_requests] == [404] * len(
         foreign_requests
     )
-    # A later buy of the same security shows nothing of the owner's earlier one.
     member_buy = client.post(
         "/api/portfolio/transactions",
         headers=headers,

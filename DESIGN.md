@@ -1019,6 +1019,8 @@ change to this document.
   `useInsertionEffect` only inside `src/components/ui/`. Product code loads data
   with `useQuery`, computes in render, works in event handlers, or uses a kit
   hook from `src/components/ui/hooks.ts`.
+- Local rule `design/no-comments`: no comments; a name, type, lint message, or
+  test carries the knowledge. Tool directives such as `oxlint-disable -- reason` stay.
 - Keep `react/exhaustive-deps`, `rules-of-hooks`, `only-export-components`, and
   the TypeScript rules. Warnings fail the lint run.
 
@@ -1031,7 +1033,7 @@ on a selected, current, pressed, or checked selector; `:hover` outside
 animates anything but `transform` and `opacity` (the Assistant's `shimmer`
 excepted); a blurred `box-shadow` outside `var(--float-shadow)`;
 `backdrop-filter`; a gradient outside a `mask` or the Assistant's `.working`
-highlight; and remote `url()` or `@import`.
+highlight; remote `url()` or `@import`; and any comment.
 
 **Layout checks.** The desktop route theme audit and the mobile surface
 contracts measure every canonical surface: no truncated element holds an

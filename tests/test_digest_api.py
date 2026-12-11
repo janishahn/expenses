@@ -218,7 +218,6 @@ def test_digest_budget_pulse_counts_spend_up_to_the_week_end(
     response = api_client.get("/api/digest?week_of=2025-10-07")
     assert response.status_code == 200
     (overall,) = response.json()["budget_pulse"]
-    # The week ends on Oct 12, before the Oct 25 purchase.
     assert overall["spent_cents"] == 10_000
     assert overall["used_percent"] == 10.0
     assert overall["pace_state"] == "under"
@@ -329,7 +328,6 @@ def test_digest_lists_postings_of_a_rule_stored_without_a_name(
         title="Video",
         category_id=category_id,
     )
-    # Rules and their postings saved before a name was required.
     db_session.execute(
         update(RecurringRule).where(RecurringRule.id == rule["id"]).values(name=None)
     )

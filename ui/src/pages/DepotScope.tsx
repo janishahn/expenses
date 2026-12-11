@@ -6,8 +6,6 @@ import { depotName } from "../app/portfolio"
 import { Menu, MenuItem, MenuSeparator } from "../components/ui/Menu"
 import { Pill } from "../components/ui/Pill"
 
-// Which depots the page's figures cover: all depots (paper ones left out), one real depot, or one
-// paper depot, listed after the real ones. The menu ends in the depots' settings.
 export function DepotScope({ depots, depotId, onChange }: { depots: PortfolioAccount[]; depotId: number | null; onChange: (id: number | null) => void }) {
   const navigate = useNavigate()
   const byArchive = (a: PortfolioAccount, b: PortfolioAccount) => Number(Boolean(a.archived_at)) - Number(Boolean(b.archived_at))

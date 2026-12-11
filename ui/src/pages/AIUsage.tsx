@@ -27,9 +27,7 @@ const RUN_STATUS: Record<AIUsageRun["status"], string> = {
   stopped: t("Stopped"),
 }
 const CHAT_PAGE = 50
-// The most chats the server lists at once.
 const CHAT_LIMIT = 500
-// Sized for the settings column, which stays under the 780px narrow width.
 const SLICE_COLUMNS: Columns = {
   columns: "10px minmax(0, 1fr) minmax(0, 112px) 48px 96px 80px",
   mobileColumns: "10px minmax(0, 1fr) auto",
@@ -46,14 +44,12 @@ const MONTH = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "short", t
 const MONTH_YEAR = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "long", year: "numeric", timeZone: "UTC" })
 const COMPACT = new Intl.NumberFormat(formatLocale("en-US"), { notation: "compact", maximumFractionDigits: 1 })
 
-// "$0.0123", "$1.84": costs under a dollar keep three significant digits, so a fraction of a cent stays short.
 function usd(decimal: string): string {
   const amount = Number(decimal)
   const options = Math.abs(amount) < 1 ? { maximumSignificantDigits: 3 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }
   return `$${amount.toLocaleString(formatLocale("en-US"), options)}`
 }
 
-// A cost no backend reported reads as a dash, never as $0; accessible names say "not priced".
 function cost(priced: number, decimal: string): string {
   return priced > 0 ? usd(decimal) : "–"
 }
@@ -62,7 +58,6 @@ function costLabel(priced: number, decimal: string): string {
   return priced > 0 ? usd(decimal) : t("not priced")
 }
 
-// "1 turn", "6 turns".
 function turns(value: number): string {
   const count = formatCount(value)
   return value === 1 ? t("{count} turn", { count }) : t("{count} turns", { count })
@@ -85,7 +80,6 @@ function sliceColor(index: number): string {
   return `var(--cat-${(index % 8) + 1})`
 }
 
-// "qwen3 on local"; "for receipt items" joins it when the same model serves several features.
 function sliceName(slice: AIUsageSlice, slices: AIUsageSlice[]): string {
   const name = slice.backend ? t("{model} on {backend}", { model: slice.model, backend: slice.backend }) : slice.model
   const shared = slices.some((other) => other !== slice && other.model === slice.model && other.backend === slice.backend)
@@ -117,7 +111,6 @@ function bucketTitle(bucket: AIUsage["bucket"], iso: string): string {
   return MONTH_YEAR.format(new Date(`${iso}T00:00:00Z`))
 }
 
-// Stored times are UTC; show them in the browser's time zone.
 function localTime(iso: string): string {
   const date = new Date(/(Z|[+-]\d\d:\d\d)$/.test(iso) ? iso : `${iso}Z`)
   const pad = (value: number) => String(value).padStart(2, "0")
@@ -149,13 +142,11 @@ function usageMetrics(totals: AIUsage["totals"], chats: boolean): Metric[] {
 
 function UsageChart({ data }: { data: AIUsage }) {
   const [chosen, setChosen] = useState<"cost" | "tokens" | null>(null)
-  // Usage that no backend priced, such as a self-hosted model's, opens on tokens.
   const measure = chosen ?? (data.totals.priced_runs > 0 ? "cost" : "tokens")
   const value = (slice: AIUsageSlice, index: number) =>
     measure === "cost" ? Number(slice.bucket_cost_usd[index]) : slice.bucket_tokens[index]
   const shown = (slice: AIUsageSlice, index: number) =>
     measure === "cost" ? usd(slice.bucket_cost_usd[index]) : formatCount(slice.bucket_tokens[index])
-  // The table keeps each cost exact, where the chart and its tooltip round it.
   const exact = (slice: AIUsageSlice, index: number) =>
     measure === "cost" ? `$${slice.bucket_cost_usd[index]}` : formatCount(slice.bucket_tokens[index])
   const labels = data.buckets.map((iso) => bucketLabel(data.bucket, iso))
@@ -191,7 +182,6 @@ function UsageChart({ data }: { data: AIUsage }) {
       {(focus) => (
         <ColumnChart
           labels={labels}
-          // Phones label every fifth day.
           shortLabels={data.bucket === "day" && labels.length > 7 ? labels.map((label, index) => (index % 5 === 0 ? label : "")) : undefined}
           formatY={(tick) => (measure === "cost" ? usd(String(tick)) : COMPACT.format(tick))}
           focus={focus}
@@ -333,8 +323,6 @@ function ChatList({
   )
 }
 
-// The server's AI usage in a period: totals, a chart and list by feature and model, and
-// Assistant chats. A model's row opens the same view for that model alone.
 export function UsageSection({
   period,
   scope,
@@ -358,7 +346,6 @@ export function UsageSection({
     queryKey: [...view, chatLimit],
     queryFn: () => apiFetch<AIUsage>(`/api/admin/ai/usage?${params.toString()}`),
     staleTime: 60_000,
-    // Showing more chats keeps the figures on screen while the longer list loads.
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey.slice(0, view.length).every((part, index) => part === view[index]) ? previous : undefined,
   })
@@ -405,7 +392,6 @@ function RunRow({ run }: { run: AIUsageRun }) {
   )
 }
 
-// One chat's usage, turn by turn. Each turn counts every model request and tool call it made.
 export function UsageChatPeek({ id, onClose }: { id: string; onClose: () => void }) {
   const chat = useQuery({
     queryKey: ["ai-usage-chat", id],
@@ -414,7 +400,6 @@ export function UsageChatPeek({ id, onClose }: { id: string; onClose: () => void
   })
   const title = chat.data ? chatName(chat.data) : t("Chat")
   const models = chat.data ? chat.data.models.map((used) => (used.backend ? t("{model} on {backend}", { model: used.model, backend: used.backend }) : used.model)) : []
-  // A long chat lists its latest turns, as the Assistant does.
   const turnsTitle = chat.data && chat.data.runs.length < chat.data.turns ? t("Latest {count} turns", { count: formatCount(chat.data.runs.length) }) : t("Turns")
   return (
     <Peek

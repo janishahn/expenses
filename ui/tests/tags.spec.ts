@@ -36,7 +36,6 @@ async function spend(
   })
 }
 
-// Waits for the menu to leave, so the next menu opens after the previous one finished closing.
 async function pickMenuItem(page: Page, role: "menuitem" | "menuitemcheckbox", name: string) {
   await page.getByRole(role, { name }).click()
   await expect(page.getByRole("menu")).toHaveCount(0)
@@ -72,7 +71,6 @@ test.describe("Tags Page", () => {
     await expect(row.getByRole("img", { name: "Excluded from budgets" })).toBeVisible()
     await row.click()
     const peek = page.getByRole("complementary", { name: tagName })
-    // The period has ended, so the row carries no auto-add flag; the peek keeps the period.
     await expect(peek.getByRole("button", { name: /^Auto-add/ })).toContainText("10 – 17 Aug 2026")
     await expect(peek.getByRole("switch", { name: "Show in filter menus" })).not.toBeChecked()
     await expect(peek.getByRole("switch", { name: "Count in budgets" })).not.toBeChecked()

@@ -71,7 +71,6 @@ async function checkSurface(
   theme: AuditTheme,
   name: string,
   path: string,
-  // A seeded row the surface must render before it is measured.
   row?: string,
 ) {
   await page.goto(path, { waitUntil: "networkidle" })
@@ -139,7 +138,6 @@ export async function runRouteThemeAudit(
     await checkIsolatedSurface(surface.name, surface.path)
   }
 
-  // Depot settings with a depot, with the portfolio module on for this check only.
   const csrfToken = await getCsrfToken(request)
   await setModules(request, csrfToken, { portfolio_enabled: true })
   const depotName = `Audit depot ${Date.now()}`

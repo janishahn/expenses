@@ -65,7 +65,6 @@ type View = "commitments" | "audit"
 const COMMITMENT_COLUMNS: Columns = {
   columns: "18px minmax(0, 1fr) 120px 120px 120px 20px 110px",
   narrowColumns: "18px minmax(0, 1fr) 120px 20px 110px",
-  // Next moves under the title, as on mobile.
   tightColumns: "18px minmax(0, 1fr) auto",
   mobileColumns: "18px minmax(0, 1fr) auto",
 }
@@ -286,7 +285,6 @@ function RecurringRulesPage() {
   })
 
   const update = (values: Record<string, string | null>) => setSearchParams(buildSearchParams(searchParams, values))
-  // The header and view row stay in every state, so the page does not move when the rules arrive.
   const addButton = (
     <Button variant="primary" icon={PlusIcon} aria-label={t("Add recurring rule")} disabled={!data} onClick={() => setAdding(true)}>
       {isDesktop ? t("Add recurring rule") : t("Add")}
@@ -368,7 +366,6 @@ function RecurringRulesPage() {
   )
 
   const byCost = expenses.slice().sort((a, b) => b.monthly_equivalent_cents - a.monthly_equivalent_cents)
-  // Ended rules cost nothing more, as in the server's totals.
   const activeExpenses = byCost.filter((rule) => !rule.ended)
   const mix = Array.from(
     activeExpenses

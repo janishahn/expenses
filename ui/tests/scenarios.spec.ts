@@ -23,7 +23,6 @@ async function openAdjustmentForm(page: Page, kind: string): Promise<Locator> {
   await page.getByRole("menuitem", { name: kind }).click()
   const form = adjustments(page).locator("form")
   await expect(form).toBeVisible()
-  // The opened form takes focus from the Add menu.
   await expect(form.getByLabel("Adjustment")).toBeFocused()
   return form
 }
@@ -136,7 +135,6 @@ test.describe("Scenarios Page", () => {
     await expect(total).toContainText("Total")
     await expect(total).toContainText(/150\s?€/)
 
-    // The adjustments last for the tab, so a reload keeps them.
     await page.reload()
     await expect(adjustments(page).getByRole("listitem")).toHaveCount(2)
     await expect(page.getByText("after 2 adjustments")).toBeVisible()

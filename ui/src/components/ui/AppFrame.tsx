@@ -21,7 +21,6 @@ import { ToastHost } from "./Toast"
 import { TooltipProvider } from "./Tooltip"
 import s from "./kit.module.css"
 
-// Text entry hides the mobile tab bar so the keyboard has the bottom edge to itself.
 const TEXT_ENTRY =
   "input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]):not([type=submit]), textarea, select, [contenteditable='true']"
 
@@ -29,7 +28,6 @@ function isTextEntry(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && target.matches(TEXT_ENTRY)
 }
 
-// The window: sidebar and inset page panel on desktop; panel and tab bar on mobile.
 export function AppFrame({
   isAdmin,
   aiFeatures,
@@ -42,7 +40,6 @@ export function AppFrame({
   isAdmin: boolean
   aiFeatures: AIFeature[]
   modules: Modules
-  // The user's phone tab bar; null for the default.
   tabChoice: PhoneTab[] | null
   uncategorizedCount: number
   onSignOut: () => void
@@ -56,8 +53,6 @@ export function AppFrame({
   const bottomLayer = useBottomLayerActive() || typing
 
   useEffect(() => {
-    // A press that moves focus waits until it ends, so the tab bar never
-    // appears or disappears under the pointer before the click lands.
     let pressing = false
     const onFocusIn = (event: FocusEvent) => {
       if (!pressing) setTyping(isTextEntry(event.target))
@@ -86,7 +81,6 @@ export function AppFrame({
     }
   }, [])
 
-  // The period travels with navigation so every page opens on the same range.
   const periodSearch = useMemo(() => {
     const input = new URLSearchParams(search)
     const output = new URLSearchParams()
@@ -98,7 +92,6 @@ export function AppFrame({
     return query ? `?${query}` : ""
   }, [search])
   const href = (to: string) => `${to}${periodSearch}`
-  // Hover, focus, or touch starts the page download, so it is often ready by the time the click lands.
   const preload = (to: string) => {
     const start = () => preloadRoute(to)
     return { onPointerEnter: start, onFocus: start, onTouchStart: start }
@@ -111,7 +104,6 @@ export function AppFrame({
       }))
     : []
   const tabs = phoneTabs(tabChoice, modules, aiFeatures)
-  // More lists every page the tab bar leaves out, in the sidebar's groups, Uncategorized after the primary pages.
   const more = destinations(modules, aiFeatures).filter((item) => !tabs.includes(item))
   const moreGroups = [PRIMARY, PORTFOLIO_ITEMS, ...GROUPS.map((group) => group.items)]
     .map((section, index) => [
@@ -221,7 +213,6 @@ export function AppFrame({
                             {group.label}
                             <CaretDownIcon aria-hidden="true" />
                           </button>
-                          {/* A collapsed group keeps the current page in view. */}
                           {(open ? group.items : group.items.filter((item) => isActive(item.to, pathname))).map((item) => navLink(item))}
                         </div>
                       )

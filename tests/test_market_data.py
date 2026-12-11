@@ -1,5 +1,3 @@
-"""Market data with an in-process fake of Yahoo and OpenFIGI; all listings are invented."""
-
 import json
 from datetime import date, datetime, time, timedelta
 from typing import Any
@@ -41,16 +39,12 @@ def _ts(moment: datetime) -> int:
 
 
 class FakeMarket:
-    """Yahoo's chart, spark and search endpoints, OpenFIGI's mapping,
-    Parqet's logos and Consorsbank's market data by WKN."""
-
     def __init__(self) -> None:
         self.listings: dict[str, dict[str, Any]] = {}
         self.logos: dict[str, bytes] = {}
         self.spark: dict[str, dict[str, Any]] = {}
         self.figi: dict[str, list[dict[str, str]]] = {}
         self.search: dict[str, list[str]] = {}
-        # WKN → (ISIN, name)
         self.wkns: dict[str, tuple[str, str]] = {}
         self.yahoo_down = False
         self.requests: list[httpx.Request] = []
@@ -65,7 +59,6 @@ class FakeMarket:
         splits: dict[date, tuple[float, float]] | None = None,
         instrument_type: str = "ETF",
     ) -> None:
-        """Bars are closes as Yahoo reports them: adjusted for all later splits."""
         self.listings[symbol] = {
             "bars": bars,
             "currency": currency,
@@ -159,7 +152,7 @@ class Clock:
 
 @pytest.fixture
 def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
-    clock = Clock(_at(date(2026, 12, 3), 12))  # a Thursday
+    clock = Clock(_at(date(2026, 12, 3), 12))
     monkeypatch.setattr(market_data, "_now", lambda: clock.now)
     return clock
 
@@ -256,17 +249,16 @@ def _closes(db: Session, instrument: Instrument) -> dict[date, int]:
 
 
 def test_backfill_stores_unadjusted_closes_of_finished_days(engine, market, clock):
-    # A 4:1 split on 2026-11-25: Yahoo reports earlier closes divided by 4.
     market.listing(
         "AAA.DE",
         {
-            date(2025, 12, 31): 25.0,  # before the backfill window
-            date(2026, 11, 20): 25.1200008392334,  # float32 of 25.12
+            date(2025, 12, 31): 25.0,
+            date(2026, 11, 20): 25.1200008392334,
             date(2026, 11, 23): None,
             date(2026, 11, 24): 26.3799991607666,
             date(2026, 11, 25): 104.0,
             date(2026, 12, 2): 103.27999877929688,
-            date(2026, 12, 3): 103.5,  # today, still trading at noon
+            date(2026, 12, 3): 103.5,
         },
         splits={date(2026, 11, 25): (4.0, 1.0)},
     )
@@ -286,14 +278,13 @@ def test_backfill_stores_unadjusted_closes_of_finished_days(engine, market, cloc
         assert instrument.prices_synced_through == date(2026, 12, 2)
         assert _splits(db, instrument) == [(date(2026, 11, 25), 4, 1)]
 
-        clock.now = _at(date(2026, 12, 3), 18)  # Xetra's close is final
+        clock.now = _at(date(2026, 12, 3), 18)
         market_data.backfill_prices(db, instrument, client=client)
 
         assert _closes(db, instrument)[date(2026, 12, 3)] == 103_500_000
         assert instrument.prices_synced_through == date(2026, 12, 3)
         db.commit()
 
-        # A later sync fetches only recent days, without the split.
         clock.now = _at(date(2026, 12, 10), 18)
         market_data.run_market_daily_sync(engine, client=client)
         assert _splits(db, instrument) == [(date(2026, 11, 25), 4, 1)]
@@ -313,7 +304,6 @@ def test_backfill_keeps_a_split_in_the_lead_before_the_first_buy(engine, market,
 
         market_data.backfill_prices(db, instrument, client=client)
 
-        # The close a week before the buy is stored as traded, before the split.
         assert _closes(db, instrument)[date(2026, 7, 3)] == 100_000_000
         assert _splits(db, instrument) == [(date(2026, 7, 6), 2, 1)]
 
@@ -349,7 +339,6 @@ def test_backfill_keeps_a_split_in_the_lead_before_the_first_buy(engine, market,
         ),
         pytest.param(
             {
-                # The latest buy was at 50.00 before a 2:1 split.
                 "buy": (date(2026, 11, 20), "50"),
                 "figi": [("DDD", "Open-End Fund")],
                 "listings": {
@@ -426,7 +415,6 @@ def test_set_instrument_symbol_validates_then_replaces_history(engine, market, c
         instrument = _instrument(db, yahoo_symbol="OLD.DE", symbol_status="resolved")
         alice = _user(db)
         _trade(db, alice, instrument, date(2026, 11, 30), price="98")
-        # Another user's later buy is neither checked nor revealed.
         _trade(db, _user(db, "bob"), instrument, date(2026, 12, 1), price="500")
         old_closes = {date(2026, 11, 28): 1_000_000, date(2026, 11, 30): 1_000_000}
         db.add_all(
@@ -462,9 +450,7 @@ def test_daily_sync_catches_up_and_skips_closed_positions(engine, market, clock)
     market.listing("EARLY.DE", {date(2026, 11, d): 30.0 for d in (5, 20, 30)})
     market.listing("NEW.DE", {date(2026, 11, 26): 40.0, date(2026, 12, 3): 41.0})
     market.figi["XX0000000004"] = [{"ticker": "NEW", "securityType": "ETP"}]
-    # Yahoo now quotes this resolved listing in another currency.
     market.listing("FLIP.DE", dict.fromkeys(days, 50.0), currency="GBP")
-    # Frankfurt trades until 22:00, so its close for today is final later.
     market.listing("LATE.F", dict.fromkeys(days, 60.0))
     with Session(engine, expire_on_commit=False) as db:
         account = _user(db)
@@ -478,7 +464,6 @@ def test_daily_sync_catches_up_and_skips_closed_positions(engine, market, clock)
         _trade(db, account, open_, date(2026, 11, 20))
         _trade(db, account, sold, date(2026, 11, 20))
         _trade(db, account, sold, date(2026, 11, 25), kind="sell")
-        # An earlier transaction arrives after its prices were synced.
         _trade(db, account, early, date(2026, 11, 10))
         _trade(db, _user(db, "bob"), new, date(2026, 11, 26), price="40")
         _trade(db, account, flip, date(2026, 11, 20))
@@ -503,7 +488,6 @@ def test_daily_sync_catches_up_and_skips_closed_positions(engine, market, clock)
 
     with Session(engine) as db:
         assert _closes(db, late)[today] == 60_000_000
-        # The 5-day overlap rewrites late corrections but not older closes.
         assert _closes(db, open_) == {days[0]: 1} | dict.fromkeys(days[1:], 10_000_000)
         assert not market.chart_requests("SOLD.DE")
         assert _closes(db, sold) == dict.fromkeys(days[:3], 1)
@@ -520,7 +504,6 @@ def test_daily_sync_catches_up_and_skips_closed_positions(engine, market, clock)
             date(2026, 12, 3): 41_000_000,
         }
         assert _closes(db, flip) == dict.fromkeys(days[:3], 1)
-        # Each cursor stops at the newest close received.
         synced_through = db.scalars(
             select(Instrument.prices_synced_through).order_by(Instrument.id)
         ).all()
@@ -558,7 +541,6 @@ def test_intraday_cache_expiry_follows_xetra_hours(market, clock):
             )
         }
 
-        # Cached for 15 minutes, then fetched again.
         market.spark["AAA.DE"]["timestamp"].append(_ts(_at(today, 9, 30)))
         market.spark["AAA.DE"]["close"].append(10.7)
         clock.now += timedelta(minutes=14)
@@ -577,7 +559,6 @@ def test_intraday_cache_expiry_follows_xetra_hours(market, clock):
         )
         assert spark_requests() == 2
 
-        # A failed fetch serves the previous entry and waits a full TTL.
         market.yahoo_down = True
         clock.now += timedelta(minutes=15)
         assert market_data.intraday_series(["AAA.DE"], "1d", client=client)["AAA.DE"][
@@ -587,8 +568,6 @@ def test_intraday_cache_expiry_follows_xetra_hours(market, clock):
         market_data.intraday_quotes(["AAA.DE"], client=client)
         assert spark_requests() == 3
 
-        # After the close an entry from the session, or a missing one, is
-        # fetched once and then stays until the next session.
         market.yahoo_down = False
         clock.now = _at(today, 18, 30)
         assert "AAA.DE" in market_data.intraday_quotes(["AAA.DE"], client=client)
@@ -598,22 +577,19 @@ def test_intraday_cache_expiry_follows_xetra_hours(market, clock):
         assert "AAA.DE" in market_data.intraday_series(["AAA.DE"], "5d", client=client)
         assert spark_requests() == 5
 
-        # A session in between makes it stale, even if no one asked during it;
-        # a failed fetch is tried again after the TTL.
         market.yahoo_down = True
-        clock.now = _at(date(2026, 12, 4), 20)  # Friday evening
+        clock.now = _at(date(2026, 12, 4), 20)
         market_data.intraday_series(["AAA.DE"], "5d", client=client)
         assert spark_requests() == 6
         market.yahoo_down = False
         clock.now += timedelta(minutes=15)
         market_data.intraday_series(["AAA.DE"], "5d", client=client)
         assert spark_requests() == 7
-        clock.now = _at(date(2026, 12, 5), 12)  # Saturday
+        clock.now = _at(date(2026, 12, 5), 12)
         market_data.intraday_series(["AAA.DE"], "5d", client=client)
         assert spark_requests() == 7
 
-        # The next session refreshes it; one request takes at most 20 symbols.
-        clock.now = _at(date(2026, 12, 7), 10)  # Monday
+        clock.now = _at(date(2026, 12, 7), 10)
         market_data.intraday_series(["AAA.DE"], "5d", client=client)
         assert spark_requests() == 8
         symbols = [f"S{n}.DE" for n in range(24)]
@@ -653,7 +629,6 @@ def test_logos_are_kept_once_found_and_asked_for_monthly(engine, market, clock):
             too_big: (None, False),
         }
 
-        # A logo is never fetched again; a missing one after 30 days.
         market.logos[missing] = PNG
         clock.now += timedelta(days=29)
         market_data.run_market_daily_sync(engine, client=client)
@@ -662,7 +637,6 @@ def test_logos_are_kept_once_found_and_asked_for_monthly(engine, market, clock):
         market_data.run_market_daily_sync(engine, client=client)
         assert sorted(logo_requests()[4:]) == [missing, not_png, too_big]
 
-        # When Parqet can't be reached, the next run asks again.
         with Session(engine) as db:
             db.add(Instrument(isin="XX0000000055", symbol_status="unresolved"))
             db.commit()
@@ -710,7 +684,6 @@ def test_a_booked_security_gets_its_logo_served_by_the_app(
 
     instrument_id = buy(isin)
 
-    # Fetched after the response.
     listed = client.get("/api/portfolio/transactions").json()["transactions"]
     assert listed[0]["instrument"]["has_logo"] is True
     logo = client.get(f"/api/portfolio/instruments/{instrument_id}/logo")
@@ -723,7 +696,6 @@ def test_a_booked_security_gets_its_logo_served_by_the_app(
     )
     assert again.status_code == 304
 
-    # Only securities the user books or prices are visible.
     unbooked = Instrument(isin="US0378331005", symbol_status="unresolved", logo_png=PNG)
     db_session.add(unbooked)
     db_session.commit()
@@ -731,7 +703,6 @@ def test_a_booked_security_gets_its_logo_served_by_the_app(
         client.get(f"/api/portfolio/instruments/{unbooked.id}/logo").status_code == 404
     )
 
-    # A security without a Yahoo listing gets its logo too.
     unlisted = Instrument(isin="US5949181045", symbol_status="unresolved")
     db_session.add(unlisted)
     db_session.commit()
@@ -762,5 +733,4 @@ def test_a_benchmark_is_synced_from_the_users_first_booking(engine, market, cloc
         clock.now = _at(date(2026, 12, 3), 18, 5)
         market_data.run_market_daily_sync(engine, client=client)
     with Session(engine) as db:
-        # From a week before the first booking, as for a booked security.
         assert sorted(_closes(db, benchmark)) == days[2:]

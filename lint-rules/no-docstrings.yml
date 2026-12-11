@@ -1,0 +1,38 @@
+id: no-docstrings
+language: python
+ignores:
+  - alembic/versions/*.py
+severity: error
+message: "Docstring: put the knowledge in a name, a type, a test, or a lint rule message, or delete it."
+note: >-
+  Keep a docstring only where code reads it at runtime, such as an Assistant tool
+  or change kind whose docstring is its description for the model, and put
+  `# ast-grep-ignore: no-docstrings` on the line above it. Migrations keep the
+  header Alembic shows in their history.
+rule:
+  kind: expression_statement
+  nthChild:
+    position: 1
+    ofRule:
+      not:
+        kind: comment
+  has:
+    any:
+      - kind: concatenated_string
+      - kind: string
+        not:
+          has:
+            kind: interpolation
+      - kind: parenthesized_expression
+        has:
+          any:
+            - kind: string
+            - kind: concatenated_string
+  inside:
+    any:
+      - kind: module
+      - kind: block
+        inside:
+          any:
+            - kind: function_definition
+            - kind: class_definition

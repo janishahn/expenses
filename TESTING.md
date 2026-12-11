@@ -46,6 +46,7 @@ Expenses keeps a small test suite. A check that a static tool can make belongs i
 - ty type-checks `src`. `ty-baseline.json` lists the errors that existed when the checker was added, and new code adds none. Fix an error that the gate reports on a line you changed, and a listed error on a line you edit: the baseline matches errors by rule and position, so a new error of the same kind there stays hidden. After you fix a listed error, or when an edit only moves one, run `uv run ty check --baseline ty-baseline.json --update-baseline` and commit the smaller baseline. ty is pinned to an exact version because its releases before 1.0 can change results; update the pin and the baseline together.
 - Ruff adds rules for likely bugs, async code, string-built SQL, server-clock dates where `local_today()` or `local_now()` belongs, commented-out code, blanket suppressions, swallowed exceptions, stray prints, and unused arguments. A function may branch at most 25 ways; the few older functions above that carry `# noqa: C901` until they are split.
 - ast-grep checks project rules from `lint-rules/` that the other linters cannot express, such as dividing cents with `/`.
+- ast-grep, Oxlint, and the CSS check reject comments and docstrings; only tool directives stay, and docstrings that code reads at runtime, such as Assistant tool descriptions, carry `# ast-grep-ignore: no-docstrings`.
 - `lint-imports` orders every backend package in layers, from top to bottom: `cli`; `app`; `api` and the `recurrence` scheduler; `ai`, `exporters`, `importers`, and `reports`; `services`; `auth`, `infra`, and `schemas`; `db`; `core`. A module never imports from a layer above it, and packages that share a layer never import each other.
 - Oxlint, TypeScript strict mode, and the local design rules check the web app. Lint warnings fail the gate like errors. Oxlint runs with type information, so it also flags unhandled promises and switches that miss a case. It also checks keyboard access, import cycles, and branching; the same limit of 25 applies, and older components above it carry a disable comment.
 - Localization checks require German entries for literal backend `translate()` calls, HTTP error details, and registered iOS catalog keys, and check that web, backend, and iOS translations preserve placeholders. TypeScript checks web message keys and variables, and Oxlint checks literal JSX copy in visible text and named accessible or display props. The Linux gate also checks simple iOS UI literals in `AppLanguage.text`, `Text`, `Label`, `Button`, `navigationTitle`, and `accessibilityLabel` against the catalog. Build iOS in Xcode to register new keys, including interpolated and other complex Swift expressions.
@@ -69,7 +70,7 @@ A bug fix does not add a test for its one case by default.
 
 - First make the class of bug impossible where a type, a lint rule, or a schema can do it.
 - If the bug breaks one of the rules above, extend the test that checks that rule so it would have failed. Add a test only when no test checks that rule yet.
-- Otherwise, document the intended behavior next to the code or in the relevant project document, and rely on review.
+- Otherwise, make the intended behavior clear through names and types, and rely on review.
 - Delete a test when the code path it guarded no longer exists.
 
 ### Browser tests

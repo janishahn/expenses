@@ -1,11 +1,9 @@
 import { expect, test } from "./fixtures"
 import { createBooking, createDepot, loginAsIsolatedUser, setModules } from "./helpers"
 
-// Real ISINs the offline market does not list, so their names stay the ISINs.
 const FIRST = "DE0005933931"
 const SECOND = "US0378331005"
 
-// Amounts group thousands with a narrow space and end in a no-break space and €.
 function eur(text: string): RegExp {
   return new RegExp(text.replace("+", "\\+").replace(/ /g, "\\s"))
 }
@@ -18,7 +16,6 @@ function cents(amount: number, sign = ""): RegExp {
 test.describe("Portfolio dividends", () => {
   test("adds each security's dividends up to the month's total, compares the year with the last, and sums up a year", async ({ page }) => {
     const year = new Date().getFullYear()
-    // Mid-June, so the comparison window is the same on every day the test runs.
     await page.clock.setFixedTime(new Date(`${year}-06-15T12:00:00`))
     await page.goto("/")
     const { request, csrfToken } = await loginAsIsolatedUser(page)
@@ -30,13 +27,10 @@ test.describe("Portfolio dividends", () => {
     await book({ kind: "dividend", occurred_on: `${year}-01-01`, isin: SECOND, gross_cents: 500, net_cents: 500 })
     await book({ kind: "fee", occurred_on: `${year}-01-01`, fee_cents: 250, net_cents: -250 })
     await book({ kind: "dividend", occurred_on: `${year - 1}-01-01`, isin: FIRST, gross_cents: 400, net_cents: 400 })
-    // After 15 June, so outside the comparison window.
     await book({ kind: "dividend", occurred_on: `${year - 1}-07-01`, isin: SECOND, gross_cents: 300, net_cents: 300 })
-    // Last year, a round trip in FIRST (a closed position with a 20 € gain) and SECOND still held.
     await book({ kind: "buy", occurred_on: `${year - 1}-02-02`, isin: FIRST, quantity_e8: 10e8, price_micros: 10e6, gross_cents: 10_000, net_cents: -10_000 })
     await book({ kind: "sell", occurred_on: `${year - 1}-03-02`, isin: FIRST, quantity_e8: 10e8, price_micros: 12e6, gross_cents: 12_000, net_cents: 12_000 })
     await book({ kind: "buy", occurred_on: `${year - 1}-02-02`, isin: SECOND, quantity_e8: 5e8, price_micros: 20e6, gross_cents: 10_000, net_cents: -10_000 })
-    // The estimate and the year's gain follow the server's date, which the browser clock does not fix.
     const income = (await (await request.get("/api/portfolio/dividend-income")).json()) as {
       projected_gross_cents: number
       holdings: Array<{ instrument: { isin: string }; dividend_yield: number | null; yield_on_cost: number | null }>
@@ -52,14 +46,11 @@ test.describe("Portfolio dividends", () => {
     const strip = page.locator("section").filter({ has: page.getByRole("button", { name: "Gross dividends" }) })
     const [dividends, gross, estimate] = [0, 1, 2].map((index) => strip.locator(":scope > div").nth(index))
     await expect(dividends).toContainText(eur("15,00 €"))
-    // The same window a year earlier: 4 € then, so 11 € more now.
     await expect(dividends).toContainText(new RegExp(`${eur("+11 €").source} vs 1 Jan – 15 Jun ${year - 1}`))
-    // Only the dividends' own tax; the fee booking stays out of the strip.
     await expect(gross).toContainText(eur("16,00 €"))
     await expect(gross).toContainText(eur("Tax 1,00 €"))
     await expect(estimate).toContainText(cents(income.projected_gross_cents))
 
-    // Each security's January adds up to the server's January.
     const chart = page.getByRole("region", { name: "By month" })
     await chart.getByRole("button", { name: "Chart options" }).click()
     await page.getByRole("menuitemcheckbox", { name: "Show as table" }).click()
@@ -81,7 +72,6 @@ test.describe("Portfolio dividends", () => {
     await expect(payments.getByRole("listitem")).toHaveCount(2)
     await expect(payments.getByRole("listitem", { name: FIRST })).toContainText(eur("+4,00 €"))
     await expect(payments.getByRole("listitem", { name: SECOND })).toContainText(eur("+3,00 €"))
-    // The security still held paid in the last 12 months; without a price it has no current yield.
     const held = income.holdings.find((entry) => entry.instrument.isin === SECOND)
     expect(held?.dividend_yield).toBeNull()
     const onCost = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format((held?.yield_on_cost ?? 0) * 100)
@@ -95,7 +85,6 @@ test.describe("Portfolio dividends", () => {
     const [gain, realized] = [0, 1].map((index) => yearStrip.locator(":scope > div").nth(index))
     await expect(gain).toContainText(lastYear ? cents(lastYear.gain_cents, lastYear.gain_cents > 0 ? "+" : lastYear.gain_cents < 0 ? "−" : "") : "–")
     await expect(realized).toContainText(eur("+20,00 €"))
-    // The year's value adds up: opening value, net invested and the strip's gain make the closing value.
     const value = page.getByRole("region", { name: "Value" })
     await expect(value).toContainText(cents(summary.value!.start_value_cents))
     await expect(value).toContainText(cents(summary.value!.net_invested_cents, summary.value!.net_invested_cents > 0 ? "+" : summary.value!.net_invested_cents < 0 ? "−" : ""))

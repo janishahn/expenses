@@ -1,9 +1,5 @@
 import type { Page } from "@playwright/test"
 
-// DOM measurements that hold on every canonical route (DESIGN.md, Accessibility and State):
-// amounts never truncate, icon-only buttons centre their glyph, controls reach the minimum
-// hit target, no two controls' hit areas overlap, and row fills keep rounded corners round.
-// Returns one message per violation.
 export function layoutViolations(page: Page, minTarget: 24 | 44): Promise<string[]> {
   return page.evaluate((min) => {
     const CONTROL = [
@@ -34,11 +30,7 @@ export function layoutViolations(page: Page, minTarget: 24 | 44): Promise<string
       element.closest(".sr-only, [aria-hidden=true], [inert]") !== null ||
       getComputedStyle(element).visibility === "hidden"
 
-    // The part of a box that its clipping ancestors show now (`visible`), or can ever show:
-    // then a scroller clips to its scrollable content, so a control scrolled out of view
-    // still counts whole.
     const clip = (element: Element, box: Box, visible: boolean): Box | null => {
-      // Past a scroller, outer clips cut the scroller rather than its scrolled content.
       const result = { ...box }
       let scrolledX = false
       let scrolledY = false
@@ -61,7 +53,6 @@ export function layoutViolations(page: Page, minTarget: 24 | 44): Promise<string
       return result.right - result.left > 0.5 && result.bottom - result.top > 0.5 ? result : null
     }
 
-    // A control's hit area: its box, grown by any absolutely positioned ::before or ::after.
     const hitArea = (element: Element, visible: boolean): Box | null => {
       const rect = element.getBoundingClientRect()
       if (rect.width === 0 || rect.height === 0) return null
@@ -87,7 +78,6 @@ export function layoutViolations(page: Page, minTarget: 24 | 44): Promise<string
       return clip(element, box, visible)
     }
 
-    // Amounts never truncate: no clipped element whose text holds an amount.
     const truncated = (element: Element) =>
       !hidden(element) &&
       Boolean(element.textContent?.includes("€")) &&
@@ -107,9 +97,7 @@ export function layoutViolations(page: Page, minTarget: 24 | 44): Promise<string
       if (now) shown.set(control, now)
     }
 
-    // Hit target size, and for icon-only buttons a centred glyph.
     const checkControl = (control: Element, area: Box) => {
-      // Text links inside running text take the line's height (WCAG 2.5.8, inline exception).
       const inline = getComputedStyle(control).display === "inline" && control.tagName === "A"
       const width = area.right - area.left
       const height = area.bottom - area.top
@@ -127,8 +115,6 @@ export function layoutViolations(page: Page, minTarget: 24 | 44): Promise<string
     }
     for (const [control, area] of areas) checkControl(control, area)
 
-    // A row's hover or selection fill that reaches a rounded corner takes that corner's radius,
-    // unless an ancestor clips it: otherwise the fill paints a square corner over the round one.
     const corners = [
       ["Top", "Left"],
       ["Top", "Right"],
@@ -141,7 +127,6 @@ export function layoutViolations(page: Page, minTarget: 24 | 44): Promise<string
       for (let parent = row.parentElement; parent; parent = parent.parentElement) {
         const style = getComputedStyle(parent)
         if (style.overflowX !== "visible" || style.overflowY !== "visible") return
-        // Only a painted surface shows its corners; a flat list keeps the radius but no fill or ring.
         const painted = style.backgroundColor !== "rgba(0, 0, 0, 0)" || style.boxShadow !== "none"
         if (!painted || corners.every(([y, x]) => px(style[`border${y}${x}Radius`]) < 4)) continue
         const outer = parent.getBoundingClientRect()
@@ -157,7 +142,6 @@ export function layoutViolations(page: Page, minTarget: 24 | 44): Promise<string
     }
     for (const row of document.body.querySelectorAll("[data-clickable], [aria-selected=true]")) checkRowCorners(row)
 
-    // No two hit areas overlap where they show, unless one control sits inside the other.
     const entries = [...shown]
     for (let i = 0; i < entries.length; i++) {
       for (let j = i + 1; j < entries.length; j++) {

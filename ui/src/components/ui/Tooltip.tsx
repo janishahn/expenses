@@ -3,7 +3,6 @@ import { Tooltip as TooltipPrimitive } from "radix-ui"
 import clsx from "clsx"
 import s from "./kit.module.css"
 
-// The first tooltip waits; neighbours then open instantly (skipDelayDuration).
 export function TooltipProvider({ children }: { children: ReactNode }) {
   return (
     <TooltipPrimitive.Provider delayDuration={500} skipDelayDuration={400}>
@@ -26,7 +25,6 @@ export function Tooltip({
       <TooltipPrimitive.Trigger
         asChild
         onFocus={(event) => {
-          // Only keyboard focus opens the tooltip, not a dialog focusing its first button after a click.
           if (!event.currentTarget.matches(":focus-visible")) event.preventDefault()
         }}
       >

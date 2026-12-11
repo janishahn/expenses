@@ -13,7 +13,6 @@ async function openImportPage(page: Page): Promise<void> {
   await expect(page.locator("main h1")).toHaveText("Legacy SQLite import")
 }
 
-// The importer reads the old single-user schema, so build a small one with Python's sqlite3.
 function createLegacyDatabase(path: string, category: string): void {
   const script = [
     "import sqlite3, sys",

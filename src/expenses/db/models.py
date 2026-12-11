@@ -112,12 +112,6 @@ class AssistantChat(Base):
 
 
 class AssistantTurn(Base):
-    """One question and the assistant's work on it.
-
-    items_json is what the chat shows; messages_json holds the model messages the
-    turn added to the conversation, which later turns send as history.
-    """
-
     __tablename__ = "assistant_turns"
     __table_args__ = (UniqueConstraint("chat_id", "seq"),)
 
@@ -130,17 +124,11 @@ class AssistantTurn(Base):
     items_json: Mapped[str] = mapped_column(Text, nullable=False)
     messages_json: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False)
-    # What a failed turn told the user; null for other turns.
     error_message: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
 
 class AssistantTurnImage(Base):
-    """An image sent with a turn's question, stored once as the JPEG the model reads.
-
-    The turn's messages_json leaves it out; history puts it back after the question.
-    """
-
     __tablename__ = "assistant_turn_images"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -151,17 +139,9 @@ class AssistantTurnImage(Base):
 
 
 class AssistantAction(Base):
-    """A change the Assistant proposed, and what undoes it once applied.
-
-    plan_json is exactly what the approval card shows. The row stays while its chat
-    does, and after that until it is older than the user keeps chats, so the
-    Assistant can still undo the change.
-    """
-
     __tablename__ = "assistant_actions"
     __table_args__ = (
         Index("ix_assistant_actions_user_created", "user_id", "created_at"),
-        # Some backends reuse tool call ids across turns, so they are not unique.
         Index("ix_assistant_actions_chat_call", "chat_id", "tool_call_id"),
     )
 
@@ -175,7 +155,6 @@ class AssistantAction(Base):
     summary: Mapped[str] = mapped_column(String(200), nullable=False)
     plan_json: Mapped[str] = mapped_column(Text, nullable=False)
     undo_json: Mapped[Optional[str]] = mapped_column(Text)
-    # proposed, applied, dismissed, failed, or undone
     status: Mapped[str] = mapped_column(String(20), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     decided_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
@@ -344,8 +323,6 @@ class Category(Base, TimestampMixin):
     type: Mapped[TransactionType] = mapped_column(
         SAEnum(TransactionType), nullable=False
     )
-    # A palette slot from 1 to CATEGORY_COLOR_SLOTS; new categories without one
-    # get a slot in `_assign_category_colors`.
     color: Mapped[int] = mapped_column(Integer, nullable=False)
     icon: Mapped[Optional[str]] = mapped_column(String(50))
     order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -374,9 +351,6 @@ class Category(Base, TimestampMixin):
 
 @event.listens_for(Session, "before_flush")
 def _assign_category_colors(session: Session, _flush_context, _instances) -> None:
-    """Gives each new category without a color the slot least used by the
-    user's active categories of its type (the lowest slot on a tie), so every
-    creation path spreads colors the same way."""
     pending = [
         obj for obj in session.new if isinstance(obj, Category) and obj.color is None
     ]
@@ -396,7 +370,6 @@ def _assign_category_colors(session: Session, _flush_context, _instances) -> Non
                 )
                 usage[scope] = Counter(stored)
             counts = usage[scope]
-            # min keeps the first, so the lowest slot wins a tie.
             slot = min(range(1, CATEGORY_COLOR_SLOTS + 1), key=counts.__getitem__)
             category.color = slot
             counts[slot] += 1
@@ -890,7 +863,6 @@ class LLMJob(Base):
     input_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     entity_type: Mapped[Optional[str]] = mapped_column(String(40))
     entity_id: Mapped[Optional[int]] = mapped_column(Integer)
-    # The Assistant chat a turn ran in. Usage outlives the chat, so there is no foreign key.
     chat_id: Mapped[Optional[str]] = mapped_column(String(32))
     input_json: Mapped[Optional[str]] = mapped_column(Text)
     output_json: Mapped[Optional[str]] = mapped_column(Text)
@@ -905,7 +877,6 @@ class LLMJob(Base):
     usage_tool_call_count: Mapped[Optional[int]] = mapped_column(Integer)
     usage_cost_decimal: Mapped[Optional[str]] = mapped_column(String(80))
     usage_cost_unit: Mapped[Optional[str]] = mapped_column(String(40))
-    # The configured backend's name; llm_provider is its kind.
     backend: Mapped[Optional[str]] = mapped_column(String(32))
     llm_provider: Mapped[Optional[str]] = mapped_column(String(40))
     provider_name: Mapped[Optional[str]] = mapped_column(String(80))
@@ -1044,7 +1015,6 @@ class ReceiptAttachment(Base, TimestampMixin):
     mime_type: Mapped[str] = mapped_column(String(100), nullable=False)
     size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
     sha256_hex: Mapped[str] = mapped_column(String(64), nullable=False)
-    # Null: never read, because the file is not an image or the feature was off.
     items_status: Mapped[Optional[str]] = mapped_column(String(12))
     items_error: Mapped[Optional[str]] = mapped_column(Text)
 
@@ -1061,8 +1031,6 @@ class ReceiptAttachment(Base, TimestampMixin):
 
 
 class ReceiptItem(Base):
-    """One line read from a receipt image. Details its transaction; never adds to it."""
-
     __tablename__ = "receipt_items"
     __table_args__ = (
         Index("ix_receipt_items_attachment", "attachment_id"),
@@ -1081,7 +1049,6 @@ class ReceiptItem(Base):
     position: Mapped[int] = mapped_column(Integer, nullable=False)
     label: Mapped[str] = mapped_column(Text, nullable=False)
     product: Mapped[str] = mapped_column(String(80), nullable=False)
-    # A name the owner typed; the nightly merge never renames it away.
     product_named_by_user: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("0")
     )
@@ -1097,8 +1064,6 @@ class ReceiptItem(Base):
 
 
 class Instrument(Base):
-    """A security by ISIN, shared by all users. Name and kind stay null until known."""
-
     __tablename__ = "instruments"
     __table_args__ = (
         UniqueConstraint("isin", name="uq_instruments_isin"),
@@ -1122,19 +1087,13 @@ class Instrument(Base):
     )
     symbol_checked_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     prices_synced_through: Mapped[Optional[date]] = mapped_column(Date)
-    # The issuer's logo as PNG, fetched by ISIN and kept once found; loaded
-    # only when read.
     logo_png: Mapped[Optional[bytes]] = mapped_column(LargeBinary, deferred=True)
     logo_checked_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     has_logo: Mapped[bool] = column_property(logo_png.is_not(None))
-    # The German securities number, kept once a statement shows it with the
-    # ISIN, so a holdings file listing only WKNs finds the security.
     wkn: Mapped[Optional[str]] = mapped_column(String(6), index=True)
 
 
 class PriceDaily(Base):
-    """Unadjusted daily closing price of an instrument's Yahoo listing, in EUR micros."""
-
     __tablename__ = "price_daily"
     __table_args__ = (CheckConstraint("close_micros > 0", name="ck_price_daily_close"),)
 
@@ -1146,9 +1105,6 @@ class PriceDaily(Base):
 
 
 class InstrumentSplit(Base):
-    """A split of an instrument's Yahoo listing: from `split_on` on, its closes
-    are in the new shares, `numerator` new per `denominator` old."""
-
     __tablename__ = "instrument_splits"
     __table_args__ = (
         CheckConstraint(
@@ -1165,9 +1121,6 @@ class InstrumentSplit(Base):
 
 
 class PortfolioPreference(Base):
-    """Module switches and the phone tab bar. No row means expenses on, portfolio
-    off, and the default tabs."""
-
     __tablename__ = "portfolio_preferences"
     __table_args__ = (
         CheckConstraint(
@@ -1185,21 +1138,13 @@ class PortfolioPreference(Base):
     expenses_enabled: Mapped[bool] = mapped_column(
         Boolean, default=True, nullable=False
     )
-    # A JSON list of tab ids in order; null for the default.
     phone_tabs_json: Mapped[Optional[str]] = mapped_column(Text)
-    # The security the performance chart compares against; the market sync
-    # tracks it like a booked one.
     benchmark_instrument_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("instruments.id", ondelete="SET NULL")
     )
 
 
 class PortfolioAccount(Base):
-    """A depot. Its transactions are recorded against it; cash lives elsewhere.
-
-    A paper depot never counts in the real totals.
-    """
-
     __tablename__ = "portfolio_accounts"
     __table_args__ = (
         UniqueConstraint("user_id", "name", name="uq_portfolio_accounts_user_name"),
@@ -1223,24 +1168,11 @@ class PortfolioAccount(Base):
     kind: Mapped[str] = mapped_column(
         String(10), nullable=False, default="real", server_default="real"
     )
-    # The bank's number of the depot, read from its statements to route an
-    # upload; a paper depot has none.
     depot_number: Mapped[Optional[str]] = mapped_column(String(40))
 
 
 class PortfolioTransaction(Base):
-    """One booking in a depot, the source of truth for holdings and performance.
-
-    gross, fee and tax are magnitudes (tax is negative for a refund). net_cents is
-    the broker's signed cash effect on the settlement account and is authoritative.
-
-    The ledger also derives transient bookings from holdings snapshots and
-    gaps (see `ledger.derive_entries`): never stored, with a negative id and
-    the `reason` they were derived for.
-    """
-
     __tablename__ = "portfolio_transactions"
-    # The derived bookings' plain attributes below are not columns.
     __allow_unmapped__ = True
     __table_args__ = (
         UniqueConstraint(
@@ -1291,19 +1223,12 @@ class PortfolioTransaction(Base):
 
     instrument: Mapped[Optional[Instrument]] = relationship("Instrument")
 
-    # Derived bookings only: why (`ledger.DerivedReason`), the snapshot that
-    # shows the difference, and for missing shares the sale or transfer out
-    # they precede.
     reason: Optional[str] = None
     snapshot_id: Optional[int] = None
     sale_id: Optional[int] = None
 
 
 class PortfolioHoldingSnapshot(Base):
-    """A depot's holdings as its bank reported them at the end of a day, from
-    a holdings file. The ledger derives the differences to its bookings;
-    a snapshot is deleted, never edited."""
-
     __tablename__ = "portfolio_holding_snapshots"
     __table_args__ = (
         UniqueConstraint(
@@ -1330,9 +1255,7 @@ class PortfolioHoldingSnapshot(Base):
     )
     taken_on: Mapped[date] = mapped_column(Date, nullable=False)
     source: Mapped[str] = mapped_column(String(20), nullable=False)
-    # The file's hash, so the same file is not imported twice.
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    # The decimals the file gives quantities in: the ledger compares at them.
     quantity_decimals: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
@@ -1345,9 +1268,6 @@ class PortfolioHoldingSnapshot(Base):
 
 
 class PortfolioHoldingSnapshotPosition(Base):
-    """One security in a holdings snapshot, with its cost as the bank reports
-    it (Einstandswert, fees included)."""
-
     __tablename__ = "portfolio_holding_snapshot_positions"
     __table_args__ = (
         CheckConstraint(
@@ -1371,8 +1291,6 @@ class PortfolioHoldingSnapshotPosition(Base):
 
 
 class PortfolioManualPrice(Base):
-    """A user's own price for an instrument on a date; it overrides stored closes."""
-
     __tablename__ = "portfolio_manual_prices"
     __table_args__ = (
         UniqueConstraint(
@@ -1396,10 +1314,6 @@ class PortfolioManualPrice(Base):
 
 
 class MarketSeries(Base):
-    """A Yahoo price series that needs no ISIN, shared by all users: a CFD's
-    underlying such as GC=F or BTC-USD, or an exchange rate such as USDEUR=X.
-    Its closes are in `currency`."""
-
     __tablename__ = "market_series"
     __table_args__ = (UniqueConstraint("symbol", name="uq_market_series_symbol"),)
 
@@ -1411,8 +1325,6 @@ class MarketSeries(Base):
 
 
 class MarketSeriesClose(Base):
-    """A daily close of a market series in micros of its currency, as traded."""
-
     __tablename__ = "market_series_closes"
     __table_args__ = (
         CheckConstraint("close_micros > 0", name="ck_market_series_closes_close"),
@@ -1426,13 +1338,6 @@ class MarketSeriesClose(Base):
 
 
 class PortfolioCfd(Base):
-    """A contract for difference in a paper depot: a long or short position on
-    a market series, held with a margin.
-
-    Its result is direction × units × (price − open price) in the underlying's
-    currency; its value is the margin plus that result, each in euros at the
-    day's rate. A closed one keeps its close price."""
-
     __tablename__ = "portfolio_cfds"
     __table_args__ = (
         CheckConstraint(
@@ -1469,10 +1374,8 @@ class PortfolioCfd(Base):
     )
     direction: Mapped[str] = mapped_column(String(5), nullable=False)
     units_e8: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    # In the underlying's currency.
     open_price_micros: Mapped[int] = mapped_column(BigInteger, nullable=False)
     opened_on: Mapped[date] = mapped_column(Date, nullable=False)
-    # The money put up, in `margin_currency` (a broker's account currency).
     margin_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
     margin_currency: Mapped[str] = mapped_column(String(3), nullable=False)
     closed_on: Mapped[Optional[date]] = mapped_column(Date)
@@ -1484,10 +1387,6 @@ class PortfolioCfd(Base):
 
 
 class PortfolioCfdFee(Base):
-    """A charge on a paper depot's CFDs of one underlying, such as overnight
-    financing, in euro cents. Brokers report such fees per underlying, so it
-    belongs to no single position; it lowers the depot's value from its day."""
-
     __tablename__ = "portfolio_cfd_fees"
     __table_args__ = (
         CheckConstraint("amount_cents > 0", name="ck_portfolio_cfd_fees_amount"),
@@ -1513,8 +1412,6 @@ class PortfolioCfdFee(Base):
 
 
 class PortfolioInstrumentSetting(Base):
-    """A user's own note and tag for a security."""
-
     __tablename__ = "portfolio_instrument_settings"
 
     user_id: Mapped[int] = mapped_column(
@@ -1528,8 +1425,6 @@ class PortfolioInstrumentSetting(Base):
 
 
 class PortfolioTagTarget(Base):
-    """A user's target share of the real depots' value for a tag."""
-
     __tablename__ = "portfolio_tag_targets"
     __table_args__ = (
         CheckConstraint(
@@ -1542,5 +1437,4 @@ class PortfolioTagTarget(Base):
         ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
     tag: Mapped[str] = mapped_column(String(60), primary_key=True)
-    # Basis points: 2500 is 25 %.
     target_bp: Mapped[int] = mapped_column(Integer, nullable=False)

@@ -57,7 +57,6 @@ def main() -> int:
     ]
     changelog = ROOT_DIR / "CHANGELOG.md"
     today = datetime.datetime.now().astimezone().date().isoformat()
-    # Check the changelog before creating the branch, so a refusal leaves no branch.
     release_changelog(changelog.read_text(), version, previous, today)
 
     branch = f"release/{version}"

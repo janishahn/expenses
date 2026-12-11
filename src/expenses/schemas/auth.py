@@ -51,8 +51,6 @@ class MobileSessionOut(OutModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-# Destinations a user can put in the phone tab bar. More stays last, outside it;
-# clients hide destinations of a module that is off.
 PhoneTab = Literal[
     "dashboard",
     "transactions",

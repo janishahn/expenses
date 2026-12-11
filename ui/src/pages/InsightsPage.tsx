@@ -76,7 +76,6 @@ const MONTH_YEAR = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "shor
 const WEEKDAYS = [t("Monday"), t("Tuesday"), t("Wednesday"), t("Thursday"), t("Friday"), t("Saturday"), t("Sunday")]
 const DAY_LEVELS = [t("None"), t("Under 25 €"), "25–60 €", "60–120 €", t("120 € or more")]
 const DAY_MS = 24 * 60 * 60 * 1000
-// While the data loads, the charts keep their size: the split legend's entries, and a year of empty days.
 const SPLIT_LOADING_LEGEND: LegendEntry[] = [
   { key: "recurring", label: t("Recurring"), color: "var(--rec)" },
   { key: "other", label: t("Other"), color: "var(--ink-2)" },
@@ -88,7 +87,6 @@ function monthDate(month: string): Date {
   return new Date(`${month}-01T00:00:00Z`)
 }
 
-// The ledger scoped to a chart slice, with Insights as the way back.
 function ledgerUrl(range: { start: string; end: string }, scope?: { key: "category" | "tags"; id: number }): string {
   const params = new URLSearchParams({ period: "custom", start: range.start, end: range.end })
   if (scope) params.set(scope.key, String(scope.id))
@@ -102,7 +100,6 @@ function monthBounds(month: string): { start: string; end: string } {
   return { start: `${month}-01`, end: end.toISOString().slice(0, 10) }
 }
 
-// Grid column heads: the year only where it changes, so the first and current October differ.
 function monthLabels(months: string[]): string[] {
   return months.map((month, index) => {
     const date = monthDate(month)
@@ -110,7 +107,6 @@ function monthLabels(months: string[]): string[] {
   })
 }
 
-// Chart axes have less room: month names for a year or so, month and year for longer spans.
 function axisLabels(months: string[]): string[] {
   const format = months.length > 13 ? MONTH_YEAR : SHORT_MONTH
   return months.map((month) => format.format(monthDate(month)))
@@ -139,7 +135,6 @@ function InsightsPage() {
   const excludedTagIds = parseTagIds(searchParams, ["exclude_tags"])
   const tagMode: TagMode = excludedTagIds.length ? "exclude" : includedTagIds.length ? "include" : emptyTagMode
   const tagIds = tagMode === "exclude" ? excludedTagIds : includedTagIds
-  // Spread durables counts each durable's cost per day of its life instead of on its purchase date.
   const spread = searchParams.get("spread_durables") === "true"
   const spreadParam = spread ? "spread_durables=true" : ""
   const queryString = useMemo(() => {
@@ -172,7 +167,6 @@ function InsightsPage() {
 
   const setPeriod = (next: PeriodSelection) => setSearchParams(writePeriodToSearch(searchParams, next))
   const periodControl = <PeriodControl value={period} onChange={setPeriod} loading={insights.isPlaceholderData} />
-  // The period control stays, so a period that fails to load can be left.
   if (insights.isLoading) {
     return (
       <Panel title={t("Insights")} viewRow={<ViewRow>{periodControl}</ViewRow>}>
@@ -198,20 +192,17 @@ function InsightsPage() {
       })
     )
   }
-  // Chart marks open the ledger scoped to their slice, with Insights as the way back.
   const openLedger = (range: { start: string; end: string }, scope?: { key: "category" | "tags"; id: number }) => {
     navigate(ledgerUrl(range, scope))
   }
   const amountTick = (cents: number) => formatAmount(cents, "balance", false)
 
-  // Strip and the income and expenses chart follow the period and Filter.
   const series = data.series
   const income = data.income_cents
   const spent = data.expense_cents
   const saved = income - spent
   const recurring = data.recurring_cents
   const seriesMonths = series.map((point) => `${point.year}-${String(point.month).padStart(2, "0")}`)
-  // Across more than a year, the axis names the first month and then each January by its year.
   const longSeries = seriesMonths.length > 13
   const seriesLabels = longSeries
     ? seriesMonths.map((month, index) => (index > 0 && month.endsWith("-01") ? month.slice(0, 4) : MONTH_YEAR.format(monthDate(month))))
@@ -226,7 +217,6 @@ function InsightsPage() {
     {
       label: t("Spent"),
       value: <Amount cents={spent} />,
-      // The average covers full months only; the month in progress would lower it.
       detail:
         data.average_monthly_expense_cents != null ? (
           <>
@@ -260,8 +250,6 @@ function InsightsPage() {
   const flowEvery = isDesktop ? 1 : 3
   const flowTicks = longSeries ? seriesMonths.flatMap((month, index) => (index === 0 || month.endsWith("-01") ? [index] : [])) : undefined
 
-  // Rolling windows: the last 12 full months and the month in progress.
-  // Months before the records start take no slot.
   const splitStart = Math.max(0, (split.data?.rows ?? []).findIndex((row) => row.recurring_cents + row.other_cents > 0))
   const splitRows = (split.data?.rows ?? []).slice(splitStart)
   const splitLabels = axisLabels(splitRows.map((row) => row.month))
@@ -385,7 +373,6 @@ function InsightsPage() {
           title={t("Income and expenses")}
           meta={income > 0 ? savingsShare(saved, income) : undefined}
           legend={flowLegend}
-          // A single month draws no line; the strip holds its figures.
           empty={flowEmpty ? t("No transactions in this period") : series.length < 2 ? t("Choose a longer period to compare months") : undefined}
           table={
             <ChartTable
@@ -572,7 +559,6 @@ function InsightsPage() {
                   period={current ? t("{period} so far", { period: MONTH_YEAR.format(monthDate(gridMonths[index])) }) : MONTH_YEAR.format(monthDate(gridMonths[index]))}
                   rows={[
                     { key: "amount", label: gridKind === "income" ? t("Received") : t("Spent"), value: <Amount cents={row.values[index]} /> },
-                    // Mobile drops the change column, so the tooltip carries it.
                     ...(gridChangeLabel ? [{ key: "change", label: gridChangeLabel, value: row.change }] : []),
                   ]}
                 />
@@ -735,7 +721,6 @@ function InsightsPage() {
                       : [
                           {
                             key: "spent",
-                            // A zero budget has no share to show, only whether it was kept.
                             label: cell.budget_cents
                               ? t("{share} used", { share: formatPercent(100 * cell.spent_cents / cell.budget_cents) })
                               : cell.spent_cents > 0

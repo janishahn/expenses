@@ -347,6 +347,7 @@
     "design/no-raw-visual-classes": "error",
     "design/icon-size": "error",
     "design/no-dot-separator": "error",
+    "design/no-comments": "error",
     "eqeqeq": [
       "error",
       "always",

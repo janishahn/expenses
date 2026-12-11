@@ -167,7 +167,6 @@ def test_dashboard_tag_exclusions_filter_activity_but_keep_actual_balance(
     assert included_bands[-1]["total_cents"] == 9_000
     assert included_bands[-1]["balance_cents"] == unfiltered_bands[-1]["balance_cents"]
 
-    # Budgets cover whole categories, so a tag scope drops them; durables follow it.
     assert (
         api_client.post(
             "/api/budgets/templates",
@@ -438,7 +437,6 @@ def test_dashboard_balance_excludes_transactions_dated_later_this_month(
     )
 
     after = api_client.get("/api/dashboard?period=this_month").json()["kpis"]
-    # The balance is shown "as of today", so a later-dated expense does not count yet.
     assert after["balance"] == before["balance"]
 
 
@@ -471,12 +469,8 @@ def test_dashboard_compares_a_calendar_month_with_the_previous_month(
         assert response.status_code == 200
         return response.json()["deltas"]
 
-    # November against all of October, not October 2-31.
     assert deltas("2025-11-01", "2025-11-30")["expenses"] == 0
-    # March against February only, not three days of January as well.
     assert deltas("2025-03-01", "2025-03-31")["expenses"] == 0
-    # Other ranges keep the window of the same length before them:
-    # Oct 17-31 and Sep 2-Oct 1.
     assert deltas("2025-11-01", "2025-11-15")["expenses"] == 100_000
     assert deltas("2025-10-02", "2025-10-31")["expenses"] == -100_000
 
@@ -486,18 +480,10 @@ _LEDGER_START = date(2025, 6, 1)
 _LEDGER_END = date(2027, 5, 31)
 
 
-@example(  # 1-2 Dec compares with 1-2 Nov, not all of November.
-    start=date(2026, 12, 1), days=31, whole_months=1, today_offset=1
-)
-@example(  # 1-31 Mar on the 31st compares with all of February.
-    start=date(2026, 3, 1), days=31, whole_months=1, today_offset=30
-)
-@example(  # A full past month still compares with the full month before it.
-    start=date(2026, 11, 1), days=30, whole_months=1, today_offset=31
-)
-@example(  # A period that starts after today keeps the whole previous period.
-    start=date(2026, 12, 10), days=5, whole_months=0, today_offset=-8
-)
+@example(start=date(2026, 12, 1), days=31, whole_months=1, today_offset=1)
+@example(start=date(2026, 3, 1), days=31, whole_months=1, today_offset=30)
+@example(start=date(2026, 11, 1), days=30, whole_months=1, today_offset=31)
+@example(start=date(2026, 12, 10), days=5, whole_months=0, today_offset=-8)
 @settings(
     max_examples=60,
     deadline=None,
@@ -557,7 +543,6 @@ def test_dashboard_compares_only_as_many_days_as_have_passed(
     previous = previous_period(Period("custom", start, end))
     previous_days = (previous.end - previous.start).days + 1
     if start <= today <= end:
-        # Both sides cover the days so far, unless the previous period is shorter.
         compared_days = min((today - start).days + 1, previous_days)
         current_days = (today - start).days + 1
     else:
