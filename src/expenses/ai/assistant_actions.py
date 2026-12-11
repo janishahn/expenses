@@ -743,7 +743,9 @@ def propose_allocate(
                 != reimbursement.id,
             )
             .group_by(ReimbursementAllocation.expense_transaction_id)
-        ).all()
+        )
+        .tuples()
+        .all()
     )
     remaining = {
         txn.id: txn.amount_cents - reimbursed_other.get(txn.id, 0) for txn in expenses
@@ -1554,7 +1556,209 @@ def _restore_rows(
     return rows
 
 
-def propose_undo(reader: AssistantReader, action_id: int) -> Proposal:  # noqa: C901
+def _undo_trash(
+    session: Session, user_id: int, inverse: TrashPlan
+) -> tuple[InversePlan, list[ApprovalRow], str | None]:
+    alive = _transactions(
+        session, user_id, [row.transaction_id for row in inverse.rows]
+    )
+    ids = [row.transaction_id for row in inverse.rows if row.transaction_id in alive]
+    if not ids:
+        raise InvalidProposal(
+            "nothing_to_undo", "Those transactions are already in Trash."
+        )
+    plan = TrashPlan(rows=[_trash_row(alive[txn_id]) for txn_id in ids])
+    rows = [_transaction_row(alive[txn_id], "Moves to Trash") for txn_id in ids]
+    return plan, rows, None
+
+
+def _undo_restore(
+    session: Session, user_id: int, inverse: RestorePlan
+) -> tuple[InversePlan, list[ApprovalRow], str | None]:
+    trashed = _trashed(session, user_id, [row.transaction_id for row in inverse.rows])
+    ids = [row.transaction_id for row in inverse.rows if row.transaction_id in trashed]
+    if not ids:
+        raise InvalidProposal(
+            "nothing_to_undo", "Those transactions are no longer in Trash."
+        )
+    plan = RestorePlan(rows=[_trash_row(trashed[txn_id]) for txn_id in ids])
+    rows = [_transaction_row(trashed[txn_id], "Restores from Trash") for txn_id in ids]
+    return plan, rows, None
+
+
+def _undo_archive(
+    session: Session,
+    user_id: int,
+    categories: dict[int, Category],
+    inverse: ArchivePlan,
+) -> tuple[InversePlan, list[ApprovalRow], str | None]:
+    tags = _tags(session, user_id, inverse.tag_ids)
+    category_ids = [
+        category_id
+        for category_id in inverse.category_ids
+        if category_id in categories
+        and (categories[category_id].archived_at is None) == inverse.archived
+    ]
+    tag_ids = [
+        tag_id
+        for tag_id in inverse.tag_ids
+        if tag_id in tags and (tags[tag_id].archived_at is None) == inverse.archived
+    ]
+    if not category_ids and not tag_ids:
+        raise InvalidProposal(
+            "nothing_to_undo",
+            "Those are archived already."
+            if inverse.archived
+            else "Those are not archived now.",
+        )
+    plan = inverse.model_copy(update={"category_ids": category_ids, "tag_ids": tag_ids})
+    rows = [
+        ApprovalRow(
+            title=categories[category_id].name,
+            detail=translate(
+                "Archives the category" if inverse.archived else "Restores the category"
+            ),
+            category=_category_card(categories[category_id]),
+        )
+        for category_id in category_ids
+    ] + [
+        ApprovalRow(
+            title=tags[tag_id].name,
+            detail=translate(
+                "Archives the tag" if inverse.archived else "Restores the tag"
+            ),
+        )
+        for tag_id in tag_ids
+    ]
+    return plan, rows, None
+
+
+def _undo_rename_categories(
+    categories: dict[int, Category], inverse: RenameCategoriesPlan
+) -> tuple[InversePlan, list[ApprovalRow], str | None]:
+    for row in inverse.rows:
+        category = categories.get(row.category_id)
+        if category is None or category.name != row.before:
+            raise InvalidProposal(
+                "changed",
+                "Those categories changed since, so undoing would lose that change.",
+            )
+        if _same_name(categories, row.after, category.type, category.id):
+            raise InvalidProposal(
+                "name_taken", f"Another category is named {row.after} now."
+            )
+    plan = inverse
+    rows = [_rename_row(categories[row.category_id], row.after) for row in inverse.rows]
+    return plan, rows, None
+
+
+def _undo_end_recurring(
+    session: Session, user_id: int, inverse: EndRecurringPlan
+) -> tuple[InversePlan, list[ApprovalRow], str | None]:
+    rules = _recurring_rules(session, user_id, [row.rule_id for row in inverse.rows])
+    if any(
+        row.rule_id not in rules or rules[row.rule_id].end_date != row.before
+        for row in inverse.rows
+    ):
+        raise InvalidProposal(
+            "changed",
+            "Those recurring payments changed since, so undoing would lose that change.",
+        )
+    plan = inverse
+    rows = [
+        _recurring_row(rules[row.rule_id], _last_on(row.after)) for row in inverse.rows
+    ]
+    return plan, rows, None
+
+
+def _undo_edit(
+    session: Session, user_id: int, categories: dict[int, Category], inverse: EditPlan
+) -> tuple[InversePlan, list[ApprovalRow], str | None]:
+    meta: str | None = None
+    transactions = _transactions(
+        session, user_id, [row.transaction_id for row in inverse.rows]
+    )
+    safe: list[EditRow] = []
+    for row in inverse.rows:
+        txn = transactions.get(row.transaction_id)
+        if txn is not None and _as_shown(txn, row):
+            safe.append(
+                row.model_copy(
+                    update={"date": txn.date, "amount_cents": txn.amount_cents}
+                )
+            )
+    if not safe:
+        raise InvalidProposal(
+            "changed",
+            "Those transactions changed since, so there is nothing to undo safely.",
+        )
+    if skipped := len(inverse.rows) - len(safe):
+        meta = translate(
+            "{items} changed since and stay as they are",
+            items=_plural(skipped, "transaction"),
+        )
+    plan = EditPlan(rows=safe)
+    rows = _edit_rows(categories, transactions, safe)
+    return plan, rows, meta
+
+
+def _undo_allocate(
+    session: Session, user_id: int, inverse: AllocatePlan
+) -> tuple[InversePlan, list[ApprovalRow], str | None]:
+    meta: str | None = None
+    current = _allocation_rows(session, user_id, inverse.reimbursement_id)
+    if any(
+        current.get(row.expense_id) != row.previous_cents for row in inverse.allocations
+    ):
+        raise InvalidProposal(
+            "changed",
+            "Those allocations changed since, so undoing would lose that change.",
+        )
+    expenses = _transactions(
+        session, user_id, [row.expense_id for row in inverse.allocations]
+    )
+    shown = [row for row in inverse.allocations if row.expense_id in expenses]
+    if not shown:
+        raise InvalidProposal("nothing_to_undo", "Those expenses are in Trash.")
+    if skipped := len(inverse.allocations) - len(shown):
+        meta = translate("Skips {items} in Trash", items=_plural(skipped, "expense"))
+    plan = inverse.model_copy(update={"allocations": shown})
+    rows = [
+        ApprovalRow(
+            title=_shown_title(expenses[row.expense_id]),
+            detail=translate("Removes the allocation")
+            if row.cents is None
+            else translate("Back to {amount}", amount=_eur(row.cents)),
+            category=_category_card(expenses[row.expense_id].category),
+            date=expenses[row.expense_id].date,
+            amount_cents=row.previous_cents,
+            of_cents=expenses[row.expense_id].amount_cents,
+        )
+        for row in shown
+    ]
+    return plan, rows, meta
+
+
+def _undo_restore_budgets(
+    session: Session,
+    user_id: int,
+    categories: dict[int, Category],
+    inverse: RestoreBudgetsPlan,
+) -> tuple[InversePlan, list[ApprovalRow], str | None]:
+    if any(
+        _budget_state(session, user_id, scope.category_id) != scope.current
+        for scope in inverse.scopes
+    ):
+        raise InvalidProposal(
+            "changed",
+            "Those budgets changed since, so undoing would lose that change.",
+        )
+    plan = inverse
+    rows = [row for scope in inverse.scopes for row in _restore_rows(categories, scope)]
+    return plan, rows, None
+
+
+def propose_undo(reader: AssistantReader, action_id: int) -> Proposal:
     session, user_id = reader.session, reader.user_id
     action = session.get(AssistantAction, action_id)
     if (
@@ -1575,195 +1779,25 @@ def propose_undo(reader: AssistantReader, action_id: int) -> Proposal:  # noqa: 
             "That change was made by an older version, so it can't be undone here.",
         ) from None
     categories = _categories(session, user_id)
-    meta: str | None = None
     match inverse:
         case TrashPlan():
-            alive = _transactions(
-                session, user_id, [row.transaction_id for row in inverse.rows]
-            )
-            ids = [
-                row.transaction_id
-                for row in inverse.rows
-                if row.transaction_id in alive
-            ]
-            if not ids:
-                raise InvalidProposal(
-                    "nothing_to_undo", "Those transactions are already in Trash."
-                )
-            plan: InversePlan = TrashPlan(
-                rows=[_trash_row(alive[txn_id]) for txn_id in ids]
-            )
-            rows = [_transaction_row(alive[txn_id], "Moves to Trash") for txn_id in ids]
+            plan, rows, meta = _undo_trash(session, user_id, inverse)
         case RestorePlan():
-            trashed = _trashed(
-                session, user_id, [row.transaction_id for row in inverse.rows]
-            )
-            ids = [
-                row.transaction_id
-                for row in inverse.rows
-                if row.transaction_id in trashed
-            ]
-            if not ids:
-                raise InvalidProposal(
-                    "nothing_to_undo", "Those transactions are no longer in Trash."
-                )
-            plan = RestorePlan(rows=[_trash_row(trashed[txn_id]) for txn_id in ids])
-            rows = [
-                _transaction_row(trashed[txn_id], "Restores from Trash")
-                for txn_id in ids
-            ]
+            plan, rows, meta = _undo_restore(session, user_id, inverse)
         case ArchivePlan():
-            tags = _tags(session, user_id, inverse.tag_ids)
-            category_ids = [
-                category_id
-                for category_id in inverse.category_ids
-                if category_id in categories
-                and (categories[category_id].archived_at is None) == inverse.archived
-            ]
-            tag_ids = [
-                tag_id
-                for tag_id in inverse.tag_ids
-                if tag_id in tags
-                and (tags[tag_id].archived_at is None) == inverse.archived
-            ]
-            if not category_ids and not tag_ids:
-                raise InvalidProposal(
-                    "nothing_to_undo",
-                    "Those are archived already."
-                    if inverse.archived
-                    else "Those are not archived now.",
-                )
-            plan = inverse.model_copy(
-                update={"category_ids": category_ids, "tag_ids": tag_ids}
-            )
-            rows = [
-                ApprovalRow(
-                    title=categories[category_id].name,
-                    detail=translate(
-                        "Archives the category"
-                        if inverse.archived
-                        else "Restores the category"
-                    ),
-                    category=_category_card(categories[category_id]),
-                )
-                for category_id in category_ids
-            ] + [
-                ApprovalRow(
-                    title=tags[tag_id].name,
-                    detail=translate(
-                        "Archives the tag" if inverse.archived else "Restores the tag"
-                    ),
-                )
-                for tag_id in tag_ids
-            ]
+            plan, rows, meta = _undo_archive(session, user_id, categories, inverse)
         case RenameCategoriesPlan():
-            for row in inverse.rows:
-                category = categories.get(row.category_id)
-                if category is None or category.name != row.before:
-                    raise InvalidProposal(
-                        "changed",
-                        "Those categories changed since, so undoing would lose that change.",
-                    )
-                if _same_name(categories, row.after, category.type, category.id):
-                    raise InvalidProposal(
-                        "name_taken", f"Another category is named {row.after} now."
-                    )
-            plan = inverse
-            rows = [
-                _rename_row(categories[row.category_id], row.after)
-                for row in inverse.rows
-            ]
+            plan, rows, meta = _undo_rename_categories(categories, inverse)
         case EndRecurringPlan():
-            rules = _recurring_rules(
-                session, user_id, [row.rule_id for row in inverse.rows]
-            )
-            if any(
-                row.rule_id not in rules or rules[row.rule_id].end_date != row.before
-                for row in inverse.rows
-            ):
-                raise InvalidProposal(
-                    "changed",
-                    "Those recurring payments changed since, so undoing would lose that change.",
-                )
-            plan = inverse
-            rows = [
-                _recurring_row(rules[row.rule_id], _last_on(row.after))
-                for row in inverse.rows
-            ]
+            plan, rows, meta = _undo_end_recurring(session, user_id, inverse)
         case EditPlan():
-            transactions = _transactions(
-                session, user_id, [row.transaction_id for row in inverse.rows]
-            )
-            safe: list[EditRow] = []
-            for row in inverse.rows:
-                txn = transactions.get(row.transaction_id)
-                if txn is not None and _as_shown(txn, row):
-                    safe.append(
-                        row.model_copy(
-                            update={"date": txn.date, "amount_cents": txn.amount_cents}
-                        )
-                    )
-            if not safe:
-                raise InvalidProposal(
-                    "changed",
-                    "Those transactions changed since, so there is nothing to undo safely.",
-                )
-            if skipped := len(inverse.rows) - len(safe):
-                meta = translate(
-                    "{items} changed since and stay as they are",
-                    items=_plural(skipped, "transaction"),
-                )
-            plan = EditPlan(rows=safe)
-            rows = _edit_rows(categories, transactions, safe)
+            plan, rows, meta = _undo_edit(session, user_id, categories, inverse)
         case AllocatePlan():
-            current = _allocation_rows(session, user_id, inverse.reimbursement_id)
-            if any(
-                current.get(row.expense_id) != row.previous_cents
-                for row in inverse.allocations
-            ):
-                raise InvalidProposal(
-                    "changed",
-                    "Those allocations changed since, so undoing would lose that change.",
-                )
-            expenses = _transactions(
-                session, user_id, [row.expense_id for row in inverse.allocations]
-            )
-            shown = [row for row in inverse.allocations if row.expense_id in expenses]
-            if not shown:
-                raise InvalidProposal("nothing_to_undo", "Those expenses are in Trash.")
-            if skipped := len(inverse.allocations) - len(shown):
-                meta = translate(
-                    "Skips {items} in Trash", items=_plural(skipped, "expense")
-                )
-            plan = inverse.model_copy(update={"allocations": shown})
-            rows = [
-                ApprovalRow(
-                    title=_shown_title(expenses[row.expense_id]),
-                    detail=translate("Removes the allocation")
-                    if row.cents is None
-                    else translate("Back to {amount}", amount=_eur(row.cents)),
-                    category=_category_card(expenses[row.expense_id].category),
-                    date=expenses[row.expense_id].date,
-                    amount_cents=row.previous_cents,
-                    of_cents=expenses[row.expense_id].amount_cents,
-                )
-                for row in shown
-            ]
+            plan, rows, meta = _undo_allocate(session, user_id, inverse)
         case RestoreBudgetsPlan():
-            if any(
-                _budget_state(session, user_id, scope.category_id) != scope.current
-                for scope in inverse.scopes
-            ):
-                raise InvalidProposal(
-                    "changed",
-                    "Those budgets changed since, so undoing would lose that change.",
-                )
-            plan = inverse
-            rows = [
-                row
-                for scope in inverse.scopes
-                for row in _restore_rows(categories, scope)
-            ]
+            plan, rows, meta = _undo_restore_budgets(
+                session, user_id, categories, inverse
+            )
     return Proposal(
         summary=translate("Undid: {summary}", summary=action.summary)[:200],
         card=ApprovalCard(
@@ -2061,7 +2095,7 @@ def _apply_create(
                     "date": txn.date.isoformat(),
                     "title": txn.title,
                     "amount_cents": txn.amount_cents,
-                    "category": session.get(Category, txn.category_id).name,
+                    "category": session.get_one(Category, txn.category_id).name,
                 }
                 for txn in created
             ]

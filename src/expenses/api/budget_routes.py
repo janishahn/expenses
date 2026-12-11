@@ -21,7 +21,7 @@ from expenses.schemas.budgets import (
     BudgetTemplateMutationOut,
 )
 from expenses.schemas.common import MAX_LEDGER_DATE, MIN_LEDGER_DATE, StatusOut
-from expenses.services.budgets import BudgetService
+from expenses.services.budgets import BudgetProgress, BudgetService
 from expenses.services.categories import CategoryService
 
 router = APIRouter()
@@ -46,7 +46,7 @@ def api_budgets(request: Request, db: Session = Depends(get_db)):
     month_value = f"{year:04d}-{month:02d}"
 
     effective_budgets = []
-    progress_map: dict[Optional[int], dict[str, int]] = {}
+    progress_map: dict[Optional[int], BudgetProgress] = {}
     if view in {"month", "workspace"}:
         effective_budgets = svc.effective_budgets_for_month(year, month)
         progress_map = svc.progress_for_month(year, month)

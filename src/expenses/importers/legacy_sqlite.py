@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal, DecimalException
 from pathlib import Path
-from typing import Optional
+from typing import Optional, TypedDict
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -23,6 +23,15 @@ from expenses.schemas.recurring import MAX_RECURRING_INTERVAL_COUNT
 from expenses.services import rebuild_monthly_rollups
 from expenses.services.common import get_current_user_id
 from expenses.services.recurrence import calculate_next_date
+
+
+class LegacyCommitResult(TypedDict):
+    inserted_transactions: int
+    skipped_recurring_duplicates: int
+    time_appended_to_titles: int
+    discarded_transactions: int
+    imported_recurring_rules: int
+    discarded_recurring_rules: int
 
 
 @dataclass(frozen=True)
@@ -405,7 +414,7 @@ class LegacySQLiteImportService:
         recurring_auto_post: bool,
         link_recurring_transactions: bool,
         preserve_time_in_title: bool,
-    ) -> dict[str, int]:
+    ) -> LegacyCommitResult:
         con = _connect_readonly(legacy_db_path)
         try:
             _require_legacy_schema(con)

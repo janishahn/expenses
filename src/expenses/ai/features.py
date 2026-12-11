@@ -10,7 +10,7 @@ from expenses.ai.client import LLMDisabledError
 from expenses.core.config import AIBackend, AIBackendKind, get_settings
 from expenses.core.localization import translate
 from expenses.core.response_model import OutModel
-from expenses.db.models import AIFeatureSetting
+from expenses.db.models import AIFeatureSetting, AIThinking
 
 Feature = Literal["spending_chat", "transaction_triage", "rule_mining", "receipt_items"]
 FEATURE_NAMES: dict[Feature, str] = {
@@ -19,7 +19,7 @@ FEATURE_NAMES: dict[Feature, str] = {
     "rule_mining": "Rule suggestions",
     "receipt_items": "Receipt items",
 }
-Thinking = Literal["auto", "off", "low", "medium", "high"]
+Thinking = AIThinking
 THINKING_LEVELS: tuple[Thinking, ...] = get_args(Thinking)
 
 

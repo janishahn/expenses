@@ -9,10 +9,14 @@ from datetime import date, datetime, time, timedelta
 from decimal import ROUND_DOWN, Decimal
 from io import BytesIO
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from sqlalchemy import insert, select
 from sqlalchemy.orm import Session
+
+if TYPE_CHECKING:
+    from expenses.db.models import RecurringRule, Transaction, TransactionType
+    from expenses.services.transactions import TransactionService
 
 
 def db_path_from_url(url: str) -> Path | None:
@@ -222,57 +226,300 @@ def _weekday_on_or_before(day: date) -> date:
     return day - timedelta(days=max(0, day.weekday() - 4))
 
 
-def _seed(session: Session) -> None:  # noqa: C901
-    from expenses.auth.security import hash_password
-    from expenses.core.clock import local_today
-    from expenses.db.models import (
-        BankStatementRow,
-        BudgetFrequency,
-        CurrencyCode,
-        IntervalUnit,
-        MonthDayPolicy,
-        ReceiptItem,
-        RuleMatchType,
-        Transaction,
-        TransactionType,
-        User,
-    )
-    from expenses.schemas.budgets import BudgetOverrideIn, BudgetTemplateIn
-    from expenses.schemas.categories import CategoryIn
-    from expenses.schemas.durable_purchases import DurablePurchaseIn
-    from expenses.schemas.recurring import RecurringRuleIn
-    from expenses.schemas.rules import RuleIn
-    from expenses.schemas.settings import BalanceAnchorIn
-    from expenses.schemas.templates import TransactionTemplateIn
-    from expenses.schemas.transactions import TransactionIn
-    from expenses.services.attachments import ReceiptAttachmentService
-    from expenses.services.balance_anchors import BalanceAnchorService
-    from expenses.services.bank_reconciliation import (
-        COMMERZBANK_CSV_SOURCE,
-        BankReconciliationService,
-    )
-    from expenses.services.budgets import BudgetService
-    from expenses.services.categories import CategoryService
-    from expenses.services.durable_purchases import DurablePurchaseService
-    from expenses.services.recurrence import RecurringEngine
-    from expenses.services.recurring_rules import RecurringRuleService
-    from expenses.services.reimbursements import ReimbursementService
-    from expenses.services.rules import RuleService
-    from expenses.services.tags import TagService
-    from expenses.services.templates import TransactionTemplateService
-    from expenses.services.transactions import TransactionService
+ReceiptExample = tuple["Transaction", str, str, list[tuple[str, int]]]
 
-    today = local_today()
 
-    session.add(
-        User(
-            id=1,
-            username="test",
-            password_hash=hash_password("test"),
-            is_admin=True,
+def _add_months(month_start: date, delta: int) -> date:
+    year = month_start.year + (month_start.month - 1 + delta) // 12
+    month = (month_start.month - 1 + delta) % 12 + 1
+    return date(year, month, 1)
+
+
+class _LedgerSeed:
+    def __init__(
+        self,
+        txn_svc: "TransactionService",
+        today: date,
+        expense_cats: dict[str, int],
+        income_cats: dict[str, int],
+    ) -> None:
+        self.txn_svc = txn_svc
+        self.today = today
+        self.current_month = today.replace(day=1)
+        self.expense_cats = expense_cats
+        self.income_cats = income_cats
+        self.seeded_expense_txns: list[Transaction] = []
+        self.receipt_examples: list[ReceiptExample] = []
+        self.suggested_grocery_txn: Transaction | None = None
+
+    def txn_date(self, month_start: date, day: int) -> date:
+        today = self.today
+
+        latest_day = (
+            min(today.day, 28)
+            if month_start.year == today.year and month_start.month == today.month
+            else 28
         )
+        return date(month_start.year, month_start.month, min(day, latest_day))
+
+    def create_txn(
+        self,
+        *,
+        month_start: date,
+        day: int,
+        hour: int,
+        minute: int,
+        txn_type: "TransactionType",
+        amount_cents: int,
+        category_id: int,
+        title: str,
+        tags: list[str] | None = None,
+        description: str | None = None,
+        latitude: Decimal | None = None,
+        longitude: Decimal | None = None,
+        is_reimbursement: bool = False,
+    ) -> "Transaction | None":
+        from expenses.db.models import TransactionType
+        from expenses.schemas.transactions import TransactionIn
+
+        if month_start == self.current_month and day > self.today.day:
+            return None
+        actual_date = self.txn_date(month_start, day)
+        txn = self.txn_svc.create(
+            TransactionIn(
+                date=actual_date,
+                occurred_at=datetime.combine(actual_date, time(hour, minute)),
+                type=txn_type,
+                is_reimbursement=is_reimbursement,
+                amount_cents=amount_cents,
+                category_id=category_id,
+                title=title,
+                description=description,
+                latitude=latitude,
+                longitude=longitude,
+                tags=tags or [],
+            )
+        )
+        if txn_type == TransactionType.expense:
+            self.seeded_expense_txns.append(txn)
+        return txn
+
+
+def _seed_month_income_and_bills(
+    ledger: "_LedgerSeed", offset: int, month_start: date
+) -> None:
+    from expenses.db.models import TransactionType
+
+    if offset % 3 == 1:
+        ledger.create_txn(
+            month_start=month_start,
+            day=16,
+            hour=10,
+            minute=15,
+            txn_type=TransactionType.income,
+            amount_cents=62_000 + offset * 1_500,
+            category_id=ledger.income_cats["Freelance"],
+            title="Freelance invoice paid",
+            tags=["Work"],
+        )
+    if offset % 4 == 2:
+        ledger.create_txn(
+            month_start=month_start,
+            day=24,
+            hour=17,
+            minute=45,
+            txn_type=TransactionType.income,
+            amount_cents=11_000 + offset * 750,
+            category_id=ledger.income_cats["Other Income"],
+            title="Sold household item",
+            tags=["Personal"],
+        )
+
+    ledger.create_txn(
+        month_start=month_start,
+        day=4,
+        hour=7,
+        minute=45,
+        txn_type=TransactionType.expense,
+        amount_cents=8_200 + (offset % 3) * 350,
+        category_id=ledger.expense_cats["Utilities"],
+        title="Electricity bill",
+        tags=["Essential", "Recurring"],
     )
-    session.flush()
+
+
+def _seed_month_groceries(
+    ledger: "_LedgerSeed", offset: int, month_start: date
+) -> None:
+    from expenses.db.models import TransactionType
+
+    month_number = offset + 1
+
+    for day, title, amount in [
+        (3, "Rewe weekly shop", 8_200 + month_number * 45),
+        (9, "Lidl grocery run", 6_850 + (offset % 2) * 600),
+        (15, "Edeka household restock", 9_400 + (offset % 4) * 350),
+        (21, "Aldi grocery run", 7_200 + (offset % 3) * 420),
+        (27, "Farmers market", 4_800 + (offset % 5) * 250),
+    ]:
+        txn = ledger.create_txn(
+            month_start=month_start,
+            day=day,
+            hour=18,
+            minute=(day * 3) % 60,
+            txn_type=TransactionType.expense,
+            amount_cents=amount,
+            category_id=ledger.expense_cats["Food & Groceries"],
+            title=title,
+            tags=["Essential"],
+        )
+        if txn is not None and title == "Rewe weekly shop":
+            ledger.suggested_grocery_txn = txn
+        if (
+            txn is not None
+            and offset in {2, 7, 11}
+            and title == "Edeka household restock"
+        ):
+            ledger.receipt_examples.append(
+                (
+                    txn,
+                    f"groceries-{month_start:%Y-%m}.png",
+                    "Edeka mock receipt",
+                    [
+                        ("Fruit and vegetables", amount // 3),
+                        ("Pantry staples", amount // 3),
+                        ("Household items", amount - (amount // 3) * 2),
+                    ],
+                )
+            )
+
+
+def _seed_month_spending(ledger: "_LedgerSeed", offset: int, month_start: date) -> None:
+    from expenses.db.models import TransactionType
+
+    for day, title, amount in [
+        (6, "Morning coffee", 390 + (offset % 2) * 40),
+        (8, "Lunch near office", 1_450 + (offset % 4) * 120),
+        (13, "Dinner with friends", 4_600 + (offset % 3) * 550),
+        (18, "Pizza delivery", 2_850 + (offset % 5) * 160),
+        (23, "Weekend brunch", 3_400 + (offset % 3) * 300),
+        (26, "Thai food takeaway", 2_950 + (offset % 2) * 250),
+    ]:
+        ledger.create_txn(
+            month_start=month_start,
+            day=day,
+            hour=12 if "Lunch" in title else 19,
+            minute=(day * 5) % 60,
+            txn_type=TransactionType.expense,
+            amount_cents=amount,
+            category_id=ledger.expense_cats["Restaurants"],
+            title=title,
+            tags=["Personal"],
+        )
+
+    for day, title, amount in [
+        (11, "Bolt ride home", 1_650 + (offset % 4) * 180),
+        (20, "Bike repair and parts", 3_200 + (offset % 3) * 350),
+    ]:
+        ledger.create_txn(
+            month_start=month_start,
+            day=day,
+            hour=17,
+            minute=(day * 7) % 60,
+            txn_type=TransactionType.expense,
+            amount_cents=amount,
+            category_id=ledger.expense_cats["Transport"],
+            title=title,
+            tags=["Commute"],
+        )
+
+    if offset % 2 == 0:
+        ledger.create_txn(
+            month_start=month_start,
+            day=22,
+            hour=13,
+            minute=20,
+            txn_type=TransactionType.expense,
+            amount_cents=1_850 + offset * 60,
+            category_id=ledger.expense_cats["Healthcare"],
+            title="Pharmacy",
+            tags=["Health"],
+        )
+
+    for day, title, amount, tags in [
+        (6, "Amazon household supplies", 4_200 + (offset % 4) * 380, ["Online"]),
+        (14, "Clothing basics", 6_900 + (offset % 3) * 500, ["Personal"]),
+        (25, "Hardware store", 3_800 + (offset % 5) * 450, ["Personal"]),
+    ]:
+        ledger.create_txn(
+            month_start=month_start,
+            day=day,
+            hour=16,
+            minute=(day * 11) % 60,
+            txn_type=TransactionType.expense,
+            amount_cents=amount,
+            category_id=ledger.expense_cats["Shopping"],
+            title=title,
+            tags=tags,
+        )
+
+    for day, title, amount in [
+        (9, "Cinema tickets", 2_600 + (offset % 2) * 500),
+        (17, "Books and magazines", 2_300 + (offset % 3) * 300),
+    ]:
+        ledger.create_txn(
+            month_start=month_start,
+            day=day,
+            hour=20,
+            minute=(day * 13) % 60,
+            txn_type=TransactionType.expense,
+            amount_cents=amount,
+            category_id=ledger.expense_cats["Entertainment"],
+            title=title,
+            tags=["Personal"],
+        )
+
+
+def _seed_month_travel(ledger: "_LedgerSeed", offset: int, month_start: date) -> None:
+    from expenses.db.models import TransactionType
+
+    travel_amount = 4_900 + (offset % 4) * 750
+    travel_title = "Regional train weekend trip"
+    travel_tags = ["Travel"]
+    if offset in {1, 6, 10}:
+        travel_amount = 24_000 + offset * 1_200
+        travel_title = "Weekend hotel booking"
+        travel_tags = ["Travel", "Vacation"]
+    travel_txn = ledger.create_txn(
+        month_start=month_start,
+        day=24,
+        hour=11,
+        minute=35,
+        txn_type=TransactionType.expense,
+        amount_cents=travel_amount,
+        category_id=ledger.expense_cats["Travel"],
+        title=travel_title,
+        tags=travel_tags,
+    )
+    if travel_txn is not None and offset in {6, 10}:
+        ledger.receipt_examples.append(
+            (
+                travel_txn,
+                f"travel-{month_start:%Y-%m}.png",
+                "Hotel mock receipt",
+                [
+                    ("Room", travel_amount - 3_500),
+                    ("City tax", 1_200),
+                    ("Breakfast", 2_300),
+                ],
+            )
+        )
+
+
+def _seed_categories(session: Session) -> tuple[dict[str, int], dict[str, int]]:
+    from expenses.db.models import TransactionType
+    from expenses.schemas.categories import CategoryIn
+    from expenses.services.categories import CategoryService
 
     cat_svc = CategoryService(session)
 
@@ -303,6 +550,14 @@ def _seed(session: Session) -> None:  # noqa: C901
             CategoryIn(name=name, type=TransactionType.income, order=i)
         )
         income_cats[name] = cat.id
+    return expense_cats, income_cats
+
+
+def _seed_tags_and_rules(session: Session, expense_cats: dict[str, int]) -> None:
+    from expenses.db.models import RuleMatchType, TransactionType
+    from expenses.schemas.rules import RuleIn
+    from expenses.services.rules import RuleService
+    from expenses.services.tags import TagService
 
     tag_svc = TagService(session)
     tags_spec: list[tuple[str, bool]] = [
@@ -380,15 +635,24 @@ def _seed(session: Session) -> None:  # noqa: C901
     ]:
         rule_svc.create(rule_data)
 
+
+def _seed_recurring_rules(
+    session: Session,
+    first_month: date,
+    expense_cats: dict[str, int],
+    income_cats: dict[str, int],
+) -> dict[str, "RecurringRule"]:
+    from expenses.db.models import (
+        CurrencyCode,
+        IntervalUnit,
+        MonthDayPolicy,
+        TransactionType,
+    )
+    from expenses.schemas.recurring import RecurringRuleIn
+    from expenses.services.recurring_rules import RecurringRuleService
+
     rec_svc = RecurringRuleService(session)
-    current_month = today.replace(day=1)
 
-    def add_months(month_start: date, delta: int) -> date:
-        year = month_start.year + (month_start.month - 1 + delta) // 12
-        month = (month_start.month - 1 + delta) % 12 + 1
-        return date(year, month, 1)
-
-    first_month = add_months(current_month, -12)
     recurring_rules = {}
     for name, txn_type, amount_cents, category_id, day in [
         (
@@ -457,268 +721,18 @@ def _seed(session: Session) -> None:  # noqa: C901
                 month_day_policy=MonthDayPolicy.snap_to_end,
             )
         )
+    return recurring_rules
 
-    txn_svc = TransactionService(session)
 
-    def txn_date(month_start: date, day: int) -> date:
-        latest_day = (
-            min(today.day, 28)
-            if month_start.year == today.year and month_start.month == today.month
-            else 28
-        )
-        return date(month_start.year, month_start.month, min(day, latest_day))
+def _seed_reimbursement(session: Session, ledger: "_LedgerSeed") -> None:
+    from expenses.db.models import TransactionType
+    from expenses.schemas.transactions import TransactionIn
+    from expenses.services.reimbursements import ReimbursementService
 
-    seeded_expense_txns: list[Transaction] = []
-    receipt_examples: list[tuple[Transaction, str, str, list[tuple[str, int]]]] = []
-    suggested_grocery_txn: Transaction | None = None
-
-    def create_txn(
-        *,
-        month_start: date,
-        day: int,
-        hour: int,
-        minute: int,
-        txn_type: TransactionType,
-        amount_cents: int,
-        category_id: int,
-        title: str,
-        tags: list[str] | None = None,
-        description: str | None = None,
-        latitude: Decimal | None = None,
-        longitude: Decimal | None = None,
-        is_reimbursement: bool = False,
-    ) -> Transaction | None:
-        if month_start == current_month and day > today.day:
-            return None
-        actual_date = txn_date(month_start, day)
-        txn = txn_svc.create(
-            TransactionIn(
-                date=actual_date,
-                occurred_at=datetime.combine(actual_date, time(hour, minute)),
-                type=txn_type,
-                is_reimbursement=is_reimbursement,
-                amount_cents=amount_cents,
-                category_id=category_id,
-                title=title,
-                description=description,
-                latitude=latitude,
-                longitude=longitude,
-                tags=tags or [],
-            )
-        )
-        if txn_type == TransactionType.expense:
-            seeded_expense_txns.append(txn)
-        return txn
-
-    for offset in range(13):
-        month_start = add_months(first_month, offset)
-        month_number = offset + 1
-
-        if offset % 3 == 1:
-            create_txn(
-                month_start=month_start,
-                day=16,
-                hour=10,
-                minute=15,
-                txn_type=TransactionType.income,
-                amount_cents=62_000 + offset * 1_500,
-                category_id=income_cats["Freelance"],
-                title="Freelance invoice paid",
-                tags=["Work"],
-            )
-        if offset % 4 == 2:
-            create_txn(
-                month_start=month_start,
-                day=24,
-                hour=17,
-                minute=45,
-                txn_type=TransactionType.income,
-                amount_cents=11_000 + offset * 750,
-                category_id=income_cats["Other Income"],
-                title="Sold household item",
-                tags=["Personal"],
-            )
-
-        create_txn(
-            month_start=month_start,
-            day=4,
-            hour=7,
-            minute=45,
-            txn_type=TransactionType.expense,
-            amount_cents=8_200 + (offset % 3) * 350,
-            category_id=expense_cats["Utilities"],
-            title="Electricity bill",
-            tags=["Essential", "Recurring"],
-        )
-
-        for day, title, amount in [
-            (3, "Rewe weekly shop", 8_200 + month_number * 45),
-            (9, "Lidl grocery run", 6_850 + (offset % 2) * 600),
-            (15, "Edeka household restock", 9_400 + (offset % 4) * 350),
-            (21, "Aldi grocery run", 7_200 + (offset % 3) * 420),
-            (27, "Farmers market", 4_800 + (offset % 5) * 250),
-        ]:
-            txn = create_txn(
-                month_start=month_start,
-                day=day,
-                hour=18,
-                minute=(day * 3) % 60,
-                txn_type=TransactionType.expense,
-                amount_cents=amount,
-                category_id=expense_cats["Food & Groceries"],
-                title=title,
-                tags=["Essential"],
-            )
-            if txn is not None and title == "Rewe weekly shop":
-                suggested_grocery_txn = txn
-            if (
-                txn is not None
-                and offset in {2, 7, 11}
-                and title == "Edeka household restock"
-            ):
-                receipt_examples.append(
-                    (
-                        txn,
-                        f"groceries-{month_start:%Y-%m}.png",
-                        "Edeka mock receipt",
-                        [
-                            ("Fruit and vegetables", amount // 3),
-                            ("Pantry staples", amount // 3),
-                            ("Household items", amount - (amount // 3) * 2),
-                        ],
-                    )
-                )
-
-        for day, title, amount in [
-            (6, "Morning coffee", 390 + (offset % 2) * 40),
-            (8, "Lunch near office", 1_450 + (offset % 4) * 120),
-            (13, "Dinner with friends", 4_600 + (offset % 3) * 550),
-            (18, "Pizza delivery", 2_850 + (offset % 5) * 160),
-            (23, "Weekend brunch", 3_400 + (offset % 3) * 300),
-            (26, "Thai food takeaway", 2_950 + (offset % 2) * 250),
-        ]:
-            create_txn(
-                month_start=month_start,
-                day=day,
-                hour=12 if "Lunch" in title else 19,
-                minute=(day * 5) % 60,
-                txn_type=TransactionType.expense,
-                amount_cents=amount,
-                category_id=expense_cats["Restaurants"],
-                title=title,
-                tags=["Personal"],
-            )
-
-        for day, title, amount in [
-            (11, "Bolt ride home", 1_650 + (offset % 4) * 180),
-            (20, "Bike repair and parts", 3_200 + (offset % 3) * 350),
-        ]:
-            create_txn(
-                month_start=month_start,
-                day=day,
-                hour=17,
-                minute=(day * 7) % 60,
-                txn_type=TransactionType.expense,
-                amount_cents=amount,
-                category_id=expense_cats["Transport"],
-                title=title,
-                tags=["Commute"],
-            )
-
-        if offset % 2 == 0:
-            create_txn(
-                month_start=month_start,
-                day=22,
-                hour=13,
-                minute=20,
-                txn_type=TransactionType.expense,
-                amount_cents=1_850 + offset * 60,
-                category_id=expense_cats["Healthcare"],
-                title="Pharmacy",
-                tags=["Health"],
-            )
-
-        for day, title, amount, tags in [
-            (6, "Amazon household supplies", 4_200 + (offset % 4) * 380, ["Online"]),
-            (14, "Clothing basics", 6_900 + (offset % 3) * 500, ["Personal"]),
-            (25, "Hardware store", 3_800 + (offset % 5) * 450, ["Personal"]),
-        ]:
-            create_txn(
-                month_start=month_start,
-                day=day,
-                hour=16,
-                minute=(day * 11) % 60,
-                txn_type=TransactionType.expense,
-                amount_cents=amount,
-                category_id=expense_cats["Shopping"],
-                title=title,
-                tags=tags,
-            )
-
-        for day, title, amount in [
-            (9, "Cinema tickets", 2_600 + (offset % 2) * 500),
-            (17, "Books and magazines", 2_300 + (offset % 3) * 300),
-        ]:
-            create_txn(
-                month_start=month_start,
-                day=day,
-                hour=20,
-                minute=(day * 13) % 60,
-                txn_type=TransactionType.expense,
-                amount_cents=amount,
-                category_id=expense_cats["Entertainment"],
-                title=title,
-                tags=["Personal"],
-            )
-
-        travel_amount = 4_900 + (offset % 4) * 750
-        travel_title = "Regional train weekend trip"
-        travel_tags = ["Travel"]
-        if offset in {1, 6, 10}:
-            travel_amount = 24_000 + offset * 1_200
-            travel_title = "Weekend hotel booking"
-            travel_tags = ["Travel", "Vacation"]
-        travel_txn = create_txn(
-            month_start=month_start,
-            day=24,
-            hour=11,
-            minute=35,
-            txn_type=TransactionType.expense,
-            amount_cents=travel_amount,
-            category_id=expense_cats["Travel"],
-            title=travel_title,
-            tags=travel_tags,
-        )
-        if travel_txn is not None and offset in {6, 10}:
-            receipt_examples.append(
-                (
-                    travel_txn,
-                    f"travel-{month_start:%Y-%m}.png",
-                    "Hotel mock receipt",
-                    [
-                        ("Room", travel_amount - 3_500),
-                        ("City tax", 1_200),
-                        ("Breakfast", 2_300),
-                    ],
-                )
-            )
-
-    RecurringEngine(session).post_due_rules(today=today)
-    session.commit()
-    matched_salary_txn = session.scalars(
-        select(Transaction).where(
-            Transaction.origin_rule_id
-            == recurring_rules["Salary transfer - ACME GmbH"].id,
-            Transaction.date == current_month,
-        )
-    ).one()
-
-    kept = {suggested_grocery_txn, *(example[0] for example in receipt_examples)}
-    for index in (7, 73, 141, 209, 277):
-        if index >= len(seeded_expense_txns) or seeded_expense_txns[index] in kept:
-            continue
-        txn = seeded_expense_txns[index]
-        txn_svc.soft_delete(txn.id)
+    today = ledger.today
+    txn_svc = ledger.txn_svc
+    expense_cats = ledger.expense_cats
+    income_cats = ledger.income_cats
 
     expense_day = min(today.day, 10)
     income_day = min(today.day, 20)
@@ -760,7 +774,7 @@ def _seed(session: Session) -> None:  # noqa: C901
         expense_transaction_id=reimb_expense.id,
         amount_cents=15_000,
     )
-    receipt_examples.append(
+    ledger.receipt_examples.append(
         (
             reimb_expense,
             "work-conference-travel.png",
@@ -773,42 +787,48 @@ def _seed(session: Session) -> None:  # noqa: C901
         )
     )
 
-    def render_mock_receipt_png(
-        merchant: str,
-        txn: Transaction,
-        line_items: list[tuple[str, int]],
-    ) -> bytes:
-        from PIL import Image, ImageDraw
 
-        image = Image.new("RGB", (640, 880), "white")
-        draw = ImageDraw.Draw(image)
-        draw.rectangle((0, 0, 640, 120), fill=(28, 37, 46))
-        draw.text((44, 34), "MOCK RECEIPT", fill="white")
-        draw.text((44, 72), merchant, fill=(221, 228, 236))
-        draw.text((44, 150), txn.date.isoformat(), fill=(28, 37, 46))
-        draw.text((44, 185), txn.title or "Expense", fill=(28, 37, 46))
-        y = 260
-        for label, amount in line_items:
-            draw.text((44, y), label, fill=(28, 37, 46))
-            draw.text((470, y), f"EUR {amount / 100:.2f}", fill=(28, 37, 46))
-            y += 46
-        draw.line((44, y + 16, 596, y + 16), fill=(158, 169, 181), width=2)
-        draw.text((44, y + 48), "Total", fill=(28, 37, 46))
-        draw.text(
-            (470, y + 48),
-            f"EUR {txn.amount_cents // 100}.{txn.amount_cents % 100:02d}",
-            fill=(28, 37, 46),
-        )
-        draw.text(
-            (44, 790),
-            "Generated sample image for local development.",
-            fill=(93, 103, 114),
-        )
-        draw.text((44, 825), "Not a real merchant receipt.", fill=(93, 103, 114))
+def _render_mock_receipt_png(
+    merchant: str,
+    txn: "Transaction",
+    line_items: list[tuple[str, int]],
+) -> bytes:
+    from PIL import Image, ImageDraw
 
-        buffer = BytesIO()
-        image.save(buffer, format="PNG", optimize=True)
-        return buffer.getvalue()
+    image = Image.new("RGB", (640, 880), "white")
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((0, 0, 640, 120), fill=(28, 37, 46))
+    draw.text((44, 34), "MOCK RECEIPT", fill="white")
+    draw.text((44, 72), merchant, fill=(221, 228, 236))
+    draw.text((44, 150), txn.date.isoformat(), fill=(28, 37, 46))
+    draw.text((44, 185), txn.title or "Expense", fill=(28, 37, 46))
+    y = 260
+    for label, amount in line_items:
+        draw.text((44, y), label, fill=(28, 37, 46))
+        draw.text((470, y), f"EUR {amount / 100:.2f}", fill=(28, 37, 46))
+        y += 46
+    draw.line((44, y + 16, 596, y + 16), fill=(158, 169, 181), width=2)
+    draw.text((44, y + 48), "Total", fill=(28, 37, 46))
+    draw.text(
+        (470, y + 48),
+        f"EUR {txn.amount_cents // 100}.{txn.amount_cents % 100:02d}",
+        fill=(28, 37, 46),
+    )
+    draw.text(
+        (44, 790),
+        "Generated sample image for local development.",
+        fill=(93, 103, 114),
+    )
+    draw.text((44, 825), "Not a real merchant receipt.", fill=(93, 103, 114))
+
+    buffer = BytesIO()
+    image.save(buffer, format="PNG", optimize=True)
+    return buffer.getvalue()
+
+
+def _seed_receipts(session: Session, receipt_examples: list[ReceiptExample]) -> None:
+    from expenses.db.models import ReceiptItem
+    from expenses.services.attachments import ReceiptAttachmentService
 
     attachment_svc = ReceiptAttachmentService(session)
     mock_receipts_dir = attachment_svc.path_for_storage_key("mock")
@@ -816,7 +836,7 @@ def _seed(session: Session) -> None:  # noqa: C901
         shutil.rmtree(mock_receipts_dir)
     for txn, filename, merchant, line_items in receipt_examples:
         storage_key = f"mock/txn_{txn.id}/{filename}"
-        content = render_mock_receipt_png(merchant, txn, line_items)
+        content = _render_mock_receipt_png(merchant, txn, line_items)
         path = attachment_svc.path_for_storage_key(storage_key)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(content)
@@ -842,11 +862,25 @@ def _seed(session: Session) -> None:  # noqa: C901
             )
     session.commit()
 
-    assert matched_salary_txn is not None
-    assert suggested_grocery_txn is not None
 
-    def bank_hash(label: str) -> str:
-        return hashlib.sha256(label.encode("utf-8")).hexdigest()
+def _bank_hash(label: str) -> str:
+    return hashlib.sha256(label.encode("utf-8")).hexdigest()
+
+
+def _seed_bank_rows(
+    session: Session,
+    ledger: "_LedgerSeed",
+    matched_salary_txn: "Transaction",
+    suggested_grocery_txn: "Transaction",
+) -> None:
+    from expenses.db.models import BankStatementRow
+    from expenses.services.bank_reconciliation import (
+        COMMERZBANK_CSV_SOURCE,
+        BankReconciliationService,
+    )
+
+    today = ledger.today
+    current_month = ledger.current_month
 
     bank_rows = [
         BankStatementRow(
@@ -861,7 +895,7 @@ def _seed(session: Session) -> None:  # noqa: C901
             booking_text="SEPA credit transfer",
             purpose="Salary",
             raw_description="ACME GmbH salary transfer",
-            import_hash=bank_hash(f"salary-{matched_salary_txn.id}"),
+            import_hash=_bank_hash(f"salary-{matched_salary_txn.id}"),
         ),
         BankStatementRow(
             user_id=1,
@@ -875,35 +909,35 @@ def _seed(session: Session) -> None:  # noqa: C901
             booking_text="Card payment",
             purpose="Groceries",
             raw_description="REWE weekly shop card payment",
-            import_hash=bank_hash(f"rewe-{suggested_grocery_txn.id}"),
+            import_hash=_bank_hash(f"rewe-{suggested_grocery_txn.id}"),
         ),
         BankStatementRow(
             user_id=1,
             source=COMMERZBANK_CSV_SOURCE,
             account_label="Checking account",
-            booking_date=txn_date(current_month, 13),
-            value_date=txn_date(current_month, 13),
+            booking_date=ledger.txn_date(current_month, 13),
+            value_date=ledger.txn_date(current_month, 13),
             amount_cents=-8_888,
             currency="EUR",
             payee="Unknown merchant",
             booking_text="Card payment",
             purpose="Needs manual category",
             raw_description="Unknown merchant card payment",
-            import_hash=bank_hash(f"missing-{today.isoformat()}"),
+            import_hash=_bank_hash(f"missing-{today.isoformat()}"),
         ),
         BankStatementRow(
             user_id=1,
             source=COMMERZBANK_CSV_SOURCE,
             account_label="Checking account",
-            booking_date=txn_date(current_month, 14),
-            value_date=txn_date(current_month, 14),
+            booking_date=ledger.txn_date(current_month, 14),
+            value_date=ledger.txn_date(current_month, 14),
             amount_cents=-4_321,
             currency="EUR",
             payee="Cash point Hermannplatz",
             booking_text="Cash withdrawal",
             purpose="Cash withdrawal",
             raw_description="Cash withdrawal at Hermannplatz",
-            import_hash=bank_hash(f"cash-{today.isoformat()}"),
+            import_hash=_bank_hash(f"cash-{today.isoformat()}"),
         ),
     ]
     session.add_all(bank_rows)
@@ -911,6 +945,13 @@ def _seed(session: Session) -> None:  # noqa: C901
     reconciliation = BankReconciliationService(session, user_id=1)
     reconciliation.match_transaction(bank_rows[0].id, matched_salary_txn.id)
     reconciliation.ignore(bank_rows[3].id, "Cash withdrawal")
+
+
+def _seed_located_expenses(
+    txn_svc: "TransactionService", today: date, expense_cats: dict[str, int]
+) -> None:
+    from expenses.db.models import TransactionType
+    from expenses.schemas.transactions import TransactionIn
 
     for (
         days_ago,
@@ -990,11 +1031,11 @@ def _seed(session: Session) -> None:  # noqa: C901
             Decimal("11.558335"),
         ),
     ]:
-        txn_date = today - timedelta(days=days_ago)
+        spent_on = today - timedelta(days=days_ago)
         txn_svc.create(
             TransactionIn(
-                date=txn_date,
-                occurred_at=datetime.combine(txn_date, time(hour, minute)),
+                date=spent_on,
+                occurred_at=datetime.combine(spent_on, time(hour, minute)),
                 type=TransactionType.expense,
                 amount_cents=amount_cents,
                 category_id=expense_cats[cat_name],
@@ -1004,6 +1045,14 @@ def _seed(session: Session) -> None:  # noqa: C901
                 tags=tags,
             )
         )
+
+
+def _seed_templates(
+    session: Session, expense_cats: dict[str, int], income_cats: dict[str, int]
+) -> None:
+    from expenses.db.models import TransactionType
+    from expenses.schemas.templates import TransactionTemplateIn
+    from expenses.services.templates import TransactionTemplateService
 
     template_svc = TransactionTemplateService(session)
     for template in [
@@ -1041,6 +1090,18 @@ def _seed(session: Session) -> None:  # noqa: C901
         ),
     ]:
         template_svc.create(template)
+
+
+def _seed_durable_purchases(
+    session: Session,
+    txn_svc: "TransactionService",
+    today: date,
+    expense_cats: dict[str, int],
+) -> None:
+    from expenses.db.models import TransactionType
+    from expenses.schemas.durable_purchases import DurablePurchaseIn
+    from expenses.schemas.transactions import TransactionIn
+    from expenses.services.durable_purchases import DurablePurchaseService
 
     laptop_txn = txn_svc.create(
         TransactionIn(
@@ -1112,6 +1173,12 @@ def _seed(session: Session) -> None:  # noqa: C901
         ),
     )
 
+
+def _seed_balance_anchor(session: Session) -> None:
+    from expenses.db.models import Transaction
+    from expenses.schemas.settings import BalanceAnchorIn
+    from expenses.services.balance_anchors import BalanceAnchorService
+
     oldest_seeded_transaction = (
         session.query(Transaction)
         .order_by(Transaction.occurred_at.asc(), Transaction.id.asc())
@@ -1126,6 +1193,12 @@ def _seed(session: Session) -> None:  # noqa: C901
             note="Opening balance (mock data)",
         )
     )
+
+
+def _seed_budgets(session: Session, today: date, expense_cats: dict[str, int]) -> None:
+    from expenses.db.models import BudgetFrequency
+    from expenses.schemas.budgets import BudgetOverrideIn, BudgetTemplateIn
+    from expenses.services.budgets import BudgetService
 
     budget_svc = BudgetService(session)
     budget_start = date(today.year - 1, 1, 1)
@@ -1164,6 +1237,76 @@ def _seed(session: Session) -> None:  # noqa: C901
             amount_cents=60_000,
         )
     )
+
+
+def _seed(session: Session) -> None:
+    from expenses.auth.security import hash_password
+    from expenses.core.clock import local_today
+    from expenses.db.models import Transaction, User
+    from expenses.services.recurrence import RecurringEngine
+    from expenses.services.transactions import TransactionService
+
+    today = local_today()
+
+    session.add(
+        User(
+            id=1,
+            username="test",
+            password_hash=hash_password("test"),
+            is_admin=True,
+        )
+    )
+    session.flush()
+
+    expense_cats, income_cats = _seed_categories(session)
+    _seed_tags_and_rules(session, expense_cats)
+    current_month = today.replace(day=1)
+    first_month = _add_months(current_month, -12)
+    recurring_rules = _seed_recurring_rules(
+        session, first_month, expense_cats, income_cats
+    )
+
+    txn_svc = TransactionService(session)
+    ledger = _LedgerSeed(txn_svc, today, expense_cats, income_cats)
+    for offset in range(13):
+        month_start = _add_months(first_month, offset)
+        _seed_month_income_and_bills(ledger, offset, month_start)
+        _seed_month_groceries(ledger, offset, month_start)
+        _seed_month_spending(ledger, offset, month_start)
+        _seed_month_travel(ledger, offset, month_start)
+
+    RecurringEngine(session).post_due_rules(today=today)
+    session.commit()
+    matched_salary_txn = session.scalars(
+        select(Transaction).where(
+            Transaction.origin_rule_id
+            == recurring_rules["Salary transfer - ACME GmbH"].id,
+            Transaction.date == current_month,
+        )
+    ).one()
+
+    seeded_expense_txns = ledger.seeded_expense_txns
+    suggested_grocery_txn = ledger.suggested_grocery_txn
+    receipt_examples = ledger.receipt_examples
+
+    kept = {suggested_grocery_txn, *(example[0] for example in receipt_examples)}
+    for index in (7, 73, 141, 209, 277):
+        if index >= len(seeded_expense_txns) or seeded_expense_txns[index] in kept:
+            continue
+        txn = seeded_expense_txns[index]
+        txn_svc.soft_delete(txn.id)
+
+    _seed_reimbursement(session, ledger)
+    _seed_receipts(session, receipt_examples)
+
+    assert matched_salary_txn is not None
+    assert suggested_grocery_txn is not None
+    _seed_bank_rows(session, ledger, matched_salary_txn, suggested_grocery_txn)
+    _seed_located_expenses(txn_svc, today, expense_cats)
+    _seed_templates(session, expense_cats, income_cats)
+    _seed_durable_purchases(session, txn_svc, today, expense_cats)
+    _seed_balance_anchor(session)
+    _seed_budgets(session, today, expense_cats)
 
     _seed_portfolio(session, today)
     _seed_portfolio_reports(session)

@@ -12,7 +12,14 @@ from expenses.core.safe_regex import (
     safe_regex_search,
     validate_regex,
 )
-from expenses.db.models import Category, Rule, RuleMatchType, Tag, Transaction
+from expenses.db.models import (
+    Category,
+    Rule,
+    RuleApplication,
+    RuleMatchType,
+    Tag,
+    Transaction,
+)
 from expenses.schemas.rules import RuleIn
 from expenses.services.categories import CategoryService
 from expenses.services.common import get_current_user_id, logger
@@ -34,7 +41,7 @@ class RuleService:
             .where(Rule.user_id == self.user_id)
             .order_by(Rule.priority.asc(), Rule.id.asc())
         )
-        return self.session.scalars(stmt).all()
+        return list(self.session.scalars(stmt).all())
 
     def get(self, rule_id: int) -> Rule:
         rule = self.session.get(Rule, rule_id)
@@ -153,7 +160,7 @@ class RuleService:
 
     def apply_rules(
         self, txn: Transaction, *, regex_budget: RegexBudget | None = None
-    ) -> dict[str, object]:
+    ) -> RuleApplication:
         stmt = (
             select(Rule)
             .options(joinedload(Rule.set_category), joinedload(Rule.budget_exclude_tag))

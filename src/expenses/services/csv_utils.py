@@ -191,7 +191,7 @@ def iter_export_transactions(transactions: Iterable[Transaction]) -> Iterator[st
                 sanitize_csv_value(txn.category.name if txn.category else ""),
                 sanitize_csv_value(
                     txn.title
-                    if (txn.title or "").strip()
+                    if txn.title and txn.title.strip()
                     else (txn.category.name if txn.category else "")
                 ),
                 sanitize_csv_value(txn.description or ""),

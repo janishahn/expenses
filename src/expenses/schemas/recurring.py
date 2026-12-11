@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import datetime as dt
 from datetime import date, datetime
-from typing import Optional
+from typing import Generic, Optional, TypeVar
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -37,8 +37,11 @@ class RecurringPreviewOut(OutModel):
     error: Optional[str] = None
 
 
-class RecurringRuleIn(BaseModel):
-    name: str = Field(..., max_length=120)
+RuleNameT = TypeVar("RuleNameT", str, Optional[str])
+
+
+class RecurringRuleFields(BaseModel, Generic[RuleNameT]):
+    name: RuleNameT
     type: TransactionType
     currency_code: CurrencyCode = CurrencyCode.eur
     amount_cents: int = Field(..., ge=0, le=MAX_AMOUNT_CENTS)
@@ -52,6 +55,10 @@ class RecurringRuleIn(BaseModel):
     skip_weekends: bool = False
     month_day_policy: MonthDayPolicy = MonthDayPolicy.snap_to_end
 
+
+class RecurringRuleIn(RecurringRuleFields[str]):
+    name: str = Field(..., max_length=120)
+
     @field_validator("name")
     @classmethod
     def normalize_name(cls, name: str) -> str:
@@ -61,7 +68,7 @@ class RecurringRuleIn(BaseModel):
         return name
 
 
-class RecurringRuleUpdateIn(RecurringRuleIn):
+class RecurringRuleUpdateIn(RecurringRuleFields[Optional[str]]):
     name: Optional[str] = Field(None, max_length=120)
 
     @field_validator("name")

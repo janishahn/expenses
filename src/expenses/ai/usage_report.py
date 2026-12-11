@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
-from typing import Literal
+from typing import Literal, TypedDict
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
@@ -56,6 +57,19 @@ FIGURES = (
     _total(LLMJob.usage_reasoning_tokens).label("reasoning_tokens"),
     func.expenses_decimal_sum(LLMJob.usage_cost_decimal).label("cost"),
 )
+
+
+class UsageFigureValues(TypedDict):
+    runs: int
+    failed_runs: int
+    stopped_runs: int
+    priced_runs: int
+    input_tokens: int
+    output_tokens: int
+    cached_input_tokens: int
+    reasoning_tokens: int
+    total_tokens: int
+    cost_usd: str
 
 
 class AIUsageFigures(BaseModel):
@@ -162,7 +176,7 @@ class _Tally:
     def total_tokens(self) -> int:
         return self.input_tokens + self.output_tokens
 
-    def figures(self) -> dict[str, int | str]:
+    def figures(self) -> UsageFigureValues:
         return {
             "runs": self.runs,
             "failed_runs": self.failed_runs,
@@ -229,7 +243,9 @@ def _chat_figures(*conditions) -> Select:
     )
 
 
-def _chat_rows(session: Session, viewer_id: int, chats: list[Row]) -> list[AIUsageChat]:
+def _chat_rows(
+    session: Session, viewer_id: int, chats: Sequence[Row]
+) -> list[AIUsageChat]:
     existing = {
         row.id: row
         for row in session.execute(
@@ -261,7 +277,7 @@ def _chat_rows(session: Session, viewer_id: int, chats: list[Row]) -> list[AIUsa
             AIUsageChat(
                 id=chat.chat_id,
                 access=access,
-                title=stored.title if access == "own" else None,
+                title=stored.title if stored is not None and access == "own" else None,
                 username=usernames.get(chat.user_id),
                 started_at=chat.started_at,
                 last_run_at=chat.last_run_at,

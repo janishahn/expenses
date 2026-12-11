@@ -13,6 +13,7 @@ from time import perf_counter
 from typing import IO, Any
 from zoneinfo import ZoneInfo
 
+from pydantic import BaseModel
 from sqlalchemy import Connection, Engine, case, func, or_, select, update
 from sqlalchemy.orm import Session, aliased, joinedload
 
@@ -53,6 +54,7 @@ from expenses.db.models import (
     TransactionLLMSuggestion,
     TransactionType,
 )
+from expenses.db.session import affected_rows
 from expenses.schemas.common import MAX_AMOUNT_CENTS
 from expenses.schemas.rules import RuleIn
 from expenses.schemas.transactions import TransactionIn
@@ -339,7 +341,7 @@ class LLMAssistantService:
                 )
                 .values(product=merge.into)
             )
-            renamed += int(result.rowcount or 0)
+            renamed += affected_rows(result)
         self.session.commit()
         log_event(
             logger,
@@ -607,7 +609,7 @@ class LLMAssistantService:
             .values(input_json=None, output_json=None, provider_usage_json=None)
         )
         self.session.commit()
-        return int(result.rowcount or 0)
+        return affected_rows(result)
 
     async def _run_llm(
         self,
@@ -615,7 +617,7 @@ class LLMAssistantService:
         feature: Feature,
         prompt_version: str,
         payload: dict[str, Any],
-        output_type: type,
+        output_type: type[BaseModel],
         entity_type: str | None = None,
         entity_id: int | None = None,
         images: list[tuple[bytes, str]] | None = None,

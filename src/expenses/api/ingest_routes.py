@@ -88,17 +88,12 @@ async def api_ingest(
         )
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     txn = result.transaction
-    ingest_fields = {
-        key: value
-        for key, value in dict(txn._ingest_log_fields).items()
-        if key != "category_input"
-    }
     log_event(
         logger,
         logging.INFO,
         "ingest_request_succeeded",
         transaction_id=txn.id,
-        **ingest_fields,
+        **result.log_fields,
         **(payload_fields or {}),
     )
     return IngestTransactionOut(

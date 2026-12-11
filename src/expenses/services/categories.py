@@ -22,6 +22,7 @@ from expenses.db.models import (
     TransactionTemplate,
     TransactionType,
 )
+from expenses.db.session import affected_rows
 from expenses.schemas.categories import CategoryIn, CategoryUpdateIn
 from expenses.services.common import get_current_user_id, logger
 
@@ -80,7 +81,7 @@ class CategoryService:
         )
         if not include_archived:
             stmt = stmt.where(Category.archived_at.is_(None))
-        return self.session.scalars(stmt).all()
+        return list(self.session.scalars(stmt).all())
 
     def create(self, data: CategoryIn) -> Category:
         clean_name = data.name.strip()
@@ -389,7 +390,7 @@ class CategoryService:
                 )
             )
 
-        updated_transactions = int(
+        updated_transactions = affected_rows(
             self.session.execute(
                 update(Transaction)
                 .where(
@@ -397,8 +398,7 @@ class CategoryService:
                     Transaction.category_id == source.id,
                 )
                 .values(category_id=target.id)
-            ).rowcount
-            or 0
+            )
         )
         self.session.execute(
             update(Transaction)
@@ -408,7 +408,7 @@ class CategoryService:
             )
             .values(category_suggestion_dismissed_id=target.id)
         )
-        updated_recurring_rules = int(
+        updated_recurring_rules = affected_rows(
             self.session.execute(
                 update(RecurringRule)
                 .where(
@@ -416,10 +416,9 @@ class CategoryService:
                     RecurringRule.category_id == source.id,
                 )
                 .values(category_id=target.id)
-            ).rowcount
-            or 0
+            )
         )
-        updated_rules = int(
+        updated_rules = affected_rows(
             self.session.execute(
                 update(Rule)
                 .where(
@@ -427,10 +426,9 @@ class CategoryService:
                     Rule.set_category_id == source.id,
                 )
                 .values(set_category_id=target.id)
-            ).rowcount
-            or 0
+            )
         )
-        updated_budget_templates = int(
+        updated_budget_templates = affected_rows(
             self.session.execute(
                 update(BudgetTemplate)
                 .where(
@@ -438,10 +436,9 @@ class CategoryService:
                     BudgetTemplate.category_id == source.id,
                 )
                 .values(category_id=target.id)
-            ).rowcount
-            or 0
+            )
         )
-        updated_budget_overrides = int(
+        updated_budget_overrides = affected_rows(
             self.session.execute(
                 update(BudgetOverride)
                 .where(
@@ -449,10 +446,9 @@ class CategoryService:
                     BudgetOverride.category_id == source.id,
                 )
                 .values(category_id=target.id)
-            ).rowcount
-            or 0
+            )
         )
-        updated_templates = int(
+        updated_templates = affected_rows(
             self.session.execute(
                 update(TransactionTemplate)
                 .where(
@@ -460,8 +456,7 @@ class CategoryService:
                     TransactionTemplate.category_id == source.id,
                 )
                 .values(category_id=target.id)
-            ).rowcount
-            or 0
+            )
         )
         self.session.execute(
             update(RuleLLMSuggestion)

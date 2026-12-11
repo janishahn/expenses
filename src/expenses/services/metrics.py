@@ -1,5 +1,5 @@
 from datetime import date, datetime, time
-from typing import Optional
+from typing import Optional, TypedDict
 
 from sqlalchemy import case, func, select, tuple_
 from sqlalchemy.orm import Session, aliased
@@ -16,11 +16,18 @@ from expenses.services.balance_anchors import BalanceAnchorService
 from expenses.services.common import _apply_transaction_tag_scope, get_current_user_id
 
 
+class CategoryShare(TypedDict):
+    id: int
+    name: str
+    amount_cents: int
+    percent: float
+
+
 class MetricsService:
     def __init__(self, session: Session, user_id: Optional[int] = None) -> None:
         self.session = session
         self.user_id = user_id or get_current_user_id()
-        self._category_breakdown_cache: dict[str, list[dict[str, object]]] = {}
+        self._category_breakdown_cache: dict[str, list[CategoryShare]] = {}
 
     def _invalidate_period_cache(self, period: Period) -> None:
         period_base = f"{period.start.isoformat()}_{period.end.isoformat()}"
@@ -533,7 +540,7 @@ class MetricsService:
         tag_ids: Optional[list[int]] = None,
         excluded_tag_ids: Optional[list[int] | tuple[int, ...]] = None,
         limit: Optional[int] = 8,
-    ) -> list[dict[str, object]]:
+    ) -> list[CategoryShare]:
         if transaction_type is None:
             transaction_type = TransactionType.expense
 
@@ -587,7 +594,7 @@ class MetricsService:
 
             rows = self.session.execute(stmt).all()
             total = sum(row.total or 0 for row in rows)
-            breakdown = []
+            breakdown: list[CategoryShare] = []
             for row in rows:
                 amount = int(row.total or 0)
                 percent = (amount / total * 100) if total else 0
@@ -670,7 +677,7 @@ class MetricsService:
         reimb_rows = self.session.execute(reimb_stmt).all()
         reimb_map = {row.category_id: int(row.reimbursed or 0) for row in reimb_rows}
 
-        breakdown = []
+        breakdown: list[CategoryShare] = []
         total = 0
         for row in gross_rows:
             gross = int(row.gross or 0)

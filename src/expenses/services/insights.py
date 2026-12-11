@@ -1,5 +1,5 @@
 from datetime import date, datetime, time, timedelta
-from typing import Optional
+from typing import Optional, TypedDict
 
 from sqlalchemy import func, literal_column, select
 from sqlalchemy.orm import Session, aliased, joinedload
@@ -27,6 +27,70 @@ from expenses.services.balance_anchors import BalanceAnchorService
 from expenses.services.common import _apply_transaction_tag_scope, get_current_user_id
 from expenses.services.metrics import MetricsService
 from expenses.services.transactions import TransactionService
+
+
+class CategoryBandSegment(TypedDict):
+    category_id: int | None
+    name: str
+    icon: str | None
+    amount_cents: int
+
+
+class CategoryBandMonth(TypedDict):
+    month: str
+    balance_cents: int | None
+    total_cents: int
+    segments: list[CategoryBandSegment]
+
+
+class TagAmount(TypedDict):
+    id: int
+    name: str
+    amount_cents: int
+
+
+class FlowCategory(TypedDict):
+    category_id: int
+    label: str
+    icon: str | None
+    amount_cents: int
+
+
+class FlowGrossCategory(TypedDict):
+    label: str
+    icon: str | None
+    gross_cents: int
+
+
+class FlowNode(TypedDict):
+    id: str
+    label: str
+    type: str
+    amount_cents: int
+    category_id: int | None
+
+
+FlowLink = TypedDict("FlowLink", {"from": str, "to": str, "amount_cents": int})
+
+
+class FlowData(TypedDict):
+    nodes: list[FlowNode]
+    links: list[FlowLink]
+
+
+class CategoryDelta(TypedDict):
+    category_id: int
+    category_name: str
+    current_cents: int
+    previous_cents: int
+    delta_cents: int
+
+
+class GroupedAmountRow(TypedDict):
+    id: int
+    name: str
+    icon: str | None
+    values_cents: list[int]
 
 
 class InsightsService:
@@ -94,7 +158,7 @@ class InsightsService:
         months_back: int = 6,
         tag_ids: Optional[list[int]] = None,
         excluded_tag_ids: Optional[list[int] | tuple[int, ...]] = None,
-    ) -> list[dict[str, object]]:
+    ) -> list[CategoryBandMonth]:
         end_month = month_start(end.year, end.month)
         months = [
             add_months(end_month, offset) for offset in range(-(months_back - 1), 1)
@@ -178,7 +242,7 @@ class InsightsService:
             (int(row.year), int(row.month), row.category_id): int(row.reimbursed or 0)
             for row in reimbursed_rows
         }
-        monthly_segments: dict[tuple[int, int], list[dict[str, object]]] = {
+        monthly_segments: dict[tuple[int, int], list[CategoryBandSegment]] = {
             (month.year, month.month): [] for month in months
         }
         category_totals: dict[int | None, int] = {}
@@ -208,7 +272,7 @@ class InsightsService:
                 sorted(category_totals.items(), key=lambda item: item[1], reverse=True)
             )
         }
-        result: list[dict[str, object]] = []
+        result: list[CategoryBandMonth] = []
         balance_service = BalanceAnchorService(self.session, self.user_id)
         first_anchor_at = self.session.scalar(
             select(func.min(BalanceAnchor.as_of_at)).where(
@@ -402,7 +466,7 @@ class InsightsService:
         limit: int = 12,
         tag_ids: Optional[list[int]] = None,
         excluded_tag_ids: Optional[list[int] | tuple[int, ...]] = None,
-    ) -> list[dict[str, object]]:
+    ) -> list[TagAmount]:
         if transaction_type == TransactionType.income:
             stmt = (
                 select(
@@ -513,7 +577,7 @@ class InsightsService:
             for r in self.session.execute(reimb_stmt)
         }
 
-        out = []
+        out: list[TagAmount] = []
         for row in gross_rows:
             gross = int(row.gross or 0)
             reimbursed = int(reimb_by_tag.get(int(row.tag_id), 0))
@@ -651,7 +715,7 @@ class InsightsService:
         *,
         tag_ids: Optional[list[int]] = None,
         excluded_tag_ids: Optional[list[int] | tuple[int, ...]] = None,
-    ) -> dict[str, list[dict[str, object]]]:
+    ) -> FlowData:
         income_stmt = (
             select(
                 Category.id.label("category_id"),
@@ -677,7 +741,7 @@ class InsightsService:
             tag_ids=tag_ids,
             excluded_tag_ids=excluded_tag_ids,
         )
-        incomes = [
+        incomes: list[FlowCategory] = [
             {
                 "category_id": int(row.category_id),
                 "label": str(row.category_name),
@@ -711,7 +775,7 @@ class InsightsService:
             tag_ids=tag_ids,
             excluded_tag_ids=excluded_tag_ids,
         )
-        gross_by_category = {
+        gross_by_category: dict[int, FlowGrossCategory] = {
             int(row.category_id): {
                 "label": str(row.category_name),
                 "icon": row.category_icon,
@@ -762,7 +826,7 @@ class InsightsService:
             for row in self.session.execute(reimb_stmt)
         }
 
-        expenses = []
+        expenses: list[FlowCategory] = []
         for category_id, row in gross_by_category.items():
             net_amount = max(
                 0,
@@ -786,10 +850,10 @@ class InsightsService:
         if total_income <= 0 and total_expense <= 0:
             return {"nodes": [], "links": []}
 
-        nodes: list[dict[str, object]] = []
-        links: list[dict[str, object]] = []
+        nodes: list[FlowNode] = []
+        links: list[FlowLink] = []
 
-        source_nodes = [
+        source_nodes: list[FlowNode] = [
             {
                 "id": f"income:{int(row['category_id'])}",
                 "label": row["label"],
@@ -799,7 +863,7 @@ class InsightsService:
             }
             for row in incomes
         ]
-        expense_nodes = [
+        expense_nodes: list[FlowNode] = [
             {
                 "id": f"expense:{int(row['category_id'])}",
                 "label": row["label"],
@@ -810,6 +874,7 @@ class InsightsService:
             for row in expenses
         ]
 
+        sink_nodes: list[FlowNode]
         if total_income <= 0 and total_expense > 0:
             source_nodes = [
                 {
@@ -902,7 +967,7 @@ class InsightsService:
         excluded_tag_ids: Optional[list[int] | tuple[int, ...]] = None,
         limit: int = 8,
         spread_durables: bool = False,
-    ) -> dict[str, list[dict[str, object]]]:
+    ) -> dict[str, list[CategoryDelta]]:
         current, prev = comparison_windows(period, local_today())
 
         def totals_for(p: Period) -> dict[int, int]:
@@ -1004,7 +1069,7 @@ class InsightsService:
         ).all()
         names = {c.id: c.name for c in categories}
 
-        deltas: list[dict[str, object]] = []
+        deltas: list[CategoryDelta] = []
         for cid in all_category_ids:
             cur = cur_totals.get(cid, 0)
             prev_amount = prev_totals.get(cid, 0)
@@ -1176,7 +1241,7 @@ class InsightsService:
                 (category.id, category.name, category.icon, category.archived_at)
                 for category in categories
             ]
-        rows = []
+        rows: list[GroupedAmountRow] = []
         for entity_id, name, icon, archived_at in entities:
             values = [amounts.get((label, entity_id), 0) for label in labels]
             if archived_at is not None and not any(values):

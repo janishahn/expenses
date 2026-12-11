@@ -17,7 +17,7 @@ def _run_tests(include_e2e: bool) -> int:
 
     checks = [
         ("ruff", ["ruff", "check", "."], root_dir),
-        ("ty", ["ty", "check", "--baseline", "ty-baseline.json"], root_dir),
+        ("ty", ["ty", "check"], root_dir),
         ("import layers", ["lint-imports"], root_dir),
         ("domain rules", ["ast-grep", "scan"], root_dir),
         (

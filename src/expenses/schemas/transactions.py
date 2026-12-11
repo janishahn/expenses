@@ -4,7 +4,7 @@ import datetime as dt
 import math
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal, Optional
+from typing import Generic, Literal, Optional, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -97,8 +97,11 @@ class TransactionsSummaryOut(OutModel):
     count: int
 
 
-class TransactionsResponseOut(OutModel):
-    items: list[TransactionListItemOut]
+TransactionItemT = TypeVar("TransactionItemT", bound=TransactionListItemOut)
+
+
+class TransactionPageOut(OutModel, Generic[TransactionItemT]):
+    items: list[TransactionItemT]
     page: int
     limit: int
     has_more: bool
@@ -107,6 +110,10 @@ class TransactionsResponseOut(OutModel):
     filters: TransactionFiltersOut
     categories: list[CategorySummaryOut]
     tags: list[FilterTagOut]
+
+
+class TransactionsResponseOut(TransactionPageOut[TransactionListItemOut]):
+    pass
 
 
 class DeletedTransactionOut(OutModel):
@@ -329,8 +336,9 @@ class UncategorizedTransactionItemOut(TransactionListItemOut):
     suggestion: Optional[CategorySuggestionOut] = None
 
 
-class UncategorizedTransactionsResponseOut(TransactionsResponseOut):
-    items: list[UncategorizedTransactionItemOut]
+class UncategorizedTransactionsResponseOut(
+    TransactionPageOut[UncategorizedTransactionItemOut]
+):
     definition: UncategorizedDefinitionOut
 
 

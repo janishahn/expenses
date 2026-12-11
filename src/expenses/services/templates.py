@@ -64,7 +64,7 @@ class TransactionTemplateService:
                 TransactionTemplate.sort_order.asc(), TransactionTemplate.id.asc()
             )
         )
-        return self.session.scalars(stmt).all()
+        return list(self.session.scalars(stmt).all())
 
     def create(self, data: TransactionTemplateIn) -> TransactionTemplate:
         self._category_for_type(data.category_id, data.type)

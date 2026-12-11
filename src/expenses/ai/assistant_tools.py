@@ -10,7 +10,7 @@ from time import monotonic
 from typing import Any, Literal
 
 from pydantic_ai import RunContext
-from sqlalchemy import select
+from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from expenses.core.localization import language, translate
@@ -360,9 +360,12 @@ class AssistantReader:
         handle, name = tempfile.mkstemp(prefix="expenses_assistant_", suffix=".db")
         os.close(handle)
         self._sql_path = Path(name)
-        pooled = self.session.get_bind().raw_connection()
+        bind = self.session.get_bind()
+        assert isinstance(bind, Engine)
+        pooled = bind.raw_connection()
         try:
             source = pooled.driver_connection
+            assert isinstance(source, sqlite3.Connection)
             source.execute("attach ? as assistant_copy", (name,))
             try:
                 source.execute("pragma assistant_copy.journal_mode = off")

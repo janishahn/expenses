@@ -1,11 +1,11 @@
 from datetime import date, datetime
 from html import escape
-from typing import cast
 
 from expenses.core.localization import language, translate
 from expenses.db.models import CurrencyCode, TransactionType
 from expenses.schemas.reports import ReportOptions
 from expenses.services.categories import CategoryService
+from expenses.services.reports import ReportData
 
 MINUS = "\u2212"
 
@@ -66,22 +66,19 @@ def _scope(
     return " ".join(parts)
 
 
-def render_report_html(data: dict[str, object]) -> str:
-    options = cast(ReportOptions, data["options"])
+def render_report_html(data: ReportData) -> str:
+    options = data["options"]
     period = data["period"]
-    generated_at = cast(datetime | None, data.get("generated_at"))
+    generated_at = data.get("generated_at")
     app_version = str(data.get("app_version") or "unknown")
     include_cents = options.include_cents
 
     title_period = f"{_format_eurodate(period.start)} - {_format_eurodate(period.end)}"
     scope = _scope(
         options,
-        [
-            CategoryService.display_name(name)
-            for name in cast(list[str], data.get("category_names", []))
-        ],
-        cast(list[str], data.get("tag_names", [])),
-        cast(list[str], data.get("excluded_tag_names", [])),
+        [CategoryService.display_name(name) for name in data.get("category_names", [])],
+        data.get("tag_names", []),
+        data.get("excluded_tag_names", []),
     )
     bar_palette = [
         "#2563eb",
@@ -334,7 +331,7 @@ def render_report_html(data: dict[str, object]) -> str:
             f"<div class='table-wrap'><table><thead><tr><th>{translate('Category')}</th><th>{translate('Type')}</th><th class='right'>{translate('Amount')}</th></tr></thead><tbody>"
         )
         for row in category_subtotals:
-            row_type = cast(TransactionType, row["type"]).value
+            row_type = row["type"].value
             parts.append(
                 "<tr>"
                 f"<td>{escape(CategoryService.display_name(str(row['name'])))}</td>"

@@ -3,7 +3,7 @@ from calendar import monthrange
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Optional
+from typing import Optional, TypedDict
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, aliased, joinedload
@@ -35,6 +35,43 @@ from expenses.services.recurrence import next_date_in_range
 from expenses.services.reimbursements import ReimbursementService
 
 
+class BudgetProgress(TypedDict):
+    spent_cents: int
+    remaining_cents: int
+    velocity_ratio: float
+    daily_remaining_cents: int
+    projected_total_cents: int
+    days_elapsed: int
+    days_remaining: int
+
+
+class BurndownTransaction(TypedDict):
+    id: int
+    title: str
+    amount_cents: int
+
+
+class BurndownTopDay(TypedDict):
+    day: int
+    date: str
+    total_cents: int
+    transactions: list[BurndownTransaction]
+
+
+class BudgetHistoryCell(TypedDict):
+    month: str
+    budget_cents: int | None
+    spent_cents: int
+
+
+class BudgetHistoryRow(TypedDict):
+    category_id: int | None
+    name: str
+    icon: str | None
+    first_month: str | None
+    cells: list[BudgetHistoryCell]
+
+
 class BudgetService:
     def __init__(self, session: Session, user_id: Optional[int] = None) -> None:
         self.session = session
@@ -56,7 +93,7 @@ class BudgetService:
         )
         if frequency:
             stmt = stmt.where(BudgetTemplate.frequency == frequency)
-        return self.session.scalars(stmt).all()
+        return list(self.session.scalars(stmt).all())
 
     def upsert_template(self, data: BudgetTemplateIn) -> BudgetTemplate:
         if data.category_id is not None:
@@ -367,7 +404,7 @@ class BudgetService:
                 BudgetTemplate.id.desc(),
             )
         )
-        return self.session.scalars(stmt).all()
+        return list(self.session.scalars(stmt).all())
 
     def effective_budgets_for_month(
         self, year: int, month: int
@@ -583,7 +620,7 @@ class BudgetService:
 
     def progress_for_month(
         self, year: int, month: int, *, as_of: Optional[date] = None
-    ) -> dict[Optional[int], dict[str, int]]:
+    ) -> dict[Optional[int], BudgetProgress]:
         as_of_date = as_of or local_today()
         effective = self.effective_budgets_for_month(year, month)
         if not effective:
@@ -609,7 +646,7 @@ class BudgetService:
         month: int,
         *,
         as_of: Optional[date] = None,
-    ) -> dict[Optional[int], dict[str, int]]:
+    ) -> dict[Optional[int], BudgetProgress]:
         as_of_date = as_of or local_today()
         days_in_month = monthrange(year, month)[1]
         month_start_date = month_start(year, month)
@@ -622,7 +659,7 @@ class BudgetService:
             days_elapsed = as_of_date.day
         days_remaining = max(0, days_in_month - days_elapsed)
 
-        progress: dict[Optional[int], dict[str, int]] = {}
+        progress: dict[Optional[int], BudgetProgress] = {}
         for row in effective:
             spent = spent_by_scope.get(row.scope_category_id, 0)
             remaining = row.amount_cents - spent
@@ -682,7 +719,7 @@ class BudgetService:
             target_days: int,
             *,
             include_top_days: bool = False,
-        ) -> tuple[list[dict[str, int]], list[dict[str, object]]]:
+        ) -> tuple[list[dict[str, int]], list[BurndownTopDay]]:
             stmt = (
                 select(Transaction)
                 .options(joinedload(Transaction.category))
@@ -704,7 +741,7 @@ class BudgetService:
             ).reimbursed_totals_for_expenses([txn.id for txn in transactions])
 
             daily_totals = [0] * target_days
-            per_day_transactions: dict[int, list[dict[str, object]]] = {}
+            per_day_transactions: dict[int, list[BurndownTransaction]] = {}
             for txn in transactions:
                 net_amount = max(
                     0, int(txn.amount_cents) - int(reimbursed_map.get(txn.id, 0))
@@ -730,7 +767,7 @@ class BudgetService:
                 cumulative += daily_totals[day - 1]
                 out_series.append({"day": day, "cumulative_cents": cumulative})
 
-            top_days: list[dict[str, object]] = []
+            top_days: list[BurndownTopDay] = []
             if include_top_days:
                 ranked_days = sorted(
                     per_day_transactions.items(),
@@ -906,7 +943,7 @@ class BudgetService:
             "items": rows[:3],
         }
 
-    def history(self, months: list[date]) -> list[dict[str, object]]:
+    def history(self, months: list[date]) -> list[BudgetHistoryRow]:
         labels = [f"{month.year:04d}-{month.month:02d}" for month in months]
         budgets: dict[Optional[int], dict[str, int]] = {}
         spent: dict[str, dict[Optional[int], int]] = {}
@@ -949,7 +986,7 @@ class BudgetService:
                 )
             )
         }
-        rows = []
+        rows: list[BudgetHistoryRow] = []
         for category_id, by_month in budgets.items():
             category = categories.get(category_id)
             rows.append(

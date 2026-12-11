@@ -5,6 +5,7 @@ import sqlite3
 import tempfile
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import TypedDict
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, StreamingResponse
@@ -52,7 +53,16 @@ router = APIRouter()
 ADMIN_SYSTEM_HEALTH_OVERRIDE_COOKIE = "expenses_admin_system_health_override"
 
 
-ADMIN_SYSTEM_HEALTH_VALIDATION_PROFILES: dict[str, dict[str, float | int | None]] = {
+class _SystemHealthProfile(TypedDict):
+    cpu_temp_celsius: float
+    cpu_load_percent: float
+    ram_used_bytes: int
+    ram_total_bytes: int
+    disk_total_bytes: int
+    disk_free_bytes: int
+
+
+ADMIN_SYSTEM_HEALTH_VALIDATION_PROFILES: dict[str, _SystemHealthProfile] = {
     "healthy": {
         "cpu_temp_celsius": 55.1,
         "cpu_load_percent": 20.2,

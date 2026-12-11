@@ -1,13 +1,18 @@
+from collections.abc import Generator
 from contextlib import contextmanager
 from decimal import Decimal
-from typing import Iterator
+from typing import Any, cast
 
 from rapidfuzz import fuzz
 from sqlalchemy import create_engine, event
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import CursorResult, Engine, Result
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from expenses.core.config import get_settings
+
+
+def affected_rows(result: Result[Any]) -> int:
+    return cast(CursorResult[Any], result).rowcount
 
 
 def _create_engine() -> Engine:
@@ -86,7 +91,7 @@ class Base(DeclarativeBase):
 
 
 @contextmanager
-def session_scope() -> Iterator[Session]:
+def session_scope() -> Generator[Session]:
     session: Session = SessionLocal()
     try:
         yield session

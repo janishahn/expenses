@@ -81,9 +81,11 @@ from expenses.db.models import (
     AssistantChat,
     AssistantTurn,
     AssistantTurnImage,
+    AssistantTurnStatus,
     LLMJob,
     User,
 )
+from expenses.db.session import affected_rows
 
 logger = get_logger("expenses.ai.assistant")
 
@@ -94,7 +96,7 @@ CHAT_TURNS = 100
 STREAM_BUFFER_LINES = 1024
 TURN_OUTPUT_TOKENS = 100_000
 SHUTDOWN_SAVE_SECONDS = 5
-TurnStatus = Literal["completed", "stopped", "failed"]
+TurnStatus = AssistantTurnStatus
 
 
 class ThinkingItem(OutModel):
@@ -642,7 +644,7 @@ class AssistantService:
             )
             .values(status=status, decided_at=utc_now())
         )
-        return result.rowcount == 1
+        return affected_rows(result) == 1
 
     def _action_for(self, chat_id: str, item: ApprovalItem) -> AssistantAction | None:
         if item.action_id is not None:
@@ -836,11 +838,13 @@ def prune_chats(session: Session, now: datetime) -> int:
             AssistantChat.user_id == user_id, AssistantChat.updated_at < cutoff
         )
         session.execute(delete(AssistantTurn).where(AssistantTurn.chat_id.in_(stale)))
-        deleted += session.execute(
-            delete(AssistantChat).where(
-                AssistantChat.user_id == user_id, AssistantChat.updated_at < cutoff
+        deleted += affected_rows(
+            session.execute(
+                delete(AssistantChat).where(
+                    AssistantChat.user_id == user_id, AssistantChat.updated_at < cutoff
+                )
             )
-        ).rowcount
+        )
         session.execute(
             delete(AssistantAction).where(
                 AssistantAction.user_id == user_id,

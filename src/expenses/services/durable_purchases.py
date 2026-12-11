@@ -1,5 +1,5 @@
 from datetime import date, timedelta
-from typing import Optional
+from typing import Optional, TypedDict
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
@@ -11,6 +11,35 @@ from expenses.schemas.common import MAX_LEDGER_DATE, MIN_LEDGER_DATE
 from expenses.schemas.durable_purchases import DurablePurchaseIn
 from expenses.services.common import _apply_transaction_tag_scope, get_current_user_id
 from expenses.services.transactions import TransactionService
+
+
+class DurableCategory(TypedDict):
+    id: int
+    name: str
+    type: str
+    icon: str | None
+    color: int
+
+
+class DurablePurchaseItem(TypedDict):
+    id: int
+    transaction_id: int
+    expected_lifespan_days: int
+    acquired_on: str
+    ended_on: str | None
+    ended: bool
+    days_owned: int
+    cost_per_day_cents: float
+    actual_cost_per_day_cents: float
+    amortized_cents: int
+    remaining_cents: int
+    percent_amortized: float
+    fully_amortized: bool
+    paid_for_itself_on: str
+    original_amount_cents: int
+    net_amount_cents: int
+    title: str | None
+    category: DurableCategory | None
 
 
 class DurablePurchaseService:
@@ -92,7 +121,7 @@ class DurablePurchaseService:
         today: date | None = None,
         tag_ids: tuple[int, ...] = (),
         excluded_tag_ids: tuple[int, ...] = (),
-    ) -> list[dict[str, object]]:
+    ) -> list[DurablePurchaseItem]:
         current_day = today or local_today()
         stmt = (
             select(DurablePurchase)
@@ -115,7 +144,7 @@ class DurablePurchaseService:
             [row.transaction for row in rows]
         )
 
-        items: list[dict[str, object]] = []
+        items: list[DurablePurchaseItem] = []
         for row in rows:
             transaction = row.transaction
             amount_cents = int(transaction.amount_cents)

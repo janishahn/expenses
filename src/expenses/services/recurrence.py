@@ -54,11 +54,20 @@ _MAX_CARRY_FORWARD_REPLAY = 1200
 
 
 class RecurrenceRuleLike(Protocol):
-    interval_unit: IntervalUnit
-    interval_count: int
-    anchor_date: date
-    skip_weekends: bool
-    month_day_policy: MonthDayPolicy
+    @property
+    def interval_unit(self) -> IntervalUnit: ...
+
+    @property
+    def interval_count(self) -> int: ...
+
+    @property
+    def anchor_date(self) -> date: ...
+
+    @property
+    def skip_weekends(self) -> bool: ...
+
+    @property
+    def month_day_policy(self) -> MonthDayPolicy: ...
 
 
 def _fits_rule_day(rule: RecurrenceRuleLike, day: date) -> bool:
