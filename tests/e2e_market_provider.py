@@ -28,7 +28,7 @@ import httpx
 
 from expenses.api import portfolio_cfd_routes, portfolio_routes
 from expenses.cli import mock_db
-from expenses.services import main as services_main
+from expenses.core import clock
 from expenses.services import market_data
 
 _BERLIN = ZoneInfo("Europe/Berlin")
@@ -90,7 +90,7 @@ def _chart(symbol: str, request: httpx.Request) -> httpx.Response:
     security = _BY_SYMBOL.get(symbol)
     if security is None:
         return httpx.Response(404, json={"chart": {"result": None}})
-    today = services_main.local_today()
+    today = clock.local_today()
     last = mock_db.demo_last_close(security, today)
     first = _day(request.url.params["period1"])
     after = _day(request.url.params["period2"])

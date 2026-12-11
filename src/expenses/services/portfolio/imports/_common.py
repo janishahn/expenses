@@ -6,7 +6,7 @@ from datetime import date, datetime
 from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
 
 from expenses.core.localization import translate
-from expenses.schemas import PortfolioTransactionKind
+from expenses.schemas.portfolio import PortfolioTransactionKind
 from expenses.services.portfolio.instruments import InvalidIsinError, normalize_isin
 
 

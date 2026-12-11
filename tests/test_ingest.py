@@ -6,14 +6,13 @@ from sqlalchemy.orm import Session
 
 from expenses.db.models import Category, RuleMatchType, TransactionType
 from expenses.db.session import Base
-from expenses.schemas import CategoryIn, IngestTransactionIn, RuleIn
-from expenses.services import (
-    CategoryService,
-    IngestCategoryAmbiguous,
-    IngestService,
-    RuleService,
-    TagService,
-)
+from expenses.schemas.categories import CategoryIn
+from expenses.schemas.ingest import IngestTransactionIn
+from expenses.schemas.rules import RuleIn
+from expenses.services.categories import CategoryService
+from expenses.services.ingest import IngestCategoryAmbiguous, IngestService
+from expenses.services.rules import RuleService
+from expenses.services.tags import TagService
 
 
 def test_ingest_creates_and_uses_uncategorized_default() -> None:

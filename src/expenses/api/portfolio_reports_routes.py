@@ -14,22 +14,20 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from expenses.api.common import get_db
 from expenses.api.portfolio_routes import (
     _not_found,
     _priced_ledger,
     current_user_id,
 )
-from expenses.api.routes import get_db
 from expenses.core.clock import local_today
 from expenses.db.models import (
     PortfolioAccount,
     PortfolioInstrumentSetting,
     PortfolioTagTarget,
 )
-from expenses.schemas import (
-    MAX_AMOUNT_CENTS,
-    MAX_LEDGER_DATE,
-    MIN_LEDGER_DATE,
+from expenses.schemas.common import MAX_AMOUNT_CENTS, MAX_LEDGER_DATE, MIN_LEDGER_DATE
+from expenses.schemas.portfolio import (
     PortfolioClosedPositionOut,
     PortfolioDividendIncomeOut,
     PortfolioIncomeHoldingOut,

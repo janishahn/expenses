@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from expenses.core.clock import local_today
 from expenses.db.models import RuleLLMSuggestion
-from expenses.services import BudgetService
+from expenses.services.budgets import BudgetService
 
 
 def _create_category(

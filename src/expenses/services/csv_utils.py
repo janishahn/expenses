@@ -6,7 +6,8 @@ from typing import Iterable, Iterator, Sequence
 
 from expenses.core.localization import translate
 from expenses.db.models import Transaction, TransactionType
-from expenses.schemas import MAX_AMOUNT_CENTS, CSVRow
+from expenses.schemas.common import MAX_AMOUNT_CENTS
+from expenses.schemas.csv_import import CSVRow
 
 
 def sanitize_csv_value(value: str) -> str:

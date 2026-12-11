@@ -25,7 +25,7 @@ from sqlalchemy import Connection, Engine, func, select, true
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from expenses.api.routes import (
+from expenses.api.common import (
     _read_upload_limited,
     _require_csrf,
     _require_current_user_id,
@@ -46,7 +46,8 @@ from expenses.db.models import (
     PriceDaily,
 )
 from expenses.infra.market_data import MarketDataError, consorsbank, new_client
-from expenses.schemas import (
+from expenses.schemas.common import StatusOut
+from expenses.schemas.portfolio import (
     PortfolioAccountIn,
     PortfolioAccountOut,
     PortfolioAccountsOut,
@@ -83,7 +84,6 @@ from expenses.schemas import (
     PortfolioTransactionIn,
     PortfolioTransactionOut,
     PortfolioTransactionsOut,
-    StatusOut,
 )
 from expenses.services import market_data
 from expenses.services.market_data import SymbolValidationError

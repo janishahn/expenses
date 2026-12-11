@@ -31,8 +31,12 @@ from expenses.db.models import (
     TransactionType,
 )
 from expenses.db.session import Base
-from expenses.schemas import CategoryIn, IngestTransactionIn, TransactionIn
-from expenses.services import CategoryService, IngestService, TransactionService
+from expenses.schemas.categories import CategoryIn
+from expenses.schemas.ingest import IngestTransactionIn
+from expenses.schemas.transactions import TransactionIn
+from expenses.services.categories import CategoryService
+from expenses.services.ingest import IngestService
+from expenses.services.transactions import TransactionService
 
 
 class FakeLLMRunner:

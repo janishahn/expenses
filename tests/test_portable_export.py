@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 import expenses.app as app_main
+from expenses.api.common import get_db
 from expenses.core.config import get_settings
 from expenses.db.models import (
     BalanceAnchor,
@@ -46,7 +47,7 @@ from expenses.db.models import (
 )
 from expenses.db.session import Base
 from expenses.exporters.portable import PortableExportService
-from expenses.services import ReceiptAttachmentService
+from expenses.services.attachments import ReceiptAttachmentService
 
 
 def _read_ndjson(archive: ZipFile, path: str) -> list[dict[str, object]]:
@@ -611,7 +612,7 @@ def test_portable_export_api_rejects_missing_receipt_file(
     )
     assert upload.status_code == 200
 
-    override = app_main.app.dependency_overrides[app_main.get_db]
+    override = app_main.app.dependency_overrides[get_db]
     db_iterator = override()
     db = next(db_iterator)
     try:

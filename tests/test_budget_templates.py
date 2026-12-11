@@ -6,19 +6,17 @@ from sqlalchemy.orm import Session
 
 from expenses.db.models import BudgetFrequency, TransactionType
 from expenses.db.session import Base
-from expenses.schemas import (
+from expenses.schemas.budgets import (
     BudgetOverrideIn,
     BudgetTemplateApplyFromIn,
     BudgetTemplateIn,
-    CategoryIn,
-    TransactionIn,
 )
-from expenses.services import (
-    BudgetService,
-    CategoryService,
-    TagService,
-    TransactionService,
-)
+from expenses.schemas.categories import CategoryIn
+from expenses.schemas.transactions import TransactionIn
+from expenses.services.budgets import BudgetService
+from expenses.services.categories import CategoryService
+from expenses.services.tags import TagService
+from expenses.services.transactions import TransactionService
 
 
 def test_effective_budget_prefers_override_over_template() -> None:

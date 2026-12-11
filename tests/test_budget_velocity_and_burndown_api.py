@@ -18,7 +18,7 @@ from expenses.db.models import (
     Transaction,
     TransactionType,
 )
-from expenses.services.main import BudgetService
+from expenses.services.budgets import BudgetService
 from expenses.services.recurrence import RecurringEngine
 
 

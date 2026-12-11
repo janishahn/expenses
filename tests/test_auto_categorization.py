@@ -19,16 +19,17 @@ from expenses.db.models import (
     User,
 )
 from expenses.db.session import Base
-from expenses.schemas import CategoryIn, IngestTransactionIn, RuleIn, TransactionIn
-from expenses.services import (
-    CategoryService,
-    IngestService,
-    RuleService,
-    TransactionService,
-    category_model,
-)
+from expenses.schemas.categories import CategoryIn
+from expenses.schemas.ingest import IngestTransactionIn
+from expenses.schemas.rules import RuleIn
+from expenses.schemas.transactions import TransactionIn
 from expenses.services import auto_categorization as categorization
+from expenses.services import category_model
+from expenses.services.categories import CategoryService
 from expenses.services.category_model import MIN_HISTORY, Example, load_model, train
+from expenses.services.ingest import IngestService
+from expenses.services.rules import RuleService
+from expenses.services.transactions import TransactionService
 
 
 @pytest.fixture

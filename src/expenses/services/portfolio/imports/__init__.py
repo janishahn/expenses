@@ -35,7 +35,7 @@ from expenses.db.models import (
 )
 from expenses.infra.market_data import MarketDataError
 from expenses.infra.market_data.consorsbank import Security
-from expenses.schemas import PortfolioTransactionIn
+from expenses.schemas.portfolio import PortfolioTransactionIn
 from expenses.services.portfolio.imports import consorsbank, routing
 from expenses.services.portfolio.imports._common import Draft, SkipDocument
 from expenses.services.portfolio.imports.generic_csv import parse_csv

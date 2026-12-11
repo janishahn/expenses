@@ -10,7 +10,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from expenses.schemas import MIN_HISTORY
+from expenses.schemas.settings import MIN_HISTORY
 
 MAX_HISTORY = 2000
 MAX_TERMS = 12000

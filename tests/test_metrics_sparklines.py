@@ -6,8 +6,10 @@ from sqlalchemy.orm import sessionmaker
 from expenses.core.periods import Period
 from expenses.db.models import Category, MonthlyRollup, TransactionType
 from expenses.db.session import Base
-from expenses.schemas import TransactionIn
-from expenses.services import MetricsService, TagService, TransactionService
+from expenses.schemas.transactions import TransactionIn
+from expenses.services.metrics import MetricsService
+from expenses.services.tags import TagService
+from expenses.services.transactions import TransactionService
 
 
 def make_session():

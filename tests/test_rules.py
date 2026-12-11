@@ -7,14 +7,14 @@ from sqlalchemy.orm import Session
 from expenses.core.config import get_settings
 from expenses.db.models import RuleMatchType, Transaction, TransactionType
 from expenses.db.session import Base
-from expenses.schemas import CategoryIn, RuleIn, TransactionIn
-from expenses.services import (
-    CategoryService,
-    CSVService,
-    RuleService,
-    TagService,
-    TransactionService,
-)
+from expenses.schemas.categories import CategoryIn
+from expenses.schemas.rules import RuleIn
+from expenses.schemas.transactions import TransactionIn
+from expenses.services.categories import CategoryService
+from expenses.services.csv_transfer import CSVService
+from expenses.services.rules import RuleService
+from expenses.services.tags import TagService
+from expenses.services.transactions import TransactionService
 
 
 def test_rule_applies_category_and_tags_when_uncategorized() -> None:

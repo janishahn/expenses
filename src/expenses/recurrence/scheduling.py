@@ -18,9 +18,9 @@ from expenses.core.clock import utc_now
 from expenses.core.config import get_settings
 from expenses.db.models import LLMJob
 from expenses.db.session import engine, session_scope
-from expenses.services import RecurringRuleService
 from expenses.services.auto_categorization import train_due_users
 from expenses.services.market_data import run_market_daily_sync
+from expenses.services.recurring_rules import RecurringRuleService
 
 logger = get_logger("expenses.scheduler")
 

@@ -58,6 +58,7 @@ from expenses.ai.assistant_actions import (
 )
 from expenses.ai.assistant_tools import AssistantReader
 from expenses.api import assistant_routes
+from expenses.api.common import get_db
 from expenses.core.config import get_settings
 from expenses.core.localization import language
 from expenses.db.models import (
@@ -80,23 +81,21 @@ from expenses.db.models import (
     User,
 )
 from expenses.db.session import Base, _enable_sqlite_pragmas
-from expenses.schemas import (
+from expenses.schemas.budgets import (
     BudgetOverrideIn,
     BudgetTemplateApplyFromIn,
     BudgetTemplateIn,
-    CategoryIn,
-    RecurringRuleIn,
-    RuleIn,
-    TransactionIn,
 )
-from expenses.services import (
-    BudgetService,
-    CategoryService,
-    RecurringRuleService,
-    ReimbursementService,
-    RuleService,
-    TransactionService,
-)
+from expenses.schemas.categories import CategoryIn
+from expenses.schemas.recurring import RecurringRuleIn
+from expenses.schemas.rules import RuleIn
+from expenses.schemas.transactions import TransactionIn
+from expenses.services.budgets import BudgetService
+from expenses.services.categories import CategoryService
+from expenses.services.recurring_rules import RecurringRuleService
+from expenses.services.reimbursements import ReimbursementService
+from expenses.services.rules import RuleService
+from expenses.services.transactions import TransactionService
 
 
 @pytest.fixture
@@ -115,7 +114,7 @@ def _enable_chat(monkeypatch: pytest.MonkeyPatch) -> None:
     _configure_backend(monkeypatch)
     # The backend doesn't say whether the model accepts images.
     monkeypatch.setattr(assistant_routes, "reads_images", lambda backend, model: None)
-    sessions = app_main.app.dependency_overrides[app_main.get_db]()
+    sessions = app_main.app.dependency_overrides[get_db]()
     session = next(sessions)
     session.add(
         AIFeatureSetting(
@@ -571,7 +570,7 @@ def test_assistant_route_streams_and_saves_a_turn(
         yield answer[:10]
         yield answer[10:]
 
-    sessions = app_main.app.dependency_overrides[app_main.get_db]
+    sessions = app_main.app.dependency_overrides[get_db]
     db_engine = next(sessions()).get_bind()
     factory = sessionmaker(bind=db_engine, autoflush=False, expire_on_commit=False)
     app_main.app.dependency_overrides[assistant_routes.get_assistant_model] = (
@@ -655,7 +654,7 @@ def test_assistant_keeps_images_for_retries_and_later_turns(
         seen.append(_image_counts(messages))
         yield "A receipt."
 
-    sessions = app_main.app.dependency_overrides[app_main.get_db]
+    sessions = app_main.app.dependency_overrides[get_db]
     db_engine = next(sessions()).get_bind()
     factory = sessionmaker(bind=db_engine, autoflush=False, expire_on_commit=False)
     app_main.app.dependency_overrides[assistant_routes.get_assistant_model] = (
@@ -741,7 +740,7 @@ def test_assistant_history_skips_images_of_failed_turns(
             raise ModelHTTPError(status_code=500, model_name="test-model")
         yield "A receipt."
 
-    sessions = app_main.app.dependency_overrides[app_main.get_db]
+    sessions = app_main.app.dependency_overrides[get_db]
     db_engine = next(sessions()).get_bind()
     app_main.app.dependency_overrides[assistant_routes.get_assistant_model] = (
         lambda: _test_model(stream)
@@ -793,7 +792,7 @@ def test_assistant_reports_a_model_that_doesnt_accept_images(
         raise error
         yield
 
-    sessions = app_main.app.dependency_overrides[app_main.get_db]
+    sessions = app_main.app.dependency_overrides[get_db]
     db_engine = next(sessions()).get_bind()
     app_main.app.dependency_overrides[assistant_routes.get_stream_session_factory] = (
         lambda: sessionmaker(bind=db_engine, expire_on_commit=False)
@@ -859,7 +858,7 @@ def test_assistant_allows_mobile_bearer_without_csrf(
         assert "The user is in the iOS app." in _prompts(messages)
         yield "Net spending is down."
 
-    sessions = app_main.app.dependency_overrides[app_main.get_db]
+    sessions = app_main.app.dependency_overrides[get_db]
     db_engine = next(sessions()).get_bind()
     app_main.app.dependency_overrides[assistant_routes.get_assistant_model] = (
         lambda: _test_model(stream)

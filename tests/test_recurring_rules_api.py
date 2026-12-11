@@ -285,7 +285,9 @@ def test_recurring_rule_start_move_keeps_the_pending_month(
     new_anchor: date,
     expected: str,
 ) -> None:
-    monkeypatch.setattr("expenses.services.main.local_today", lambda: date(2026, 3, 10))
+    monkeypatch.setattr(
+        "expenses.services.recurring_rules.local_today", lambda: date(2026, 3, 10)
+    )
     next_occurrence = _next_occurrence_after_start_change(
         api_client,
         csrf_headers,
@@ -332,7 +334,7 @@ def test_recurring_rule_start_move_to_another_month_keeps_the_nearest_occurrence
     new_anchor: date,
     expected: str,
 ) -> None:
-    monkeypatch.setattr("expenses.services.main.local_today", lambda: today)
+    monkeypatch.setattr("expenses.services.recurring_rules.local_today", lambda: today)
     category_id = _create_category(api_client, csrf_headers, "Insurance", "expense")
     payload = {
         **_rule_payload(category_id, anchor, old_next),
@@ -390,7 +392,7 @@ def test_recurring_rule_start_move_follows_the_scheduled_billing_month(
     new_anchor: date,
     expected: str,
 ) -> None:
-    monkeypatch.setattr("expenses.services.main.local_today", lambda: today)
+    monkeypatch.setattr("expenses.services.recurring_rules.local_today", lambda: today)
     category_id = _create_category(api_client, csrf_headers, "Rent", "expense")
     payload = {**_rule_payload(category_id, anchor, old_next), **extra}
     response = api_client.post("/api/recurring", headers=csrf_headers, json=payload)
@@ -413,7 +415,9 @@ def test_recurring_rule_start_move_follows_the_scheduled_billing_month(
 def test_recurring_rule_changed_from_weekly_keeps_a_monday_in_its_month(
     api_client: TestClient, csrf_headers: dict[str, str], monkeypatch
 ) -> None:
-    monkeypatch.setattr("expenses.services.main.local_today", lambda: date(2026, 5, 26))
+    monkeypatch.setattr(
+        "expenses.services.recurring_rules.local_today", lambda: date(2026, 5, 26)
+    )
     category_id = _create_category(api_client, csrf_headers, "Cleaning", "expense")
     # A weekly rule's Monday is its own day, not a weekend moved from May.
     payload = {
@@ -725,8 +729,8 @@ def test_report_upcoming_recurring_leaves_out_ended_rules(
     api_client: TestClient, csrf_headers: dict[str, str], db_session
 ) -> None:
     from expenses.core.clock import local_today
-    from expenses.schemas import ReportOptions
-    from expenses.services import ReportService
+    from expenses.schemas.reports import ReportOptions
+    from expenses.services.reports import ReportService
 
     today = local_today()
     category_id = _create_category(api_client, csrf_headers, "Gym", "expense")

@@ -18,7 +18,9 @@ from sqlalchemy.orm import Session
 from expenses.core.localization import language, translate
 from expenses.db.models import AssistantAction, Category, Tag
 from expenses.db.session import _fuzzy_text_match
-from expenses.services import BalanceAnchorService, BudgetService, ForecastService
+from expenses.services.balance_anchors import BalanceAnchorService
+from expenses.services.budgets import BudgetService
+from expenses.services.forecast import ForecastService
 
 INSTRUCTIONS = """
 You are the Assistant in Expenses, a personal finance app. You answer questions

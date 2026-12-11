@@ -6,8 +6,11 @@ from sqlalchemy.orm import Session
 
 from expenses.db.models import Tag, TransactionType
 from expenses.db.session import Base
-from expenses.schemas import CategoryIn, TransactionIn
-from expenses.services import CategoryService, TagService, TransactionService
+from expenses.schemas.categories import CategoryIn
+from expenses.schemas.transactions import TransactionIn
+from expenses.services.categories import CategoryService
+from expenses.services.tags import TagService
+from expenses.services.transactions import TransactionService
 
 
 def test_deleting_used_tag_clears_associations() -> None:

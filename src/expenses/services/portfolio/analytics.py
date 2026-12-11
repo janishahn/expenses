@@ -32,7 +32,7 @@ from expenses.db.models import (
     Transaction,
     TransactionType,
 )
-from expenses.schemas import (
+from expenses.schemas.portfolio import (
     PortfolioAccountValueOut,
     PortfolioBenchmarkOut,
     PortfolioBenchmarkPointOut,

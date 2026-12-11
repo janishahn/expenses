@@ -260,7 +260,7 @@ def test_scheduler_style_catch_up_posts_for_multiple_users():
     from sqlalchemy import select
 
     from expenses.db.models import User
-    from expenses.services import RecurringRuleService
+    from expenses.services.recurring_rules import RecurringRuleService
 
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
@@ -644,7 +644,7 @@ def test_app_starts_when_startup_catch_up_fails(monkeypatch, tmp_path):
     from sqlalchemy.exc import OperationalError
 
     import expenses.app as app_main
-    from expenses.services import RecurringRuleService
+    from expenses.services.recurring_rules import RecurringRuleService
 
     def fail(self):
         raise OperationalError("select", {}, Exception("disk I/O error"))

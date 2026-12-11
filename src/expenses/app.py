@@ -15,15 +15,36 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from expenses.ai.assistant import stop_turns
 from expenses.api import (
+    admin_routes,
     ai_routes,
     assistant_routes,
+    attachment_routes,
+    auth_routes,
+    budget_routes,
+    category_routes,
+    dashboard_routes,
+    digest_routes,
+    durable_purchase_routes,
+    forecast_routes,
+    import_export_routes,
+    ingest_routes,
+    insight_routes,
     portfolio_cfd_routes,
     portfolio_reports_routes,
     portfolio_routes,
-    routes,
+    reconciliation_routes,
+    recurring_routes,
+    reimbursement_routes,
+    report_routes,
+    rule_routes,
+    settings_routes,
+    tag_routes,
+    template_routes,
+    transaction_routes,
 )
 from expenses.core.app_logging import (
     current_request_id,
+    environment_label,
     get_logger,
     log_event,
     read_captured_request_body,
@@ -52,9 +73,7 @@ app_logger = get_logger("expenses.app")
 async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     settings = get_settings()
     setup_logging(settings)
-    log_event(
-        app_logger, 20, "app_startup", environment=routes.environment_label(settings)
-    )
+    log_event(app_logger, 20, "app_startup", environment=environment_label(settings))
     log_event(
         app_logger,
         20,
@@ -105,14 +124,33 @@ app.mount(
     name="frontend-assets",
 )
 
-app.include_router(routes.router)
+app.include_router(auth_routes.router)
+app.include_router(recurring_routes.router)
+app.include_router(ingest_routes.router)
+app.include_router(dashboard_routes.router)
+app.include_router(category_routes.router)
+app.include_router(tag_routes.router)
+app.include_router(template_routes.router)
+app.include_router(budget_routes.router)
+app.include_router(rule_routes.router)
+app.include_router(admin_routes.router)
+app.include_router(import_export_routes.router)
+app.include_router(settings_routes.router)
+app.include_router(reconciliation_routes.router)
+app.include_router(transaction_routes.router)
+app.include_router(durable_purchase_routes.router)
+app.include_router(attachment_routes.router)
+app.include_router(reimbursement_routes.router)
+app.include_router(insight_routes.router)
+app.include_router(forecast_routes.router)
+app.include_router(digest_routes.router)
+app.include_router(report_routes.router)
 
 app.include_router(ai_routes.router)
 app.include_router(assistant_routes.router)
 app.include_router(portfolio_routes.router)
 app.include_router(portfolio_reports_routes.router)
 app.include_router(portfolio_cfd_routes.router)
-get_db = routes.get_db
 _SENSITIVE_VALIDATION_FIELDS = {
     "authorization",
     "cookie",

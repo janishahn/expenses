@@ -19,7 +19,7 @@ from expenses.db.models import (
     TransactionClassificationEvent,
     TransactionType,
 )
-from expenses.schemas import AutoCategorizationSettingsOut
+from expenses.schemas.settings import AutoCategorizationSettingsOut
 from expenses.services.category_model import (
     MAX_HISTORY,
     CategoryModel,

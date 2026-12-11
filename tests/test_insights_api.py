@@ -327,8 +327,10 @@ def test_insights_totals_cover_the_exact_period(
             category_id=category_id,
         )
     with (
-        patch("expenses.api.routes.local_today", return_value=date(2026, 12, 2)),
-        patch("expenses.services.main.local_today", return_value=date(2026, 12, 2)),
+        patch(
+            "expenses.api.insight_routes.local_today", return_value=date(2026, 12, 2)
+        ),
+        patch("expenses.services.insights.local_today", return_value=date(2026, 12, 2)),
     ):
         all_time = api_client.get("/api/insights?period=all").json()
         mid_month = api_client.get(
@@ -637,8 +639,9 @@ def test_budget_history_and_yearly_spend_stop_at_today(
     monkeypatch, api_client: TestClient, csrf_headers: dict[str, str]
 ) -> None:
     today = date(2025, 11, 5)
-    monkeypatch.setattr("expenses.services.main.local_today", lambda: today)
-    monkeypatch.setattr("expenses.api.routes.local_today", lambda: today)
+    monkeypatch.setattr("expenses.services.budgets.local_today", lambda: today)
+    monkeypatch.setattr("expenses.api.budget_routes.local_today", lambda: today)
+    monkeypatch.setattr("expenses.api.insight_routes.local_today", lambda: today)
     response = api_client.post(
         "/api/budgets/templates",
         headers=csrf_headers,
@@ -673,8 +676,8 @@ def test_spread_durables_counts_each_day_of_their_life(
     monkeypatch, api_client: TestClient, csrf_headers: dict[str, str]
 ) -> None:
     today = date(2026, 7, 15)
-    monkeypatch.setattr("expenses.services.main.local_today", lambda: today)
-    monkeypatch.setattr("expenses.api.routes.local_today", lambda: today)
+    monkeypatch.setattr("expenses.services.insights.local_today", lambda: today)
+    monkeypatch.setattr("expenses.api.insight_routes.local_today", lambda: today)
     gear = _create_category(api_client, csrf_headers, "Gear", "expense")
     refunds = _create_category(api_client, csrf_headers, "Refunds", "income")
     # 11,000 less a 1,000 refund over 100 days: 100 a day from 22 May.

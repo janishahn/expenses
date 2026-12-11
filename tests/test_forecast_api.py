@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import expenses.app as app_main
+from expenses.api.common import get_db
 from expenses.db.models import Transaction, TransactionType
 from expenses.infra.fx_rates import FxQuote
 
@@ -169,7 +170,7 @@ def test_forecast_usd_uses_resolved_quotes(
     monkeypatch, api_client: TestClient, csrf_headers: dict[str, str]
 ) -> None:
     fixed_today = date(2025, 1, 15)
-    monkeypatch.setattr("expenses.services.main.local_today", lambda: fixed_today)
+    monkeypatch.setattr("expenses.services.forecast.local_today", lambda: fixed_today)
     next_month = _add_months(fixed_today.replace(day=1), 1)
     rent_id = _create_category(api_client, csrf_headers, "USD Rent", "expense")
     _create_recurring_rule(
@@ -367,7 +368,7 @@ def test_forecast_includes_remaining_current_month_recurring_cash_flow(
     monkeypatch, api_client: TestClient, csrf_headers: dict[str, str]
 ) -> None:
     fixed_today = date(2026, 7, 15)
-    monkeypatch.setattr("expenses.services.main.local_today", lambda: fixed_today)
+    monkeypatch.setattr("expenses.services.forecast.local_today", lambda: fixed_today)
     salary_id = _create_category(api_client, csrf_headers, "Salary", "income")
     _create_recurring_rule(
         api_client,
@@ -391,7 +392,7 @@ def test_forecast_reports_intra_month_negative_balance_before_payday(
     monkeypatch, api_client: TestClient, csrf_headers: dict[str, str]
 ) -> None:
     fixed_today = date(2026, 1, 31)
-    monkeypatch.setattr("expenses.services.main.local_today", lambda: fixed_today)
+    monkeypatch.setattr("expenses.services.forecast.local_today", lambda: fixed_today)
     salary_id = _create_category(api_client, csrf_headers, "Salary", "income")
     rent_id = _create_category(api_client, csrf_headers, "Rent", "expense")
     _create_transaction(
@@ -436,7 +437,7 @@ def test_forecast_keeps_non_recurring_remainder_in_recurring_category(
     monkeypatch, api_client: TestClient, csrf_headers: dict[str, str]
 ) -> None:
     fixed_today = date(2026, 7, 15)
-    monkeypatch.setattr("expenses.services.main.local_today", lambda: fixed_today)
+    monkeypatch.setattr("expenses.services.forecast.local_today", lambda: fixed_today)
     housing_id = _create_category(api_client, csrf_headers, "Housing", "expense")
     _create_recurring_rule(
         api_client,
@@ -478,7 +479,7 @@ def test_forecast_keeps_manual_spend_alongside_auto_posted_rule(
     monkeypatch, api_client: TestClient, csrf_headers: dict[str, str]
 ) -> None:
     fixed_today = date(2026, 7, 15)
-    monkeypatch.setattr("expenses.services.main.local_today", lambda: fixed_today)
+    monkeypatch.setattr("expenses.services.forecast.local_today", lambda: fixed_today)
     housing_id = _create_category(api_client, csrf_headers, "Housing", "expense")
     rule_id = _create_recurring_rule(
         api_client,
@@ -502,7 +503,7 @@ def test_forecast_keeps_manual_spend_alongside_auto_posted_rule(
             title=f"Repairs {offset}",
         )
 
-    override = app_main.app.dependency_overrides[app_main.get_db]
+    override = app_main.app.dependency_overrides[get_db]
     db_gen = override()
     db = next(db_gen)
     try:
@@ -544,7 +545,7 @@ def test_forecast_removes_usd_recurring_payments_from_variable_history(
     monkeypatch, api_client: TestClient, csrf_headers: dict[str, str]
 ) -> None:
     fixed_today = date(2026, 7, 15)
-    monkeypatch.setattr("expenses.services.main.local_today", lambda: fixed_today)
+    monkeypatch.setattr("expenses.services.forecast.local_today", lambda: fixed_today)
     rent_id = _create_category(api_client, csrf_headers, "USD Rent History", "expense")
     _create_recurring_rule(
         api_client,
@@ -601,7 +602,7 @@ def test_forecast_removes_yearly_recurring_payments_from_variable_history(
     monkeypatch, api_client: TestClient, csrf_headers: dict[str, str]
 ) -> None:
     fixed_today = date(2027, 1, 15)
-    monkeypatch.setattr("expenses.services.main.local_today", lambda: fixed_today)
+    monkeypatch.setattr("expenses.services.forecast.local_today", lambda: fixed_today)
     groceries_id = _create_category(
         api_client, csrf_headers, "Annual History Groceries", "expense"
     )
@@ -661,7 +662,7 @@ def test_forecast_removes_ended_recurring_payments_from_variable_history(
     monkeypatch, api_client: TestClient, csrf_headers: dict[str, str]
 ) -> None:
     fixed_today = date(2027, 1, 15)
-    monkeypatch.setattr("expenses.services.main.local_today", lambda: fixed_today)
+    monkeypatch.setattr("expenses.services.forecast.local_today", lambda: fixed_today)
     groceries_id = _create_category(
         api_client, csrf_headers, "Ended History Groceries", "expense"
     )
@@ -722,7 +723,7 @@ def test_forecast_applies_seasonality_variable_income_and_stable_prediction_band
     monkeypatch, api_client: TestClient, csrf_headers: dict[str, str]
 ) -> None:
     fixed_today = date(2027, 1, 15)
-    monkeypatch.setattr("expenses.services.main.local_today", lambda: fixed_today)
+    monkeypatch.setattr("expenses.services.forecast.local_today", lambda: fixed_today)
     shopping_id = _create_category(api_client, csrf_headers, "Shopping", "expense")
     bonus_id = _create_category(api_client, csrf_headers, "Side income", "income")
     for offset in range(24, 0, -1):
@@ -784,7 +785,7 @@ def test_forecast_estimates_variable_spending_from_capped_recent_average(
     expected_cents: int,
 ) -> None:
     fixed_today = date(2026, 7, 15)
-    monkeypatch.setattr("expenses.services.main.local_today", lambda: fixed_today)
+    monkeypatch.setattr("expenses.services.forecast.local_today", lambda: fixed_today)
     shopping_id = _create_category(api_client, csrf_headers, "Shopping", "expense")
     for offset, amount in zip(range(6, 0, -1), amounts, strict=True):
         month = _add_months(fixed_today.replace(day=1), -offset)
@@ -809,7 +810,7 @@ def test_forecast_leaves_durable_purchases_out_of_variable_spending(
     monkeypatch, api_client: TestClient, csrf_headers: dict[str, str]
 ) -> None:
     fixed_today = date(2026, 7, 15)
-    monkeypatch.setattr("expenses.services.main.local_today", lambda: fixed_today)
+    monkeypatch.setattr("expenses.services.forecast.local_today", lambda: fixed_today)
     shopping_id = _create_category(api_client, csrf_headers, "Shopping", "expense")
     for offset in range(6, 0, -1):
         month = _add_months(fixed_today.replace(day=1), -offset)
@@ -854,7 +855,7 @@ def test_forecast_range_needs_six_out_of_sample_months(
     available: bool,
 ) -> None:
     fixed_today = date(2026, 7, 15)
-    monkeypatch.setattr("expenses.services.main.local_today", lambda: fixed_today)
+    monkeypatch.setattr("expenses.services.forecast.local_today", lambda: fixed_today)
     shopping_id = _create_category(api_client, csrf_headers, "Shopping", "expense")
     for offset in range(history_months, 0, -1):
         month = _add_months(fixed_today.replace(day=1), -offset)
@@ -885,7 +886,7 @@ def test_forecast_keeps_manual_spend_in_months_a_quarterly_rule_skips(
     monkeypatch, api_client: TestClient, csrf_headers: dict[str, str], db_session
 ) -> None:
     fixed_today = date(2026, 7, 15)
-    monkeypatch.setattr("expenses.services.main.local_today", lambda: fixed_today)
+    monkeypatch.setattr("expenses.services.forecast.local_today", lambda: fixed_today)
     insurance_id = _create_category(api_client, csrf_headers, "Insurance", "expense")
     response = api_client.post(
         "/api/recurring",

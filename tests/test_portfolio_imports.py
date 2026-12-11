@@ -14,7 +14,7 @@ from test_market_data import _user
 from expenses.db.models import Base, Instrument, PortfolioTransaction
 from expenses.infra.market_data import MarketDataError
 from expenses.infra.market_data.consorsbank import Security
-from expenses.schemas import PortfolioTransactionIn
+from expenses.schemas.portfolio import PortfolioTransactionIn
 from expenses.services.portfolio import imports
 from expenses.services.portfolio.imports import (
     consorsbank,

@@ -271,7 +271,7 @@ def test_durables_spread_their_net_cost_until_they_end(
     monkeypatch, api_client: TestClient, csrf_headers: dict[str, str]
 ) -> None:
     monkeypatch.setattr(
-        "expenses.services.main.local_today", lambda: date(2026, 10, 28)
+        "expenses.services.durable_purchases.local_today", lambda: date(2026, 10, 28)
     )
     electronics = _create_category(api_client, csrf_headers, "Electronics", "expense")
     refunds = _create_category(api_client, csrf_headers, "Refunds", "income")

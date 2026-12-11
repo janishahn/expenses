@@ -16,14 +16,12 @@ from expenses.db.models import (
     TransactionType,
 )
 from expenses.db.session import Base
-from expenses.schemas import TransactionIn
-from expenses.services import (
-    BudgetService,
-    InsightsService,
-    MetricsService,
-    ReimbursementService,
-    TransactionService,
-)
+from expenses.schemas.transactions import TransactionIn
+from expenses.services.budgets import BudgetService
+from expenses.services.insights import InsightsService
+from expenses.services.metrics import MetricsService
+from expenses.services.reimbursements import ReimbursementService
+from expenses.services.transactions import TransactionService
 
 
 def make_session():
