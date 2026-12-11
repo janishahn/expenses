@@ -47,7 +47,7 @@ xcodebuild test -project ios/ExpensesApp/ExpensesApp.xcodeproj -scheme ExpensesA
   -destination "platform=iOS Simulator,name=iPhone 17" -derivedDataPath ios/DerivedData
 ```
 
-The test fails when a fixture has no decode check or a check has no fixture. The **iOS tests** workflow runs both steps on macOS for every pull request and push to `main`; it passes without building when nothing under `ios/`, `src/expenses/`, `alembic/`, the dependency files, the test stubs, or the workflow changed.
+The test fails when a fixture has no decode check or a check has no fixture. `AppRulesTests` in the same target pins the formatting, amount parsing, Assistant link and image, download name, and API date rules. The **iOS tests** workflow runs both steps on GitHub's `xcode-27` runner, which matches the Xcode the app is built with, for every pull request and push to `main`; it passes without building when nothing under `ios/`, `src/expenses/`, `alembic/`, the dependency files, the test stubs, or the workflow changed.
 
 ## Policy
 
