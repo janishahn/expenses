@@ -743,7 +743,9 @@ def propose_allocate(
                 != reimbursement.id,
             )
             .group_by(ReimbursementAllocation.expense_transaction_id)
-        ).all()
+        )
+        .tuples()
+        .all()
     )
     remaining = {
         txn.id: txn.amount_cents - reimbursed_other.get(txn.id, 0) for txn in expenses
@@ -2061,7 +2063,7 @@ def _apply_create(
                     "date": txn.date.isoformat(),
                     "title": txn.title,
                     "amount_cents": txn.amount_cents,
-                    "category": session.get(Category, txn.category_id).name,
+                    "category": session.get_one(Category, txn.category_id).name,
                 }
                 for txn in created
             ]

@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Optional, TypedDict
 
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session, aliased, joinedload
@@ -16,6 +16,26 @@ from expenses.services.rollups import (
     recompute_monthly_rollup,
     recompute_monthly_rollup_for_date,
 )
+
+
+class ReimbursableExpense(TypedDict):
+    expense: Transaction
+    reimbursed_total_cents: int
+    remaining_unreimbursed_cents: int
+    allocated_to_this_cents: int
+    suggested_amount_cents: int
+
+
+class OpenReimbursement(TypedDict):
+    reimbursement: Transaction
+    remaining_to_allocate_cents: int
+    allocated_to_this_cents: int
+    suggested_amount_cents: int
+
+
+class OpenReimbursements(TypedDict):
+    remaining_unreimbursed_cents: int
+    results: list[OpenReimbursement]
 
 
 class ReimbursementService:
@@ -375,7 +395,7 @@ class ReimbursementService:
 
     def search_expenses_for_reimbursement(
         self, reimbursement_transaction_id: int, *, query: str, limit: int = 25
-    ) -> list[dict[str, object]]:
+    ) -> list[ReimbursableExpense]:
         reimbursement = self.session.get(Transaction, reimbursement_transaction_id)
         if not reimbursement or reimbursement.user_id != self.user_id:
             raise ValueError("Reimbursement transaction not found")
@@ -471,7 +491,7 @@ class ReimbursementService:
             - self.allocated_total_for_reimbursement(reimbursement_transaction_id),
         )
 
-        results: list[dict[str, object]] = []
+        results: list[ReimbursableExpense] = []
         for expense in expenses:
             reimbursed_total = int(reimbursed_totals.get(expense.id, 0))
             remaining_unreimbursed = max(0, expense.amount_cents - reimbursed_total)
@@ -491,7 +511,7 @@ class ReimbursementService:
 
     def open_reimbursements_for_expense(
         self, expense_transaction_id: int, *, limit: int = 10
-    ) -> dict[str, object]:
+    ) -> OpenReimbursements:
         expense = self.session.get(Transaction, expense_transaction_id)
         if not expense or expense.user_id != self.user_id:
             raise ValueError("Expense transaction not found")

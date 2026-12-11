@@ -8,6 +8,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from enum import Enum
 from pathlib import Path
+from typing import TypedDict
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from pydantic import BaseModel, ConfigDict
@@ -454,13 +455,45 @@ DATASET_MODELS: dict[str, type[ExportModel]] = {
 }
 
 
+class ExportDatasetEntry(TypedDict):
+    path: str
+    row_count: int
+    sha256: str
+
+
+class ExportAttachmentSummary(TypedDict):
+    included_count: int
+    total_bytes: int
+
+
+class ExportAppInfo(TypedDict):
+    name: str
+    version: str
+
+
+class ExportScope(TypedDict):
+    type: str
+    user_id: int
+
+
+class ExportManifest(TypedDict):
+    format: str
+    format_version: int
+    app: ExportAppInfo
+    generated_at: str
+    scope: ExportScope
+    datasets: dict[str, ExportDatasetEntry]
+    attachments: ExportAttachmentSummary
+    excluded_internal_tables: list[str]
+
+
 class PortableExportService:
     def __init__(self, session: Session, user_id: int) -> None:
         self.session = session
         self.user_id = user_id
         self.attachment_service = ReceiptAttachmentService(session, user_id=user_id)
 
-    def write_zip(self, output_path: Path, *, app_version: str) -> dict[str, object]:
+    def write_zip(self, output_path: Path, *, app_version: str) -> ExportManifest:
         try:
             with ZipFile(
                 output_path,
@@ -471,12 +504,12 @@ class PortableExportService:
                 archive.writestr("schema.json", self._schema_json())
                 archive.writestr("IMPORT.md", IMPORT_GUIDE)
 
-                datasets: dict[str, dict[str, object]] = {}
+                datasets: dict[str, ExportDatasetEntry] = {}
                 for name, build_rows in self._datasets().items():
                     datasets[name] = self._write_dataset(archive, name, build_rows())
 
                 attachment_summary = self._write_attachments_dataset(archive, datasets)
-                manifest = {
+                manifest: ExportManifest = {
                     "format": FORMAT_NAME,
                     "format_version": FORMAT_VERSION,
                     "app": {"name": "expenses", "version": app_version},
@@ -508,7 +541,7 @@ class PortableExportService:
 
     def _write_dataset(
         self, archive: ZipFile, name: str, rows: Iterable[ExportModel]
-    ) -> dict[str, object]:
+    ) -> ExportDatasetEntry:
         path = f"data/{name}.ndjson"
         digest = hashlib.sha256()
         row_count = 0
@@ -522,8 +555,8 @@ class PortableExportService:
         return {"path": path, "row_count": row_count, "sha256": digest.hexdigest()}
 
     def _write_attachments_dataset(
-        self, archive: ZipFile, datasets: dict[str, dict[str, object]]
-    ) -> dict[str, int]:
+        self, archive: ZipFile, datasets: dict[str, ExportDatasetEntry]
+    ) -> ExportAttachmentSummary:
         rows = self._receipt_attachment_rows()
         exported_rows: list[ReceiptAttachmentExport] = []
         total_bytes = 0

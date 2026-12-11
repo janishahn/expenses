@@ -13,6 +13,7 @@ from time import perf_counter
 from typing import IO, Any
 from zoneinfo import ZoneInfo
 
+from pydantic import BaseModel
 from sqlalchemy import Connection, Engine, case, func, or_, select, update
 from sqlalchemy.orm import Session, aliased, joinedload
 
@@ -616,7 +617,7 @@ class LLMAssistantService:
         feature: Feature,
         prompt_version: str,
         payload: dict[str, Any],
-        output_type: type,
+        output_type: type[BaseModel],
         entity_type: str | None = None,
         entity_id: int | None = None,
         images: list[tuple[bytes, str]] | None = None,

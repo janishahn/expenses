@@ -81,6 +81,7 @@ from expenses.db.models import (
     AssistantChat,
     AssistantTurn,
     AssistantTurnImage,
+    AssistantTurnStatus,
     LLMJob,
     User,
 )
@@ -95,7 +96,7 @@ CHAT_TURNS = 100
 STREAM_BUFFER_LINES = 1024
 TURN_OUTPUT_TOKENS = 100_000
 SHUTDOWN_SAVE_SECONDS = 5
-TurnStatus = Literal["completed", "stopped", "failed"]
+TurnStatus = AssistantTurnStatus
 
 
 class ThinkingItem(OutModel):

@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from itertools import chain
-from typing import Iterator, Literal, Sequence
+from typing import Iterator, Literal, Sequence, TypedDict
 
 from rapidfuzz import fuzz
 from sqlalchemy import ColumnElement, and_, func, or_, select
@@ -337,6 +337,14 @@ def parse_commerzbank_csv(
     return parsed_rows, errors
 
 
+class BankCSVPreview(TypedDict):
+    account_label: str
+    rows: list[dict[str, object]]
+    errors: list[str]
+    new_count: int
+    duplicate_count: int
+
+
 class BankReconciliationService:
     def __init__(self, session: Session, user_id: int) -> None:
         self.session = session
@@ -344,7 +352,7 @@ class BankReconciliationService:
 
     def preview_commerzbank_csv(
         self, content: bytes, *, account_label: str, max_rows: int | None = None
-    ) -> dict[str, object]:
+    ) -> BankCSVPreview:
         rows, errors = parse_commerzbank_csv(
             content, account_label=account_label, max_rows=max_rows
         )
@@ -853,7 +861,11 @@ class BankReconciliationService:
         )
         if exclude_row_id is not None:
             stmt = stmt.where(BankStatementRow.id != exclude_row_id)
-        return set(self.session.scalars(stmt))
+        return {
+            transaction_id
+            for transaction_id in self.session.scalars(stmt)
+            if transaction_id is not None
+        }
 
     def _existing_hashes(self, hashes: list[str]) -> set[str]:
         if not hashes:

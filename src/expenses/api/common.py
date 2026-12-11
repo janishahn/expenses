@@ -262,7 +262,7 @@ def _item_price_cents(item) -> int | None:
     return None
 
 
-def _previous_prices(attachment) -> dict[str, int]:
+def _previous_prices(attachment) -> dict[str, int | None]:
     txn = attachment.transaction
     labels = {item.label for item in attachment.items if item.kind == "item"}
     if not labels:
@@ -302,7 +302,9 @@ def _previous_prices(attachment) -> dict[str, int]:
         )
         .subquery()
     )
-    rows = object_session(attachment).execute(
+    session = object_session(attachment)
+    assert session is not None
+    rows = session.execute(
         select(ReceiptItem, Transaction)
         .join(latest, ReceiptItem.id == latest.c.item_id)
         .join(Transaction, Transaction.id == latest.c.transaction_id)

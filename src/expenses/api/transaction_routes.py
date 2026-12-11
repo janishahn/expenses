@@ -147,7 +147,7 @@ def _resolve_bulk_transactions(
             stmt = stmt.where(Transaction.deleted_at.is_(None))
         if expected_category_id is not None:
             stmt = stmt.where(Transaction.category_id == expected_category_id)
-        transactions = db.scalars(stmt).unique().all()
+        transactions = list(db.scalars(stmt).unique().all())
         return transactions, len(requested_ids) - len(transactions)
 
     query = payload.selection.query

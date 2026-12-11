@@ -405,7 +405,14 @@ def query_logs(settings: Settings, query: LogQuery) -> LogQueryResult:
     return LogQueryResult(entries=entries, next_cursor=next_cursor)
 
 
-def log_file_info(settings: Settings) -> dict[str, str | int | None]:
+class LogFileInfo(TypedDict):
+    path: str
+    size_bytes: int
+    modified_at: str | None
+    retained_files: int
+
+
+def log_file_info(settings: Settings) -> LogFileInfo:
     log_file = _log_file_path(settings)
     if log_file.exists():
         stat = log_file.stat()

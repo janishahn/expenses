@@ -1,5 +1,5 @@
-from datetime import datetime, time
-from typing import Optional
+from datetime import date, datetime, time
+from typing import Optional, TypedDict
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -15,6 +15,17 @@ from expenses.services.csv_utils import export_transactions, parse_csv
 from expenses.services.metrics import MetricsService
 from expenses.services.rollups import recompute_monthly_rollup
 from expenses.services.rules import RuleService
+
+
+class CSVPreviewRow(TypedDict):
+    date: date
+    type: str
+    is_reimbursement: bool
+    amount_cents: int
+    category: str
+    title: str
+    description: str | None
+    category_id: int | None
 
 
 class CSVService:
@@ -33,10 +44,10 @@ class CSVService:
 
     def preview(
         self, content: str, *, max_rows: int | None = None
-    ) -> tuple[list[dict[str, object]], list[str]]:
+    ) -> tuple[list[CSVPreviewRow], list[str]]:
         rows, errors = parse_csv(content, max_rows=max_rows)
         lookup = self._category_lookup()
-        preview_rows: list[dict[str, object]] = []
+        preview_rows: list[CSVPreviewRow] = []
         for row in rows:
             category_id = lookup.get((row.type, row.category.lower()))
             if not category_id:
