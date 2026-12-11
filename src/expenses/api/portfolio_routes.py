@@ -390,7 +390,9 @@ def _fetch_history_later(
         ]:
             del _refreshes[stalled]
         _refreshes[job] = (user_id, now)
-    background_tasks.add_task(_fetch_histories, db.get_bind(), job, instrument_ids)
+    background_tasks.add_task(
+        _fetch_histories, db.get_bind(), job, user_id, instrument_ids
+    )
 
 
 def _needs_history(db: Session, instrument: Instrument, booked_on: date) -> bool:
@@ -409,12 +411,11 @@ def _needs_history(db: Session, instrument: Instrument, booked_on: date) -> bool
 
 
 def _fetch_histories(
-    bind: Engine | Connection, job: object, instrument_ids: list[int]
+    bind: Engine | Connection, job: object, user_id: int, instrument_ids: list[int]
 ) -> None:
     try:
         for instrument_id in instrument_ids:
             with _refreshes_lock:
-                user_id, _ = _refreshes[job]
                 _refreshes[job] = (user_id, time.monotonic())
             _fetch_history(bind, instrument_id)
     finally:
