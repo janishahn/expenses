@@ -26,6 +26,7 @@ from expenses.db.models import (
     Instrument,
     InstrumentSplit,
     PortfolioAccount,
+    PortfolioPreference,
     PortfolioTransaction,
     PriceDaily,
     Transaction,
@@ -1345,6 +1346,60 @@ def test_a_security_added_by_isin_is_valued_from_yahoo(
         held["instrument"]["isin"]: held["value_cents"]
         for held in holdings.json()["holdings"]
     } == {_ISIN: 102_000, _OTHER_ISIN: 15_100}
+
+
+def test_the_refresh_status_stays_on_until_the_price_fetch_ends(
+    api_client: TestClient, csrf_headers: dict[str, str], db_session, monkeypatch
+) -> None:
+    client, headers = api_client, csrf_headers
+    seen: list[bool] = []
+
+    def fetch(_bind, _instrument_id: int) -> None:
+        seen.append(client.get("/api/portfolio/refresh-status").json()["refreshing"])
+        if len(seen) == 2:
+            raise RuntimeError("Yahoo broke")
+
+    monkeypatch.setattr(portfolio_routes, "new_client", FakeMarket().client)
+    monkeypatch.setattr(portfolio_routes, "_fetch_history", fetch)
+    depot = client.post(
+        "/api/portfolio/accounts", headers=headers, json={"name": "Main"}
+    ).json()["id"]
+
+    def book(isin: str):
+        return client.post(
+            "/api/portfolio/transactions",
+            headers=headers,
+            json=_booking(
+                depot,
+                "buy",
+                "2026-12-01",
+                isin=isin,
+                quantity_e8=10**8,
+                price_micros=100_000_000,
+                gross_cents=10_000,
+                net_cents=-10_000,
+            ),
+        )
+
+    assert client.get("/api/portfolio/refresh-status").json() == {"refreshing": False}
+    assert book(_ISIN).status_code == 200
+    assert client.get("/api/portfolio/refresh-status").json() == {"refreshing": False}
+    with pytest.raises(RuntimeError, match="Yahoo broke"):
+        book(_OTHER_ISIN)
+    assert client.get("/api/portfolio/refresh-status").json() == {"refreshing": False}
+    assert seen == [True, True]
+
+    client.put("/api/portfolio/preferences", headers=headers, json={"phone_tabs": None})
+    db_session.scalars(select(PortfolioPreference)).one().phone_tabs_json = "{"
+    db_session.commit()
+    with pytest.raises(json.JSONDecodeError):
+        client.put(
+            "/api/portfolio/preferences",
+            headers=headers,
+            json={"benchmark_isin": "IE00B5BMR087"},
+        )
+    assert client.get("/api/portfolio/refresh-status").json() == {"refreshing": False}
+    assert seen == [True, True]
 
 
 _minutes = st.integers(-3 * 24 * 60, 12 * 24 * 60)

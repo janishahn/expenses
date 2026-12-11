@@ -11568,6 +11568,19 @@
         "title": "PortfolioRealizedYearOut",
         "type": "object"
       },
+      "PortfolioRefreshStatusOut": {
+        "properties": {
+          "refreshing": {
+            "title": "Refreshing",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "refreshing"
+        ],
+        "title": "PortfolioRefreshStatusOut",
+        "type": "object"
+      },
       "PortfolioReturnsOut": {
         "properties": {
           "months": {
@@ -21181,6 +21194,24 @@
           }
         },
         "summary": "Get Realized Gains"
+      }
+    },
+    "/api/portfolio/refresh-status": {
+      "get": {
+        "operationId": "get_refresh_status_api_portfolio_refresh_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioRefreshStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Refresh Status"
       }
     },
     "/api/portfolio/returns": {

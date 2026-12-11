@@ -1,13 +1,14 @@
 import { t } from "../i18n/messages"
-import { useQueries, useQuery, type QueryClient } from "@tanstack/react-query"
+import { useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom"
-import { apiFetch } from "./api"
+import { apiFetch, isApiErrorStatus } from "./api"
 import { formatCount } from "./format"
 import { announcePortfolioChange, shortDateLabel } from "./transactions"
 import type {
   PortfolioAccount,
   PortfolioDerivedEntry,
   PortfolioPreferences,
+  PortfolioRefreshStatus,
   PortfolioHolding,
   PortfolioHoldings,
   PortfolioInstrument,
@@ -23,10 +24,38 @@ export function invalidatePortfolio(queryClient: QueryClient): Promise<void> {
   return queryClient.invalidateQueries({ queryKey: PORTFOLIO_KEY })
 }
 
-let lookupRefreshes: number[] = []
-export function refreshAfterLookup(queryClient: QueryClient): void {
-  for (const timer of lookupRefreshes) window.clearTimeout(timer)
-  lookupRefreshes = [3_000, 10_000, 30_000].map((delay) => window.setTimeout(() => void invalidatePortfolio(queryClient), delay))
+const REFRESH_KEY = ["portfolio-refresh"] as const
+const REFRESH_FAILURES_BEFORE_GIVING_UP = 5
+
+type PortfolioRefreshWatch = PortfolioRefreshStatus & { failedPolls: number }
+
+export function watchPortfolioRefresh(queryClient: QueryClient): void {
+  queryClient.setQueryData<PortfolioRefreshWatch>(REFRESH_KEY, { refreshing: true, failedPolls: 0 })
+  void queryClient.invalidateQueries({ queryKey: REFRESH_KEY })
+}
+
+export function usePortfolioRefresh(enabled: boolean): void {
+  const queryClient = useQueryClient()
+  useQuery({
+    queryKey: REFRESH_KEY,
+    queryFn: async (): Promise<PortfolioRefreshWatch> => {
+      const previous = queryClient.getQueryData<PortfolioRefreshWatch>(REFRESH_KEY)
+      let status: PortfolioRefreshStatus
+      try {
+        status = await apiFetch<PortfolioRefreshStatus>("/api/portfolio/refresh-status")
+      } catch (error) {
+        if (isApiErrorStatus(error, 401)) throw error
+        const failedPolls = (previous?.failedPolls ?? 0) + 1
+        if (failedPolls < REFRESH_FAILURES_BEFORE_GIVING_UP) return { refreshing: previous?.refreshing ?? false, failedPolls }
+        status = { refreshing: false }
+      }
+      if (!status.refreshing && previous?.refreshing) void invalidatePortfolio(queryClient)
+      return { ...status, failedPolls: 0 }
+    },
+    retry: false,
+    enabled,
+    refetchInterval: (query) => (query.state.status !== "error" && query.state.data?.refreshing ? 2_000 : false),
+  })
 }
 
 export const BOOKING_KIND_LABEL: Record<PortfolioTransactionKind, string> = {

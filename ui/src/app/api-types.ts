@@ -80,6 +80,7 @@ export type AIUsageChatDetail = Schemas["AIUsageChatDetailOut"]
 
 export type PhoneTab = NonNullable<Schemas["AuthUserOut"]["phone_tabs"]>[number]
 export type PortfolioPreferences = Schemas["PortfolioPreferencesOut"]
+export type PortfolioRefreshStatus = Schemas["PortfolioRefreshStatusOut"]
 export type PortfolioAccount = Schemas["PortfolioAccountOut"]
 export type PortfolioInstrument = Schemas["PortfolioInstrumentOut"]
 export type PortfolioTransaction = Schemas["PortfolioTransactionOut"]

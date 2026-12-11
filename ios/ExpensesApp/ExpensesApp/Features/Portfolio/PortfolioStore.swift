@@ -9,29 +9,36 @@ final class PortfolioState {
     private(set) var depots: Result<[PortfolioAccount], APIErrorInfo>?
     var scope: Int?
     private var logos: [Int: UIImage] = [:]
-    private var lookupRefresh: Task<Void, Never>?
+    private var refreshWatch: Task<Void, Never>?
     fileprivate var depotLoads = 0
 
     init(after previous: PortfolioState? = nil) {
         revision = (previous?.revision ?? 0) + 1
     }
 
-    func changed(lookingUp: Bool = false) {
+    func changed() {
         revision += 1
-        guard lookingUp else {
-            return
-        }
-        lookupRefresh?.cancel()
-        lookupRefresh = Task { [weak self] in
-            var waited = 0
-            for delay in [3, 10, 30] {
-                try? await Task.sleep(for: .seconds(delay - waited))
-                waited = delay
-                guard !Task.isCancelled else {
+    }
+
+    fileprivate func watchRefresh(_ refreshing: @escaping @MainActor () async -> Bool?) {
+        refreshWatch?.cancel()
+        refreshWatch = Task { [weak self] in
+            var failures = 0
+            repeat {
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled, self != nil else {
                     return
                 }
-                self?.revision += 1
-            }
+                guard let busy = await refreshing() else {
+                    failures += 1
+                    continue
+                }
+                guard busy else {
+                    break
+                }
+                failures = 0
+            } while failures < 5
+            self?.revision += 1
         }
     }
 
@@ -105,9 +112,22 @@ extension AppModel {
     ) async -> Result<Response, APIErrorInfo> {
         let result = await perform(operation)
         if case .success = result {
-            portfolio.changed(lookingUp: lookingUp)
+            portfolioChanged(lookingUp: lookingUp)
         }
         return result
+    }
+
+    func portfolioChanged(lookingUp: Bool = false) {
+        portfolio.changed()
+        guard lookingUp else {
+            return
+        }
+        portfolio.watchRefresh { [weak self] in
+            guard let self, case .success(let busy) = await chart({ try await $0.portfolioRefreshing(token: $1) }) else {
+                return nil
+            }
+            return busy
+        }
     }
 
     func saveDepot(id: Int?, _ body: PortfolioAccountRequest) async -> Result<PortfolioAccount, APIErrorInfo> {

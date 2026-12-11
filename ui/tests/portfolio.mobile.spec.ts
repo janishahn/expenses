@@ -10,6 +10,10 @@ function tabLinks(page: Page) {
 }
 
 async function expectFitsThePhone(page: Page) {
+  await page.evaluate(async () => {
+    const entrances = document.getAnimations().filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+    await Promise.all(entrances.map((animation) => animation.finished))
+  })
   const fit = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(fit).toBeLessThanOrEqual(0)
   expect(await layoutViolations(page, 44)).toEqual([])
