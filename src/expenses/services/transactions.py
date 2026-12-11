@@ -225,7 +225,7 @@ class TransactionService:
             raise ValueError("Transaction not found")
         return txn
 
-    def update(  # noqa: C901
+    def update(
         self,
         transaction_id: int,
         data: TransactionIn,
@@ -254,60 +254,20 @@ class TransactionService:
                 raise ValueError("Category not found")
             if category.type != data.type:
                 raise ValueError("Category type mismatch")
-            category_id = data.category_id
 
         reimbursements = ReimbursementService(self.session, self.user_id)
-        if old_type == TransactionType.expense and data.type == TransactionType.income:
-            if reimbursements.reimbursed_total_for_expense(txn.id):
-                raise ValueError(
-                    "Cannot convert reimbursed expense to income; remove allocations first"
-                )
-
-        if old_type == TransactionType.income and data.type == TransactionType.expense:
-            if reimbursements.allocated_total_for_reimbursement(txn.id):
-                raise ValueError(
-                    "Cannot convert reimbursement income to expense; remove allocations first"
-                )
+        self._check_type_change(txn, data.type, reimbursements)
 
         if data.category_id is None:
-            category = CategoryService(
-                self.session, self.user_id
-            ).get_or_create_uncategorized(data.type)
-            category_id = category.id
-
-        txn.date = data.date
-        txn.occurred_at = data.occurred_at
-        txn.type = data.type
-        txn.amount_cents = data.amount_cents
-        txn.category_id = category_id
-        if category_id != before_category_id:
-            txn.auto_category_confidence = None
-        txn.title = data.title
-        txn.description = (
-            data.description.strip()
-            if data.description and data.description.strip()
-            else None
-        )
-        if "latitude" in data.model_fields_set or "longitude" in data.model_fields_set:
-            txn.latitude = data.latitude
-            txn.longitude = data.longitude
-        if txn.type == TransactionType.income and data.is_reimbursement is not None:
-            txn.is_reimbursement = bool(data.is_reimbursement)
-        if txn.type == TransactionType.expense:
-            txn.is_reimbursement = False
-        if old_type == TransactionType.expense and txn.type != TransactionType.expense:
-            self.session.execute(
-                delete(DurablePurchase).where(
-                    DurablePurchase.user_id == self.user_id,
-                    DurablePurchase.transaction_id == txn.id,
-                )
+            category_id = (
+                CategoryService(self.session, self.user_id)
+                .get_or_create_uncategorized(data.type)
+                .id
             )
+        else:
+            category_id = data.category_id
 
-        if data.tags is not None:
-            txn.tags = TagService(self.session, self.user_id).resolve_typed(
-                data.tags, attached=txn.tags
-            )
-        txn.updated_at = utc_now()
+        self._apply_update_fields(txn, data, category_id, old_type)
 
         self.session.flush()
         self.session.refresh(txn, ["category", "tags"])
@@ -338,44 +298,13 @@ class TransactionService:
             and txn.type == TransactionType.income
             and not txn.is_reimbursement
         ):
-            allocations_deleted_expense_dates = [
-                row[0]
-                for row in self.session.execute(
-                    select(Transaction.date)
-                    .join(
-                        ReimbursementAllocation,
-                        ReimbursementAllocation.expense_transaction_id
-                        == Transaction.id,
-                    )
-                    .where(
-                        ReimbursementAllocation.user_id == self.user_id,
-                        ReimbursementAllocation.reimbursement_transaction_id == txn.id,
-                    )
-                ).all()
-            ]
-            self.session.execute(
-                delete(ReimbursementAllocation).where(
-                    ReimbursementAllocation.user_id == self.user_id,
-                    ReimbursementAllocation.reimbursement_transaction_id == txn.id,
-                )
+            allocations_deleted_expense_dates = self._delete_reimbursement_allocations(
+                txn
             )
 
-        if txn.type == TransactionType.expense:
-            reimbursed_total = reimbursements.reimbursed_total_for_expense(txn.id)
-            if txn.amount_cents < reimbursed_total:
-                raise ValueError("Expense amount cannot be less than reimbursed total")
-
-        if txn.type == TransactionType.income and txn.is_reimbursement:
-            allocated_total = reimbursements.allocated_total_for_reimbursement(txn.id)
-            if txn.amount_cents < allocated_total:
-                raise ValueError(
-                    "Reimbursement amount cannot be less than allocated total"
-                )
-
-        if old_type != txn.type or old_is_reimbursement != txn.is_reimbursement:
-            overrun = reimbursements.allocation_overrun([txn.id])
-            if overrun:
-                raise ValueError(overrun)
+        self._check_reimbursement_totals(
+            txn, old_type, old_is_reimbursement, reimbursements
+        )
 
         self.session.flush()
 
@@ -410,6 +339,113 @@ class TransactionService:
             is_reimbursement=txn.is_reimbursement,
         )
         return txn
+
+    @staticmethod
+    def _check_type_change(
+        txn: Transaction,
+        new_type: TransactionType,
+        reimbursements: ReimbursementService,
+    ) -> None:
+        if txn.type == TransactionType.expense and new_type == TransactionType.income:
+            if reimbursements.reimbursed_total_for_expense(txn.id):
+                raise ValueError(
+                    "Cannot convert reimbursed expense to income; remove allocations first"
+                )
+
+        if txn.type == TransactionType.income and new_type == TransactionType.expense:
+            if reimbursements.allocated_total_for_reimbursement(txn.id):
+                raise ValueError(
+                    "Cannot convert reimbursement income to expense; remove allocations first"
+                )
+
+    def _apply_update_fields(
+        self,
+        txn: Transaction,
+        data: TransactionIn,
+        category_id: int,
+        old_type: TransactionType,
+    ) -> None:
+        before_category_id = txn.category_id
+        txn.date = data.date
+        txn.occurred_at = data.occurred_at
+        txn.type = data.type
+        txn.amount_cents = data.amount_cents
+        txn.category_id = category_id
+        if category_id != before_category_id:
+            txn.auto_category_confidence = None
+        txn.title = data.title
+        txn.description = (
+            data.description.strip()
+            if data.description and data.description.strip()
+            else None
+        )
+        if "latitude" in data.model_fields_set or "longitude" in data.model_fields_set:
+            txn.latitude = data.latitude
+            txn.longitude = data.longitude
+        if txn.type == TransactionType.income and data.is_reimbursement is not None:
+            txn.is_reimbursement = bool(data.is_reimbursement)
+        if txn.type == TransactionType.expense:
+            txn.is_reimbursement = False
+        if old_type == TransactionType.expense and txn.type != TransactionType.expense:
+            self.session.execute(
+                delete(DurablePurchase).where(
+                    DurablePurchase.user_id == self.user_id,
+                    DurablePurchase.transaction_id == txn.id,
+                )
+            )
+
+        if data.tags is not None:
+            txn.tags = TagService(self.session, self.user_id).resolve_typed(
+                data.tags, attached=txn.tags
+            )
+        txn.updated_at = utc_now()
+
+    def _delete_reimbursement_allocations(self, txn: Transaction) -> list[date]:
+        expense_dates = [
+            row[0]
+            for row in self.session.execute(
+                select(Transaction.date)
+                .join(
+                    ReimbursementAllocation,
+                    ReimbursementAllocation.expense_transaction_id == Transaction.id,
+                )
+                .where(
+                    ReimbursementAllocation.user_id == self.user_id,
+                    ReimbursementAllocation.reimbursement_transaction_id == txn.id,
+                )
+            ).all()
+        ]
+        self.session.execute(
+            delete(ReimbursementAllocation).where(
+                ReimbursementAllocation.user_id == self.user_id,
+                ReimbursementAllocation.reimbursement_transaction_id == txn.id,
+            )
+        )
+        return expense_dates
+
+    @staticmethod
+    def _check_reimbursement_totals(
+        txn: Transaction,
+        old_type: TransactionType,
+        old_is_reimbursement: bool,
+        reimbursements: ReimbursementService,
+    ) -> None:
+        if txn.type == TransactionType.expense:
+            reimbursed_total = reimbursements.reimbursed_total_for_expense(txn.id)
+            if txn.amount_cents < reimbursed_total:
+                raise ValueError("Expense amount cannot be less than reimbursed total")
+
+        if txn.type == TransactionType.income and txn.is_reimbursement:
+            allocated_total = reimbursements.allocated_total_for_reimbursement(txn.id)
+            if txn.amount_cents < allocated_total:
+                raise ValueError(
+                    "Reimbursement amount cannot be less than allocated total"
+                )
+
+        if old_type != txn.type or old_is_reimbursement != txn.is_reimbursement:
+            overrun = reimbursements.allocation_overrun([txn.id])
+            if overrun:
+                raise ValueError(overrun)
 
     def hydrate_reimbursement_totals(self, transactions: Sequence[Transaction]) -> None:
         if not transactions:
