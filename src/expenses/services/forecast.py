@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from statistics import median
-from typing import Optional
+from typing import Optional, TypedDict
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, aliased, joinedload
@@ -35,6 +35,119 @@ from expenses.services.categories import CategoryService
 from expenses.services.common import get_current_user_id
 from expenses.services.metrics import MetricsService
 from expenses.services.recurrence import next_date_in_range
+
+
+class ForecastRecurringRow(TypedDict):
+    rule_id: int | None
+    name: str
+    type: str
+    amount_cents: int
+    occurrence_date: str
+    category_id: int | None
+    category_name: str | None
+
+
+class ForecastVariableRow(TypedDict):
+    category_id: int
+    name: str
+    icon: str | None
+    amount_cents: int
+
+
+class ForecastOneTimeRow(TypedDict):
+    name: str
+    type: str
+    amount_cents: int
+
+
+class ForecastBreakdown(TypedDict):
+    recurring_rules: list[ForecastRecurringRow]
+    variable_estimates: list[ForecastVariableRow]
+    variable_income_estimates: list[ForecastVariableRow]
+    one_time_events: list[ForecastOneTimeRow]
+
+
+class ForecastMonth(TypedDict):
+    month: str
+    projected_income_cents: int
+    projected_expenses_cents: int
+    projected_net_cents: int
+    end_balance_cents: int
+    end_balance_p10_cents: int | None
+    end_balance_p90_cents: int | None
+    minimum_balance_cents: int
+    crosses_negative: bool
+    breakdown: ForecastBreakdown
+
+
+class ForecastModelInfo(TypedDict):
+    method: str
+    history_months: int
+    seasonality_applied: bool
+    prediction_interval_available: bool
+
+
+class ForecastSummary(TypedDict):
+    projected_balance_cents: int
+    projected_balance_p10_cents: int | None
+    projected_balance_p90_cents: int | None
+    average_monthly_net_cents: int
+    months_until_negative: int | None
+    risk_months_until_negative: int | None
+
+
+class ForecastProjection(TypedDict):
+    mode: str
+    start_balance_cents: int
+    current_month_net_cents: int
+    months: list[ForecastMonth]
+    model: ForecastModelInfo
+    summary: ForecastSummary
+
+
+class ForecastResult(ForecastProjection):
+    horizon: int
+
+
+class ForecastMonthlyDelta(TypedDict):
+    month: str
+    delta_end_balance_cents: int
+
+
+class ForecastModificationImpact(TypedDict):
+    index: int
+    label: str
+    final_delta_cents: int
+    average_monthly_delta_cents: int
+    monthly_delta: list[ForecastMonthlyDelta]
+
+
+class ForecastScenarioImpact(TypedDict):
+    final_delta_cents: int
+    average_monthly_delta_cents: int
+    monthly_delta: list[ForecastMonthlyDelta]
+    by_modification: list[ForecastModificationImpact]
+
+
+class ForecastScenarioResult(ForecastResult):
+    baseline: ForecastProjection
+    impact: ForecastScenarioImpact
+
+
+class ForecastBacktestHorizon(TypedDict):
+    months: int
+    samples: int
+    model_mae_cents: int | None
+    average_mae_cents: int | None
+    same_month_last_year_samples: int
+    same_month_last_year_mae_cents: int | None
+    range_samples: int
+    range_coverage_bps: int | None
+
+
+class ForecastBacktestResult(TypedDict):
+    history_months: int
+    horizons: list[ForecastBacktestHorizon]
 
 
 class ForecastService:
@@ -185,7 +298,7 @@ class ForecastService:
             .group_by("year", "month")
         ).all()
         activity = {
-            date(int(row.year), int(row.month), 1): int(row.count)
+            date(int(row.year), int(row.month), 1): int(row._mapping["count"])
             for row in activity_rows
         }
         start_index = 0
@@ -626,10 +739,10 @@ class ForecastService:
         start_balance_cents: int,
         start_date: date,
         end_date: date,
-        recurring_rows: list[dict[str, object]],
+        recurring_rows: list[ForecastRecurringRow],
         variable_income_cents: int,
         variable_expense_cents: int,
-        one_time_rows: list[dict[str, object]],
+        one_time_rows: list[ForecastOneTimeRow],
     ) -> int:
         day_count = (end_date - start_date).days + 1
         if day_count <= 0:
@@ -660,103 +773,174 @@ class ForecastService:
             minimum = min(minimum, balance)
         return minimum
 
-    def _project(  # noqa: C901
+    def _usd_fx_quotes(
         self,
         *,
         today: date,
         month_starts: list[date],
-        start_balance_cents: int,
+        rules: list["ForecastService.ProjectionRule"],
+    ) -> dict[date, FxQuote]:
+        if not month_starts or not any(
+            rule.currency_code == CurrencyCode.usd for rule in rules
+        ):
+            return {}
+        projection_end = month_end(month_starts[-1].year, month_starts[-1].month)
+        fx_dates: set[date] = set()
+        for rule in self._clone_rules(rules):
+            if rule.currency_code != CurrencyCode.usd:
+                continue
+            occurrence = rule.next_occurrence
+            while occurrence <= projection_end:
+                if rule.end_date is not None and occurrence > rule.end_date:
+                    break
+                if occurrence > today:
+                    fx_dates.add(occurrence)
+                next_occurrence = next_date_in_range(rule, occurrence)
+                if next_occurrence is None or next_occurrence <= occurrence:
+                    break
+                occurrence = next_occurrence
+        if not fx_dates:
+            return {}
+        return FxRateService(self.session).resolve_usd_to_eur_quotes(
+            fx_dates,
+            allow_stale_cache=True,
+            allow_static_fallback=True,
+        )
+
+    @staticmethod
+    def _rule_amount(
+        rule: "ForecastService.ProjectionRule",
+        occurrence: date,
+        modified_rule_amounts: dict[int, list[tuple[date, int]]],
+        fx_quotes: dict[date, FxQuote],
+    ) -> int:
+        amount = int(rule.amount_cents)
+        if rule.source_rule_id is not None:
+            for effective_month, new_amount in modified_rule_amounts.get(
+                rule.source_rule_id, []
+            ):
+                if occurrence >= effective_month:
+                    amount = new_amount
+        if rule.currency_code == CurrencyCode.usd:
+            amount = int(
+                (Decimal(amount) * fx_quotes[occurrence].rate).quantize(
+                    Decimal("1"),
+                    rounding=ROUND_HALF_UP,
+                )
+            )
+        return amount
+
+    def _post_rules(
+        self,
+        rules: list["ForecastService.ProjectionRule"],
+        *,
+        first_day: date,
+        last_day: date,
+        modified_rule_amounts: dict[int, list[tuple[date, int]]],
+        fx_quotes: dict[date, FxQuote],
+    ) -> list[ForecastRecurringRow]:
+        rows: list[ForecastRecurringRow] = []
+        for rule in rules:
+            occurrence = rule.next_occurrence
+            while occurrence <= last_day:
+                if rule.end_date is not None and occurrence > rule.end_date:
+                    break
+                if occurrence >= first_day:
+                    rows.append(
+                        {
+                            "rule_id": rule.source_rule_id,
+                            "name": rule.name,
+                            "type": rule.type.value,
+                            "amount_cents": self._rule_amount(
+                                rule, occurrence, modified_rule_amounts, fx_quotes
+                            ),
+                            "occurrence_date": occurrence.isoformat(),
+                            "category_id": rule.category_id,
+                            "category_name": rule.category_name,
+                        }
+                    )
+                next_occurrence = next_date_in_range(rule, occurrence)
+                if next_occurrence is None or next_occurrence <= occurrence:
+                    break
+                occurrence = next_occurrence
+            rule.next_occurrence = occurrence
+        return rows
+
+    @staticmethod
+    def _variable_rows(
+        estimates: dict[int, "ForecastService.VariableEstimate"], factor: float
+    ) -> list[ForecastVariableRow]:
+        rows: list[ForecastVariableRow] = []
+        for value in estimates.values():
+            amount = int(round(value.amount_cents * factor))
+            if amount <= 0:
+                continue
+            rows.append(
+                {
+                    "category_id": value.category_id,
+                    "name": value.name,
+                    "icon": value.icon,
+                    "amount_cents": amount,
+                }
+            )
+        return rows
+
+    @staticmethod
+    def _one_time_rows(
+        events: list["ForecastService.OneTimeEvent"],
+    ) -> list[ForecastOneTimeRow]:
+        return [
+            {
+                "name": event.name,
+                "type": event.type.value,
+                "amount_cents": event.amount_cents,
+            }
+            for event in events
+        ]
+
+    @staticmethod
+    def _income_and_expenses(
+        rows: list[ForecastRecurringRow] | list[ForecastOneTimeRow],
+    ) -> tuple[int, int]:
+        income = 0
+        expenses = 0
+        for row in rows:
+            if row["type"] == TransactionType.income.value:
+                income += int(row["amount_cents"])
+            else:
+                expenses += int(row["amount_cents"])
+        return income, expenses
+
+    def _project_current_month(
+        self,
+        *,
+        today: date,
+        balance: int,
         mode: str,
         rules: list["ForecastService.ProjectionRule"],
         variable_estimates: dict[int, "ForecastService.VariableEstimate"],
         variable_income_estimates: dict[int, "ForecastService.VariableEstimate"],
         variable_model: "ForecastService.VariableModel",
-        prediction_paths: list[list[int]],
-        modified_rule_amounts: dict[int, list[tuple[date, int]]] | None = None,
-        one_time_events: dict[date, list["ForecastService.OneTimeEvent"]] | None = None,
-        summary_only: bool = False,
-    ) -> dict[str, object]:
-        modified_rule_amounts = modified_rule_amounts or {}
-        one_time_events = one_time_events or {}
-        fx_quotes: dict[date, FxQuote] = {}
-
-        if month_starts and any(
-            rule.currency_code == CurrencyCode.usd for rule in rules
-        ):
-            projection_end = month_end(month_starts[-1].year, month_starts[-1].month)
-            fx_dates: set[date] = set()
-            for rule in self._clone_rules(rules):
-                if rule.currency_code != CurrencyCode.usd:
-                    continue
-                occurrence = rule.next_occurrence
-                while occurrence <= projection_end:
-                    if rule.end_date is not None and occurrence > rule.end_date:
-                        break
-                    if occurrence > today:
-                        fx_dates.add(occurrence)
-                    next_occurrence = next_date_in_range(rule, occurrence)
-                    if next_occurrence is None or next_occurrence <= occurrence:
-                        break
-                    occurrence = next_occurrence
-            if fx_dates:
-                fx_quotes = FxRateService(self.session).resolve_usd_to_eur_quotes(
-                    fx_dates,
-                    allow_stale_cache=True,
-                    allow_static_fallback=True,
-                )
-
-        months: list[dict[str, object]] = []
-        balance = int(start_balance_cents)
-        first_negative_index: int | None = None
-        total_net = 0
-
+        modified_rule_amounts: dict[int, list[tuple[date, int]]],
+        one_time_events: dict[date, list["ForecastService.OneTimeEvent"]],
+        fx_quotes: dict[date, FxQuote],
+    ) -> tuple[int, int, int]:
         current_month_start = month_start(today.year, today.month)
         current_month_end = month_end(today.year, today.month)
         remaining_start = today + date.resolution
         remaining_days = max(0, (current_month_end - today).days)
-        current_recurring_rows: list[dict[str, object]] = []
-        current_income = 0
-        current_expenses = 0
+        current_recurring_rows: list[ForecastRecurringRow] = []
         if remaining_days:
-            for rule in rules:
-                occurrence = rule.next_occurrence
-                while occurrence <= current_month_end:
-                    if rule.end_date is not None and occurrence > rule.end_date:
-                        break
-                    if occurrence > today:
-                        amount = int(rule.amount_cents)
-                        for effective_month, new_amount in modified_rule_amounts.get(
-                            rule.source_rule_id, []
-                        ):
-                            if occurrence >= effective_month:
-                                amount = new_amount
-                        if rule.currency_code == CurrencyCode.usd:
-                            amount = int(
-                                (Decimal(amount) * fx_quotes[occurrence].rate).quantize(
-                                    Decimal("1"),
-                                    rounding=ROUND_HALF_UP,
-                                )
-                            )
-                        current_recurring_rows.append(
-                            {
-                                "rule_id": rule.source_rule_id,
-                                "name": rule.name,
-                                "type": rule.type.value,
-                                "amount_cents": amount,
-                                "occurrence_date": occurrence.isoformat(),
-                                "category_id": rule.category_id,
-                                "category_name": rule.category_name,
-                            }
-                        )
-                        if rule.type == TransactionType.income:
-                            current_income += amount
-                        else:
-                            current_expenses += amount
-                    next_occurrence = next_date_in_range(rule, occurrence)
-                    if next_occurrence is None or next_occurrence <= occurrence:
-                        break
-                    occurrence = next_occurrence
-                rule.next_occurrence = occurrence
+            current_recurring_rows = self._post_rules(
+                rules,
+                first_day=remaining_start,
+                last_day=current_month_end,
+                modified_rule_amounts=modified_rule_amounts,
+                fx_quotes=fx_quotes,
+            )
+        current_income, current_expenses = self._income_and_expenses(
+            current_recurring_rows
+        )
 
         current_variable_income = 0
         current_variable_expenses = 0
@@ -782,19 +966,14 @@ class ForecastService:
             current_income += current_variable_income
             current_expenses += current_variable_expenses
 
-        current_one_time_rows = [
-            {
-                "name": event.name,
-                "type": event.type.value,
-                "amount_cents": event.amount_cents,
-            }
-            for event in one_time_events.get(current_month_start, [])
-        ]
-        for row in current_one_time_rows:
-            if row["type"] == TransactionType.income.value:
-                current_income += int(row["amount_cents"])
-            else:
-                current_expenses += int(row["amount_cents"])
+        current_one_time_rows = self._one_time_rows(
+            one_time_events.get(current_month_start, [])
+        )
+        one_time_income, one_time_expenses = self._income_and_expenses(
+            current_one_time_rows
+        )
+        current_income += one_time_income
+        current_expenses += one_time_expenses
 
         current_month_net = current_income - current_expenses
         current_minimum = balance
@@ -808,184 +987,184 @@ class ForecastService:
                 variable_expense_cents=current_variable_expenses,
                 one_time_rows=current_one_time_rows,
             )
+        return current_month_net, current_minimum, remaining_days
+
+    def _project_month(
+        self,
+        *,
+        month_bucket: date,
+        balance: int,
+        mode: str,
+        rules: list["ForecastService.ProjectionRule"],
+        variable_estimates: dict[int, "ForecastService.VariableEstimate"],
+        variable_income_estimates: dict[int, "ForecastService.VariableEstimate"],
+        variable_model: "ForecastService.VariableModel",
+        modified_rule_amounts: dict[int, list[tuple[date, int]]],
+        one_time_events: dict[date, list["ForecastService.OneTimeEvent"]],
+        fx_quotes: dict[date, FxQuote],
+    ) -> ForecastMonth:
+        month_end_date = month_end(month_bucket.year, month_bucket.month)
+        recurring_rows = self._post_rules(
+            rules,
+            first_day=month_bucket,
+            last_day=month_end_date,
+            modified_rule_amounts=modified_rule_amounts,
+            fx_quotes=fx_quotes,
+        )
+        variable_rows: list[ForecastVariableRow] = []
+        variable_income_rows: list[ForecastVariableRow] = []
+        if mode == "full":
+            variable_rows = self._variable_rows(
+                variable_estimates,
+                variable_model.expense_factors[month_bucket.month],
+            )
+            variable_income_rows = self._variable_rows(
+                variable_income_estimates,
+                variable_model.income_factors[month_bucket.month],
+            )
+        one_time_rows = self._one_time_rows(one_time_events.get(month_bucket, []))
+
+        recurring_income, recurring_expenses = self._income_and_expenses(recurring_rows)
+        one_time_income, one_time_expenses = self._income_and_expenses(one_time_rows)
+        variable_income = sum(int(row["amount_cents"]) for row in variable_income_rows)
+        variable_expenses = sum(int(row["amount_cents"]) for row in variable_rows)
+        income = recurring_income + variable_income + one_time_income
+        expenses = recurring_expenses + variable_expenses + one_time_expenses
+
+        minimum_balance = self._minimum_balance(
+            start_balance_cents=balance,
+            start_date=month_bucket,
+            end_date=month_end_date,
+            recurring_rows=recurring_rows,
+            variable_income_cents=variable_income,
+            variable_expense_cents=variable_expenses,
+            one_time_rows=one_time_rows,
+        )
+        return {
+            "month": month_bucket.isoformat()[:7],
+            "projected_income_cents": income,
+            "projected_expenses_cents": expenses,
+            "projected_net_cents": income - expenses,
+            "end_balance_cents": balance + income - expenses,
+            "end_balance_p10_cents": None,
+            "end_balance_p90_cents": None,
+            "minimum_balance_cents": minimum_balance,
+            "crosses_negative": balance >= 0 and minimum_balance < 0,
+            "breakdown": {
+                "recurring_rules": recurring_rows,
+                "variable_estimates": variable_rows,
+                "variable_income_estimates": variable_income_rows,
+                "one_time_events": one_time_rows,
+            },
+        }
+
+    def _apply_prediction_interval(
+        self,
+        months: list[ForecastMonth],
+        prediction_paths: list[list[int]],
+        current_fraction: float,
+    ) -> tuple[list[int], list[int]]:
+        simulated_by_month: list[list[int]] = [[] for _ in months]
+        for path in prediction_paths:
+            cumulative_residual = int(round(path[0] * current_fraction))
+            for index, month in enumerate(months):
+                cumulative_residual += path[index + 1]
+                simulated_by_month[index].append(
+                    int(month["end_balance_cents"]) + cumulative_residual
+                )
+        p10_values: list[int] = []
+        p90_values: list[int] = []
+        for month, simulated in zip(months, simulated_by_month, strict=True):
+            central = int(month["end_balance_cents"])
+            p10 = min(central, self._percentile(simulated, 0.10))
+            p90 = max(central, self._percentile(simulated, 0.90))
+            month["end_balance_p10_cents"] = p10
+            month["end_balance_p90_cents"] = p90
+            p10_values.append(p10)
+            p90_values.append(p90)
+        return p10_values, p90_values
+
+    def _project(
+        self,
+        *,
+        today: date,
+        month_starts: list[date],
+        start_balance_cents: int,
+        mode: str,
+        rules: list["ForecastService.ProjectionRule"],
+        variable_estimates: dict[int, "ForecastService.VariableEstimate"],
+        variable_income_estimates: dict[int, "ForecastService.VariableEstimate"],
+        variable_model: "ForecastService.VariableModel",
+        prediction_paths: list[list[int]],
+        modified_rule_amounts: dict[int, list[tuple[date, int]]] | None = None,
+        one_time_events: dict[date, list["ForecastService.OneTimeEvent"]] | None = None,
+    ) -> ForecastProjection:
+        modified_rule_amounts = modified_rule_amounts or {}
+        one_time_events = one_time_events or {}
+        fx_quotes = self._usd_fx_quotes(
+            today=today, month_starts=month_starts, rules=rules
+        )
+
+        months: list[ForecastMonth] = []
+        balance = int(start_balance_cents)
+        first_negative_index: int | None = None
+        total_net = 0
+
+        current_month_net, current_minimum, remaining_days = (
+            self._project_current_month(
+                today=today,
+                balance=balance,
+                mode=mode,
+                rules=rules,
+                variable_estimates=variable_estimates,
+                variable_income_estimates=variable_income_estimates,
+                variable_model=variable_model,
+                modified_rule_amounts=modified_rule_amounts,
+                one_time_events=one_time_events,
+                fx_quotes=fx_quotes,
+            )
+        )
         if current_minimum < 0:
             first_negative_index = 0
         balance += current_month_net
 
         for index, month_bucket in enumerate(month_starts):
-            month_open_balance = balance
-            month_end_date = month_end(month_bucket.year, month_bucket.month)
-            recurring_rows: list[dict[str, object]] = []
-            variable_rows: list[dict[str, object]] = []
-            variable_income_rows: list[dict[str, object]] = []
-            one_time_rows: list[dict[str, object]] = []
-            income = 0
-            expenses = 0
-
-            for rule in rules:
-                occurrence = rule.next_occurrence
-                while occurrence <= month_end_date:
-                    if rule.end_date is not None and occurrence > rule.end_date:
-                        break
-                    if occurrence >= month_bucket:
-                        amount = int(rule.amount_cents)
-                        for effective_month, new_amount in modified_rule_amounts.get(
-                            rule.source_rule_id, []
-                        ):
-                            if occurrence >= effective_month:
-                                amount = new_amount
-                        if rule.currency_code == CurrencyCode.usd:
-                            amount = int(
-                                (Decimal(amount) * fx_quotes[occurrence].rate).quantize(
-                                    Decimal("1"),
-                                    rounding=ROUND_HALF_UP,
-                                )
-                            )
-                        if not summary_only:
-                            recurring_rows.append(
-                                {
-                                    "rule_id": rule.source_rule_id,
-                                    "name": rule.name,
-                                    "type": rule.type.value,
-                                    "amount_cents": amount,
-                                    "occurrence_date": occurrence.isoformat(),
-                                    "category_id": rule.category_id,
-                                    "category_name": rule.category_name,
-                                }
-                            )
-                        if rule.type == TransactionType.income:
-                            income += amount
-                        else:
-                            expenses += amount
-
-                    next_occurrence = next_date_in_range(rule, occurrence)
-                    if next_occurrence is None or next_occurrence <= occurrence:
-                        break
-                    occurrence = next_occurrence
-
-                rule.next_occurrence = occurrence
-
-            if mode == "full":
-                expense_factor = variable_model.expense_factors[month_bucket.month]
-                for value in variable_estimates.values():
-                    amount = int(round(value.amount_cents * expense_factor))
-                    if amount <= 0:
-                        continue
-                    if not summary_only:
-                        variable_rows.append(
-                            {
-                                "category_id": value.category_id,
-                                "name": value.name,
-                                "icon": value.icon,
-                                "amount_cents": amount,
-                            }
-                        )
-                    expenses += amount
-
-                income_factor = variable_model.income_factors[month_bucket.month]
-                for value in variable_income_estimates.values():
-                    amount = int(round(value.amount_cents * income_factor))
-                    if amount <= 0:
-                        continue
-                    if not summary_only:
-                        variable_income_rows.append(
-                            {
-                                "category_id": value.category_id,
-                                "name": value.name,
-                                "icon": value.icon,
-                                "amount_cents": amount,
-                            }
-                        )
-                    income += amount
-
-            for event in one_time_events.get(month_bucket, []):
-                if not summary_only:
-                    one_time_rows.append(
-                        {
-                            "name": event.name,
-                            "type": event.type.value,
-                            "amount_cents": event.amount_cents,
-                        }
-                    )
-                if event.type == TransactionType.income:
-                    income += event.amount_cents
-                else:
-                    expenses += event.amount_cents
-
-            end_balance = balance + income - expenses
-            net = income - expenses
-            total_net += net
-            minimum_balance = self._minimum_balance(
-                start_balance_cents=month_open_balance,
-                start_date=month_bucket,
-                end_date=month_end_date,
-                recurring_rows=recurring_rows,
-                variable_income_cents=sum(
-                    int(row["amount_cents"]) for row in variable_income_rows
-                ),
-                variable_expense_cents=sum(
-                    int(row["amount_cents"]) for row in variable_rows
-                ),
-                one_time_rows=one_time_rows,
+            month = self._project_month(
+                month_bucket=month_bucket,
+                balance=balance,
+                mode=mode,
+                rules=rules,
+                variable_estimates=variable_estimates,
+                variable_income_estimates=variable_income_estimates,
+                variable_model=variable_model,
+                modified_rule_amounts=modified_rule_amounts,
+                one_time_events=one_time_events,
+                fx_quotes=fx_quotes,
             )
-            if first_negative_index is None and minimum_balance < 0:
+            total_net += month["projected_net_cents"]
+            if first_negative_index is None and month["minimum_balance_cents"] < 0:
                 first_negative_index = index + 1
-
-            if not summary_only:
-                months.append(
-                    {
-                        "month": month_bucket.isoformat()[:7],
-                        "projected_income_cents": income,
-                        "projected_expenses_cents": expenses,
-                        "projected_net_cents": net,
-                        "end_balance_cents": end_balance,
-                        "end_balance_p10_cents": None,
-                        "end_balance_p90_cents": None,
-                        "minimum_balance_cents": minimum_balance,
-                        "crosses_negative": balance >= 0 and minimum_balance < 0,
-                        "breakdown": {
-                            "recurring_rules": recurring_rows,
-                            "variable_estimates": variable_rows,
-                            "variable_income_estimates": variable_income_rows,
-                            "one_time_events": one_time_rows,
-                        },
-                    }
-                )
-            balance = end_balance
+            months.append(month)
+            balance = month["end_balance_cents"]
 
         interval_available = mode == "full" and bool(prediction_paths) and bool(months)
+        p10_values: list[int] = []
+        p90_values: list[int] = []
         if interval_available:
-            current_fraction = remaining_days / monthrange(today.year, today.month)[1]
-            simulated_by_month: list[list[int]] = [[] for _ in months]
-            for path in prediction_paths:
-                cumulative_residual = int(round(path[0] * current_fraction))
-                for index, month in enumerate(months):
-                    cumulative_residual += path[index + 1]
-                    simulated_by_month[index].append(
-                        int(month["end_balance_cents"]) + cumulative_residual
-                    )
-            for month, simulated in zip(months, simulated_by_month, strict=True):
-                central = int(month["end_balance_cents"])
-                month["end_balance_p10_cents"] = min(
-                    central, self._percentile(simulated, 0.10)
-                )
-                month["end_balance_p90_cents"] = max(
-                    central, self._percentile(simulated, 0.90)
-                )
+            p10_values, p90_values = self._apply_prediction_interval(
+                months,
+                prediction_paths,
+                remaining_days / monthrange(today.year, today.month)[1],
+            )
 
         month_count = len(month_starts)
         avg_monthly_net = int(round(total_net / month_count)) if month_count else 0
-        final_month = months[-1] if months else None
         risk_months_until_negative = None
         if current_minimum < 0:
             risk_months_until_negative = 0
         elif interval_available:
             risk_months_until_negative = next(
-                (
-                    index + 1
-                    for index, month in enumerate(months)
-                    if int(month["end_balance_p10_cents"]) < 0
-                ),
+                (index + 1 for index, p10 in enumerate(p10_values) if p10 < 0),
                 None,
             )
         return {
@@ -1012,14 +1191,10 @@ class ForecastService:
             "summary": {
                 "projected_balance_cents": balance,
                 "projected_balance_p10_cents": (
-                    int(final_month["end_balance_p10_cents"])
-                    if interval_available and final_month
-                    else None
+                    p10_values[-1] if interval_available else None
                 ),
                 "projected_balance_p90_cents": (
-                    int(final_month["end_balance_p90_cents"])
-                    if interval_available and final_month
-                    else None
+                    p90_values[-1] if interval_available else None
                 ),
                 "average_monthly_net_cents": avg_monthly_net,
                 "months_until_negative": first_negative_index,
@@ -1202,7 +1377,7 @@ class ForecastService:
             labels,
         )
 
-    def forecast(self, *, horizon: int, mode: str) -> dict[str, object]:
+    def forecast(self, *, horizon: int, mode: str) -> ForecastResult:
         if mode not in {"recurring", "full"}:
             raise ValueError("Invalid mode")
         today = local_today()
@@ -1240,7 +1415,7 @@ class ForecastService:
             **projection,
         }
 
-    def backtest(self, *, today: date | None = None) -> dict[str, object]:
+    def backtest(self, *, today: date | None = None) -> ForecastBacktestResult:
         today = today or local_today()
         history = self._load_variable_history(today=today)
         months = history.months
@@ -1317,7 +1492,9 @@ class ForecastService:
             ],
         }
 
-    def scenario(self, *, payload: ForecastScenarioIn, mode: str) -> dict[str, object]:
+    def scenario(
+        self, *, payload: ForecastScenarioIn, mode: str
+    ) -> ForecastScenarioResult:
         if mode not in {"recurring", "full"}:
             raise ValueError("Invalid mode")
         today = local_today()
@@ -1382,7 +1559,7 @@ class ForecastService:
 
         baseline_months = baseline["months"]
         scenario_months = scenario_projection["months"]
-        monthly_delta = [
+        monthly_delta: list[ForecastMonthlyDelta] = [
             {
                 "month": str(scenario_row["month"]),
                 "delta_end_balance_cents": int(scenario_row["end_balance_cents"])
@@ -1402,7 +1579,7 @@ class ForecastService:
 
         baseline_final = int(baseline["summary"]["projected_balance_cents"])
         baseline_average = int(baseline["summary"]["average_monthly_net_cents"])
-        by_modification = []
+        by_modification: list[ForecastModificationImpact] = []
         if len(payload.modifications) == 1:
             by_modification.append(
                 {
@@ -1415,7 +1592,7 @@ class ForecastService:
             )
         else:
             cached_deltas: dict[
-                tuple[object, ...], tuple[int, int, list[dict[str, object]]]
+                tuple[object, ...], tuple[int, int, list[ForecastMonthlyDelta]]
             ] = {}
             for index, modification in enumerate(payload.modifications):
                 if isinstance(modification, ScenarioRemoveRuleIn):
@@ -1480,7 +1657,7 @@ class ForecastService:
                         one_time_events=single_one_time,
                     )
                     single_months = single_projection["months"]
-                    single_monthly_delta = [
+                    single_monthly_delta: list[ForecastMonthlyDelta] = [
                         {
                             "month": str(single_row["month"]),
                             "delta_end_balance_cents": int(
