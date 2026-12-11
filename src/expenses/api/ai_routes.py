@@ -13,11 +13,7 @@ from expenses.ai.usage_report import (
     chat_usage,
     usage_report,
 )
-from expenses.api.routes import (
-    _require_csrf,
-    _require_elevated_admin_context,
-    get_db,
-)
+from expenses.api.common import _require_csrf, _require_elevated_admin_context, get_db
 from expenses.core.clock import utc_now
 from expenses.core.config import get_settings
 from expenses.core.localization import translate

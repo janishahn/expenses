@@ -3,7 +3,7 @@ import json
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from expenses.api.routes import APP_VERSION
+from expenses.api.common import APP_VERSION
 from expenses.core.config import get_settings
 
 DEFAULT_OUTPUT_DIR = Path("ios/ExpensesApp/Fixtures")

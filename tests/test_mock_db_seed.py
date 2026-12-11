@@ -22,8 +22,9 @@ from expenses.db.models import (
 )
 from expenses.db.session import Base
 from expenses.services import market_data
+from expenses.services.balance_anchors import BalanceAnchorService
 from expenses.services.bank_reconciliation import BankReconciliationService
-from expenses.services.main import BalanceAnchorService, DurablePurchaseService
+from expenses.services.durable_purchases import DurablePurchaseService
 from expenses.services.portfolio import analytics
 from expenses.services.portfolio.valuation import PriceBook
 
@@ -98,7 +99,7 @@ def test_mock_db_seed_does_not_create_future_transactions(
     tmp_path, monkeypatch
 ) -> None:
     today = mock_db.date(2026, 5, 18)
-    monkeypatch.setattr("expenses.services.main.local_today", lambda: today)
+    monkeypatch.setattr("expenses.core.clock.local_today", lambda: today)
 
     with seeded_session(tmp_path, monkeypatch) as session:
         future_transaction = (
@@ -115,7 +116,7 @@ def test_mock_db_seed_leaves_later_current_month_schedule_unposted(
     tmp_path, monkeypatch
 ) -> None:
     today = mock_db.date(2026, 12, 1)
-    monkeypatch.setattr("expenses.services.main.local_today", lambda: today)
+    monkeypatch.setattr("expenses.core.clock.local_today", lambda: today)
 
     with seeded_session(tmp_path, monkeypatch) as session:
         titles_today = {
@@ -152,7 +153,7 @@ def test_mock_db_seed_portfolio_matches_the_offline_market(
     tmp_path, monkeypatch
 ) -> None:
     today = mock_db.date(2026, 12, 3)
-    monkeypatch.setattr("expenses.services.main.local_today", lambda: today)
+    monkeypatch.setattr("expenses.core.clock.local_today", lambda: today)
     # After Xetra's close, so the sync asks for today's close as well.
     monkeypatch.setattr(
         market_data,

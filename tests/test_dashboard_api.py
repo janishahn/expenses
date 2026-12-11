@@ -546,7 +546,7 @@ def test_dashboard_compares_only_as_many_days_as_have_passed(
     else:
         end = start + timedelta(days=days - 1)
     today = start + timedelta(days=today_offset)
-    with patch("expenses.api.routes.local_today", return_value=today):
+    with patch("expenses.api.dashboard_routes.local_today", return_value=today):
         response = api_client.get(
             f"/api/dashboard?period=custom&start={start}&end={end}"
         )

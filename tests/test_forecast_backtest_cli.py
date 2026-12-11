@@ -36,7 +36,9 @@ def test_forecast_backtest_prints_machine_readable_metrics(monkeypatch, capsys) 
             )
         session.commit()
 
-    monkeypatch.setattr("expenses.services.main.local_today", lambda: date(2026, 7, 15))
+    monkeypatch.setattr(
+        "expenses.services.forecast.local_today", lambda: date(2026, 7, 15)
+    )
     monkeypatch.setattr(
         "expenses.cli.forecast_backtest.SessionLocal",
         sessionmaker(bind=engine, autoflush=False, expire_on_commit=False),

@@ -26,7 +26,7 @@ from expenses.db.models import (
     PortfolioPreference,
     PortfolioTransaction,
 )
-from expenses.schemas import (
+from expenses.schemas.portfolio import (
     PortfolioSnapshotSource,
     PortfolioSource,
     PortfolioTransactionIn,

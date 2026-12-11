@@ -345,7 +345,7 @@ export function seedHoldingsFile(
     "from sqlalchemy import create_engine",
     "from sqlalchemy.orm import Session",
     "from expenses.db.models import PortfolioAccount",
-    "from expenses.schemas import PortfolioTransactionIn",
+    "from expenses.schemas.portfolio import PortfolioTransactionIn",
     "from expenses.services.portfolio.ledger import SnapshotPosition, create_snapshot, create_transactions",
     "spec = json.loads(sys.argv[2])",
     "with Session(create_engine('sqlite:///' + sys.argv[1])) as db:",

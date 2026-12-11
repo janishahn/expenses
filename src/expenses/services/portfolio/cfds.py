@@ -25,7 +25,7 @@ from expenses.db.models import (
     PortfolioCfd,
     PortfolioCfdFee,
 )
-from expenses.schemas import PortfolioCfdOut, PortfolioMarketSeriesOut
+from expenses.schemas.portfolio import PortfolioCfdOut, PortfolioMarketSeriesOut
 from expenses.services.portfolio.valuation import is_stale
 
 EURO = "EUR"

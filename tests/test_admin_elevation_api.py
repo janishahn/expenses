@@ -14,11 +14,12 @@ from sqlalchemy.pool import StaticPool
 from test_csv_utils import hostile_cell
 
 import expenses.app as app_main
+from expenses.api.common import get_db
 from expenses.core.config import get_settings
 from expenses.db.models import Transaction, User
 from expenses.db.session import Base
 from expenses.importers.legacy_sqlite import LegacySQLiteImportService
-from expenses.schemas import MAX_AMOUNT_CENTS, MAX_LEDGER_DATE, MIN_LEDGER_DATE
+from expenses.schemas.common import MAX_AMOUNT_CENTS, MAX_LEDGER_DATE, MIN_LEDGER_DATE
 
 
 def _credentials(username: str, password: str) -> dict[str, str]:
@@ -507,7 +508,7 @@ def test_admin_purge_deleted_is_instance_level_for_elevated_admin(
     )
     assert invalid_purge.status_code == 422
 
-    override = app_main.app.dependency_overrides[app_main.get_db]
+    override = app_main.app.dependency_overrides[get_db]
     db_iterator = override()
     db = next(db_iterator)
     try:
@@ -585,7 +586,7 @@ def test_admin_download_db_returns_sqlite_snapshot_with_wal_content(
 
     monkeypatch.setattr(app_main.scheduler_manager, "start", lambda: None)
     monkeypatch.setattr(app_main.scheduler_manager, "stop", lambda: None)
-    app_main.app.dependency_overrides[app_main.get_db] = override_get_db
+    app_main.app.dependency_overrides[get_db] = override_get_db
 
     try:
         with TestClient(app_main.app) as client:
@@ -1041,7 +1042,7 @@ def test_elevated_rebuild_rollups_restores_every_users_totals(
     elevated = _elevate(anonymous_api_client, bootstrap_token, "bootstrap-pass")
     assert elevated["status_code"] == 200
 
-    override = app_main.app.dependency_overrides[app_main.get_db]
+    override = app_main.app.dependency_overrides[get_db]
     db_iterator = override()
     db = next(db_iterator)
     try:

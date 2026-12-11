@@ -10,7 +10,7 @@ from decimal import ROUND_HALF_EVEN, Decimal
 from fractions import Fraction
 
 from expenses.db.models import Instrument
-from expenses.schemas import PortfolioInstrumentOut, PortfolioUnpricedOut
+from expenses.schemas.portfolio import PortfolioInstrumentOut, PortfolioUnpricedOut
 from expenses.services.portfolio.analytics import Ledger, holdings
 from expenses.services.portfolio.ledger import DepotReplay, dividend_gross_cents
 from expenses.services.portfolio.valuation import PriceBook

@@ -32,9 +32,9 @@ from expenses.db.models import (
     TransactionType,
     User,
 )
-from expenses.schemas import PortfolioTransactionIn
+from expenses.schemas.portfolio import PortfolioTransactionIn
 from expenses.services import market_data
-from expenses.services.main import BalanceAnchorService
+from expenses.services.balance_anchors import BalanceAnchorService
 from expenses.services.market_data import IntradayQuote
 from expenses.services.portfolio import analytics
 from expenses.services.portfolio.analytics import (

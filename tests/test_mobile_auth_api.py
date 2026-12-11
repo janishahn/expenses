@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 import expenses.app as app_main
-from expenses.api.routes import APP_VERSION
+from expenses.api.common import APP_VERSION, get_db
 from expenses.core.clock import utc_now
 from expenses.core.config import get_settings
 
@@ -171,7 +171,7 @@ def test_mobile_domain_endpoint_updates_stale_session_last_used_at(
     token = setup.json()["token"]
     session_id = setup.json()["session"]["id"]
 
-    override = app_main.app.dependency_overrides[app_main.get_db]
+    override = app_main.app.dependency_overrides[get_db]
     db_iterator = override()
     db = next(db_iterator)
     try:

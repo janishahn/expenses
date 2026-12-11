@@ -7,6 +7,7 @@ from test_market_data import FakeMarket
 
 import expenses.app as app_main
 from expenses.api import portfolio_routes
+from expenses.api.common import get_db
 from expenses.db.models import (
     BalanceAnchor,
     Category,
@@ -94,7 +95,7 @@ def _create_transaction(
 
 
 def _seed_legacy_user_one_data(client: TestClient) -> tuple[int, int, int]:
-    override_get_db = app_main.app.dependency_overrides[app_main.get_db]
+    override_get_db = app_main.app.dependency_overrides[get_db]
     db_gen = override_get_db()
     db = next(db_gen)
     try:
@@ -725,7 +726,7 @@ def test_report_and_attachment_downloads_are_user_scoped(
     anonymous_api_client: TestClient,
     monkeypatch,
 ) -> None:
-    import expenses.api.routes as routes_module
+    import expenses.api.report_routes as report_routes
 
     _setup_bootstrap(anonymous_api_client)
 
@@ -764,7 +765,7 @@ def test_report_and_attachment_downloads_are_user_scoped(
         return f"pdf-for-{user_id}".encode("utf-8")
 
     monkeypatch.setattr(
-        routes_module,
+        report_routes,
         "_generate_report_pdf_bytes",
         fake_generate_report_pdf_bytes,
     )
@@ -852,7 +853,7 @@ def test_portfolio_data_is_user_scoped(
     )
     assert preferences.status_code == 200
     # Closes and a split, as the sync job stores them for the owner's buy.
-    db_gen = app_main.app.dependency_overrides[app_main.get_db]()
+    db_gen = app_main.app.dependency_overrides[get_db]()
     db = next(db_gen)
     db.execute(
         update(Instrument)

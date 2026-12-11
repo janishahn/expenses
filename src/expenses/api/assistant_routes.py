@@ -41,7 +41,7 @@ from expenses.ai.client import LLMDisabledError, model_settings
 from expenses.ai.features import ResolvedFeature, resolve
 from expenses.ai.service import model_image
 from expenses.api.ai_routes import no_store
-from expenses.api.routes import (
+from expenses.api.common import (
     _require_csrf,
     _require_current_user_id,
     get_db,

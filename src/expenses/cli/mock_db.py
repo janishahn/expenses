@@ -249,6 +249,7 @@ def _weekday_on_or_before(day: date) -> date:
 
 def _seed(session: Session) -> None:  # noqa: C901
     from expenses.auth.security import hash_password
+    from expenses.core.clock import local_today
     from expenses.db.models import (
         BankStatementRow,
         BudgetFrequency,
@@ -261,36 +262,30 @@ def _seed(session: Session) -> None:  # noqa: C901
         TransactionType,
         User,
     )
-    from expenses.schemas import (
-        BalanceAnchorIn,
-        BudgetOverrideIn,
-        BudgetTemplateIn,
-        CategoryIn,
-        DurablePurchaseIn,
-        RecurringRuleIn,
-        RuleIn,
-        TransactionIn,
-        TransactionTemplateIn,
-    )
+    from expenses.schemas.budgets import BudgetOverrideIn, BudgetTemplateIn
+    from expenses.schemas.categories import CategoryIn
+    from expenses.schemas.durable_purchases import DurablePurchaseIn
+    from expenses.schemas.recurring import RecurringRuleIn
+    from expenses.schemas.rules import RuleIn
+    from expenses.schemas.settings import BalanceAnchorIn
+    from expenses.schemas.templates import TransactionTemplateIn
+    from expenses.schemas.transactions import TransactionIn
+    from expenses.services.attachments import ReceiptAttachmentService
+    from expenses.services.balance_anchors import BalanceAnchorService
     from expenses.services.bank_reconciliation import (
         COMMERZBANK_CSV_SOURCE,
         BankReconciliationService,
     )
-    from expenses.services.main import (
-        BalanceAnchorService,
-        BudgetService,
-        CategoryService,
-        DurablePurchaseService,
-        ReceiptAttachmentService,
-        RecurringRuleService,
-        ReimbursementService,
-        RuleService,
-        TagService,
-        TransactionService,
-        TransactionTemplateService,
-        local_today,
-    )
+    from expenses.services.budgets import BudgetService
+    from expenses.services.categories import CategoryService
+    from expenses.services.durable_purchases import DurablePurchaseService
     from expenses.services.recurrence import RecurringEngine
+    from expenses.services.recurring_rules import RecurringRuleService
+    from expenses.services.reimbursements import ReimbursementService
+    from expenses.services.rules import RuleService
+    from expenses.services.tags import TagService
+    from expenses.services.templates import TransactionTemplateService
+    from expenses.services.transactions import TransactionService
 
     today = local_today()
 
@@ -1245,7 +1240,7 @@ def _seed_portfolio(session: Session, today: date) -> None:
         PortfolioPreference,
         PriceDaily,
     )
-    from expenses.schemas import PortfolioTransactionIn
+    from expenses.schemas.portfolio import PortfolioTransactionIn
     from expenses.services import market_data
     from expenses.services.portfolio.ledger import (
         SnapshotPosition,
@@ -1673,6 +1668,7 @@ def _worst_case(session: Session) -> None:
     Names are renamed in place so every page keeps its normal shape; the extra
     transactions go through TransactionService so rollups stay consistent.
     """
+    from expenses.core.clock import local_today
     from expenses.db.models import (
         BankStatementRow,
         Category,
@@ -1683,8 +1679,8 @@ def _worst_case(session: Session) -> None:
         TransactionTemplate,
         TransactionType,
     )
-    from expenses.schemas import TransactionIn
-    from expenses.services.main import TransactionService, local_today
+    from expenses.schemas.transactions import TransactionIn
+    from expenses.services.transactions import TransactionService
 
     category_names = {
         # 100 characters: the column and schema limit.

@@ -24,7 +24,7 @@ from expenses.db.models import (
     PriceDaily,
     User,
 )
-from expenses.schemas import PortfolioTransactionIn
+from expenses.schemas.portfolio import PortfolioTransactionIn
 from expenses.services import market_data
 from expenses.services.portfolio.analytics import (
     Ledger,

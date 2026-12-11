@@ -8,6 +8,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import expenses.app as app_main
+from expenses.api.common import get_db
 from expenses.core.config import get_settings
 from expenses.db.session import Base, _enable_sqlite_pragmas
 
@@ -45,7 +46,7 @@ def anonymous_api_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
 
     monkeypatch.setattr(app_main.scheduler_manager, "start", lambda: None)
     monkeypatch.setattr(app_main.scheduler_manager, "stop", lambda: None)
-    app_main.app.dependency_overrides[app_main.get_db] = override_get_db
+    app_main.app.dependency_overrides[get_db] = override_get_db
 
     try:
         with TestClient(app_main.app) as client:
@@ -75,7 +76,7 @@ def csrf_headers(api_client: TestClient) -> dict[str, str]:
 
 @pytest.fixture
 def db_session(api_client: TestClient):
-    generator = app_main.app.dependency_overrides[app_main.get_db]()
+    generator = app_main.app.dependency_overrides[get_db]()
     session = next(generator)
     try:
         yield session

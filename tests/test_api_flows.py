@@ -3,8 +3,9 @@ from datetime import date, datetime
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-import expenses.api.routes as routes_module
+import expenses.api.report_routes as report_routes
 import expenses.app as app_main
+from expenses.api.common import get_db
 from expenses.core.config import get_settings
 
 
@@ -539,7 +540,7 @@ def test_budgets_admin_and_import_api_flows(
     )
     assert response.status_code == 422
 
-    override = app_main.app.dependency_overrides[app_main.get_db]
+    override = app_main.app.dependency_overrides[get_db]
     db_iterator = override()
     db = next(db_iterator)
     try:
@@ -852,7 +853,7 @@ def test_report_pdf_transaction_limit_respects_tag_scope(
         if tag["name"] == "Vacation report"
     )
     monkeypatch.setattr(
-        routes_module,
+        report_routes,
         "_generate_report_pdf_bytes",
         lambda **_kwargs: b"%PDF-scoped",
     )

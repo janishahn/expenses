@@ -6,7 +6,7 @@ from sqlalchemy.pool import StaticPool
 
 from expenses.db.models import Category, Transaction, TransactionType
 from expenses.db.session import Base
-from expenses.services import ForecastService
+from expenses.services.forecast import ForecastService
 
 TODAY = date(2026, 7, 15)
 

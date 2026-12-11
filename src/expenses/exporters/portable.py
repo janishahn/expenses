@@ -40,7 +40,7 @@ from expenses.db.models import (
     TransactionClassificationEvent,
     TransactionTemplate,
 )
-from expenses.services import ReceiptAttachmentService
+from expenses.services.attachments import ReceiptAttachmentService
 
 FORMAT_NAME = "expenses-portable-export"
 FORMAT_VERSION = 2

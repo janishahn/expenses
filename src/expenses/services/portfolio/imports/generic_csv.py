@@ -9,7 +9,7 @@ from datetime import date, datetime
 from io import StringIO
 
 from expenses.core.localization import translate
-from expenses.schemas import PortfolioTransactionKind
+from expenses.schemas.portfolio import PortfolioTransactionKind
 from expenses.services.portfolio.imports._common import Draft, exact, parse_decimal
 from expenses.services.portfolio.instruments import normalize_isin
 

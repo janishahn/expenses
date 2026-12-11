@@ -18,13 +18,10 @@ from expenses.db.models import (
     Transaction,
     TransactionType,
 )
-from expenses.schemas import (
-    MAX_AMOUNT_CENTS,
-    MAX_LEDGER_DATE,
-    MAX_RECURRING_INTERVAL_COUNT,
-    MIN_LEDGER_DATE,
-)
-from expenses.services import get_current_user_id, rebuild_monthly_rollups
+from expenses.schemas.common import MAX_AMOUNT_CENTS, MAX_LEDGER_DATE, MIN_LEDGER_DATE
+from expenses.schemas.recurring import MAX_RECURRING_INTERVAL_COUNT
+from expenses.services import rebuild_monthly_rollups
+from expenses.services.common import get_current_user_id
 from expenses.services.recurrence import calculate_next_date
 
 

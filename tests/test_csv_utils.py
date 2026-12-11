@@ -4,7 +4,7 @@ from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from expenses.db.models import Category, Transaction, TransactionType
-from expenses.schemas import MAX_AMOUNT_CENTS
+from expenses.schemas.common import MAX_AMOUNT_CENTS
 from expenses.services.csv_utils import (
     export_transactions,
     parse_amount,

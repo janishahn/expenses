@@ -2,7 +2,7 @@ import argparse
 import json
 
 from expenses.db.session import SessionLocal
-from expenses.services import ForecastService
+from expenses.services.forecast import ForecastService
 
 
 def _amount(cents: int | None, samples: int) -> str:

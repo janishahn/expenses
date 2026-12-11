@@ -4,8 +4,8 @@ from typing import cast
 
 from expenses.core.localization import language, translate
 from expenses.db.models import CurrencyCode, TransactionType
-from expenses.schemas import ReportOptions
-from expenses.services import CategoryService
+from expenses.schemas.reports import ReportOptions
+from expenses.services.categories import CategoryService
 
 # A true minus sign, attached to the figure: −4,20.
 MINUS = "\u2212"

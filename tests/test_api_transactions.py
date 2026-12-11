@@ -25,15 +25,12 @@ from expenses.db.models import (
     TransactionType,
 )
 from expenses.db.session import Base, _enable_sqlite_pragmas, _fuzzy_text_match
-from expenses.schemas import TransactionIn
-from expenses.services import (
-    ReceiptAttachmentService,
-    ReimbursementService,
-    TransactionFilters,
-    TransactionService,
-    auto_categorization,
-)
+from expenses.schemas.transactions import TransactionIn
+from expenses.services import auto_categorization
+from expenses.services.attachments import ReceiptAttachmentService
+from expenses.services.reimbursements import ReimbursementService
 from expenses.services.rollups import recompute_monthly_rollup_for_date
+from expenses.services.transactions import TransactionFilters, TransactionService
 
 
 def make_session():
