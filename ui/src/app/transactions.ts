@@ -1,8 +1,8 @@
 import { formatLocale, t } from "../i18n/messages"
 import { categoryLabel } from "./categories"
-import { useEffect, useState } from "react"
 import type { QueryClient } from "@tanstack/react-query"
 import type { ReceiptFile } from "../components/ui/receipt-file"
+import { useDebouncedValue } from "../components/ui/hooks"
 import type { ReceiptAttachment, TransactionDetail, TransactionListItem } from "./api-types"
 import { formatDayOfMonth, formatCurrency } from "./format"
 import type { components } from "./api-schema"
@@ -76,11 +76,7 @@ export function syncDataAcrossTabs(queryClient: QueryClient) {
 
 // A list search as the server sees it: typing reaches it once input pauses, and clearing applies at once.
 export function useSettledSearch(search: string): string {
-  const [settled, setSettled] = useState(search)
-  useEffect(() => {
-    const timer = window.setTimeout(() => setSettled(search), search ? 250 : 0)
-    return () => window.clearTimeout(timer)
-  }, [search])
+  const settled = useDebouncedValue(search, search ? 250 : 0)
   return search ? settled : ""
 }
 

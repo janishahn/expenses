@@ -1,6 +1,6 @@
 import { formatLocale, t } from "../i18n/messages"
 import { categoryLabel } from "../app/categories"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { DownloadSimpleIcon } from "@phosphor-icons/react/DownloadSimple"
 import { FilePdfIcon } from "@phosphor-icons/react/FilePdf"
@@ -22,6 +22,7 @@ import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { FileRow, FormCard } from "../components/ui/Sheet"
 import { Switch } from "../components/ui/Switch"
 import { Field, FieldError, FieldGrid, TextArea, TextField } from "../components/ui/TextField"
+import { useObjectUrls } from "../components/ui/hooks"
 
 type ReportTag = { id: number; name: string; is_hidden_from_filters: boolean; archived_at: string | null }
 type SectionKey = "summary" | "category_breakdown" | "top_categories" | "trend" | "recent_transactions" | "recurring_upcoming"
@@ -120,6 +121,7 @@ function ReportBuilderPage() {
   const [checked, setChecked] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [file, setFile] = useState<GeneratedFile | null>(null)
+  const objectUrls = useObjectUrls()
 
   const categories = useQuery({
     queryKey: ["categories", "options"],
@@ -129,11 +131,6 @@ function ReportBuilderPage() {
     queryKey: ["tags", "options", "archived"],
     queryFn: () => apiFetch<{ tags: ReportTag[] }>("/api/tags/options?include_archived=1"),
   })
-  useEffect(() => {
-    return () => {
-      if (file) URL.revokeObjectURL(file.url)
-    }
-  }, [file])
 
   const activeCategories = (categories.data?.categories ?? []).filter((category) => category.archived_at === null)
   // Archived tags stay choosable for past periods; they sort last.
@@ -183,7 +180,8 @@ function ReportBuilderPage() {
           include_category_subtotals: categorySubtotals,
         }),
       })
-      const url = URL.createObjectURL(blob)
+      if (file) objectUrls.revoke(file.url)
+      const url = objectUrls.create(blob)
       setFile({ url, filename: filename ?? "expense_report.pdf", at: new Date() })
       if (popup) {
         popup.location.href = url

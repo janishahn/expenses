@@ -1,45 +1,24 @@
-import { useEffect, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
 import { CurrencyCircleDollarIcon } from "@phosphor-icons/react/CurrencyCircleDollar"
-import type { Icon as PhosphorIcon } from "@phosphor-icons/react/dist/lib/types"
 import {
   CURATED_CATEGORY_ICONS,
   DEFAULT_CATEGORY_ICON_KEY,
 } from "./categoryIconsCatalog"
 
 function DynamicCategoryIcon({ iconKey }: { iconKey: string }) {
-  const [loadedIcon, setLoadedIcon] = useState<{
-    iconKey: string
-    iconComponent: PhosphorIcon | null
-  }>({ iconKey, iconComponent: null })
+  // An icon module never changes while the app runs; one that fails to load shows the fallback.
+  const { data: Icon } = useQuery({
+    queryKey: ["category-icon", iconKey],
+    queryFn: () => import("./phosphorRuntime").then(({ loadRuntimeCsrIcon }) => loadRuntimeCsrIcon(iconKey)),
+    staleTime: Infinity,
+    gcTime: Infinity,
+    retry: false,
+    placeholderData: undefined,
+  })
 
-  useEffect(() => {
-    let isActive = true
-    import("./phosphorRuntime").then(
-      ({ loadRuntimeCsrIcon }) => {
-        void loadRuntimeCsrIcon(iconKey).then((result) => {
-          if (isActive) {
-            setLoadedIcon({ iconKey, iconComponent: result })
-          }
-        })
-      },
-      () => {
-        if (isActive) {
-          setLoadedIcon({ iconKey, iconComponent: null })
-        }
-      }
-    )
-    return () => {
-      isActive = false
-    }
-  }, [iconKey])
-
-  const iconComponent =
-    loadedIcon.iconKey === iconKey ? loadedIcon.iconComponent : null
-
-  if (!iconComponent) {
+  if (!Icon) {
     return <CurrencyCircleDollarIcon />
   }
-  const Icon = iconComponent
   return <Icon />
 }
 

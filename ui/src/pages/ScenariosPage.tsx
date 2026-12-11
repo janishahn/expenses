@@ -1,6 +1,6 @@
 import { formatLocale, t } from "../i18n/messages"
 import { categoryLabel } from "../app/categories"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useCallback, useState, type ReactNode } from "react"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import type { Icon } from "@phosphor-icons/react"
 import { CalendarDotIcon } from "@phosphor-icons/react/CalendarDot"
@@ -175,12 +175,10 @@ function AdjustmentForm({
   const [amount, setAmount] = useState("")
   const [month, setMonth] = useState(nextMonthValue)
   const [error, setError] = useState("")
-  const typeSelect = useRef<HTMLSelectElement>(null)
-
   // The form opens from the sheet header, often below the fold, and takes focus from the Add menu.
-  useEffect(() => {
-    typeSelect.current?.closest("form")?.scrollIntoView({ block: "nearest" })
-    typeSelect.current?.focus({ preventScroll: true })
+  const typeSelect = useCallback((select: HTMLSelectElement | null) => {
+    select?.closest("form")?.scrollIntoView({ block: "nearest" })
+    select?.focus({ preventScroll: true })
   }, [])
 
   const submit = () => {
@@ -324,9 +322,12 @@ function AdjustmentForm({
 function ScenariosPage() {
   const isDesktop = useIsDesktop()
   const [searchParams, setSearchParams] = useSearchParams()
-  const [modifications, setModifications] = useState<ScenarioModification[]>(readAdjustments)
+  const [modifications, setModificationsState] = useState<ScenarioModification[]>(readAdjustments)
+  const setModifications = (next: ScenarioModification[]) => {
+    setModificationsState(next)
+    storeAdjustments(next)
+  }
   const [draft, setDraft] = useState<ModificationType | null>(null)
-  useEffect(() => storeAdjustments(modifications), [modifications])
 
   const horizonParam = searchParams.get("horizon")
   const horizon: Horizon = horizonParam === "3" || horizonParam === "12" ? horizonParam : "6"
@@ -515,7 +516,7 @@ function ScenariosPage() {
   const impactMinWidth = wideImpact ? 28 + 160 + months.length * (80 + 12) + 12 + 104 : undefined
 
   const addModification = (modification: ScenarioModification) => {
-    setModifications((previous) => [...previous, modification])
+    setModifications([...modifications, modification])
     setDraft(null)
   }
 
@@ -559,7 +560,7 @@ function ScenariosPage() {
                   icon={XIcon}
                   label={t("Remove adjustment")}
                   size="small"
-                  onClick={() => setModifications((previous) => previous.filter((entry) => entry.id !== row.id))}
+                  onClick={() => setModifications(modifications.filter((entry) => entry.id !== row.id))}
                 />
               </RowActions>
             </Row>

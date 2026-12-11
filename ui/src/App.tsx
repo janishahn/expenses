@@ -1,5 +1,6 @@
 import { t } from "./i18n/messages"
-import { Suspense, lazy, useEffect, useState } from "react"
+import { Suspense, lazy } from "react"
+import { useQuery } from "@tanstack/react-query"
 import {
   Navigate,
   Outlet,
@@ -180,49 +181,25 @@ function AdminRoute() {
   const { user, ensureAdminElevation } = useAuth()
   const location = useLocation()
   const outletContext = useOutletContext<AppShellOutletContext>()
-  const [checking, setChecking] = useState(true)
-  const [requiresElevation, setRequiresElevation] = useState(false)
-
-  useEffect(() => {
-    let active = true
-
-    if (!user?.is_admin) {
-      return () => {
-        active = false
-      }
-    }
-
-    void ensureAdminElevation(true)
-      .then((status) => {
-        if (!active) {
-          return
-        }
-        setRequiresElevation(status !== "elevated")
-        setChecking(false)
-      })
-      .catch(() => {
-        if (!active) {
-          return
-        }
-        setRequiresElevation(true)
-        setChecking(false)
-      })
-
-    return () => {
-      active = false
-    }
-  }, [ensureAdminElevation, location.hash, location.pathname, location.search, user?.id, user?.is_admin])
+  // Access is checked again on every navigation; the last answer stays while the next one loads.
+  const access = useQuery({
+    queryKey: ["auth", "admin-access", user?.id, location.pathname, location.search, location.hash],
+    queryFn: ({ signal }) => ensureAdminElevation(true, signal).catch(() => "required" as const),
+    enabled: Boolean(user?.is_admin),
+    staleTime: Infinity,
+    gcTime: 0,
+  })
 
   if (!user?.is_admin) {
     return <Navigate to="/" replace />
   }
 
-  if (checking) {
+  if (!access.data) {
     return <AdminLoading label={t("Checking admin access…")} />
   }
 
   // The shell stays while the password page loads; navigations wait for it in a transition.
-  if (requiresElevation) {
+  if (access.data !== "elevated") {
     return (
       <>
         <Navigate

@@ -163,9 +163,41 @@ const noDotSeparator = {
   },
 }
 
+// Effects belong to the kit's DOM, browser and lifecycle adapters; product code derives what it
+// shows in render and does its work in event handlers. An effect hook imported under its own name
+// from any module counts, so a re-export cannot pass one through.
+const EFFECT_HOOKS = new Set(["useEffect", "useLayoutEffect", "useInsertionEffect"])
+const EFFECT_HINT =
+  "load data with useQuery, compute values in render, do the work in the event handler, or use a kit primitive or hook from src/components/ui/."
+const noProductEffect = {
+  meta: {
+    type: "problem",
+    docs: { description: "Keep effect hooks inside the kit in src/components/ui/." },
+  },
+  create(context) {
+    const report = (node, name) => context.report({ node, message: `${name} outside the kit: ${EFFECT_HINT}` })
+    // Names bound to the React module itself, such as `React` in `import * as React from "react"`.
+    const reactNames = new Set()
+    return {
+      ImportDeclaration(node) {
+        for (const specifier of node.specifiers) {
+          if (specifier.type === "ImportSpecifier" && EFFECT_HOOKS.has(specifier.imported.name)) report(specifier, specifier.imported.name)
+          else if (specifier.type !== "ImportSpecifier" && node.source.value === "react") reactNames.add(specifier.local.name)
+        }
+      },
+      MemberExpression(node) {
+        if (node.object.type !== "Identifier" || !reactNames.has(node.object.name)) return
+        const name = node.computed ? node.property.value : node.property.name
+        if (EFFECT_HOOKS.has(name)) report(node, `${node.object.name}.${name}`)
+      },
+    }
+  },
+}
+
 export default {
   meta: { name: "design" },
   rules: {
+    "no-product-effect": noProductEffect,
     "no-raw-visual-classes": noRawVisualClasses,
     "icon-size": iconSize,
     "no-hand-formatted-numbers": noHandFormattedNumbers,

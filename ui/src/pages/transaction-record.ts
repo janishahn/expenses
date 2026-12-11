@@ -1,5 +1,5 @@
 import { t } from "../i18n/messages"
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { apiFetch, apiFetchFormData, getApiErrorMessage, isApiErrorStatus } from "../app/api"
 import type {
@@ -20,6 +20,7 @@ import {
 import { confirmDialog } from "../components/confirm"
 import type { ReceiptFile } from "../components/ui/receipt-file"
 import { showToast } from "../components/ui/toast-store"
+import { useIsMounted } from "../components/ui/hooks"
 import type { components } from "../app/api-schema"
 
 export type RecordField = "title" | "amount" | "type" | "date" | "category" | "tags" | "notes" | "reimbursement" | "durable"
@@ -98,13 +99,7 @@ export function useTransactionRecord(id: number, seed?: TransactionSeed) {
       query.state.data?.attachments.some((attachment) => attachment.items_status === "reading") ? 2000 : false,
   })
   // A save that fails after the record closed, such as a blur save when another row opened, reports in a toast.
-  const mounted = useRef(true)
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
+  const isMounted = useIsMounted()
   const categoriesQuery = useQuery({
     queryKey: ["categories", "options"],
     queryFn: () => apiFetch<CategoriesResponse>("/api/categories/options"),
@@ -148,7 +143,7 @@ export function useTransactionRecord(id: number, seed?: TransactionSeed) {
         })
       } catch (error) {
         const message = getApiErrorMessage(error, t("Unable to save the change."))
-        if (!mounted.current) showToast({ message: t("{value} not saved: {message}", { value: FIELD_LABELS[field], message }) })
+        if (!isMounted()) showToast({ message: t("{value} not saved: {message}", { value: FIELD_LABELS[field], message }) })
         setError(field, message)
         // Load the newer version under the kept entry, so saving it again applies to that version.
         if (isApiErrorStatus(error, 409)) await queryClient.refetchQueries({ queryKey: key, exact: true })

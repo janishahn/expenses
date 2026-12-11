@@ -1,5 +1,6 @@
 import { t } from "../i18n/messages"
-import { useEffect, useState, type FormEvent } from "react"
+import { useState, type FormEvent } from "react"
+import { useQuery } from "@tanstack/react-query"
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom"
 import { getApiErrorMessage, getSafeRedirectTarget, useAuth } from "../app/auth"
 import { Button, LinkButton } from "../components/ui/Button"
@@ -21,28 +22,18 @@ function AdminElevationPage() {
   const [password, setPassword] = useState("")
   const [errorMessage, setErrorMessage] = useState("")
   const [submitting, setSubmitting] = useState(false)
-  const [checking, setChecking] = useState(true)
 
   const redirectTarget = toSafeAdminRedirect(searchParams.get("redirect"))
 
-  useEffect(() => {
-    let active = true
-    void ensureAdminElevation()
-      .then((status) => {
-        if (!active) return
-        if (status === "elevated") {
-          navigate(redirectTarget, { replace: true })
-          return
-        }
-        setChecking(false)
-      })
-      .catch(() => {
-        if (active) setChecking(false)
-      })
-    return () => {
-      active = false
-    }
-  }, [ensureAdminElevation, navigate, redirectTarget])
+  const access = useQuery({
+    queryKey: ["auth", "admin-elevation", user?.id],
+    queryFn: ({ signal }) => ensureAdminElevation(false, signal).catch(() => "required" as const),
+    enabled: Boolean(user?.is_admin),
+    staleTime: Infinity,
+    gcTime: 0,
+  })
+  const elevated = access.data === "elevated"
+  const checking = !access.data || elevated
 
   if (!user?.is_admin) {
     return <Navigate to="/" replace />
@@ -68,36 +59,39 @@ function AdminElevationPage() {
   }
 
   return (
-    <SettingsShell title={t("Admin")} groups={groups} current={adminSectionOf(redirectTarget)}>
-      {checking ? (
-        <LoadingBody label={t("Checking admin access…")} />
-      ) : (
-        <LockedCard
-          title={t("Enter your password")}
-          onSubmit={onSubmit}
-          actions={
-            <>
-              <LinkButton variant="ghost" to="/settings">{t("Cancel")}</LinkButton>
-              <Button type="submit" variant="primary" disabled={submitting}>
-                {submitting ? t("Checking…") : t("Unlock")}
-              </Button>
-            </>
-          }
-        >
-          <FieldGrid stacked>
-            <Field label={t("Password")} error={errorMessage || null}>
-              <TextField
-                type="password"
-                autoComplete="current-password"
-                autoFocus
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-              />
-            </Field>
-          </FieldGrid>
-        </LockedCard>
-      )}
-    </SettingsShell>
+    <>
+      {elevated ? <Navigate to={redirectTarget} replace /> : null}
+      <SettingsShell title={t("Admin")} groups={groups} current={adminSectionOf(redirectTarget)}>
+        {checking ? (
+          <LoadingBody label={t("Checking admin access…")} />
+        ) : (
+          <LockedCard
+            title={t("Enter your password")}
+            onSubmit={onSubmit}
+            actions={
+              <>
+                <LinkButton variant="ghost" to="/settings">{t("Cancel")}</LinkButton>
+                <Button type="submit" variant="primary" disabled={submitting}>
+                  {submitting ? t("Checking…") : t("Unlock")}
+                </Button>
+              </>
+            }
+          >
+            <FieldGrid stacked>
+              <Field label={t("Password")} error={errorMessage || null}>
+                <TextField
+                  type="password"
+                  autoComplete="current-password"
+                  autoFocus
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                />
+              </Field>
+            </FieldGrid>
+          </LockedCard>
+        )}
+      </SettingsShell>
+    </>
   )
 }
 

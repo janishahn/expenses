@@ -1,6 +1,6 @@
 import { t } from "../i18n/messages"
 import { categoryLabel } from "../app/categories"
-import { useEffect, useState, type ReactElement, type ReactNode } from "react"
+import { useState, type ReactElement, type ReactNode } from "react"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowRightIcon } from "@phosphor-icons/react/ArrowRight"
 import { CheckIcon } from "@phosphor-icons/react/Check"
@@ -46,6 +46,7 @@ import { Switch } from "../components/ui/Switch"
 import { TagChip } from "../components/ui/TagChip"
 import { Field, FieldError, Select, TextField } from "../components/ui/TextField"
 import { showToast } from "../components/ui/toast-store"
+import { useDebouncedValue } from "../components/ui/hooks"
 import { ICON_SIZE } from "../components/ui/tokens"
 import { buildSearchParams } from "../lib/searchParams"
 
@@ -417,11 +418,7 @@ function AddRuleDialog({ data, onClose }: { data: RulesResponse; onClose: () => 
   const [enabled, setEnabled] = useState(true)
   const [error, setError] = useState<string | null>(null)
   // The preview follows the match text after a pause in typing.
-  const [settledValue, setSettledValue] = useState("")
-  useEffect(() => {
-    const timer = window.setTimeout(() => setSettledValue(matchValue.trim()), 250)
-    return () => window.clearTimeout(timer)
-  }, [matchValue])
+  const settledValue = useDebouncedValue(matchValue.trim(), 250)
 
   const category = data.categories.find((entry) => entry.id === categoryId)
   const hiddenTags = data.tags.filter((tag) => tag.is_hidden_from_budget)

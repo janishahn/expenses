@@ -1,5 +1,5 @@
 import { t } from "../i18n/messages"
-import { useEffect, useRef, useState } from "react"
+import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { CheckCircleIcon } from "@phosphor-icons/react/CheckCircle"
 import { FileCsvIcon } from "@phosphor-icons/react/FileCsv"
@@ -30,6 +30,7 @@ import { AmountCell, Cell, CellControls, List, ListFooter, ListHead, Row, type C
 import { Property, PropertyList } from "../components/ui/PropertyList"
 import { Field, FieldError, FieldGrid, Select, TextField } from "../components/ui/TextField"
 import { showToast } from "../components/ui/toast-store"
+import { useOnce } from "../components/ui/hooks"
 import { BookingAmount } from "./BookingDialog"
 import { IMPORT_ACCEPT, IMPORT_LABEL, importPrompt } from "./portfolio-import"
 import { Price } from "./Price"
@@ -351,6 +352,13 @@ function importedMessage(result: PortfolioImportResult): string {
     : t("Imported {imported}", { imported })
 }
 
+// Files dropped elsewhere are previewed as soon as the dialog opens and is `ready`, once.
+function useDroppedFiles(files: File[] | undefined, ready: boolean, choose: (files: File[]) => void) {
+  useOnce(Boolean(files?.length) && ready, () => {
+    if (files) choose(files)
+  })
+}
+
 // Consorsbank or ING statements (PDF), ZIP archives of them, or one CSV file: choose (or start with
 // `files`, such as files dropped on a portfolio page), preview the bookings they hold and the depot
 // they go to, then import the new ones. The depot follows the depot number the statements name;
@@ -440,13 +448,8 @@ export function PortfolioImportDialog({
       if (decided === "import") store(next, previewed, {}, previewed.depot.name)
     })
   }
-  // Files dropped elsewhere are previewed as soon as the dialog opens, once.
-  const started = useRef(false)
-  useEffect(() => {
-    if (!initialFiles?.length || started.current || depots.isLoading || bookings.isLoading) return
-    started.current = true
-    choose(initialFiles)
-  })
+  // The likely depot needs the depots and bookings.
+  useDroppedFiles(initialFiles, !depots.isLoading && !bookings.isLoading, choose)
   const chooseOther = () => {
     setBatch(null)
     setNewName(null)

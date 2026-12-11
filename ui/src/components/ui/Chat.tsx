@@ -1,9 +1,12 @@
 import { formatLocale, t } from "../../i18n/messages"
 import { formatDayOfMonth } from "../../app/format"
 import {
+  createContext,
   forwardRef,
   Fragment,
   memo,
+  useContext,
+  useEffect,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
@@ -14,7 +17,6 @@ import {
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
-  type UIEvent,
 } from "react"
 import type { Element, ElementContent, Root, RootContent } from "hast"
 import Markdown, { defaultUrlTransform, type Components } from "react-markdown"
@@ -42,26 +44,90 @@ import { TagChips } from "./TagChip"
 import { Menu, MenuItem } from "./Menu"
 import { ErrorBody } from "./Panel"
 import { Tooltip } from "./Tooltip"
+import { useLatest } from "./hooks"
 import { MARKDOWN_FOOTNOTES } from "./markdown"
 import s from "./kit.module.css"
 
 // The Assistant: one conversation column above a bottom-fixed composer.
 
+// Where the thread scrolls once its turns have rendered: to the end, such as when a saved chat
+// opens, or with a sent question at the top and just enough room below it for the answer
+// (`answer`, a ChatTurn id) to render in reading position. The room is consumed as the answer grows.
+export type ThreadScroll = { to: "end" } | { to: "question"; question: string; answer: string }
+
+export type ChatThreadHandle = { scrollToLatest: () => void }
+
+const AnswerReserve = createContext<{ id: string; px: number } | null>(null)
+
 export const ChatThread = forwardRef<
-  HTMLDivElement,
-  { empty: boolean; announcement: string; onScroll: (event: UIEvent<HTMLDivElement>) => void; children: ReactNode }
->(function ChatThread({ empty, announcement, onScroll, children }, ref) {
+  ChatThreadHandle,
+  {
+    empty: boolean
+    announcement: string
+    // Each new value scrolls once.
+    scroll: ThreadScroll | null
+    // Whether the latest turn's content ends below the visible thread, for a return-to-latest control.
+    onLatestHiddenChange: (hidden: boolean) => void
+    children: ReactNode
+  }
+>(function ChatThread({ empty, announcement, scroll, onLatestHiddenChange, children }, ref) {
+  const threadRef = useRef<HTMLDivElement>(null)
+  const [reserve, setReserve] = useState<{ id: string; px: number } | null>(null)
+  // The newest turn can be taller than its content (the answer reserve), so the latest content is
+  // measured where it actually ends.
+  const latestOverflow = () => {
+    const thread = threadRef.current
+    const body = thread?.querySelector("[data-turn-id]:last-of-type > [data-turn-body]")
+    if (!thread || !body) return null
+    return body.getBoundingClientRect().bottom - thread.getBoundingClientRect().bottom
+  }
+  const reportLatest = useLatest(() => {
+    const overflow = latestOverflow()
+    onLatestHiddenChange(overflow !== null && overflow > 48)
+  })
+  useImperativeHandle(ref, () => ({
+    scrollToLatest() {
+      const thread = threadRef.current
+      const overflow = latestOverflow()
+      if (!thread || overflow === null) return
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      thread.scrollTo({ top: thread.scrollTop + overflow + 24, behavior: reduced ? "auto" : "smooth" })
+      onLatestHiddenChange(false)
+    },
+  }))
+  useLayoutEffect(() => {
+    const thread = threadRef.current
+    if (!thread || !scroll) return
+    if (scroll.to === "end") {
+      thread.scrollTop = thread.scrollHeight
+      return
+    }
+    const question = thread.querySelector<HTMLElement>(`[data-turn-id="${scroll.question}"]`)
+    if (!question) return
+    setReserve({ id: scroll.answer, px: Math.max(0, thread.clientHeight - question.offsetHeight - 60) })
+    window.requestAnimationFrame(() => {
+      const top = question.getBoundingClientRect().top - thread.getBoundingClientRect().top + thread.scrollTop - 20
+      thread.scrollTo({ top: Math.max(0, top) })
+    })
+  }, [scroll])
+  // Turns change size as they render, so the latest is measured again after each render.
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => reportLatest.current())
+    return () => window.cancelAnimationFrame(frame)
+  })
   return (
     <>
       <div
-        ref={ref}
+        ref={threadRef}
         role={empty ? undefined : "log"}
         aria-live={empty ? undefined : "off"}
         aria-label={empty ? undefined : t("Conversation")}
         className={s.thread}
-        onScroll={onScroll}
+        onScroll={() => reportLatest.current()}
       >
-        <div className={clsx(s.threadCol, !empty && s.threadTurns)}>{children}</div>
+        <AnswerReserve.Provider value={reserve}>
+          <div className={clsx(s.threadCol, !empty && s.threadTurns)}>{children}</div>
+        </AnswerReserve.Provider>
       </div>
       <div role="status" aria-live="polite" className="sr-only">
         {announcement}
@@ -70,14 +136,14 @@ export const ChatThread = forwardRef<
   )
 })
 
-// The newest assistant turn reserves room below the question so the answer renders in reading position.
-export function ChatTurn({ id, from, reserve, children }: { id: string; from: "user" | "assistant"; reserve?: number; children: ReactNode }) {
+export function ChatTurn({ id, from, children }: { id: string; from: "user" | "assistant"; children: ReactNode }) {
+  const reserve = useContext(AnswerReserve)
   return (
     <article
       data-turn-id={id}
       aria-label={from === "user" ? t("You") : t("Assistant")}
       className={clsx(s.turn, from === "user" && s.turnUser)}
-      style={reserve ? { minHeight: reserve } : undefined}
+      style={reserve?.id === id ? { minHeight: reserve.px } : undefined}
     >
       <div data-turn-body="" className={s.turnBody}>
         {children}

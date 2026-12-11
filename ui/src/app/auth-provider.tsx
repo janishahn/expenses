@@ -1,6 +1,6 @@
 import { language, t } from "../i18n/messages"
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
-import { useQueryClient } from "@tanstack/react-query"
+import { useCallback, useMemo, useState, type ReactNode } from "react"
+import { hashKey, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiFetch, resetApiClientState } from "./api"
 import {
   AuthContext,
@@ -33,10 +33,18 @@ type AuthCredentials = {
   setupToken?: string
 }
 
-function toAuthState(
-  payload: AuthBootstrapStatus,
-  adminElevation: AdminElevationState = "unknown"
-): AuthState {
+const SIGNED_OUT_STATE: AuthState = {
+  ready: false,
+  setupRequired: true,
+  setupTokenRequired: false,
+  signupAllowed: false,
+  aiFeatures: [],
+  authenticated: false,
+  user: null,
+  adminElevation: "unknown",
+}
+
+function toAuthState(payload: AuthBootstrapStatus, adminElevation: AdminElevationState): AuthState {
   return {
     ready: true,
     setupRequired: payload.setup_required,
@@ -49,23 +57,47 @@ function toAuthState(
   }
 }
 
+const AUTH_QUERY_ROOT = "auth"
+
+// The sidebar's Uncategorized count arrives with the status, so the row is there on first paint.
+// A status cancelled by a sign-in or sign-out writes nothing.
+const bootstrapStatusQuery = queryOptions({
+  queryKey: [AUTH_QUERY_ROOT, "bootstrap-status"],
+  queryFn: async ({ client, signal }) => {
+    const payload = await apiFetch<AuthBootstrapStatus>("/api/auth/bootstrap-status", { signal })
+    if (!signal.aborted && typeof payload.uncategorized_count === "number") {
+      client.setQueryData(["transactions", "uncategorized", "count"], { total: payload.uncategorized_count })
+    }
+    return payload
+  },
+  staleTime: Infinity,
+  retry: false,
+})
+const BOOTSTRAP_STATUS_HASH = hashKey(bootstrapStatusQuery.queryKey)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
-  const [state, setState] = useState<AuthState>({
-    ready: false,
-    setupRequired: true,
-    setupTokenRequired: false,
-    signupAllowed: false,
-    aiFeatures: [],
-    authenticated: false,
-    user: null,
-    adminElevation: "unknown",
-  })
+  const bootstrap = useQuery(bootstrapStatusQuery)
+  const [adminElevation, setAdminElevation] = useState<AdminElevationState>("unknown")
+  // A failed first status leaves the signed-out defaults, ready; a later refresh keeps the app shown.
+  const state = useMemo<AuthState>(
+    () =>
+      bootstrap.data
+        ? toAuthState(bootstrap.data, adminElevation)
+        : { ...SIGNED_OUT_STATE, ready: bootstrap.isFetched },
+    [bootstrap.data, bootstrap.isFetched, adminElevation]
+  )
 
+  // Sign-in and sign-out drop the previous session's data and the auth checks still running for it,
+  // so a late answer cannot bring that session back. The status stays until the auth calls below
+  // refresh it.
   const clearClientState = useCallback(() => {
     resetApiClientState()
-    queryClient.clear()
+    void queryClient.cancelQueries({ queryKey: [AUTH_QUERY_ROOT] })
+    queryClient.removeQueries({
+      predicate: (query) => query.queryHash !== BOOTSTRAP_STATUS_HASH,
+    })
+    queryClient.getMutationCache().clear()
   }, [queryClient])
 
   const clearAdminClientState = useCallback(() => {
@@ -73,41 +105,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryClient.removeQueries({ queryKey: ["admin"] })
   }, [queryClient])
 
-  // The sidebar's Uncategorized count arrives with the status, so the row is there on first paint.
-  const applyBootstrapStatus = useCallback(
-    (payload: AuthBootstrapStatus) => {
-      if (typeof payload.uncategorized_count === "number") {
-        queryClient.setQueryData(["transactions", "uncategorized", "count"], { total: payload.uncategorized_count })
-      }
-      setState(toAuthState(payload))
+  const refreshAuthState = useCallback(async () => {
+    await queryClient.fetchQuery({ ...bootstrapStatusQuery, staleTime: 0 })
+    setAdminElevation("unknown")
+  }, [queryClient])
+
+  const setIdentity = useCallback(
+    (identity: AuthIdentity) => {
+      queryClient.setQueryData(bootstrapStatusQuery.queryKey, (previous) =>
+        previous && { ...previous, authenticated: identity.authenticated, user: identity.user }
+      )
+      setAdminElevation("unknown")
     },
     [queryClient]
   )
-
-  const refreshAuthState = useCallback(async () => {
-    const payload = await apiFetch<AuthBootstrapStatus>("/api/auth/bootstrap-status")
-    applyBootstrapStatus(payload)
-  }, [applyBootstrapStatus])
-
-  useEffect(() => {
-    let active = true
-    void apiFetch<AuthBootstrapStatus>("/api/auth/bootstrap-status")
-      .then((payload) => {
-        if (!active) {
-          return
-        }
-        applyBootstrapStatus(payload)
-      })
-      .catch(() => {
-        if (!active) {
-          return
-        }
-        setState((previous) => ({ ...previous, ready: true, adminElevation: "unknown" }))
-      })
-    return () => {
-      active = false
-    }
-  }, [applyBootstrapStatus])
 
   const setup = useCallback(
     async (credentials: AuthCredentials) => {
@@ -123,14 +134,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
       clearClientState()
       await refreshAuthState()
-      setState((previous) => ({
-        ...previous,
-        authenticated: payload.authenticated,
-        user: payload.user,
-        adminElevation: "unknown",
-      }))
+      setIdentity(payload)
     },
-    [clearClientState, refreshAuthState]
+    [clearClientState, refreshAuthState, setIdentity]
   )
 
   const login = useCallback(
@@ -141,14 +147,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
       clearClientState()
       await refreshAuthState()
-      setState((previous) => ({
-        ...previous,
-        authenticated: payload.authenticated,
-        user: payload.user,
-        adminElevation: "unknown",
-      }))
+      setIdentity(payload)
     },
-    [clearClientState, refreshAuthState]
+    [clearClientState, refreshAuthState, setIdentity]
   )
 
   const signup = useCallback(
@@ -165,22 +166,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     await apiFetch("/api/auth/logout", { method: "POST" })
     clearClientState()
+    setIdentity({ authenticated: false, user: null })
     await refreshAuthState()
-  }, [clearClientState, refreshAuthState])
+  }, [clearClientState, refreshAuthState, setIdentity])
 
   const ensureAdminElevation = useCallback(
-    async (force = false): Promise<AdminElevationState> => {
+    async (force = false, signal?: AbortSignal): Promise<AdminElevationState> => {
       if (!state.authenticated || !state.user?.is_admin) {
-        setState((previous) => ({ ...previous, adminElevation: "required" }))
+        setAdminElevation("required")
         return "required"
       }
       if (!force && state.adminElevation === "elevated") {
         return "elevated"
       }
 
-      const response = await fetch("/api/admin/info", { headers: { "Accept-Language": language } })
+      const response = await fetch("/api/admin/info", { headers: { "Accept-Language": language }, signal })
       if (response.ok) {
-        setState((previous) => ({ ...previous, adminElevation: "elevated" }))
+        setAdminElevation("elevated")
         return "elevated"
       }
 
@@ -189,31 +191,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (response.status === 403 && code === "admin_elevation_required") {
         clearAdminClientState()
-        setState((previous) => ({ ...previous, adminElevation: "required" }))
+        setAdminElevation("required")
         return "required"
       }
 
       if (response.status === 401) {
         clearClientState()
-        setState((previous) => ({
-          ...previous,
-          ready: true,
-          setupRequired: false,
-          authenticated: false,
-          user: null,
-          adminElevation: "unknown",
-        }))
+        queryClient.setQueryData(bootstrapStatusQuery.queryKey, (previous) =>
+          previous && { ...previous, setup_required: false, authenticated: false, user: null }
+        )
+        setAdminElevation("unknown")
         return "required"
       }
 
       if (response.status === 403 && code === "admin_access_required") {
-        setState((previous) => ({ ...previous, adminElevation: "required" }))
+        setAdminElevation("required")
         return "required"
       }
 
       throw new Error(text || t("Request failed ({status})", { status: response.status }))
     },
-    [clearAdminClientState, clearClientState, state.adminElevation, state.authenticated, state.user]
+    [clearAdminClientState, clearClientState, queryClient, state.adminElevation, state.authenticated, state.user]
   )
 
   const elevateAdmin = useCallback(
@@ -223,7 +221,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         body: JSON.stringify({ password }),
       })
       clearAdminClientState()
-      setState((previous) => ({ ...previous, adminElevation: "elevated" }))
+      setAdminElevation("elevated")
     },
     [clearAdminClientState]
   )

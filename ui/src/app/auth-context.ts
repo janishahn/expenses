@@ -30,7 +30,8 @@ export type AuthContextValue = AuthState & {
   login: (credentials: AuthCredentials) => Promise<void>
   signup: (credentials: AuthCredentials) => Promise<void>
   logout: () => Promise<void>
-  ensureAdminElevation: (force?: boolean) => Promise<AdminElevationState>
+  // `signal` stops a check that no longer matters, such as one from before a sign-out.
+  ensureAdminElevation: (force?: boolean, signal?: AbortSignal) => Promise<AdminElevationState>
   elevateAdmin: (password: string) => Promise<void>
 }
 

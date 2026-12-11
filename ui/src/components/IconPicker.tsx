@@ -1,5 +1,6 @@
 import { language, t } from "../i18n/messages"
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
 import { CurrencyCircleDollarIcon } from "@phosphor-icons/react/CurrencyCircleDollar"
 import {
   ALL_PHOSPHOR_ICON_KEYS,
@@ -7,7 +8,6 @@ import {
   loadCsrIcon,
   resolvePhosphorIconKey,
   isValidPhosphorIconKey,
-  type PhosphorIcon,
 } from "./phosphorUtils"
 import {
   CURATED_CATEGORY_ICONS,
@@ -16,6 +16,7 @@ import {
 } from "./categoryIconsCatalog"
 import { Button } from "./ui/Button"
 import { EmptyState } from "./ui/EmptyState"
+import { useDebouncedValue } from "./ui/hooks"
 import { IconChoice, IconGrid } from "./ui/IconGrid"
 import { TextField } from "./ui/TextField"
 
@@ -63,37 +64,22 @@ function PickerIconGlyph({ iconKey }: { iconKey: string }) {
   const resolvedIconKey = resolvePhosphorIconKey(iconKey)
   const displayIconKey = resolvedIconKey ?? DEFAULT_CATEGORY_ICON_KEY
   const curatedIcon = CURATED_CATEGORY_ICONS[displayIconKey]
-  const isCurated = curatedIcon !== undefined
-  const [dynamicIcon, setDynamicIcon] = useState<{
-    iconKey: string
-    iconComponent: PhosphorIcon | null
-  }>({ iconKey: displayIconKey, iconComponent: null })
-
-  useEffect(() => {
-    if (isCurated) {
-      return
-    }
-    let isActive = true
-    void loadCsrIcon(displayIconKey).then(
-      (icon) => {
-        if (isActive) {
-          setDynamicIcon({ iconKey: displayIconKey, iconComponent: icon ?? null })
-        }
-      },
-    )
-    return () => {
-      isActive = false
-    }
-  }, [displayIconKey, isCurated])
+  const { data: dynamicIcon } = useQuery({
+    queryKey: ["picker-icon", displayIconKey],
+    queryFn: () => loadCsrIcon(displayIconKey),
+    enabled: curatedIcon === undefined,
+    staleTime: Infinity,
+    gcTime: Infinity,
+    retry: false,
+    placeholderData: undefined,
+  })
 
   if (curatedIcon) {
     const CuratedIcon = curatedIcon
     return <CuratedIcon aria-hidden="true" />
   }
-  const iconComponent =
-    dynamicIcon.iconKey === displayIconKey ? dynamicIcon.iconComponent : null
-  if (iconComponent) {
-    const Icon = iconComponent
+  if (dynamicIcon) {
+    const Icon = dynamicIcon
     return <Icon aria-hidden="true" />
   }
   return <CurrencyCircleDollarIcon aria-hidden="true" />
@@ -103,14 +89,9 @@ function PickerIconGlyph({ iconKey }: { iconKey: string }) {
 // An empty search shows recent picks, then the curated category icons.
 export default function IconPicker({ value, onPick }: { value: string | null; onPick: (iconKey: string) => void }) {
   const [query, setQuery] = useState("")
-  const [debouncedQuery, setDebouncedQuery] = useState("")
+  const debouncedQuery = useDebouncedValue(query, 120)
   const [resultLimit, setResultLimit] = useState(SEARCH_PAGE_SIZE)
   const [recentIcons] = useState<string[]>(() => readRecentIcons())
-
-  useEffect(() => {
-    const timeoutId = window.setTimeout(() => setDebouncedQuery(query), 120)
-    return () => window.clearTimeout(timeoutId)
-  }, [query])
 
   const normalizedQuery = debouncedQuery.trim().toLowerCase()
   const searchResults = useMemo(() => {

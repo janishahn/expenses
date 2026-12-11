@@ -31,8 +31,8 @@ export function columnAttrs({ narrowColumns, tightColumns, mobileColumns }: Colu
 
 export type RowProps = Columns & {
   children: ReactNode
-  // Opens the row's peek or detail. Rows without it are static.
-  onOpen?: () => void
+  // Opens the row's peek or detail. Rows without it are static. `shiftKey`: Shift was held.
+  onOpen?: (open: { shiftKey: boolean }) => void
   selected?: boolean
   // Archived or inactive records.
   dim?: boolean
@@ -46,7 +46,7 @@ export function rowProps({ onOpen, selected = false, label, ...columns }: Omit<R
     if (event.target !== event.currentTarget) return
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault()
-      onOpen?.()
+      onOpen?.({ shiftKey: event.shiftKey })
     }
   }
   return {
@@ -62,7 +62,7 @@ export function rowProps({ onOpen, selected = false, label, ...columns }: Omit<R
           // Clicks in a row's menus and dialogs arrive through React portals from outside the row.
           if (!event.currentTarget.contains(event.target as Node)) return
           if ((event.target as HTMLElement).closest("button, a, input, [role='checkbox'], [role='switch']") && event.target !== event.currentTarget) return
-          onOpen()
+          onOpen({ shiftKey: event.shiftKey })
         }
       : undefined,
     onKeyDown: onOpen ? onKeyDown : undefined,

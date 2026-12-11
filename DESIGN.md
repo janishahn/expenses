@@ -1015,6 +1015,10 @@ change to this document.
   template, concatenation, or JSX text.
 - `no-restricted-globals` and `no-restricted-properties`: no native `alert`,
   `confirm`, or `prompt`.
+- Local rule `design/no-product-effect`: `useEffect`, `useLayoutEffect`, and
+  `useInsertionEffect` only inside `src/components/ui/`. Product code loads data
+  with `useQuery`, computes in render, works in event handlers, or uses a kit
+  hook from `src/components/ui/hooks.ts`.
 - Keep `react/exhaustive-deps`, `rules-of-hooks`, `only-export-components`, and
   the TypeScript rules. Warnings fail the lint run.
 

@@ -12,6 +12,7 @@ import { TagChips } from "./TagChip"
 import { ContextMenu } from "./Menu"
 import { columnAttrs, columnStyle, rowProps, type Columns, type RowProps } from "./row-layout"
 import { clearRowFocusRestorer, CLICKABLE_ROW, focusRow, ROW, rovingTarget, setRowFocusRestorer, type LastRow } from "./row-focus"
+import { useLatest } from "./hooks"
 import s from "./kit.module.css"
 
 export type { Columns }
@@ -30,6 +31,8 @@ export function List({
   hasSelection = false,
   label,
   restoreScroll = false,
+  revealSelected = false,
+  onShown,
   minWidth,
 }: {
   children: ReactNode
@@ -46,6 +49,9 @@ export function List({
   label?: string
   // The page has one such list; leaving and coming Back restores its scroll offset.
   restoreScroll?: boolean
+  // On mount, the selected row scrolls into view, then `onShown` runs, so the page can ask only once.
+  revealSelected?: boolean
+  onShown?: () => void
   // Wider than the narrow layout, rows narrower than this scroll sideways instead of squeezing their columns.
   minWidth?: number
 }) {
@@ -70,6 +76,12 @@ export function List({
     }
   }, [restoreScroll])
   const listRef = useRef<HTMLDivElement>(null)
+  const reveal = useRef(revealSelected)
+  const shown = useLatest(onShown)
+  useEffect(() => {
+    if (reveal.current) listRef.current?.querySelector("[role='listitem'][data-selected]")?.scrollIntoView({ block: "nearest" })
+    shown.current?.()
+  }, [shown])
   const lastRow = useRef<LastRow | null>(null)
   const lastFocused = useRef<Element | null>(null)
   const restore = useRef(() => {
@@ -284,7 +296,7 @@ export function RowLead({
   title: string
   checked: boolean
   selecting?: boolean
-  onCheckedChange: (checked: boolean) => void
+  onCheckedChange: (checked: boolean, toggle: { shiftKey: boolean }) => void
 }) {
   const checkbox = <Checkbox rowSelect checked={checked} onCheckedChange={onCheckedChange} label={t("Select {title}", { title })} />
   return (
@@ -346,7 +358,7 @@ export function LedgerRow({
   checked?: boolean
   // Mobile selection mode: the checkbox takes the glyph's place and a tap toggles the row.
   selecting?: boolean
-  onCheckedChange: (checked: boolean) => void
+  onCheckedChange: (checked: boolean, toggle: { shiftKey: boolean }) => void
   onOpen: () => void
   // Desktop right-click menu items.
   contextMenu?: ReactNode
@@ -362,7 +374,7 @@ export function LedgerRow({
       {...rowProps({
         ...LEDGER_COLUMNS,
         selected: selected || checked,
-        onOpen: selecting ? () => onCheckedChange(!checked) : onOpen,
+        onOpen: selecting ? ({ shiftKey }) => onCheckedChange(!checked, { shiftKey }) : onOpen,
         label: title,
       })}
       onPointerEnter={onPointerEnter}

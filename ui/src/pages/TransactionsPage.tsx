@@ -1,6 +1,6 @@
 import { t } from "../i18n/messages"
 import { categoryLabel } from "../app/categories"
-import { Fragment, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { Fragment, lazy, useCallback, useMemo, useRef, useState, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowsDownUpIcon } from "@phosphor-icons/react/ArrowsDownUp"
 import { ArrowsOutSimpleIcon } from "@phosphor-icons/react/ArrowsOutSimple"
@@ -22,7 +22,7 @@ import { SwapIcon } from "@phosphor-icons/react/Swap"
 import { TagIcon } from "@phosphor-icons/react/Tag"
 import { TrashIcon } from "@phosphor-icons/react/Trash"
 import { XIcon } from "@phosphor-icons/react/X"
-import { useLocation, useNavigate, useOutletContext, useSearchParams } from "react-router-dom"
+import { Navigate, useLocation, useNavigate, useOutletContext, useSearchParams } from "react-router-dom"
 import { apiFetch, getApiErrorMessage } from "../app/api"
 import type { TagsResponse, TemplatesResponse, TransactionsResponse, TransactionsSummary } from "../app/api-types"
 import type { AppShellOutletContext } from "../app/AppShell"
@@ -54,6 +54,7 @@ import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { TagChip } from "../components/ui/TagChip"
 import { Field, FieldGrid, TextField } from "../components/ui/TextField"
 import { showToast } from "../components/ui/toast-store"
+import { useSearchKey, useTimeout, useWindowKeyDown } from "../components/ui/hooks"
 import { buildSearchParams } from "../lib/searchParams"
 import { canonicalizeTagScope, parseTagIds, serializeTagIds } from "../lib/tagFilters"
 import { transactionDetailQuery, trashTransaction } from "./transaction-record"
@@ -90,7 +91,6 @@ const ORIGINS = {
 }
 const DEFAULT_PERIOD: PeriodSelection = { slug: "all" }
 const MAC = navigator.userAgent.includes("Mac")
-const OPEN_LAYER = "[role='dialog'][data-state='open'], [role='alertdialog'], [data-radix-popper-content-wrapper]"
 
 const loadTransactionRecord = () => import("./TransactionRecord")
 const TransactionPeek = lazy(() => loadTransactionRecord().then((module) => ({ default: module.TransactionPeek })))
@@ -146,10 +146,10 @@ function TransactionsPage() {
     return params.toString()
   }, [listParams, settledSearch])
 
-  useEffect(() => {
-    if (!searchParams.has("exclude_tags") || (!searchParams.has("tag") && !searchParams.has("tags"))) return
-    setSearchParams(canonicalizeTagScope(searchParams), { replace: true })
-  }, [searchParams, setSearchParams])
+  // A link that both includes and excludes tags keeps only the exclusion.
+  const canonicalSearch = canonicalizeTagScope(searchParams).toString()
+  const canonicalRedirect =
+    canonicalSearch === searchParams.toString() ? null : <Navigate to={`?${canonicalSearch}`} replace />
 
   // A selection belongs to the filters and page it was made on; a change starts a new one.
   // The typed search counts at once, before the debounced query catches up.
@@ -182,62 +182,25 @@ function TransactionsPage() {
   // Query-wide bulk edits trust only a count fetched for the current filters.
   const settled = isFetching || isPlaceholderData ? undefined : data
 
-  useEffect(() => {
-    if (searchOpen) searchInputRef.current?.focus()
-  }, [searchOpen])
+  useSearchKey(() => {
+    setSearchOpen(true)
+    searchInputRef.current?.focus()
+  })
 
-  // / opens the search from anywhere on the page outside a field, dialog, or menu.
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return
-      const target = event.target instanceof HTMLElement ? event.target : null
-      if (target?.isContentEditable || target?.closest("input, textarea, select") || document.querySelector(OPEN_LAYER)) return
-      event.preventDefault()
-      setSearchOpen(true)
-      searchInputRef.current?.focus()
-    }
-    window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
-  }, [])
+  // The list's first showing brings an open peek's row into view; a later remount keeps its scroll.
+  const [revealPeek, setRevealPeek] = useState(true)
 
-  // Shift held while a checkbox toggles selects the range from the last toggled row. The checkbox
-  // reports only its new state, so the key is read from the event before it reaches the checkbox.
-  const shiftHeld = useRef(false)
+  // Shift held while a checkbox toggles selects the range from the last toggled row.
   const rangeAnchor = useRef<{ key: string; id: number } | null>(null)
-  useEffect(() => {
-    const track = (event: MouseEvent | KeyboardEvent) => {
-      shiftHeld.current = event.shiftKey
-    }
-    window.addEventListener("click", track, true)
-    window.addEventListener("keydown", track, true)
-    return () => {
-      window.removeEventListener("click", track, true)
-      window.removeEventListener("keydown", track, true)
-    }
-  }, [])
 
   // Resting on a row loads its record and the peek's code, so a click opens it filled in.
-  const prefetchTimer = useRef(0)
-  useEffect(() => () => window.clearTimeout(prefetchTimer.current), [])
+  const prefetchTimer = useTimeout()
   const warmPeek = (id: number) => {
-    window.clearTimeout(prefetchTimer.current)
+    prefetchTimer.clear()
     void loadTransactionRecord()
     void queryClient.prefetchQuery(transactionDetailQuery(id))
   }
-  const warmPeekSoon = (id: number) => {
-    window.clearTimeout(prefetchTimer.current)
-    prefetchTimer.current = window.setTimeout(() => warmPeek(id), 100)
-  }
-
-  // Back restores the list's scroll offset; a peek opened without one (a link or a reload) brings its row into view once.
-  const revealedPeek = useRef(false)
-  useEffect(() => {
-    if (revealedPeek.current || !data) return
-    revealedPeek.current = true
-    if (isDesktop && peekId !== null) {
-      document.querySelector("[role='listitem'][data-selected]")?.scrollIntoView({ block: "nearest" })
-    }
-  }, [data, isDesktop, peekId])
+  const warmPeekSoon = (id: number) => prefetchTimer.start(() => warmPeek(id), 100)
 
   // Printing loads every row for the filters first; the ledger then opens the print dialog.
   const [printout, setPrintout] = useState<{ list: TransactionsResponse; summary: TransactionsSummary } | "loading" | null>(
@@ -272,17 +235,12 @@ function TransactionsPage() {
   // Cmd+P (Ctrl+P off the Mac, where Ctrl+P moves the text cursor) prints the whole ledger
   // rather than the screen, once there is a ledger to print.
   const printable = !error && (data?.total ?? 0) > 0
-  useEffect(() => {
-    if (!printable) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      const command = MAC ? event.metaKey : event.ctrlKey
-      if (event.key.toLowerCase() !== "p" || !command || event.altKey || event.shiftKey) return
-      event.preventDefault()
-      if (printout === null) void startPrint()
-    }
-    window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
-  }, [printable, printout, startPrint])
+  useWindowKeyDown((event) => {
+    const command = MAC ? event.metaKey : event.ctrlKey
+    if (event.key.toLowerCase() !== "p" || !command || event.altKey || event.shiftKey) return
+    event.preventDefault()
+    if (printout === null) void startPrint()
+  }, printable)
 
   // The header and period control stay, so a period that fails to load can be left.
   const addButton = (
@@ -311,6 +269,7 @@ function TransactionsPage() {
     return (
       <Panel title={t("Transactions")} actions={loadingActions} viewRow={loadingViewRow}>
         <LoadingBody label={t("Loading transactions…")} />
+        {canonicalRedirect}
       </Panel>
     )
   }
@@ -318,6 +277,7 @@ function TransactionsPage() {
     return (
       <Panel title={t("Transactions")} actions={loadingActions} viewRow={loadingViewRow}>
         <ErrorBody message={t("Unable to load transactions.")} />
+        {canonicalRedirect}
       </Panel>
     )
   }
@@ -400,10 +360,10 @@ function TransactionsPage() {
   const isChecked = (id: number) => selection.mode === "query" || selectedIds.includes(id)
   // Rows by day, in the order shown.
   const groups = groupByDay(items)
-  const setChecked = (id: number, checked: boolean) => {
+  const setChecked = (id: number, checked: boolean, shiftKey: boolean) => {
     const current = selection.mode === "ids" ? selectedIds : items.map((row) => row.id)
     const shown = groups.flatMap((group) => group.rows.map((row) => row.id))
-    const from = shiftHeld.current && rangeAnchor.current?.key === selectionKey ? shown.indexOf(rangeAnchor.current.id) : -1
+    const from = shiftKey && rangeAnchor.current?.key === selectionKey ? shown.indexOf(rangeAnchor.current.id) : -1
     const to = shown.indexOf(id)
     const range = from >= 0 && to >= 0 ? shown.slice(Math.min(from, to), Math.max(from, to) + 1) : [id]
     rangeAnchor.current = { key: selectionKey, id }
@@ -534,6 +494,8 @@ function TransactionsPage() {
   const searchField = searchVisible ? (
     <TextField
       ref={searchInputRef}
+      // Opening the search mounts the field; one shown for a query from the URL waits for a click.
+      autoFocus={searchOpen}
       type="search"
       icon={MagnifyingGlassIcon}
       aria-label={t("Search transactions")}
@@ -729,6 +691,9 @@ function TransactionsPage() {
           <List
             label={t("Transactions")}
             restoreScroll
+            // Back restores the scroll offset; a peek opened without one (a link or a reload) brings its row into view once.
+            revealSelected={revealPeek && isDesktop && peekId !== null}
+            onShown={() => setRevealPeek(false)}
             hasSelection={selectionCount > 0 || selecting}
             footer={
               items.length ? (
@@ -776,7 +741,7 @@ function TransactionsPage() {
                     selected={row.id === peekId}
                     checked={isChecked(row.id)}
                     selecting={selecting}
-                    onCheckedChange={(checked) => setChecked(row.id, checked)}
+                    onCheckedChange={(checked, { shiftKey }) => setChecked(row.id, checked, shiftKey)}
                     onOpen={() => openPeek(row.id)}
                     onPointerEnter={() => warmPeekSoon(row.id)}
                     onPointerDown={() => warmPeek(row.id)}
@@ -899,6 +864,7 @@ function TransactionsPage() {
       {printout !== null && printout !== "loading" ? (
         <PrintLedger list={printout.list} summary={printout.summary} onDone={endPrint} />
       ) : null}
+      {canonicalRedirect}
     </Panel>
   )
 }

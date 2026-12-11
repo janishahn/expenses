@@ -1,5 +1,5 @@
 import { t } from "../i18n/messages"
-import { Component, Suspense, lazy, useEffect, useState, type ReactNode } from "react"
+import { Component, Suspense, lazy, useState, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Outlet, useLocation, useNavigate } from "react-router-dom"
 import { AppFrame } from "../components/ui/AppFrame"
@@ -36,16 +36,14 @@ class PageBoundary extends Component<{ pathname: string; children: ReactNode }, 
 }
 
 function PageFailed({ pathname }: { pathname: string }) {
-  const [server, setServer] = useState<"checking" | "unreachable" | "answered">("checking")
-  useEffect(() => {
-    void serverAnswers().then((answers) => setServer(answers ? "answered" : "unreachable"))
-  }, [])
+  // Asked once each time a page fails.
+  const server = useQuery({ queryKey: ["server-answers"], queryFn: serverAnswers, staleTime: Infinity, gcTime: 0 })
 
   const title = navLabel(pathname) ?? "Expenses"
-  if (server === "checking") return <PanelLoading title={title} label={t("Loading page…")} />
+  if (server.data === undefined) return <PanelLoading title={title} label={t("Loading page…")} />
   return (
     <Panel title={title}>
-      {server === "unreachable" ? (
+      {!server.data ? (
         <ServerReceipt onAnswered={() => window.location.reload()} />
       ) : (
         <ErrorBody message={t("Unable to load this page.")} />
