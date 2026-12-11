@@ -1,7 +1,7 @@
 import { t } from "../i18n/messages"
 import { useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom"
-import { apiFetch } from "./api"
+import { apiFetch, isApiErrorStatus } from "./api"
 import { formatCount } from "./format"
 import { announcePortfolioChange, shortDateLabel } from "./transactions"
 import type {
@@ -25,9 +25,12 @@ export function invalidatePortfolio(queryClient: QueryClient): Promise<void> {
 }
 
 const REFRESH_KEY = ["portfolio-refresh"] as const
+const REFRESH_FAILURES_BEFORE_GIVING_UP = 5
+
+type PortfolioRefreshWatch = PortfolioRefreshStatus & { failedPolls: number }
 
 export function watchPortfolioRefresh(queryClient: QueryClient): void {
-  queryClient.setQueryData<PortfolioRefreshStatus>(REFRESH_KEY, { refreshing: true })
+  queryClient.setQueryData<PortfolioRefreshWatch>(REFRESH_KEY, { refreshing: true, failedPolls: 0 })
   void queryClient.invalidateQueries({ queryKey: REFRESH_KEY })
 }
 
@@ -35,13 +38,21 @@ export function usePortfolioRefresh(enabled: boolean): void {
   const queryClient = useQueryClient()
   useQuery({
     queryKey: REFRESH_KEY,
-    queryFn: async () => {
-      const status = await apiFetch<PortfolioRefreshStatus>("/api/portfolio/refresh-status")
-      if (!status.refreshing && queryClient.getQueryData<PortfolioRefreshStatus>(REFRESH_KEY)?.refreshing) {
-        void invalidatePortfolio(queryClient)
+    queryFn: async (): Promise<PortfolioRefreshWatch> => {
+      const previous = queryClient.getQueryData<PortfolioRefreshWatch>(REFRESH_KEY)
+      let status: PortfolioRefreshStatus
+      try {
+        status = await apiFetch<PortfolioRefreshStatus>("/api/portfolio/refresh-status")
+      } catch (error) {
+        if (isApiErrorStatus(error, 401)) throw error
+        const failedPolls = (previous?.failedPolls ?? 0) + 1
+        if (failedPolls < REFRESH_FAILURES_BEFORE_GIVING_UP) return { refreshing: previous?.refreshing ?? false, failedPolls }
+        status = { refreshing: false }
       }
-      return status
+      if (!status.refreshing && previous?.refreshing) void invalidatePortfolio(queryClient)
+      return { ...status, failedPolls: 0 }
     },
+    retry: false,
     enabled,
     refetchInterval: (query) => (query.state.status !== "error" && query.state.data?.refreshing ? 2_000 : false),
   })
