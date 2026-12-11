@@ -72,6 +72,10 @@ class PortfolioPreferencesOut(OutModel):
     benchmark: Optional[PortfolioInstrumentOut] = None
 
 
+class PortfolioRefreshStatusOut(OutModel):
+    refreshing: bool
+
+
 class PortfolioAccountIn(BaseModel):
     name: str = Field(..., min_length=1, max_length=120)
     institution: Optional[str] = Field(None, max_length=120)

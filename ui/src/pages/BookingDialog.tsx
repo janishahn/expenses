@@ -18,7 +18,7 @@ import {
   localIsoDate,
   marketValueCents,
   parseScaled,
-  refreshAfterLookup,
+  watchPortfolioRefresh,
   useBookings,
   useDepots,
 } from "../app/portfolio"
@@ -535,7 +535,7 @@ export function BookingDialog({
     onSuccess: async (saved) => {
       await invalidatePortfolio(queryClient)
       const moved = saved.occurred_on !== booking?.occurred_on || saved.instrument?.id !== booking?.instrument?.id
-      if (saved.instrument && (saved.instrument.symbol_status === "pending" || moved)) refreshAfterLookup(queryClient)
+      if (saved.instrument && (saved.instrument.symbol_status === "pending" || moved)) watchPortfolioRefresh(queryClient)
       onClose()
     },
   })

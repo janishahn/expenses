@@ -2,6 +2,7 @@ import { t } from "../i18n/messages"
 import { Suspense, lazy, useState } from "react"
 import { Outlet, useOutletContext, useSearchParams } from "react-router-dom"
 import type { AppShellOutletContext } from "../app/AppShell"
+import { usePortfolioRefresh } from "../app/portfolio"
 import { PageFileDrop } from "../components/ui/FileDrop"
 import { OpenImport } from "./portfolio-import"
 
@@ -11,6 +12,7 @@ export function PortfolioImportLayout() {
   const outletContext = useOutletContext<AppShellOutletContext>()
   const [searchParams] = useSearchParams()
   const [importing, setImporting] = useState<{ files?: File[] } | null>(null)
+  usePortfolioRefresh()
 
   return (
     <OpenImport.Provider value={(files) => setImporting({ files })}>

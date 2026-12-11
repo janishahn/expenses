@@ -9,6 +9,11 @@ extension ExpensesAPIClient {
         try await request(path: "/api/portfolio/preferences", method: "PUT", bearerToken: token, body: body)
     }
 
+    func portfolioRefreshing(token: String) async throws -> Bool {
+        let response: PortfolioRefreshStatus = try await request(path: "/api/portfolio/refresh-status", bearerToken: token)
+        return response.refreshing
+    }
+
     func portfolioAccounts(token: String) async throws -> [PortfolioAccount] {
         let response: PortfolioAccountsResponse = try await request(path: "/api/portfolio/accounts", bearerToken: token)
         return response.accounts

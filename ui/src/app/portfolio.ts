@@ -1,5 +1,5 @@
 import { t } from "../i18n/messages"
-import { useQueries, useQuery, type QueryClient } from "@tanstack/react-query"
+import { useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch } from "./api"
 import { formatCount } from "./format"
@@ -8,6 +8,7 @@ import type {
   PortfolioAccount,
   PortfolioDerivedEntry,
   PortfolioPreferences,
+  PortfolioRefreshStatus,
   PortfolioHolding,
   PortfolioHoldings,
   PortfolioInstrument,
@@ -23,10 +24,26 @@ export function invalidatePortfolio(queryClient: QueryClient): Promise<void> {
   return queryClient.invalidateQueries({ queryKey: PORTFOLIO_KEY })
 }
 
-let lookupRefreshes: number[] = []
-export function refreshAfterLookup(queryClient: QueryClient): void {
-  for (const timer of lookupRefreshes) window.clearTimeout(timer)
-  lookupRefreshes = [3_000, 10_000, 30_000].map((delay) => window.setTimeout(() => void invalidatePortfolio(queryClient), delay))
+const REFRESH_KEY = ["portfolio-refresh"] as const
+
+export function watchPortfolioRefresh(queryClient: QueryClient): void {
+  queryClient.setQueryData<PortfolioRefreshStatus>(REFRESH_KEY, { refreshing: true })
+  void queryClient.invalidateQueries({ queryKey: REFRESH_KEY })
+}
+
+export function usePortfolioRefresh(): void {
+  const queryClient = useQueryClient()
+  useQuery({
+    queryKey: REFRESH_KEY,
+    queryFn: async () => {
+      const status = await apiFetch<PortfolioRefreshStatus>("/api/portfolio/refresh-status")
+      if (!status.refreshing && queryClient.getQueryData<PortfolioRefreshStatus>(REFRESH_KEY)?.refreshing) {
+        void invalidatePortfolio(queryClient)
+      }
+      return status
+    },
+    refetchInterval: (query) => (query.state.data?.refreshing ? 2_000 : false),
+  })
 }
 
 export const BOOKING_KIND_LABEL: Record<PortfolioTransactionKind, string> = {

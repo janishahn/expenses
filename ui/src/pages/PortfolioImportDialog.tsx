@@ -14,7 +14,7 @@ import {
   instrumentName,
   invalidatePortfolio,
   likelyDepot,
-  refreshAfterLookup,
+  watchPortfolioRefresh,
   useBookings,
   useDepots,
 } from "../app/portfolio"
@@ -358,7 +358,7 @@ export function PortfolioImportDialog({
     mutationFn: ({ batch: next, isins }: { batch: Batch; isins?: Record<string, string> }) => upload<PortfolioImportResult>("commit", next, isins),
     onSuccess: async (result) => {
       await invalidatePortfolio(queryClient)
-      if (result.imported_count || result.holdings_imported) refreshAfterLookup(queryClient)
+      if (result.imported_count || result.holdings_imported) watchPortfolioRefresh(queryClient)
     },
   })
   const undo = useMutation({

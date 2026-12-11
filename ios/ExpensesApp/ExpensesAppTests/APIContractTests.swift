@@ -109,6 +109,7 @@ final class APIContractTests: XCTestCase {
         "portfolio_price_history": decodes(PortfolioPriceHistory.self),
         "portfolio_price_on": decodes(PortfolioPriceOn.self),
         "portfolio_realized_gains": decodes(PortfolioRealizedGains.self),
+        "portfolio_refresh_status": decodes(PortfolioRefreshStatus.self),
         "portfolio_returns": decodes(PortfolioReturns.self),
         "portfolio_snapshots": decodes(PortfolioSnapshots.self),
         "portfolio_tag_allocation": decodes(PortfolioTagAllocation.self),

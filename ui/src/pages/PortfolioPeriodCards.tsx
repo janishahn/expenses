@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiFetch, getApiErrorMessage } from "../app/api"
 import type { PortfolioInstrument, PortfolioPerformance, PortfolioPreferences, PortfolioReturns } from "../app/api-types"
 import { formatDateRange, formatFromTo, formatPercent, formatUnbrokenDate } from "../app/format"
-import { BENCHMARK_PRESETS, PORTFOLIO_KEY, benchmarkName, invalidatePortfolio, refreshAfterLookup } from "../app/portfolio"
+import { BENCHMARK_PRESETS, PORTFOLIO_KEY, benchmarkName, invalidatePortfolio, watchPortfolioRefresh } from "../app/portfolio"
 import { term } from "../app/terms"
 import { Amount, Gain, PercentChange } from "../components/ui/Amount"
 import { Button } from "../components/ui/Button"
@@ -197,7 +197,7 @@ function useSaveComparison(onSaved?: () => void) {
       apiFetch<PortfolioPreferences>("/api/portfolio/preferences", { method: "PUT", body: JSON.stringify({ benchmark_isin: benchmark }) }),
     onSuccess: async (saved) => {
       await invalidatePortfolio(queryClient)
-      if (saved.benchmark) refreshAfterLookup(queryClient)
+      if (saved.benchmark) watchPortfolioRefresh(queryClient)
       onSaved?.()
     },
   })

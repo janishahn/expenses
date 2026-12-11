@@ -492,7 +492,7 @@ struct PortfolioImportSheet: View {
         case .success(let done):
             result = done
             imported += 1
-            model.portfolio.changed(lookingUp: done.importedCount > 0 || done.holdingsImported)
+            model.portfolioChanged(lookingUp: done.importedCount > 0 || done.holdingsImported)
             if done.depotCreated || done.depotNumberSet {
                 await model.loadDepots()
             }

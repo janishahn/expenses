@@ -807,6 +807,7 @@ def _capture_portfolio(c: Capture, today: date) -> None:
         "save_portfolio_preferences",
         json={"expenses_enabled": True, "portfolio_enabled": True},
     )
+    c.get("/api/portfolio/refresh-status", "portfolio_refresh_status")
     accounts = c.get("/api/portfolio/accounts", "portfolio_accounts")["accounts"]
     depot = next(item for item in accounts if item["kind"] == "real")
     paper = next(item for item in accounts if item["kind"] == "paper")

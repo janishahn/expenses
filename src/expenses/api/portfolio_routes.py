@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
+from collections import Counter
 from datetime import date, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Literal, Optional
@@ -77,6 +79,7 @@ from expenses.schemas.portfolio import (
     PortfolioPriceHistoryOut,
     PortfolioPriceOnOut,
     PortfolioRealizedGainsOut,
+    PortfolioRefreshStatusOut,
     PortfolioReturnsOut,
     PortfolioSnapshotsOut,
     PortfolioTransactionIn,
@@ -101,6 +104,8 @@ _HISTORY_LEAD = timedelta(days=7)
 _WKN_LOOKUP_TIMEOUT = 2.0
 _WKN_LOOKUP_BUDGET = 20.0
 _WKN_ISINS = TypeAdapter(dict[str, str])
+_refreshing: Counter[int] = Counter()
+_refreshing_lock = threading.Lock()
 
 
 def current_user_id(request: Request, db: Session = Depends(get_db)) -> int:
@@ -166,7 +171,7 @@ def update_preferences(
             PortfolioTransaction.user_id == user_id
         )
     )
-    _fetch_history_later(db, benchmark, first_booked, background_tasks)
+    _fetch_history_later(db, user_id, [(benchmark, first_booked)], background_tasks)
     return _preferences_out(db, preference)
 
 
@@ -360,26 +365,50 @@ def _save_transaction(db: Session, action) -> PortfolioTransaction | None:
 
 def _fetch_history_later(
     db: Session,
-    instrument: Instrument | None,
-    booked_on: date | None,
+    user_id: int,
+    booked: list[tuple[Instrument | None, date | None]],
     background_tasks: BackgroundTasks,
 ) -> None:
-    if instrument is None or booked_on is None:
+    instrument_ids = [
+        instrument.id
+        for instrument, booked_on in booked
+        if instrument is not None
+        and booked_on is not None
+        and _needs_history(db, instrument, booked_on)
+    ]
+    if not instrument_ids:
         return
+    with _refreshing_lock:
+        _refreshing[user_id] += 1
+    background_tasks.add_task(_fetch_histories, db.get_bind(), user_id, instrument_ids)
+
+
+def _needs_history(db: Session, instrument: Instrument, booked_on: date) -> bool:
     if instrument.symbol_status == "pending" or (
         instrument.symbol_status == "unresolved" and instrument.logo_checked_at is None
     ):
-        background_tasks.add_task(_fetch_history, db.get_bind(), instrument.id)
-        return
+        return True
     if instrument.symbol_status != "resolved":
-        return
+        return False
     first_close = db.scalar(
         select(func.min(PriceDaily.trade_date)).where(
             PriceDaily.instrument_id == instrument.id
         )
     )
-    if first_close is None or first_close > booked_on:
-        background_tasks.add_task(_fetch_history, db.get_bind(), instrument.id)
+    return first_close is None or first_close > booked_on
+
+
+def _fetch_histories(
+    bind: Engine | Connection, user_id: int, instrument_ids: list[int]
+) -> None:
+    try:
+        for instrument_id in instrument_ids:
+            _fetch_history(bind, instrument_id)
+    finally:
+        with _refreshing_lock:
+            _refreshing[user_id] -= 1
+            if _refreshing[user_id] == 0:
+                del _refreshing[user_id]
 
 
 def _fetch_history(bind: Engine | Connection, instrument_id: int) -> None:
@@ -406,6 +435,12 @@ def _fetch_history(bind: Engine | Connection, instrument_id: int) -> None:
         db.commit()
 
 
+@router.get("/refresh-status", response_model=PortfolioRefreshStatusOut)
+def get_refresh_status(user_id: int = Depends(current_user_id)):
+    with _refreshing_lock:
+        return PortfolioRefreshStatusOut(refreshing=user_id in _refreshing)
+
+
 @router.post("/transactions", response_model=PortfolioTransactionOut)
 def create_transaction(
     data: PortfolioTransactionIn,
@@ -415,7 +450,9 @@ def create_transaction(
 ):
     txn = _save_transaction(db, lambda: ledger.create_transaction(db, user_id, data))
     assert txn is not None
-    _fetch_history_later(db, txn.instrument, txn.occurred_on, background_tasks)
+    _fetch_history_later(
+        db, user_id, [(txn.instrument, txn.occurred_on)], background_tasks
+    )
     return txn
 
 
@@ -431,7 +468,9 @@ def update_transaction(
         db, lambda: ledger.update_transaction(db, user_id, transaction_id, data)
     )
     assert txn is not None
-    _fetch_history_later(db, txn.instrument, txn.occurred_on, background_tasks)
+    _fetch_history_later(
+        db, user_id, [(txn.instrument, txn.occurred_on)], background_tasks
+    )
     return txn
 
 
@@ -584,7 +623,9 @@ def add_instrument(
                         PortfolioTransaction.instrument_id == instrument.id
                     )
                 )
-                _fetch_history_later(db, instrument, earliest, background_tasks)
+                _fetch_history_later(
+                    db, user_id, [(instrument, earliest)], background_tasks
+                )
     return instrument
 
 
@@ -1193,12 +1234,17 @@ def commit_portfolio_import(
         for isin in result.holdings:
             day = parsed.holdings.taken_on
             first_booked[isin] = min(first_booked.get(isin, day), day)
-    for instrument in db.scalars(
-        select(Instrument).where(Instrument.isin.in_(first_booked))
-    ):
-        _fetch_history_later(
-            db, instrument, first_booked[instrument.isin], background_tasks
-        )
+    _fetch_history_later(
+        db,
+        user_id,
+        [
+            (instrument, first_booked[instrument.isin])
+            for instrument in db.scalars(
+                select(Instrument).where(Instrument.isin.in_(first_booked))
+            )
+        ],
+        background_tasks,
+    )
     log_event(
         logger,
         20,

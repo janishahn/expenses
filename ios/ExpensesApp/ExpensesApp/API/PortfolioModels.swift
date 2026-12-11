@@ -208,6 +208,10 @@ struct PortfolioAccountsResponse: Decodable {
     let accounts: [PortfolioAccount]
 }
 
+struct PortfolioRefreshStatus: Decodable {
+    let refreshing: Bool
+}
+
 struct PortfolioAccountRequest: Encodable {
     let name: String
     let institution: String?
