@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// A template's default amount as typed. An empty field keeps the template variable.
 enum DefaultAmount: Equatable {
     case variable
     case cents(Int)
@@ -24,7 +23,6 @@ enum DefaultAmount: Equatable {
     }
 }
 
-/// Quick-add shortcuts, in the order the add sheet shows them.
 struct TemplatesView: View {
     @Environment(AppModel.self) private var model
     @State private var adding = false
@@ -96,14 +94,12 @@ struct TemplatesView: View {
     }
 }
 
-/// A template in the list: its category glyph, name, title and tags, and amount.
 private struct TemplateListRow: View {
     @Environment(\.colorScheme) private var scheme
 
     let template: TemplateRow
 
     var body: some View {
-        // The line is the transaction title; tags show on the template screen.
         let detail = template.title ?? ""
         TrailingRow {
             CategoryGlyph(categoryID: template.category?.id, iconKey: template.category?.icon, name: template.category?.name, color: template.category?.color)
@@ -129,8 +125,6 @@ private struct TemplateListRow: View {
     }
 }
 
-/// Adds a template: an optional default amount, a name, the title it fills in, and
-/// chips for its category and tags.
 private struct AddTemplateSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -218,12 +212,10 @@ private struct AddTemplateSheet: View {
         }
     }
 
-    // The type is a default, so it alone is no input to lose.
     private var hasInput: Bool {
         !amount.isEmpty || !name.isEmpty || !title.isEmpty || categoryID != nil || !tags.isEmpty
     }
 
-    // A category of the other type could never apply, so a new type clears it.
     private var typeSelection: Binding<TransactionKind> {
         Binding(
             get: { type },

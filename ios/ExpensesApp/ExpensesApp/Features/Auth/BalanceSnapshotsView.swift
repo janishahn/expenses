@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Known account balances. They set the balances that Dashboard and Forecast show.
 struct BalanceSnapshotsView: View {
     @Environment(AppModel.self) private var model
 
@@ -132,14 +131,12 @@ private struct SnapshotSheet: View {
 
                     ChipFlow {
                         Button {
-                            // With the keyboard up the popover opens sideways and clips the calendar.
                             balanceFocused = false
                             choosingDate = true
                         } label: {
                             EntryChip(AppFormatters.dateTime(asOf, in: timeZone), systemImage: "calendar", isSet: true)
                         }
                         .buttonStyle(.plain)
-                        // A stored time picked before the server's zone is known could save on another day.
                         .disabled(anchor != nil && model.serverTimeZone == nil)
                         .popover(isPresented: $choosingDate) {
                             DatePicker("As of", selection: $asOf)
@@ -200,13 +197,10 @@ private struct SnapshotSheet: View {
         }
     }
 
-    // A stored time shows and saves in the server's zone, so it keeps its value; a new
-    // snapshot takes the device's clock time, as a new transaction does.
     private var timeZone: TimeZone {
         anchor == nil ? .current : model.serverTimeZone ?? .current
     }
 
-    // A new snapshot's date is a default, so it alone is no input to lose.
     private var hasChanges: Bool {
         balance != (anchor.map { Self.balanceInput($0.balanceCents) } ?? "") || note != (anchor?.note ?? "")
             || anchor.map { asOf != $0.asOfAt } == true
@@ -214,7 +208,6 @@ private struct SnapshotSheet: View {
 
     private static var zoneUnavailable: String { AppLanguage.text("Couldn't read the server's time zone, so the snapshot can't be saved yet. Check the connection and try again.") }
 
-    /// "1234,56" or "-1234,56"; a balance can be overdrawn.
     private static func balanceInput(_ cents: Int) -> String {
         (cents < 0 ? "-" : "") + AppFormatters.amountInput(abs(cents))
     }

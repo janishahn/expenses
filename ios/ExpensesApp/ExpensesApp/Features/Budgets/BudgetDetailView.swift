@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// One budget: spent against it, its amount and timing, and for a month its pace and
-/// top spending days.
 struct BudgetDetailView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -82,7 +80,6 @@ struct BudgetDetailView: View {
         let spentCents: Int
     }
 
-    // A month's pace reloads when its amount or spending changes.
     private var burndownRequest: BurndownRequest? {
         guard key.kind == .month, let budgets = model.budgets, let budget else {
             return nil
@@ -167,7 +164,6 @@ struct BudgetDetailView: View {
                         .foregroundStyle(Double(progress.projectedTotalCents) > Double(budget.amountCents) * 1.1 ? ExpensesTheme.expense(for: scheme) : .primary)
                 }
             }
-            // Over budget there is nothing left to spread over the days, as on the web.
             if let progress, progress.daysRemaining > 0, progress.remainingCents > 0 {
                 LabeledContent("Allowance") {
                     HStack(spacing: Spacing.xs) {
@@ -273,8 +269,6 @@ struct BudgetDetailView: View {
     }
 }
 
-/// The budget's amount. A month's amount applies to that month only or becomes the
-/// usual amount from that month on; a year's amount applies from that year on.
 private struct BudgetAmountSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss

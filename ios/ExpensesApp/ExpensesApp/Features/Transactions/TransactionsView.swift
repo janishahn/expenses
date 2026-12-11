@@ -14,7 +14,6 @@ struct TransactionsView: View {
     @State private var search = ""
     @State private var presentingFilters = false
     @State private var selection: Set<Int> = []
-    // Every transaction the query matches, across pages, rather than the rows picked.
     @State private var selectsAllMatching = false
     @State private var bulkSheet: BulkSheet?
     @State private var pendingBulk: PendingBulkEdit?
@@ -25,7 +24,6 @@ struct TransactionsView: View {
 
     var body: some View {
         @Bindable var model = model
-        // The stack is the tab's or More's, so Transactions works in either.
         Group {
             List(selection: $selection) {
                 if let transactions = model.transactions {
@@ -106,7 +104,6 @@ struct TransactionsView: View {
             .onChange(of: model.transactionQuery) {
                 clearSelection()
             }
-            // Insights opens the ledger on a new query.
             .onChange(of: model.transactionQuery.search) { _, value in
                 search = value
             }
@@ -196,7 +193,6 @@ struct TransactionsView: View {
             }
         }
         ToolbarItemGroup(placement: .bottomBar) {
-            // Bulk edits move rows to a category; they cannot clear one.
             Button("Category", systemImage: "square.on.circle") {
                 bulkSheet = .category
             }
@@ -257,7 +253,6 @@ struct TransactionsView: View {
                             }
                         }
                 } trailing: {
-                    // The last day may continue on the next page, so it shows no partial net.
                     if !(transactions.hasMore && day.id == days.last?.id) {
                         AmountText(day.net, signed: true)
                     }
@@ -300,7 +295,6 @@ struct TransactionsView: View {
         .listRowBackground(Color.clear)
     }
 
-    // "October 2026, expenses, Groceries"
     private var subtitle: String {
         let query = model.transactionQuery
         var parts = [query.period.title]
@@ -335,7 +329,6 @@ struct TransactionsView: View {
         selectsAllMatching = false
     }
 
-    // Previews the change, then asks to confirm it with the affected count.
     private func prepareBulk(_ operation: BulkOperationRequest, verb: String, confirmLabel: String) async {
         let request = BulkEditRequest(
             selection: selectsAllMatching
@@ -378,15 +371,12 @@ struct TransactionsView: View {
     }
 }
 
-/// Booking days with their rows, in list order, and each day's net.
 struct DayGroup: Identifiable {
     let date: Date
     var rows: [TransactionListItem]
 
-    // A back-dated row can bring a date back further down, so the date alone is not unique.
     var id: Int { rows[0].id }
 
-    // Expenses count at their net after reimbursements; a reimbursement is not income.
     var net: Int {
         rows.reduce(0) { total, row in
             if row.type == "expense" {
@@ -409,7 +399,6 @@ struct DayGroup: Identifiable {
     }
 }
 
-/// Rows in list order, split where the day changes, as `DayGroup` does for the ledger.
 func dayRuns<Row>(_ rows: [Row], day: (Row) -> Date) -> [(date: Date, rows: [Row])] {
     var runs: [(date: Date, rows: [Row])] = []
     for row in rows {
@@ -422,7 +411,6 @@ func dayRuns<Row>(_ rows: [Row], day: (Row) -> Date) -> [(date: Date, rows: [Row
     return runs
 }
 
-/// Loads the next page when it scrolls into view.
 struct NextPageSection: View {
     let page: Int
     let load: () async -> Void
@@ -439,7 +427,6 @@ struct NextPageSection: View {
     }
 }
 
-/// A bulk edit that was previewed and waits for confirmation.
 struct PendingBulkEdit {
     let request: BulkEditRequest
     let title: String
@@ -475,7 +462,6 @@ extension View {
     }
 }
 
-/// "1 transaction", "3 transactions".
 func transactionCount(_ count: Int) -> String {
     count == 1 ? AppLanguage.text("1 transaction") : AppLanguage.text("\(count) transactions")
 }
@@ -556,7 +542,6 @@ private struct CSVFile: FileDocument {
     }
 }
 
-/// Type, category and tags. Changes apply as they are made.
 private struct TransactionFilterSheet: View {
     @Binding var query: TransactionQuery
     let categories: [CategorySummary]
@@ -595,7 +580,6 @@ private struct TransactionFilterSheet: View {
 }
 
 private extension View {
-    /// Select mode drops the search field: SwiftUI squashes it when the title changes.
     @ViewBuilder
     func ledgerSearch(text: Binding<String>, shown: Bool) -> some View {
         if shown {
@@ -606,8 +590,6 @@ private extension View {
     }
 }
 
-/// Collapses the search field under the title once, so the ledger opens with it hidden;
-/// SwiftUI opens it partly shown below a subtitle. Pull down at the top to show it.
 private struct HiddenSearchStart: UIViewRepresentable {
     var onCollapse: () -> Void
 
@@ -625,7 +607,6 @@ private struct HiddenSearchStart: UIViewRepresentable {
         override func didMoveToWindow() {
             super.didMoveToWindow()
             guard window != nil else { return }
-            // The navigation bar settles its layout after the first rows appear.
             DispatchQueue.main.async { [weak self] in self?.collapse() }
         }
 
@@ -638,8 +619,6 @@ private struct HiddenSearchStart: UIViewRepresentable {
                 !searchController.isActive
             else { return }
             let searchBar = searchController.searchBar
-            // Scrolling by the field's height collapses it, but UIKit then keeps the rows
-            // in place by scrolling further, so settle on the top of the shortened list.
             scrollView.contentOffset.y += searchBar.frame.height
             controller.navigationController?.view.layoutIfNeeded()
             scrollView.contentOffset.y = -scrollView.adjustedContentInset.top

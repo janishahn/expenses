@@ -1,16 +1,6 @@
-// Owner: D
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Imports statements, holdings files and a bookings csv from Files.
-///
-/// Consorsbank or ING statements (PDF), ZIP archives of them, Consorsbank's holdings file, or
-/// one CSV file of bookings: choose them, preview the bookings they hold and the depot they go
-/// to, then import the new ones. The depot follows the depot number the files name; without
-/// one, the request's depot while it is active, else the likely one. When the first preview
-/// leaves nothing to decide, the files are imported at once; otherwise the preview's Depot
-/// changes the depot, New Depot names one the import creates, and Import stores them. Either
-/// way the sheet ends on what was imported, with Undo Import.
 struct PortfolioImportSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -18,15 +8,11 @@ struct PortfolioImportSheet: View {
 
     let request: ImportRequest
 
-    /// The files and the depot they were previewed for, so the import goes where the preview
-    /// showed.
     private struct Batch {
         let files: [PortfolioImportFile]
         let target: PortfolioImportTarget
     }
 
-    /// The first preview left nothing to decide: the files are imported without a review, or
-    /// nothing in them is new.
     private enum AtOnce {
         case importing
         case nothingNew
@@ -54,9 +40,7 @@ struct PortfolioImportSheet: View {
     @State private var result: PortfolioImportResult?
     @State private var committing = false
     @State private var undoing = false
-    // A new depot's name as typed; the preview's proposal until then.
     @State private var newName: String?
-    // ISINs typed for holdings the preview could not resolve, by WKN.
     @State private var typed: [String: String] = [:]
     @State private var readError: String?
     @State private var previewError: APIErrorInfo?
@@ -71,7 +55,6 @@ struct PortfolioImportSheet: View {
     private static let isinPattern = /^[A-Z]{2}[A-Z0-9]{9}\d$/
     private static let failureID = "failure"
     private static let depotID = "depot"
-    // The server's cap on one upload (PORTFOLIO_UPLOAD_MAX_BYTES in core/body_limit.py).
     private nonisolated static let uploadLimit = 100 * 1024 * 1024
     private nonisolated static var tooLarge: String { AppLanguage.text("These files are too large to upload at once. Import fewer files.") }
 
@@ -81,7 +64,6 @@ struct PortfolioImportSheet: View {
                 List {
                     content
                 }
-                // Errors from the bottom bar's button show at the top, so the list goes to them.
                 .onChange(of: failure) {
                     if failure != nil, stage != .choose {
                         withAnimation(reduceMotion ? nil : .default) {
@@ -127,9 +109,7 @@ struct PortfolioImportSheet: View {
                 }
             }
         }
-        // Reading stores nothing, so it can be cancelled; storing can't.
         .interactiveDismissDisabled(storing)
-        // A preview still running when the sheet goes must not import at once.
         .onDisappear {
             readTask?.cancel()
         }
@@ -146,7 +126,6 @@ struct PortfolioImportSheet: View {
         .portfolioCSVExporter($template)
         .sensoryFeedback(.success, trigger: imported)
         .task {
-            // The likely depot and the securities' names need the depots and bookings.
             async let depots: Void = model.loadDepots()
             async let bookings = model.chart { try await $0.portfolioTransactions(token: $1) }
             let (_, loaded) = await (depots, bookings)
@@ -156,11 +135,8 @@ struct PortfolioImportSheet: View {
         }
     }
 
-    // MARK: Content
-
     @ViewBuilder
     private var content: some View {
-        // Before any files, the error shows under the actions, so they keep their place.
         if let failure, stage != .choose {
             Section {
                 FieldError(failure)
@@ -237,7 +213,6 @@ struct PortfolioImportSheet: View {
     }
 
     private func depotSection(_ preview: PortfolioImportPreview) -> some View {
-        // Archived depots stay out, unless the files go to one.
         let shown = model.depotList.filter { !$0.isArchived || $0.id == preview.depot.accountID }
         return Section {
             Picker(selection: Binding(
@@ -256,7 +231,6 @@ struct PortfolioImportSheet: View {
                     }
                 }
             }
-            // In ink, as the booking and filter sheets show their menus' values.
             .tint(.primary)
             .disabled(pending)
             if preview.depot.accountID == nil {
@@ -285,7 +259,6 @@ struct PortfolioImportSheet: View {
         if !importable(preview) {
             ImportBarButton(title: AppLanguage.text("Choose Other Files"), action: chooseOther)
         } else if stale || previewError != nil {
-            // A failed preview of another depot leaves the one shown stale.
             ImportBarButton(title: AppLanguage.text("Preview Again"), action: previewAgain)
                 .disabled(pending)
         } else {
@@ -298,8 +271,6 @@ struct PortfolioImportSheet: View {
             .disabled(!canImport(preview) || pending)
         }
     }
-
-    // MARK: State
 
     private var stage: Stage {
         guard batch != nil else {
@@ -325,12 +296,10 @@ struct PortfolioImportSheet: View {
         committing || undoing
     }
 
-    /// A new depot's name is taken; the error shows at the name field.
     private var nameTaken: Bool {
         commitError?.statusCode == 409 && preview?.depot.accountID == nil
     }
 
-    /// The same upload was imported meanwhile: its counts are stale, so it is previewed again.
     private var stale: Bool {
         commitError?.statusCode == 409 && preview?.depot.accountID != nil
     }
@@ -342,21 +311,18 @@ struct PortfolioImportSheet: View {
         if let undoError {
             return undoError.message
         }
-        // A taken name shows at the name field.
         if nameTaken {
             return nil
         }
         guard let failed = previewError ?? commitError else {
             return nil
         }
-        // A proxy may answer 413 with a page of its own, so the message names the cause.
         if failed.statusCode == 413 {
             return Self.tooLarge
         }
         return failed.message
     }
 
-    /// Booked securities' names by ISIN.
     private var names: [String: String] {
         Dictionary(bookedInstruments(bookings).map { ($0.isin, $0.displayName) }) { first, _ in first }
     }
@@ -369,12 +335,10 @@ struct PortfolioImportSheet: View {
         preview.holdings.map { !$0.alreadyImported } ?? false
     }
 
-    /// No errors, and new bookings or new holdings to store.
     private func importable(_ preview: PortfolioImportPreview) -> Bool {
         preview.errors.isEmpty && (preview.newCount > 0 || newHoldings(preview))
     }
 
-    /// Every holding's ISIN: found by the preview, else typed.
     private func holdingISINs(_ preview: PortfolioImportPreview, typed: [String: String]) -> [String: String] {
         Dictionary((preview.holdings?.positions ?? []).map { ($0.wkn, $0.isin ?? typed[$0.wkn] ?? "") }) { first, _ in first }
     }
@@ -389,7 +353,6 @@ struct PortfolioImportSheet: View {
         return holdingISINs(preview, typed: typed).values.allSatisfy { $0.wholeMatch(of: Self.isinPattern) != nil }
     }
 
-    /// "Import Holdings and 3 Bookings", "Import Holdings", or "Import 3 Bookings".
     private func importLabel(_ preview: PortfolioImportPreview) -> String {
         let bookings = importedBookingCount(preview.newCount)
         guard newHoldings(preview) else {
@@ -398,9 +361,6 @@ struct PortfolioImportSheet: View {
         return preview.newCount > 0 ? AppLanguage.text("Import Holdings and \(bookings)") : AppLanguage.text("Import Holdings")
     }
 
-    /// Nothing to decide (no errors, the depot certain, no other depot's documents, every
-    /// holding's ISIN found): the files are imported at once, or said to be imported before
-    /// when nothing is new.
     private func atOnce(for preview: PortfolioImportPreview) -> AtOnce? {
         guard preview.errors.isEmpty, preview.otherDepots.isEmpty, preview.depot.certain,
               (preview.holdings?.positions ?? []).allSatisfy({ $0.isin != nil }) else {
@@ -409,10 +369,6 @@ struct PortfolioImportSheet: View {
         return preview.newCount > 0 || newHoldings(preview) ? .importing : .nothingNew
     }
 
-    // MARK: Actions
-
-    /// Reads the chosen files and previews them; the first preview imports them at once when
-    /// it leaves nothing to decide.
     private func choose(_ urls: [URL]) {
         readTask?.cancel()
         readError = nil
@@ -442,8 +398,6 @@ struct PortfolioImportSheet: View {
         }
     }
 
-    // Off the main actor, so a large selection doesn't hold up the sheet. A selection the
-    // server would refuse stops before it is read, so it can't fill the memory.
     private nonisolated static func readFiles(_ urls: [URL]) -> Result<[PortfolioImportFile], APIErrorInfo> {
         var files: [PortfolioImportFile] = []
         var total = 0
@@ -538,7 +492,6 @@ struct PortfolioImportSheet: View {
         case .success(let done):
             result = done
             imported += 1
-            // The server looks up new securities and fetches their prices after it answers.
             model.portfolio.changed(lookingUp: done.importedCount > 0 || done.holdingsImported)
             if done.depotCreated || done.depotNumberSet {
                 await model.loadDepots()
@@ -577,8 +530,6 @@ struct PortfolioImportSheet: View {
     }
 }
 
-/// The sheet's bar button: the main button's look on an opaque backing, so the list never
-/// shows through it, and the system's disabled colors while it waits for input.
 private struct ImportBarButton: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.isEnabled) private var isEnabled

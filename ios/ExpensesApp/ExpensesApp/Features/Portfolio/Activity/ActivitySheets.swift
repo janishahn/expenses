@@ -1,7 +1,5 @@
-// Owner: C
 import SwiftUI
 
-/// Activity's Period, Type, Depot and Security filters. Changes apply as they are made.
 struct ActivityFilterSheet: View {
     @Binding var filter: PortfolioActivityFilter
     let years: [Int]
@@ -50,14 +48,11 @@ struct ActivityFilterSheet: View {
 }
 
 extension PortfolioActivityFilter {
-    /// Any filter set, search aside.
     var hasFilters: Bool {
         year != nil || kind != nil || depotID != nil || instrumentID != nil
     }
 }
 
-/// A bank's holdings file: its depot and day, the positions as the bank listed them, and
-/// Remove.
 struct ActivitySnapshotSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -117,8 +112,6 @@ struct ActivitySnapshotSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .expensesScreenStyle()
             .toolbar {
-                // The close button leaves room for the long title to stay centred, where Done
-                // pushed it to the leading edge.
                 ToolbarItem(placement: .cancellationAction) {
                     Button(role: .close) {
                         dismiss()
@@ -147,7 +140,6 @@ struct ActivitySnapshotSheet: View {
 }
 
 extension View {
-    /// Asks before removing a holdings file: later sales may then miss shares.
     func activitySnapshotRemoval(isPresented: Binding<Bool>, remove: @escaping () async -> Void) -> some View {
         alert(AppLanguage.text("Remove these holdings?"), isPresented: isPresented) {
             Button("Cancel", role: .cancel) {}

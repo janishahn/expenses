@@ -1,7 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Exports the server builds, saved to Files, and CSV import with a preview first.
 struct ImportExportView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -44,7 +43,6 @@ struct ImportExportView: View {
             }
             .expensesRowBackground()
 
-            // CSV import adds expense transactions, so it shows only with Expenses on.
             if model.modules.expenses {
                 Section("Import CSV") {
                     Button {
@@ -59,7 +57,6 @@ struct ImportExportView: View {
                             Task { await commit(file) }
                         }
                         .fontWeight(.semibold)
-                        // The server rejects the whole file while the preview has errors.
                         .disabled(importing || preview?.errors.isEmpty == false)
                     }
 
@@ -93,8 +90,6 @@ struct ImportExportView: View {
             }
 
             if let preview {
-                // A file can hold identical rows, so the rows' ids may repeat. Newest day first,
-                // as in the ledger, so each day is one section.
                 let shown = Array(preview.rows.prefix(previewRows).enumerated()).sorted { $0.element.date > $1.element.date }
                 ForEach(dayRuns(shown, day: \.element.date), id: \.rows[0].offset) { run in
                     Section(AppFormatters.bookingDay(run.date)) {
@@ -146,7 +141,6 @@ struct ImportExportView: View {
             }
             exportedFile = nil
         } onCancellation: { [exportedFile] in
-            // A canceled move leaves the file in the temporary directory.
             if let exportedFile {
                 try? FileManager.default.removeItem(at: exportedFile)
             }

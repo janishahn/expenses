@@ -52,13 +52,10 @@ private enum TagSort: String, ListSortKey {
     }
 }
 
-/// "1 Nov – 30 Nov 2026" for a tag's auto-add days.
 func autoAddRange(_ period: TagAutoAttachPeriod) -> String {
     (ruleDay(period.start)..<ruleDay(period.end)).formatted(Date.IntervalFormatStyle(timeZone: .gmt).day().month(.abbreviated).year())
 }
 
-/// The auto-add days, worded by whether today is before, inside or after them: "Until 12 Dec",
-/// "From 28 Nov to 12 Dec", "10 – 24 Jul 2026".
 func autoAddPhrase(_ period: TagAutoAttachPeriod) -> String {
     let today = AppFormatters.isoDay(.now)
     let start = AppFormatters.shortDay(AppFormatters.localDay(ruleDay(period.start)))
@@ -67,7 +64,6 @@ func autoAddPhrase(_ period: TagAutoAttachPeriod) -> String {
         return AppLanguage.text("From \(start) to \(end)")
     }
     if today > period.end {
-        // "10 – 24 Jul 2026"; the first day drops its month when both share it.
         let first = ruleDay(period.start), last = ruleDay(period.end)
         let style = Date.FormatStyle(locale: AppFormatters.displayLocale, timeZone: .gmt)
         let sameMonth = period.start.prefix(7) == period.end.prefix(7)
@@ -78,7 +74,6 @@ func autoAddPhrase(_ period: TagAutoAttachPeriod) -> String {
     return AppLanguage.text("Until \(end)")
 }
 
-/// Tags with their spending and use in the period; archived ones last.
 struct TagsView: View {
     @Environment(AppModel.self) private var model
     @State private var sort = ListSort(key: TagSort.spent, ascending: false)
@@ -179,14 +174,12 @@ struct TagsView: View {
     }
 }
 
-/// A tag in the list: its name and state, its use, and what it spent or earned.
 private struct TagListRow: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
 
     let tag: TagRow
 
-    /// Auto-add now or later; an ended window or an archived tag shows no marker.
     private var autoAdd: TagAutoAttachPeriod? {
         guard tag.archivedAt == nil, let period = tag.autoAttachPeriod, AppFormatters.isoDay(.now) <= period.end else { return nil }
         return period
@@ -199,7 +192,6 @@ private struct TagListRow: View {
                 .foregroundStyle(.secondary)
                 .overlay(alignment: .bottomTrailing) {
                     if autoAdd != nil {
-                        // A small clock on the tag's corner marks a tag that adds itself.
                         Image(systemName: "clock.fill")
                             .font(.caption2.weight(.bold))
                             .imageScale(.small)
@@ -210,7 +202,6 @@ private struct TagListRow: View {
                     }
                 }
                 .glyphColumn()
-                // One element, so VoiceOver reads the auto-add phrase once.
                 .accessibilityElement(children: .ignore)
                 .accessibilityHidden(autoAdd == nil)
                 .accessibilityLabel(autoAdd.map { period in
@@ -252,8 +243,6 @@ private struct TagListRow: View {
     }
 }
 
-/// The days a tag joins new transactions on its own. Days are local, as the pickers
-/// show them.
 struct AutoAddPopover: View {
     @Environment(\.dismiss) private var dismiss
     @State private var start: Date
@@ -300,8 +289,6 @@ struct AutoAddPopover: View {
     }
 }
 
-/// Adds a tag: its name, whether it counts in budgets and filter menus, and days it
-/// joins new transactions.
 private struct AddTagSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss

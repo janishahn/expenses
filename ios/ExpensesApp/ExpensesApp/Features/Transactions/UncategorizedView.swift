@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// Transactions in the Uncategorized category. While automatic categorization is on,
-/// each may carry a suggested category to accept or reject.
 struct UncategorizedView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -173,7 +171,6 @@ struct UncategorizedView: View {
         let suggested = suggestedCategory(row, definition: definition)
         return LedgerRow(
             title: row.transaction.title ?? AppLanguage.text("Untitled"),
-            // "Groceries (87 %)"
             detail: suggested.map { category in
                 "\(category.name) (\(AppFormatters.percent(row.suggestion?.confidence ?? 0)))"
             },
@@ -214,7 +211,6 @@ struct UncategorizedView: View {
         .listRowBackground(Color.clear)
     }
 
-    // Moving a row to Uncategorized would leave it here, so the pickers never offer it.
     private func targets(for choice: Choice) -> [CategorySummary] {
         let excluded = model.uncategorizedTransactions?.definition.matchedCategoryIDs ?? []
         let categories = model.activeKnownCategories.filter { !excluded.contains($0.id) }

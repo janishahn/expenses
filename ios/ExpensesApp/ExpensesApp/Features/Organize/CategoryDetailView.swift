@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// One category, edited in place: its name, icon and order, with its use in the
-/// Categories period and its latest transactions.
 struct CategoryDetailView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -56,7 +54,6 @@ struct CategoryDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .expensesScreenStyle()
         .toolbar {
-            // The app keeps uncategorized rows in the category of this name, so it stays as it is.
             if let category, !(category.name.lowercased() == Self.uncategorized && category.archivedAt == nil) {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
@@ -80,7 +77,6 @@ struct CategoryDetailView: View {
         }
         .sheet(isPresented: $choosingIcon) {
             if let category {
-                // A category without an icon of its own shows one from its name; that one is current.
                 IconPickerSheet(selected: resolvedCategoryIconKey(shown(category).icon, name: shown(category).name)) { icon in
                     if icon != shown(category).icon || saves.errors[.icon] != nil {
                         save(.icon) { $0.icon = icon }
@@ -125,7 +121,6 @@ struct CategoryDetailView: View {
                 commitName()
             }
         }
-        // Back can close the screen before the field reports losing focus.
         .onDisappear {
             commitName()
         }
@@ -145,8 +140,6 @@ struct CategoryDetailView: View {
             }
         }
     }
-
-    // MARK: Sections
 
     private func head(_ category: CategoryListItem) -> some View {
         let reserved = category.name.lowercased() == Self.uncategorized
@@ -213,7 +206,6 @@ struct CategoryDetailView: View {
             }
             .fieldError(saves.errors[.order])
 
-            // Uses count reimbursements too, so the amount and the count are separate facts.
             LabeledContent(model.categoriesPeriod.title) {
                 AmountText(sum)
                     .foregroundStyle(category.type == .income ? ExpensesTheme.income(for: scheme) : .secondary)
@@ -227,7 +219,6 @@ struct CategoryDetailView: View {
         .expensesRowBackground()
     }
 
-    // Every row is in this category, so rows draw its current icon and name.
     private func recentSection(_ shown: CategoryUpdateRequest) -> some View {
         Section {
             switch recent {
@@ -271,8 +262,6 @@ struct CategoryDetailView: View {
         }
         .expensesRowBackground()
     }
-
-    // MARK: Saving
 
     private func shown(_ category: CategoryListItem) -> CategoryUpdateRequest {
         saves.shown(CategoryUpdateRequest(category))

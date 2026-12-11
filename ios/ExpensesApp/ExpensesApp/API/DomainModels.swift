@@ -6,7 +6,6 @@ struct Period: Codable, Equatable {
     let end: Date
 }
 
-/// Calendar days from `start` through `end`.
 struct DateRange: Codable, Equatable {
     let start: Date
     let end: Date
@@ -17,7 +16,6 @@ struct CategorySummary: Codable, Equatable, Identifiable {
     let name: String
     let type: String?
     let icon: String?
-    /// The category's palette slot, 1 to 8.
     let color: Int
 }
 
@@ -52,8 +50,6 @@ struct CategoriesResponse: Codable, Equatable {
     let categories: [CategoryListItem]
 }
 
-/// Every category with its color, archived ones too, for rows that carry only a
-/// category's id.
 struct CategoryOption: Codable, Equatable, Identifiable {
     let id: Int
     let name: String
@@ -528,7 +524,6 @@ struct DigestHeadline: Codable, Equatable {
     let vsLastWeekCents: Int
     let vsFourWeekAvgCents: Int
     let transactionCount: Int
-    /// The days of last week `vsLastWeekCents` compares with.
     let comparisonPeriod: DateRange
 
     enum CodingKeys: String, CodingKey {
@@ -955,7 +950,6 @@ enum IntervalUnit: String, Codable, CaseIterable, Identifiable {
     var id: Self { self }
 }
 
-/// Where a monthly or yearly rule posts in a month that lacks its day.
 enum MonthDayPolicy: String, Codable, CaseIterable, Identifiable {
     case snapToEnd = "snap_to_end"
     case skip
@@ -992,7 +986,6 @@ struct RecurringRule: Codable, Equatable, Identifiable {
     let type: TransactionKind
     let currencyCode: String
     let amountCents: Int
-    // In euros, converted for dollar rules.
     let monthlyEquivalentCents: Int
     let categoryID: Int
     let category: CategorySummary?
@@ -1033,7 +1026,6 @@ struct RecurringResponse: Codable, Equatable {
     let categories: [CategorySummary]
 }
 
-/// The body of POST and PUT /api/recurring. Days are "yyyy-MM-dd".
 struct RecurringRuleRequest: Codable, Equatable {
     var name: String?
     var type: TransactionKind
@@ -1067,7 +1059,6 @@ struct RecurringRuleRequest: Codable, Equatable {
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        // A rule stored without a name saves with null, as it is stored.
         try container.encode(name, forKey: .name)
         try container.encode(type, forKey: .type)
         try container.encode(currencyCode, forKey: .currencyCode)
@@ -1107,7 +1098,6 @@ extension RecurringRuleRequest {
 
 struct RecurringPreviewRequest: Codable, Equatable {
     let startDate: String
-    // A saved rule's anchor, when previewing from its next occurrence.
     var ruleAnchorDate: String?
     let intervalUnit: IntervalUnit
     let intervalCount: Int
@@ -1149,7 +1139,6 @@ struct CategoryCreateRequest: Codable, Equatable {
     let name: String
     let type: TransactionKind
     let icon: String?
-    /// Nil lets the server pick the slot its categories of this type use least.
     let color: Int?
     let order: Int
 }
@@ -1208,7 +1197,6 @@ extension TagMutationRequest {
     }
 }
 
-/// Where a tag's money went, for one period.
 struct TagDetailResponse: Codable, Equatable {
     let donut: TagDonut
 }
@@ -1223,7 +1211,6 @@ struct TagDonut: Codable, Equatable {
     }
 }
 
-/// A category's share of a tag's money.
 struct TagBreakdownItem: Codable, Equatable, Identifiable {
     let id: Int
     let name: String
@@ -1337,7 +1324,6 @@ struct TransactionListItem: Codable, Equatable, Identifiable {
     }
 }
 
-/// A date-time with the text the server sent, so a save can send it back unchanged.
 struct ServerDateTime: Codable, Equatable {
     let text: String
     let date: Date
@@ -1353,8 +1339,6 @@ struct ServerDateTime: Codable, Equatable {
         try container.encode(text)
     }
 
-    /// "2026-05-17T03:00:00" from "2026-05-17T03:00:00+02:00": the wall-clock time the
-    /// server stores, without the offset it adds when it sends one.
     var wallClock: String {
         text.replacing(#/(?:Z|[+-]\d{2}:\d{2})$/#, with: "")
     }
@@ -1379,8 +1363,6 @@ struct TransactionDetail: Codable, Equatable, Identifiable {
     let durablePurchase: DurablePurchase?
     let attachments: [ReceiptAttachment]
     let bankRow: TransactionBankRow?
-    // The server's text, sent back so a save can't overwrite a newer edit.
-    // A save sets it to the version the server returned.
     var updatedAt: String
 
     enum CodingKeys: String, CodingKey {
@@ -1406,7 +1388,6 @@ struct TransactionDetail: Codable, Equatable, Identifiable {
     }
 }
 
-/// The bank statement row a transaction was matched to or created from.
 struct TransactionBankRow: Codable, Equatable {
     let id: Int
     let accountLabel: String
@@ -1422,7 +1403,6 @@ struct TransactionBankRow: Codable, Equatable {
 struct DurablePurchase: Codable, Equatable {
     let expectedLifespanDays: Int
     let acquiredOn: Date
-    /// When it was sold or stopped being used; nil while in use.
     let endedOn: Date?
 
     enum CodingKeys: String, CodingKey {
@@ -1452,7 +1432,6 @@ struct ReceiptAttachment: Codable, Equatable, Identifiable {
     let sizeBytes: Int
     let sha256Hex: String
     let createdAt: Date
-    /// Nil when the server never read it: a PDF, or receipt reading was off at upload.
     let itemsStatus: ReceiptItemsStatus?
     let itemsError: String?
     let items: [ReceiptItem]
@@ -1473,29 +1452,23 @@ struct ReceiptAttachment: Codable, Equatable, Identifiable {
 
 enum ReceiptItemsStatus: String, Codable {
     case reading
-    /// Read; with an error, reading again failed and the earlier items were kept.
     case read
     case notReceipt = "not_receipt"
     case failed
 }
 
-/// Names an item's product; the server renames every item with the same label.
 struct ReceiptItemProductRequest: Encodable, Equatable {
     let product: String
 }
 
-/// One line of a read receipt, in receipt order. Discounts and deposit returns are negative.
 struct ReceiptItem: Codable, Equatable, Identifiable {
     let id: Int
-    /// The line as printed, as "BIO EIER M 10ST".
     let label: String
-    /// A short generic name, as "Eier".
     let product: String
     let quantity: Double?
     let unit: String?
     let unitPriceCents: Int?
     let amountCents: Int
-    /// This printed line's price on the latest earlier receipt, when it was different.
     let previousPriceCents: Int?
 
     enum CodingKeys: String, CodingKey {
@@ -1623,7 +1596,6 @@ struct ReimbursementExpenseSearchResponse: Codable, Equatable {
     let results: [ReimbursementExpenseSearchItem]
 }
 
-/// A reimbursement with money left that the expense can draw from.
 struct OpenReimbursement: Codable, Equatable, Identifiable {
     var id: Int { reimbursement.id }
     let reimbursement: ReimbursementExpenseSummary
@@ -1701,7 +1673,6 @@ struct UncategorizedDefinition: Codable, Equatable {
     }
 }
 
-/// A category the local model suggests for an uncategorized transaction.
 struct CategorySuggestion: Codable, Equatable {
     let categoryID: Int
     let confidence: Double
@@ -1712,8 +1683,6 @@ struct CategorySuggestion: Codable, Equatable {
     }
 }
 
-/// An Uncategorized row: the transaction, and the suggestion for it while automatic
-/// categorization is on.
 struct UncategorizedTransaction: Decodable, Equatable, Identifiable {
     let transaction: TransactionListItem
     let suggestion: CategorySuggestion?
@@ -1813,8 +1782,6 @@ enum TagFilterMode: Hashable {
     case exclude
 }
 
-/// A transaction list's period, search and filters. The server takes included or
-/// excluded tags, never both.
 struct TransactionQuery: Equatable {
     var period: PeriodSelection = .all
     var search = ""
@@ -1831,8 +1798,6 @@ struct TransactionQuery: Equatable {
         search.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// "Only Travel" or "Excluding 2 tags", or nil without a tag filter.
-    /// "only Work" or "excluding 2 tags", for a subtitle after the period.
     func tagSummary(_ tags: [TransactionTag]) -> String? {
         if tagIDs.isEmpty {
             return nil
@@ -1859,8 +1824,6 @@ struct TransactionQuery: Equatable {
         return items
     }
 
-    /// Every transaction the query matches, for a bulk edit. `matchedCategoryIDs`
-    /// narrows it to Uncategorized.
     func bulkSelection(matchedCategoryIDs: [Int]? = nil) -> BulkSelectionQueryRequest {
         BulkSelectionQueryRequest(
             period: period.slug,
@@ -1892,11 +1855,8 @@ struct TransactionFilters: Codable, Equatable {
     }
 }
 
-/// The full body that creates or replaces a transaction.
 struct TransactionMutationRequest: Encodable, Equatable {
     var occurredAt: Date
-    // The zone a changed `occurredAt` is written in. The server stores the wall-clock time
-    // without one. Nil while the server's zone is unknown, which a changed time must wait for.
     var timeZone: TimeZone?
     var type: TransactionKind
     var isReimbursement: Bool
@@ -1906,25 +1866,19 @@ struct TransactionMutationRequest: Encodable, Equatable {
     var description: String?
     var location: LocationUpdate = .keep
     var tags: [String]
-    // The stored day and time as the server sent them, sent back as they are while
-    // `occurredAt` is unchanged.
     var stored: StoredTime?
-    // The stored record's `updated_at`; the server refuses the save when it changed since.
     var expectedUpdatedAt: String?
 
     struct StoredTime: Equatable {
         let date: String
         let occurredAt: String
-        // `occurredAt` as the body first showed it.
         let shown: Date
     }
 
-    /// The time differs from the stored one, so it is written in `timeZone`.
     var changesTime: Bool {
         stored?.shown != occurredAt
     }
 
-    /// Omitted coordinates keep the stored ones; clearing needs explicit nulls.
     enum LocationUpdate: Equatable {
         case keep
         case clear
@@ -1979,9 +1933,6 @@ struct TransactionMutationRequest: Encodable, Equatable {
 }
 
 extension TransactionMutationRequest {
-    /// The stored transaction as a body, to change one field at a time. Its day and time
-    /// save back as the server sent them; a changed time is written in the server's zone,
-    /// nil until it is known, and shows in the device's meanwhile.
     init(_ transaction: TransactionDetail, serverTimeZone: TimeZone?) {
         let date = AppFormatters.isoDay(transaction.date, in: .gmt)
         let shown = transaction.occurredAt?.date ?? AppFormatters.localDay(transaction.date, in: serverTimeZone ?? .current)
@@ -1995,7 +1946,6 @@ extension TransactionMutationRequest {
             title: transaction.title,
             description: transaction.description,
             tags: transaction.tags,
-            // A transaction without a time saves at noon of its day, as the web does.
             stored: StoredTime(date: date, occurredAt: transaction.occurredAt?.wallClock ?? "\(date)T12:00:00", shown: shown),
             expectedUpdatedAt: transaction.updatedAt
         )
@@ -2098,10 +2048,8 @@ struct IDResponse: Codable, Equatable {
     let id: Int
 }
 
-/// The answer to a transaction save.
 struct TransactionSavedResponse: Codable, Equatable {
     let id: Int
-    // The saved version, as the server's text.
     let updatedAt: String
 
     enum CodingKeys: String, CodingKey {
@@ -2114,7 +2062,6 @@ struct DashboardResponse: Codable, Equatable {
     let period: Period
     let kpis: DashboardKPIs
     let deltas: DashboardKPIs?
-    /// The days `deltas` compare with, as many as the period has had so far.
     let comparisonPeriod: DateRange?
     let donut: DashboardDonut
     let recent: [TransactionListItem]
@@ -2254,8 +2201,6 @@ struct DashboardDurablePurchase: Codable, Equatable, Identifiable {
     }
 }
 
-/// Totals for a period and tag filter, and income and expenses for its whole months,
-/// at most 12.
 struct InsightsResponse: Codable, Equatable {
     let tags: [TransactionTag]
     let series: [InsightsMonthlySeriesPoint]
@@ -2263,7 +2208,6 @@ struct InsightsResponse: Codable, Equatable {
     let expenseCents: Int
     let recurringCents: Int
     let monthCount: Int
-    /// Spending per month over the period's months that are over, or nil when none is.
     let averageMonthlyExpenseCents: Int?
     let fullMonthCount: Int
 
@@ -2293,7 +2237,6 @@ struct InsightsMonthlySeriesPoint: Codable, Equatable {
     }
 }
 
-/// Amounts by category or tag for the last 12 full months and the current one.
 struct InsightsMonthGridResponse: Codable, Equatable {
     let months: [String]
     let rows: [InsightsMonthGridRow]
@@ -2313,8 +2256,6 @@ struct InsightsMonthGridRow: Codable, Equatable, Identifiable, Hashable {
     }
 }
 
-/// Spending posted by recurring rules and other spending, for the last 12 full months
-/// and the current one.
 struct InsightsRecurringSplitResponse: Codable, Equatable {
     let rows: [InsightsRecurringSplitRow]
 }
@@ -2331,13 +2272,10 @@ struct InsightsRecurringSplitRow: Codable, Equatable {
     }
 }
 
-/// Spending by booking day without recurring transactions, over 53 weeks up to today.
-/// Days are "2026-10-14"; days without spending are left out.
 struct InsightsDayCalendarResponse: Codable, Equatable {
     let start: String
     let end: String
     let days: [InsightsDayAmount]
-    // Monday first.
     let weekdayAvgCents: [Int]
     let weekendShare: Double
 
@@ -2360,7 +2298,6 @@ struct InsightsDayAmount: Codable, Equatable {
     }
 }
 
-/// Spent against each month's budget, for the last 12 full months and the current one.
 struct InsightsBudgetHistoryResponse: Codable, Equatable {
     let months: [String]
     let rows: [InsightsBudgetHistoryRow]
@@ -2382,7 +2319,6 @@ struct InsightsBudgetHistoryRow: Codable, Equatable {
 
 struct InsightsBudgetHistoryCell: Codable, Equatable {
     let month: String
-    // Nil for a month without a budget.
     let budgetCents: Int?
     let spentCents: Int
 
@@ -2588,7 +2524,6 @@ struct BankRowIDsRequest: Codable, Equatable {
     }
 }
 
-/// Without an account, every row to review is ignored.
 struct BankIgnoreOpenRequest: Encodable {
     let account: String?
 }
@@ -2613,7 +2548,6 @@ struct BankRowIgnoreRequest: Codable, Equatable {
 
 struct BankRowReopenRequest: Codable, Equatable {
     let trashCreatedTransaction: Bool
-    // The shown outcome, so the server leaves a row changed elsewhere since as it is.
     let expectedResolution: BankRowResolution?
     let expectedTransactionID: Int?
 
@@ -2635,7 +2569,6 @@ struct BankRowMatchRequest: Codable, Equatable {
 }
 
 struct BankTransactionCreateRequest: Codable, Equatable {
-    /// yyyy-MM-dd
     let date: String
     let categoryID: Int?
     let title: String
@@ -2876,8 +2809,6 @@ struct AdminRecurringCatchUpResponse: Codable, Equatable {
     }
 }
 
-/// The server's AI usage in a period, split by feature and model, with Assistant chats.
-/// Costs are US dollars as decimal strings, summed over the runs a backend priced.
 struct AIUsage: Decodable, Equatable {
     enum Period: String, CaseIterable, Identifiable {
         case week, month, all
@@ -2924,7 +2855,6 @@ struct AIUsage: Decodable, Equatable {
         }
     }
 
-    /// One model serving one feature.
     struct Slice: Decodable, Equatable, Hashable {
         let feature: String
         let backend: String?
@@ -2933,7 +2863,6 @@ struct AIUsage: Decodable, Equatable {
         let pricedRuns: Int
         let totalTokens: Int
         let costUSD: String
-        // One value per bucket, in the order of `buckets`.
         let bucketTokens: [Int]
         let bucketCostUSD: [String]
 
@@ -2955,13 +2884,10 @@ struct AIUsage: Decodable, Equatable {
     }
 
     let bucket: Bucket
-    // The first day of each bucket, decoded as UTC midnight.
     let buckets: [Date]
     let totals: Totals
-    // Costliest first.
     let slices: [Slice]
     let chatCount: Int
-    // Costliest first, then most tokens.
     let chats: [AIUsageChat]
 
     enum CodingKeys: String, CodingKey {
@@ -2989,15 +2915,12 @@ struct AIUsage: Decodable, Equatable {
     }
 }
 
-/// One model serving one feature, as the usage screen narrows to it.
 struct AIUsageScope: Hashable {
     let feature: String
     let backend: String?
     let model: String
 }
 
-/// An Assistant chat's usage. Other users' chats show no title, and a deleted chat's
-/// usage stays.
 struct AIUsageChat: Decodable, Equatable, Identifiable {
     enum Access: String, Decodable {
         case own
@@ -3041,7 +2964,6 @@ struct AIUsageChat: Decodable, Equatable, Identifiable {
     }
 }
 
-/// An Assistant chat's usage, turn by turn.
 struct AIUsageChatDetail: Decodable, Equatable {
     struct Run: Decodable, Equatable {
         enum Status: String, Decodable {
@@ -3074,9 +2996,7 @@ struct AIUsageChatDetail: Decodable, Equatable {
 
     let chat: AIUsageChat
     let toolCalls: Int
-    /// In the order the chat first used them.
     let models: [UsedModel]
-    /// The latest 100 turns, oldest first; `chat.turns` counts them all.
     let runs: [Run]
 
     enum CodingKeys: String, CodingKey {

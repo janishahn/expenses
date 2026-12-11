@@ -1,7 +1,6 @@
 import QuickLook
 import SwiftUI
 
-/// A PDF report for a date range, with the sections, scope and notes it includes.
 struct ReportsView: View {
     @Environment(AppModel.self) private var model
 
@@ -164,7 +163,6 @@ struct ReportsView: View {
                 .expensesRowBackground()
             }
             .scrollDismissesKeyboard(.interactively)
-            // The notes field grows as lines are added; keep its last line above the keyboard.
             .onChange(of: notes) {
                 if notesFocused {
                     proxy.scrollTo("notes", anchor: .bottom)
@@ -266,7 +264,6 @@ struct ReportsView: View {
         return groups.filter { !$0.1.isEmpty }
     }
 
-    // Archived tags stay choosable for past periods; they sort last.
     private var filterTags: [TagRow] {
         let visible = ((try? tags?.get()) ?? []).filter { !$0.isHiddenFromFilters }
         return visible.sorted { first, second in
@@ -347,14 +344,12 @@ struct ReportsView: View {
     private func writeTemporaryFile(_ download: AttachmentDownload) throws -> URL {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("ExpensesReports", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        // The API client already reduced the server's filename to a safe one.
         let url = directory.appendingPathComponent(download.filename)
         try download.data.write(to: url, options: .atomic)
         return url
     }
 }
 
-/// Items to tick, in optional groups, such as the categories a report includes.
 private struct ChoiceList: View {
     struct Choice: Identifiable {
         let id: Int

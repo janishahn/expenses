@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// A database from the earlier app: read, mapped to categories, then imported.
 struct LegacyImportView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -17,7 +16,6 @@ struct LegacyImportView: View {
     @State private var recurringAutoPost = false
     @State private var linkRecurringTransactions = true
     @State private var preserveTimeInTitle = false
-    // "discard", "create", or "existing:<category id>" for each mapping row.
     @State private var mapping: [Int: String] = [:]
 
     var body: some View {
@@ -179,7 +177,6 @@ struct LegacyImportView: View {
         }
     }
 
-    // The row's target, short enough to sit beside the category name.
     private func target(_ row: LegacySQLiteMappingRow, in categories: [LegacySQLiteCategory]) -> String {
         switch mapping[row.idx] ?? "create" {
         case "discard":
@@ -196,7 +193,6 @@ struct LegacyImportView: View {
         return count == 1 ? AppLanguage.text("Import 1 transaction?") : AppLanguage.text("Import \(count.formatted(.number.locale(AppLanguage.locale))) transactions?")
     }
 
-    /// "Imported 4 transactions and 2 recurring rules.", plus a sentence for what was left out, only when something was.
     private static func resultText(_ counts: [String: Int]) -> String {
         func phrase(_ key: String, _ one: String, _ many: String) -> String? {
             let count = counts[key] ?? 0
@@ -219,12 +215,10 @@ struct LegacyImportView: View {
         Binding(get: { mapping[row.idx] ?? "create" }, set: { mapping[row.idx] = $0 })
     }
 
-    // Days decode as UTC midnight.
     private func day(_ date: Date) -> String {
         AppFormatters.shortDay(AppFormatters.localDay(date))
     }
 
-    /// "Next 1 Jan, then every month". This preview checks schedules, so the category stays out.
     private func recurringDetail(_ row: LegacySQLiteRecurringRow) -> String {
         let type = row.recurrenceType.lowercased()
         let unit: IntervalUnit? = switch type {

@@ -1,8 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Choose an account and a Commerzbank CSV file, check the preview, then import the
-/// new rows. A file with an invalid row imports nothing.
 struct ImportStatementSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -126,7 +124,6 @@ struct ImportStatementSheet: View {
         .interactiveDismissDisabled(hasInput || importing)
     }
 
-    // The account defaults to the last one imported, so it alone is no input to lose.
     private var hasInput: Bool {
         fileURL != nil || !newName.isEmpty
     }
@@ -137,7 +134,6 @@ struct ImportStatementSheet: View {
         Section {
             LabeledContent("Rows", value: "\(preview.rows.count)")
             if let first = days.min(), let last = days.max() {
-                // "6 – 9 Nov 2026"; the first day drops its month when both share it, and its year when both share that.
                 let sameMonth = Calendar.current.isDate(first, equalTo: last, toGranularity: .month)
                 let sameYear = Calendar.current.isDate(first, equalTo: last, toGranularity: .year)
                 let start = first.formatted(sameMonth ? Date.FormatStyle(locale: AppFormatters.displayLocale).day() : sameYear ? Date.FormatStyle(locale: AppFormatters.displayLocale).day().month(.abbreviated) : Date.FormatStyle(locale: AppFormatters.displayLocale).day().month(.abbreviated).year())
@@ -156,7 +152,6 @@ struct ImportStatementSheet: View {
                 Text("Every row in this file was imported before.")
                     .foregroundStyle(.secondary)
             }
-            // A statement can hold identical rows, so the rows' ids may repeat.
             ForEach(Array(fresh.prefix(3).enumerated()), id: \.offset) { _, row in
                 TrailingRow {
                     VStack(alignment: .leading, spacing: Spacing.xxs) {
@@ -181,7 +176,6 @@ struct ImportStatementSheet: View {
         choice == Self.newAccount ? newName.trimmingCharacters(in: .whitespacesAndNewlines) : choice
     }
 
-    // The preview follows the account and the file, since duplicates are found per account.
     private func readPreview() async {
         preview = nil
         error = nil
@@ -230,7 +224,6 @@ struct ImportStatementSheet: View {
     }
 }
 
-/// The add sheet filled from a bank row. The amount and type come from the row.
 struct CreateFromBankRowSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -252,7 +245,6 @@ struct CreateFromBankRowSheet: View {
     @State private var titleError: String?
     @State private var formError: String?
     @State private var pending = false
-    // The created transaction whose receipt didn't upload; the receipt stays to try again.
     @State private var failedReceipt: (transactionID: Int, message: String)?
 
     private enum Choice: Identifiable {
@@ -289,7 +281,6 @@ struct CreateFromBankRowSheet: View {
 
                     ChipFlow {
                         Button {
-                            // With the keyboard up the popover opens sideways and clips the calendar.
                             focusedField = nil
                             choosingDate = true
                         } label: {
@@ -409,7 +400,6 @@ struct CreateFromBankRowSheet: View {
         }
     }
 
-    // The row fills the title, date and notes, so only a change to them is input to lose.
     private var hasInput: Bool {
         title != row.title || notes != (row.purpose ?? "") || date != AppFormatters.localDay(row.valueDate ?? row.bookingDate)
             || categoryID != nil || !tags.isEmpty || receipt != nil

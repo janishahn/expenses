@@ -1,8 +1,6 @@
 import ImageIO
 import SwiftUI
 
-/// Opens the app page an answer links as [Budgets](page:budgets), and says whether
-/// the name was one it knows.
 struct OpenAppPage {
     let open: (String) -> Bool
 
@@ -15,7 +13,6 @@ extension EnvironmentValues {
     @Entry var openAppPage = OpenAppPage { _ in false }
 }
 
-/// The Assistant: one chat at a time, kept on the server, as on the web.
 struct AssistantView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openAppPage) private var openAppPage
@@ -23,23 +20,15 @@ struct AssistantView: View {
     @State private var input = ""
     @State private var attachments: [AssistantAttachment] = []
     @State private var sendTick = 0
-    // Bumped to bring the newest question to the top of the screen.
     @State private var scrollRequest = 0
-    // A decided card's answer continues below it, so the chat follows its end while it streams.
     @State private var followsDecision = false
-    // Coming back to the screen shows the open chat at its latest answer.
     @State private var scrollPosition = ScrollPosition(edge: .bottom)
     @State private var viewportHeight: CGFloat = 0
     @State private var keyboardShown = false
-    // Whether the end of the chat is in view.
     @State private var showsEnd = true
-    // Where the newest answer ends in the transcript; a live turn's frame reaches further.
     @State private var latestEnd: CGFloat = 0
-    // The newest answer ends more than a line below the screen.
     @State private var latestBelow = false
-    // The open turn's items when its stream started, so the end announces only what it added.
     @State private var itemsBeforeStream: Set<String> = []
-    // A transaction the answer linked as [title](transaction:<id>).
     @State private var linkedTransactionID: Int?
 
     var body: some View {
@@ -82,7 +71,6 @@ struct AssistantView: View {
         }
     }
 
-    // VoiceOver hears that the Assistant started, then the answer or how it ended, as on the web.
     private func announce(streaming: Bool) {
         guard let turn = model.assistantTurns.last else { return }
         if streaming {
@@ -188,7 +176,6 @@ struct AssistantView: View {
                         if model.assistantTurns.isEmpty {
                             recentList
                         } else {
-                            // Not lazy: scrolling to a turn must work before it has been laid out.
                             VStack(alignment: .leading, spacing: Spacing.xxl) {
                                 turns
                             }
@@ -200,14 +187,8 @@ struct AssistantView: View {
                 .coordinateSpace(.named("transcript"))
             }
             .scrollPosition($scrollPosition)
-            // Scrolled to its top, a question rests a gap below the header.
             .contentMargins(.top, model.assistantTurns.isEmpty ? 0 : questionGap, for: .scrollContent)
-            // The keyboard or a taller message field takes room from the bottom. A chat read at its
-            // end keeps the end in view; one scrolled back keeps its place. A streaming answer fills
-            // in below its question instead of pulling the chat along.
             .defaultScrollAnchor(showsEnd && (!model.isAssistantStreaming || followsDecision) ? .bottom : nil, for: .sizeChanges)
-            // The end counts as in view within the bottom padding, since a sent question can come to
-            // rest a few points short of it.
             .onScrollGeometryChange(for: Bool.self) { geometry in
                 geometry.contentOffset.y + geometry.contentInsets.top + geometry.containerSize.height
                     >= geometry.contentSize.height - 18
@@ -215,9 +196,6 @@ struct AssistantView: View {
                 showsEnd = atEnd
             }
             .scrollDismissesKeyboard(.interactively)
-            // Measured with the keyboard down: a keyboard raised while an answer streams, or still
-            // up as a question is sent, would otherwise shrink the live turn and move its question
-            // off the top. The keyboard reports itself after the layout, so the height waits a turn.
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                 DispatchQueue.main.async {
                     if !keyboardShown {
@@ -232,14 +210,10 @@ struct AssistantView: View {
                 keyboardShown = false
             }
             .onScrollGeometryChange(for: Bool.self) { geometry in
-                // The visible rect reaches under the composer.
                 latestEnd - (geometry.visibleRect.maxY - geometry.contentInsets.bottom) > 48
             } action: { _, below in
                 latestBelow = below
             }
-            // The header and composer insets settle during the push, after the first position, and
-            // would leave the end of the chat under the composer. It stays at its end until the
-            // person scrolls or sends.
             .onScrollGeometryChange(for: EdgeInsets.self) { $0.contentInsets } action: { _, _ in
                 if scrollRequest == 0, !scrollPosition.isPositionedByUser {
                     scrollPosition.scrollTo(edge: .bottom)
@@ -248,22 +222,17 @@ struct AssistantView: View {
             .onChange(of: scrollRequest) {
                 guard let last = model.assistantTurns.last else { return }
                 Task {
-                    // The keyboard goes down as the question is sent. A scroll started before its
-                    // insets change is dropped, which left a question sent from an opened chat in
-                    // place.
                     try? await Task.sleep(for: .milliseconds(100))
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
                         proxy.scrollTo("\(last.id)-q", anchor: .top)
                     }
                 }
             }
-            // A cleared thread would otherwise keep the old offset and show blank space.
             .onChange(of: model.assistantTurns.isEmpty) { _, empty in
                 if empty {
                     scrollPosition.scrollTo(edge: .top)
                 }
             }
-            // An opened chat starts at its latest answer.
             .onChange(of: model.assistantChatState) { _, state in
                 if state == .ready, !model.assistantTurns.isEmpty {
                     scrollPosition.scrollTo(edge: .bottom)
@@ -294,17 +263,11 @@ struct AssistantView: View {
                     }
                 }
             }
-            // An answer streamed on this screen gets a screen's height, less the bottom padding, so
-            // its question can rest at the top while the answer fills in below. The gap above the
-            // question is left in: a transcript that exactly fills the screen doesn't scroll to the
-            // next question. An opened chat ends at its last answer.
             .frame(minHeight: isLast && turn.live ? max(0, viewportHeight - 18) : nil, alignment: .top)
             .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 6)))
         }
     }
 
-    // A new chat lists recent chats instead of suggested questions. They take the composer's
-    // width and insets, so titles line up with its text and dates with the send button.
     private var recentList: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !model.assistantChats.isEmpty {
@@ -338,11 +301,9 @@ struct AssistantView: View {
         .padding(.horizontal, Spacing.l)
         .frame(maxWidth: .infinity)
         .containerRelativeFrame(.vertical)
-        // Gone at once when the first question goes in, instead of fading out beneath it.
         .transition(.identity)
     }
 
-    // The newest answer that failed while the screen was open.
     private var liveFailureID: String? {
         guard let last = model.assistantTurns.last, last.live, case .failed = last.status else { return nil }
         return last.id
@@ -365,24 +326,18 @@ struct AssistantView: View {
     }
 }
 
-/// A photo attached to the next question, with a preview made once rather than on every keystroke.
 private struct AssistantAttachment: Identifiable {
     let id = UUID()
     let data: Data
     let preview: UIImage
 }
 
-/// The most images one question carries, as the server allows.
 private let maxAttachments = 4
 
-/// The message field, in its own view so typing does not re-render the transcript.
 private struct AssistantComposer: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
     @ScaledMetric(relativeTo: .body) private var sendSize = 34.0
-    // Not a Spacing step: one line and this inset stay within the button's height at every
-    // text size, so the field is the button's height and the button centers on the line.
-    // A fixed inset makes the field taller at default and smaller sizes, and the buttons sink.
     @ScaledMetric(relativeTo: .body) private var fieldInset = 5.5
     @Binding var input: String
     @Binding var attachments: [AssistantAttachment]
@@ -390,7 +345,6 @@ private struct AssistantComposer: View {
     @State private var stopTick = 0
     @State private var source: ReceiptSource?
     @State private var pickError: String?
-    // Photos picked but still being prepared; the question waits for them.
     @State private var preparing = 0
 
     var body: some View {
@@ -406,8 +360,6 @@ private struct AssistantComposer: View {
         }
         .sensoryFeedback(.impact(weight: .light), trigger: stopTick)
         .padding(.leading, model.assistantAcceptsImages == true ? Spacing.s : Spacing.l)
-        // The same inset around the button keeps it concentric with the bar's rounded end,
-        // at every text size the button grows with.
         .padding(.trailing, Spacing.s)
         .padding(.vertical, Spacing.s)
         .glassEffect(.regular, in: .rect(cornerRadius: sendSize / 2 + Spacing.s))
@@ -457,7 +409,6 @@ private struct AssistantComposer: View {
                         .accessibilityLabel("Preparing Photo")
                 }
             }
-            // Room for the remove buttons, which reach past the previews.
             .padding(.top, Spacing.s)
             .padding(.horizontal, Spacing.s)
         }
@@ -489,7 +440,6 @@ private struct AssistantComposer: View {
             }
             TextField("Ask anything", text: $input, axis: .vertical)
                 .lineLimit(1...6)
-                // The button stays beside the last line as the text grows.
                 .padding(.vertical, fieldInset)
                 .frame(minHeight: sendSize)
                 .accessibilityLabel("Message the Assistant")
@@ -500,9 +450,6 @@ private struct AssistantComposer: View {
                     stopTick += 1
                     model.cancelAssistantMessage()
                 } else {
-                    // The answer gets the room the keyboard took. FocusState does not reach a field
-                    // in a safe area bar, so the keyboard is dismissed directly. It goes first: a
-                    // field cleared while it still has focus keeps the height of the sent text.
                     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                     pickError = nil
                     send()
@@ -510,7 +457,6 @@ private struct AssistantComposer: View {
             } label: {
                 Image(systemName: model.isAssistantStreaming ? "stop.fill" : "arrow.up")
                     .font(.body.weight(.semibold))
-                    // Send and Stop swap in place; a symbol replace drops one out and grows the other.
                     .contentTransition(.opacity)
                     .foregroundStyle(ExpensesTheme.surface(for: scheme))
                     .frame(width: sendSize, height: sendSize)
@@ -526,7 +472,6 @@ private struct AssistantComposer: View {
         }
     }
 
-    // A chat that is loading or failed to load has no transcript to answer into.
     private var canSend: Bool {
         !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !model.isAssistantStreaming
             && model.assistantChatState == .ready && preparing == 0
@@ -535,7 +480,6 @@ private struct AssistantComposer: View {
 
 private let questionGap: CGFloat = 18
 
-// "Today", "Yesterday", a weekday within the week, then the date.
 private func chatWhen(_ date: Date, now: Date = .now) -> String {
     let calendar = Calendar.current
     if calendar.isDateInToday(date) { return AppLanguage.text("Today") }
@@ -548,7 +492,6 @@ private func chatWhen(_ date: Date, now: Date = .now) -> String {
     return date.formatted(Date.FormatStyle(locale: AppFormatters.displayLocale).day().month(.abbreviated).year())
 }
 
-// Amounts in free text, masked like the web's: "€1,234.56", "1 234,56 €", "-12 EUR".
 private let textAmount = #/(?:€|\$|\bEUR|\bUSD)\s?[-−]?\d(?:[\d.,\x{00A0}\x{202F} ]*\d)?|[-−]?\d(?:[\d.,\x{00A0}\x{202F} ]*\d)?\s?(?:€|\$|EUR\b|USD\b)/#
 
 private func shown(_ text: String, amountsHidden: Bool) -> String {
@@ -567,7 +510,6 @@ private struct AssistantQuestion: View {
                 HStack(spacing: Spacing.s) {
                     Spacer(minLength: 0)
                     ForEach(Array(images.enumerated()), id: \.offset) { _, image in
-                        // Four full-size previews would be wider than a phone.
                         AssistantQuestionImage(image: image, size: images.count > 3 ? 72 : 96)
                     }
                 }
@@ -595,15 +537,12 @@ private struct AssistantQuestion: View {
     }
 }
 
-/// An image sent with a question. Tapping opens it like a photo.
 private struct AssistantQuestionImage: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
     @Namespace private var zoom
     let image: AssistantImage
     let size: CGFloat
-    // The JPEG for the viewer, and a small decode for the preview, so a chat full of
-    // photos doesn't hold each one decoded at full size.
     @State private var loaded: (data: Data, preview: UIImage)?
     @State private var viewing = false
 
@@ -660,8 +599,6 @@ private struct AssistantQuestionImage: View {
     }
 }
 
-/// An image sent with a question, on its own; pinch or double-tap to zoom, swipe down to close.
-/// It opens on the preview and sharpens once the full image is decoded.
 private struct AssistantPhotoView: View {
     @Environment(\.dismiss) private var dismiss
     let data: Data
@@ -693,8 +630,6 @@ private struct AssistantPhotoView: View {
     }
 }
 
-/// Reasoning, notes, and ledger reads between answer text and approval cards fold into one
-/// activity line each.
 private enum AnswerPart: Identifiable {
     case activity([AssistantItem])
     case text(AssistantItem)
@@ -733,7 +668,6 @@ private struct AssistantAnswer: View {
     let retry: () -> Void
     let decide: (_ itemID: String, _ approve: Bool) -> Void
     @State private var copied = false
-    // The first icon-only button's glyph, which the row pulls left to line up with the text.
     @State private var leadGlyphWidth: CGFloat = 44
 
     var body: some View {
@@ -783,13 +717,10 @@ private struct AssistantAnswer: View {
         .accessibilityLabel("Assistant")
     }
 
-    // An answer that changed data can't run again; undoing goes through the Assistant.
-    // A question with images can't run on a model that takes none.
     private var canRetry: Bool {
         isLast && !turn.changedData && (turn.images.isEmpty || model.assistantAcceptsImages != false)
     }
 
-    // A failed turn without answer text leads with the labeled Retry, which already lines up.
     private var leadsWithLabeledRetry: Bool {
         guard turn.answer.isEmpty, case .failed = turn.status else { return false }
         return true
@@ -803,7 +734,6 @@ private struct AssistantAnswer: View {
                     copied = true
                 }
                 .labelStyle(.iconOnly)
-                // The copy glyph's width, so the row stays put while Copied shows its checkmark.
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
                     if !copied { leadGlyphWidth = width }
                 }
@@ -829,8 +759,6 @@ private struct AssistantAnswer: View {
         .font(.subheadline)
         .foregroundStyle(.secondary)
         .buttonStyle(.plain)
-        // An icon-only first button pulls left by its glyph's inset in the 44-point target,
-        // so the glyph lines up with the text above at every text size.
         .padding(.leading, leadsWithLabeledRetry ? 0 : -max(0, 44 - leadGlyphWidth) / 2)
         .sensoryFeedback(.success, trigger: copied) { _, copied in copied }
         .task(id: copied) {
@@ -841,9 +769,6 @@ private struct AssistantAnswer: View {
     }
 }
 
-/// A change the Assistant proposed. Nothing changes until the user approves it; the card then
-/// keeps the outcome in place of its buttons.
-/// A tag on an approval card row, read-only, like the web tag chip.
 private struct AssistantTagPill: View {
     @Environment(\.colorSchemeContrast) private var contrast
     let name: String
@@ -870,11 +795,9 @@ private struct AssistantApprovalCardView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
-    // The narrowest a row title gets beside its amounts before they move under it.
     @ScaledMetric(relativeTo: .body) private var titleMinWidth = 120.0
     let item: AssistantItem
     let card: AssistantApprovalCard
-    /// Cards streamed while the screen is open rise in; opened chats show them as they are.
     let enters: Bool
     let decide: (Bool) -> Void
     @State private var appeared = false
@@ -896,12 +819,10 @@ private struct AssistantApprovalCardView: View {
             .padding(.bottom, Spacing.xs)
 
             VStack(alignment: .leading, spacing: 0) {
-                // Long cards list eight rows; the rest open on request, before approving.
                 let rows = showsAllRows ? card.rows : Array(card.rows.prefix(8))
                 if typeSize.isAccessibilitySize {
                     rowList(rows, stacked: true)
                 } else {
-                    // Every row keeps its amounts beside its title, or every row puts them under it.
                     ViewThatFits(in: .horizontal) {
                         rowList(rows, stacked: false)
                         rowList(rows, stacked: true)
@@ -909,7 +830,6 @@ private struct AssistantApprovalCardView: View {
                 }
                 if rows.count < card.rows.count {
                     HStack(spacing: Spacing.m) {
-                        // Lines up with the row titles at every text size.
                         Color.clear.glyphColumn()
                         Button {
                             showsAllRows = true
@@ -926,7 +846,6 @@ private struct AssistantApprovalCardView: View {
             }
             .opacity(item.state == .dismissed || item.state == .failed ? 0.55 : 1)
 
-            // The total and the buttons share a line, or the total goes above them; neither wraps.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: Spacing.s) {
                     total
@@ -972,14 +891,9 @@ private struct AssistantApprovalCardView: View {
         }
     }
 
-    /// `stacked` puts the amounts under the title. At accessibility sizes the text wraps too, as in
-    /// `LedgerRow`.
     private func rowView(_ row: AssistantApprovalCard.Row, stacked: Bool) -> some View {
         let wraps = typeSize.isAccessibilitySize
-        // A date never breaks across lines.
         let day = row.date.map { AppFormatters.bookingDay($0).replacing(" ", with: "\u{00A0}") }
-        // One fact per line: the detail, the tags, each note or change, then the date. The user
-        // reads all of it before approving, so nothing truncates.
         let label = VStack(alignment: .leading, spacing: Spacing.xxs) {
             Text(shown(row.title, amountsHidden: model.amountsHidden))
                 .fontWeight(.medium)
@@ -996,7 +910,6 @@ private struct AssistantApprovalCardView: View {
                     }
                 }
                 ForEach(Array(row.lines.enumerated()), id: \.offset) { _, line in
-                    // "Restaurants → Shopping" stays together when "Category:" wraps.
                     Text(shown(line.replacing(" → ", with: "\u{00A0}→\u{00A0}"), amountsHidden: model.amountsHidden))
                 }
                 if let day {
@@ -1006,10 +919,8 @@ private struct AssistantApprovalCardView: View {
             .font(.subheadline)
             .foregroundStyle(.secondary)
         }
-        // The glyph and the amount sit on the title's first line, as in `TrailingRow`.
         return HStack(alignment: .firstTextBaseline, spacing: Spacing.m) {
             if row.category != nil || row.date != nil {
-                // A transaction without a category shows the Uncategorized glyph.
                 CategoryGlyph(categoryID: row.category?.id, iconKey: row.category?.icon, name: row.category?.name, color: model.categoryColor(row.category?.id))
             } else {
                 Color.clear.glyphColumn()
@@ -1033,8 +944,6 @@ private struct AssistantApprovalCardView: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// An amount, or "925,00 € of 1 850,00 €" on one line. When that line can't fit, "of …" goes
-    /// under the amount.
     @ViewBuilder
     private func amounts(_ cents: Int?, of ofCents: Int?, income: Bool = false) -> some View {
         let amount = cents.map {
@@ -1083,7 +992,6 @@ private struct AssistantApprovalCardView: View {
         }
     }
 
-    // At the largest text sizes the buttons stack.
     private var choices: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: Spacing.xs) {
@@ -1123,7 +1031,6 @@ private struct AssistantApprovalCardView: View {
                 .padding(.horizontal, Spacing.l)
                 .frame(minHeight: 38)
                 .background(ExpensesTheme.accent(for: scheme), in: .capsule)
-                // The capsule takes a 44-point target without reaching Dismiss.
                 .frame(minHeight: 44)
                 .contentShape(.rect)
         }
@@ -1156,8 +1063,6 @@ private struct AssistantApprovalCardView: View {
     }
 }
 
-/// One line for reasoning, notes, and ledger reads. While the Assistant works it names the
-/// current step; once the answer starts it folds into a summary that opens to list the steps.
 private struct AssistantActivity: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1174,7 +1079,6 @@ private struct AssistantActivity: View {
         if working {
             text = items.last.map(Self.liveLabel) ?? AppLanguage.text("Thinking")
         } else {
-            // Only reads that finished count; a stopped turn's reasoning reads "Thought".
             let reads = items.filter { $0.kind == .tool && $0.state == .done }
             let seconds = items.reduce(0) { $0 + ($1.kind == .thinking ? $1.seconds ?? 0 : 0) }
             if reads.count > 1 {
@@ -1263,8 +1167,6 @@ private struct AssistantActivity: View {
     }
 }
 
-/// The current step's name. While the Assistant works a highlight sweeps across it; with
-/// Reduce Motion it stays still, and the words alone say what is happening.
 private struct WorkingLabel: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let text: String
@@ -1318,7 +1220,6 @@ private struct AssistantStep: View {
                         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { summaryShown.toggle() }
                     } label: {
                         WorkingLabel(text: title, working: running)
-                            // Within the gap to the steps around it.
                             .expandedTouchArea(4)
                     }
                     .buttonStyle(.plain)
@@ -1343,7 +1244,6 @@ private struct AssistantStep: View {
         .accessibilityElement(children: .combine)
     }
 
-    // A note reads still, as on the web.
     private var running: Bool {
         working && item.isOpen && item.kind != .note
     }
@@ -1382,17 +1282,9 @@ private struct AssistantStep: View {
     }
 }
 
-/// Renders assistant Markdown with real block structure. `AttributedString(markdown:)`
-/// folds paragraphs and lists into presentation-intent attributes that `Text` does not
-/// turn into line breaks, which flattens multi-paragraph answers into one run and jams
-/// sentences together. Splitting into blocks first and parsing only inline syntax per
-/// block restores paragraph/list spacing while keeping bold, emphasis, code, and links.
-/// Equatable, so a turn whose text has not changed is not parsed again.
 private struct AssistantMarkdownText: View, Equatable {
     let content: String
-    /// Still streaming: markup opened but not yet closed is closed for display.
     let partial: Bool
-    /// New blocks fade in as they stream.
     let fadesIn: Bool
 
     var body: some View {
@@ -1407,8 +1299,6 @@ private struct AssistantMarkdownText: View, Equatable {
         .textSelection(.enabled)
     }
 
-    // Half-written bold or code would show its markers until the stream closes them. An open code
-    // block shows its text as written.
     private static func healed(_ text: String) -> String {
         if text.components(separatedBy: "```").count.isMultiple(of: 2) {
             return text
@@ -1507,9 +1397,7 @@ private enum MarkdownBlock {
     case heading(level: Int, AttributedString)
     case list(rows: [ListRow])
     case quote(AttributedString)
-    /// A fenced block, with its line breaks.
     case code(String)
-    /// `trailing` marks the columns of figures.
     case table(header: [AttributedString], rows: [[AttributedString]], trailing: [Bool])
 
     struct ListRow {
@@ -1523,7 +1411,6 @@ private enum MarkdownBlock {
         var listRows: [ListRow] = []
         var tableLines: [String] = []
         var quoteLines: [String] = []
-        // Inside a fenced code block.
         var codeLines: [String]?
 
         func flushParagraph() {
@@ -1543,15 +1430,12 @@ private enum MarkdownBlock {
         }
         func flushQuote() {
             guard !quoteLines.isEmpty else { return }
-            // An empty ">" line starts a new paragraph in the quote.
             let paragraphs = quoteLines.split(separator: "").map { $0.joined(separator: " ") }
             blocks.append(.quote(inline(paragraphs.joined(separator: "\n\n"))))
             quoteLines.removeAll(keepingCapacity: true)
         }
 
         for rawLine in content.split(separator: "\n", omittingEmptySubsequences: false) {
-            // Images never load, as on the web: an image URL could carry quoted text to another
-            // server. Their alt text goes too.
             let line = String(rawLine).replacing(#/!\[[^\]]*\]\([^)]*\)/#, with: "").trimmingCharacters(in: .whitespaces)
 
             if let code = codeLines {
@@ -1570,7 +1454,6 @@ private enum MarkdownBlock {
                 flushQuote()
             }
 
-            // A fence's info string has no backticks; "```code```" is inline code.
             if line.hasPrefix("```"), !line.drop(while: { $0 == "`" }).contains("`") {
                 flushParagraph()
                 flushList()
@@ -1601,7 +1484,6 @@ private enum MarkdownBlock {
                 paragraphLines.append(line)
             }
         }
-        // A code block still streaming shows what has arrived.
         if let codeLines {
             blocks.append(.code(codeLines.joined(separator: "\n")))
         }
@@ -1612,7 +1494,6 @@ private enum MarkdownBlock {
         return blocks
     }
 
-    /// The text without Markdown markers, as VoiceOver reads an answer.
     static func plainText(_ content: String) -> String {
         parse(content).map { block in
             switch block {
@@ -1629,11 +1510,8 @@ private enum MarkdownBlock {
         .joined(separator: "\n")
     }
 
-    /// A GitHub table: a header row, its "---" separator row, then the body. Nil until the
-    /// separator arrives.
     private static func table(_ lines: [String]) -> MarkdownBlock? {
         let rows = lines.map { line in
-            // An escaped pipe stays in its cell, where the inline parser unescapes it.
             var row = Substring(line.replacing("\\|", with: "\u{1}"))
             if row.hasPrefix("|") { row = row.dropFirst() }
             if row.hasSuffix("|") { row = row.dropLast() }
@@ -1643,11 +1521,9 @@ private enum MarkdownBlock {
         }
         guard rows.count > 1, rows[1].allSatisfy({ $0.wholeMatch(of: #/:?-+:?/#) != nil }) else { return nil }
         let header = rows[0]
-        // Rows take the header's columns.
         let body = rows.dropFirst(2).map { row in
             header.indices.map { $0 < row.count ? row[$0] : "" }
         }
-        // A column of amounts, counts, or shares, possibly hidden as "••••".
         let trailing = header.indices.map { column in
             let cells = body.map { $0[column] }.filter { !$0.isEmpty }
             return !cells.isEmpty && cells.allSatisfy { $0.wholeMatch(of: #/[-−+]?[€$]?\s?[\d•][\d•.,\s\x{00A0}\x{202F}]*\s?(?:€|\$|%|EUR)?/#) != nil }
@@ -1689,8 +1565,6 @@ private enum MarkdownBlock {
         return (number, String(line[line.index(after: afterDot)...]))
     }
 
-    /// Parses only inline syntax (bold/emphasis/code/links) and preserves whitespace so a
-    /// partially streamed block degrades to literal text instead of collapsing.
     private static func inline(_ text: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(
             allowsExtendedAttributes: false,
@@ -1700,12 +1574,10 @@ private enum MarkdownBlock {
         var attributed = (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
         let links = attributed.runs.compactMap { run in run.link.map { (run.range, $0.scheme) } }
         for (range, scheme) in links {
-            // Answers can quote imported transaction text, so links to other sites stay plain text.
             guard scheme == "page" || scheme == "transaction" else {
                 attributed[range].link = nil
                 continue
             }
-            // Links take the app's tint, which matches the text, so they carry an underline as on the web.
             attributed[range].underlineStyle = Text.LineStyle(pattern: .solid, color: Color(uiColor: .tertiaryLabel))
         }
         return attributed

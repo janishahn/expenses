@@ -1,4 +1,3 @@
-// Owner: D
 import Charts
 import SwiftUI
 
@@ -7,17 +6,12 @@ enum DividendGrouping: Hashable {
     case year
 }
 
-/// The screen behind Dividend income's header.
 struct DividendIncomeRoute: Hashable {}
 
-/// What the Dividends page shows, from the real depots only, as the server's totals count them.
 struct DividendsPage {
     let months: [PortfolioDividendMonth]
     let depots: [PortfolioAccount]
-    /// The real depots' dividend bookings, newest first.
     let dividends: [PortfolioTransaction]
-    /// From the first year with a dividend, fee or tax through this one, or a later one that
-    /// holds a booked payment.
     let years: ClosedRange<Int>
 
     init(dividends: PortfolioDividends, feesTaxes: PortfolioFeesTaxes, bookings: [PortfolioTransaction], depots: [PortfolioAccount]) {
@@ -33,7 +27,6 @@ struct DividendsPage {
         dividends.filter { PortfolioDay.year($0.occurredOn) == year }
     }
 
-    /// The net of the dividends booked from `start` through `end`.
     func net(from start: Date, through end: Date) -> Int {
         dividends.filter { $0.occurredOn >= start && $0.occurredOn <= end }.reduce(0) { $0 + $1.netCents }
     }
@@ -49,10 +42,6 @@ private func month(of date: Date) -> Int {
     calendar.component(.month, from: date)
 }
 
-// MARK: - Summary
-
-/// Dividends against the same days a year earlier, the year's gross with the tax taken from
-/// it, and the next 12 months' estimate from today.
 struct DividendsSummaryCard: View {
     let page: DividendsPage
     let year: Int
@@ -111,8 +100,6 @@ struct DividendsSummaryCard: View {
         .expensesRowBackground()
     }
 
-    // The change compares equal windows: all of the year before, or as many days of it while
-    // this year runs, so a payment booked ahead of today stays out of it.
     @ViewBuilder
     private var comparison: some View {
         let today = PortfolioDay.today
@@ -121,17 +108,14 @@ struct DividendsSummaryCard: View {
         let start = day(year - 1, 1, 1)
         let end = running ? sameDayAYearEarlier(today) : day(year - 1, 12, 31)
         let previous = page.net(from: start, through: end)
-        // Nothing in either window has no change to show.
         if current != 0 || previous != 0 {
             HStack(spacing: Spacing.xs) {
                 AmountText(current - previous, signed: true)
-                // A whole year names just the year, as a whole month names just the month.
                 Text("vs \(running ? AppFormatters.comparisonWindow(start: start, end: end) : String(year - 1))")
             }
         }
     }
 
-    // 29 Feb has no day a year earlier; the window ends on 28 Feb.
     private func sameDayAYearEarlier(_ today: Date) -> Date {
         let parts = calendar.dateComponents([.year, .month, .day], from: today)
         let monthDays = calendar.range(of: .day, in: .month, for: day(parts.year! - 1, parts.month!, 1))!.count
@@ -139,10 +123,6 @@ struct DividendsSummaryCard: View {
     }
 }
 
-// MARK: - Chart
-
-/// Dividends per period and security: the year's months or every year. The per-security
-/// amounts come from the dividend bookings, which are the bookings the API sums into its months.
 private struct DividendBreakdown {
     struct Row: Identifiable {
         let instrument: PortfolioInstrument
@@ -153,17 +133,13 @@ private struct DividendBreakdown {
 
     let keys: [Int]
     let labels: [String]
-    /// From the API, so the columns and their totals are the server's figures.
     let totals: [Int]
-    /// The period in progress.
     let partial: Int?
-    /// Every security that paid in the range, largest first.
     let rows: [Row]
 
     init(grouping: DividendGrouping, year: Int, page: DividendsPage) {
         let thisYear = PortfolioDay.year(PortfolioDay.today)
         let months = page.months
-        // Through the last year with a payment, so one booked for a later year has its own column.
         let firstYear = min(months.map(\.year).min() ?? thisYear, thisYear)
         let lastYear = max(months.map(\.year).max() ?? thisYear, thisYear)
         keys = grouping == .month ? Array(1...12) : Array(firstYear...lastYear)
@@ -194,8 +170,6 @@ private struct DividendBreakdown {
     }
 }
 
-/// Stacked columns by security, the seven largest named in colors by size and Other on top,
-/// by month of the year or by year. Choosing a column shows its exact amounts.
 struct DividendChartSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -250,8 +224,6 @@ struct DividendChartSection: View {
         let rest = data.rows.dropFirst(named.count)
         var bars: [Bar] = []
         for index in data.keys.indices {
-            // The largest at the base, Other on top. Named securities take slots by size, as on
-            // the web, so they never share a color.
             for (rank, row) in named.enumerated() where row.values[index] != 0 {
                 bars.append(Bar(
                     id: "\(index)-\(row.id)",
@@ -277,8 +249,6 @@ struct DividendChartSection: View {
     private func chart(_ data: DividendBreakdown, named: [DividendBreakdown.Row]) -> some View {
         let bars = bars(data, named: named)
         let shownIndex = selected.flatMap { data.labels.firstIndex(of: $0) }
-        // The axis ends a little above the tallest column (and below the deepest), not at the
-        // next round step.
         let tops = data.keys.indices.map { index in bars.filter { $0.index == index && $0.cents > 0 }.reduce(0) { $0 + $1.cents } }
         let bottoms = data.keys.indices.map { index in bars.filter { $0.index == index && $0.cents < 0 }.reduce(0) { $0 + $1.cents } }
         let axisTop = max(Int((Double(tops.max() ?? 0) * 1.08).rounded(.up)), 1)
@@ -313,18 +283,14 @@ struct DividendChartSection: View {
             AxisMarks(values: data.labels) { value in
                 AxisValueLabel {
                     if let label = value.as(String.self) {
-                        // Twelve months fit as initials.
                         Text(grouping == .month ? String(label.prefix(1)) : label)
                     }
                 }
             }
         }
         .amountYAxis()
-        // Axis labels stop growing where they would crowd out the columns, as on the Dashboard.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .frame(height: 170)
-        // One element per period with its total and every security's exact amount, those
-        // folded into Other too.
         .accessibilityChildren {
             ForEach(data.keys.indices.filter { data.totals[$0] != 0 }, id: \.self) { index in
                 Rectangle()
@@ -340,12 +306,6 @@ struct DividendChartSection: View {
     }
 }
 
-// MARK: - Dividend income
-
-/// The 12 months through today: each security still held that paid in them, with the next 12
-/// months' estimate at the same rate per share for the shares held now, its yield on the value
-/// now and on cost.
-/// Every figure, and the window, is behind the header.
 struct DividendIncomeSection: View {
     let data: PortfolioDividendIncome
 
@@ -357,7 +317,6 @@ struct DividendIncomeSection: View {
                         SecurityRow(instrument: holding.instrument) {
                             AmountText(holding.projectedGrossCents)
                         } below: {
-                            // "3,2 % yield and 3,5 % on cost", leaving out a part without a figure.
                             let parts = [
                                 holding.dividendYield.map { "\(AppFormatters.percent($0, decimals: 1)) yield" },
                                 holding.yieldOnCost.map { "\(AppFormatters.percent($0, decimals: 1)) \(holding.dividendYield == nil ? "yield on cost" : "on cost")" },
@@ -379,19 +338,14 @@ struct DividendIncomeSection: View {
     }
 }
 
-// The window starts the day after `start`.
 private func window(_ data: PortfolioDividendIncome) -> String {
     AppFormatters.dateRange(PortfolioDay.adding(days: 1, to: data.start), data.end)
 }
 
-/// Every figure of Dividend income: what each security paid in the last 12 months before tax,
-/// its estimate for the next 12, its yield and its yield on cost, then the securities no longer held and
-/// the totals before tax.
 struct DividendIncomeList: View {
     let data: PortfolioDividendIncome
 
     var body: some View {
-        // Received from securities sold since, which keeps the total exact.
         let sold = data.grossCents - data.holdings.reduce(0) { $0 + $1.receivedGrossCents }
         List {
             ForEach(data.holdings, id: \.instrument.id) { holding in
@@ -426,10 +380,6 @@ struct DividendIncomeList: View {
     }
 }
 
-// MARK: - Payments
-
-/// The year's dividends newest first, by month with each month's net. A payment opens its
-/// booking.
 struct DividendPaymentsSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.portfolioNavigator) private var navigator
@@ -440,7 +390,6 @@ struct DividendPaymentsSection: View {
     let year: Int
     let payments: [PortfolioTransaction]
     let depots: [PortfolioAccount]
-    /// The chart above already says the year has none.
     let chartSaysNone: Bool
 
     var body: some View {
@@ -458,7 +407,6 @@ struct DividendPaymentsSection: View {
                     }
                 }
             } else {
-                // A section per month with its net in the header, as Activity groups its bookings.
                 ForEach(groups, id: \.month) { group in
                     Section {
                         ForEach(group.rows) { booking in
@@ -466,7 +414,6 @@ struct DividendPaymentsSection: View {
                         }
                     } header: {
                         VStack(alignment: .leading, spacing: Spacing.s) {
-                            // The count, as on the web, lets a year be checked against the bank's.
                             if group.month == groups.first?.month {
                                 HStack {
                                     Text("Payments")

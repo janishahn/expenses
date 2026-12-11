@@ -1,14 +1,12 @@
 import CoreLocation
 import SwiftUI
 
-/// Adds a transaction: amount and title first, everything else as chips.
 struct AddTransactionSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
 
     @State private var type = TransactionKind.expense
-    // Nil follows the clock until a date is chosen.
     @State private var occurredAt: Date?
     @State private var amount = ""
     @State private var title = ""
@@ -28,7 +26,6 @@ struct AddTransactionSheet: View {
     @State private var tagsLoaded = false
     @State private var pending = false
     @State private var added = 0
-    // The added transaction whose receipt didn't upload; the receipt stays to try again.
     @State private var failedReceipt: (transactionID: Int, message: String)?
     @State private var choosingDate = false
     @State private var picker: Choice?
@@ -84,7 +81,6 @@ struct AddTransactionSheet: View {
                                 amountError = nil
                             }
 
-                        // Wraps so a long title stays readable; Return moves on to the notes.
                         TextField("Title", text: $title, axis: .vertical)
                             .font(.title3)
                             .focused($focus, equals: .title)
@@ -99,8 +95,6 @@ struct AddTransactionSheet: View {
 
                         ChipFlow {
                             Button {
-                                // With the keyboard up there is no room above or below the chip,
-                                // so the popover would open sideways and clip the calendar.
                                 focus = nil
                                 choosingDate = true
                             } label: {
@@ -185,7 +179,6 @@ struct AddTransactionSheet: View {
                             .lineLimit(2...)
                             .focused($focus, equals: .notes)
                             .id(Focus.notes)
-                            // A growing field doesn't scroll itself, so its last line follows the caret above the keyboard.
                             .onChange(of: notes) {
                                 if focus == .notes {
                                     proxy.scrollTo(Focus.notes, anchor: .bottom)
@@ -264,7 +257,6 @@ struct AddTransactionSheet: View {
         }
     }
 
-    // Changing the direction clears the category, which belongs to one direction.
     private var typeSelection: Binding<TransactionKind> {
         Binding(
             get: { type },
@@ -278,7 +270,6 @@ struct AddTransactionSheet: View {
         )
     }
 
-    // The date and direction are defaults, so they alone are no input to lose.
     private var hasInput: Bool {
         !amount.isEmpty || !title.isEmpty || !notes.isEmpty || categoryID != nil || !explicitTags.isEmpty
             || isReimbursement || receipt != nil || coordinate != nil
@@ -288,7 +279,6 @@ struct AddTransactionSheet: View {
         model.knownCategories.first { $0.id == categoryID }
     }
 
-    // Tags scheduled for the chosen day join automatically unless removed.
     private var scheduledTags: [String] {
         let day = AppFormatters.isoDay(occurredAt ?? Date())
         return model.activeTags.compactMap { tag in
@@ -333,7 +323,6 @@ struct AddTransactionSheet: View {
         if type != .income {
             isReimbursement = false
         }
-        // Templates have no notes, and a template without a title or amount keeps what was typed.
         if let cents = template.defaultAmountCents {
             amount = AppFormatters.amountInput(cents)
         }
@@ -370,7 +359,6 @@ struct AddTransactionSheet: View {
         let trimmedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         let body = TransactionMutationRequest(
             occurredAt: occurredAt ?? Date(),
-            // A new transaction takes the device's clock time, as on the web the browser's.
             timeZone: .current,
             type: type,
             isReimbursement: isReimbursement,
@@ -408,9 +396,6 @@ struct AddTransactionSheet: View {
 }
 
 extension View {
-    /// The floating add button at the bottom trailing edge of a tab's root list. It
-    /// sits in the safe area, above the tab bar, and leaves with the root on a push.
-    /// It may cover a row at rest, but the list always scrolls its last row clear of it.
     func quickAddButton(shown: Bool = true) -> some View {
         safeAreaInset(edge: .bottom, alignment: .trailing) {
             if shown {
@@ -427,12 +412,10 @@ private struct QuickAddButton: View {
     @State private var adding = false
 
     var body: some View {
-        // Hidden while searching, so it doesn't ride above the keyboard.
         if !isSearching {
             Button {
                 adding = true
             } label: {
-                // The ink tint is light in dark mode, so the glyph takes the page color.
                 Image(systemName: "plus")
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(ExpensesTheme.background(for: scheme))

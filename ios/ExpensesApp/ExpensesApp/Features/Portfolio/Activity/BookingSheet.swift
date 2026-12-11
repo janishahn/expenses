@@ -1,9 +1,5 @@
-// Owner: C
 import SwiftUI
 
-/// Adds a booking from a draft, or edits a stored one with Delete. The type comes first, then
-/// only the fields it holds. Net follows gross, fee and tax until the broker's figure is typed,
-/// as Gross follows shares × price; the type signs it, and a refund is a negative tax.
 struct BookingSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -14,7 +10,6 @@ struct BookingSheet: View {
     @State private var fields: BookingFields
     private let initial: BookingFields
     @State private var priceTyped: Bool
-    /// The security's stored close or own price on the day, for a new buy or sell.
     @State private var prefilledPrice: String?
     @State private var bookings: Result<[PortfolioTransaction], APIErrorInfo>?
     @State private var errors: [BookingField: String] = [:]
@@ -54,7 +49,6 @@ struct BookingSheet: View {
                     }
                 }
                 .scrollDismissesKeyboard(.interactively)
-                // What is typed while saving would be lost when the sheet closes.
                 .disabled(pending)
                 .onChange(of: errors) {
                     if let first = BookingField.allCases.first(where: { errors[$0] != nil }) {
@@ -109,7 +103,6 @@ struct BookingSheet: View {
         }
         .interactiveDismissDisabled(hasChanges || pending)
         .task {
-            // Depots added elsewhere since the list last loaded show too.
             async let depots: Void = model.loadDepots()
             await loadBookings()
             await depots
@@ -135,7 +128,6 @@ struct BookingSheet: View {
         }
 
         Section {
-            // A split the holding or a missing booking asks for stays a split.
             if case .new(let draft) = request.mode, draft.kind == .split {
                 LabeledContent("Type", value: PortfolioTransactionKind.split.label)
             } else {
@@ -147,7 +139,6 @@ struct BookingSheet: View {
                         Text(kind.label).tag(kind)
                     }
                 }
-                // Values in ink, as the filter sheet's menus show them.
                 .tint(.primary)
             }
 
@@ -168,7 +159,6 @@ struct BookingSheet: View {
                     fields.security = choice
                     errors[.security] = nil
                 })) {
-                    // Blank for types that need a security, so it never reads as a value.
                     if BookingFields.securityOptional.contains(fields.kind) {
                         Text("No security").tag(BookingSecurity.none)
                     }
@@ -195,7 +185,6 @@ struct BookingSheet: View {
                         .textInputAutocapitalization(.characters)
                         .autocorrectionDisabled()
                         .onChange(of: fields.isin) {
-                            // A typed ISIN stays the choice once the booked securities are known.
                             fields.security = .other
                         }
                 }
@@ -224,10 +213,8 @@ struct BookingSheet: View {
                 numberField(AppLanguage.text("Fee"), text: binding(\.fee, field: .fee), field: .fee, form: .amount)
             }
             if BookingFields.cash.contains(fields.kind) {
-                // A refund is a negative tax, and the decimal pad has no minus key.
                 numberField(AppLanguage.text("Tax"), text: binding(\.tax, field: .tax), field: .tax, form: .signedAmount, keyboard: .numbersAndPunctuation)
             }
-            // A tax booking's net is its tax.
             if BookingFields.cash.contains(fields.kind) && fields.kind != .tax {
                 numberField(AppLanguage.text("Net"), text: Binding(get: { net }, set: { value in
                     if value != net {
@@ -236,14 +223,12 @@ struct BookingSheet: View {
                     errors[.net] = nil
                 }), field: .net, form: .amount)
                 .onChange(of: focus) { previous, _ in
-                    // Emptied, it follows gross, fee and tax again once the field is left.
                     if previous == .net && net.trimmingCharacters(in: .whitespaces).isEmpty {
                         fields.net = nil
                     }
                 }
             }
             if fields.kind == .tax, let tax = bookingSignedCents(fields.tax), tax != 0 {
-                // Which way the booking moves money: a tax takes it, a refund returns it.
                 if tax > 0 {
                     LabeledContent("Tax paid") {
                         AmountText(tax)
@@ -290,7 +275,6 @@ struct BookingSheet: View {
         }
     }
 
-    // Active depots, the chosen one even when archived, and New Depot…, which adds one.
     private var depotPicker: some View {
         let depots = model.depotList
         let chosen = accountID
@@ -314,7 +298,6 @@ struct BookingSheet: View {
         }
     }
 
-    // Unset until a day is chosen, as nothing tells when shares moved in were first bought.
     private var acquiredField: some View {
         LabeledContent("Originally bought") {
             if let acquired = fields.acquired {
@@ -339,8 +322,6 @@ struct BookingSheet: View {
         prompt: String? = nil
     ) -> some View {
         let euro = form?.euro ?? false
-        // Outside editing a value reads in the app's number form; editing shows it as typed.
-        // Only typing writes, so a formatted value is never taken for a typed one.
         let shown = Binding(get: {
             focus == field ? text.wrappedValue : form?.display(text.wrappedValue) ?? text.wrappedValue
         }, set: { value in
@@ -350,7 +331,6 @@ struct BookingSheet: View {
         })
         return LabeledContent(label) {
             HStack(spacing: Spacing.xs) {
-                // The row names the field, so the placeholder is an example, or empty.
                 TextField(label, text: shown, prompt: Text(prompt ?? (euro ? "0,00" : "")))
                     .multilineTextAlignment(.trailing)
                     .keyboardType(keyboard)
@@ -373,8 +353,6 @@ struct BookingSheet: View {
             errors[field] = nil
         })
     }
-
-    // MARK: Derived values
 
     private var bookingList: [PortfolioTransaction]? {
         if case .success(let bookings) = bookings {
@@ -408,8 +386,6 @@ struct BookingSheet: View {
         fields != initial
     }
 
-    /// The likely depot until one is chosen: the one Activity is filtered to while active,
-    /// else the latest booking's.
     private var accountID: Int? {
         switch fields.depot {
         case .likely:
@@ -421,8 +397,6 @@ struct BookingSheet: View {
         }
     }
 
-    /// A known security, No security, or Other ISIN… with the ISIN typed. With nothing booked
-    /// there is nothing to choose: the ISIN field stands alone.
     private func securityChoice(_ instruments: [PortfolioInstrument]) -> BookingSecurity {
         if instruments.isEmpty {
             return .other
@@ -440,7 +414,6 @@ struct BookingSheet: View {
         bookedInstruments(bookingList ?? [])
     }
 
-    /// The ISIN the price is looked up for.
     private var priceISIN: String {
         switch securityChoice(instruments) {
         case .instrument(let id): instruments.first { $0.id == id }?.isin ?? ""
@@ -449,8 +422,6 @@ struct BookingSheet: View {
         }
     }
 
-    // A new trade's price starts as the security's own price or stored close on its day,
-    // until a price is typed.
     private var shownPrice: String {
         priceTyped || !(fields.kind == .buy || fields.kind == .sell) ? fields.price : prefilledPrice ?? ""
     }
@@ -466,17 +437,12 @@ struct BookingSheet: View {
         })
     }
 
-    // Gross follows shares × price until it is typed in. A dividend without a per-share amount
-    // follows a typed net + tax + fee, also when its gross is cleared, so it never saves as a
-    // known zero.
     private var grossText: String {
         if let gross = fields.gross, !gross.trimmingCharacters(in: .whitespaces).isEmpty || fields.kind != .dividend {
             return gross
         }
         if let shares = AppFormatters.parseScaled(fields.shares, places: 8), shares > 0,
            let price = AppFormatters.parseScaled(shownPrice, places: 6), price > 0 {
-            // Shares × price in cents, rounded half up, taken in 128 bits; cents past Int are no
-            // booking to follow.
             let cents = (Int128(shares) * Int128(price) + 500_000_000_000) / 1_000_000_000_000
             return Int(exactly: cents).map(AppFormatters.amountInput) ?? ""
         }
@@ -486,9 +452,6 @@ struct BookingSheet: View {
         return AppFormatters.amountInput(net + (bookingSignedCents(fields.tax) ?? 0) + (bookingCents(fields.fee) ?? 0))
     }
 
-    // Net follows gross, fee and tax until it is typed in: a buy or fee pays all three, a sale
-    // or dividend receives the gross less them. Empty when that is not a positive amount, so
-    // the save asks for it.
     private func netText(gross: String, typed: String?? = .none) -> String {
         if let net = typed ?? fields.net {
             return net
@@ -502,8 +465,6 @@ struct BookingSheet: View {
         let net = fields.kind == .buy || fields.kind == .fee ? grossCents + fee + tax : grossCents - fee - tax
         return net > 0 ? AppFormatters.amountInput(net) : ""
     }
-
-    // MARK: Actions
 
     private func loadBookings() async {
         bookings = await model.chart { try await $0.portfolioTransactions(token: $1) }
@@ -529,7 +490,6 @@ struct BookingSheet: View {
         }
         let gross = grossText
         var net = netText(gross: gross)
-        // An emptied Net still being edited follows gross, fee and tax.
         if net.trimmingCharacters(in: .whitespaces).isEmpty {
             net = netText(gross: gross, typed: .some(nil))
         }
@@ -552,12 +512,10 @@ struct BookingSheet: View {
         let result: Result<PortfolioTransaction, APIErrorInfo>
         switch request.mode {
         case .new:
-            // The server looks up a new security, and fetches the prices a booking needs.
             result = await model.portfolioWrite(lookingUp: payload.isin != nil) {
                 try await $0.createPortfolioTransaction(payload, token: $1)
             }
         case .edit(let booking):
-            // Only a new day or security can need prices from before the stored ones.
             let lookingUp = payload.isin != nil
                 && (payload.occurredOn != PortfolioDay.iso(booking.occurredOn) || payload.isin != booking.instrument?.isin
                     || booking.instrument?.symbolStatus == .pending)
@@ -601,14 +559,10 @@ struct BookingSheet: View {
     }
 }
 
-// MARK: - The form's values and rules (the web's BookingDialog)
-
-/// A field that can show an error, in the form's order. `form` is the save's own error.
 private enum BookingField: Hashable, CaseIterable {
     case form, depot, date, security, isin, shares, price, gross, fee, tax, net, ratio, carriedCost, acquired
 }
 
-/// How a number field reads outside editing.
 private enum BookingNumberForm {
     case shares, price, amount, signedAmount
 
@@ -616,7 +570,6 @@ private enum BookingNumberForm {
         self != .shares
     }
 
-    /// The typed value in the app's number form; nil when it doesn't read as a number.
     func display(_ raw: String) -> String? {
         switch self {
         case .shares:
@@ -630,19 +583,16 @@ private enum BookingNumberForm {
         }
     }
 
-    // The row shows the euro sign beside the field.
     private static func withoutEuro(_ text: String) -> String {
         text.replacing("\u{00A0}€", with: "")
     }
 }
 
-/// An API day as the app writes it, "20 Nov 2026", in a pill that opens the calendar. The
-/// system's compact picker writes some days as "20/11/2026" in this sheet, depending on when
-/// it is laid out, so only its calendar is used.
 private struct BookingDayButton: View {
     let title: String
     @Binding var day: Date
     @State private var choosing = false
+    private let systemDatePillInset: CGFloat = 6
 
     var body: some View {
         Button {
@@ -652,9 +602,7 @@ private struct BookingDayButton: View {
                 .monospacedDigit()
                 .foregroundStyle(.primary)
                 .padding(.horizontal, Spacing.m)
-                // Optical: the height of the system's date pill.
-                // ast-grep-ignore: ios-spacing-scale
-                .padding(.vertical, 6)
+                .padding(.vertical, systemDatePillInset)
                 .background(Color(.tertiarySystemFill), in: .capsule)
         }
         .buttonStyle(.plain)
@@ -666,9 +614,7 @@ private struct BookingDayButton: View {
             )
             .datePickerStyle(.graphical)
             .labelsHidden()
-            // Weeks start on Monday.
             .environment(\.locale, AppFormatters.displayLocale)
-            // A popover offers no width of its own; the system's calendar is this wide.
             .frame(width: 320)
             .padding(Spacing.s)
             .presentationCompactAdaptation(.popover)
@@ -677,7 +623,6 @@ private struct BookingDayButton: View {
 }
 
 private extension PortfolioTransactionSource {
-    /// Where an imported booking came from; nil for one entered by hand.
     var importedFrom: String? {
         switch self {
         case .manual: nil
@@ -688,7 +633,6 @@ private extension PortfolioTransactionSource {
     }
 }
 
-/// A booking's choice of security.
 private enum BookingSecurity: Hashable {
     case none
     case instrument(Int)
@@ -699,7 +643,6 @@ private enum BookingRule {
     case required, optional, forbidden
 }
 
-/// What a type holds, as the ledger checks it (services/portfolio/ledger.py `_SHAPES`).
 private struct BookingShape {
     let quantity: BookingRule
     let price: BookingRule
@@ -720,30 +663,23 @@ private extension PortfolioTransactionKind {
     }
 }
 
-/// The typed values, kept as entered so a refused save loses nothing.
 private struct BookingFields: Equatable {
     var kind: PortfolioTransactionKind
     var depot: BookingDraft.Depot
-    /// An API day.
     var day: Date
-    /// Nil follows the ISIN the sheet opened with.
     var security: BookingSecurity?
     var isin: String
     var shares: String
     var price: String
-    /// Nil while gross follows shares × price.
     var gross: String?
     var fee: String
     var tax: String
-    /// Nil while net follows gross, fee and tax.
     var net: String?
     var ratio: String
     var carriedCost: String
-    /// An API day; nil until chosen.
     var acquired: Date?
     var note: String
 
-    /// Trades and dividends carry gross, fee and tax; a fee or tax booking only its own amount.
     static let tradeAmounts: Set<PortfolioTransactionKind> = [.buy, .sell, .dividend]
     static let cash: Set<PortfolioTransactionKind> = [.buy, .sell, .dividend, .fee, .tax]
     static let securityOptional: Set<PortfolioTransactionKind> = [.fee, .tax]
@@ -758,7 +694,6 @@ private struct BookingFields: Equatable {
             isin = booking.instrument?.isin ?? ""
             shares = booking.quantityE8.map { AppFormatters.scaledInput($0, places: 8) } ?? ""
             price = booking.priceMicros.map { AppFormatters.scaledInput($0, places: 6) } ?? ""
-            // A stored booking keeps its gross, zero included, and the broker's net.
             gross = AppFormatters.amountInput(booking.grossCents)
             fee = Self.centsText(booking.feeCents)
             tax = Self.centsText(booking.taxCents)
@@ -797,8 +732,6 @@ private struct BookingFields: Equatable {
         return "\(numerator):\(denominator)"
     }
 
-    /// The booking as the API takes it, built from the type's shape: fields the type forbids
-    /// go out empty, so switching types never sends a stale value the ledger refuses.
     func read(
         accountID: Int?,
         security: BookingSecurity,
@@ -872,7 +805,6 @@ private struct BookingFields: Equatable {
         return (cents, nil)
     }
 
-    // A tax is signed on every type: a refund is a negative tax.
     private static func readTax(_ raw: String, required: Bool) -> (Int, String?) {
         if raw.trimmingCharacters(in: .whitespaces).isEmpty {
             return (0, required ? AppLanguage.text("Enter the tax.") : nil)
@@ -901,7 +833,6 @@ private struct BookingFields: Equatable {
             if !typed.isEmpty {
                 return (typed.uppercased(), nil)
             }
-            // With nothing booked the ISIN field stands alone; a fee or tax may leave it empty.
             return instruments.isEmpty && Self.securityOptional.contains(kind) ? (nil, nil) : (nil, AppLanguage.text("Enter an ISIN."))
         case .instrument(let id):
             return (instruments.first { $0.id == id }?.isin, nil)
@@ -910,16 +841,12 @@ private struct BookingFields: Equatable {
         }
     }
 
-    // The cash fields; types without cash send zeros. The net is signed by the type: money
-    // leaves for a buy and a fee, and comes in for a sale and a dividend. A tax booking moves
-    // exactly its tax: paid, or returned as a refund.
     private func readCash(gross: String, net: String) -> (gross: Int, fee: Int, tax: Int, net: Int, errors: [BookingField: String]) {
         guard Self.cash.contains(kind) else {
             return (0, 0, 0, 0, [:])
         }
         let grossCents = Self.tradeAmounts.contains(kind) ? Self.readAmount(gross, missing: nil) : (0, nil)
         let feeCents = kind == .tax ? (0, nil) : Self.readAmount(fee, missing: kind == .fee ? AppLanguage.text("Enter the fee.") : nil)
-        // A fee may carry tax, as brokers' fee rows do; only a tax booking requires it.
         let taxCents = Self.readTax(tax, required: kind == .tax)
         let netCents = kind == .tax ? (-taxCents.0, nil) : Self.readAmount(net, missing: AppLanguage.text("Enter the net amount."))
         let outgoing = kind == .buy || kind == .fee
@@ -932,9 +859,6 @@ private struct BookingFields: Equatable {
     }
 }
 
-/// An amount typed or pasted in euros, as the web reads one: "12,34", "12.34", ",5",
-/// "1.234,56 €", "1,234.56" or "1.234.567". A lone separator before three digits, as in
-/// "1.234", could be either, so it is refused; so are malformed groups such as "12.34,56".
 private func bookingCents(_ raw: String) -> Int? {
     var token = raw.filter { !$0.isWhitespace }
     if token.hasSuffix("€") {
@@ -953,7 +877,6 @@ private func bookingCents(_ raw: String) -> Int? {
         decimal = lastDot > lastComma ? "." : ","
         grouping = lastDot > lastComma ? "," : "."
     } else if let separator: Character = lastDot != nil ? "." : lastComma != nil ? "," : nil {
-        // One separator marks decimals; several can only group thousands.
         if pieces(token, separator).count == 2 {
             decimal = separator
         } else {
@@ -971,16 +894,13 @@ private func bookingCents(_ raw: String) -> Int? {
     }
     let digits = groups.joined()
     let isDigits = { (text: String) in text.allSatisfy { $0.isASCII && $0.isNumber } }
-    // Thirteen digits, up to 100 billion euros, keep sums of amounts far from overflow.
     guard fraction.count <= 2, isDigits(fraction), isDigits(digits), !(digits.isEmpty && fraction.isEmpty), digits.count <= 13 else {
         return nil
     }
-    // ",5" is 50 cents.
     let cents = (Int(fraction) ?? 0) * (fraction.count == 1 ? 10 : 1)
     return (Int(digits) ?? 0) * 100 + cents
 }
 
-/// Like `bookingCents`, also reading a leading minus, as a tax refund is typed.
 private func bookingSignedCents(_ raw: String) -> Int? {
     let trimmed = raw.trimmingCharacters(in: .whitespaces)
     if let first = trimmed.first, first == "-" || first == "\u{2212}" {

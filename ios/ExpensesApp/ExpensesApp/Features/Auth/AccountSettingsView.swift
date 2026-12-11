@@ -1,7 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// The signed-in user, the ingest token for external clients, and the devices signed in.
 struct AccountSettingsView: View {
     @Environment(AppModel.self) private var model
 
@@ -171,7 +170,6 @@ struct AccountSettingsView: View {
         loadError = model.settings == nil || model.mobileSessions == nil ? model.lastError?.message ?? AppLanguage.text("The server didn't respond.") : nil
     }
 
-    // The session stays until the server revokes it, so a failed sign-out shows why.
     private func signOut() async {
         signOutError = nil
         await model.logout()

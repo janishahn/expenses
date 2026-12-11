@@ -1,8 +1,6 @@
 import Charts
 import SwiftUI
 
-/// What the forecast counts: recurring rules alone, or with estimates of variable
-/// spending and income.
 enum ForecastMode: String {
     case full
     case recurring
@@ -17,18 +15,15 @@ enum ForecastMode: String {
     }
 }
 
-/// How far ahead a forecast looks, and what it counts.
 struct ForecastOptions: Hashable {
     var horizon = 6
     var mode = ForecastMode.full
 
-    /// "6 months, with estimates".
     var title: String {
         "\(horizon) months, \(mode.title.lowercased())"
     }
 }
 
-/// The horizon and model pickers, with any further actions under them.
 struct ForecastOptionsMenu<Actions: View>: View {
     @Binding var options: ForecastOptions
     @ViewBuilder let actions: Actions
@@ -63,9 +58,7 @@ struct ForecastView: View {
     @Environment(AppModel.self) private var model
     @State private var options = ForecastOptions()
     @State private var forecast: (options: ForecastOptions, result: Result<ForecastResponse, APIErrorInfo>)?
-    // The ledger revision the forecast was loaded at; an edit to the ledger or a rule reloads it.
     @State private var revision: Int?
-    // Recurring rules alone, drawn under a forecast with estimates.
     @State private var reference: ForecastResponse?
 
     var body: some View {
@@ -129,8 +122,6 @@ struct ForecastView: View {
     }
 }
 
-/// The month a "months until negative" count points at: 0 is this month, n is the
-/// nth forecast month.
 private func monthAt(_ months: [ForecastMonth], _ count: Int) -> String {
     count == 0 ? AppLanguage.text("This month") : CalendarMonth(months[count - 1].month).abbreviatedTitle
 }
@@ -219,8 +210,6 @@ private struct ForecastMetricsSection: View {
     }
 }
 
-/// Balance from now to the horizon, with the 80 % range and recurring rules alone
-/// when the model has them.
 private struct ForecastBalanceSection: View {
     @Environment(AppModel.self) private var model
     @State private var selected: Int?
@@ -278,7 +267,6 @@ private struct ForecastBalanceSection: View {
         [data.startBalanceCents] + data.months.map(\.endBalanceCents)
     }
 
-    // Today has no range; every month needs one, or none show.
     private var ranges: [(low: Int, high: Int)]? {
         guard mode == .full, data.model?.predictionIntervalAvailable == true else {
             return nil
@@ -371,9 +359,6 @@ private struct ForecastBalanceSection: View {
 }
 
 extension View {
-    /// A balance chart's axes from now to the horizon: one point per month, labelled
-    /// every month up to six, then every other month. At accessibility text sizes only
-    /// the start, middle and end are labelled.
     func forecastAxes(labels: [String]) -> some View {
         modifier(ForecastAxes(labels: labels))
     }
@@ -381,7 +366,6 @@ extension View {
 
 private struct ForecastAxes: ViewModifier {
     @Environment(\.dynamicTypeSize) private var typeSize
-    // Room for the first and last month's label at every text size.
     @ScaledMetric(relativeTo: .caption2) private var edge = 14.0
 
     let labels: [String]
@@ -395,7 +379,6 @@ private struct ForecastAxes: ViewModifier {
             .chartXAxis {
                 AxisMarks(values: Array(stride(from: 0, through: last, by: step))) { value in
                     let index = value.as(Int.self) ?? 0
-                    // Centred, the last label runs past the plot and the chart drops it.
                     AxisValueLabel(anchor: index == last ? .topTrailing : .top) {
                         Text(labels[index])
                     }
@@ -422,7 +405,6 @@ private struct ForecastMonthsSection: View {
                         VStack(alignment: .leading, spacing: Spacing.xxs) {
                             Text(CalendarMonth(month.month).title)
                             if month.crossesNegative {
-                                // A status line under the month, so it reads as a sentence.
                                 // ast-grep-ignore: ios-title-case
                                 Label("Dips below zero", systemImage: "exclamationmark.triangle.fill")
                                     .font(.footnote)
@@ -448,7 +430,6 @@ private struct ForecastMonthsSection: View {
     }
 }
 
-/// One forecast month: its end balance, what moves it, and the items behind it.
 private struct ForecastMonthView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme

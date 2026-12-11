@@ -5,10 +5,7 @@ enum ExpensesAppStorage {
     static let baseURLKey = "expenses.baseURL"
     static let mobileKeychainService = "expenses.mobile"
     static let tokenKey = "mobileSessionToken"
-    // The stored session's username, which the lock screen fills in.
     static let sessionUsernameKey = "expenses.sessionUsername"
-    // The stored session's modules and tab bar, so a launch shows the user's tabs before
-    // the server answers.
     static let sessionUserKey = "expenses.sessionUser"
     static let pendingModulesKey = "expenses.pendingModules"
     static let defaultLocalBackendURL = "http://localhost:8000"
@@ -33,7 +30,6 @@ final class AppModel {
             UserDefaults.standard.set(appearancePreference, forKey: Self.appearancePreferenceKey)
         }
     }
-    // Privacy mode hides every amount on screen, as the web's privacy toggle does.
     var amountsHidden: Bool {
         didSet {
             UserDefaults.standard.set(amountsHidden, forKey: Self.amountsHiddenKey)
@@ -41,11 +37,7 @@ final class AppModel {
     }
     var status: MobileStatus?
     var aiFeatures: [String] { status?.aiFeatures ?? [] }
-    // The server stores transaction and balance snapshot times as wall-clock times in its
-    // zone, so a stored time shows and saves in it. Nil until the server's status is read;
-    // a time to save then waits for it, while screens show the device's zone.
     var serverTimeZone: TimeZone? { status.flatMap { TimeZone(identifier: $0.timezone) } }
-    // A mobile session token is stored. The app shows sign-in until there is one.
     private(set) var hasSession = false
     var identity: MobileAuthIdentity? {
         didSet {
@@ -55,31 +47,22 @@ final class AppModel {
             }
         }
     }
-    // The portfolio state the portfolio pages share, reset with the session.
     var portfolio = PortfolioState()
     var dashboard: DashboardResponse?
     var dashboardPeriod = PeriodSelection.thisMonth
     var dashboardExcludedTagIDs: [Int] = []
-    // Dashboard charts load beside the summary. nil means not loaded yet; a
-    // failure stays inside its chart instead of replacing the dashboard.
     var dashboardBalanceHistory: Result<BalanceHistoryResponse, APIErrorInfo>?
     var dashboardForecast: Result<ForecastResponse, APIErrorInfo>?
     var dashboardSpendingBands: Result<CategoryBandsResponse, APIErrorInfo>?
-    // Counts edits to transactions, budgets and recurring rules, so the charts and
-    // forecasts that show them reload.
     private(set) var ledgerRevision = 0
-    // Each list keeps its query, and the rows of every page loaded so far.
     var transactionQuery = TransactionQuery()
     var transactions: TransactionsResponse?
     var uncategorizedQuery = TransactionQuery()
     var uncategorizedTransactions: UncategorizedTransactionsResponse?
-    // Every uncategorized transaction, whatever the Uncategorized screen's search.
     var uncategorizedCount = 0
     var deletedTransactions: DeletedTransactionsResponse?
-    // The Categories and Tags screens' periods, which set their usage and sums.
     var categoriesPeriod = PeriodSelection.all
     var categories: CategoriesResponse?
-    // Every category's color, for rows that carry only a category's id.
     var categoryOptions: [CategoryOption]?
     var tagsPeriod = PeriodSelection.all
     var tags: TagsResponse?
@@ -92,35 +75,26 @@ final class AppModel {
     var recurring: RecurringResponse?
     var selectedTransaction: TransactionDetail?
     var transactionReimbursements: TransactionReimbursementsResponse?
-    // For an open expense: the reimbursements it can draw from. Nil when the server can't list them.
     var openReimbursements: OpenReimbursementsResponse?
     var reimbursementExpenseSearch: ReimbursementExpenseSearchResponse?
     var lastError: APIErrorInfo?
     var isLoading = false
     var isMiningRuleSuggestions = false
-    /// The open chat. A new chat gets its id with the first answer.
     var assistantChatID: String?
     var assistantTurns: [AssistantTurn] = []
     var assistantChatState: AssistantChatState = .ready
     var assistantChats: [AssistantChatSummary] = []
     var assistantSettings: AssistantSettings?
-    /// Whether the server's model may accept images; nil until the server says.
     var assistantAcceptsImages: Bool?
     var isAssistantStreaming = false
     private var assistantStreamTask: Task<Void, Never>?
-    /// Stop was pressed for the answer being read; a turn the server starts after it stops too.
     private var assistantStopRequested = false
-    /// The server has the answer being read, so it runs on if the app stops reading.
     private var assistantStreamReceived = false
-    /// The open chat's answer may still be running on the server while nothing reads it, so
-    /// the chat reloads once the app is active again.
     private var assistantResumePending = false
-    // Each stream's number; a stream that is no longer the latest leaves the screen alone.
     private var assistantStreamSeq = 0
     private var assistantTurnSeq = 0
     private var dashboardLoadState: PrimaryLoadState = .idle
     private var transactionsLoadState: PrimaryLoadState = .idle
-    // The query the loaded rows belong to. A next page appends only to its own query.
     private(set) var loadedTransactionQuery: TransactionQuery?
     private(set) var loadedUncategorizedQuery: TransactionQuery?
     private var budgetsLoadState: PrimaryLoadState = .idle
@@ -134,7 +108,6 @@ final class AppModel {
 
     private static let appearancePreferenceKey = "expenses.appearancePreference"
     private static let amountsHiddenKey = "expenses.amountsHidden"
-    // Opened receipts, kept for the signed-in session only: finance data stays off the device.
     private static let receiptDownloads = FileManager.default.temporaryDirectory
         .appendingPathComponent("receipts", isDirectory: true)
 
@@ -160,12 +133,10 @@ final class AppModel {
         UserDefaults.standard.string(forKey: ExpensesAppStorage.sessionUsernameKey)
     }
 
-    /// The signed-in user, or the stored session's until the server answers.
     var currentUser: AuthUser? {
         identity?.user ?? storedUser
     }
 
-    /// The modules the user has switched on; at least one is.
     var modules: AppModules {
         AppModules(expenses: currentUser?.expensesEnabled ?? true, portfolio: currentUser?.portfolioEnabled ?? false)
     }
@@ -191,8 +162,6 @@ final class AppModel {
         return knownCategories
     }
 
-    /// The palette slot of a category known only by its id; nil, and so gray, until the
-    /// categories load or for no category.
     func categoryColor(_ id: Int?) -> Int? {
         guard let id else {
             return nil
@@ -209,7 +178,6 @@ final class AppModel {
         }
     }
 
-    // Tags to choose from; archived ones stay on the Tags screen.
     var activeTags: [TagRow] {
         tags?.tags.filter { $0.archivedAt == nil } ?? []
     }
@@ -218,11 +186,8 @@ final class AppModel {
         dashboard == nil && dashboardLoadState.showsInitialPlaceholder
     }
 
-    // A cold load (no cached content) that failed — distinct from a successful
-    // load that returned empty data, which leaves the response non-nil.
     var showsDashboardLoadFailed: Bool { dashboard == nil && dashboardLoadState == .failed }
     var showsTransactionsLoadFailed: Bool { transactions == nil && transactionsLoadState == .failed }
-    // Budgets may still hold another month, so the screen checks the month it shows.
     var showsBudgetsLoadFailed: Bool { budgetsLoadState == .failed }
     var showsRecurringLoadFailed: Bool { recurring == nil && recurringLoadState == .failed }
 
@@ -232,14 +197,12 @@ final class AppModel {
         }
     }
 
-    // Re-reads whether the server still needs setup, keeping any error on screen.
     func refreshStatus() async {
         if let status = try? await apiClient.mobileStatus() {
             self.status = status
         }
     }
 
-    /// The server's zone, read again when the launch couldn't reach the server.
     func loadServerTimeZone() async -> TimeZone? {
         if serverTimeZone == nil {
             await refreshStatus()
@@ -268,8 +231,6 @@ final class AppModel {
         }
     }
 
-    /// Saves the modules a new account chose. A choice that fails to save stays stored and is
-    /// saved at the next launch.
     private func savePendingModules() async {
         guard let token,
               let data = UserDefaults.standard.data(forKey: ExpensesAppStorage.pendingModulesKey),
@@ -411,7 +372,6 @@ final class AppModel {
         defer { isLoading = false }
         do {
             let response = try await apiClient.createOrRotateIngestToken(token: token)
-            // The token shows only once, so it returns even when the settings don't reload.
             settings = (try? await apiClient.settings(token: token)) ?? settings
             return response
         } catch let error as APIErrorInfo {
@@ -436,8 +396,6 @@ final class AppModel {
         guard let token else {
             return false
         }
-        // A new record exists once created, even when the refresh fails, so Add must not
-        // create it again.
         var created = false
         let saved = await runRequestReturningSuccess {
             _ = try await apiClient.saveBalanceAnchor(id: id, body: body, token: token)
@@ -479,7 +437,6 @@ final class AppModel {
         return nil
     }
 
-    /// The import's result, also when refreshing afterwards fails, so it is not imported twice.
     func commitCSV(fileURL: URL) async -> CSVCommitResponse? {
         guard let token else {
             return nil
@@ -567,7 +524,6 @@ final class AppModel {
         }
     }
 
-    // Month-end balances and the forecast do not depend on the dashboard period.
     func loadDashboardBalance() async {
         guard let token else {
             return
@@ -609,8 +565,6 @@ final class AppModel {
         }
     }
 
-    /// Loads the first page for `transactionQuery`, or with `nextPage` the page after
-    /// the loaded ones.
     func loadTransactions(nextPage: Bool = false) async {
         guard let token else {
             return
@@ -623,7 +577,6 @@ final class AppModel {
         let loadID = transactionsLoadID
         let page = nextPage ? (transactions?.page ?? 0) + 1 : 1
         let hadContent = transactions != nil
-        // Rows of another query would read as this one's, so a failure shows instead.
         let replacesRows = !nextPage && loadedTransactionQuery != query
         if !hadContent {
             transactionsLoadState = .loading
@@ -671,8 +624,6 @@ final class AppModel {
         }
     }
 
-    /// Loads the first page for `uncategorizedQuery`, or with `nextPage` the page after
-    /// the loaded ones.
     @discardableResult
     func loadUncategorizedTransactions(nextPage: Bool = false) async -> Bool {
         guard let token else {
@@ -685,7 +636,6 @@ final class AppModel {
         let page = nextPage ? (uncategorizedTransactions?.page ?? 0) + 1 : 1
         let loaded = await runRequestReturningSuccess {
             var response = try await apiClient.uncategorizedTransactions(query, page: page, token: token)
-            // A newer search replaces this one.
             guard query == uncategorizedQuery else {
                 return
             }
@@ -695,7 +645,6 @@ final class AppModel {
             uncategorizedTransactions = response
             loadedUncategorizedQuery = query
         }
-        // Rows of another search would read as this one's, so the failure shows instead.
         if !loaded && !nextPage && loadedUncategorizedQuery != query && query == uncategorizedQuery && !Task.isCancelled {
             uncategorizedTransactions = nil
         }
@@ -711,7 +660,6 @@ final class AppModel {
         }
     }
 
-    /// Files transactions under a category, as accepting a suggestion or choosing one does.
     func categorize(_ transactionIDs: [Int], categoryID: Int) async -> Bool {
         guard let token else {
             return false
@@ -727,13 +675,11 @@ final class AppModel {
                 uncategorizedTransactions.total -= transactionIDs.count
                 self.uncategorizedTransactions = uncategorizedTransactions
             }
-            // Later rows move up a page once these leave, so paging starts again.
             await loadUncategorizedTransactions()
             try await reloadPrimaryData()
         }
     }
 
-    /// Keeps the transaction uncategorized and stops suggesting that category for it.
     func dismissCategorySuggestion(_ row: UncategorizedTransaction) async -> Bool {
         guard let token, let suggestion = row.suggestion else {
             return false
@@ -782,13 +728,11 @@ final class AppModel {
         guard let token else {
             return
         }
-        // Without an answer the composer stays as it was, without attachments.
         if let capabilities = try? await apiClient.assistantCapabilities(token: token) {
             assistantAcceptsImages = capabilities.images
         }
     }
 
-    /// A JPEG sent with a question, or nil when it can't be loaded.
     func assistantImage(_ id: Int) async -> Data? {
         guard let token else {
             return nil
@@ -867,7 +811,6 @@ final class AppModel {
         }
         assistantTurnSeq += 1
         let turnID = "live-\(assistantTurnSeq)"
-        // Sending leaves open cards undecided; the server dismisses them the same way.
         for turnIndex in assistantTurns.indices {
             for itemIndex in assistantTurns[turnIndex].items.indices
             where assistantTurns[turnIndex].items[itemIndex].state == .pending {
@@ -889,12 +832,10 @@ final class AppModel {
         streamAssistantTurn(turnID) { $0.assistantMessageStream(body, token: token) }
     }
 
-    /// Answers the last question again, in its answer's place.
     func retryLastAssistantTurn() {
         guard !isAssistantStreaming, let token, let last = assistantTurns.last else {
             return
         }
-        // A message the server never received has no turn to retry, so it is sent again.
         guard let chatID = assistantChatID, last.received else {
             assistantTurns.removeLast()
             let images = last.images.compactMap { image -> Data? in
@@ -903,8 +844,6 @@ final class AppModel {
             sendAssistantMessage(last.userText, images: images)
             return
         }
-        // The server had the question when the connection dropped, so its answer may have
-        // finished or still be running.
         if case let .failed(message) = last.status, message == Self.assistantLostConnection {
             Task { await reloadAssistantChat(chatID) }
             return
@@ -915,7 +854,6 @@ final class AppModel {
         streamAssistantTurn(last.id) { $0.assistantRetryStream(chatID: chatID, token: token) }
     }
 
-    /// Approving applies the change on the server before the same turn continues.
     func decideAssistantApproval(itemID: String, approve: Bool) {
         guard !isAssistantStreaming, let token, let chatID = assistantChatID, let last = assistantTurns.last else {
             return
@@ -926,7 +864,6 @@ final class AppModel {
         streamAssistantTurn(last.id, decision: body) { $0.assistantDecisionStream(chatID: chatID, body, token: token) }
     }
 
-    /// Stops the answer. The server keeps what it wrote so far, and the stream ends as stopped.
     func cancelAssistantMessage() {
         assistantStopRequested = true
         if let chatID = assistantChatID {
@@ -944,7 +881,6 @@ final class AppModel {
         }
     }
 
-    /// Stops reading the answer; the server runs it on and saves it.
     private func stopAssistantStream() {
         assistantStreamTask?.cancel()
         assistantStreamTask = nil
@@ -953,9 +889,6 @@ final class AppModel {
         assistantResumePending = false
     }
 
-    /// iOS suspends a backgrounded app, which drops its stream. The answer runs on the
-    /// server, so the app stops reading and follows the answer again once it's active.
-    /// A question the server hasn't confirmed yet keeps its request, so a broken one shows Retry.
     func assistantSceneChanged(active: Bool, background: Bool) {
         if background, isAssistantStreaming, assistantStreamReceived {
             stopAssistantStream()
@@ -966,12 +899,10 @@ final class AppModel {
         }
     }
 
-    /// Shows the chat as the server has it, and follows its answer if one is still running.
     private func reloadAssistantChat(_ chatID: String) async {
         guard let token else {
             return
         }
-        // Send, Retry, and approvals wait for the transcript, whose answer may still run.
         isAssistantStreaming = true
         let streamID = assistantStreamSeq
         let chat = try? await apiClient.assistantChat(id: chatID, token: token)
@@ -987,7 +918,6 @@ final class AppModel {
             return
         }
         assistantTurns = Self.savedAssistantTurns(chat)
-        // A change approved while the app wasn't reading may have touched the ledger.
         let applied = assistantTurns.last?.items.contains(where: { $0.state == .applied }) == true
         if chat.running != nil {
             followAssistantTurn(chatID: chatID)
@@ -1011,7 +941,6 @@ final class AppModel {
     private static var assistantSavedFailure: String { AppLanguage.text("This answer didn't finish.") }
     private static var assistantLostConnection: String { AppLanguage.text("The connection to the server was lost. Try again.") }
 
-    /// The chat's saved turns, then the one still running, which a stream then follows.
     private static func savedAssistantTurns(_ chat: AssistantChat) -> [AssistantTurn] {
         var turns = chat.turns.map { turn in
             AssistantTurn(
@@ -1067,12 +996,10 @@ final class AppModel {
         assistantStreamTask = Task {
             var ended: AssistantTurn.Status?
             var failure: String?
-            // Once the server has the turn, it answers whether or not the app reads along.
             var received = following
             var eventCount = 0
             var connectionLost = false
             var decidedCardArrived = false
-            // Text reaches the transcript at most every 50 ms instead of once per token.
             var pending: (id: String, text: String)?
             var lastFlush = ContinuousClock.now
             @MainActor func flushText() {
@@ -1090,7 +1017,6 @@ final class AppModel {
                     if case let .start(chatID) = event {
                         received = true
                         assistantStreamReceived = true
-                        // A new chat is listed in Recents now, so it can be reopened while it answers.
                         if !following {
                             Task { await loadAssistantChats() }
                         }
@@ -1132,8 +1058,6 @@ final class AppModel {
                 return
             }
             flushText()
-            // The stream broke off mid-answer, so the chat shows what the server saved, or
-            // follows the answer if it is still running.
             if ended == nil, received, failure == nil || connectionLost, eventCount > 0 || following, let chatID = assistantChatID {
                 isAssistantStreaming = false
                 assistantStreamTask = nil
@@ -1150,14 +1074,10 @@ final class AppModel {
             finishAssistantTurn(turnID, status: status)
             isAssistantStreaming = false
             assistantStreamTask = nil
-            // The stream ended before the card's new state arrived, but the server may have
-            // applied it already, so the saved chat replaces the transcript.
             let reloadChat = decision != nil && !decidedCardArrived
-            // An approved change touched the ledger, so the views showing it reload.
             let applied = assistantTurns.first { $0.id == turnID }?.items.contains { $0.state == .applied } == true
                 || (reloadChat && decision?.approve == true)
             let chatID = assistantChatID
-            // A stopped stream's task is cancelled, so the reloads run in their own task.
             Task {
                 await loadAssistantChats()
                 if reloadChat, let chatID, assistantChatID == chatID, !isAssistantStreaming {
@@ -1196,7 +1116,6 @@ final class AppModel {
         }
     }
 
-    /// Settles what a stopped or broken stream left open, the way the server saves it.
     private func finishAssistantTurn(_ turnID: String, status: AssistantTurn.Status) {
         guard let index = assistantTurns.firstIndex(where: { $0.id == turnID }) else {
             return
@@ -1206,7 +1125,6 @@ final class AppModel {
             let item = assistantTurns[index].items[itemIndex]
             assistantTurns[index].items[itemIndex].state = item.kind == .tool ? (status == .stopped ? .stopped : .failed) : .done
         }
-        // The server saves the cards a stopped or failed turn left open as dismissed.
         if status != .completed {
             for itemIndex in assistantTurns[index].items.indices where assistantTurns[index].items[itemIndex].state == .pending {
                 assistantTurns[index].items[itemIndex].state = .dismissed
@@ -1214,7 +1132,6 @@ final class AppModel {
         }
     }
 
-    /// Loads the first page of Trash, or with `nextPage` the page after the loaded ones.
     @discardableResult
     func loadDeletedTransactions(nextPage: Bool = false) async -> Bool {
         guard let token else {
@@ -1231,7 +1148,6 @@ final class AppModel {
         }
     }
 
-    /// The number restored, or nil when the request failed.
     func restoreDeletedTransactions(_ ids: [Int]) async -> Int? {
         guard let token else {
             return nil
@@ -1245,7 +1161,6 @@ final class AppModel {
         return restored
     }
 
-    /// The number deleted forever, or nil when the request failed.
     func purgeDeletedTransactions(_ ids: [Int]) async -> Int? {
         guard let token else {
             return nil
@@ -1268,9 +1183,6 @@ final class AppModel {
         }
     }
 
-    /// Fetches the transaction's detail, its reimbursement links and, for an expense, the
-    /// reimbursements it can draw from. Unless `replacingShown`, a refresh that finishes
-    /// after another transaction opened leaves that one shown.
     private func refreshTransactionDetail(id: Int, token: String, replacingShown: Bool = false) async throws {
         let client = apiClient
         async let reimbursementsRequest = client.transactionReimbursements(id: id, token: token)
@@ -1357,8 +1269,6 @@ final class AppModel {
         guard let token else {
             return false
         }
-        // A new record exists once created, even when the refresh fails, so Add must not
-        // create it again.
         var created = false
         let saved = await runRequestReturningSuccess {
             if let id {
@@ -1418,7 +1328,6 @@ final class AppModel {
         }
     }
 
-    /// Loads the budgets for `month`, such as "2026-10".
     func loadBudgets(month: String) async {
         guard let token else {
             return
@@ -1426,13 +1335,11 @@ final class AppModel {
         let loaded = await runRequestReturningSuccess {
             budgets = try await apiClient.budgets(month: month, token: token)
         }
-        // A load cancelled for another month leaves the state to that month's load.
         if !Task.isCancelled {
             budgetsLoadState = loaded ? .loaded : .failed
         }
     }
 
-    /// A read-only request for one chart or card, whose failure stays with it.
     func chart<Response>(_ load: (ExpensesAPIClient, String) async throws -> Response) async -> Result<Response, APIErrorInfo> {
         guard let token else {
             return .failure(APIErrorInfo(message: AppLanguage.text("Sign in to Expenses first.")))
@@ -1441,7 +1348,6 @@ final class AppModel {
         return await Self.chartResult { try await load(client, token) }
     }
 
-    /// A write for one screen, whose failure the screen shows. A 401 ends the session.
     func perform<Response>(_ operation: (ExpensesAPIClient, String) async throws -> Response) async -> Result<Response, APIErrorInfo> {
         guard let token else {
             return .failure(APIErrorInfo(message: AppLanguage.text("Sign in to Expenses first.")))
@@ -1563,7 +1469,6 @@ final class AppModel {
         }
     }
 
-    /// The number of rows matched. The server skips rows that no longer have exactly one candidate.
     func acceptBankRowSuggestions(_ rows: [BankStatementRow]) async -> Int? {
         guard let token else {
             return nil
@@ -1593,7 +1498,6 @@ final class AppModel {
         }
     }
 
-    // The shown outcome goes along, so the server leaves a row changed elsewhere since as it is.
     func reopenBankRow(_ row: BankStatementRow, trashCreatedTransaction: Bool) async -> Bool {
         guard let token else {
             return false
@@ -1624,7 +1528,6 @@ final class AppModel {
         }
     }
 
-    /// The new transaction's id, also when refreshing the ledger afterwards fails.
     func createTransactionFromBankRow(_ row: BankStatementRow, body: BankTransactionCreateRequest) async -> Int? {
         guard let token else {
             return nil
@@ -1697,7 +1600,6 @@ final class AppModel {
         defer { isLoading = false }
         do {
             let response = try await apiClient.rebuildRollups(token: token)
-            // A new ledger revision makes Insights read the rebuilt totals.
             try? await reloadLedger(token: token)
             return response
         } catch let error as APIErrorInfo {
@@ -1717,7 +1619,6 @@ final class AppModel {
         defer { isLoading = false }
         do {
             let response = try await apiClient.recurringCatchUp(token: token)
-            // Catch-up can post transactions and move rules on.
             try? await reloadLedger(token: token)
             if let rules = try? await apiClient.recurring(token: token) {
                 recurring = rules
@@ -1753,7 +1654,6 @@ final class AppModel {
         return nil
     }
 
-    /// The import's result, also when refreshing afterwards fails, so it is not imported twice.
     func commitLegacySQLite(_ request: LegacySQLiteCommitRequest) async -> LegacySQLiteCommitResponse? {
         guard let token else {
             return nil
@@ -1780,8 +1680,6 @@ final class AppModel {
         guard let token else {
             return false
         }
-        // A new rule exists once created, even when the list doesn't refresh, so Add
-        // must not create it again.
         var created = false
         let saved = await runRequestReturningSuccess {
             if let id {
@@ -1802,7 +1700,6 @@ final class AppModel {
         }
         return await runRequestReturningSuccess {
             try await apiClient.deleteRecurringRule(id: id, token: token)
-            // Its posted transactions stop counting as recurring.
             ledgerRevision += 1
             recurring = try await apiClient.recurring(token: token)
         }
@@ -1871,7 +1768,6 @@ final class AppModel {
         return saved || created
     }
 
-    // Names and icons also show on the Dashboard, in transactions, and in rules.
     func updateCategory(id: Int, body: CategoryUpdateRequest) async -> Bool {
         guard let token else {
             return false
@@ -1993,7 +1889,6 @@ final class AppModel {
         }
     }
 
-    // The new order shows at once and goes back if it does not save.
     func moveTemplate(from source: IndexSet, to destination: Int) async -> Bool {
         guard let token, let previous = templates?.templates else {
             return false
@@ -2013,7 +1908,6 @@ final class AppModel {
         return saved
     }
 
-    /// Returns the new transaction's id.
     func createTransaction(_ body: TransactionMutationRequest) async -> Int? {
         guard let token else {
             return nil
@@ -2026,7 +1920,6 @@ final class AppModel {
         return createdID
     }
 
-    /// The server's answer to the save, or nil when the save or the refresh after it failed.
     func updateTransaction(id: Int, body: TransactionMutationRequest) async -> TransactionSavedResponse? {
         guard let token else {
             return nil
@@ -2044,12 +1937,10 @@ final class AppModel {
             do {
                 let saved = try await apiClient.updateTransaction(id: id, body: body, token: token)
                 response = saved
-                // The next save sends this version, even when the refresh below fails.
                 if selectedTransaction?.id == id {
                     selectedTransaction?.updatedAt = saved.updatedAt
                 }
             } catch let error as APIErrorInfo where error.statusCode == 409 {
-                // Saved elsewhere since it loaded: show that version with the server's message.
                 try? await refreshTransactionDetail(id: id, token: token)
                 throw error
             }
@@ -2060,7 +1951,6 @@ final class AppModel {
         return refreshed ? response : nil
     }
 
-    /// Tracks the transaction as a durable purchase, or stops tracking it when `body` is nil.
     func saveDurablePurchase(transactionID: Int, _ body: DurablePurchaseRequest?) async -> Bool {
         guard let token else {
             return false
@@ -2071,7 +1961,6 @@ final class AppModel {
             } else {
                 try await apiClient.deleteDurablePurchase(transactionID: transactionID, token: token)
             }
-            // Durables change the Dashboard, Insights and the forecast too.
             ledgerRevision += 1
             let detail = try await apiClient.transactionDetail(id: transactionID, token: token)
             if selectedTransaction?.id == transactionID {
@@ -2080,7 +1969,6 @@ final class AppModel {
         }
     }
 
-    /// An image receipt's preview, or nil when there is none, as for a PDF.
     func attachmentThumbnail(_ attachment: ReceiptAttachment) async -> Data? {
         guard let token else {
             return nil
@@ -2105,7 +1993,6 @@ final class AppModel {
                 ),
                 token: token
             )
-            // Either side of the allocation can be the open transaction.
             if let shownID = selectedTransaction?.id {
                 try await refreshTransactionDetail(id: shownID, token: token)
             }
@@ -2129,8 +2016,6 @@ final class AppModel {
         guard let token else {
             return false
         }
-        // An uploaded receipt is stored even when the refresh fails, so a retry must not
-        // upload it again.
         var uploaded = false
         let saved = await runRequestReturningSuccess {
             let didStartAccess = fileURL.startAccessingSecurityScopedResource()
@@ -2168,8 +2053,6 @@ final class AppModel {
         guard let token else {
             return false
         }
-        // An uploaded receipt is stored even when the refresh fails, so a retry must not
-        // upload it again.
         var uploaded = false
         let saved = await runRequestReturningSuccess {
             _ = try await apiClient.uploadAttachment(
@@ -2221,8 +2104,6 @@ final class AppModel {
         }
     }
 
-    /// Picks up receipt items the server read in the background. A failed check is left
-    /// to the next one, so it shows no loading state or error.
     func refreshReceiptItems(transactionID: Int) async {
         guard let token,
               let detail = try? await apiClient.transactionDetail(id: transactionID, token: token),
@@ -2247,8 +2128,6 @@ final class AppModel {
         }
     }
 
-    /// The receipt's file in the temporary folder. Until the session ends, a file is kept by
-    /// its content hash, so opening the receipt again needs no new download.
     func downloadAttachment(_ attachment: ReceiptAttachment) async -> URL? {
         guard let token else {
             return nil
@@ -2265,7 +2144,6 @@ final class AppModel {
         defer { isLoading = false }
         do {
             let download = try await apiClient.downloadAttachment(attachment, token: token)
-            // A session that ended during the download must leave no receipt behind.
             guard self.token == token else {
                 return nil
             }
@@ -2335,7 +2213,6 @@ final class AppModel {
         setupToken: String? = nil,
         modules: AppModules? = nil
     ) async {
-        // A 401 here means wrong credentials, so the lock screen keeps the stored session.
         await runRequest(clearsSessionOnUnauthorized: false) {
             let response: MobileAuthIdentity
             switch mode {
@@ -2343,7 +2220,6 @@ final class AppModel {
                 do {
                     response = try await apiClient.mobileSetup(request, setupToken: setupToken)
                 } catch let error as APIErrorInfo where error.statusCode == 409 {
-                    // Setup finished elsewhere, so the sign-in screen switches to signing in.
                     status = (try? await apiClient.mobileStatus()) ?? status
                     throw error
                 }
@@ -2365,7 +2241,6 @@ final class AppModel {
             }
             clearUserScopedState()
             identity = response.withoutToken()
-            // A new account's modules apply before its tabs show.
             await savePendingModules()
             hasSession = true
         }
@@ -2400,7 +2275,6 @@ final class AppModel {
                 clearsSessionOnUnauthorized: clearsSessionOnUnauthorized
             )
         } catch is CancellationError {
-            // A view cancelled the request, as when .task(id:) restarts.
         } catch let error as URLError where error.code == .cancelled {
         } catch {
             lastError = APIErrorInfo(message: error.localizedDescription)
@@ -2423,7 +2297,6 @@ final class AppModel {
                 clearsSessionOnUnauthorized: clearsSessionOnUnauthorized
             )
         } catch is CancellationError {
-            // A view cancelled the request, as when .task(id:) restarts.
         } catch let error as URLError where error.code == .cancelled {
         } catch {
             lastError = APIErrorInfo(message: error.localizedDescription)
@@ -2462,7 +2335,6 @@ final class AppModel {
         _ = try await (ledger, organize)
     }
 
-    // The views an edit to one transaction changes. The Dashboard reloads itself for the new revision.
     private func reloadLedger(token: String) async throws {
         ledgerRevision += 1
         let client = apiClient
@@ -2471,14 +2343,11 @@ final class AppModel {
         uncategorizedCount = try await uncategorized.total
     }
 
-    // The pages loaded for the current query, after a change made elsewhere, so the
-    // list keeps its place.
     private func reloadTransactions(token: String) async throws {
         let query = transactionQuery
         transactionsLoadID += 1
         let loadID = transactionsLoadID
         let pages = loadedTransactionQuery == query ? transactions?.page ?? 1 : 1
-        // Four pages at a time, so a long scroll reloads quickly without flooding a small server.
         let client = apiClient
         let responses: [TransactionsResponse] = try await withThrowingTaskGroup(of: TransactionsResponse.self) { group in
             var responses: [TransactionsResponse] = []
@@ -2486,7 +2355,6 @@ final class AppModel {
                 if page > 4, let response = try await group.next() {
                     responses.append(response)
                 }
-                // A newer load, such as for another period, replaces this one.
                 guard loadID == transactionsLoadID else {
                     group.cancelAll()
                     return []
@@ -2501,7 +2369,6 @@ final class AppModel {
         guard loadID == transactionsLoadID else {
             return
         }
-        // The list may have shrunk, so it ends at the first page with nothing after it.
         var response = responses[0]
         for page in responses.dropFirst() where response.hasMore {
             var next = page
@@ -2534,7 +2401,6 @@ final class AppModel {
         }
     }
 
-    // Budgets also show on the Dashboard and in the Insights budget history, which reload for the new revision.
     private func reloadBudgetViews(token: String) async throws {
         ledgerRevision += 1
         if let month = budgets?.monthValue {
@@ -2570,7 +2436,6 @@ final class AppModel {
         try? FileManager.default.removeItem(at: Self.receiptDownloads)
         dashboardLoadID += 1
         transactionsLoadID += 1
-        // The superseded loads skip their own reset, which would keep Sign in disabled.
         isLoading = false
         dashboard = nil
         dashboardExcludedTagIDs = []
@@ -2635,7 +2500,6 @@ struct AppModules: Codable, Equatable {
     var portfolio: Bool
 }
 
-/// A new account's module choice that has yet to save, for that account only.
 private struct PendingModules: Codable {
     let server: String
     let userID: Int

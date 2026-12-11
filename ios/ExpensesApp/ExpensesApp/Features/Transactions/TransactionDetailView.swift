@@ -4,8 +4,6 @@ import QuickLook
 import SwiftUI
 import UIKit
 
-/// One transaction, edited in place. Each change saves at once with the full body, and
-/// saves run one after another, so each builds on the last.
 struct TransactionDetailView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -16,15 +14,11 @@ struct TransactionDetailView: View {
     @State private var loadFailed = false
     @State private var saves = FieldSaves<Field, TransactionMutationRequest>()
     @State private var dateSave: Task<Void, Never>?
-    // Text fields keep their own drafts and save when they lose focus.
     @State private var titleDraft = ""
     @State private var amountDraft = ""
     @State private var notesDraft = ""
     @State private var editingAmount = false
-    // Text a conflict kept in its field. It saves again only after the field is entered
-    // or the text changes.
     @State private var refused: [Field: String] = [:]
-    // The server's zone could not be read, so the date cannot change.
     @State private var zoneUnavailable = false
     @FocusState private var focus: Field?
     @State private var sheet: Sheet?
@@ -35,7 +29,6 @@ struct TransactionDetailView: View {
     @State private var copied = 0
     @State private var actionError: String?
 
-    // In the order entered values apply, so a category chosen after a type change stays.
     private enum Field: CaseIterable, Hashable {
         case title
         case amount
@@ -63,7 +56,6 @@ struct TransactionDetailView: View {
     var body: some View {
         ScrollViewReader { proxy in
             list
-                // A growing notes field doesn't scroll itself, so its last line follows the caret above the keyboard.
                 .onChange(of: notesDraft) {
                     if focus == .notes {
                         proxy.scrollTo(Field.notes, anchor: .bottom)
@@ -107,12 +99,10 @@ struct TransactionDetailView: View {
             }
         }
         .refreshable {
-            // Pulling down gives up the text a conflict kept.
             for field in [Field.title, .amount, .notes] where refused[field] != nil || saves.errors[field] == Self.keptAfterConflict {
                 saves.errors[field] = nil
             }
             refused = [:]
-            // The date can change once the server's zone is known.
             async let zone = model.loadServerTimeZone()
             await reload()
             zoneUnavailable = await zone == nil
@@ -121,7 +111,6 @@ struct TransactionDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .expensesScreenStyle()
         .toolbar {
-            // While a field is edited, Done takes the place of the actions.
             if focus != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done", role: .confirm) {
@@ -214,14 +203,12 @@ struct TransactionDetailView: View {
                 break
             }
         }
-        // Back can close the screen before the focused field reports losing focus.
         .onDisappear {
             commitTitle()
             commitAmount()
             commitNotes()
         }
         .task {
-            // A changed date is written in the server's zone, so the picker shows it.
             async let zone = model.loadServerTimeZone()
             await reload()
             zoneUnavailable = await zone == nil
@@ -230,8 +217,6 @@ struct TransactionDetailView: View {
             }
         }
     }
-
-    // MARK: Sections
 
     private func head(_ transaction: TransactionDetail, _ shown: TransactionMutationRequest) -> some View {
         Section {
@@ -244,7 +229,6 @@ struct TransactionDetailView: View {
                     EntryAmountField(text: $amountDraft, income: shown.type == .income)
                         .focused($focus, equals: .amount)
                         .onAppear {
-                            // A refused amount waits to be entered again.
                             if refused[.amount] == nil {
                                 focus = .amount
                             }
@@ -285,8 +269,6 @@ struct TransactionDetailView: View {
             .pickerStyle(.menu)
             .fieldError(saves.errors[.type])
 
-            // The stored time shows as the server stored it, wherever the device is. Until
-            // its zone is known, a time picked here could save on another day.
             VStack(alignment: .leading, spacing: Spacing.xs) {
                 DatePicker("Date", selection: dateSelection(shown))
                     .environment(\.timeZone, model.serverTimeZone ?? .current)
@@ -385,7 +367,6 @@ struct TransactionDetailView: View {
                 }
             }
 
-            // Tracking starts from ⋯, so the row shows only once tracked.
             if shown.type == .expense, let durable = transaction.durablePurchase {
                 Button {
                     sheet = .durable
@@ -420,8 +401,6 @@ struct TransactionDetailView: View {
         .expensesRowBackground()
     }
 
-    // An expense lists what paid it back; a reimbursement lists where it went and
-    // allocates the rest.
     @ViewBuilder
     private func reimbursements(_ transaction: TransactionDetail) -> some View {
         if let reimbursements = model.transactionReimbursements {
@@ -497,8 +476,6 @@ struct TransactionDetailView: View {
         }
     }
 
-    // MARK: Values
-
     private func shown(_ transaction: TransactionDetail) -> TransactionMutationRequest {
         saves.shown(TransactionMutationRequest(transaction, serverTimeZone: model.serverTimeZone))
     }
@@ -524,21 +501,14 @@ struct TransactionDetailView: View {
         }
     }
 
-    // MARK: Saving
-
     private static var keptAfterConflict: String { AppLanguage.text("This transaction changed elsewhere, so this wasn't saved. Edit it again to save, or pull down to discard it.") }
 
     private func save(_ field: Field, _ change: ((inout TransactionMutationRequest) -> Void)?) {
         saves.save(field, stored: { transaction.map { TransactionMutationRequest($0, serverTimeZone: model.serverTimeZone) } }, commit: { body in
             if let saved = await model.updateTransaction(id: transactionID, body: body) {
-                // A save after another transaction opened builds on this one, so it sends
-                // the version the server saved.
                 body.expectedUpdatedAt = saved.updatedAt
                 return nil
             }
-            // Another device saved first: the refused values are dropped, so no later save
-            // sends them again, and the fields show the other version. Refused text stays
-            // in its field, as does a field being typed in.
             if let error = model.lastError, error.statusCode == 409 {
                 let dropped = saves.discardSending(error.message)
                 if dropped.contains(.date) {
@@ -550,8 +520,6 @@ struct TransactionDetailView: View {
                     refused[field] = draft(field)
                 }
                 if let transaction {
-                    // A field in focus keeps its text only if it was typed in. Untouched,
-                    // it would save the version this screen had over the other one.
                     let sent = [Field.title: body.title, .amount: AppFormatters.amountInput(body.amountCents), .notes: body.description ?? ""]
                     let typing = focus.flatMap { draft($0) != sent[$0] ? [$0] : nil } ?? []
                     fillDrafts(transaction, keeping: Set(refused.keys).union(typing))
@@ -564,7 +532,6 @@ struct TransactionDetailView: View {
         }, change)
     }
 
-    // The picker reports each step, so the date saves once it rests.
     private func dateSelection(_ shown: TransactionMutationRequest) -> Binding<Date> {
         Binding(
             get: { shown.occurredAt },
@@ -573,8 +540,6 @@ struct TransactionDetailView: View {
                 dateSave?.cancel()
                 dateSave = Task {
                     try? await Task.sleep(for: .milliseconds(800))
-                    // Saves the value entered above, so a refused save that carried it
-                    // meanwhile drops it.
                     if !Task.isCancelled {
                         save(.date, nil)
                     }
@@ -598,7 +563,6 @@ struct TransactionDetailView: View {
         }
     }
 
-    /// Refused text is not sent again as it stands.
     private func waits(_ field: Field) -> Bool {
         refused[field].map { $0 == draft(field) } ?? false
     }
@@ -628,7 +592,6 @@ struct TransactionDetailView: View {
             return
         }
         editingAmount = false
-        // The drafts take the form a save sends, which tells typed text from untouched text.
         amountDraft = AppFormatters.amountInput(cents)
         refused[.amount] = nil
         if cents != shown(transaction).amountCents || saves.errors[.amount] != nil {
@@ -668,7 +631,6 @@ struct TransactionDetailView: View {
 
     private func reload() async {
         loadFailed = false
-        // A transaction opened again shows its last copy while it loads.
         if let transaction {
             fillDrafts(transaction, keeping: Set(refused.keys))
         }
@@ -681,7 +643,6 @@ struct TransactionDetailView: View {
     }
 
     private func fillDrafts(_ transaction: TransactionDetail, keeping typed: Set<Field>) {
-        // A value still to save stays in its field.
         let shown = shown(transaction)
         if !typed.contains(.title) {
             titleDraft = shown.title
@@ -695,8 +656,6 @@ struct TransactionDetailView: View {
     }
 }
 
-/// Receipts as provenance: a capped preview of one file, its name and size, and a strip
-/// of thumbnails when there are several.
 private struct ReceiptsSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -721,7 +680,6 @@ private struct ReceiptsSection: View {
 
     private enum Thumbnail {
         case image(UIImage)
-        // A PDF, or an image that could not be loaded.
         case unavailable
     }
 
@@ -833,7 +791,6 @@ private struct ReceiptsSection: View {
             .task(id: files.map(\.id)) {
                 await loadThumbnails()
             }
-            // Checks for read items until no receipt is being read.
             .task(id: isReading) {
                 guard isReading else {
                     return
@@ -874,10 +831,8 @@ private struct ReceiptsSection: View {
         itemsSection
     }
 
-    /// The lines of every read receipt, in receipt order, with each read's progress or failure.
     @ViewBuilder
     private var itemsSection: some View {
-        // Items stay visible while their receipt is read again.
         let readFiles = files.filter { !$0.items.isEmpty }
         let items = readFiles.flatMap(\.items)
         let failed = files.filter { $0.itemsStatus != .reading && $0.itemsError != nil }
@@ -964,8 +919,6 @@ private struct ReceiptsSection: View {
         return "\(renameError)\n\(scope)"
     }
 
-    /// The product, with the receipt's label under it when it reads differently; the total,
-    /// with the quantity and unit price under it.
     private func itemRow(_ item: ReceiptItem) -> some View {
         TrailingRow {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
@@ -998,8 +951,6 @@ private struct ReceiptsSection: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// A small arrow for a price that rose or fell since the last receipt, with the old price
-    /// in its label.
     @ViewBuilder
     private func priceChange(_ item: ReceiptItem) -> some View {
         if let previous = item.previousPriceCents, let now = item.unitPriceCents ?? Optional(item.amountCents), previous != now {
@@ -1010,7 +961,6 @@ private struct ReceiptsSection: View {
         }
     }
 
-    // Decimals as in the euro amounts beside it: "0,532 kg"; a count needs no unit: "2".
     private static func quantityText(_ quantity: Double, unit: String?) -> String {
         let number = quantity.formatted(.number.locale(Locale(identifier: "de_DE")))
         guard let unit, unit != "pcs" else {
@@ -1095,7 +1045,6 @@ private struct ReceiptsSection: View {
                 thumbnails[file.id] = .unavailable
                 continue
             }
-            // Without the server's preview, the original image stands in.
             if let data = await model.attachmentThumbnail(file), let image = UIImage(data: data) {
                 thumbnails[file.id] = .image(image)
             } else if let url = await model.downloadAttachment(file),
@@ -1103,7 +1052,6 @@ private struct ReceiptsSection: View {
             {
                 thumbnails[file.id] = .image(image)
             } else if !Task.isCancelled {
-                // A cancelled load is left to the next one.
                 thumbnails[file.id] = .unavailable
             }
         }
@@ -1113,7 +1061,6 @@ private struct ReceiptsSection: View {
         file.mimeType.hasPrefix("image/")
     }
 
-    // A replacement swaps the file in one request, so it also works at the receipt limit.
     private func upload(_ receipt: ReceiptUpload) async {
         let target = replacing
         replacing = nil
@@ -1123,7 +1070,6 @@ private struct ReceiptsSection: View {
         if await model.uploadReceipt(receipt, transactionID: transaction.id, replacing: target?.id) {
             uploaded += 1
             if target == nil {
-                // Receipts list newest first.
                 selected = 0
             }
         } else {
@@ -1131,7 +1077,6 @@ private struct ReceiptsSection: View {
         }
     }
 
-    // Images open like a photo; other files open in Quick Look.
     private func open(_ file: ReceiptAttachment) async {
         error = nil
         if isImage(file) {
@@ -1162,7 +1107,6 @@ private struct ReceiptsSection: View {
             product: product,
             transactionID: transaction.id
         )) {
-            // The alert opens again with the typed name and the reason.
             renameError = model.lastError?.message ?? AppLanguage.text("Unable to rename the product.")
             renaming = target
         }
@@ -1176,8 +1120,6 @@ private struct ReceiptsSection: View {
     }
 }
 
-/// An image receipt on its own, like a photo. It opens on the preview at once and sharpens
-/// when the original arrives; pinch or double-tap to zoom, swipe down to close.
 private struct ReceiptPhotoView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -1239,7 +1181,6 @@ private struct ReceiptPhotoView: View {
         .preferredColorScheme(.dark)
         .task {
             if let url = await model.downloadAttachment(file),
-               // Sharp enough to read when zoomed, at a fraction of a full decode.
                let image = await downsampledImage(at: url, maxPixels: 4096)
             {
                 original = .loaded(url, image)
@@ -1250,8 +1191,6 @@ private struct ReceiptPhotoView: View {
     }
 }
 
-/// The image at `url`, upright and at most `maxPixels` on its longer side. Decoding a large
-/// photo in full would take hundreds of megabytes.
 private func downsampledImage(at url: URL, maxPixels: Int) async -> UIImage? {
     await Task.detached(priority: .userInitiated) {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
@@ -1267,7 +1206,6 @@ private func downsampledImage(at url: URL, maxPixels: Int) async -> UIImage? {
     }.value
 }
 
-/// An image fitted to the view that zooms with a pinch or a double tap.
 struct ZoomableImage: UIViewRepresentable {
     let image: UIImage
 
@@ -1325,7 +1263,6 @@ struct ZoomableImage: UIViewRepresentable {
     }
 }
 
-/// Spreads an expense's cost over the time it is used.
 private struct DurableSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -1347,19 +1284,16 @@ private struct DurableSheet: View {
         (days: 1095, label: AppLanguage.text("3 years")),
         (days: 1825, label: AppLanguage.text("5 years")),
     ]
-    // The lifespan picker's tag for a number of days typed in.
     private static let custom = 0
 
     static func lifespanLabel(_ days: Int) -> String {
         lifespans.first { $0.days == days }?.label ?? "\(days) days"
     }
 
-    /// An item with an end date still to come is in use, as on the server.
     static func hasEnded(_ endedOn: Date) -> Bool {
         AppFormatters.isoDay(endedOn) <= AppFormatters.isoDay(.now)
     }
 
-    /// The planned cost per day, or the actual one over the days owned once the item has ended.
     static func perDay(_ amountCents: Int, days: Int, acquiredOn: Date, endedOn: Date?) -> Int {
         let ended = endedOn.flatMap { hasEnded($0) ? $0 : nil }
         let owned = ended.map { max(1, Calendar.current.dateComponents([.day], from: acquiredOn, to: $0).day!) } ?? days
@@ -1494,7 +1428,6 @@ private struct DurableSheet: View {
     }
 }
 
-/// Finds expenses this reimbursement can pay back and allocates to them.
 private struct AllocationSearchSection: View {
     @Environment(AppModel.self) private var model
 
@@ -1547,8 +1480,6 @@ private struct AllocationSearchSection: View {
                         .foregroundStyle(.secondary)
                 }
                 ForEach(results) { result in
-                    // The row opens the Allocate menu; what is left to pay back leads, as it is
-                    // the figure that matters when allocating.
                     Menu {
                         AllocationAmountItems(
                             expenseCents: result.expense.amountCents,
@@ -1569,7 +1500,6 @@ private struct AllocationSearchSection: View {
                                     .foregroundStyle(.secondary)
                             }
                         } trailing: {
-                            // "left", so the figure doesn't read as the expense's amount.
                             HStack(spacing: Spacing.xs) {
                                 AmountText(result.remainingUnreimbursedCents)
                                 Text("left")
@@ -1604,7 +1534,6 @@ private struct AllocationSearchSection: View {
         }
     }
 
-    /// A rejected amount opens the prompt again with what was entered and why.
     private func allocateEntered(_ result: ReimbursementExpenseSearchItem, cents: Int) async {
         if await model.saveReimbursementAllocation(reimbursementID: transactionID, expenseID: result.expense.id, amountCents: cents) {
             await search()
@@ -1615,8 +1544,6 @@ private struct AllocationSearchSection: View {
     }
 }
 
-/// Remaining, Half and Third of the expense, then Other Amount…. Saving replaces the pair's
-/// allocation, so the most it can hold is what it has plus what is left.
 private struct AllocationAmountItems: View {
     @Environment(AppModel.self) private var model
 
@@ -1633,7 +1560,6 @@ private struct AllocationAmountItems: View {
         Button("Other Amount…", action: other)
     }
 
-    /// The amount typed into Other Amount…, when it is above zero and fits.
     static func enteredCents(_ text: String, maxCents: Int) -> Int? {
         guard let cents = AppFormatters.parseAmountCents(text), cents > 0, cents <= maxCents else {
             return nil
@@ -1652,7 +1578,6 @@ private struct AllocationAmountItems: View {
     }
 }
 
-/// The expense's reimbursed total. Its menu allocates from a reimbursement with money left.
 private struct ReimbursedRow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -1665,7 +1590,6 @@ private struct ReimbursedRow: View {
     @State private var error: String?
 
     var body: some View {
-        // A server that can't list open reimbursements shows only the total.
         if let open = model.openReimbursements?.results {
             Menu {
                 if open.isEmpty {
@@ -1685,7 +1609,6 @@ private struct ReimbursedRow: View {
                         }
                     } label: {
                         Text(entry.reimbursement.title ?? AppLanguage.text("Reimbursement"))
-                        // The date tells apart reimbursements with the same title, such as monthly transfers.
                         Text("\(model.amountString(entry.remainingToAllocateCents)) left from \(AppFormatters.shortDay(AppFormatters.localDay(entry.reimbursement.date)))")
                     }
                     .disabled(entry.suggestedAmountCents <= 0)
@@ -1736,7 +1659,6 @@ private struct ReimbursedRow: View {
         }
     }
 
-    /// A rejected amount opens the prompt again with what was entered and why.
     private func allocateEntered(_ entry: OpenReimbursement, cents: Int) async {
         if !(await model.saveReimbursementAllocation(reimbursementID: entry.reimbursement.id, expenseID: transaction.id, amountCents: cents)) {
             amountError = model.lastError?.message ?? AppLanguage.text("Unable to save allocation.")
@@ -1745,7 +1667,6 @@ private struct ReimbursedRow: View {
     }
 }
 
-/// A receipt item whose product name is being edited.
 private struct RenamingItem: Identifiable {
     let attachmentID: Int
     let item: ReceiptItem

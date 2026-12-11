@@ -1,8 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// The root screen without a session: server address, then sign in, create an
-/// account, or create the first admin account on a new server.
 struct SignInView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -12,7 +10,6 @@ struct SignInView: View {
     @State private var setupToken = ""
     @State private var createsAccount = false
     @State private var tracks = Tracks.expenses
-    // The last status check failed. Until a check finishes, the screen shows progress.
     @State private var statusCheckFailed = false
     @FocusState private var focusedField: Field?
 
@@ -23,7 +20,6 @@ struct SignInView: View {
         case setupToken
     }
 
-    // What a new account tracks, as the web's setup and sign-up ask.
     private enum Tracks: CaseIterable {
         case expenses
         case portfolio
@@ -37,7 +33,6 @@ struct SignInView: View {
             }
         }
 
-        /// The modules to save; nil keeps the server's default, Expenses alone.
         var modules: AppModules? {
             switch self {
             case .expenses: nil
@@ -178,10 +173,8 @@ struct SignInView: View {
         .onAppear {
             server = model.baseURLString
         }
-        // A rejected sign-in stays readable until the user edits what it rejected.
         .onChange(of: username) { model.lastError = nil }
         .onChange(of: password) { model.lastError = nil }
-        // The server may have finished setup since its status was last read.
         .task {
             if model.status == nil {
                 await checkStatus()
@@ -195,7 +188,6 @@ struct SignInView: View {
         setupToken.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    // A new address replaces the old server's session state, so it applies on submit only.
     private func connect() async {
         let address = server.trimmingCharacters(in: .whitespacesAndNewlines)
         if address != model.baseURLString {

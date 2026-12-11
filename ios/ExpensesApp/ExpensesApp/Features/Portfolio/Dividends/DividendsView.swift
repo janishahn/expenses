@@ -1,7 +1,5 @@
-// Owner: D
 import SwiftUI
 
-/// Dividends by year: summary, chart by security, dividend income and payments by month.
 struct DividendsView: View {
     @Environment(AppModel.self) private var model
 
@@ -54,16 +52,13 @@ struct DividendsView: View {
         .task(id: model.portfolio.revision) {
             await load()
         }
-        // Deleting a year's last booking can take the year out of reach.
         .onChange(of: pageYears) { _, years in
-            // A failed refresh keeps the chosen year.
             if case .success = loaded {
                 year = min(max(year, years.lowerBound), years.upperBound)
             }
         }
     }
 
-    /// The page's data once every part it needs has loaded; the estimate may fail on its own.
     private var loaded: Result<DividendsPage, APIErrorInfo>? {
         guard let dividends, let feesTaxes, let bookings, let depots = model.portfolio.depots else {
             return nil

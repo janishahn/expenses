@@ -1,16 +1,12 @@
 import Charts
 import SwiftUI
 
-/// Which depots a page's figures cover, as a toolbar menu: All Depots (every real depot), one
-/// real depot, the paper depots after a divider, then Manage Depots…. It shows only with more
-/// than one depot or a paper one, as on the web.
 struct DepotScopeMenu: View {
     @Environment(\.portfolioNavigator) private var navigator
 
     let depots: [PortfolioAccount]
     @Binding var scope: Int?
 
-    /// Whether a page offers a choice of depots at all.
     static func offers(_ depots: [PortfolioAccount]) -> Bool {
         depots.count > 1 || depots.contains(where: \.isPaper)
     }
@@ -43,10 +39,8 @@ struct DepotScopeMenu: View {
     }
 }
 
-/// The ranges as a segmented control, with Custom's window under it as a button that edits it.
 struct PortfolioRangePicker: View {
     @Binding var selection: PortfolioRangeSelection
-    /// `PortfolioRange.chartRanges` for a chart without Custom.
     var ranges: [PortfolioRange] = PortfolioRange.allCases
     @State private var editingWindow = false
 
@@ -78,9 +72,6 @@ struct PortfolioRangePicker: View {
     }
 }
 
-/// The ranges as a native segmented control whose segments are as wide as their labels, so
-/// "Custom" reads in full beside "1D"; SwiftUI's segmented picker makes every segment as wide
-/// as the others.
 private struct RangeSegments: UIViewRepresentable {
     let ranges: [PortfolioRange]
     let selection: PortfolioRange
@@ -130,15 +121,12 @@ private struct RangeWindowSheet: View {
     }
 
     var body: some View {
-        // Days are local noon, so the bounds are too: before noon `Date.now` is earlier than
-        // today's day.
         let today = PortfolioDay.toLocal(PortfolioDay.today)
         NavigationStack {
             Form {
                 DatePicker("From", selection: $start, in: ...today, displayedComponents: .date)
                 DatePicker("To", selection: $end, in: min(start, today)...today, displayedComponents: .date)
             }
-            // "20 Nov 2026", as the app writes days, whatever the device's region.
             .environment(\.locale, AppFormatters.displayLocale)
             .navigationTitle("Custom Range")
             .navigationBarTitleDisplayMode(.inline)
@@ -161,8 +149,6 @@ private struct RangeWindowSheet: View {
     }
 }
 
-/// A security's glyph: its company logo when the server has one, else its kind's symbol in
-/// the security's palette color. A security of unknown kind shows a coin.
 struct SecurityGlyph: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -179,7 +165,6 @@ struct SecurityGlyph: View {
                     .scaledToFit()
                     .frame(width: logoSize, height: logoSize)
                     .clipShape(.rect(cornerRadius: 5))
-                    // Where the symbol would be.
                     .centeredOnFirstLine(.callout)
             } else {
                 Image(systemName: symbol)
@@ -205,8 +190,6 @@ struct SecurityGlyph: View {
     }
 }
 
-/// A row for a security: its glyph and name, a trailing figure, and an optional line below,
-/// in the `TrailingRow` anatomy.
 struct SecurityRow<Trailing: View, Below: View>: View {
     let instrument: PortfolioInstrument
     @ViewBuilder let trailing: Trailing
@@ -233,8 +216,6 @@ extension SecurityRow where Below == EmptyView {
     }
 }
 
-/// A gain or loss: income green with "+" when positive, ink with "−" when negative, never
-/// red. Hidden with the other amounts.
 struct GainText: View {
     @Environment(\.colorScheme) private var scheme
 
@@ -252,12 +233,9 @@ struct GainText: View {
     }
 }
 
-/// A change in percent to one decimal, toned like a gain: "+0,6 %", "−1,2 %". Percentages
-/// stay visible while amounts are hidden, as on the web.
 struct PercentChangeText: View {
     @Environment(\.colorScheme) private var scheme
 
-    /// 0.006 for 0,6 %.
     let fraction: Double
 
     init(_ fraction: Double) {
@@ -272,7 +250,6 @@ struct PercentChangeText: View {
     }
 }
 
-/// A price per share, exact, hidden like an amount while amounts are hidden.
 struct PriceText: View {
     @Environment(AppModel.self) private var model
 
@@ -295,8 +272,6 @@ struct PriceText: View {
     }
 }
 
-// MARK: - Date axis
-
 private enum DateAxisUnit {
     case hour
     case weekday
@@ -305,16 +280,11 @@ private enum DateAxisUnit {
     case year
 }
 
-/// About four labels where a new day, month or year starts, or evenly spaced days across a
-/// few weeks. Month labels fall on the starts of quarters or half-years, so January is one,
-/// and it names its year when the dates cross one. Daily dates are API days (UTC midnight);
-/// intraday ones are moments, labeled on the device's clock.
 func portfolioDateAxis(_ dates: [Date], daily: Bool) -> some AxisContent {
     let ticks = portfolioDateTicks(dates, daily: daily)
     let labels = Dictionary(ticks.map { (dates[$0.index], $0.label) }) { first, _ in first }
     return AxisMarks(values: ticks.map { dates[$0.index] }) { value in
         AxisGridLine()
-        // A label on the last point ends there, clear of the amount axis beside it.
         AxisValueLabel(anchor: value.as(Date.self) == dates.last ? .topTrailing : nil, collisionResolution: .greedy) {
             if let date = value.as(Date.self), let label = labels[date] {
                 Text(label)
@@ -323,7 +293,6 @@ func portfolioDateAxis(_ dates: [Date], daily: Bool) -> some AxisContent {
     }
 }
 
-/// The labelled dates of `portfolioDateAxis`, by index, for charts plotted by index.
 func portfolioDateTicks(_ dates: [Date], daily: Bool) -> [(index: Int, label: String)] {
     let span = dates.first.flatMap { first in dates.last.map { $0.timeIntervalSince(first) } } ?? 0
     let calendar = daily ? CalendarMonth.calendar : Calendar.current
@@ -353,8 +322,6 @@ func portfolioDateTicks(_ dates: [Date], daily: Bool) -> [(index: Int, label: St
         switch unit {
         case .day:
             true
-        // As the web does, the first point is labelled too when it starts an hour or the range
-        // spans days, so a morning or a week keeps a label at its start.
         case .hour:
             index == 0 ? calendar.component(.minute, from: dates[0]) == 0
                 : calendar.component(.hour, from: dates[index]) != calendar.component(.hour, from: dates[index - 1])
@@ -369,12 +336,9 @@ func portfolioDateTicks(_ dates: [Date], daily: Bool) -> [(index: Int, label: St
         let every = [1, 2, 3, 6, 12].first { every in months.count(where: { ($0 - 1) % every == 0 }) <= 4 } ?? 12
         ticks = zip(ticks, months).filter { ($0.1 - 1) % every == 0 }.map(\.0)
     } else {
-        // A week's short weekday names all fit; other units keep about four labels.
         let step = max(1, Int((Double(ticks.count) / (unit == .weekday ? 6 : 4)).rounded(.up)))
         ticks = ticks.enumerated().filter { $0.offset % step == 0 }.map(\.element)
     }
-    // Too few points for a new month or year to start (two closes a year apart, say): label the
-    // first and last point themselves.
     if ticks.isEmpty, !dates.isEmpty {
         return Set([0, dates.count - 1]).sorted().map { ($0, daily ? AppFormatters.portfolioShortDate(dates[$0]) : labels[$0]) }
     }
@@ -382,7 +346,6 @@ func portfolioDateTicks(_ dates: [Date], daily: Bool) -> [(index: Int, label: St
 }
 
 extension DateFormatter {
-    /// Month and weekday names in the app’s language.
     static var localizedSymbols: DateFormatter {
         let formatter = DateFormatter()
         formatter.locale = AppFormatters.displayLocale
@@ -392,12 +355,10 @@ extension DateFormatter {
 }
 
 extension AppModel {
-    /// A price for accessibility values and other plain strings, hidden in privacy mode.
     func priceString(_ micros: Int) -> String {
         amountsHidden ? AppLanguage.text("Hidden amount") : AppFormatters.price(micros)
     }
 
-    /// A signed amount for accessibility values and other plain strings, hidden in privacy mode.
     func signedAmountString(_ cents: Int, decimals: Bool = true) -> String {
         amountsHidden ? AppLanguage.text("Hidden amount") : AppFormatters.signedEuros(cents, decimals: decimals)
     }

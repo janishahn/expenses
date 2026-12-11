@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Deleted transactions, to restore or delete forever.
 struct TrashView: View {
     @Environment(AppModel.self) private var model
     @State private var loadFailed = false
@@ -19,7 +18,6 @@ struct TrashView: View {
                     }
                     .listRowBackground(Color.clear)
                 } else {
-                    // Trash lists the newest deletion first, so its sections are deletion days.
                     ForEach(dayRuns(response.transactions) { Calendar.current.startOfDay(for: $0.deletedAt ?? .now) }, id: \.rows[0].id) { run in
                         Section(Self.deletedHeader(run.date)) {
                             ForEach(run.rows) { row in
@@ -36,7 +34,6 @@ struct TrashView: View {
                                 if selecting {
                                     label
                                 } else {
-                                    // A tap offers the row's actions, since a deleted transaction has no detail screen.
                                     Menu {
                                         Button("Restore", systemImage: "arrow.uturn.backward") {
                                             Task { await restore([row.id]) }
@@ -147,7 +144,6 @@ struct TrashView: View {
         selecting = false
     }
 
-    /// "Deleted today", "Deleted yesterday", "Deleted Wed 3 Dec".
     private static func deletedHeader(_ day: Date) -> String {
         if Calendar.current.isDateInToday(day) {
             return AppLanguage.text("Deleted today")
@@ -155,7 +151,6 @@ struct TrashView: View {
         if Calendar.current.isDateInYesterday(day) {
             return AppLanguage.text("Deleted yesterday")
         }
-        // A local day, unlike the UTC calendar days `bookingDay` reads.
         let style = Date.FormatStyle(locale: AppFormatters.displayLocale).weekday(.abbreviated).day().month(.abbreviated)
         let sameYear = Calendar.current.isDate(day, equalTo: .now, toGranularity: .year)
         return AppLanguage.text("Deleted \(day.formatted(sameYear ? style : style.year()))")

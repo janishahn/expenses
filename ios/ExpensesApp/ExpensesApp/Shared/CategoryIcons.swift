@@ -1,14 +1,11 @@
 import SwiftUI
 
-// A category's symbol in its color, as list rows show it. No category shows the Uncategorized
-// category's receipt, in gray.
 struct CategoryGlyph: View {
     @Environment(\.colorScheme) private var scheme
 
     let categoryID: Int?
     let iconKey: String?
     let name: String?
-    /// The category's palette slot.
     let color: Int?
 
     var body: some View {
@@ -34,7 +31,6 @@ struct CategoryIconOption: Identifiable {
 let defaultCategoryIconKey = "currency-circle-dollar"
 
 extension String {
-    /// Only call this for category names. The reserved name is stored in English.
     var categoryDisplayName: String {
         lowercased() == "uncategorized" ? AppLanguage.text("Uncategorized") : self
     }
@@ -231,7 +227,6 @@ private let additionalCategorySymbolNames: [String: String] = [
     "x-square": "xmark.square",
 ]
 
-// Every icon the app can draw: the curated ones first, then the rest by name.
 let allCategoryIconOptions = categoryIconOptions + additionalCategorySymbolNames.keys
     .filter { key in !categoryIconOptions.contains { $0.key == key } }
     .sorted()
@@ -241,7 +236,6 @@ let allCategoryIconOptions = categoryIconOptions + additionalCategorySymbolNames
         return CategoryIconOption(key: key, untranslatedLabel: label, symbolName: additionalCategorySymbolNames[key]!)
     }
 
-/// "Housing" for a curated icon, or "Shopping bag" from the key "shopping-bag".
 func categoryIconLabel(_ key: String) -> String {
     if let option = allCategoryIconOptions.first(where: { $0.key == key }) {
         return option.label
@@ -264,7 +258,6 @@ func categorySymbolName(for key: String?) -> String {
     return categoryIconOption(for: key)?.symbolName ?? additionalCategorySymbolNames[key] ?? "dollarsign.circle"
 }
 
-// A category without its own icon gets one from its name, as on the web.
 private let categoryIconHints: [(pattern: String, key: String)] = [
     ("uncategorized", "receipt"),
     ("restaurant|dining|takeaway|brunch", "fork-knife"),

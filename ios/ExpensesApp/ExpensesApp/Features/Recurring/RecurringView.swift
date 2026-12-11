@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// Recurring rules as monthly commitments, or as an audit of what the expenses cost
-/// over time.
 struct RecurringView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -49,7 +47,6 @@ struct RecurringView: View {
 
     @ViewBuilder
     private func content(_ recurring: RecurringResponse) -> some View {
-        // The audit counts what the rules cost now, as the server's totals do.
         let expenses = recurring.rules.filter { $0.type == .expense && !$0.ended }
         if recurring.rules.isEmpty {
             empty(AppLanguage.text("No recurring rules yet"))
@@ -219,7 +216,6 @@ struct RecurringView: View {
     }
 }
 
-/// A rule in a list: its category glyph, name, how often and when next, and amount.
 private struct RecurringRuleRow: View {
     @Environment(\.colorScheme) private var scheme
 
@@ -233,8 +229,6 @@ private struct RecurringRuleRow: View {
                 Text(rule.label)
                 let next = AppLanguage.text("Next \(AppFormatters.shortDay(AppFormatters.localDay(rule.nextOccurrence)))")
                 let full = AppLanguage.text("\(next), then \(rule.intervalUnit.repeats(rule.intervalCount).lowercased())")
-                // "Next 5 Dec, then every month"; the cadence goes first when the row is narrow, and
-                // the whole phrase wraps at the largest text sizes.
                 ViewThatFits(in: .horizontal) {
                     Text(full).lineLimit(1)
                     Text(next).lineLimit(1)
@@ -251,7 +245,6 @@ private struct RecurringRuleRow: View {
     }
 }
 
-/// What the recurring expenses cost per year, by category.
 private struct AnnualMixSection: View {
     let rules: [RecurringRule]
     let totalCents: Int

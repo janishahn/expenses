@@ -177,4 +177,16 @@ final class APIContractTests: XCTestCase {
             XCTAssertNoThrow(try check(data), name)
         }
     }
+
+    func testAPlusInAQueryReachesTheServerAsAPlus() throws {
+        var components = URLComponents()
+        components.path = "/api/transactions"
+        components.queryItems = [URLQueryItem(name: "q", value: "C++ & more")]
+        let client = ExpensesAPIClient(baseURL: URL(string: "http://localhost:8000"))
+
+        let url = try client.urlKeepingPlusSigns(components.string!)
+
+        let query = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: true)?.percentEncodedQuery)
+        XCTAssertEqual(query.replacingOccurrences(of: "+", with: " ").removingPercentEncoding, "q=C++ & more")
+    }
 }

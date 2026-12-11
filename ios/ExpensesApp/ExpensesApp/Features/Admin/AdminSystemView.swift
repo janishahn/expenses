@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// The server's version and environment, and where its database and logs live.
 struct AdminSystemView: View {
     @Environment(AppModel.self) private var model
 
@@ -43,7 +42,6 @@ struct AdminSystemView: View {
         }
     }
 
-    // A path is too long to sit beside its label.
     private func file(_ title: String, detail: String) -> some View {
         VStack(alignment: .leading, spacing: Spacing.xxs) {
             Text(title)

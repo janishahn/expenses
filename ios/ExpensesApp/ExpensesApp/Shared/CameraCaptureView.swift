@@ -45,7 +45,6 @@ struct CameraCaptureView: UIViewControllerRepresentable {
 }
 
 enum ReceiptImageProcessor {
-    /// Runs off the main thread: scaling and encoding a full-size photo takes a noticeable moment.
     static func jpegData(from image: UIImage) async -> Data? {
         await Task.detached(priority: .userInitiated) { encode(image) }.value
     }
@@ -55,8 +54,6 @@ enum ReceiptImageProcessor {
         let size = image.size
         let scale = min(1, maxDimension / max(size.width, size.height))
         let targetSize = CGSize(width: size.width * scale, height: size.height * scale)
-        // One pixel per point; the screen's scale would triple the size. A receipt needs no
-        // HDR, and a standard-range JPEG is smaller and opens anywhere.
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.preferredRange = .standard

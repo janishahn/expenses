@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// One template, edited in place. Each change saves the whole template, and saves run
-/// one after another, so each builds on the last.
 struct TemplateDetailView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -19,7 +17,6 @@ struct TemplateDetailView: View {
     @State private var deleting = false
     @State private var deleteError: String?
 
-    // In the order entered values apply, so a category chosen after a type change stays.
     private enum Field: CaseIterable, Hashable {
         case name
         case type
@@ -94,7 +91,6 @@ struct TemplateDetailView: View {
                 commitName()
             }
         }
-        // Back can close the screen before the field reports losing focus.
         .onDisappear {
             commitName()
         }
@@ -107,8 +103,6 @@ struct TemplateDetailView: View {
             nameDraft = template?.name ?? ""
         }
     }
-
-    // MARK: Sections
 
     private var head: some View {
         Section {
@@ -216,8 +210,6 @@ struct TemplateDetailView: View {
         .expensesRowBackground()
     }
 
-    // MARK: Saving
-
     private func shown(_ template: TemplateRow) -> TemplateMutationRequest {
         saves.shown(TemplateMutationRequest(template))
     }
@@ -232,8 +224,6 @@ struct TemplateDetailView: View {
         }, change)
     }
 
-    // A template's category must match its type, so a new type takes that type's first
-    // category.
     private func changeType(_ next: TransactionKind, _ shown: TemplateMutationRequest) {
         guard next != shown.type else {
             return

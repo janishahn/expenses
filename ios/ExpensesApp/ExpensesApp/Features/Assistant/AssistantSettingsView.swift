@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// How long the server keeps chats after their last message. Saves as soon as it changes.
 struct AssistantSettingsView: View {
     @Environment(AppModel.self) private var model
 

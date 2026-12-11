@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// Automatic categorization. Both settings save as soon as they change; a failed save
-/// keeps the entered value next to the error.
 struct CategorizationSettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -48,7 +46,6 @@ struct CategorizationSettingsView: View {
                             keyboard: .numberPad,
                             confirm: AppLanguage.text("Save")
                         ) { raw in
-                            // The server may hold a fractional value; leaving it unchanged keeps it.
                             if raw.trimmingCharacters(in: .whitespaces) == shown {
                                 if error != nil {
                                     enteredThreshold = threshold
@@ -89,7 +86,6 @@ struct CategorizationSettingsView: View {
         .refreshable {
             await load()
         }
-        // Training takes seconds; the status follows it until it settles.
         .task(id: training) {
             while training {
                 try? await Task.sleep(for: .seconds(2))
@@ -141,7 +137,6 @@ struct CategorizationSettingsView: View {
                         .foregroundStyle(ExpensesTheme.expense(for: scheme))
                 }
             case .untrained:
-                // A status line, so it reads as a sentence.
                 // ast-grep-ignore: ios-title-case
                 Label("Waiting for the first training", systemImage: "hourglass")
                     .foregroundStyle(.secondary)
@@ -151,7 +146,6 @@ struct CategorizationSettingsView: View {
         .font(.subheadline)
     }
 
-    /// The state, then one muted line for each fact about it.
     private func facts(_ state: String, _ lines: String?...) -> some View {
         VStack(alignment: .leading, spacing: Spacing.xxs) {
             Text(state)
@@ -183,7 +177,6 @@ struct CategorizationSettingsView: View {
     }
 }
 
-/// A label whose icon stays beside the first line when the title runs to several lines.
 private struct FirstLineLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.m) {

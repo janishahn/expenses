@@ -1,7 +1,6 @@
 import SwiftUI
 
 extension MatchType {
-    /// "contains", "starts with", "equals", "matches".
     var phrase: String {
         switch self {
         case .contains:
@@ -16,12 +15,10 @@ extension MatchType {
     }
 }
 
-/// "contains “edeka”".
 func titleCondition(_ matchType: MatchType, _ value: String) -> String {
     "\(matchType.phrase) “\(value)”"
 }
 
-/// A rule's amount bounds: "at least 5,00 €", "5,00 € – 30,00 €", "at most 30,00 €", or Any.
 struct AmountCondition: View {
     let min: Int?
     let max: Int?
@@ -45,7 +42,6 @@ struct AmountCondition: View {
     }
 }
 
-/// How a rule matches the title, and the text it looks for.
 struct TitlePopover: View {
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focused: Bool
@@ -90,7 +86,6 @@ struct TitlePopover: View {
     }
 }
 
-/// The amounts a rule applies between. An empty field leaves that side open.
 struct AmountRangePopover: View {
     @Environment(\.dismiss) private var dismiss
     @State private var minText: String
@@ -141,7 +136,6 @@ struct AmountRangePopover: View {
     }
 }
 
-/// A rule priority from 0 to 10000, or why the text is not one.
 func parsePriority(_ raw: String) -> Result<Int, PriorityError> {
     guard let value = Int(raw.trimmingCharacters(in: .whitespaces)), (0...10_000).contains(value) else {
         return .failure(PriorityError())
@@ -153,7 +147,6 @@ struct PriorityError: Error {
     let message = AppLanguage.text("Enter a priority from 0 to 10000.")
 }
 
-/// Rules set a category or tags on new and imported transactions, in priority order.
 struct RulesView: View {
     @Environment(AppModel.self) private var model
     @State private var adding = false
@@ -265,7 +258,6 @@ struct RulesView: View {
                             } else {
                                 Text(suggestion.setCategoryName ?? AppLanguage.text("Keep category"))
                             }
-                            // "Groceries (87 %)"
                             Text("(\(AppFormatters.percent(suggestion.confidence)))")
                                 .monospacedDigit()
                         }
@@ -318,7 +310,6 @@ struct RulesView: View {
     }
 }
 
-/// A category's glyph and name, inline in a line of text.
 struct RuleCategoryLabel: View {
     @Environment(\.colorScheme) private var scheme
 
@@ -334,7 +325,6 @@ struct RuleCategoryLabel: View {
     }
 }
 
-/// A rule in the list: its priority, name, what it sets, and whether it is off.
 private struct RuleListRow: View {
     let rule: RuleRow
 
@@ -375,8 +365,6 @@ private struct RuleListRow: View {
     }
 }
 
-/// Adds a rule: what it applies to, its name and the title it looks for, chips for its
-/// conditions and actions, and how many recent transactions it would match.
 private struct AddRuleSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -580,7 +568,6 @@ private struct AddRuleSheet: View {
         .task {
             nameFocused = true
         }
-        // The preview follows the match text after a pause in typing.
         .task(id: previewBody) {
             guard let request = previewBody else {
                 preview = nil
@@ -597,13 +584,11 @@ private struct AddRuleSheet: View {
         }
     }
 
-    // The match type, priority and other settings are defaults, so they alone are no input to lose.
     private var hasInput: Bool {
         !draft.name.isEmpty || !draft.matchValue.isEmpty || draft.minAmountCents != nil || draft.maxAmountCents != nil
             || draft.setCategoryID != nil || !draft.addTags.isEmpty
     }
 
-    // A category of the other type could never apply, so a new type clears it.
     private var appliesTo: Binding<TransactionKind?> {
         Binding(
             get: { draft.transactionType },

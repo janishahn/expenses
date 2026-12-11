@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// The settings sections, as the web lists them, and Diagnostics for this device.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
 
@@ -28,14 +27,12 @@ struct SettingsView: View {
                     Label("Language", systemImage: "globe")
                 }
                 .pickerStyle(.menu)
-                // The web keeps the phone tab bar in Appearance.
                 link(AppLanguage.text("Tab Bar"), systemImage: "menubar.dock.rectangle") { TabBarSettingsView() }
             }
             .expensesRowBackground()
 
             ModulesSection()
 
-            // Sections of a module that is off hide.
             Section {
                 if model.modules.expenses {
                     link(AppLanguage.text("Categorization"), systemImage: "square.on.circle") { CategorizationSettingsView() }

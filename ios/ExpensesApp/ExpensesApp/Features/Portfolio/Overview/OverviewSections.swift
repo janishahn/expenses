@@ -1,8 +1,5 @@
-// Owner: A
 import SwiftUI
 
-/// The entries a missing booking would explain, with the way to them on Activity. The figures
-/// already follow the bank, so it stays quiet; Dismiss hides it until a new gap appears.
 struct OverviewMissingSection: View {
     let count: Int
     let dismiss: () -> Void
@@ -17,8 +14,6 @@ struct OverviewMissingSection: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     actions
                 }
-                // At large text sizes the actions take their own row, and the count still
-                // takes one line.
                 VStack(alignment: .leading, spacing: Spacing.s) {
                     label
                         .lineLimit(1)
@@ -52,9 +47,6 @@ struct OverviewMissingSection: View {
     }
 }
 
-/// The value now, today's change, the unrealized gain on the cost, and the range's gain with
-/// its time-weighted return. 1D leaves the gain out: a day of daily closes would contradict
-/// today's change.
 struct OverviewSummarySection: View {
     let holdings: PortfolioHoldings
     let range: PortfolioRangeSelection
@@ -68,7 +60,6 @@ struct OverviewSummarySection: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Group {
-                    // A value of only unpriced holdings is unknown, not zero.
                     if holdings.holdings.isEmpty && !holdings.unpriced.isEmpty {
                         Text("–")
                     } else {
@@ -93,7 +84,6 @@ struct OverviewSummarySection: View {
                 Divider()
                     .padding(.vertical, Spacing.m)
 
-                // Amounts too wide for two columns go one under another.
                 ViewThatFits(in: .horizontal) {
                     MetricGrid {
                         GridRow {
@@ -101,7 +91,6 @@ struct OverviewSummarySection: View {
                             unrealized
                         }
                         if range.range != .oneDay {
-                            // Across both columns, so a custom range's dates keep the two above side by side.
                             GridRow {
                                 gain
                                     .gridCellColumns(2)
@@ -123,13 +112,10 @@ struct OverviewSummarySection: View {
     }
 
     private var today: some View {
-        // The percent's base is what the counted holdings were worth at the previous close:
-        // those priced on the change's day with a change to show.
         let before = holdings.holdings
             .filter { $0.price.on == holdings.dayChangeOn && $0.dayChangeCents != nil }
             .reduce(0) { $0 + $1.valueCents - ($1.dayChangeCents ?? 0) }
         return Metric(AppLanguage.text("Today")) {
-            // No earlier price to compare with.
             if holdings.dayChangeOn == nil {
                 Text("–")
             } else {
@@ -190,7 +176,6 @@ struct OverviewSummarySection: View {
             case .failure:
                 Text("Unavailable")
             case .success(let data):
-                // No return while no money was invested in the range.
                 let window = overviewWindowText(range, data)
                 Text(data.ttwror.map { "\(AppFormatters.percentChange($0)) \(window)" } ?? window)
             }
@@ -198,17 +183,11 @@ struct OverviewSummarySection: View {
     }
 }
 
-/// The range's window as Gain and Period name it: "since 8 Dec 2025", or a custom window's
-/// days, "from 1 Mar 2026 to 3 Apr 2026".
 func overviewWindowText(_ range: PortfolioRangeSelection, _ performance: PortfolioPerformance) -> String {
     range.sinceDay(first: performance.start).map { "since \(AppFormatters.portfolioDate($0))" }
         ?? AppFormatters.fromTo(performance.start, performance.end)
 }
 
-// MARK: - Holdings
-
-/// What the holdings sort by. Unrealized sorts by its percent, the figure a row shows; Range
-/// by the gain over the chosen range, named by it ("1Y").
 private enum HoldingSort: CaseIterable, Hashable {
     case value
     case day
@@ -226,28 +205,23 @@ private enum HoldingSort: CaseIterable, Hashable {
         }
     }
 
-    /// The order's names, descending first.
     var orders: (descending: String, ascending: String) {
         self == .name ? (AppLanguage.text("Z to A"), AppLanguage.text("A to Z")) : (AppLanguage.text("Highest First"), AppLanguage.text("Lowest First"))
     }
 }
 
-/// Open positions with a sort, or the securities sold off in every depot. A row opens the
-/// holding in the current scope.
 struct OverviewHoldingsSection: View {
     @Environment(\.portfolioNavigator) private var navigator
 
     let holdings: PortfolioHoldings
     let scope: Int?
     let range: PortfolioRange
-    /// Each security's gain over the range, by id; nil while it loads.
     let rangeGains: [Int: Int]?
     @Binding var view: OverviewHoldingsView
     let closed: Result<[OverviewClosedPosition], APIErrorInfo>?
     @State private var chosen = HoldingSort.value
     @State private var ascending = false
 
-    // 1D has no range gain apart from the day's change.
     private var options: [HoldingSort] {
         range == .oneDay ? HoldingSort.allCases.filter { $0 != .range } : HoldingSort.allCases
     }
@@ -266,7 +240,6 @@ struct OverviewHoldingsSection: View {
                 .pickerStyle(.segmented)
                 .fixedSize()
             } trailing: {
-                // After the control, so leaving Open never moves it.
                 if view == .open {
                     sortMenu
                 }
@@ -291,7 +264,6 @@ struct OverviewHoldingsSection: View {
         .expensesRowBackground()
     }
 
-    // The rows under this header; unpriced ones count under their own.
     private var count: Int? {
         let count = switch view {
         case .open:
@@ -376,7 +348,6 @@ struct OverviewHoldingsSection: View {
         }
     }
 
-    // A change that shows as "–" stays last in either direction.
     private var sorted: [PortfolioHolding] {
         func key(_ holding: PortfolioHolding) -> Double? {
             switch sort {
@@ -412,9 +383,6 @@ struct OverviewHoldingsSection: View {
     }
 }
 
-/// An open position: name, value, and one change under the name, each saying which: the day's
-/// while sorted by Day, the gain over the range while sorted by it ("+120,40 € in 1Y"), and the
-/// unrealized gain's percent otherwise.
 private struct HoldingRow: View {
     @Environment(AppModel.self) private var model
 
@@ -435,7 +403,6 @@ private struct HoldingRow: View {
         } below: {
             Group {
                 if hasChange {
-                    // The word goes under the change when they don't fit side by side.
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: Spacing.xs) {
                             changeLine
@@ -492,11 +459,9 @@ private struct HoldingRow: View {
     }
 }
 
-/// Securities without any price, after the priced ones, saying what holds their price up.
 struct OverviewUnpricedSection: View {
     @Environment(\.portfolioNavigator) private var navigator
 
-    /// The first row, which the Value's unpriced note scrolls to.
     static let anchor = "overview-unpriced"
 
     let unpriced: [PortfolioUnpriced]
@@ -528,8 +493,6 @@ struct OverviewUnpricedSection: View {
         .expensesRowBackground()
     }
 
-    // Why it has no price: its symbol is still being looked up, none was found, or one was
-    // found without prices yet.
     private func symbolState(_ status: SymbolStatus) -> String {
         switch status {
         case .pending: AppLanguage.text("Looking up")
@@ -539,10 +502,6 @@ struct OverviewUnpricedSection: View {
     }
 }
 
-// MARK: - Tags
-
-/// Every real depot's value by tag against its target, and where an amount to invest would go:
-/// to the largest shortfalls first. A tag opens to list its holdings, each opening the holding.
 struct OverviewTagsSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -551,7 +510,6 @@ struct OverviewTagsSection: View {
     @State private var expanded: Set<String> = []
 
     let allocation: Result<PortfolioTagAllocation, APIErrorInfo>
-    /// Each priced holding's value by security id, every real depot's.
     let values: [Int: Int]
     let investing: Bool
     @Binding var investInput: String
@@ -562,8 +520,6 @@ struct OverviewTagsSection: View {
     var body: some View {
         Section {
             if model.amountsHidden {
-                // The draft stays, masked like any amount, until amounts show again; under
-                // the label when the two don't fit side by side.
                 let masked = AmountText(AppFormatters.parseScaled(investInput, places: 2) ?? 0)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: Spacing.s) {
@@ -628,13 +584,11 @@ struct OverviewTagsSection: View {
         let target: String
         let deviation: String
         let nextCents: Int?
-        /// Its holdings; none for the line without a target.
         let members: [PortfolioInstrument]
     }
 
     private func lines(_ data: PortfolioTagAllocation) -> [Line] {
         var lines = data.rows.map { row -> Line in
-            // The share of all depots' value, and the share less the target in points.
             let share = data.valueCents > 0 ? Double(row.valueCents) / Double(data.valueCents) : nil
             return Line(
                 id: row.tag ?? "\u{0}untagged",
@@ -671,8 +625,6 @@ struct OverviewTagsSection: View {
 
             ForEach(lines(data)) { line in
                 GridRow {
-                    // The name reads the line's figures; a grid row's own modifiers would
-                    // reach each cell instead.
                     toggle(line) {
                         Text(line.name)
                             .lineLimit(1)
@@ -693,8 +645,6 @@ struct OverviewTagsSection: View {
                 if expanded.contains(line.id) {
                     ForEach(line.members) { member in
                         GridRow {
-                            // No ideal width of its own, so a long name wraps here rather than
-                            // sending the whole card to the stacked layout.
                             memberRow(member)
                                 .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
                                 .gridCellColumns(investing ? 4 : 3)
@@ -706,8 +656,6 @@ struct OverviewTagsSection: View {
         .font(.subheadline)
     }
 
-    // The name with its disclosure chevron at the start; the line without a target keeps the
-    // chevron's room.
     @ViewBuilder
     private func toggle(_ line: Line, @ViewBuilder name: () -> some View) -> some View {
         let label = HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
@@ -746,13 +694,11 @@ struct OverviewTagsSection: View {
         }
     }
 
-    // A holding of an open tag, under the tag's name; one without a price has no value.
     private func memberRow(_ member: PortfolioInstrument) -> some View {
         Button {
             navigator.open(.holding(instrumentID: member.id, depotID: nil))
         } label: {
             AdaptiveRow(alignment: .firstTextBaseline) {
-                // A long name takes another line before it truncates, as in the Allocation legend.
                 Text(member.displayName)
                     .lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
             } trailing: {
@@ -773,7 +719,6 @@ struct OverviewTagsSection: View {
         .accessibilityHint("Opens the holding")
     }
 
-    // At large text sizes each tag lists its figures under its name.
     private func stacked(_ data: PortfolioTagAllocation) -> some View {
         VStack(alignment: .leading, spacing: Spacing.m) {
             ForEach(lines(data)) { line in
@@ -828,7 +773,6 @@ struct OverviewTagsSection: View {
 }
 
 private extension View {
-    /// A tag's line as VoiceOver reads it: its name and figures, and whether it opens its holdings.
     func lineAccessibility(_ name: String, value: String, opens: Bool, expanded: Bool) -> some View {
         accessibilityLabel(name)
             .accessibilityValue(value)
@@ -837,11 +781,6 @@ private extension View {
     }
 }
 
-// MARK: - Period
-
-/// The figures only the range has: what the depots held at its start, the money paid in or out
-/// during it, its gain in parts (price, gross dividends, and taxes and fees as paid), the
-/// money-weighted return, and the deepest fall beside the comparison's.
 struct OverviewPeriodSection: View {
     let performance: Result<PortfolioPerformance, APIErrorInfo>?
     let range: PortfolioRangeSelection
@@ -868,7 +807,6 @@ struct OverviewPeriodSection: View {
                 row(AppLanguage.text("Dividends")) {
                     AmountText(data.dividendsCents, signed: true)
                 }
-                // Paid, so negative; a net refund reads positive.
                 row(AppLanguage.text("Taxes")) {
                     AmountText(-data.taxesCents, signed: true)
                 }
@@ -877,7 +815,6 @@ struct OverviewPeriodSection: View {
                 }
                 row(AppLanguage.text("Money-weighted return")) {
                     if let irr = data.irr {
-                        // "a year" goes below the figure when both don't fit on one line.
                         ViewThatFits(in: .horizontal) {
                             HStack(spacing: Spacing.xs) {
                                 irrText(irr, annualized: data.irrAnnualized)
@@ -906,7 +843,6 @@ struct OverviewPeriodSection: View {
                     .foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)
-                // A past window may have left out other holdings than today's.
                 if range.window().end != nil && !data.unpriced.isEmpty {
                     Text(unpricedText(data.unpriced.count))
                         .font(.footnote)
@@ -946,16 +882,11 @@ struct OverviewPeriodSection: View {
     }
 }
 
-// MARK: - CFDs
-
 enum OverviewCfdsView: Hashable {
     case open
     case closed
 }
 
-/// A paper depot's CFDs: each position with its result and value, and the depot's CFD fees,
-/// which lower its value. A position opens to change, close, or delete it; the screen presents
-/// the sheets.
 struct OverviewCfdsSection: View {
     let cfds: Result<PortfolioCfds, APIErrorInfo>?
     let edit: (CfdSheetMode) -> Void
@@ -988,7 +919,6 @@ struct OverviewCfdsSection: View {
                     Button("Add CFD", systemImage: "plus") {
                         edit(.add)
                     }
-                    // A fee belongs to the CFDs of one underlying.
                     Button("Add Fee", systemImage: "eurosign") {
                         openFee(.add)
                     }
@@ -1076,8 +1006,6 @@ struct OverviewCfdsSection: View {
     }
 }
 
-/// An open CFD: its value, and its result over the margin as its position ("+19,4 % as Long
-/// 2×"); a closed one: its result in euros and the day it closed.
 private struct CfdRow: View {
     @Environment(AppModel.self) private var model
 
@@ -1104,7 +1032,6 @@ private struct CfdRow: View {
                     Text("Closed on \(AppFormatters.portfolioShortDate(closedOn))")
                         .foregroundStyle(.secondary)
                 } else {
-                    // The position goes under the result when they don't fit side by side.
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: Spacing.xs) {
                             resultLine

@@ -1,27 +1,20 @@
 import Foundation
 
-/// A question, sent as a form so it can carry images.
 struct AssistantMessageRequest {
     let chatID: String?
     let message: String
-    /// JPEGs sent with the question.
     let images: [Data]
 }
 
-/// What the server's Assistant model accepts.
 struct AssistantCapabilities: Decodable {
-    /// False only when the model's backend says it accepts no images.
     let images: Bool
 }
 
-/// An image shown with a question. One attached on this device keeps its JPEG, so a
-/// question the server never received can be sent again.
 enum AssistantImage: Hashable {
     case attached(Data)
     case saved(Int)
 }
 
-/// How long the server keeps chats after their last message.
 struct AssistantSettings: Codable, Equatable {
     var chatDays: Int
 
@@ -40,7 +33,6 @@ struct AssistantDecisionRequest: Encodable {
     }
 }
 
-/// What a proposed change does, row by row, as its approval card shows it.
 struct AssistantApprovalCard: Decodable, Equatable {
     struct Row: Decodable, Equatable {
         struct Category: Decodable, Equatable {
@@ -51,15 +43,11 @@ struct AssistantApprovalCard: Decodable, Equatable {
 
         let title: String
         let detail: String?
-        /// Shown as tag pills after the detail.
         let tags: [String]
-        /// Muted lines under the title, one fact each, such as notes or each change an edit makes.
         let lines: [String]
         let category: Category?
-        /// Transaction rows only.
         let date: Date?
         let amountCents: Int?
-        /// Shown as "amount of ofCents", such as an allocation of an expense.
         let ofCents: Int?
         let income: Bool
 
@@ -72,10 +60,8 @@ struct AssistantApprovalCard: Decodable, Equatable {
 
     let title: String
     let meta: String?
-    /// The approve button, such as Add, and the state after it, such as Added.
     let verb: String
     let done: String
-    /// Every row the change affects.
     let rows: [Row]
     let totalCents: Int?
     let totalOfCents: Int?
@@ -87,24 +73,15 @@ struct AssistantApprovalCard: Decodable, Equatable {
     }
 }
 
-/// One step or block of an answer, as the server stores and streams it.
 struct AssistantItem: Decodable, Identifiable, Equatable {
     enum Kind: String, Decodable {
-        /// Reasoning. Its text is empty when the provider keeps reasoning hidden.
         case thinking
-        /// What the model says about its next step before it reads the ledger.
         case note
-        /// A ledger read.
         case tool
-        /// Answer text.
         case text
-        /// A change the Assistant proposed. Nothing changes until the user approves it.
         case approval
     }
 
-    /// Every kind's states: thinking and note are active or done, a tool is running, done,
-    /// failed, or stopped, text is streaming or done, and an approval is pending, applied,
-    /// dismissed, or failed.
     enum State: String, Decodable {
         case active, done, running, failed, stopped, streaming, pending, applied, dismissed
     }
@@ -113,15 +90,10 @@ struct AssistantItem: Decodable, Identifiable, Equatable {
     let id: String
     var text: String
     var state: State
-    /// Thinking only, once it ends.
     let seconds: Int?
-    /// Tool only, such as "Spending by category, May 2026".
     let label: String
-    /// Tool only, what the read found, such as "1 of 7 budgets over".
     let detail: String?
-    /// Approval only.
     let card: AssistantApprovalCard?
-    /// Approval only, why an approved change couldn't be applied.
     let message: String?
 
     enum CodingKeys: String, CodingKey {
@@ -150,12 +122,9 @@ enum AssistantTurnStatus: String, Decodable {
     case completed, stopped, failed
 }
 
-/// One line of the Assistant's `application/x-ndjson` stream.
 enum AssistantStreamEvent: Decodable {
     case start(chatID: String)
-    /// Adds the item, or replaces the one with its id.
     case item(AssistantItem)
-    /// Appends text to an item.
     case delta(id: String, text: String)
     case end(status: AssistantTurnStatus, message: String?)
     case unknown
@@ -204,11 +173,9 @@ struct AssistantChat: Decodable {
     struct Turn: Decodable {
         let id: Int
         let userText: String
-        /// The ids of the images sent with the question.
         let images: [Int]
         let items: [AssistantItem]
         let status: AssistantTurnStatus
-        /// A failed turn's reason, as its stream showed it.
         let error: String?
 
         enum CodingKeys: String, CodingKey {
@@ -217,10 +184,8 @@ struct AssistantChat: Decodable {
         }
     }
 
-    /// The turn still running in the chat, as far as it got.
     struct Running: Decodable {
         let userText: String
-        /// The ids of the images sent with the question; a new question's images are saved when its turn ends.
         let images: [Int]
         let items: [AssistantItem]
 
@@ -231,12 +196,10 @@ struct AssistantChat: Decodable {
     }
 
     let id: String
-    /// Without the turn that is running, which a retry or a decided card rewrites.
     let turns: [Turn]
     let running: Running?
 }
 
-/// A question and its answer as the Assistant screen shows them.
 struct AssistantTurn: Identifiable, Equatable {
     enum Status: Equatable {
         case streaming
@@ -250,22 +213,18 @@ struct AssistantTurn: Identifiable, Equatable {
     let images: [AssistantImage]
     var items: [AssistantItem]
     var status: Status
-    /// Streamed while the screen was open, so new answer text fades in.
     var live: Bool
-    /// The server has the question, so Retry answers it again there.
     var received: Bool
 
     var answer: String {
         items.filter { $0.kind == .text }.map(\.text).joined(separator: "\n\n")
     }
 
-    /// An answer that changed data can't run again; undoing goes through the Assistant.
     var changedData: Bool {
         items.contains { $0.kind == .approval && $0.state == .applied }
     }
 }
 
-/// Whether the open chat is ready to show, still loading, or failed to load.
 enum AssistantChatState: Equatable {
     case ready
     case loading

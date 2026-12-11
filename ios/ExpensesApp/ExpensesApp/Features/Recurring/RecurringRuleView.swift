@@ -1,7 +1,6 @@
 import SwiftUI
 
 extension RecurringRule {
-    /// The name, or the category's when the rule has none.
     var label: String {
         if let name, !name.isEmpty {
             return name
@@ -11,7 +10,6 @@ extension RecurringRule {
 }
 
 extension IntervalUnit {
-    /// "Every month", "Every 4 weeks".
     func repeats(_ count: Int) -> String {
         switch self {
         case .day:
@@ -25,7 +23,6 @@ extension IntervalUnit {
         }
     }
 
-    /// "Every month on the 13th", "Every year on 1 Mar", "Every 2 weeks on Friday".
     func schedule(_ count: Int, anchor: Date) -> String {
         let style = Date.FormatStyle(locale: AppFormatters.displayLocale, timeZone: .gmt)
         switch self {
@@ -45,7 +42,6 @@ extension IntervalUnit {
         }
     }
 
-    /// Days past the 28th need a rule for shorter months.
     func needsMonthDayPolicy(_ anchor: Date) -> Bool {
         (self == .month || self == .year) && CalendarMonth.calendar.component(.day, from: anchor) > 28
     }
@@ -70,17 +66,14 @@ struct RuleSchedule: Equatable {
     var policy: MonthDayPolicy
 }
 
-/// A rule's "yyyy-MM-dd" day as the UTC midnight the API's days decode to.
 func ruleDay(_ value: String) -> Date {
     try! Date(value, strategy: .iso8601.year().month().day())
 }
 
-/// "13 Nov 2026" for a day that decoded as UTC midnight.
 func fullDay(_ date: Date) -> String {
     date.formatted(Date.FormatStyle(locale: AppFormatters.displayLocale, timeZone: .gmt).day().month(.abbreviated).year())
 }
 
-/// How often a rule repeats, and where it posts in a month that lacks its day.
 struct RepeatsPopover: View {
     @Environment(\.dismiss) private var dismiss
 
@@ -111,8 +104,6 @@ struct RepeatsPopover: View {
     }
 }
 
-/// A day on a calendar, with an optional way to clear it. Days are local, as the
-/// picker shows them.
 struct DayPopover: View {
     @Environment(\.dismiss) private var dismiss
 
@@ -137,8 +128,6 @@ struct DayPopover: View {
     }
 }
 
-/// One recurring rule, edited in place. Each change saves the whole rule, and saves run
-/// one after another, so each builds on the last.
 struct RecurringRuleView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -147,7 +136,6 @@ struct RecurringRuleView: View {
     let ruleID: Int
 
     @State private var saves = FieldSaves<Field, RecurringRuleRequest>()
-    // Text fields keep their own drafts and save when they lose focus.
     @State private var nameDraft = ""
     @State private var amountDraft = ""
     @State private var editingAmount = false
@@ -162,7 +150,6 @@ struct RecurringRuleView: View {
     @State private var deleting = false
     @State private var deleteError: String?
 
-    // In the order entered values apply, so a category chosen after a type change stays.
     private enum Field: CaseIterable, Hashable {
         case name
         case amount
@@ -210,7 +197,6 @@ struct RecurringRuleView: View {
         .navigationBarTitleDisplayMode(.inline)
         .expensesScreenStyle()
         .toolbar {
-            // While a field is edited, Done takes the place of the actions.
             if focus != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done", role: .confirm) {
@@ -261,7 +247,6 @@ struct RecurringRuleView: View {
                 break
             }
         }
-        // Back can close the screen before the focused field reports losing focus.
         .onDisappear {
             commitName()
             commitAmount()
@@ -284,8 +269,6 @@ struct RecurringRuleView: View {
             await loadPosted()
         }
     }
-
-    // MARK: Sections
 
     private func head(_ rule: RecurringRule, _ shown: RecurringRuleRequest) -> some View {
         Section {
@@ -390,7 +373,6 @@ struct RecurringRuleView: View {
             .popover(isPresented: $choosingStart) {
                 DayPopover(day: AppFormatters.localDay(anchor), confirm: AppLanguage.text("Save")) { day in
                     let start = AppFormatters.isoDay(day)
-                    // The server posts from the next occurrence, so a later start moves it too.
                     save(.starts) {
                         $0.anchorDate = start
                         $0.nextOccurrence = max($0.nextOccurrence, start)
@@ -515,8 +497,6 @@ struct RecurringRuleView: View {
         .expensesRowBackground()
     }
 
-    // MARK: Values
-
     private func shown(_ rule: RecurringRule) -> RecurringRuleRequest {
         saves.shown(RecurringRuleRequest(rule))
     }
@@ -525,7 +505,6 @@ struct RecurringRuleView: View {
         (model.recurring?.categories ?? []).filter { $0.type == type.rawValue }
     }
 
-    // The next dates from the next occurrence, on the rule's own schedule.
     private func preview(_ shown: RecurringRuleRequest) -> RecurringPreviewRequest {
         RecurringPreviewRequest(
             startDate: shown.nextOccurrence,
@@ -537,15 +516,12 @@ struct RecurringRuleView: View {
         )
     }
 
-    // MARK: Saving
-
     private func save(_ field: Field, _ change: @escaping (inout RecurringRuleRequest) -> Void) {
         saves.save(field, stored: { rule.map { RecurringRuleRequest($0) } }, commit: { body in
             await model.saveRecurringRule(id: ruleID, body: body) ? nil : model.lastError?.message ?? AppLanguage.text("Unable to save the change.")
         }, change)
     }
 
-    // A rule's category must match its type, so a new type takes that type's first category.
     private func changeType(_ next: TransactionKind, _ shown: RecurringRuleRequest) {
         guard next != shown.type else {
             return
@@ -569,7 +545,6 @@ struct RecurringRuleView: View {
         let name = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         nameDraft = name
         guard !name.isEmpty else {
-            // A rule saved before names were required stays unnamed until one is entered.
             if !(shown(rule).name ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 saves.errors[.name] = AppLanguage.text("Enter a name.")
             }
@@ -619,7 +594,6 @@ struct RecurringRuleView: View {
     }
 }
 
-/// A transaction a rule posted: its day and amount.
 private struct PostedRow: View {
     @Environment(\.colorScheme) private var scheme
 
@@ -641,7 +615,6 @@ private struct PostedRow: View {
     }
 }
 
-/// Every transaction a rule posted, newest first.
 private struct PostedListView: View {
     let title: String
     let occurrences: [RecurringOccurrence]

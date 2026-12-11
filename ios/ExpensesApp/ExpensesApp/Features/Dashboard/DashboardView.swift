@@ -10,14 +10,11 @@ struct DashboardView: View {
     @State private var selectedPeriod = PeriodSelection.thisMonth
     @State private var excludedTagIDs: Set<Int> = []
     @State private var presentingFilters = false
-    // What last loaded in full and when, so coming back to the tab within a minute does
-    // not load it again. Edits on another device show after that minute.
     @State private var loadedKey: String?
     @State private var loadedBalanceRevision: Int?
     @State private var loadedAt = Date.distantPast
     @State private var netWorth: Result<PortfolioNetWorth, APIErrorInfo>?
 
-    // An edit to a transaction reloads the charts with the summary.
     private var reloadKey: String {
         let excluded = excludedTagIDs.sorted().map(String.init).joined(separator: ",")
         let range = selectedPeriod.range.map { "\($0.start)-\($0.end)" } ?? ""
@@ -25,7 +22,6 @@ struct DashboardView: View {
     }
 
     var body: some View {
-        // The stack is the tab's or More's, so the Dashboard works in either.
         Group {
             List {
                 if !excludedTagIDs.isEmpty {
@@ -65,7 +61,6 @@ struct DashboardView: View {
                     }
                     .expensesRowBackground()
 
-                    // A budget covers all of a category's spending, so a tag filter hides it.
                     if excludedTagIDs.isEmpty {
                         Section {
                             let budgets = dashboard.categoryBudgetPulse ?? []
@@ -138,7 +133,6 @@ struct DashboardView: View {
                                     } content: {
                                         Text(item.title ?? AppLanguage.text("Untitled"))
                                     } trailing: {
-                                        // Past its expected lifespan, the count stands alone, as on the web.
                                         Text(item.daysOwned > item.expectedLifespanDays
                                             ? "\(item.daysOwned.formatted(.number.locale(AppLanguage.locale))) days"
                                             : AppLanguage.text("\(item.daysOwned.formatted(.number.locale(AppLanguage.locale))) of \(item.expectedLifespanDays.formatted(.number.locale(AppLanguage.locale))) days"))
@@ -267,9 +261,6 @@ struct DashboardView: View {
         _ = await (summary, bands)
     }
 
-    // Even spending pace through the budget month, as of the day the server counts the
-    // budgets to: the period's last day for a past month, its first for a future one,
-    // and otherwise today. Days decode as UTC midnight.
     private func budgetPace(for period: Period) -> Double {
         let parts = { (date: Date) in CalendarMonth.calendar.dateComponents([.year, .month, .day], from: date) }
         let start = parts(period.start)
@@ -321,7 +312,6 @@ private struct DashboardSummary: View {
             Divider()
                 .padding(.vertical, Spacing.m)
 
-            // At large text sizes the three figures stack.
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 0) {
                     metrics(kpis.balance, kpis.income, net)
@@ -346,7 +336,6 @@ private struct DashboardSummary: View {
             AdaptiveRow {
                 Text("Overall budget")
             } trailing: {
-                // The card's other figures are exact, so these show cents too.
                 SpentAgainst(spentCents: budget.spentCents, budgetCents: budget.budgetCents, decimals: true)
             }
             .font(.subheadline)
@@ -373,7 +362,6 @@ private struct DashboardSummary: View {
 
 private struct BalanceSection: View {
     @Environment(AppModel.self) private var model
-    // Room for the first and last month's label at every text size.
     @ScaledMetric(relativeTo: .caption2) private var edge = 12.0
 
     let history: Result<BalanceHistoryResponse, APIErrorInfo>?
@@ -392,7 +380,6 @@ private struct BalanceSection: View {
         var id: Int { index }
     }
 
-    // Without a forecast the chart shows only the actual balances, as on the web.
     private var projected: [ForecastMonth] {
         if case .success(let response) = forecast {
             return response.months
@@ -422,7 +409,6 @@ private struct BalanceSection: View {
                         AmountText(final.endBalanceCents, decimals: false)
                         Text("in \(CalendarMonth(final.month).shortTitle)")
                     }
-                    // The header is already secondary; a second dimming would fail contrast.
                     .font(.subheadline)
                 }
             }
@@ -437,7 +423,6 @@ private struct BalanceSection: View {
             index == todayIndex ? AppLanguage.text("Today") : CalendarMonth(point.month).shortTitle
         } + projected.map { CalendarMonth($0.month).shortTitle }
         let actualPoints = actual.enumerated().map { Point(index: $0.offset, cents: $0.element.balanceCents) }
-        // The likely line and its 80 % range start from today's balance.
         let likelyPoints = projected.isEmpty ? [] : [Point(index: todayIndex, cents: today)]
             + projected.enumerated().map { Point(index: actual.count + $0.offset, cents: $0.element.endBalanceCents) }
         let projectedRanges = projected.enumerated().compactMap { offset, month -> RangePoint? in
@@ -449,9 +434,6 @@ private struct BalanceSection: View {
         let ranges = !projected.isEmpty && projectedRanges.count == projected.count
             ? [RangePoint(index: todayIndex, low: today, high: today)] + projectedRanges
             : []
-        // Fit the scale to the balances, so the line fills the plot and the grid lines
-        // label the range it moves through. At least 10 € of padding keeps a flat
-        // balance's ticks on whole euros, which is what the labels show.
         let values = actualPoints.map(\.cents) + likelyPoints.map(\.cents) + ranges.flatMap { [$0.low, $0.high] }
         let low = values.min() ?? 0
         let high = values.max() ?? 0
@@ -499,8 +481,6 @@ private struct BalanceSection: View {
             }
         }
         .amountYAxis()
-        // The axis labels share the card's width with the plot, so they stop growing
-        // before they crowd it out.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .frame(height: 150)
         .padding(.vertical, Spacing.s)
@@ -514,7 +494,6 @@ private struct SpendingBandsSection: View {
 
     let bands: Result<CategoryBandsResponse, APIErrorInfo>?
 
-    // A category, or Other for the smallest ones past the palette.
     private enum Key: Hashable {
         case category(Int?)
         case other
@@ -557,7 +536,6 @@ private struct SpendingBandsSection: View {
         }
     }
 
-    // One stacked track per month, scaled to the largest month, as on the web.
     private func rows(_ months: [CategoryBandMonth], kept: Set<Key>) -> some View {
         let largest = CGFloat(max(1, months.map(\.totalCents).max() ?? 0))
         return Grid(horizontalSpacing: Spacing.m, verticalSpacing: Spacing.m) {
@@ -572,10 +550,9 @@ private struct SpendingBandsSection: View {
                         .accessibilityLabel("\(CalendarMonth(month.month).shortTitle), \(model.amountString(month.totalCents))")
                         .accessibilityValue(segments.map { "\($0.name.categoryDisplayName) \(model.amountString($0.amountCents))" }.joined(separator: ", "))
                     GeometryReader { geometry in
-                        let width = geometry.size.width - CGFloat(max(tracks.count - 1, 0))
-                        // A hairline between segments; the width above leaves one point per gap.
-                        // ast-grep-ignore: ios-spacing-scale
-                        HStack(spacing: 1) {
+                        let segmentHairline: CGFloat = 1
+                        let width = geometry.size.width - segmentHairline * CGFloat(max(tracks.count - 1, 0))
+                        HStack(spacing: segmentHairline) {
                             ForEach(tracks, id: \.key) { track in
                                 Rectangle()
                                     .fill(color(track.key))
@@ -583,7 +560,6 @@ private struct SpendingBandsSection: View {
                             }
                         }
                         .clipShape(.rect(cornerRadius: 3))
-                        // The month in progress keeps its fill inside one dashed outline, as on the web.
                         .overlay {
                             if inProgress {
                                 RoundedRectangle(cornerRadius: 5)
@@ -603,7 +579,6 @@ private struct SpendingBandsSection: View {
         .font(.subheadline)
     }
 
-    // A month's segments in their order, with those past the legend's seven summed as Other at the end.
     private func tracks(_ segments: [CategoryBandSegment], kept: Set<Key>) -> [(key: Key, cents: Int)] {
         let own = segments.filter { kept.contains(.category($0.categoryID)) }.map { (key: Key.category($0.categoryID), cents: $0.amountCents) }
         let other = segments.filter { !kept.contains(.category($0.categoryID)) }.reduce(0) { $0 + $1.amountCents }
@@ -621,7 +596,6 @@ private struct SpendingBandsSection: View {
             let total = (entries[key]?.totalCents ?? 0) + segment.amountCents
             entries[key] = LegendEntry(key: key, name: segment.name.categoryDisplayName, totalCents: total)
         }
-        // Ties keep their first order, as on the web, so the legend stays put between loads.
         let sorted = firstSeen.enumerated()
             .sorted { (entries[$0.element]!.totalCents, $1.offset) > (entries[$1.element]!.totalCents, $0.offset) }
             .map { entries[$0.element]! }
@@ -691,9 +665,6 @@ private struct CategoryShareSection: View {
     }
 }
 
-/// The bank balance plus the value of every real depot, from the first booking, while the
-/// portfolio is on. Hidden until a real depot has held a priced value or holds an unpriced
-/// security.
 private struct NetWorthSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -736,7 +707,6 @@ private struct NetWorthSection: View {
                     ChartMessage(text: AppLanguage.text("Net worth is unavailable."))
                 }
             case .success(let data) where data.unpriced.isEmpty && !data.points.contains(where: { $0.portfolioCents != 0 }):
-                // Before the first booking in a real depot the series is the balance alone.
                 EmptyView()
             case .success(let data):
                 let points = thinned(data.points)
@@ -744,8 +714,6 @@ private struct NetWorthSection: View {
                     VStack(alignment: .leading, spacing: Spacing.m) {
                         VStack(alignment: .leading, spacing: 0) {
                             if let today = points.last {
-                                // At the largest sizes "today" goes under the amount rather than
-                                // breaking.
                                 ViewThatFits(in: .horizontal) {
                                     HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
                                         todayAmount(today)
@@ -776,7 +744,6 @@ private struct NetWorthSection: View {
         }
     }
 
-    // The card's lead figure.
     private func todayAmount(_ today: PortfolioNetWorthPoint) -> some View {
         FittingAmount {
             AmountText(today.totalCents, decimals: false)
@@ -807,7 +774,6 @@ private struct NetWorthSection: View {
         }
     }
 
-    // Today, a portfolio held only unpriced is unknown, not zero.
     private func unknown(_ line: Line, _ point: PortfolioNetWorthPoint, in points: [PortfolioNetWorthPoint], unpriced: Bool) -> Bool {
         line == .portfolio && unpriced && point == points.last && point.portfolioCents == 0
     }

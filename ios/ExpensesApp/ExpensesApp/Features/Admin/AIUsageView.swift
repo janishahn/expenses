@@ -1,8 +1,6 @@
 import Charts
 import SwiftUI
 
-/// The server's AI usage over a period: totals, a chart and list by feature and model,
-/// and Assistant chats. A model's row opens the same screen for that model alone.
 struct AIUsageView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -14,7 +12,6 @@ struct AIUsageView: View {
     @State private var loadedPeriod: AIUsage.Period?
 
     private static let chatPage = 50
-    // The most chats the server lists at once.
     private static let chatLimitMax = 500
 
     init(scope: AIUsageScope? = nil, period: AIUsage.Period = .week) {
@@ -65,7 +62,6 @@ struct AIUsageView: View {
             }
         }
         .task(id: period) {
-            // Coming back from a model or chat reloads in place and keeps the scroll position.
             if loadedPeriod != period {
                 usage = nil
                 chatLimit = Self.chatPage
@@ -77,7 +73,6 @@ struct AIUsageView: View {
         }
     }
 
-    // Chats are Assistant runs, so a scope on another feature has none.
     private var showsChats: Bool {
         scope.map { $0.feature == "spending_chat" } ?? true
     }
@@ -219,7 +214,6 @@ struct AIUsageView: View {
         let scope = scope
         let chats = chatLimit
         let result = await model.chart { try await $0.aiUsage(period: period, scope: scope, chats: chats, token: $1) }
-        // A later period or a longer chat list has its own load.
         guard !Task.isCancelled, period == self.period, chats == chatLimit else {
             return
         }
@@ -254,7 +248,6 @@ private struct SliceRow: View {
     }
 }
 
-/// Usage per bucket, stacked by feature and model, in cost or tokens.
 private struct AIUsageChartSection: View {
     enum Measure: Hashable {
         case cost
@@ -266,11 +259,9 @@ private struct AIUsageChartSection: View {
 
     let usage: AIUsage
     @State private var chosen: Measure?
-    // A bucket's index as the chart's category.
     @State private var selected: String?
 
     var body: some View {
-        // Usage that no backend priced, such as a self-hosted model's, opens on tokens.
         let measure = chosen ?? (usage.totals.pricedRuns > 0 ? .cost : .tokens)
         Section {
             Picker("Chart measure", selection: Binding(get: { measure }, set: { chosen = $0 })) {
@@ -301,7 +292,6 @@ private struct AIUsageChartSection: View {
 
     private func chart(_ measure: Measure) -> some View {
         let keys = usage.buckets.indices.map(String.init)
-        // About six labels, so they stay apart at any period.
         let step = max(1, Int((Double(keys.count) / 6).rounded(.up)))
         return Chart {
             ForEach(Array(usage.slices.enumerated()), id: \.element) { sliceIndex, slice in
@@ -313,7 +303,6 @@ private struct AIUsageChartSection: View {
                                 ExpensesTheme.series(sliceIndex, for: scheme).opacity(selected == nil || selected == keys[index] ? 1 : 0.4)
                             )
                             .accessibilityLabel("\(title(index)), \(name(slice))")
-                            // VoiceOver reads each cost exact, where the chart and its tooltip round it.
                             .accessibilityValue(measure == .cost ? "$\(slice.bucketCostUSD[index])" : figure(slice, index, measure))
                     }
                 }
@@ -363,16 +352,13 @@ private struct AIUsageChartSection: View {
         measure == .cost ? usd(Double(slice.bucketCostUSD[index]) ?? 0) : slice.bucketTokens[index].formatted(.number.locale(AppLanguage.locale))
     }
 
-    // "qwen3 on local"; "for receipt items" joins it when the same model serves several features.
     private func name(_ slice: AIUsage.Slice) -> String {
         let name = slice.backend.map { "\(slice.model) on \($0)" } ?? slice.model
         let shared = usage.slices.contains { $0 != slice && $0.model == slice.model && $0.backend == slice.backend }
-        // The Assistant is a name; the other features are plain nouns.
         let feature = AIUsage.featureName(slice.feature)
         return shared ? "\(name) for \(slice.feature == "spending_chat" ? feature : feature.lowercased())" : name
     }
 
-    // Buckets decode as UTC midnight, so they format in UTC.
     private func label(_ index: Int) -> String {
         let style = Date.FormatStyle(locale: AppFormatters.displayLocale, timeZone: .gmt)
         let start = usage.buckets[index]
@@ -401,8 +387,6 @@ private struct AIUsageChartSection: View {
     }
 }
 
-/// One Assistant chat's usage, turn by turn. A turn counts every model request and tool
-/// call it made.
 struct AIUsageChatView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -426,7 +410,6 @@ struct AIUsageChatView: View {
                 }
             case .success(let detail):
                 summary(detail)
-                // A long chat lists its latest turns, as the Assistant does.
                 Section(detail.runs.count < detail.chat.turns ? AppLanguage.text("Latest \(detail.runs.count) Turns") : AppLanguage.text("Turns")) {
                     ForEach(Array(detail.runs.enumerated()), id: \.offset) { _, run in
                         TrailingRow {
@@ -519,8 +502,6 @@ struct AIUsageChatView: View {
     }
 }
 
-/// "$0.0123", "$1.84": costs under a dollar keep three significant digits, so a fraction
-/// of a cent stays short.
 private func bucketTitle(_ bucket: AIUsage.Bucket) -> String {
     switch bucket {
     case .day: AppLanguage.text("By day")
@@ -545,7 +526,6 @@ private func tokenCount(_ count: Int) -> String {
     count == 1 ? AppLanguage.text("1 token") : AppLanguage.text("\(count.formatted(.number.locale(AppLanguage.locale))) tokens")
 }
 
-// The cost, or the tokens when no backend priced the runs, as for a self-hosted model.
 private func usageFigure(_ pricedRuns: Int, _ costUSD: String, tokens: Int) -> String {
     pricedRuns > 0 ? usd(costUSD) : tokenCount(tokens)
 }

@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// A list row that picks or ticks a value, with a checkmark while it is selected. The
-/// checkmark keeps its space, so the label does not move when it changes.
 struct SelectableRow<Label: View>: View {
     let isSelected: Bool
     let action: () -> Void
@@ -25,9 +23,6 @@ struct SelectableRow<Label: View>: View {
     }
 }
 
-/// Categories grouped by type, with search. Choosing one dismisses the sheet.
-/// With `onSelectNone`, a first row stands for no category: Uncategorized, or
-/// `noneTitle` such as Keep category.
 struct CategoryPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
@@ -102,7 +97,6 @@ struct CategoryPickerSheet: View {
         onSelectNone != nil && (search.isEmpty || noneTitle.localizedCaseInsensitiveContains(search))
     }
 
-    // The server files a transaction without a category under its Uncategorized one.
     private var selectsNone: Bool {
         selectedID == nil || categories.contains { $0.id == selectedID && Self.isUncategorized($0) }
     }
@@ -125,7 +119,6 @@ struct CategoryPickerSheet: View {
     }
 }
 
-/// Tag names to choose from, with search. Applies the chosen names on Done.
 struct TagPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var search = ""
@@ -133,14 +126,12 @@ struct TagPickerSheet: View {
 
     let title: String
     let options: [String]
-    // Done waits for a choice, as when the chosen tags are added to a selection.
     let requiresSelection: Bool
     let onApply: ([String]) -> Void
 
     init(title: String, options: [String], selected: [String] = [], requiresSelection: Bool = false, onApply: @escaping ([String]) -> Void) {
         self.title = title
         self.requiresSelection = requiresSelection
-        // A chosen tag missing from the options, such as an archived one, stays listed.
         self.options = selected.filter { name in !options.contains { $0.caseInsensitiveCompare(name) == .orderedSame } } + options
         self.onApply = onApply
         _selected = State(initialValue: selected)
@@ -197,7 +188,6 @@ struct TagPickerSheet: View {
     }
 }
 
-/// Tags to include or exclude. The server takes one mode at a time.
 struct TagFilterSection: View {
     @Binding var mode: TagFilterMode
     @Binding var ids: Set<Int>
@@ -228,7 +218,6 @@ struct TagFilterSection: View {
     }
 }
 
-/// The eight category colors as swatches; the chosen one is ringed.
 struct CategoryColorPicker: View {
     @Environment(\.colorScheme) private var scheme
     @ScaledMetric(relativeTo: .body) private var size = 28.0
@@ -261,9 +250,6 @@ struct CategoryColorPicker: View {
     }
 }
 
-/// A small form in a popover. Its confirm button sits at the top trailing edge, as in a
-/// sheet's toolbar, with an optional second action, such as clearing the value, at the
-/// leading edge.
 struct PopoverForm<Content: View, Secondary: View>: View {
     let title: String?
     let confirm: String
@@ -297,8 +283,6 @@ extension PopoverForm where Secondary == EmptyView {
 }
 
 extension View {
-    /// A popover's one width. On a phone it is close to the screen's, so larger text
-    /// makes the popover taller, not wider.
     func popoverWidth() -> some View {
         frame(width: 340)
             .presentationCompactAdaptation(.popover)

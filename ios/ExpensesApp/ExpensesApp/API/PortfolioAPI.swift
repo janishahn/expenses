@@ -1,11 +1,6 @@
 import Foundation
 
-/// One method per portfolio endpoint. `depotID` nil means every real depot. Days go out as
-/// `PortfolioDay.iso(_:)` strings. Screens call these through `AppModel.chart` (reads) and
-/// `AppModel.perform` (writes).
 extension ExpensesAPIClient {
-    // MARK: Preferences
-
     func portfolioPreferences(token: String) async throws -> PortfolioPreferences {
         try await request(path: "/api/portfolio/preferences", bearerToken: token)
     }
@@ -13,8 +8,6 @@ extension ExpensesAPIClient {
     func savePortfolioPreferences(_ body: PortfolioPreferencesUpdate, token: String) async throws -> PortfolioPreferences {
         try await request(path: "/api/portfolio/preferences", method: "PUT", bearerToken: token, body: body)
     }
-
-    // MARK: Depots
 
     func portfolioAccounts(token: String) async throws -> [PortfolioAccount] {
         let response: PortfolioAccountsResponse = try await request(path: "/api/portfolio/accounts", bearerToken: token)
@@ -37,7 +30,6 @@ extension ExpensesAPIClient {
         try await request(path: "/api/portfolio/accounts/\(id)/restore", method: "POST", bearerToken: token)
     }
 
-    /// Refused (409) while the depot has bookings.
     func deletePortfolioAccount(id: Int, token: String) async throws {
         let _: EmptyResponse = try await request(path: "/api/portfolio/accounts/\(id)", method: "DELETE", bearerToken: token)
     }
@@ -51,9 +43,6 @@ extension ExpensesAPIClient {
         let _: EmptyResponse = try await request(path: "/api/portfolio/snapshots/\(id)", method: "DELETE", bearerToken: token)
     }
 
-    // MARK: Bookings
-
-    /// Every booking, newest first; filtered to a depot or a security, or only the newest `limit`.
     func portfolioTransactions(accountID: Int? = nil, instrumentID: Int? = nil, limit: Int? = nil, token: String) async throws -> [PortfolioTransaction] {
         let path = portfolioPath("/api/portfolio/transactions", [
             "account_id": accountID.map(String.init),
@@ -84,13 +73,10 @@ extension ExpensesAPIClient {
         return response.entries
     }
 
-    // MARK: CFDs
-
     func portfolioCfds(depotID: Int, token: String) async throws -> PortfolioCfds {
         try await request(path: "/api/portfolio/accounts/\(depotID)/cfds", bearerToken: token)
     }
 
-    /// The underlying a Yahoo symbol names, with its latest close; 422 when Yahoo has none.
     func lookupCfdUnderlying(symbol: String, token: String) async throws -> PortfolioMarketSeriesLookup {
         try await request(path: portfolioPath("/api/portfolio/cfd-underlyings/lookup", ["symbol": symbol]), bearerToken: token)
     }
@@ -115,15 +101,10 @@ extension ExpensesAPIClient {
         let _: EmptyResponse = try await request(path: "/api/portfolio/cfd-fees/\(id)", method: "DELETE", bearerToken: token)
     }
 
-    // MARK: Securities
-
-    /// Finds or adds a security by ISIN; with `yahooSymbol`, checks and sets that symbol
-    /// for everyone holding it.
     func addPortfolioInstrument(_ body: PortfolioInstrumentRequest, token: String) async throws -> PortfolioInstrument {
         try await request(path: "/api/portfolio/instruments", method: "POST", bearerToken: token, body: body)
     }
 
-    /// The company logo as PNG data, for an instrument with `hasLogo`.
     func portfolioInstrumentLogo(instrumentID: Int, token: String) async throws -> Data {
         try await dataRequest(path: "/api/portfolio/instruments/\(instrumentID)/logo", bearerToken: token).0
     }
@@ -162,7 +143,6 @@ extension ExpensesAPIClient {
         )
     }
 
-    /// The security's stored close or own price on a day, as a buy or sell starts its price.
     func portfolioPriceOn(isin: String, on day: Date, depotID: Int?, token: String) async throws -> PortfolioPricePoint? {
         let response: PortfolioPriceOn = try await request(
             path: portfolioPath("/api/portfolio/price-on", [
@@ -179,7 +159,6 @@ extension ExpensesAPIClient {
         try await request(path: "/api/portfolio/instruments/\(instrumentID)/settings", bearerToken: token)
     }
 
-    /// Every security's settings, for the tags already in use.
     func portfolioAllInstrumentSettings(token: String) async throws -> [PortfolioInstrumentSettings] {
         let response: PortfolioInstrumentSettingsList = try await request(path: "/api/portfolio/instrument-settings", bearerToken: token)
         return response.settings
@@ -193,9 +172,6 @@ extension ExpensesAPIClient {
         try await request(path: "/api/portfolio/instruments/\(instrumentID)/settings", method: "PATCH", bearerToken: token, body: body)
     }
 
-    // MARK: Analytics
-
-    /// `asOf` nil for today.
     func portfolioHoldings(depotID: Int?, asOf: Date? = nil, token: String) async throws -> PortfolioHoldings {
         try await request(
             path: portfolioPath("/api/portfolio/holdings", [
@@ -206,7 +182,6 @@ extension ExpensesAPIClient {
         )
     }
 
-    /// `start` nil for all time, `end` nil for today (`PortfolioRangeSelection.window`).
     func portfolioPerformance(start: Date?, end: Date?, depotID: Int?, token: String) async throws -> PortfolioPerformance {
         try await request(
             path: portfolioPath("/api/portfolio/performance", [
@@ -252,9 +227,6 @@ extension ExpensesAPIClient {
         )
     }
 
-    // MARK: Year summary
-
-    /// `year` nil for the current one.
     func portfolioYearSummary(year: Int?, token: String) async throws -> PortfolioYearSummary {
         try await request(path: portfolioPath("/api/portfolio/year-summary", ["year": year.map(String.init)]), bearerToken: token)
     }
@@ -271,14 +243,11 @@ extension ExpensesAPIClient {
         )
     }
 
-    // MARK: Tags
-
     func portfolioTagTargets(token: String) async throws -> [PortfolioTagTarget] {
         let response: PortfolioTagTargets = try await request(path: "/api/portfolio/tag-targets", bearerToken: token)
         return response.targets
     }
 
-    /// Replaces every target; together at most 100 %.
     func replacePortfolioTagTargets(_ targets: [PortfolioTagTarget], token: String) async throws -> [PortfolioTagTarget] {
         let response: PortfolioTagTargets = try await request(
             path: "/api/portfolio/tag-targets",
@@ -289,14 +258,10 @@ extension ExpensesAPIClient {
         return response.targets
     }
 
-    /// Every real depot's value by tag; with `investCents`, where that amount goes.
     func portfolioTagAllocation(investCents: Int?, token: String) async throws -> PortfolioTagAllocation {
         try await request(path: portfolioPath("/api/portfolio/allocation/tags", ["invest_cents": investCents.map(String.init)]), bearerToken: token)
     }
 
-    // MARK: Imports
-
-    /// The bookings csv's columns with one example per type.
     func portfolioImportTemplate(token: String) async throws -> AttachmentDownload {
         let (data, response) = try await dataRequest(path: "/api/portfolio/imports/template.csv", bearerToken: token)
         return AttachmentDownload(
@@ -306,7 +271,6 @@ extension ExpensesAPIClient {
         )
     }
 
-    /// What the files hold and the depot they go to, without storing anything.
     func previewPortfolioImport(files: [PortfolioImportFile], target: PortfolioImportTarget, token: String) async throws -> PortfolioImportPreview {
         var fields: [(String, String)] = []
         switch target {
@@ -322,8 +286,6 @@ extension ExpensesAPIClient {
         return try await portfolioImportUpload(path: "/api/portfolio/imports/preview", files: files, fields: fields, token: token)
     }
 
-    /// Stores the files' new bookings in a depot or a new one. `isins` maps each holdings
-    /// row's WKN to its ISIN, as the preview showed it or the user typed it.
     func commitPortfolioImport(
         files: [PortfolioImportFile],
         target: PortfolioImportTarget,
@@ -346,12 +308,9 @@ extension ExpensesAPIClient {
         return try await portfolioImportUpload(path: "/api/portfolio/imports/commit", files: files, fields: fields, token: token)
     }
 
-    /// Removes what an import stored, and a depot it created.
     func undoPortfolioImport(_ body: PortfolioImportUndoRequest, token: String) async throws {
         let _: EmptyResponse = try await request(path: "/api/portfolio/imports/undo", method: "POST", bearerToken: token, body: body)
     }
-
-    // MARK: Helpers
 
     private func portfolioPath(_ base: String, _ query: KeyValuePairs<String, String?>) -> String {
         var components = URLComponents()
@@ -373,7 +332,6 @@ extension ExpensesAPIClient {
             body.append("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".data(using: .utf8)!)
         }
         for file in files {
-            // A quote would end the header's filename early.
             let name = file.name.replacingOccurrences(of: "\"", with: "_")
             body.append("--\(boundary)\r\nContent-Disposition: form-data; name=\"files\"; filename=\"\(name)\"\r\n".data(using: .utf8)!)
             body.append("Content-Type: \(file.mimeType)\r\n\r\n".data(using: .utf8)!)

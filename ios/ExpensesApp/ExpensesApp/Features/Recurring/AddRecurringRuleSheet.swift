@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// Adds a recurring rule, entered like a transaction: the amount in large figures, a
-/// name, chips for the category and schedule, and the next days it would post.
 struct AddRecurringRuleSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -15,7 +13,6 @@ struct AddRecurringRuleSheet: View {
     @State private var currencyCode = "EUR"
     @State private var categoryID: Int?
     @State private var schedule = RuleSchedule(unit: .month, count: 1, policy: .snapToEnd)
-    // Local days, as the pickers show them.
     @State private var start = Date.now
     @State private var end: Date?
     @State private var autoPost = true
@@ -157,12 +154,10 @@ struct AddRecurringRuleSheet: View {
         }
     }
 
-    // The schedule and its options are defaults, so they alone are no input to lose.
     private var hasInput: Bool {
         !amount.isEmpty || !name.isEmpty || categoryID != nil || end != nil
     }
 
-    // A category of the other type could never apply, so a new type clears it.
     private var typeSelection: Binding<TransactionKind> {
         Binding(
             get: { type },
@@ -210,7 +205,6 @@ struct AddRecurringRuleSheet: View {
         )
     }
 
-    // "Next on 4 Dec, then 4 Jan, 4 Feb and 4 Mar 2027", up to the end.
     private var upcomingText: String? {
         switch upcoming {
         case nil:
@@ -223,8 +217,6 @@ struct AddRecurringRuleSheet: View {
             }
             let last = end.map { ruleDay(AppFormatters.isoDay($0)) }
             let days = preview.occurrences.filter { day in last.map { day <= $0 } ?? true }
-            // A year shows once, on the last date in it, and not for the current year.
-            // No-break spaces keep each date on one line.
             let style = Date.FormatStyle(locale: AppFormatters.displayLocale, timeZone: .gmt).day().month(.abbreviated)
             let year = { (day: Date) in Calendar.gregorianDays.component(.year, from: day) }
             let shown = days.enumerated().map { index, day in

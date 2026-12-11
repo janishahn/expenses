@@ -1,13 +1,11 @@
 import Charts
 import SwiftUI
 
-/// A budget's period: a month, or a year for an annual budget.
 enum BudgetKind: Hashable {
     case month
     case year
 }
 
-/// A budget on the Budgets screen; a nil scope is all expense categories.
 struct BudgetKey: Hashable {
     let kind: BudgetKind
     let scopeCategoryID: Int?
@@ -47,7 +45,6 @@ extension BudgetsResponse {
         categories.first { $0.id == id }
     }
 
-    /// The template behind a scope's budget: the latest one that covers the period.
     func activeTemplate(_ kind: BudgetKind, scope: Int?) -> BudgetTemplateRow? {
         activeTemplates(kind).first { $0.category?.id == scope }
     }
@@ -110,7 +107,6 @@ struct BudgetsView: View {
         .expensesScreenStyle()
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                // The month part of PeriodMenu: budgets run by calendar month.
                 Menu {
                     MonthSteps(title: month.abbreviatedTitle) { months in
                         month = month.adding(months)
@@ -183,12 +179,10 @@ struct BudgetsView: View {
         }
     }
 
-    // Until the selected month loads, the budgets still hold the previous one.
     private var shownBudgets: BudgetsResponse? {
         model.budgets.flatMap { $0.budgetMonth == month ? $0 : nil }
     }
 
-    // The overall pace follows the loaded month and reloads when its budget or spending changes.
     private var paceRequest: PaceRequest? {
         guard let budgets = shownBudgets, let overall = budgets.overall else {
             return nil
@@ -252,14 +246,12 @@ struct BudgetsView: View {
             Text(overall == nil ? AppLanguage.text("Category budgets") : AppLanguage.text("Overall budget"))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            // Budgets are whole euros, so every figure on this screen is too.
             let allocated = HStack(spacing: Spacing.xs) {
                 Text("of")
                 AmountText(allocation, decimals: false)
             }
             .font(.subheadline)
             .foregroundStyle(.secondary)
-            // At large text sizes the budget moves under the spent amount.
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
                     AmountText(spent, decimals: false)
@@ -291,7 +283,6 @@ struct BudgetsView: View {
 
     private func budgetSection(_ budgets: BudgetsResponse, kind: BudgetKind) -> some View {
         let rows = kind == .month ? budgets.categoryBudgets : budgets.yearlyBudgets
-        // An overall annual budget already covers every category, so the header totals it alone.
         let totals = rows.first { $0.scopeCategoryID == nil }.map { [$0] } ?? rows
         let period = kind == .month ? budgets.budgetMonth.title : String(budgets.yearValue)
         return Section {
@@ -348,7 +339,6 @@ struct BudgetsView: View {
         } content: {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(Self.label(template))
-                // "180 € per month from Jan 2025 to Jun 2026", one phrase that wraps as a whole.
                 Text("\(model.amountString(template.amountCents, decimals: false)) per \(yearly ? "year" : "month") from \(period(template.startsOn))\(template.endsOn.map { " to \(period($0))" } ?? "")")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -378,7 +368,6 @@ struct BudgetsView: View {
     }
 }
 
-/// "120 € of 300 €": spent against a budget, in whole euros unless its card shows cents.
 struct SpentAgainst: View {
     let spentCents: Int
     let budgetCents: Int
@@ -393,8 +382,6 @@ struct SpentAgainst: View {
     }
 }
 
-/// A budget scope's glyph. All expense categories have no category, so they show the
-/// grid that stands for every category.
 struct ScopeGlyph: View {
     @Environment(\.colorScheme) private var scheme
 
@@ -416,18 +403,14 @@ struct ScopeGlyph: View {
     }
 }
 
-/// Cumulative spending by day against an even pace to the budget, with the previous
-/// month when it was loaded for comparison.
 struct PaceChart: View {
     @Environment(AppModel.self) private var model
-    // Room for the first and last day's label at every text size.
     @ScaledMetric(relativeTo: .caption2) private var edge = 8.0
 
     let data: BudgetBurndownResponse
     let month: CalendarMonth
     let height: CGFloat
 
-    /// A 150-point chart with its legend and padding, at the default text size.
     static let slotHeight: CGFloat = 194
 
     private struct Point: Identifiable {

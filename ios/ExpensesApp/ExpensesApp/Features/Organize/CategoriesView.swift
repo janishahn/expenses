@@ -23,7 +23,6 @@ private enum CategorySort: String, ListSortKey {
     }
 }
 
-/// Categories by type with their use in the period; archived ones last.
 struct CategoriesView: View {
     @Environment(AppModel.self) private var model
     @State private var sort = ListSort(key: CategorySort.usage, ascending: false)
@@ -126,7 +125,6 @@ struct CategoriesView: View {
     }
 }
 
-/// Adds a category: its type, name, icon and place in the order.
 private struct AddCategorySheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -135,7 +133,6 @@ private struct AddCategorySheet: View {
     @State private var type = TransactionKind.expense
     @State private var name = ""
     @State private var icon = defaultCategoryIconKey
-    // Nil until chosen, so the server picks the color its categories of this type use least.
     @State private var color: Int?
     @State private var order = 0
     @State private var choosingIcon = false

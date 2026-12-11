@@ -1,16 +1,11 @@
-// Owner: D
 import SwiftUI
 
-/// A calendar year of the real depots: gains, dividends, taxes, fees and closed positions.
 struct YearSummaryView: View {
     @Environment(AppModel.self) private var model
 
     @State private var year = PortfolioDay.year(PortfolioDay.today)
-    // Each result keeps its year, so another year's figures never stand in while these load.
     @State private var summary: (year: Int, result: Result<PortfolioYearSummary, APIErrorInfo>)?
     @State private var returns: Result<PortfolioReturns, APIErrorInfo>?
-    // The years with a booking, from the last summary loaded, so the stepper works while
-    // another year loads.
     @State private var years: [Int] = []
     @State private var exporting: YearSummaryTable?
     @State private var export: PortfolioCSVDocument?
@@ -93,7 +88,6 @@ struct YearSummaryView: View {
     private func loadYear() async {
         let year = year
         let result = await model.chart { try await $0.portfolioYearSummary(year: year, token: $1) }
-        // A refresh that ends after the year changed is dropped.
         guard !Task.isCancelled, year == self.year else {
             return
         }
@@ -103,7 +97,6 @@ struct YearSummaryView: View {
         }
     }
 
-    // The year's gain comes from the same per-year returns as the Portfolio page's Returns.
     private func loadReturns() async {
         let result = await model.chart { try await $0.portfolioReturns(depotID: nil, token: $1) }
         if !Task.isCancelled {

@@ -2,20 +2,14 @@ import Charts
 import SwiftUI
 import UIKit
 
-/// The period's totals and its income and expenses by month, then the last 12 full
-/// months and the current one: recurring spending, amounts by month, daily spending,
-/// and budget history.
 struct InsightsView: View {
     @Environment(AppModel.self) private var model
 
     let openTransactions: (TransactionQuery) -> Void
     let openBudgets: (CalendarMonth) -> Void
 
-    // The period and tags; Insights takes no type, category or search.
     @State private var query = TransactionQuery()
-    // Counts each durable's cost per day of its life instead of on its purchase date.
     @State private var spreadDurables = false
-    // The mode of the last reload; a change to it reloads every figure.
     @State private var loadedSpread = false
     @State private var presentingFilter = false
     @State private var gridKind = GridKind.expense
@@ -24,7 +18,6 @@ struct InsightsView: View {
     @State private var split: Result<InsightsRecurringSplitResponse, APIErrorInfo>?
     @State private var calendar: Result<InsightsDayCalendarResponse, APIErrorInfo>?
     @State private var budgetHistory: Result<InsightsBudgetHistoryResponse, APIErrorInfo>?
-    // The ledger revision the figures were loaded at; an edit to a transaction or budget reloads them.
     @State private var revision: Int?
 
     private var tags: [TransactionTag] {
@@ -35,7 +28,6 @@ struct InsightsView: View {
     }
 
     var body: some View {
-        // The stack is the tab's or More's, so Insights works in either.
         Group {
             List {
                 switch insights?.result {
@@ -129,7 +121,6 @@ struct InsightsView: View {
         let query = query
         let spreadDurables = spreadDurables
         let result = await model.chart { try await $0.insights(query, spreadDurables: spreadDurables, token: $1) }
-        // A response for the other mode, still running when it changed, is dropped.
         if !Task.isCancelled, spreadDurables == self.spreadDurables {
             insights = (query, result)
         }
@@ -144,7 +135,6 @@ struct InsightsView: View {
         }
     }
 
-    // The fixed windows, which follow neither the period nor the tags.
     private func loadWindows() async {
         let spreadDurables = spreadDurables
         async let split = model.chart { try await $0.insightsRecurringSplit(spreadDurables: spreadDurables, token: $1) }
@@ -158,7 +148,6 @@ struct InsightsView: View {
     }
 }
 
-/// Whether durables are spread, and tags to include or exclude. Changes apply as they are made.
 private struct InsightsFilterSheet: View {
     @Binding var query: TransactionQuery
     @Binding var spreadDurables: Bool
@@ -184,7 +173,6 @@ private struct MetricsSection: View {
 
     var body: some View {
         Section {
-            // At large text sizes the four figures stack.
             ViewThatFits(in: .horizontal) {
                 Grid(alignment: .leading, horizontalSpacing: Spacing.l, verticalSpacing: Spacing.l) {
                     GridRow {
@@ -222,7 +210,6 @@ private struct MetricsSection: View {
         Metric(AppLanguage.text("Spent")) {
             AmountText(data.expenseCents)
         } detail: {
-            // The month in progress would lower the average, so it covers full months only.
             if data.monthCount > 1, let average = data.averageMonthlyExpenseCents {
                 HStack(spacing: Spacing.xs) {
                     AmountText(average)
@@ -259,7 +246,6 @@ private struct IncomeExpensesSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
     @State private var selected: Int?
-    // Room for the first and last month's label at every text size.
     @ScaledMetric(relativeTo: .caption2) private var edge = 14.0
 
     let series: [InsightsMonthlySeriesPoint]
@@ -294,7 +280,6 @@ private struct IncomeExpensesSection: View {
         ExpensesTheme.expense(for: scheme).opacity(scheme == .dark ? 0.12 : 0.1)
     }
 
-    /// The month in progress: its lines are dashed and it has no band.
     private var partial: Int? {
         guard let point = series.last, CalendarMonth(year: point.year, month: point.month) == .current else {
             return nil
@@ -306,7 +291,6 @@ private struct IncomeExpensesSection: View {
         partial ?? series.count
     }
 
-    /// The full months, plus a point where the lines cross, so the saved and overspent bands meet there.
     private var bandPoints: [(x: Double, income: Double, expenses: Double)] {
         var points: [(x: Double, income: Double, expenses: Double)] = []
         for (index, point) in series[..<cut].enumerated() {
@@ -330,7 +314,6 @@ private struct IncomeExpensesSection: View {
         let months = series.map { CalendarMonth(year: $0.year, month: $0.month) }
         let last = series.count - 1
         let income = ExpensesTheme.income(for: scheme)
-        // The latest month keeps its label; one month sits in the middle.
         let labeled = Array(stride(from: last % 3, through: last, by: 3))
         return Chart {
             ForEach(bandPoints, id: \.x) { point in
@@ -392,7 +375,6 @@ private struct IncomeExpensesSection: View {
         .frame(height: 170)
     }
 
-    /// One line, solid through the full months and dashed into the month in progress.
     @ChartContentBuilder
     private func line(_ name: String, values: [Int], color: Color, months: [CalendarMonth]) -> some ChartContent {
         ForEach(0..<cut, id: \.self) { index in
@@ -520,8 +502,6 @@ private struct MonthGridRoute: Hashable {
     let row: InsightsMonthGridRow
 }
 
-/// One line per category or tag, one cell per month, shaded from the line's lowest to
-/// its highest full month. The current month is outlined and left out of the shading.
 private struct MonthGridSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -619,7 +599,6 @@ private struct MonthGridSection: View {
     }
 }
 
-/// A category's or tag's months, newest first. Each opens its transactions.
 private struct MonthGridRowView: View {
     let route: MonthGridRoute
     let openTransactions: (TransactionQuery) -> Void
@@ -669,12 +648,9 @@ private struct MonthGridRowView: View {
     }
 }
 
-/// Spending by day in week columns, Monday first, in five ink levels. The weeks scroll
-/// and start at the latest one; a chosen day shows its amount and opens its transactions.
 private struct DailySpendingSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
-    // A date, so the choice stays on its day when a refresh moves the weeks.
     @State private var selected: Date?
 
     let calendar: Result<InsightsDayCalendarResponse, APIErrorInfo>?
@@ -683,7 +659,6 @@ private struct DailySpendingSection: View {
     private static let cell: CGFloat = 12
     private static let gap: CGFloat = 3
     private static let levels = [0.11, 0.24, 0.46, 0.82]
-    // Heavier days tick harder while scrubbing, so a busy week feels bumpier.
     private static let tickIntensities = [0.3, 0.45, 0.6, 0.8, 1.0]
 
     var body: some View {
@@ -722,7 +697,6 @@ private struct DailySpendingSection: View {
         return Color.primary.opacity(level == 0 ? 0.08 : Self.levels[level - 1])
     }
 
-    // The day under a point in the grid, clamped to the grid; future days keep the selection.
     private func select(_ days: DayGrid, at point: CGPoint) {
         let step = Self.cell + Self.gap
         let week = min(max(Int(point.x / step), 0), days.weeks - 1)
@@ -788,7 +762,6 @@ private struct DailySpendingSection: View {
             .scrollIndicators(.hidden)
         }
         .font(.caption2)
-        // The labels sit on fixed-size cells, so they stop growing before they overlap.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .foregroundStyle(.secondary)
         .sensoryFeedback(trigger: selected) { _, index in
@@ -893,8 +866,6 @@ private struct DailySpendingSection: View {
     }
 }
 
-/// Touch and hold, then drag to scrub through the days. UIKit's long press fails as soon
-/// as the finger moves before the hold ends, so a quick drag still scrolls the weeks.
 private struct DayScrub: UIGestureRecognizerRepresentable {
     let onChange: (CGPoint) -> Void
 
@@ -911,10 +882,7 @@ private struct DayScrub: UIGestureRecognizerRepresentable {
     }
 }
 
-/// The calendar's days in week columns, Monday first. Days outside the response's range
-/// have no amount.
 private struct DayGrid {
-    // UTC midnight, as `bookingDay` formats it.
     let dates: [Date]
     let amounts: [Int?]
     let monthLabels: [String?]
@@ -932,7 +900,6 @@ private struct DayGrid {
         }
         let start = day(data.start)
         let end = day(data.end)
-        // Weekday 1 is Sunday.
         let lead = (calendar.component(.weekday, from: start) + 5) % 7
         let first = calendar.date(byAdding: .day, value: -lead, to: start)!
         let span = calendar.dateComponents([.day], from: first, to: end).day!
@@ -957,7 +924,6 @@ private struct BudgetHistoryRoute: Hashable {
     let categoryID: Int?
 }
 
-/// Each budget's months: within, over, or no budget yet.
 private struct BudgetHistorySection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -975,7 +941,6 @@ private struct BudgetHistorySection: View {
             case .success(let data) where data.rows.isEmpty:
                 ChartMessage(text: AppLanguage.text("No budgets yet."))
             case .success(let data):
-                // The current month is not counted until it ends.
                 MonthHeads(months: data.months, total: AppLanguage.text("Past months\nwithin"))
                 ForEach(data.rows, id: \.categoryID) { row in
                     NavigationLink(value: BudgetHistoryRoute(categoryID: row.categoryID)) {
@@ -1005,7 +970,6 @@ private struct BudgetHistorySection: View {
     }
 
     private func line(_ row: InsightsBudgetHistoryRow) -> some View {
-        // The current month is still under way, so it is not counted.
         let full = row.cells.dropLast().filter { $0.budgetCents != nil }
         let within = full.filter { $0.spentCents <= $0.budgetCents! }.count
         return GridLine(count: row.cells.count) {
@@ -1068,7 +1032,6 @@ private struct BudgetHistorySection: View {
     }
 }
 
-/// A budget's months, newest first. Each month with a budget opens that month's budgets.
 private struct BudgetHistoryRowView: View {
     let row: InsightsBudgetHistoryRow
     let openBudgets: (CalendarMonth) -> Void
@@ -1106,8 +1069,6 @@ private struct BudgetHistoryRowView: View {
 
 private let gridRowInsets = EdgeInsets(top: Spacing.xs, leading: Spacing.l, bottom: Spacing.xs, trailing: Spacing.l)
 
-/// A grid line: a name, one cell per month, and a total, in fixed columns so that the
-/// lines of a grid align.
 private struct GridLine<Name: View, Cell: View, Total: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -1117,8 +1078,6 @@ private struct GridLine<Name: View, Cell: View, Total: View>: View {
     @ViewBuilder let total: Total
 
     var body: some View {
-        // At accessibility sizes the name and total take their own lines above the months,
-        // the same in every line of the grid.
         if typeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: Spacing.xs) {
                 name
@@ -1148,7 +1107,6 @@ private struct GridLine<Name: View, Cell: View, Total: View>: View {
     }
 }
 
-/// The month initials over a grid, and its total column's name.
 private struct MonthHeads: View {
     let months: [String]
     let total: String
@@ -1170,7 +1128,6 @@ private struct MonthHeads: View {
     }
 }
 
-/// The dashed outline of a month that is still under way.
 private struct InProgressMark: View {
     var body: some View {
         RoundedRectangle(cornerRadius: 3)

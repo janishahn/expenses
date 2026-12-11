@@ -1,11 +1,8 @@
 import SwiftUI
 
-/// One week's spending: how it compares, where it went, budgets at the week's end, and
-/// what stood out or posted on its own.
 struct DigestView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
-    // Nil is the current week, as the server picks it.
     @State private var weekOf: String?
     @State private var digest: Result<DigestResponse, APIErrorInfo>?
 
@@ -56,8 +53,6 @@ struct DigestView: View {
         try? digest?.get()
     }
 
-    // The week asked for, so quick steps add up and a week that failed to load can still
-    // be left; the current week is known once it loads.
     private var weekStart: Date? {
         weekOf.map { try! Date($0, strategy: .iso8601.year().month().day()) } ?? loaded?.weekStart
     }
@@ -70,7 +65,6 @@ struct DigestView: View {
         return "\(AppFormatters.shortDay(AppFormatters.localDay(weekStart))) – \(AppFormatters.shortDay(AppFormatters.localDay(end)))"
     }
 
-    // A week that hasn't started has nothing to digest.
     private var hasNextWeek: Bool {
         guard let weekStart else {
             return false
@@ -183,7 +177,6 @@ struct DigestView: View {
     }
 
     private func budgetsSection(_ data: DigestResponse) -> some View {
-        // Budgets of the month the week ends in, with even pace as of the week's last day.
         let end = CalendarMonth.calendar.dateComponents([.year, .month, .day], from: data.weekEnd)
         let pace = Double(end.day!) / Double(CalendarMonth(year: end.year!, month: end.month!).days)
         return Section {
@@ -275,7 +268,6 @@ struct DigestView: View {
     }
 }
 
-/// The week's spending split by its top categories, with everything else as Other.
 private struct WeekShareBar: View {
     @Environment(\.colorScheme) private var scheme
 
@@ -294,7 +286,6 @@ private struct WeekShareBar: View {
         let total = max(totalCents, top)
         let segments = categories.map { Segment(id: $0.categoryID, name: $0.name.categoryDisplayName, color: $0.color, cents: $0.amountCents) }
             + (total > top ? [Segment(id: nil, name: AppLanguage.text("Other"), color: nil, cents: total - top)] : [])
-        // A week whose spending was all reimbursed has nothing to split.
         if total > 0 {
             GeometryReader { geometry in
                 let width = geometry.size.width - CGFloat(segments.count - 1) * Spacing.xxs

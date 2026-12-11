@@ -1,16 +1,12 @@
-// Owner: B
 import SwiftUI
 
-/// The user's own price for a day, for a security without a working listing or to correct one.
 struct ManualPriceSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
     let instrument: PortfolioInstrument
-    /// The security's latest price, the field's example; nil when it never had one.
     let lastPriceMicros: Int?
 
-    // Days are local noon, so the bound is too: before noon `Date.now` is earlier than today's day.
     @State private var day = PortfolioDay.toLocal(PortfolioDay.today)
     @State private var price = ""
     @State private var priceError: String?
@@ -24,7 +20,6 @@ struct ManualPriceSheet: View {
             Form {
                 Section {
                     DatePicker("Date", selection: $day, in: ...PortfolioDay.toLocal(PortfolioDay.today), displayedComponents: .date)
-                        // "20 Nov 2026", as the app writes days, whatever the device's region.
                         .environment(\.locale, AppFormatters.displayLocale)
                     LabeledContent("Price") {
                         HStack(spacing: Spacing.xs) {
@@ -74,7 +69,6 @@ struct ManualPriceSheet: View {
         }
     }
 
-    // The latest price as the field's example, unless prices are hidden.
     private var example: String {
         guard let lastPriceMicros, !model.amountsHidden else {
             return ""
@@ -102,8 +96,6 @@ struct ManualPriceSheet: View {
     }
 }
 
-/// The Yahoo listing a security's prices come from. It is shared by everyone holding the
-/// security, so the sheet says so.
 struct SymbolSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -188,14 +180,11 @@ struct SymbolSheet: View {
     }
 }
 
-/// The security's one tag: a tag already in use, a new one typed in the search field, or none.
-/// Choosing one saves it and closes the sheet; a failed save keeps the sheet and the typed name.
 struct HoldingTagSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
     let current: String?
-    /// Saves the choice; returns why it failed, or nil.
     let save: (String?) async -> String?
 
     @State private var search = ""
@@ -315,7 +304,6 @@ struct HoldingTagSheet: View {
         }
     }
 
-    // The tags of every security and of the targets, by name.
     private func load() async {
         async let settings = model.chart { try await $0.portfolioAllInstrumentSettings(token: $1) }
         async let targets = model.chart { try await $0.portfolioTagTargets(token: $1) }

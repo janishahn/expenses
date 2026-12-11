@@ -56,7 +56,6 @@ struct AuthUser: Codable, Equatable {
     let id: Int
     let username: String
     let isAdmin: Bool
-    // The user's modules and phone tab bar, which a saved preference change updates.
     var expensesEnabled: Bool
     var portfolioEnabled: Bool
     var phoneTabs: [PhoneTab]?
