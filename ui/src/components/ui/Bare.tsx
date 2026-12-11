@@ -7,7 +7,6 @@ import { FieldError } from "./TextField"
 import { useLoadingDelayElapsed } from "./layout-state"
 import s from "./kit.module.css"
 
-// Sign in, setup and the 404 page: no navigation, one centered column on the canvas.
 export function BarePage({ children }: { children: ReactNode }) {
   return (
     <div className={clsx(s.frame, s.bare)}>
@@ -16,7 +15,6 @@ export function BarePage({ children }: { children: ReactNode }) {
   )
 }
 
-// While the session is checked: the empty canvas, with a status line only if the check is slow.
 export function BareLoading() {
   const visible = useLoadingDelayElapsed()
   return (
@@ -39,8 +37,6 @@ export function BareBrand() {
   )
 }
 
-// A centered sheet with the app name, the fields, and one ink button. The pages mark empty fields
-// with their own errors, never the browser's bubble.
 export function AuthCard({
   title,
   onSubmit,
@@ -56,11 +52,8 @@ export function AuthCard({
   submitLabel: string
   submitting: boolean
   error?: string
-  // A confirmation from the previous step, such as a created account.
   notice?: string
-  // Fields, in a stacked FieldGrid.
   children: ReactNode
-  // Under the sheet, such as the switch between signing in and creating an account.
   footer?: ReactNode
 }) {
   return (
@@ -86,7 +79,6 @@ export function AuthCard({
   )
 }
 
-// A bare page that explains where the user ended up: decorative art, a title, a detail line, one action.
 export function BareMessage({ art, title, detail, action }: { art: ReactNode; title: string; detail: string; action: ReactNode }) {
   return (
     <BarePage>

@@ -59,7 +59,7 @@ import { Field, FieldError, FieldGrid, Select, TextField } from "../components/u
 import { Tooltip } from "../components/ui/Tooltip"
 import { useTransactionRecord, type DurableInput, type TransactionRecordState, type TransactionSeed } from "./transaction-record"
 import type { components } from "../app/api-schema"
-import { usePrivacy } from "../app/privacy"
+import { useRedrawOnPrivacyChange } from "../app/privacy"
 
 type LinkTo = (transactionId: number) => string
 
@@ -75,12 +75,10 @@ function lifespanLabel(days: number): string {
   return LIFESPANS.find((entry) => entry.days === days)?.label ?? t("{days} days", { days })
 }
 
-// An item with an end date still to come is in use, as on the server.
 function hasEnded(endedOn: string): boolean {
   return endedOn <= currentLocalDateTime().slice(0, 10)
 }
 
-// The planned cost per day, or the actual one over the days owned once the item has ended.
 function costPerDay(netCents: number, lifespanDays: number, acquiredOn: string, endedOn: string | null): number {
   const days =
     endedOn && hasEnded(endedOn)
@@ -89,7 +87,6 @@ function costPerDay(netCents: number, lifespanDays: number, acquiredOn: string, 
   return Math.round(netCents / days)
 }
 
-// Title and amount, both edited in place.
 export function TransactionHead({ record }: { record: TransactionRecordState }) {
   const view = record.view
   if (!view) return null
@@ -141,7 +138,6 @@ function DateProperty({ record }: { record: TransactionRecordState }) {
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setOpen(false)
-    // A failed value stays shown with its error, so choosing it again retries.
     if (draft && (draft !== current || record.errors.date)) void record.save("date", { occurred_at: draft })
   }
   return (
@@ -273,7 +269,6 @@ function DurableForm({
   )
 }
 
-// Shown while tracked, or while the ⋯ menu's Track as durable… has its editor open.
 function DurableProperty({ record }: { record: TransactionRecordState }) {
   const view = record.view
   if (!view) return null
@@ -317,7 +312,6 @@ function DurableProperty({ record }: { record: TransactionRecordState }) {
   )
 }
 
-// The expense's reimbursements, with an editor that allocates from one that has money left.
 function ReimbursedProperty({
   record,
   linkTo,
@@ -371,7 +365,7 @@ function ReimbursedProperty({
 }
 
 function OpenReimbursementForm({ record, onDone }: { record: TransactionRecordState; onDone: () => void }) {
-  usePrivacy() // Row names hold amounts; redraw when Hide amounts changes.
+  useRedrawOnPrivacyChange()
   const open = useQuery({
     queryKey: ["transaction", String(record.id), "open-reimbursements"],
     queryFn: () => apiFetch<OpenReimbursementsResponse>(`/api/transactions/${record.id}/open-reimbursements`),
@@ -412,8 +406,6 @@ function OpenReimbursementForm({ record, onDone }: { record: TransactionRecordSt
   )
 }
 
-// The properties grid. The peek lists linked reimbursements here; the full view shows
-// their total and lists them in its own section.
 export function TransactionProperties({
   record,
   linkTo,
@@ -423,7 +415,6 @@ export function TransactionProperties({
   linkTo: LinkTo
   variant: "peek" | "full"
 }) {
-  // The category each type last had, so switching the type back restores it.
   const lastCategory = useRef<Partial<Record<"expense" | "income", number | null>>>({})
   const view = record.view
   if (!view) return null
@@ -556,7 +547,6 @@ export function TransactionNotes({ record }: { record: TransactionRecordState })
   )
 }
 
-// The map, only for a transaction with a location.
 export function TransactionLocation({ record }: { record: TransactionRecordState }) {
   const view = record.view
   if (!view || view.latitude === null || view.longitude === null) return null
@@ -591,7 +581,6 @@ export function TransactionReceipts({ record }: { record: TransactionRecordState
 
 const QUANTITY = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 3 })
 
-// The lines read from the receipt images, in euros like the transaction's amount.
 function ReceiptItems({
   view,
   files,
@@ -604,12 +593,10 @@ function ReceiptItems({
   onRenameItem: (attachmentId: number, itemId: number, product: string) => Promise<string | null>
 }) {
   const [errors, setErrors] = useState<Record<number, string | null>>({})
-  // A photo that is not a receipt has no Items section; its menu still offers Read again.
   const attachments = view.attachments.filter(
     (attachment) => attachment.items_status !== null && attachment.items_status !== "not_receipt",
   )
   if (!attachments.length) return null
-  // Items stay visible while their receipt is read again.
   const items = attachments.flatMap((attachment) =>
     attachment.items.map((item) => ({ ...item, attachmentId: attachment.id })),
   )
@@ -624,7 +611,6 @@ function ReceiptItems({
         <List flat label={t("Receipt items")}>
           {items.map((item) => (
             <Row key={item.id} columns="minmax(0, 1fr) auto">
-              {/* The receipt's own label shows only when it says more than the product name. */}
               <Cell detail={item.label.toLowerCase() !== item.product.toLowerCase() ? item.label : undefined}>
                 <InlineText
                   label={t("product of {label}", { label: item.label })}
@@ -653,7 +639,6 @@ function ReceiptItems({
                   ) : undefined
                 }
               >
-                {/* The arrow sits beside the price it compares: the unit price when shown, else the total. */}
                 {item.quantity === null || item.unit_price_cents === null ? <PriceChange item={item} /> : null}{" "}
                 <Amount cents={item.amount_cents} />
               </Cell>
@@ -685,9 +670,8 @@ function ReceiptItems({
   )
 }
 
-// A price that changed since the last receipt: an arrow, with the old unit price as its tooltip.
 function PriceChange({ item }: { item: { previous_price_cents: number | null; unit_price_cents: number | null; amount_cents: number } }) {
-  usePrivacy() // The label holds an amount; redraw when Hide amounts changes.
+  useRedrawOnPrivacyChange()
   if (item.previous_price_cents === null) return null
   const price = item.unit_price_cents ?? item.amount_cents
   if (price === item.previous_price_cents) return null
@@ -700,8 +684,6 @@ function PriceChange({ item }: { item: { previous_price_cents: number | null; un
   )
 }
 
-// Saving replaces the pair's allocation, so the most it can hold, maxCents, is what it has plus
-// what is left. The amount starts there, and ½ and ⅓ above it are disabled.
 function AllocateForm({
   reimbursementId,
   expenseId,
@@ -847,8 +829,6 @@ function AllocationSearch({ record }: { record: TransactionRecordState }) {
   )
 }
 
-// Reimbursement links in the full view: an expense lists what paid it back; a reimbursement
-// lists where it went and allocates the rest.
 export function TransactionReimbursements({ record, linkTo }: { record: TransactionRecordState; linkTo: LinkTo }) {
   const navigate = useNavigate()
   const view = record.view
@@ -966,7 +946,6 @@ function ReimbursementAllocations({
   )
 }
 
-// The ⋯ menu shared by the peek and the full view.
 export function TransactionMenuItems({
   record,
   onDeleted,
@@ -995,7 +974,6 @@ export function TransactionMenuItems({
   )
 }
 
-// The transaction peek beside the ledger.
 export function TransactionPeek({
   id,
   onClose,
@@ -1011,11 +989,8 @@ export function TransactionPeek({
   linkTo: LinkTo
   fullViewTo: string
   fullViewState?: unknown
-  // The list the peek belongs to, for its breadcrumb and mobile back button.
   parent?: string
-  // Shown between the amount and the properties, such as a category suggestion.
   lead?: ReactNode
-  // The list row's title and amount, shown until the record loads.
   seed?: TransactionSeed
 }) {
   const record = useTransactionRecord(id, seed)

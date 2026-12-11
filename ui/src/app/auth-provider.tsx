@@ -2,30 +2,18 @@ import { language, t } from "../i18n/messages"
 import { useCallback, useMemo, useState, type ReactNode } from "react"
 import { hashKey, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiFetch, resetApiClientState } from "./api"
+import type { components } from "./api-schema"
 import {
   AuthContext,
   type AdminElevationState,
   type AIFeature,
   type AuthContextValue,
   type AuthState,
-  type AuthUser,
 } from "./auth-context"
 
-type AuthBootstrapStatus = {
-  setup_required: boolean
-  setup_token_required: boolean
-  signup_allowed: boolean
-  ai_features: AIFeature[]
-  authenticated: boolean
-  user: AuthUser | null
-  // Null while signed out.
-  uncategorized_count: number | null
-}
+type AuthBootstrapStatus = Omit<components["schemas"]["AuthBootstrapStatusOut"], "ai_features"> & { ai_features: AIFeature[] }
 
-type AuthIdentity = {
-  authenticated: boolean
-  user: AuthUser | null
-}
+type AuthIdentity = components["schemas"]["AuthIdentityOut"]
 
 type AuthCredentials = {
   username: string
@@ -59,8 +47,6 @@ function toAuthState(payload: AuthBootstrapStatus, adminElevation: AdminElevatio
 
 const AUTH_QUERY_ROOT = "auth"
 
-// The sidebar's Uncategorized count arrives with the status, so the row is there on first paint.
-// A status cancelled by a sign-in or sign-out writes nothing.
 const bootstrapStatusQuery = queryOptions({
   queryKey: [AUTH_QUERY_ROOT, "bootstrap-status"],
   queryFn: async ({ client, signal }) => {
@@ -79,7 +65,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const bootstrap = useQuery(bootstrapStatusQuery)
   const [adminElevation, setAdminElevation] = useState<AdminElevationState>("unknown")
-  // A failed first status leaves the signed-out defaults, ready; a later refresh keeps the app shown.
   const state = useMemo<AuthState>(
     () =>
       bootstrap.data
@@ -88,9 +73,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [bootstrap.data, bootstrap.isFetched, adminElevation]
   )
 
-  // Sign-in and sign-out drop the previous session's data and the auth checks still running for it,
-  // so a late answer cannot bring that session back. The status stays until the auth calls below
-  // refresh it.
   const clearClientState = useCallback(() => {
     resetApiClientState()
     void queryClient.cancelQueries({ queryKey: [AUTH_QUERY_ROOT] })

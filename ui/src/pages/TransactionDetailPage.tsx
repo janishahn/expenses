@@ -18,11 +18,8 @@ import {
   TransactionReimbursements,
 } from "./TransactionRecord"
 
-// The peek's content at page width: the record and its editors on the left, the tracked
-// details (location, receipts) on the right.
 function TransactionDetailPage() {
   const { transactionId } = useParams()
-  // Links to another transaction keep this route, so each record starts with fresh edit state.
   return <TransactionDetail key={transactionId} id={Number(transactionId)} />
 }
 

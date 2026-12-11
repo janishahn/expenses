@@ -15,8 +15,6 @@ import { useRuleRecord } from "./recurring-record"
 
 const PARENTS = [{ label: t("Recurring"), to: "/recurring" }]
 
-// The rule's peek at page width: name, amount, Cost, Upcoming, and every posted transaction on
-// the left, the editable properties on the right. Mobile keeps the peek's order in one column.
 function RecurringOccurrencesPage() {
   const { ruleId } = useParams()
   const { data, isLoading, error } = useQuery({

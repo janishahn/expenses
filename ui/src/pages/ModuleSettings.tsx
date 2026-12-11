@@ -14,7 +14,6 @@ import { showToast } from "../components/ui/toast-store"
 
 type PreferencesUpdate = { expenses_enabled?: boolean; portfolio_enabled?: boolean; phone_tabs?: PhoneTab[] | null }
 
-// Saves the user's module and tab bar choice, then reloads the signed-in user so navigation follows.
 function useSavePreferences() {
   const { refreshAuthState } = useAuth()
   return useMutation({
@@ -35,7 +34,6 @@ export function ModulesCard() {
         <Switch
           label={t("Expenses")}
           checked={pending.expenses_enabled ?? modules.expenses}
-          // One module always stays on.
           disabled={save.isPending || !modules.portfolio}
           onCheckedChange={(checked) => save.mutate({ expenses_enabled: checked })}
         />
@@ -64,8 +62,6 @@ export function ModulesCard() {
 
 const NO_TAB = ""
 
-// The pages in the phone tab bar before More, in order. Choosing a page that already has a tab
-// swaps the two.
 export function TabBarCard() {
   const { user, aiFeatures } = useAuth()
   const modules = useModules()
@@ -99,11 +95,9 @@ export function TabBarCard() {
           <Select
             aria-label={t("Tab {value}", { value: slot + 1 })}
             value={shown[slot] ?? NO_TAB}
-            // Tabs fill from the left, so only the first empty slot can take a page.
             disabled={save.isPending || slot > shown.length}
             onChange={(event) => choose(slot, event.target.value as PhoneTab | typeof NO_TAB)}
           >
-            {/* The first tab is never empty. */}
             {slot > 0 ? <option value={NO_TAB}>{t("None")}</option> : null}
             {available.map((item) => (
               <option key={item.tab} value={item.tab}>

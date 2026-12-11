@@ -10,7 +10,6 @@ import { Field, FieldError, FieldGrid, Select } from "./ui/TextField"
 type Named = { id: number; name: string }
 type MergeCounts = Record<string, number>
 
-// Merges a category or tag into another: pick the target, see what moves, then confirm.
 export function MergeDialog<T extends Named>({
   source,
   targets,
@@ -25,13 +24,10 @@ export function MergeDialog<T extends Named>({
 }: {
   source: T
   targets: T[]
-  // "category" or "tag", for the empty choice and the warning.
   noun: "category" | "tag"
   errorMessage: string
-  // The merge endpoint; its preview lives at `${endpoint}/preview`.
   endpoint: string
   body: (targetId: number) => object
-  // Query keys whose data the merge changes.
   invalidate: string[]
   renderCounts: (counts: MergeCounts) => ReactNode
   onClose: () => void

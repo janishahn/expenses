@@ -6,8 +6,6 @@ import { Button } from "./Button"
 import { Dialog, ErrorText } from "./Dialog"
 import s from "./kit.module.css"
 
-// Every create action: the Expense/Income control in the header, amount first in the large
-// entry style, then the name, chips for the other properties, a preview line, and notes.
 export function EntryDialog({
   open,
   onOpenChange,
@@ -23,10 +21,8 @@ export function EntryDialog({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  // The dialog's accessible name, shown when there is no direction control.
   title: string
   direction?: ReactNode
-  // Template pills above the amount.
   templates?: ReactNode
   submitLabel: string
   onSubmit: () => void
@@ -36,7 +32,6 @@ export function EntryDialog({
   children: ReactNode
 }) {
   const formId = useId()
-  // Typing in any field marks the entry as edited; Esc, the backdrop, and ✕ then ask before discarding it.
   const edited = useRef(false)
   const asking = useRef(false)
   useEffect(() => {
@@ -89,7 +84,6 @@ export function EntryDialog({
 
 type EntryInputProps = InputHTMLAttributes<HTMLInputElement> & { error?: string | null; income?: boolean }
 
-// The amount in the large entry style; income reads in the income tone.
 export const EntryAmount = forwardRef<HTMLInputElement, EntryInputProps>(function EntryAmount(
   { error, income = false, ...props },
   ref
@@ -116,7 +110,6 @@ export const EntryName = forwardRef<HTMLInputElement, EntryInputProps>(function 
   const errorId = useId()
   const input = useRef<HTMLInputElement>(null)
   useImperativeHandle(ref, () => input.current as HTMLInputElement)
-  // A prefilled name opens showing its start, with the caret there, rather than scrolled to its end.
   const { autoFocus } = props
   useEffect(() => {
     const field = input.current
@@ -139,12 +132,10 @@ export const EntryName = forwardRef<HTMLInputElement, EntryInputProps>(function 
   )
 })
 
-// Pills for the remaining properties; a set pill shows its value with the selected fill.
 export function EntryChips({ children }: { children: ReactNode }) {
   return <div className={s.dgChips}>{children}</div>
 }
 
-// Derived values (next dates, matched count) in one muted line.
 export function EntryPreview({ children }: { children: ReactNode }) {
   return <div className={s.dgPreview}>{children}</div>
 }

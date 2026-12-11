@@ -46,7 +46,6 @@ function SetupPage() {
       setSubmitting(false)
       return
     }
-    // The account exists now; a module choice that fails to save is made again in Settings.
     try {
       if (modules !== "expenses") {
         await apiFetch("/api/portfolio/preferences", {

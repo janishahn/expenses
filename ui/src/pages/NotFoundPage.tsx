@@ -6,7 +6,6 @@ import { LinkButton } from "../components/ui/Button"
 import { DayCalendar, type CalendarLevel } from "../components/ui/Grids"
 
 const WEEKS = 17
-// Three columns by five rows per digit, drawn in the darkest days.
 const DIGITS: Array<[number, string[]]> = [
   [3, ["101", "101", "111", "001", "001"]],
   [7, ["111", "101", "101", "101", "111"]],
@@ -14,8 +13,6 @@ const DIGITS: Array<[number, string[]]> = [
 ]
 const MONTH = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "short" })
 
-// A made-up spending calendar for the 17 weeks up to today; the busiest days spell 404.
-// The same seed draws the same light days on every visit.
 function notFoundCalendar(now: Date) {
   const digitDays = new Set<number>()
   for (const [firstWeek, rows] of DIGITS) {
@@ -55,7 +52,6 @@ function notFoundCalendar(now: Date) {
       months.push({ week, label: MONTH.format(date) })
     }
   }
-  // The first month's label would crowd the next one when that month starts within three weeks.
   if (months.length > 1 && months[1].week < 3) months.shift()
   return { days, months, today: todayIndex, twinkle }
 }

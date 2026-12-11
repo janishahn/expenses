@@ -20,7 +20,7 @@ import type { components } from "../app/api-schema"
 import type { TagsResponse } from "../app/api-types"
 import { formatAmountPrivate, formatPercent } from "../app/format"
 import { amountInput, dayLabel, parseAmountCents, shortDateLabel } from "../app/transactions"
-import { usePrivacy } from "../app/privacy"
+import { useRedrawOnPrivacyChange } from "../app/privacy"
 import { confirmDialog } from "../components/confirm"
 import { Amount } from "../components/ui/Amount"
 import { Button, IconButton } from "../components/ui/Button"
@@ -108,7 +108,6 @@ const MONTH_SHORT = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "sho
 const BUDGET_COLUMNS: Columns = {
   columns: "18px minmax(0, 1fr) 16px minmax(80px, 220px) 150px 120px",
   narrowColumns: "18px minmax(0, 1fr) 72px 104px",
-  // The bar narrows, so the name keeps its room; the amounts keep one column, so the bars line up.
   tightColumns: "18px minmax(0, 1fr) 40px 104px",
   mobileColumns: "18px minmax(0, 2fr) minmax(40px, 1fr) 104px",
 }
@@ -137,7 +136,6 @@ function monthDays(month: string): number {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate()
 }
 
-// Days of the month that have passed: all of a past month, none of a future one.
 function daysElapsed(month: string, now: Date): number {
   const today = currentMonth(now)
   return month < today ? monthDays(month) : month > today ? 0 : now.getDate()
@@ -147,7 +145,6 @@ function scopeKey(categoryId: number | null): string {
   return categoryId === null ? "overall" : String(categoryId)
 }
 
-// The active template per scope: the latest one that covers `day`.
 function activeTemplates(templates: BudgetTemplateRow[], frequency: Frequency, day: string): Map<string, BudgetTemplateRow> {
   const active = new Map<string, BudgetTemplateRow>()
   for (const template of templates
@@ -170,7 +167,6 @@ function useBurndown(month: string, scope: string | null, compare: boolean) {
   })
 }
 
-// Budgets also show on the Dashboard and in the Insights budget history.
 function invalidateBudgetViews(queryClient: QueryClient) {
   for (const key of ["budgets", "dashboard", "insights"]) {
     void queryClient.invalidateQueries({ queryKey: [key] })
@@ -189,9 +185,6 @@ function useSaveBudget(onSaved: () => void, onFailed: (message: string) => void)
   })
 }
 
-// Cumulative spending by day against the budget, with the previous month when compared. While the
-// month runs, a dashed line leads from today's spending to the projected month total; the days
-// between only draw the line, so the tooltip and table show the projection on the last day alone.
 function paceLines(data: BurndownResponse, elapsed: number, projected: number | null) {
   const days = Array.from({ length: data.days_in_month }, (_, index) => index + 1)
   const actual = new Map(data.daily_series.map((row) => [row.day, row.cumulative_cents]))
@@ -222,7 +215,6 @@ function PaceChart({
   data: BurndownResponse
   month: string
   elapsed: number
-  // The projected month total while the month runs, else null.
   projected: number | null
   height: number
   xEvery: number
@@ -348,8 +340,6 @@ function OverallPace({
   )
 }
 
-// The budget's amount, edited in a popover. A month's amount applies to that month only or
-// becomes the usual amount from that month on; a year's amount applies from that year on.
 function AmountEditor({
   kind,
   row,
@@ -415,7 +405,6 @@ function AmountEditor({
   )
 }
 
-// A start or end in the add dialog: a month, or a year for annual budgets.
 function TimingChip({
   icon,
   label,
@@ -629,7 +618,7 @@ function LeftOrOver({ remaining }: { remaining: number }) {
 
 // oxlint-disable-next-line complexity
 function BudgetsPage() {
-  usePrivacy() // The Adjusted flag's label holds an amount; redraw when Hide amounts changes.
+  useRedrawOnPrivacyChange()
   const [searchParams, setSearchParams] = useSearchParams()
   const queryClient = useQueryClient()
   const isDesktop = useIsDesktop()
@@ -667,7 +656,6 @@ function BudgetsPage() {
   })
 
   const setMonth = (next: string) => setSearchParams(buildSearchParams(searchParams, { month: next, peek: null }))
-  // The month control stays, so a month that fails to load can be left. A malformed URL month shows the loaded one.
   const shownMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : (data?.month_value ?? currentMonth(now))
   const viewRow = (
     <ViewRow>
@@ -695,9 +683,7 @@ function BudgetsPage() {
 
   const monthLabel = MONTH_LONG.format(monthDate(data.month_value))
   const daysInMonth = monthDays(data.month_value)
-  // The server's days, so the projection and the pace state agree with the spending it counted.
   const elapsed = data.progress[0]?.days_elapsed ?? daysElapsed(data.month_value, now)
-  // Only a month in progress has a projection; a past month is settled, a future one not begun.
   const inProgress = elapsed > 0 && elapsed < daysInMonth
   const categoriesById = new Map(data.categories.map((category) => [category.id, category]))
   const progressByScope = new Map(data.progress.map((row) => [scopeKey(row.scope_category_id), row]))
@@ -709,7 +695,6 @@ function BudgetsPage() {
 
   const overall = data.budgets.find((row) => row.scope_category_id === null)
   const categoryBudgets = data.budgets.filter((row) => row.scope_category_id !== null)
-  // The overall annual budget already covers every category, so the band totals only one of them.
   const overallYearly = data.yearly_budgets.find((row) => row.scope_category_id === null)
   const annualTotals = overallYearly ? [overallYearly] : data.yearly_budgets
   const overallProgress = progressByScope.get("overall")
@@ -728,7 +713,6 @@ function BudgetsPage() {
     {
       label: overall ? t("Overall budget") : t("Category budgets"),
       value: <Amount cents={allocation} />,
-      // The overall budget leaves out expenses with a tag hidden from budgets; the detail names them.
       detail: overall
         ? excludedTags.length === 0
           ? t("All expense categories")
@@ -791,7 +775,6 @@ function BudgetsPage() {
         <BudgetBar
           ratio={row.amount_cents ? rowSpent / row.amount_cents : 0}
           over={rowRemaining < 0}
-          // The tick marks the projected month total; nothing projected draws none.
           pace={rowProjected && row.amount_cents ? rowProjected / row.amount_cents : null}
         />
         <Cell align="right" tone="muted" hide="narrow">

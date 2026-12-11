@@ -6,22 +6,15 @@ import s from "./kit.module.css"
 
 type Files =
   | { multiple?: false; onFile: (file: File) => void }
-  // Several files at once, such as a batch of broker statements.
   | { multiple: true; onFiles: (files: File[]) => void }
 
-// A file drag carries "Files"; text or links dragged within the page don't.
 const carriesFiles = (event: globalThis.DragEvent) => Boolean(event.dataTransfer?.types.includes("Files"))
-// An open dialog takes files only on its own drop target.
 const dialogOpen = () => document.querySelector('[role="dialog"]') !== null
 
-// Files dropped anywhere on the page, outside a dialog and the page's own drop targets, go to
-// `onFiles`. While files are dragged over the page, a cue says what dropping does; it never
-// catches the pointer.
 export function PageFileDrop({ onFiles, children }: { onFiles: (files: File[]) => void; children: ReactNode }) {
   const [dragging, setDragging] = useState(false)
   const take = useLatest(onFiles)
   useEffect(() => {
-    // dragenter and dragleave fire for every element crossed; the depth tells when the page is left.
     let depth = 0
     const enter = (event: globalThis.DragEvent) => {
       if (!carriesFiles(event) || dialogOpen()) return
@@ -33,7 +26,6 @@ export function PageFileDrop({ onFiles, children }: { onFiles: (files: File[]) =
       depth = Math.max(0, depth - 1)
       if (!depth) setDragging(false)
     }
-    // Files dropped anywhere else never make the browser open them in place of the app.
     const over = (event: globalThis.DragEvent) => {
       if (carriesFiles(event)) event.preventDefault()
     }
@@ -41,7 +33,6 @@ export function PageFileDrop({ onFiles, children }: { onFiles: (files: File[]) =
       depth = 0
       setDragging(false)
       if (!carriesFiles(event)) return
-      // A drop target, such as the empty page's or the dialog's, took the files already.
       const taken = event.defaultPrevented
       event.preventDefault()
       if (taken || dialogOpen()) return
@@ -69,7 +60,6 @@ export function PageFileDrop({ onFiles, children }: { onFiles: (files: File[]) =
   ) : null
 }
 
-// A dashed target that takes dropped files or opens the file picker.
 export function FileDrop({
   accept,
   label,
@@ -78,10 +68,8 @@ export function FileDrop({
   ...files
 }: {
   accept: string
-  // Accessible name of the hidden file input, such as "CSV file".
   label: string
   disabled?: boolean
-  // The visible prompt, such as "Drop a CSV file or choose one".
   children: ReactNode
 } & Files) {
   const inputRef = useRef<HTMLInputElement>(null)

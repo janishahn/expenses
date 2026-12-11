@@ -113,7 +113,6 @@ test.describe("Rules Page", () => {
       add_tags: [`streaming-${stamp}`],
     })
 
-    // Rules set a category only on transactions filed under Uncategorized.
     const txnId = await createUncategorizedExpense(request, token, `${match} new`, 2500)
     const response = await request.get(`/api/transactions/${txnId}`)
     expect(response.ok()).toBeTruthy()

@@ -12,7 +12,6 @@ export function useInstrumentSettings(instrumentId: number) {
   })
 }
 
-// Every security's settings, for the tags already in use.
 export function useAllInstrumentSettings() {
   return useQuery({
     queryKey: SETTINGS_KEY,
@@ -22,7 +21,6 @@ export function useAllInstrumentSettings() {
 
 type SettingsChange = Partial<Pick<PortfolioInstrumentSettings, "note" | "tag">>
 
-// Saves only the fields given; the reports that use them refresh.
 export function useUpdateInstrumentSettings(instrumentId: number) {
   const queryClient = useQueryClient()
   return useMutation({

@@ -22,7 +22,6 @@ import { TagIcon } from "@phosphor-icons/react/Tag"
 import { TargetIcon } from "@phosphor-icons/react/Target"
 import { TrendUpIcon } from "@phosphor-icons/react/TrendUp"
 
-// `fullLabel` names a sub-page where it stands without its parent, as in More and the tab picker.
 export type NavItem = { to: string; label: string; fullLabel?: string; icon: Icon; tab: PhoneTab; feature?: AIFeature }
 
 export type { Modules }
@@ -36,7 +35,6 @@ export const PRIMARY: NavItem[] = [
 ]
 export const UNCATEGORIZED = "/transactions/inbox"
 export const PORTFOLIO = "/portfolio"
-// Portfolio, then its sub-pages: top-level items without expenses, sub-items after Forecast with them.
 export const PORTFOLIO_ITEMS: NavItem[] = [
   { to: PORTFOLIO, label: t("Portfolio"), icon: ChartPieSliceIcon, tab: "portfolio" },
   { to: "/portfolio/activity", label: t("Activity"), fullLabel: t("Portfolio activity"), icon: ArrowsLeftRightIcon, tab: "portfolio-activity" },
@@ -66,8 +64,6 @@ export const GROUPS: Array<{ label: string; items: NavItem[] }> = [
   },
 ]
 
-// Every page in sidebar order for the modules and AI features that are on: what the tab bar
-// and More can hold.
 export function destinations(modules: Modules, aiFeatures: AIFeature[]): NavItem[] {
   const items = [
     ...(modules.expenses ? PRIMARY : []),
@@ -81,9 +77,6 @@ export function defaultTabs(modules: Modules): PhoneTab[] {
   return modules.expenses ? ["dashboard", "transactions", "budgets", "insights"] : ["portfolio", "portfolio-activity", "portfolio-dividends"]
 }
 
-// The phone tab bar before More: the user's choice without pages that are off, or the default when
-// none of the choice is left. When the modules that are off took some of the choice, with the
-// portfolio alone, Portfolio leads what is left.
 export function phoneTabs(stored: PhoneTab[] | null | undefined, modules: Modules, aiFeatures: AIFeature[]): NavItem[] {
   const available = destinations(modules, aiFeatures)
   const pick = (ids: PhoneTab[]) =>
@@ -104,7 +97,6 @@ export function isActive(to: string, pathname: string): boolean {
   return pathname === base || pathname.startsWith(`${base}/`)
 }
 
-// The navigation label of the page at a path, for a page that failed before it could show its title.
 export function navLabel(pathname: string): string | undefined {
   if (pathname.startsWith(UNCATEGORIZED)) return t("Uncategorized")
   if (pathname.startsWith("/transactions/deleted")) return t("Trash")

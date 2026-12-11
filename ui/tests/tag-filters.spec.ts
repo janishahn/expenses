@@ -117,7 +117,6 @@ test("uses one multi-tag include or exclude filter across desktop data surfaces"
   await expect(recent.getByRole("listitem", { name: `${marker} vacation` })).toHaveCount(0)
   await expect(recent.getByRole("listitem", { name: `${marker} project` })).toHaveCount(0)
 
-  // Chart drill-downs keep the tag scope.
   await page
     .getByRole("region", { name: "Spending by category" })
     .locator('[class*="_track_"] > span')

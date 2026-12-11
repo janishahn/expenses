@@ -36,9 +36,7 @@ import { IMPORT_ACCEPT, IMPORT_LABEL, importPrompt } from "./portfolio-import"
 import { Price } from "./Price"
 
 const PREVIEW_COLUMNS: Columns = { columns: "56px minmax(0, 1fr) auto auto" }
-// Fixed figure tracks, so the column labels sit over every row's figures.
 const HOLDING_COLUMNS: Columns = { columns: "minmax(0, 1fr) 120px 96px 120px", mobileColumns: "minmax(0, 1fr) 88px 112px" }
-// An unresolved holding's ISIN field, on a full row of its own below the holding.
 const ISIN_COLUMNS: Columns = { columns: "minmax(0, 1fr)" }
 const ISIN_PATTERN = /^[A-Z]{2}[A-Z0-9]{9}\d$/
 const PREVIEW_ROWS = 3
@@ -50,7 +48,6 @@ const moreSkippedLabel = (count: number) => (count === 1 ? t("Show 1 more skippe
 const moreProblemsLabel = (count: number) => (count === 1 ? t("1 more problem") : t("{count} more problems", { count: formatCount(count) }))
 const moreBookingsLabel = (count: number) => (count === 1 ? t("1 more booking") : t("{count} more bookings", { count: formatCount(count) }))
 
-// "2 ZIP archives and 5 PDFs", or the CSV file's name.
 function filesLabel(files: File[]): string {
   const named = (ending: string) => files.filter((file) => file.name.toLowerCase().endsWith(ending))
   const csv = named(".csv")
@@ -64,7 +61,6 @@ function filesLabel(files: File[]): string {
   return parts.length > 1 ? t("{first} and {last}", { first: parts.slice(0, -1).join(", "), last: parts[parts.length - 1] }) : parts[0]
 }
 
-// The server's reason. A proxy may answer 413 with a page of its own, so that fallback names the cause.
 function failureMessage(previewError: Error | null, commitError: Error | null, undoError: Error | null): string | null {
   if (undoError) return getApiErrorMessage(undoError, t("Unable to undo the import."))
   const failed = previewError ?? commitError
@@ -98,9 +94,6 @@ function PreviewRow({ row, names }: { row: ImportRow; names: Map<string, string>
 
 type Holding = NonNullable<PortfolioImportPreview["holdings"]>["positions"][number]
 
-// A position of the bank's holdings file on one line: the security's name where its ISIN was found,
-// else the file's, the ISIN (not on the phone), shares and cost; without an ISIN, a row below holds
-// an ISIN field.
 function HoldingRow({ holding, typed, onIsin }: { holding: Holding; typed: string | undefined; onIsin: (isin: string) => void }) {
   return (
     <>
@@ -133,8 +126,6 @@ function HoldingRow({ holding, typed, onIsin }: { holding: Holding; typed: strin
   )
 }
 
-// Why holdings lack an ISIN: Consorsbank failed to answer, which may pass on another try, or it
-// doesn't know the WKN, so only the user can enter it.
 function IsinLookupLines({ positions, onRetry }: { positions: Holding[]; onRetry: () => void }) {
   const unreachable = positions.filter((holding) => holding.isin_lookup === "unreachable").length
   const unknown = positions.filter((holding) => holding.isin_lookup === "unknown").length
@@ -159,8 +150,6 @@ function IsinLookupLines({ positions, onRetry }: { positions: Holding[]; onRetry
   )
 }
 
-// The entries the ledger will derive once imported: starting balances muted, differences and missing
-// shares as body text, since they will ask for attention on Activity.
 function DerivedLines({ derived }: { derived: NonNullable<PortfolioImportPreview["derived"]> }) {
   const { starting_balances: starting, differences, missing_shares: missing } = derived
   return (
@@ -182,8 +171,6 @@ function DerivedLines({ derived }: { derived: NonNullable<PortfolioImportPreview
   )
 }
 
-// The files an upload leaves out: another depot's documents as one line per depot, the others with
-// their reasons (the first five, then Show more), and documents without bookings as one count.
 function SkippedFiles({ data }: { data: PortfolioImportPreview }) {
   const [allSkipped, setAllSkipped] = useState(false)
   const skipped = allSkipped ? data.skipped : data.skipped.slice(0, PREVIEW_ERRORS)
@@ -211,9 +198,6 @@ function SkippedFiles({ data }: { data: PortfolioImportPreview }) {
   )
 }
 
-// What an import stored, once done: what it imported and skipped, the depot (marked new when the
-// import created it), the files and their dates, the files left out and why, and the gaps the
-// ledger now fills, which Activity lists.
 function ImportDone({ data, files, result, typedName }: { data: PortfolioImportPreview; files: File[]; result: PortfolioImportResult; typedName: string }) {
   const dates = data.rows.map((row) => row.occurred_on).sort()
   const depot = (newDepot(data) && typedName.trim()) || data.depot.name
@@ -233,10 +217,6 @@ function ImportDone({ data, files, result, typedName }: { data: PortfolioImportP
   )
 }
 
-// What an upload holds: the depot number its documents name, files and their dates, new and already
-// imported counts, errors that block the import, the files skipped and why (documents without bookings
-// as one count, another depot's as one line each), the first new bookings, then every row that repeats
-// a booking the depot holds from another source, which the import skips.
 function ImportPreview({
   data,
   files,
@@ -320,8 +300,6 @@ function ImportPreview({
   )
 }
 
-// The depot an upload goes to: one the user chose, a new one, or (`suggested`) the server's choice
-// from the documents' depot numbers, with `suggested` the fallback for files without one.
 type Choice = { accountId: number } | { newName: string } | { suggested: number | null }
 type Batch = { files: File[]; choice: Choice }
 
@@ -335,7 +313,6 @@ function upload<T>(path: "preview" | "commit", { files, choice }: Batch, isins?:
   return apiFetchFormData<T>(`/api/portfolio/imports/${path}`, { method: "POST", body: form })
 }
 
-// "Imported 3 bookings, skipped 1 already imported and 2 files".
 function importedMessage(result: PortfolioImportResult): string {
   const skipped = [
     result.duplicate_count ? t("{count} already imported", { count: formatCount(result.duplicate_count) }) : null,
@@ -352,21 +329,12 @@ function importedMessage(result: PortfolioImportResult): string {
     : t("Imported {imported}", { imported })
 }
 
-// Files dropped elsewhere are previewed as soon as the dialog opens and is `ready`, once.
 function useDroppedFiles(files: File[] | undefined, ready: boolean, choose: (files: File[]) => void) {
   useOnce(Boolean(files?.length) && ready, () => {
     if (files) choose(files)
   })
 }
 
-// Consorsbank or ING statements (PDF), ZIP archives of them, or one CSV file: choose (or start with
-// `files`, such as files dropped on a portfolio page), preview the bookings they hold and the depot
-// they go to, then import the new ones. The depot follows the depot number the statements name;
-// without one, `preferredDepot` while it is active, else the likely one. When the first preview
-// leaves nothing to decide, the files are imported at once; otherwise the preview's Depot select
-// changes the depot, New depot names one the import creates, and Import stores them. Either way the
-// dialog ends on what was imported, with Undo. The CSV template shows the columns the CSV reader
-// takes. Files the reader cannot use are named with the reason; row errors block the import.
 export function PortfolioImportDialog({
   preferredDepot = null,
   files: initialFiles,
@@ -380,14 +348,9 @@ export function PortfolioImportDialog({
   const isDesktop = useIsDesktop()
   const depots = useDepots()
   const bookings = useBookings()
-  // The files keep the depot they were previewed for, so the import goes where the preview showed.
   const [batch, setBatch] = useState<Batch | null>(null)
-  // A new depot's name as typed; the preview's proposal until then.
   const [newName, setNewName] = useState<string | null>(null)
-  // ISINs typed for holdings rows the preview could not resolve, by WKN.
   const [typed, setTyped] = useState<Record<string, string>>({})
-  // The first preview left nothing to decide: the files are imported without a review, or nothing in
-  // them is new.
   const [atOnce, setAtOnce] = useState<"import" | "nothing new" | null>(null)
 
   const preview = useMutation({ mutationFn: (next: Batch) => upload<PortfolioImportPreview>("preview", next) })
@@ -417,10 +380,8 @@ export function PortfolioImportDialog({
     },
   })
   const pending = preview.isPending || commit.isPending || undo.isPending
-  // Reading stores nothing, so it can be cancelled; its result then lands on a closed dialog.
   const storing = commit.isPending || undo.isPending
   const data = batch ? preview.data : undefined
-  // The same upload was imported meanwhile: its counts are stale, so it is previewed again.
   const stale = isApiErrorStatus(commit.error, 409) && !newDepot(data)
   const name = newName ?? data?.depot.name ?? ""
   const stage = stageOf(batch, data, commit.data, preview.isPending, atOnce, commit.isPending)
@@ -439,7 +400,6 @@ export function PortfolioImportDialog({
     commit.reset()
     preview.mutate(next, { onSuccess: onPreviewed })
   }
-  // The first preview of chosen files imports them at once when it leaves nothing to decide.
   const choose = (chosen: File[]) => {
     const next: Batch = { files: chosen, choice: { suggested: likelyDepot(bookings.data, depots.data, preferredDepot) } }
     run(next, (previewed) => {
@@ -448,7 +408,6 @@ export function PortfolioImportDialog({
       if (decided === "import") store(next, previewed, {}, previewed.depot.name)
     })
   }
-  // The likely depot needs the depots and bookings.
   useDroppedFiles(initialFiles, !depots.isLoading && !bookings.isLoading, choose)
   const chooseOther = () => {
     setBatch(null)
@@ -471,7 +430,6 @@ export function PortfolioImportDialog({
   const importNow = () => {
     if (batch && data) store(batch, data, typed, name.trim())
   }
-  // A taken name shows at the name field.
   const nameTaken = newDepot(data) && isApiErrorStatus(commit.error, 409)
   const failure = nameTaken ? null : failureMessage(preview.error, commit.error, undo.error)
 
@@ -538,7 +496,6 @@ export function PortfolioImportDialog({
 
 type Stage = "choose" | "reading" | "importing" | "review" | "done" | "nothing new"
 
-// Choosing files; reading them; importing them without a review; the review; done; or nothing new.
 function stageOf(
   batch: Batch | null,
   data: PortfolioImportPreview | undefined,
@@ -554,16 +511,12 @@ function stageOf(
   return reading ? "reading" : "choose"
 }
 
-// Nothing to decide (no errors, the depot certain, no other depot's documents, every holding's ISIN
-// found): the files are imported at once, or said to be imported before when nothing is new.
 function atOnceFor(data: PortfolioImportPreview): "import" | "nothing new" | null {
   if (data.errors.length || data.other_depots.length || !data.depot.certain) return null
   if (!(data.holdings?.positions ?? []).every((holding) => holding.isin)) return null
   return data.new_count > 0 || newHoldings(data) ? "import" : "nothing new"
 }
 
-// While the files are read or imported, their names and what happens; then what the import did,
-// or that nothing in them is new.
 function Outcome({
   stage,
   files,
@@ -589,7 +542,6 @@ function Outcome({
   )
 }
 
-// Files the depot holds already: said once, with the depot, the files, and what was left out.
 function NothingNew({ data, files }: { data: PortfolioImportPreview; files: File[] }) {
   return (
     <>
@@ -603,8 +555,6 @@ function NothingNew({ data, files }: { data: PortfolioImportPreview; files: File
   )
 }
 
-// Cancel, then, once a preview stands, Import (or Choose other files after errors or when nothing is
-// new, or Preview again once stale).
 function ReviewFooter({
   data,
   stale,
@@ -642,7 +592,6 @@ function ReviewFooter({
   )
 }
 
-// Undo, which removes what the import stored (when it stored anything), then Done.
 function DoneFooter({
   result,
   undoing,
@@ -666,8 +615,6 @@ function DoneFooter({
   )
 }
 
-// Other files once a preview stands; before any files, the CSV template; nothing while reading,
-// importing, or done.
 function FooterStart({ stage, data, disabled, onOther }: { stage: Stage; data: PortfolioImportPreview | undefined; disabled: boolean; onOther: () => void }) {
   if (stage !== "review" && stage !== "choose") return null
   if (data) {
@@ -680,7 +627,6 @@ function FooterStart({ stage, data, disabled, onOther }: { stage: Stage; data: P
   )
 }
 
-// The previewed depot, which the user can change: an existing one, or New depot with its name.
 function DepotChoice({
   data,
   name,
@@ -719,12 +665,10 @@ function DepotChoice({
   )
 }
 
-// No errors, and new bookings or new holdings to store.
 const importable = (data: PortfolioImportPreview) => !data.errors.length && (data.new_count > 0 || newHoldings(data))
 
 const newHoldings = (data: PortfolioImportPreview) => data.holdings !== null && data.holdings !== undefined && !data.holdings.already_imported
 
-// Every holdings row's ISIN: found by the preview, else typed.
 function holdingIsins(data: PortfolioImportPreview, typed: Record<string, string>): Record<string, string> {
   return Object.fromEntries((data.holdings?.positions ?? []).map((holding) => [holding.wkn, holding.isin ?? typed[holding.wkn] ?? ""]))
 }
@@ -735,7 +679,6 @@ function canImport(data: PortfolioImportPreview | undefined, name: string, typed
   return Object.values(holdingIsins(data, typed)).every((isin) => ISIN_PATTERN.test(isin))
 }
 
-// "Import holdings and 3 bookings", "Import holdings", or "Import 3 bookings".
 function importLabel(data: PortfolioImportPreview): string {
   if (!newHoldings(data)) return t("Import {bookings}", { bookings: bookingsLabel(data.new_count) })
   return data.new_count ? t("Import holdings and {bookings}", { bookings: bookingsLabel(data.new_count) }) : t("Import holdings")

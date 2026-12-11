@@ -11,7 +11,6 @@ import { useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch } from "../app/api"
 import { useModules } from "../app/auth"
 import type { components } from "../app/api-schema"
-import type { CategorySummary } from "../app/api-types"
 import { RANGE_LABEL, formatComparisonWindow, formatCount, formatPercent } from "../app/format"
 import { setPrivacy, usePrivacy } from "../app/privacy"
 import { foldCategories, useCategoryColors } from "../app/category-colors"
@@ -37,31 +36,13 @@ import { MetricStrip, Sheet, SummaryCard, type Metric, type SummaryBudget } from
 import { categoryColor } from "../components/ui/tokens"
 import { buildSearchParams } from "../lib/searchParams"
 import { canonicalizeTagScope, parseTagIds, serializeTagIds } from "../lib/tagFilters"
+import { trySetStorageItem } from "../lib/storage"
 
 type DashboardResponse = components["schemas"]["DashboardResponseOut"]
 
-type BandMonth = {
-  month: string
-  total_cents: number
-  segments: Array<{ category_id: number | null; name: string; amount_cents: number }>
-}
-
 type ForecastMonth = components["schemas"]["ForecastMonthOut"]
 
-type DurablePurchase = {
-  id: number
-  transaction_id: number
-  expected_lifespan_days: number
-  ended_on: string | null
-  ended: boolean
-  days_owned: number
-  cost_per_day_cents: number
-  actual_cost_per_day_cents: number
-  percent_amortized: number
-  fully_amortized: boolean
-  title: string | null
-  category: CategorySummary | null
-}
+type DurablePurchases = components["schemas"]["DurablePurchasesResponseOut"]
 
 type CardKey = "balance" | "spending" | "share" | "networth"
 
@@ -76,7 +57,6 @@ const DURABLE_COLUMNS: Columns = {
   mobileColumns: "18px minmax(0, 1fr) auto",
 }
 
-// Hidden dashboard cards are a per-browser preference, like privacy mode.
 function readHiddenCards(): CardKey[] {
   try {
     const stored: unknown = JSON.parse(window.localStorage.getItem(HIDDEN_CARDS_KEY) ?? "[]")
@@ -87,11 +67,7 @@ function readHiddenCards(): CardKey[] {
 }
 
 function storeHiddenCards(keys: CardKey[]) {
-  try {
-    window.localStorage.setItem(HIDDEN_CARDS_KEY, JSON.stringify(keys))
-  } catch {
-    // Storage can be unavailable (private windows); the choice still applies until reload.
-  }
+  trySetStorageItem("localStorage", HIDDEN_CARDS_KEY, JSON.stringify(keys))
 }
 
 function monthDate(month: string): Date {
@@ -149,7 +125,7 @@ function DashboardPage() {
   })
   const bands = useQuery({
     queryKey: ["dashboard", "spending-bands", bandsQuery],
-    queryFn: () => apiFetch<{ months: BandMonth[] }>(`/api/category-breakdown?${bandsQuery}`),
+    queryFn: () => apiFetch<components["schemas"]["CategoryBandsOut"]>(`/api/category-breakdown?${bandsQuery}`),
   })
   const history = useQuery({
     queryKey: ["dashboard", "balance-history", 6],
@@ -162,7 +138,7 @@ function DashboardPage() {
   const durableQuery = tagIds.length ? `${tagMode === "exclude" ? "exclude_tags" : "tags"}=${tagIds.join(",")}` : ""
   const durable = useQuery({
     queryKey: ["durable-purchases", durableQuery],
-    queryFn: () => apiFetch<{ items: DurablePurchase[] }>(`/api/durable-purchases?${durableQuery}`),
+    queryFn: () => apiFetch<DurablePurchases>(`/api/durable-purchases?${durableQuery}`),
   })
 
   const setPeriod = (next: PeriodSelection) => setSearchParams(writePeriodToSearch(searchParams, next))
@@ -175,7 +151,6 @@ function DashboardPage() {
       onClick={() => setPrivacy(!hidden)}
     />
   )
-  // The header and period control stay, so a period that fails to load can be left.
   if (dashboard.isLoading) {
     return (
       <Panel title={t("Dashboard")} actions={privacyToggle} viewRow={<ViewRow>{periodControl}</ViewRow>}>
@@ -206,14 +181,12 @@ function DashboardPage() {
     setHiddenCards(next)
     storeHiddenCards(next)
   }
-  // Net worth counts the whole balance and every depot, so the tag filter does not reach it.
   const netWorthCard = modules.portfolio && !hiddenCards.includes("networth") ? <NetWorthCard onHide={() => hideCard("networth")} /> : null
   const showAllCards = () => {
     setHiddenCards([])
     storeHiddenCards([])
   }
   const categoriesById = new Map(data.categories.map((category) => [category.id, category]))
-  // Chart marks open the ledger scoped to their slice, with Dashboard as the way back.
   const ledgerUrl = (categoryId: number | null, range: { start: string; end: string } | null, type?: "expense" | "income") => {
     const params = new URLSearchParams()
     if (categoryId !== null) params.set("category", String(categoryId))
@@ -235,18 +208,13 @@ function DashboardPage() {
     params.set("from", "dashboard")
     return `/transactions?${params.toString()}`
   }
-  // The ledger cannot filter to no category, so that mark opens the period's spending or income.
-  // Other's several categories can't be filtered either; its marks only show their tooltip.
   const openSlice = (key: string, range: { start: string; end: string } | null, type: "expense" | "income") =>
     navigate(key === "null" ? ledgerUrl(null, range, type) : ledgerUrl(Number(key), range))
 
-  // Strip
   const { kpis, deltas } = data
-  // The change names the window it compares with; a period in progress compares as many days.
   const comparedWith = data.comparison_period
     ? formatComparisonWindow(data.comparison_period.start, data.comparison_period.end, Number(data.period.end.slice(0, 4)))
     : null
-  // Nothing in either period has no change to show.
   const delta = (current: number, cents: number) =>
     comparedWith && (current !== 0 || cents !== 0) ? (
       <>
@@ -272,18 +240,14 @@ function DashboardPage() {
     ),
     detail: deltas ? delta(kpis.income - kpis.expenses, deltas.income - deltas.expenses) : undefined,
   }
-  // The server evaluates a single past month at its end and a future one at its start; any other
-  // period uses the current month. Only the current month before its last day has a projection.
   const singleMonth = data.period.start.slice(0, 7) === data.period.end.slice(0, 7)
   const projecting =
     !(singleMonth && (data.period.end < today || data.period.start > today)) &&
     now.getDate() < new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
   const metrics = [balanceMetric, incomeMetric, spentMetric, netMetric]
-  // A pace state exists only while the month runs.
   if (data.budget_pace && projecting) {
     metrics.push({
       label: t("Budget pace"),
-      // Spending against a zero budget has no pace ratio; it is simply over.
       value:
         data.budget_pace.budget_cents === 0 && data.budget_pace.remaining_cents < 0 ? (
           <>
@@ -299,7 +263,6 @@ function DashboardPage() {
     })
   }
 
-  // Balance: month-end actuals up to today, then the likely forecast and its 80 % range.
   const actual = history.data?.months ?? []
   const projected = forecast.data?.months ?? []
   const todayIndex = actual.length - 1
@@ -344,8 +307,6 @@ function DashboardPage() {
     )
   }
 
-  // Spending by category: one band per month, newest first, scaled to the largest month.
-  // Months before the records start take no band.
   const bandMonthsAll = bands.data?.months ?? []
   const bandData = bandMonthsAll.slice(Math.max(0, bandMonthsAll.findIndex((month) => month.total_cents > 0)))
   const bandMax = Math.max(1, ...bandData.map((month) => month.total_cents))
@@ -358,7 +319,6 @@ function DashboardPage() {
       bandCategories.set(key, entry)
     }
   }
-  // The legend lists the largest categories first; the table keeps every category.
   const bandOrder = [...bandCategories.entries()].filter(([, entry]) => entry.total > 0).sort((a, b) => b[1].total - a[1].total)
   const bandFold = foldCategories(bandOrder, ([, entry]) => entry.id)
   const bandNamed = new Set(bandFold.named.map(([key]) => key))
@@ -386,14 +346,12 @@ function DashboardPage() {
     }
   })
 
-  // Category share for the period.
   const shareItems = (shareType === "expense" ? data.donut.expense_breakdown : data.donut.income_breakdown) ?? []
   const shareTotal = shareItems.reduce((sum, item) => sum + item.amount_cents, 0)
   const shareFold = foldCategories(shareItems, (item) => item.category_id)
   const shareOtherCents = shareFold.other.reduce((sum, item) => sum + item.amount_cents, 0)
   const periodName = periodLabel(period, DEFAULT_PERIOD_PRESETS)
 
-  // Budgets: the most urgent category budgets of the month, each with its projected month total.
   const budgets = data.category_budget_pulse ?? []
   const budgetsUrl = (peek: number | null) => {
     const params = new URLSearchParams()
@@ -414,7 +372,6 @@ function DashboardPage() {
         ),
         ratio: overall.budget_cents ? overall.spent_cents / overall.budget_cents : 0,
         over: overall.remaining_cents < 0,
-        // The tick marks the projected month total.
         pace: projecting && overall.budget_cents && overall.projected_cents ? overall.projected_cents / overall.budget_cents : null,
         remaining:
           overall.remaining_cents < 0 ? (
@@ -678,7 +635,6 @@ function DashboardPage() {
       )}
     </ChartCard>
   )
-  // A budget covers all of a category's spending, so a tag filter hides it.
   const budgetsCard = tagIds.length ? null : (
     <Sheet
       title={t("Budgets")}
@@ -806,7 +762,6 @@ function DashboardPage() {
                 <CategoryGlyph color={item.category?.color} icon={item.category?.icon} name={item.category?.name} />
                 <Cell>{item.title || t("Untitled")}</Cell>
                 <Cell align="right" tone="muted">
-                  {/* Past its lifespan or ended, an item shows what it cost per day it was owned. */}
                   <Amount cents={Math.round(item.fully_amortized ? item.actual_cost_per_day_cents : item.cost_per_day_cents)} /> {t("per day")}</Cell>
                 <Cell hide="mobile">
                   <BudgetBar ratio={item.percent_amortized / 100} />

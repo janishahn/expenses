@@ -62,8 +62,6 @@ import { RANGE_OPTIONS, dayAxis, formatPointTime, parseRange, rangeStart, thinne
 import { Price } from "./Price"
 import { HoldingNotes, HoldingTagProperties } from "./HoldingNotes"
 
-// Fixed widths on phones too, so each column lines up with its heading. Phones keep three columns,
-// which hold a full date and six-figure amounts at 375px. Acquired holds "Not in your history".
 const LOT_COLUMNS: Columns = {
   columns: "136px minmax(0, 1fr) 72px 88px 88px 88px",
   mobileColumns: "minmax(0, 1fr) 96px 96px",
@@ -72,12 +70,10 @@ const SALE_COLUMNS: Columns = {
   columns: "minmax(84px, 1fr) 72px 88px 88px 88px 72px",
   mobileColumns: "minmax(0, 1fr) 96px 96px",
 }
-// A tight card and phones move shares × price under the type, so prices are never cut.
 const BOOKING_COLUMNS: Columns = {
   columns: "96px 88px minmax(0, 1fr) auto",
   tightColumns: "96px minmax(0, 1fr) auto",
 }
-// Lots and bookings show this many at first; a savings plan adds a lot every month.
 const ROWS_SHOWN = 3
 const PRICE_ENTRY: LegendEntry = { key: "close", label: t("Price"), color: "var(--ink)", mark: "line" }
 const COST_ENTRY: LegendEntry = { key: "cost", label: t("Average cost"), color: "var(--ink-3)", mark: "dash" }
@@ -86,16 +82,12 @@ const BOOKING_ENTRIES: LegendEntry[] = [
   { key: "sell", label: t("Sell"), color: "var(--ink)", mark: "ring" },
 ]
 
-// What the shares held cost per share, in price micros: the cost of the open lots over their
-// shares. From 1 € on it is rounded to the cent; below, it keeps the precision of a quote, so a
-// sub-cent position is not shown above its cost.
 function averageCostMicros(position: { cost_cents: number; quantity_e8: number } | undefined): number | null {
   if (!position || position.quantity_e8 <= 0) return null
   const micros = Math.round((position.cost_cents * 1e12) / position.quantity_e8)
   return micros >= 1_000_000 ? Math.round(micros / 10_000) * 10_000 : micros
 }
 
-// Shares × price of a booking, when it has both.
 function bookingDetail(booking: PortfolioTransaction): ReactNode {
   if (booking.kind === "split" && booking.split_numerator && booking.split_denominator) {
     return `${booking.split_numerator}:${booking.split_denominator}`
@@ -110,7 +102,6 @@ function bookingDetail(booking: PortfolioTransaction): ReactNode {
   )
 }
 
-// A booking's cash effect: money paid shows in ink, money received in the income tone.
 function BookingAmount({ booking }: { booking: PortfolioTransaction }) {
   if (booking.net_cents === 0) return <Amount cents={0} tone="faint" />
   return booking.net_cents < 0 ? <Amount cents={-booking.net_cents} kind="expense" /> : <Amount cents={booking.net_cents} kind="income" />
@@ -123,12 +114,9 @@ type PricePlot = {
   dates: string[]
   pointLabel: (index: number) => string
   markers: LineMarker[]
-  // The buy and sell bookings drawn at each point.
   bookingsAt: Map<number, PortfolioTransaction[]>
 }
 
-// Buys and sells on the line: at the close on or before a booking's day, or a day's first intraday
-// point. A trade dated after today has no price yet and no place on the line.
 function bookingIndexes(dates: string[], bookings: PortfolioTransaction[], intraday: boolean): Map<number, PortfolioTransaction[]> {
   const at = new Map<number, PortfolioTransaction[]>()
   const today = localIsoDate()
@@ -137,7 +125,6 @@ function bookingIndexes(dates: string[], bookings: PortfolioTransaction[], intra
     let index = -1
     if (intraday) index = dates.indexOf(booking.occurred_on)
     else {
-      // The last close on or before the booking's day; none before the first.
       for (let candidate = 0; candidate < dates.length && dates[candidate] <= booking.occurred_on; candidate += 1) index = candidate
     }
     if (index < 0) continue
@@ -155,7 +142,6 @@ function pricePlot(
   if (intraday?.points.length) {
     const points = thinned(intraday.points)
     const days = points.map((point) => localIsoDate(new Date(point.at)))
-    // A day's bookings sit at its first point.
     const firstOfDay = days.map((day, index) => (index === 0 || days[index - 1] !== day ? day : ""))
     const values = points.map((point) => point.price_micros)
     const booked = bookingIndexes(firstOfDay, bookings, true)
@@ -171,7 +157,6 @@ function pricePlot(
   if (range === "1d") return null
   const start = rangeStart(range)
   const all = history.prices.filter((price) => !start || price.on >= start)
-  // Thinning keeps each trade's close, so its marker and table row keep the trade's day.
   const tradeCloses = bookingIndexes(
     all.map((price) => price.on),
     bookings,
@@ -200,12 +185,7 @@ function markersFor(bookingsAt: Map<number, PortfolioTransaction[]>, values: num
   )
 }
 
-// The average cost per share held as a level beside the daily prices, in price micros. It leaves
-// the chart while a split is pending, since the quotes then count other shares. It starts when the
-// oldest share held was bought, and at the latest split booked so far in any depot (shares moved in
-// keep their purchase date), before which the quotes count the old shares. A single point draws no
-// line, so it leaves the chart.
-function averageCostLevel(holding: PortfolioHolding | undefined, splitDays: string[], dates: string[]): Array<number | null> | null {
+function averageCostLevelMicros(holding: PortfolioHolding | undefined, splitDays: string[], dates: string[]): Array<number | null> | null {
   const micros = holding && !holding.pending_split ? averageCostMicros(holding) : null
   if (!holding || micros === null) return null
   const firstLot = holding.accounts.flatMap((account) => account.lots.map((lot) => lot.acquired_on)).sort()[0] ?? ""
@@ -227,7 +207,6 @@ function PriceCard({
   holding: PortfolioHolding | undefined
   history: PortfolioPriceHistory
   bookings: PortfolioTransaction[]
-  // The days of the security's split bookings in every depot.
   splitDays: string[]
 }) {
   const isDesktop = useIsDesktop()
@@ -238,20 +217,16 @@ function PriceCard({
     queryKey: [...PORTFOLIO_KEY, "instrument-intraday", instrumentId, intradayRange],
     queryFn: () => apiFetch<PortfolioInstrumentIntraday>(`/api/portfolio/instruments/${instrumentId}/intraday?range=${intradayRange}`),
     enabled: intradayRange !== null,
-    // Another range's or security's prices never stand in while these load.
     placeholderData: undefined,
   })
   const plot = pricePlot(range, history, intradayRange ? intraday.data : undefined, bookings)
-  const costValues = plot && !intradayRange ? averageCostLevel(holding, splitDays, plot.dates) : null
+  const costValues = plot && !intradayRange ? averageCostLevelMicros(holding, splitDays, plot.dates) : null
   const setRange = (next: ChartRange) => {
     const params = new URLSearchParams(searchParams)
     params.set("range", next)
     setSearchParams(params, { replace: true })
   }
   const price = holding?.price
-  // The latest quote as quoted, like the chart, also once no shares are held. The holding's price is
-  // in the shares held, which differ from the quote's after a split booked since; an intraday price
-  // is never before one.
   const quoted = history.prices[history.prices.length - 1]
   const meta = price?.at ? (
     <>
@@ -262,8 +237,6 @@ function PriceCard({
       <Price micros={quoted.price_micros} /> {t("on")} {shortDateLabel(quoted.on)}
     </>
   ) : undefined
-  // A booking on a day without a price of its own, such as a Saturday, sits on the price before it
-  // and names its own day.
   const bookingLabel = (booking: PortfolioTransaction, index: number) =>
     plot && booking.occurred_on !== plot.dates[index]
       ? t("{kind} on {date}", { kind: BOOKING_KIND_LABEL[booking.kind], date: shortDateLabel(booking.occurred_on) })
@@ -275,7 +248,6 @@ function PriceCard({
         {bookingLabel(booking, index)} {bookingDetail(booking)}
       </Fragment>
     ))
-  // A security that never had a price has no range to choose.
   const neverPriced = !history.prices.length && !intraday.data?.points.length
   return (
     <ChartCard
@@ -285,7 +257,6 @@ function PriceCard({
         neverPriced ? undefined : <SegmentedControl label={t("Range")} value={range} options={RANGE_OPTIONS} onChange={setRange} fullWidth={!isDesktop} />
       }
       controlsBelow
-      // A buy or sell entry only for the markers the range draws.
       legend={[
         PRICE_ENTRY,
         ...(costValues ? [COST_ENTRY] : []),
@@ -379,16 +350,13 @@ function LotsCard({
     .sort((a, b) => a.acquired_on.localeCompare(b.acquired_on))
   const [expanded, setExpanded] = useState(false)
   const shownLots = expanded ? lots : lots.slice(0, ROWS_SHOWN)
-  // An unpriced holding's lots wait for a price, which the page's warning asks for.
   if (unpriced && !sales.length) return null
   return (
-    // An unpriced holding's lots wait for a price, so no count yet.
     <Sheet title={t("Lots")} meta={unpriced ? undefined : lots.length} body="flush">
       {lots.length ? (
         <List
           flat
           label={t("Lots")}
-          // Inside the list, so the head stops sticking where the lots end, above the sales.
           head={
             <ListHead {...LOT_COLUMNS}>
               <span>{t("Acquired")}</span>
@@ -409,7 +377,6 @@ function LotsCard({
         >
           {shownLots.map((lot) => (
             <Row key={lot.key} {...LOT_COLUMNS}>
-              {/* Shares from the bank's holdings file have no purchase date of their own. */}
               <Cell>{lot.reason ? DERIVED_LABEL[lot.reason] : formatShortDate(lot.acquired_on)}</Cell>
               <Cell tone="muted" hide="mobile">
                 {depotName(depots, lot.accountId)}
@@ -435,8 +402,6 @@ function LotsCard({
       {sales.length ? (
         <>
           <DayBand label={t("Realized")} end={sales.length} />
-          {/* Phones leave out the cost, which is the proceeds less the gain; a sale opens its booking,
-              which holds its shares and tax. */}
           <List
             flat
             label={t("Sales")}
@@ -553,7 +518,6 @@ function SecurityCard({
 }: {
   instrument: PortfolioInstrument
   holding: PortfolioHolding | undefined
-  // The priced value of the depots shown, which the holding's share is of.
   totalCents: number
   depots: PortfolioAccount[] | undefined
   manualPrices: PortfolioManualPrice[]
@@ -587,9 +551,7 @@ function SecurityCard({
             <Property label={holding.accounts.length > 1 ? t("Depots") : t("Depot")}>
               {holding.accounts.map((account) => depotName(depots, account.account_id)).join(", ")}
             </Property>
-            {/* Phones leave share counts out of the lots, so the total is here. */}
             <Property label={t("Shares")}>{formatQuantity(holding.quantity_e8)}</Property>
-            {/* As the Allocation legend gives it. */}
             <Property label={t("Share")}>{formatPercent(totalCents ? (holding.value_cents / totalCents) * 100 : 0, { share: true })}</Property>
           </>
         ) : null}
@@ -620,8 +582,6 @@ function SecurityCard({
   )
 }
 
-// Value, Unrealized gain and Average cost; Dividends and Realized gain only once the scope has
-// one, since most savings-plan positions have neither. A position sold off leads with those two.
 function holdingMetrics(
   holding: PortfolioHolding | undefined,
   unpriced: PortfolioUnpriced | undefined,
@@ -629,7 +589,6 @@ function holdingMetrics(
   dividendCount: number,
   sales: PortfolioRealizedGains["sales"]
 ): Metric[] {
-  // Sales of shares never booked have an unknown cost; the total leaves them out and says so.
   const known = sales.filter((sale) => sale.gain_cents !== null)
   const realized = known.reduce((sum, sale) => sum + (sale.gain_cents ?? 0), 0)
   const unknown = sales.length - known.length
@@ -669,7 +628,6 @@ function holdingMetrics(
           {
             ...term("Average cost"),
             value: <Price micros={averageCost} />,
-            // While a split is pending the price counts other shares than the cost.
             detail:
               holding && !holding.pending_split ? (
                 <>{t("Price")} <Price micros={holding.price.price_micros} />
@@ -710,7 +668,6 @@ function HoldingPage() {
     queryKey: [...PORTFOLIO_KEY, "prices", instrumentId],
     queryFn: () => apiFetch<PortfolioPriceHistory>(`/api/portfolio/instruments/${instrumentId}/prices`),
     enabled: Number.isInteger(instrumentId),
-    // Another security's prices never stand in while these load.
     placeholderData: undefined,
     retry: (count, error) => !isApiErrorStatus(error, 404) && count < 2,
   })
@@ -734,7 +691,6 @@ function HoldingPage() {
     placeholderData: undefined,
   })
 
-  // While one depot is chosen the page says so, and the pill's ✕ widens it to all depots.
   const scopeRow =
     depotId !== null && depots.data ? (
       <ViewRow>
@@ -760,7 +716,6 @@ function HoldingPage() {
     )
   }
 
-  // The bookings the page's figures cover: the chosen depot's, or every real depot's.
   const paperIds = new Set((depots.data ?? []).filter((depot) => depot.kind === "paper").map((depot) => depot.id))
   const bookings = allBookings.data.filter((booking) => (depotId === null ? !paperIds.has(booking.account_id) : booking.account_id === depotId))
   const instrument = history.data.instrument
@@ -773,7 +728,6 @@ function HoldingPage() {
   const metrics = holdingMetrics(holding, unpriced, dividendsCents, dividendCount, sales)
   const split = holding?.pending_split
   const heldIn = (holding?.accounts ?? []).map((account) => account.account_id)
-  // A new booking starts in an active depot that holds the security, else the likely one.
   const firstDepot = heldIn.find((id) => depots.data?.some((depot) => depot.id === id && !depot.archived_at))
 
   return (
@@ -830,7 +784,6 @@ function HoldingPage() {
           </SettingRow>
         </Sheet>
       ) : null}
-      {/* A sold-off position may have one figure, which needs no summary rows. */}
       {isDesktop || metrics.length === 1 ? (
         <MetricStrip metrics={metrics} />
       ) : (
@@ -843,7 +796,6 @@ function HoldingPage() {
         bookings={bookings}
         splitDays={allBookings.data.filter((booking) => booking.kind === "split").map((booking) => booking.occurred_on)}
       />
-      {/* Full width: six columns of lots and sales don't fit half of a laptop screen. */}
       <LotsCard
         holding={holding}
         unpriced={Boolean(unpriced)}

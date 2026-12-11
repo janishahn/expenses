@@ -7,8 +7,6 @@ async function setTheme(page: Page, theme: "light" | "dark") {
   }, theme)
 }
 
-// Opens a route and measures how it fits the viewport: horizontal overflow, and whether
-// the page title stays inside the visible height.
 async function measureStressSurface(page: Page, path: string) {
   await page.goto(path, { waitUntil: "networkidle" })
   await expect(page.getByRole("main").first()).toBeVisible()

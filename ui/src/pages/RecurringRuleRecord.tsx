@@ -37,8 +37,6 @@ import {
 } from "./recurring-rule"
 import { ruleFullView, useRuleRecord, useUpcoming, type Schedule } from "./recurring-record"
 
-// The parts a recurring rule's peek and full view share.
-
 const POSTED_COLUMNS: Columns = { columns: "110px minmax(0, 1fr) auto" }
 const UNITS: Array<{ value: IntervalUnit; label: string }> = [
   { value: "day", label: t("Days") },
@@ -202,7 +200,6 @@ export function CurrencyMenu({ value, trigger, onSelect }: { value: Currency; tr
 
 type RuleRecord = ReturnType<typeof useRuleRecord>
 
-// The rule's name and amount, both edited in place.
 export function RuleHead({ record }: { record: RuleRecord }) {
   const { view: rule, errors, setError, save } = record
   const frequency = repeatsText(rule.interval_unit, rule.interval_count)
@@ -344,7 +341,6 @@ export function RuleProperties({ record, categories }: { record: RuleRecord; cat
   )
 }
 
-// What an expense rule costs over longer spans; income rules have no Cost section.
 export function RuleCost({ rule }: { rule: RecurringRule }) {
   if (rule.type !== "expense") return null
   const perYear = rule.monthly_equivalent_cents * 12
@@ -384,8 +380,6 @@ export function RuleUpcoming({ rule }: { rule: RecurringRule }) {
   )
 }
 
-// The transactions the rule posted, newest first: the latest `limit` with a link to the full
-// view, or all of them there. A row names its transaction only when it differs from the rule.
 export function RulePosted({ rule, limit }: { rule: RecurringRule; limit?: number }) {
   const navigate = useNavigate()
   const posted = useQuery({
@@ -433,7 +427,6 @@ export function RulePosted({ rule, limit }: { rule: RecurringRule; limit?: numbe
   )
 }
 
-// The rule's actions, in the peek's and full view's ⋯ menu and the row's context menu.
 export function RuleMenuItems({ rule, onDeleted }: { rule: RecurringRule; onDeleted: () => void }) {
   const queryClient = useQueryClient()
   const label = ruleLabel(rule)

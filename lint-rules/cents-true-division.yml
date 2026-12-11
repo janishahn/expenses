@@ -6,7 +6,8 @@ severity: error
 message: Dividing cents with `/` gives a float that can lose or misround a cent.
 note: >-
   Use `//` and `%` for whole cents. For a ratio, such as a share or a rate per
-  day, add `# ast-grep-ignore: cents-true-division` and say why.
+  day, name the result for the ratio it is and put
+  `# ast-grep-ignore: cents-true-division` on the line above it.
 rule:
   any:
     - pattern: $LEFT / $RIGHT

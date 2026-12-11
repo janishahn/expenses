@@ -59,14 +59,11 @@ type InboxResponse = Omit<TransactionsResponse, "items"> & {
 
 type BulkResponse = { eligible_count: number; skipped_count: number; changes?: { category_changed?: number } }
 
-// Every selected row, or every row matching the search and period across pages.
 type Selection = { mode: "ids"; ids: number[] } | { mode: "query" }
 
 const LIST_KEYS = ["period", "start", "end", "q", "page"]
 const DEFAULT_PERIOD: PeriodSelection = { slug: "all" }
 
-// Suggestions add the Confidence and accept/reject columns. A narrow list, such as on a laptop or
-// beside the peek, drops the date and suggestion but keeps accept/reject usable.
 const SUGGESTION_COLUMNS: Columns = {
   columns: "14px 18px minmax(160px, 1fr) 80px 170px 76px 60px 110px",
   narrowColumns: "14px 18px minmax(0, 1fr) 72px 60px 110px",
@@ -94,14 +91,11 @@ function UncategorizedInboxPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const peekId = Number(searchParams.get("peek")) || null
   const searchQuery = searchParams.get("q") ?? ""
-  // Typed text shows at once; the URL follows a moment later and would reset a fast typist's field.
   const [searchDraft, setSearchDraft] = useState<string | null>(null)
   if (searchDraft !== null && searchDraft === searchQuery) setSearchDraft(null)
   const [bulkPending, setBulkPending] = useState(false)
-  // Rows with an accept or reject on its way; only their buttons wait.
   const [pendingIds, setPendingIds] = useState<ReadonlySet<number>>(new Set())
 
-  // The server sees only the list's own parameters, never the open peek.
   const settledSearch = useSettledSearch(searchQuery)
   const queryString = useMemo(() => {
     const params = new URLSearchParams()
@@ -116,8 +110,6 @@ function UncategorizedInboxPage() {
     return params.toString()
   }, [searchParams, settledSearch])
 
-  // A selection belongs to the search and page it was made on; a change starts a new one.
-  // The typed search counts at once, before the debounced query catches up.
   const selectionKey = `${queryString}\n${searchQuery}`
   const [selectionState, setSelectionState] = useState<{ query: string; selection: Selection }>({
     query: selectionKey,
@@ -125,7 +117,6 @@ function UncategorizedInboxPage() {
   })
   const selection: Selection = selectionState.query === selectionKey ? selectionState.selection : { mode: "ids", ids: [] }
   const setSelection = (next: Selection) => setSelectionState({ query: selectionKey, selection: next })
-  // Mobile rows have no hover checkbox; Select in the ⋯ menu turns row taps into toggles.
   const [selectMode, setSelectMode] = useState(false)
   const selecting = selectMode && !isDesktop
 
@@ -133,12 +124,10 @@ function UncategorizedInboxPage() {
     queryKey: ["transactions", "uncategorized", queryString],
     queryFn: () => apiFetch<InboxResponse>(`/api/transactions/uncategorized?${queryString}`),
   })
-  // Suggestions come from local automatic categorization; while it is off, every row offers the Category pill.
   const autoCategorization = useQuery({
     queryKey: ["settings", "auto-categorization"],
     queryFn: () => apiFetch<{ enabled: boolean }>("/api/settings/auto-categorization"),
   })
-  // Query-wide bulk edits trust only a count fetched for the current search.
   const settled = isFetching || isPlaceholderData ? undefined : data
 
   const period = periodFromSearch(searchParams, DEFAULT_PERIOD)
@@ -153,11 +142,8 @@ function UncategorizedInboxPage() {
     setSearchDraft(value)
     updateList({ q: value || null }, true)
   }
-  // An empty queue has nothing to search. It is judged on a settled answer for all time with no
-  // search, so a search typed into a full queue never loses its field.
   const queueEmpty =
     settled !== undefined && settled.total === 0 && !settled.filters.query && settled.period.slug === "all" && !searchQuery
-  // The breadcrumb and view row stay in every state, so the page does not move when the list arrives.
   const parents = [{ label: t("Transactions"), to: "/transactions" }]
   const viewRow = (
     <ViewRow>
@@ -191,7 +177,6 @@ function UncategorizedInboxPage() {
   }
 
   const { items, has_more, page, limit, total, categories, definition } = data
-  // Categorizing the last rows of a later page moves to the last page that has rows.
   if (!items.length && page > 1 && total > 0 && !isPlaceholderData) {
     return (
       <>
@@ -202,7 +187,6 @@ function UncategorizedInboxPage() {
   }
   const suggestionsOn = autoCategorization.data?.enabled === true
   const columns = suggestionsOn ? SUGGESTION_COLUMNS : CATEGORY_COLUMNS
-  // Moving a row to Uncategorized would leave it here, so pickers never offer it.
   const targets = categories.filter((category) => !definition.matched_category_ids.includes(category.id))
   const targetsFor = (row: InboxItem) => targets.filter((category) => category.type === row.type)
   const suggestionFor = (row: InboxItem): { category: CategorySummary; confidence: number } | null => {
@@ -226,7 +210,6 @@ function UncategorizedInboxPage() {
     next.set("peek", String(id))
     return `${location.pathname}?${next.toString()}`
   }
-  // The full view's breadcrumb returns to this list without reopening the peek.
   const listSearch = new URLSearchParams(searchParams)
   listSearch.delete("peek")
   const listHref = `${location.pathname}${listSearch.toString() ? `?${listSearch.toString()}` : ""}`
@@ -240,9 +223,7 @@ function UncategorizedInboxPage() {
     })
   const updateCachedList = (change: (data: InboxResponse) => InboxResponse) =>
     queryClient.setQueryData<InboxResponse>(["transactions", "uncategorized", queryString], (data) => data && change(data))
-  // A triaged row in the peek hands the peek to the next row, or the previous one at the end.
   const advancePeek = (row: InboxItem) => {
-    // The URL as it is now: the peek or filters may have moved while the change saved.
     const current = new URLSearchParams(window.location.search)
     if (current.get("peek") !== String(row.id)) return
     const currentWithoutPeek = new URLSearchParams(current)
@@ -256,7 +237,6 @@ function UncategorizedInboxPage() {
     setSearchParams(current, { replace: true })
   }
 
-  // Undo passes the category it set, so a newer change elsewhere is left alone.
   const applyCategory = (ids: number[], categoryId: number, expectedCategoryId: number | null) =>
     apiFetch<BulkResponse>("/api/transactions/bulk/apply", {
       method: "POST",
@@ -271,7 +251,6 @@ function UncategorizedInboxPage() {
       }),
     })
 
-  // Files one row under a category; Undo puts it back under Uncategorized unless it changed since.
   const categorize = async (row: InboxItem, category: CategorySummary) => {
     if (pendingIds.has(row.id)) return
     const previousId = row.category?.id
@@ -316,7 +295,6 @@ function UncategorizedInboxPage() {
             },
     })
   }
-  // Keeps the row here and stops suggesting that category for it.
   const reject = async (row: InboxItem, category: CategorySummary) => {
     setRowPending(row.id, true)
     try {
@@ -339,7 +317,6 @@ function UncategorizedInboxPage() {
     showToast({ message: t("Stopped suggesting {name}.", { name: categoryLabel(category.name) }) })
   }
 
-  // Selection. Rows that left the list since they were checked drop out of it.
   const selectedIds = selection.mode === "ids" ? selection.ids.filter((id) => items.some((row) => row.id === id)) : []
   const selectionCount = selection.mode === "ids" ? selectedIds.length : total
   const isChecked = (id: number) => selection.mode === "query" || selectedIds.includes(id)
@@ -371,7 +348,6 @@ function UncategorizedInboxPage() {
       },
     }
   }
-  // Previews the change, confirms it with the affected count, then applies it.
   const bulkCategory = async (categoryId: number | null) => {
     const bulk = bulkSelection()
     if (categoryId === null || !bulk) return
@@ -459,7 +435,6 @@ function UncategorizedInboxPage() {
             footer={
               items.length ? (
                 <ListFooter>
-                  {/* One page needs no range or paging, only the count. */}
                   {page > 1 || has_more ? (
                     <>
                       {first}–{first + items.length - 1} {t("of")} {total}

@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query"
 import { DotsThreeIcon } from "@phosphor-icons/react/DotsThree"
 import { useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { apiFetch, isApiErrorStatus } from "../app/api"
-import type { TransactionListItem } from "../app/api-types"
+import type { components } from "../app/api-schema"
 import { formatPercent, formatShortDate } from "../app/format"
 import { foldCategories, useCategoryColors } from "../app/category-colors"
 import { ValuePopover } from "../components/FormPopover"
@@ -27,16 +27,8 @@ import { categoryColor } from "../components/ui/tokens"
 import { useTagLifecycle, useTagSave, type TagRecord } from "./tag-record"
 import { TagMenuItems, TagMergeDialog, TagSettingsList } from "./TagSettings"
 
-type BreakdownItem = { id: number; name: string; amount_cents: number; percent: number }
-
-type TagDetailResponse = {
-  tag: TagRecord
-  period: { slug: string; start: string; end: string }
-  kpis: { income: number; expenses: number; balance: number }
-  donut: { expense_breakdown: BreakdownItem[]; income_breakdown: BreakdownItem[] }
-  // The tag's latest transactions, without the attachment, location and version fields of the ledger.
-  transactions: Omit<TransactionListItem, "updated_at" | "has_attachments" | "latitude" | "longitude">[]
-}
+type BreakdownItem = components["schemas"]["CategoryShareOut"]
+type TagDetailResponse = components["schemas"]["TagDetailOut"]
 
 const DEFAULT_PERIOD: PeriodSelection = { slug: "all" }
 const PARENTS = [{ label: t("Tags"), to: "/tags" }]
@@ -236,7 +228,6 @@ function TagDetailPage() {
     queryKey: ["tag", Number(tagId), queryString],
     queryFn: () => apiFetch<TagDetailResponse>(`/api/tags/${tagId}?${queryString}`),
     enabled: Boolean(tagId),
-    // Keep the shown tag while its period changes, never another tag's data (e.g. after a merge).
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === Number(tagId) ? previous : undefined),
   })
 

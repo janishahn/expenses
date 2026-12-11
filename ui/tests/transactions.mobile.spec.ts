@@ -110,7 +110,6 @@ test.describe("Transactions Page (mobile)", () => {
 
     await expect(list.getByRole("listitem", { name: `${marker} match` })).toBeVisible()
     await expect(list.getByRole("listitem", { name: `${marker} other` })).toHaveCount(0)
-    // The chips show each filter, so the pill carries no count.
     await expect(page.getByRole("button", { name: "Filter", exact: true })).toBeVisible()
     await expect(page.getByRole("button", { name: "Clear type filter" })).toBeVisible()
     await expect(page.getByRole("button", { name: "Clear category filter" })).toBeVisible()
@@ -263,7 +262,6 @@ test.describe("Transactions Page (mobile)", () => {
     await peek.getByRole("button", { name: "More actions" }).tap()
     await page.getByRole("menuitem", { name: "Track as durable…" }).tap()
     await page.getByRole("dialog", { name: "Durable purchase" }).getByRole("button", { name: "Track" }).tap()
-    // A year at the 40 € left after the reimbursement.
     await expect(peek.getByRole("button", { name: /^Durable / })).toBeVisible()
     await expect(peek).toContainText(/Per day\s*0,11\s?€/)
     await peek.getByRole("button", { name: /^Durable / }).tap()
@@ -282,7 +280,6 @@ test.describe("Transactions Page (mobile)", () => {
       })
       .toEqual([2000, today])
 
-    // The row shows the net with the reimbursed mark, without the charged amount.
     await page.goto(`/transactions?q=${encodeURIComponent(title)}`)
     const row = page.getByRole("listitem", { name: title })
     await expect(row.getByRole("img", { name: "Reimbursed" })).toBeVisible()

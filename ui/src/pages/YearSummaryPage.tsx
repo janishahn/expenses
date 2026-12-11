@@ -56,7 +56,6 @@ function ByKind({ summary }: { summary: PortfolioYearSummary }) {
                   {formatCount(totals.sales)}
                 </Cell>
                 <Cell align="right">
-                  {/* Only sales of shares never booked: no known cost to total. */}
                   {totals.sales && totals.unknown_cost_sales === totals.sales ? "–" : <Gain cents={totals.realized_gain_cents} />}
                 </Cell>
                 <Cell align="right" hide="mobile">
@@ -76,8 +75,6 @@ function ByKind({ summary }: { summary: PortfolioYearSummary }) {
   )
 }
 
-// The lines add up to the total; a refund is negative, as in the bookings. A Vorabpauschale booked in
-// January is the one for the year before.
 function Taxes({ summary }: { summary: PortfolioYearSummary }) {
   const { taxes } = summary
   const lines: Array<[string, number, boolean?]> = [
@@ -106,8 +103,6 @@ function Taxes({ summary }: { summary: PortfolioYearSummary }) {
   )
 }
 
-// What the real depots were worth at the year's first counted day and at its end (31 Dec, or today),
-// and the money paid in between; the strip's Gain is the rest.
 function YearValue({ value }: { value: NonNullable<PortfolioYearSummary["value"]> }) {
   return (
     <Sheet title={t("Value")} meta={formatDateRange(value.start_on, value.end_on)}>
@@ -126,7 +121,6 @@ function YearValue({ value }: { value: NonNullable<PortfolioYearSummary["value"]
   )
 }
 
-// Fees on trades are already in the realized gains, in the cost or the proceeds.
 function Fees({ summary }: { summary: PortfolioYearSummary }) {
   const { fees } = summary
   const lines: Array<[string, number, boolean?]> = [
@@ -210,7 +204,6 @@ function YearSummaryPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const thisYear = Number(localIsoDate().slice(0, 4))
   const requested = Number(searchParams.get("year")) || thisYear
-  // The year's gain from the same per-year returns as the Portfolio page's Returns card.
   const returns = useQuery({
     queryKey: [...PORTFOLIO_KEY, "returns", null],
     queryFn: () => apiFetch<PortfolioReturns>("/api/portfolio/returns"),
@@ -218,7 +211,6 @@ function YearSummaryPage() {
   const summary = useQuery({
     queryKey: [...PORTFOLIO_KEY, "year-summary", requested],
     queryFn: () => apiFetch<PortfolioYearSummary>(`/api/portfolio/year-summary?year=${requested}`),
-    // Another year's figures never stand in while these load.
     placeholderData: undefined,
   })
   const years = summary.data?.years ?? []
@@ -264,12 +256,10 @@ function YearSummaryPage() {
   const data = summary.data
   const sales = data.kinds.reduce((sum, totals) => sum + totals.sales, 0)
   const period = returns.data?.years.find((entry) => entry.year === data.year)
-  // The value section's gain, so its figures add up on screen; the same series as the returns.
   const gainCents = data.value?.gain_cents ?? period?.gain_cents
   const gain: Metric = {
     ...term("Gain"),
     value: gainCents !== undefined ? <Gain cents={gainCents} /> : "–",
-    // A year without a row has no gain to show; a failed request says so.
     detail:
       period?.ttwror != null ? (
         <>

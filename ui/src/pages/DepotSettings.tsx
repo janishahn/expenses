@@ -22,8 +22,6 @@ import { term } from "../app/terms"
 
 const DEPOT_COLUMNS: Columns = { columns: "minmax(0, 1fr) minmax(0, 1fr) 140px", mobileColumns: "minmax(0, 1fr) auto" }
 
-// Adds a depot, or renames one with its archive, restore, and delete actions. A paper depot's
-// bookings stay out of the portfolio's totals, net worth and the year summary.
 export function DepotDialog({
   depot,
   onClose,
@@ -144,7 +142,6 @@ export function DepotDialog({
   )
 }
 
-// In the page header, like every other create action.
 export function AddDepotAction() {
   const isDesktop = useIsDesktop()
   const [adding, setAdding] = useState(false)

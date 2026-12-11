@@ -1,12 +1,8 @@
-/* Shared styles for the closed primitive kit. Only files in components/ui import this. */
-
-/* Frame */
 .frame {
   position: fixed;
   inset: 0;
   display: flex;
   flex-direction: column;
-  /* Clears the notch and rounded corners in landscape. */
   padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
   background: var(--canvas);
   color: var(--ink);
@@ -57,7 +53,6 @@
 .page { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; container-type: inline-size; }
 .bare .panel { background: transparent; }
 
-/* Header bar and view row */
 .bar {
   height: 44px; flex: none; display: flex; align-items: center; gap: 6px;
   padding: 0 10px 0 16px; font-weight: 600; white-space: nowrap;
@@ -81,12 +76,10 @@
 }
 .contentFill { display: flex; flex-direction: column; }
 
-/* Controls */
 .btn, .ib, .pill, .segItem, .mi, .tabItem {
   font: inherit; border: 0; background: transparent; color: inherit; margin: 0;
 }
 .btn, .ib, .pill, .pillStep, .segItem, .tabItem { touch-action: manipulation; }
-/* A long press on a control acts on it rather than selecting its label. */
 .tabItem, .pill, .btn, .segItem, .bulk, .ib, .mi, .nav, .navGroup, .brand, .pkBack, .send, .recentRow, .chk { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .btn {
   position: relative; height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px;
@@ -94,11 +87,9 @@
   cursor: pointer; transition: transform 120ms var(--ease-out); text-decoration: none; flex: none;
 }
 .btn svg { width: var(--icon-16); height: var(--icon-16); flex: none; }
-/* Glyphs carry their own inset, so the icon side takes a pixel less padding to look even. */
 .btn:not(.btnSmall):has(> svg:first-child) { padding-left: 9px; }
 .btn:active:not(:disabled), .ib:active:not(:disabled), .pill:active:not(:disabled), .pkBack:active { transform: scale(0.98); }
 .btn:disabled, .ib:disabled, .pill:disabled { opacity: 0.45; cursor: default; }
-/* A save in flight keeps the button as it was, not dimmed like an unavailable action. */
 .btn[aria-busy="true"]:disabled { opacity: 1; cursor: progress; }
 .btnPrimary { background: var(--primary-bg); color: var(--primary-fg); }
 .btnQuiet { background: var(--sheet); box-shadow: var(--edge); }
@@ -125,7 +116,6 @@
 .pill > svg { width: var(--icon-16); height: var(--icon-16); color: var(--ink-3); flex: none; }
 .pill:has(> svg:first-child) { padding-left: 7px; }
 .pillSet { background: var(--selected); box-shadow: none; }
-/* Set filter pills share the view row's free width and ellipsize, so the Filter button and each ✕ stay on screen. */
 .viewrow > .pillSet:not(.pillStepper) { flex: 1 1 0; min-width: 64px; max-width: max-content; }
 .pillLabel { overflow: hidden; text-overflow: ellipsis; }
 .pillCount {
@@ -144,7 +134,6 @@
 .pill.pillStepper { gap: 0; padding: 0 2px; cursor: default; }
 .pill.pillStepper:active { transform: none; }
 .pillStepper .pillInner { height: 100%; padding: 0 4px; }
-/* The label keeps the width of the widest label the stepper can show (data-sizer, one per line). */
 .pillStepper .pillLabel { text-align: center; font-variant-numeric: tabular-nums; }
 .pillStepper .pillLabel[data-sizer]::after { content: attr(data-sizer); display: block; height: 0; overflow: hidden; visibility: hidden; white-space: pre; }
 .pillStepper[aria-busy="true"] .pillLabel { opacity: 0.5; transition: opacity 150ms var(--ease-out) 150ms; }
@@ -152,11 +141,9 @@
   position: relative; width: 22px; height: 22px; flex: none; display: inline-grid; place-items: center; padding: 0; border: 0;
   border-radius: calc(var(--r-ctl) - 2px); background: none; color: var(--ink-2); cursor: pointer;
 }
-/* 24px targets that take the pill's outer padding, never the label. */
 .pillStep::before { content: ""; position: absolute; inset: -1px 0 -1px -2px; }
 .pillInner ~ .pillStep::before { inset: -1px -2px -1px 0; }
 .pillStep svg { width: var(--icon-16); height: var(--icon-16); }
-/* A stepper arrow past the data, such as the year after the current one. */
 .pillStep:disabled { opacity: 0.45; cursor: default; }
 @media (hover: hover) and (pointer: fine) {
   .pillStep:disabled:hover { background: none; }
@@ -174,18 +161,15 @@
 }
 .segItem:disabled { color: var(--ink-3); cursor: default; opacity: 0.6; }
 .seg[data-full] { display: flex; }
-/* Segments share the width evenly, except one whose label needs more, which takes its own width. */
 .seg[data-full] .segItem { flex: 1 1 0; min-width: max-content; justify-content: center; }
 
 .input {
   height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 8px; min-width: 0;
   border-radius: var(--r-ctl); background: var(--sheet); box-shadow: inset 0 0 0 1px var(--control-edge); color: var(--ink);
 }
-/* A disabled field dims like a disabled button. */
 .input:has(> input:disabled, > select:disabled), .textarea:has(> textarea:disabled) { opacity: 0.45; }
 .input > :is(input, select):disabled, .textarea > textarea:disabled { cursor: default; }
 .input:focus-within, .textarea:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
-/* A field in the view row matches the pills beside it. */
 .viewrow .input { height: 26px; }
 .input > svg { width: var(--icon-16); height: var(--icon-16); color: var(--ink-3); flex: none; }
 .input input, .input select, .textarea textarea {
@@ -195,8 +179,6 @@
 .input select { appearance: none; text-overflow: ellipsis; }
 .input input::placeholder, .textarea textarea::placeholder { color: var(--ink-3); }
 .input input:focus-visible, .input select:focus-visible, .textarea textarea:focus-visible { outline: 0; }
-/* Browsers force an !important autofill background and text color on the inner input. Clip the background to the text and paint the text over it. */
-/* The kit draws its own clear button; the browser's ✕ is unthemed. */
 .input input[type="search"]::-webkit-search-cancel-button,
 .input input[type="search"]::-webkit-search-decoration { -webkit-appearance: none; appearance: none; }
 .input input:autofill { background-clip: text; -webkit-text-fill-color: var(--ink); caret-color: var(--ink); }
@@ -234,17 +216,12 @@
   position: relative; flex: none; width: 14px; height: 14px; padding: 0; display: inline-grid; place-items: center;
   border: 1px solid var(--control-edge); border-radius: 3px; background: transparent; color: var(--on-focus); cursor: pointer;
 }
-/* The hit area starts inside the 1px border: 12 + 2 × 16 = 44px. */
 .cbx::before { content: ""; position: absolute; inset: -16px; }
-/* Rows and stacked options are closer than 44px: the hit area takes their pitch. */
 .row .cbx::before { inset: -12px -16px; }
-/* In a row, a lone control or chip is block-level, so the row centres it. Inline, it would sit on
-   the text baseline of its wrapper's line, about a pixel off the row's centre. */
 .row .cbx { display: grid; }
 .row .sw { display: block; }
 .dayEnd > .btn:only-child { display: flex; }
 .checks .cbx::before { inset: -7px -16px; }
-/* The check mark is part of the 14px box, not an icon, so it stays off the icon sizes. */
 .cbx svg { width: 10px; height: 10px; }
 .cbx[data-state="checked"], .cbx[data-state="indeterminate"] { background: var(--focus); border-color: var(--focus); }
 .radio {
@@ -253,7 +230,6 @@
 }
 .radio::before { content: ""; position: absolute; inset: -5px; }
 .radio[data-state="checked"] { box-shadow: inset 0 0 0 4px var(--focus); }
-/* The category palette: one swatch per slot; the chosen one carries a dot. */
 .palette { display: flex; flex-wrap: wrap; gap: 6px; padding: 3px 0; }
 .paletteSwatch { position: relative; flex: none; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; }
 .paletteSwatch::before { content: ""; position: absolute; inset: -3px; }
@@ -261,8 +237,6 @@
 .chk { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
 .checks { display: flex; flex-wrap: wrap; gap: 10px 18px; padding: 4px 0; }
 .link { color: var(--focus); cursor: pointer; text-decoration: none; background: none; border: 0; padding: 0; font: inherit; }
-/* A link on a line of its own is a control: its hit area grows to 24px, and 44px on touch. */
-/* It sits above the chart below it, whose pointer layer would otherwise take the taps. */
 .jumpLink { position: relative; z-index: 1; display: inline-block; }
 .jumpLink::after { content: ""; position: absolute; inset: -4px 0; }
 @media (hover: hover) and (pointer: fine) {
@@ -274,7 +248,6 @@
   .row[data-clickable]:hover, .rrow:hover, .recLink:hover, .navGroup:hover, .ed:hover, .legendItem:hover, .pillStep:hover, .mpGrid button:hover:not(:disabled) {
     background: var(--hover);
   }
-  /* Row actions hide at rest only where a pointer can hover; touch screens always show them. */
   .cb, .rowHover { opacity: 0; }
   .row:hover .cb { opacity: 1; }
   .pill:not(.pillStepper):not(.pillSet):hover, .btnQuiet:not(:disabled):hover { box-shadow: var(--edge), inset 0 0 0 100px var(--hover); }
@@ -286,8 +259,6 @@
   .tag .tagRemove { display: inline-grid; opacity: 0; }
   .tag:hover .tagRemove, .tag:focus-within .tagRemove { opacity: 1; }
 }
-/* Touch has no hover, so a press shows the hover tone while the finger is down. With a mouse,
-   the pointer is already hovering, so nothing changes there. */
 .nav:active, .brand:active, .ib:active:not(:disabled), .btnGhost:active:not(:disabled), .btnDanger:active:not(:disabled),
 .row[data-clickable]:active, .rrow:active, .recLink:active, .navGroup:active, .ed:active, .legendItem:active, .pillStep:active,
 .mpGrid button:active:not(:disabled), .iconChoice:active, .recentRow:active, .mi:active:not(:disabled, [data-disabled]) {
@@ -296,8 +267,6 @@
 .segItem:is([aria-checked="false"], [aria-selected="false"]):active { background: var(--hover); color: var(--ink); }
 .tabItem:active { color: var(--ink); }
 
-/* Floating layers */
-/* Controls on a floating layer take its tone instead of sinking into a darker sheet fill. */
 .floatLayer :is(.pill:not(.pillSet), .btnQuiet) { background: transparent; }
 .floatLayer {
   z-index: 50; background: var(--float); color: var(--ink); border-radius: var(--r-float);
@@ -341,15 +310,11 @@
   padding: 4px; transform-origin: var(--radix-popover-content-transform-origin, top);
   max-height: var(--radix-popover-content-available-height, 70vh); overflow: auto;
 }
-/* A scroller keeps its own bounce at its edges instead of handing the drag to the page. Only
-   outermost scrollers: Chromium lets a nested one that does not overflow swallow the wheel. */
 .sidebar, .content, .splitScroll, .splitAside, .peek, .full, .bareMain,
 .menu, .popover, .dialog, .vwStage { overscroll-behavior-y: contain; }
 .popoverForm { width: 300px; padding: 12px; display: grid; gap: 10px; }
 .popoverActions { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
 .popoverNote { max-width: min(280px, calc(100vw - 16px)); padding: 8px 10px; font-size: var(--text-12); line-height: 1.45; color: var(--ink-2); }
-/* A Glossary term: the label keeps its look and gains a dotted underline; its hit area grows to 24px,
-   and 44px on touch, without moving the text. */
 .term {
   position: relative; display: inline; padding: 0; border: 0; background: none; color: inherit; font: inherit;
   text-align: inherit; cursor: help; text-decoration: underline dotted var(--ink-3); text-underline-offset: 3px;
@@ -376,7 +341,6 @@
   font-variant-numeric: tabular-nums; pointer-events: none;
 }
 .tip b, .tip strong { color: var(--ink); font-weight: 600; }
-/* Centred by auto margins rather than a 50% offset, so a long message can use the full width before it wraps. */
 .toast {
   position: fixed; left: 0; right: 0; bottom: 20px; z-index: 70; width: fit-content;
   max-width: calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)); margin-inline: auto;
@@ -384,7 +348,6 @@
   animation: toastIn 220ms var(--ease-drawer);
 }
 @keyframes toastIn { from { opacity: 0; transform: translateY(8px); } }
-/* The toast clears the bulk bar (36px tall, 20px up) while that shows. */
 :global(html[data-bulk-open="true"]) .toast { bottom: 64px; }
 .toastText { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
 
@@ -412,27 +375,21 @@
   position: sticky; bottom: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: 0 -12px; padding: 10px 12px;
   border-top: 1px solid var(--line-soft); background: var(--float);
 }
-/* Field errors share the footer row with the buttons. Two lines fit beside a 28px button, so the
-   footer keeps its height and the form never moves. */
 .dgErrors { flex: 1; min-width: 0; font-size: var(--text-12); line-height: 14px; }
-/* The first error shows; the outlines of the other fields mark theirs. */
 .dgErrors > .errText { display: inline; margin-right: 6px; }
 .dgErrors > .errText ~ .errText { display: none; }
 .warn { margin: 0; padding: 4px 4px 14px; color: var(--ink-2); }
 .sheetMenu { padding: 2px 0 6px; }
 .sheetForm { display: grid; gap: 12px; padding: 4px 4px 16px; }
 .sheetMenu .mi { height: 44px; font-size: var(--text-14); }
-/* Drag handles of mobile sheets: the page does not scroll or zoom under the finger. */
 .dragHandle { touch-action: none; }
 .grabber { width: 36px; height: 4px; margin: 0 auto 8px; border-radius: 2px; background: var(--chip-edge); }
 
-/* Surfaces */
 .card { position: relative; min-width: 0; background: var(--sheet); border-radius: var(--r-card); box-shadow: var(--edge); }
 .cardFlat { box-shadow: none; background: transparent; margin: 0 -8px; }
 .formCard { container-type: inline-size; padding: 4px 20px 20px; }
 .formCols { display: grid; }
 .formTop { padding-top: 12px; }
-/* A form card's groups are headed like cards, apart from the field labels under them, and its rows share one pitch. */
 .formCard .pkSec { color: var(--ink); font-size: var(--text-13); font-weight: 600; }
 .formCard .props { grid-auto-rows: minmax(36px, auto); align-items: center; }
 @container (min-width: 720px) {
@@ -449,13 +406,10 @@
 .fileMeta { color: var(--ink-3); font-size: var(--text-12); white-space: nowrap; }
 .ch { height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 16px; }
 .ch h2 { margin: 0; font-size: var(--text-13); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* The header's controls stay together, and keep the right edge when they wrap below the title. */
 .chEnd { flex: none; display: flex; align-items: center; gap: inherit; margin-left: auto; }
 .meta { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cbody { position: relative; padding: 4px 16px 16px; }
 .chControls, .chView { display: contents; }
-/* A card too narrow for its view control, range control and ⋯ in one row, such as half a laptop
-   screen, moves the range control to its own row, as phones do. */
 .card:has(> .chControlsBelow) { container: chartcard / inline-size; }
 @container chartcard (max-width: 660px) {
   .chControlsBelow { height: auto; flex-wrap: wrap; row-gap: 8px; padding-top: 8px; padding-bottom: 8px; }
@@ -465,21 +419,16 @@
 .chartLead { padding: 0 16px 8px; }
 .chartLead > .delta { color: var(--ink-2); }
 .cbodyFlush { padding: 0 0 8px; }
-/* Without a header above it, a flush body pads its top as it pads its bottom. */
 .card > .cbodyFlush:first-child { padding-top: 8px; }
 .cardForm { display: grid; gap: 10px; padding: 4px 0 12px; }
 .empty { display: grid; justify-items: center; gap: 10px; padding: 48px 16px; color: var(--ink-2); text-align: center; }
 .empty > svg { width: var(--icon-16); height: var(--icon-16); color: var(--ink-3); }
-/* Inside cards an empty state sits on the text edge, like a row. */
 .emptyInline { padding: 16px 0; justify-items: start; text-align: left; }
 .emptyActions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.emptyInline .emptyActions { justify-content: start; }/* A drop target among the actions takes its content width, so the buttons sit beside it. */
+.emptyInline .emptyActions { justify-content: start; }
 .emptyActions:has(> .drop) { align-items: center; }
 .emptyActions > .drop { width: auto; }
-/* A flush card or list has no inset of its own, so the line takes the row inset. */
 .cbodyFlush > .emptyInline, .list:not(.listFlat) > .emptyInline { padding-inline: 16px; }
-/* Can't reach the server: a receipt prints from a slot while the page retries. The feed
-   clips the paper at the slot until it tears off; its padding leaves room for the shadow. */
 .receipt { display: grid; justify-items: center; padding: 8px 16px 48px; text-align: center; transition: opacity 260ms var(--ease-out); }
 .receiptLeaving { opacity: 0; }
 .receiptFeed { padding: 24px 28px 30px; clip-path: inset(0 0 30px 0); }
@@ -505,18 +454,13 @@
 .skeleton { display: grid; gap: 16px; padding-top: 16px; }
 .skel { display: block; height: 12px; border-radius: 4px; background: var(--chip); }
 
-/* The strip's wrapper measures it, so the strip takes two columns whenever it is narrow, such as beside a peek. */
 .stripWrap { min-width: 0; container-type: inline-size; }
 .strip { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); }
 .strip > div { min-width: 0; padding: 12px 16px 14px; border-left: 1px solid var(--line-soft); container-type: inline-size; }
 .strip > div:first-child { border-left: 0; }
 .lab { color: var(--ink-2); font-size: var(--text-12); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* A strip label names its comparison window, so it wraps rather than cutting it. */
 .strip .lab { white-space: normal; }
-/* Shrinks with its column so a long amount never runs into the next metric, but never below body
-   figures: a narrower strip takes two columns instead. */
 .num { margin: 2px 0; font-size: clamp(var(--text-16), 12cqi, var(--text-22)); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; white-space: nowrap; }
-/* Wraps rather than clips: a detail often carries an amount. */
 .delta { color: var(--ink-3); font-size: var(--text-12); font-variant-numeric: tabular-nums; }
 @container (max-width: 600px) {
   .strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -524,7 +468,6 @@
   .strip > div:nth-child(n + 3) { box-shadow: 0 -1px 0 var(--line-soft); }
   .strip > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
-/* Five or more figures need the second row sooner. */
 @container (max-width: 640px) {
   .strip:has(> :nth-child(5)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .strip:has(> :nth-child(5)) > div:nth-child(odd) { border-left: 0; }
@@ -532,21 +475,16 @@
   .strip:has(> :nth-child(5)) > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 .summary { padding: 12px 16px 0; }
-/* Figures wrap rather than clip, so an extreme amount stays readable. */
 .summaryNum { margin: 2px 0; font-size: var(--text-26); font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .summaryBudget { display: grid; gap: 7px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
 .summaryLine { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
 .summaryRow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 12px -16px 0; border-top: 1px solid var(--line-soft); }
-/* A narrow right inset leaves room for a full amount in wide fonts; labels keep the card's left edge. */
 .summaryRow > div { min-width: 0; padding: 10px 8px 12px 16px; border-left: 1px solid var(--line-soft); container-type: inline-size; }
 .summaryRow > div:first-child { border-left: 0; }
-/* A summary card with two figures below its lead shares the row between them. */
 .summaryRow:has(> div:nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-/* Four figures below the lead sit in two rows of two. */
 .summaryRow:has(> div:nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .summaryRow:has(> div:nth-child(4):last-child) > div:nth-child(3) { border-left: 0; }
 .summaryRow:has(> div:nth-child(4):last-child) > div:nth-child(n + 3) { border-top: 1px solid var(--line-soft); }
-/* Shrinks on narrow phones; an amount never breaks, and may use the tile's right inset. */
 .summaryValue { margin-top: 1px; font-size: min(var(--text-16), 15cqi); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .in { color: var(--income); }
 .over { color: var(--over); }
@@ -554,26 +492,20 @@
 .range { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .muted { color: var(--ink-2); }
 .faint { color: var(--ink-3); }
-/* Blurs by a share of the font size, so large and small amounts look equally soft. */
 .mask { display: inline-block; filter: blur(0.3em); user-select: none; }
 
-/* Lists */
 .list {
   flex: 1; min-width: 0; min-height: 0; overflow: auto; scrollbar-gutter: stable; background: var(--sheet); border-radius: var(--r-card);
   box-shadow: var(--edge); container-type: inline-size;
 }
 .listStatic { flex: none; overflow: visible; }
-/* A static list clips its rows to its rounded corners, as a scrolling list does, so a hover or
-   selection fill stays inside them. Clip makes no scroller, so its bands still stick. */
 .listStatic:not(.listFlat, .listWide) { overflow: clip; }
-/* A focused corner row takes the corner, so its inset focus ring curves with the clip. */
 .listStatic:not(.listFlat, .listWide) > [role="list"]:first-child > .row:first-child:focus-visible { border-top-left-radius: var(--r-card); border-top-right-radius: var(--r-card); }
 .listStatic:not(.listFlat, .listWide) > [role="list"]:last-child > .row:last-child:focus-visible { border-bottom-left-radius: var(--r-card); border-bottom-right-radius: var(--r-card); }
 .listWide { overflow-x: auto; }
 .listWide > [role="list"] { min-width: var(--list-min); }
 .listFlat { margin: 0 -8px; background: transparent; box-shadow: none; }
 .listFlat .row { padding: 0 8px; min-height: 32px; }
-/* A flat list that spans a flush card keeps the card's gutter, in line with its header band. */
 .cbodyFlush > .listFlat { margin: 0; }
 .cbodyFlush > .listFlat .row { padding-left: 16px; padding-right: 12px; }
 .day {
@@ -581,18 +513,14 @@
   height: 28px; padding: 0 12px 0 16px; background: var(--day); color: var(--ink-2); font-size: var(--text-12); font-weight: 500;
 }
 .dayLedger { padding-left: 72px; }
-/* In a flat list the band's text takes its rows' insets, as a flat head does. */
 .listFlat .day { padding: 0 8px; }
 .cbodyFlush > .listFlat .day { padding: 0 12px 0 16px; }
-/* Content scrolls under a scroller's top padding, but bands and heads stick below it. Pulling them up
-   by the padding pins them to the visible edge, so no rows show above them. A scrolling list has none. */
 .content { --stick-top: -4px; }
 .splitScroll, .sbody { --stick-top: -1px; }
 .dialog { --stick-top: -12px; }
 .list:not(.listStatic) { --stick-top: 0px; }
 .day:first-child { border-radius: var(--r-card) var(--r-card) 0 0; }
 .dayCount { color: var(--ink-3); font-variant-numeric: tabular-nums; }
-/* Inline, so a total such as "1 447 € of 2 150 €" keeps single word spaces. */
 .dayEnd { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .day .btn { height: 22px; margin-right: -4px; font-size: var(--text-12); }
 .day .btn::before { content: ""; position: absolute; inset: -1px 0; }
@@ -602,9 +530,7 @@
   grid-template-columns: var(--cols);
 }
 .lhead:first-child { border-radius: var(--r-card) var(--r-card) 0 0; }
-/* A list below other content, such as a band, starts square. */
 .list:not(:first-child) > .lhead:first-child { border-radius: 0; }
-/* The hit area takes the head's full height and stops at the rows; on mobile the head grows to 44px for it. */
 .cell.headToggleCell { overflow: visible; }
 .headToggle {
   position: relative; display: inline-flex; align-items: center; gap: 4px; height: 22px; margin-right: -6px; padding: 0 6px;
@@ -618,14 +544,12 @@
   .headToggle:hover > svg { color: var(--ink-2); }
 }
 .headToggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
-/* The list's bands stick below such a head, so neither covers the other. */
 .lhead:has(.headToggle) + [role="list"] .day { top: calc(var(--stick-top, 0px) + 28px); }
 @media (max-width: 860px), (pointer: coarse) {
   .lhead:has(.headToggle) { height: 44px; }
   .lhead:has(.headToggle) + [role="list"] .day { top: calc(var(--stick-top, 0px) + 44px); }
   .headToggle::before { inset: -11px 0; }
 }
-/* Over a flat list the labels take its rows' insets, whether the head sits just above the list or in it. */
 .lheadFlat { margin: 0 -8px; padding: 0 8px; }
 .listFlat .lheadFlat { margin: 0; }
 .cbodyFlush > .listFlat .lheadFlat { padding: 0 12px 0 16px; }
@@ -634,7 +558,6 @@
   grid-template-columns: var(--cols); color: inherit; text-decoration: none; outline-offset: -2px;
 }
 .row[data-clickable] { cursor: pointer; }
-/* Inside the row: the list clips its sides and the sticky day band covers its top. */
 .row:focus-visible { outline-offset: -2px; }
 .row[aria-selected="true"], .row[data-selected] { background: var(--selected); }
 .rowDim { color: var(--ink-2); }
@@ -650,7 +573,6 @@
 @media (hover: hover) and (pointer: fine) {
   .grip:hover { color: var(--ink-2); }
 }
-/* A reorder in flight dims the grips only once it takes a moment, so a quick save does not flash them. */
 .grip[aria-disabled="true"] { cursor: default; opacity: 0.4; transition: opacity 150ms var(--ease-out) 150ms; }
 .grip svg { width: var(--icon-16); height: var(--icon-16); }
 .rowDragging .grip { cursor: grabbing; }
@@ -662,16 +584,13 @@
 }
 .cell { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cellR { text-align: right; justify-self: end; }
-/* An icon within a cell's text, such as an arrow between two category names. */
 .cell > svg { display: inline-block; vertical-align: -1px; }
-/* Room for the buttons' rings inside the cell's clip. */
 .cell > .acts { padding: 2px; }
 .cellWrap { white-space: normal; overflow-wrap: anywhere; padding-block: 4px; }
 .cellTwoLine { padding-block: 4px; }
 .cellLine { display: block; overflow: hidden; text-overflow: ellipsis; }
 .cellDetail { font-size: var(--text-12); color: var(--ink-3); }
 .cellDetailMobile, .cellDetailTight { display: none; }
-/* The tight tier is desktop only; phone lists are as narrow and take their mobile columns. */
 @media (min-width: 861px) {
   @container (max-width: 560px) {
     .row[data-cols-tight], .lhead[data-cols-tight] { grid-template-columns: var(--cols-tight); }
@@ -680,23 +599,18 @@
     .cellDetailTight { display: block; }
   }
 }
-/* A marker icon before a cell's value, such as a price change's arrow. */
 .cell > svg[role="img"], .cellLine > svg[role="img"] { display: inline-block; width: var(--icon-12); height: var(--icon-12); color: var(--ink-3); vertical-align: -1px; }
 .strong { font-weight: 500; }
 .hasSel .cb, .cb[data-state="checked"], .cb:focus-visible { opacity: 1; }
-/* Room below the last row and the pager for the floating bulk bar. */
 .list.hasSel { padding-bottom: 64px; }
 .acts { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
 .glyph { display: inline-grid; place-items: center; flex: none; }
 .glyph svg { width: var(--icon-16); height: var(--icon-16); }
-/* A company logo, round like an avatar. */
 .logo { width: var(--icon-16); height: var(--icon-16); border-radius: 50%; object-fit: cover; }
 .glyphInline { vertical-align: -3px; margin-right: 6px; }
 .glyphInline svg { width: var(--icon-16); height: var(--icon-16); }
 .title { min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* The padding holds the chips' outset rings inside the clip. */
 .tags { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; padding: 1px; margin: -1px; }
-/* Chips in a row share its width: each takes an even share or less, a long name ellipsizes, and "+N" stays whole. */
 .tags > .tag { flex: 1 1 0; min-width: 0; max-width: max-content; }
 .tagsWrap { flex-wrap: wrap; overflow: visible; }
 .tagsWrap > .tag { flex: none; max-width: 100%; }
@@ -705,9 +619,7 @@
   background: var(--chip); box-shadow: 0 0 0 1px var(--chip-edge); color: var(--ink-2); font-size: var(--text-12); white-space: nowrap; flex: none;
 }
 .tagText { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-/* A property value or dialog shows the whole name, wrapped. */
 .pv > .tag, .dgChips > .tag { height: auto; min-height: 18px; white-space: normal; overflow-wrap: anywhere; }
-/* The ✕ appears on hover or keyboard focus; touch layouts remove tags through the picker. */
 .tagRemove { position: relative; display: none; flex: none; place-items: center; padding: 0; border: 0; background: transparent; color: var(--ink-3); cursor: pointer; }
 .tagRemove::before { content: ""; position: absolute; inset: -6px; }
 .tagRemove svg { width: var(--icon-12); height: var(--icon-12); }
@@ -731,7 +643,6 @@
 .statusInk { color: var(--ink); }
 .statusOk svg { color: var(--income); }
 .statusBad, .statusBad svg { color: var(--over); }
-/* A status that wraps is a line of its own, so consecutive ones stack. */
 .statusWrap { display: flex; white-space: normal; align-items: flex-start; overflow-wrap: anywhere; min-width: 0; }
 .statusWrap svg { margin-top: 1px; }
 .status strong { font-weight: 500; color: var(--ink); }
@@ -746,21 +657,17 @@
 @keyframes bulkIn { from { opacity: 0; transform: translate(-50%, 8px); } }
 .bulk .btn { border-radius: calc(var(--r-float) - 4px); }
 .bulkN { margin-right: 8px; font-weight: 500; }
-/* Room for two digits, so the actions hold still while rows are picked. */
 .bulkCount { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
 .btn.bulkN { margin-left: -8px; margin-right: 4px; color: var(--ink); }
 .btn.bulkN svg { width: var(--icon-16); height: var(--icon-16); color: var(--ink-3); }
 
-/* Peek, properties, full view */
 .split { flex: 1; min-height: 0; display: flex; gap: 8px; margin: 4px 8px 8px; }
 .splitMain { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
-/* Scrollers pad for the 1px edge rings of the sheets they hold. */
 .splitScroll { overflow: auto; padding: 1px; margin: -1px; }
 .splitFlush, .splitFlush > .splitMain { margin: 0; gap: 0; }
 .splitFlush > .peek { margin: 0 8px 8px 0; }
 .splitAside { overflow: auto; align-items: flex-start; }
 .aside { width: 340px; flex: none; }
-/* A page too narrow for the side card beside the cards puts it below them, as phones do. */
 @container (max-width: 1100px) {
   .splitAside { display: block; }
   .aside { width: auto; margin-top: 8px; }
@@ -808,8 +715,6 @@
 .pkSec h3 { margin: 0; font: inherit; }
 .props { display: grid; grid-template-columns: 92px minmax(0, 1fr); row-gap: 2px; column-gap: 8px; align-items: start; }
 .propsWide { grid-template-columns: 140px minmax(0, 1fr); }
-/* Too narrow for the label column: each label sits above its value. */
-/* Values that keep their rows move to the right edge instead, such as figures that add up to a total. */
 @container (max-width: 420px) {
   .propsWide:not(.propsRows), .formCard .propsWide:not(.propsRows) { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; }
   .propsWide:not(.propsRows) .pl { min-height: 0; margin-top: 8px; }
@@ -827,7 +732,6 @@
 .pv > svg { width: var(--icon-16); height: var(--icon-16); flex: none; }
 .pvStrong { font-weight: 600; }
 .pvDetail { margin-top: -4px; padding-bottom: 4px; color: var(--ink-3); font-size: var(--text-12); }
-/* The negative margin lets the hover fill reach past the text; the width cap counts it back in. */
 .recLink {
   min-width: 0; max-width: calc(100% + 12px); display: inline-flex; align-items: center; gap: 6px; margin: 0 -6px; padding: 3px 6px;
   border-radius: var(--r-ctl); color: inherit; text-decoration: none;
@@ -835,13 +739,10 @@
 .recLink svg { width: var(--icon-16); height: var(--icon-16); flex: none; }
 .recLinkText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recLinkEnd { flex: none; font-variant-numeric: tabular-nums; }
-/* A long value wraps beside its glyph rather than onto a line of its own. The glyph stays on the first
-   line, and the padding centres a one-line value in the row. */
 .pv.ed { width: calc(100% + 6px); flex-wrap: nowrap; align-items: flex-start; padding-block: calc((30px - 1.4em) / 2); }
 .pv.ed > :is(svg, .glyph) { margin-top: calc(0.7em - 8px); }
 .notes.ed { display: block; width: calc(100% + 6px); }
 .pkTitle.inlineInput, .pkAmt.inlineInput { width: calc(100% + 12px); }
-/* The title field and a hidden copy of its text share one cell, so the field wraps to the height the title has when shown. */
 .titleInput { display: grid; }
 .titleInput:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
 .titleInput > textarea, .titleInput::after {
@@ -892,14 +793,12 @@
   .full { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* Charts */
 .chartBody { position: relative; container: chartbody / inline-size; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 14px; color: var(--ink-2); font-size: var(--text-12); }
 .legendItem {
   display: inline-flex; align-items: flex-start; max-width: 100%; padding: 2px 6px; border: 0; border-radius: var(--r-chip);
   background: transparent; color: inherit; font: inherit; overflow-wrap: anywhere; cursor: default; transition: opacity 120ms ease;
 }
-/* A long name wraps; its swatch stays centred on the first line. */
 .legendItem > .swatch { margin-top: calc(0.7em - 4px); }
 .legendItem > :is(.swatchLine, .swatchDash) { margin-top: calc(0.7em - 1px); }
 .legendItem[data-dim] { opacity: 0.22; }
@@ -907,7 +806,6 @@
 .swatchLine { width: 14px; height: 2px; border-radius: 1px; }
 .swatchDash { width: 14px; height: 0; border-top: 2px dashed currentColor; border-radius: 0; }
 .swatchArea { width: 12px; height: 8px; box-shadow: inset 0 0 0 1px var(--grid); }
-/* Buy and sell markers on a price line: a filled dot and a ring in the line's color. */
 .swatchDot { border-radius: 50%; }
 .swatchRing { border-radius: 50%; background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
 .dataTable { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -926,7 +824,6 @@
 .chartTipPeriod { margin-top: -2px; color: var(--ink-3); }
 .chartTipRow { display: flex; align-items: center; gap: 6px; }
 .chartTipRow b { margin-left: auto; padding-left: 12px; }
-/* As wide as its content, and never wider than the screen: long labels wrap, amounts don't. */
 .pointerTip { position: absolute; z-index: 60; width: max-content; max-width: calc(100vw - 16px); pointer-events: none; }
 .pointerTip .tip { white-space: normal; }
 .chartTipRow > span { min-width: 0; overflow-wrap: anywhere; }
@@ -943,7 +840,6 @@
 .dot { position: absolute; width: 7px; height: 7px; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
 .marker { position: absolute; width: 8px; height: 8px; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; background: currentColor; box-shadow: 0 0 0 1.5px var(--sheet); }
 .markerRing { background: var(--sheet); box-shadow: inset 0 0 0 1.5px currentColor, 0 0 0 1.5px var(--sheet); }
-/* One grid for all bands, so a long total widens the total column for every row and the bars stay comparable. */
 .bands { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr) minmax(86px, max-content); gap: 10px 12px; align-items: center; }
 .bandRow { display: contents; }
 .bandLabel { color: var(--ink-2); }
@@ -960,7 +856,6 @@
 .donut { position: relative; width: 180px; height: 180px; }
 .donut svg { display: block; transform: rotate(-90deg); }
 .donut circle { cursor: pointer; transition: opacity 120ms ease; }
-/* A mark that only shows its tooltip, such as Other. */
 .track span[data-static], .donut circle[data-static] { cursor: default; }
 .donutCenter { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; }
 .donutValue { font-size: var(--text-16); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -972,7 +867,6 @@
 .dlLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dlAmount, .dlShare { text-align: right; white-space: nowrap; }
 .dlShare { color: var(--ink-3); }
-/* Two classes, so the compact ring stays beside its list on phones too. */
 .donutWrap.donutCompact { grid-template-columns: 120px minmax(0, 1fr); justify-items: stretch; gap: 16px; }
 .donutCompact .donut, .donutCompact .donut svg { width: 120px; height: 120px; }
 .donutCompact .donutValue { font-size: var(--text-13); }
@@ -980,14 +874,11 @@
 .donutCompact .dl { grid-template-columns: minmax(0, 1fr) 44px; }
 .donutCompact .dlAmount { display: none; }
 .dlMore { margin-top: 2px; color: var(--ink-3); font-size: var(--text-12); }
-/* A desktop card too narrow for the large ring beside the names takes the compact ring; the
-   tooltip and the table keep the amounts. */
 @media (min-width: 861px) {
   @container chartbody (max-width: 460px) {
     .donutWrap { grid-template-columns: 120px minmax(0, 1fr); gap: 16px; }
     .donut, .donut svg { width: 120px; height: 120px; }
     .donutValue { font-size: var(--text-13); }
-    /* The small ring holds the total alone, as on phones. */
     .donutLabel { display: none; }
     .dl { grid-template-columns: minmax(0, 1fr) 44px; }
     .dlAmount { display: none; }
@@ -996,7 +887,6 @@
 .bt { position: relative; display: block; height: 6px; border-radius: 3px; background: var(--track); }
 .bf { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--budget-fill); }
 .bfOver { background: var(--over); }
-/* The sheet outline keeps the tick apart from a fill that reaches it. */
 .pace { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ink); box-shadow: 0 0 0 1px var(--sheet); }
 .cardRow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 .cardRowWide { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
@@ -1008,7 +898,6 @@
 .cols span { display: block; width: min(100%, 26px); transition: opacity 120ms ease; }
 .cols span:first-child { border-radius: 3px 3px 0 0; }
 .cols span[data-dim] { opacity: 0.22; }
-/* A signed column stands on the zero line, or hangs from it. */
 .cols > div:has(> .colSigned) { position: relative; }
 .cols > div > .colSigned { position: absolute; left: 50%; transform: translateX(-50%); border-radius: 2px; }
 .cols > div > .colSignedPartial { outline: 1px dashed var(--ink-2); outline-offset: 2px; }
@@ -1016,7 +905,6 @@
   display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 6px; margin-top: 4px;
   color: var(--ink-2); font-size: var(--text-12); text-align: center; white-space: nowrap;
 }
-/* The total column grows for a long total rather than letting it run past the card. */
 .hm { display: grid; grid-template-columns: 128px repeat(var(--n), minmax(0, 1fr)) minmax(84px, max-content); gap: 3px; align-items: center; font-size: var(--text-13); }
 .hmChanges { grid-template-columns: 128px repeat(var(--n), minmax(0, 1fr)) minmax(84px, max-content) 76px; }
 .hmBudget { grid-template-columns: 128px repeat(var(--n), minmax(0, 1fr)) minmax(76px, max-content); }
@@ -1028,7 +916,6 @@
 .hmCell { height: 22px; border-radius: 4px; }
 .hmZero { background: var(--track); }
 .hmNow { outline: 1px dashed var(--ink-2); outline-offset: -1px; }
-/* The month in progress: one dashed outline around its filled band or column; the legend swatch is the outline alone. */
 .partialMark { background: transparent; outline: 1px dashed var(--ink-2); outline-offset: -1px; }
 .partialRun { display: flex; gap: 1px; overflow: hidden; border-radius: 3px; outline: 1px dashed var(--ink-2); outline-offset: 2px; }
 .track > .partialRun { height: 100%; }
@@ -1050,7 +937,6 @@
   color: var(--ink-2); font-size: var(--text-12);
 }
 .calDays span { display: flex; align-items: center; }
-/* The padding keeps today's outline inside the clip. */
 .calScroll { overflow: hidden; direction: rtl; margin: -3px; padding: 3px; }
 .calIn { direction: ltr; }
 .calMonths, .cal { display: grid; grid-template-columns: repeat(var(--weeks), minmax(0, 1fr)); column-gap: 3px; }
@@ -1077,7 +963,6 @@
 .calLegend i { width: 11px; height: 11px; border-radius: 2px; }
 .calLegend i:first-of-type { margin-left: 3px; }
 .calLegend i:last-of-type { margin-right: 3px; }
-/* The loading line sits where an inline empty state would, over a hidden frame of the chart's size. */
 .chartLoading { position: relative; }
 .chartLoadingFrame { visibility: hidden; }
 .chartLoading > .emptyInline { position: absolute; top: 0; left: 0; }
@@ -1088,7 +973,6 @@
 .wkd span.wkdMarked { background: var(--ink-2); }
 .wkdLabels { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 4px; color: var(--ink-2); font-size: var(--text-12); text-align: center; }
 
-/* Receipts and maps */
 .map { position: relative; height: 180px; margin-top: 8px; overflow: hidden; border-radius: var(--r-ctl); background: var(--day); }
 .mapEmpty { display: grid; place-items: center; color: var(--ink-3); }
 .map :global(.leaflet-container) { background: var(--day); font: inherit; }
@@ -1128,13 +1012,11 @@
 .drop svg { width: var(--icon-16); height: var(--icon-16); color: var(--ink-3); }
 .dropSmall { justify-content: flex-start; padding: 10px; }
 .dropActive { background: var(--hover); }
-/* Files dragged over a portfolio page: the whole page takes them. */
 .pageDrop {
   position: fixed; inset: 8px; z-index: 45; display: flex; align-items: center; justify-content: center;
   border-radius: var(--r-card); outline: 2px dashed var(--focus); outline-offset: -2px; background: var(--scrim);
   pointer-events: none;
 }
-/* The label sits on a floating chip, so it stays readable over the page. */
 .pageDropChip {
   display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: var(--r-float);
   background: var(--float); box-shadow: 0 0 0 1px var(--float-edge), var(--float-shadow);
@@ -1156,7 +1038,6 @@
 .vwZoom { position: relative; min-width: 100%; min-height: 100%; }
 .vwZoom img { position: static; display: block; margin: 12px auto; width: auto; height: auto; max-width: none; }
 
-/* Entry dialog */
 .dgAmt {
   width: 100%; min-height: 0; padding: 12px 6px 0; border: 0; outline: 0; box-shadow: none; background: transparent; color: var(--ink);
   font: inherit; font-size: var(--text-26); font-weight: 600; font-variant-numeric: tabular-nums;
@@ -1164,27 +1045,21 @@
 .dgAmtIn { color: var(--income); }
 .dgName { width: 100%; min-height: 0; padding: 2px 6px 12px; border: 0; outline: 0; box-shadow: none; background: transparent; color: var(--ink); font: inherit; font-size: var(--text-16); }
 .dgAmt::placeholder, .dgName::placeholder, .dgNotes::placeholder { color: var(--ink-3); }
-/* Their error shows in the footer, so the borderless fields turn the error colour. */
 .dgAmt[aria-invalid], .dgName[aria-invalid], .dgAmt[aria-invalid]::placeholder, .dgName[aria-invalid]::placeholder { color: var(--over); }
-/* Borderless entry fields show only the caret, as the combobox query does. */
 .dgAmt:focus-visible, .dgName:focus-visible, .dgNotes:focus-visible, .comboQuery input:focus-visible { outline: 0; }
 .dgChips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 6px 12px; }
 .dgNotes {
   width: 100%; min-height: 44px; padding: 6px; border: 0; outline: 0; box-shadow: none; resize: vertical; background: transparent;
   color: var(--ink); font: inherit; line-height: 1.5;
 }
-/* One line stays reserved, so a preview that arrives after typing does not grow the dialog. */
 .dgPreview { min-height: calc(1lh + 12px); padding: 0 6px 12px; color: var(--ink-2); }
 .tplRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 6px 0; scrollbar-width: none; }
 
-/* Settings */
 .settings { flex: 1; min-height: 0; display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 8px; margin: 0 8px 8px; }
-/* Side padding keeps the links' focus rings inside the scroller. */
 .snav { padding: 4px 3px; overflow: auto; }
 .snav .nav { color: var(--ink-2); }
 .snav .nav[aria-current="page"] { color: var(--ink); }
 .snavGroup { height: 18px; margin: 14px 8px 4px; color: var(--ink-2); font-size: var(--text-12); line-height: 18px; }
-/* The header's actions end where the settings column's cards end, not at the far edge of a wide panel. */
 .page:has(> .content > .sbody, > .settings > .sbody) > .bar { max-width: 776px; }
 .sbody { max-width: 760px; overflow: auto; padding: 1px; margin: -1px; display: grid; gap: 8px; align-content: start; }
 .settingsSplit { padding-top: 4px; }
@@ -1204,7 +1079,6 @@
 .srowStack .srowValue { justify-content: flex-start; }
 .srowStack .srowValue > .input { flex: 1; }
 
-/* Bare pages: sign in, setup, 404 */
 .bareMain { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; padding: 12svh 16px 32px; }
 .bareBrand { display: flex; align-items: center; justify-content: center; gap: 8px; height: 32px; margin-bottom: 18px; font-weight: 600; }
 .bareBrand svg { width: var(--icon-16); height: var(--icon-16); }
@@ -1221,14 +1095,11 @@
 .formStacked .fl { margin-top: 8px; }
 .formStacked .fl:first-child { margin-top: 0; }
 
-/* Assistant */
-/* A scrollbar takes room on both sides, so the column stays centered over the composer. */
 .thread { flex: 1; min-height: 0; overflow: auto; overscroll-behavior-y: contain; padding: 16px; scrollbar-gutter: stable both-edges; }
 .threadCol { width: min(680px, 100%); min-height: 100%; margin: 0 auto; display: flex; flex-direction: column; }
 .threadTurns { gap: 24px; }
 .turn { min-width: 0; }
 .turnBody { display: grid; gap: 8px; align-content: start; }
-/* The user's copy button sits beside the bubble, so a hidden button leaves no gap. */
 .turnUser .turnBody { display: flex; flex-direction: row-reverse; align-items: center; gap: 4px; }
 .bubble {
   max-width: 80%; padding: 8px 12px; border-radius: var(--r-card); background: var(--seg-bg); font-size: var(--text-14); line-height: 1.6;
@@ -1278,7 +1149,6 @@ button.actHead { cursor: pointer; }
 }
 .stepDetail { color: var(--ink-3); font-size: var(--text-12); line-height: 1.5; }
 .stepSummary { max-width: 60ch; padding: 1px 0 3px; animation: fadeIn 200ms var(--ease-out); }
-/* The app's one gradient: a highlight sweeps the current step while the Assistant works. */
 .working {
   background: linear-gradient(90deg, var(--ink-3) 0%, var(--ink-3) 35%, var(--ink) 50%, var(--ink-3) 65%, var(--ink-3) 100%);
   background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
@@ -1290,17 +1160,14 @@ button.actHead { cursor: pointer; }
 @keyframes actOut { to { opacity: 0; transform: translateY(-6px); } }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @keyframes pulse { 50% { opacity: 0.3; } }
-/* A proposed change: what it does, row by row, and the decision. */
 .approval { overflow: hidden; margin: 2px 0; background: var(--sheet); border-radius: var(--r-card); box-shadow: var(--edge); transform-origin: 50% 0; }
 .approvalEnter { animation: approvalIn 260ms var(--ease-out) both; }
 .approvalHead { display: flex; align-items: baseline; gap: 8px; padding: 12px 14px 4px; }
 .approvalHead b { font-weight: 600; }
 .approvalHead > span { color: var(--ink-3); font-size: var(--text-12); }
-/* Rows share one grid, so dates and amounts line up from row to row. */
 .approvalRows { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto auto; column-gap: 10px; padding: 2px 14px 4px; }
 .approval:is([data-state="dismissed"], [data-state="failed"]) .approvalRows { opacity: 0.55; transition: opacity 200ms var(--ease-out); }
 .approvalRow { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; min-height: 36px; padding-block: 4px; }
-/* Rows wrap, so the user sees all of a change before approving it. */
 .approvalText { min-width: 0; overflow-wrap: anywhere; }
 .approvalText b { font-weight: 500; }
 .approvalText > span { margin-left: 6px; color: var(--ink-3); }
@@ -1311,9 +1178,7 @@ button.actHead { cursor: pointer; }
 .approvalDate { color: var(--ink-3); white-space: nowrap; }
 .approvalAmount { text-align: right; font-weight: 500; white-space: nowrap; }
 .approvalOf { color: var(--ink-2); font-weight: 400; }
-/* The button's own 8px inset lines its label up with the row titles. */
 .approvalMore { grid-column: 1 / -1; padding: 4px 0 2px 18px; }
-/* A footer too narrow for the total and the buttons moves the buttons to a line of their own. */
 .approvalFoot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 48px; padding: 8px 8px 8px 14px; }
 .approvalTotal { flex: 1 0 auto; white-space: nowrap; }
 .approvalTotal b { font-weight: 500; }
@@ -1328,7 +1193,6 @@ button.actHead { cursor: pointer; }
   .turnUser .msgActions { opacity: 0; }
   .turnUser:hover .msgActions, .turnUser:focus-within .msgActions { opacity: 1; }
 }
-/* Recent chats take the composer's width and insets: titles line up with its text, dates with the send button. */
 .chatEmpty { margin: auto; width: 100%; padding: 24px 0 48px; }
 .recent { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
 .recentTitle { margin: 0; padding: 0 14px 4px; color: var(--ink-3); font-size: var(--text-12); font-weight: 400; }
@@ -1374,7 +1238,6 @@ button.actHead { cursor: pointer; }
 }
 .toLatest svg { width: var(--icon-16); height: var(--icon-16); }
 
-/* Mobile tab bar */
 .tabbar { display: none; }
 .tabItem {
   min-width: 0; display: grid; justify-items: center; align-content: center; gap: 2px; color: var(--ink-2); font-size: var(--text-12);
@@ -1384,7 +1247,6 @@ button.actHead { cursor: pointer; }
 .tabItem svg { width: var(--icon-20); height: var(--icon-20); }
 .tabItem[aria-current="page"] { color: var(--ink); }
 
-/* Day calendar (Insights, 404) */
 .monthPicker { width: 220px; padding: 8px; }
 .mpYear { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; font-weight: 500; }
 .mpGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
@@ -1395,7 +1257,6 @@ button.actHead { cursor: pointer; }
 .mpGrid button:disabled { color: var(--ink-3); cursor: default; }
 
 @media (max-width: 860px) {
-  /* Narrow cards move each row's date under its title. */
   .approvalHead { flex-direction: column; gap: 2px; }
   .approvalRows { grid-template-columns: 16px minmax(0, 1fr) auto; }
   .approvalRow { min-height: 44px; padding-block: 5px; }
@@ -1432,7 +1293,6 @@ button.actHead { cursor: pointer; }
   .donutWrap { grid-template-columns: minmax(0, 1fr); justify-items: center; }
   .dl { width: 100%; }
   .row { min-height: 44px; padding: 0 16px; }
-  /* A flat row that edits in place keeps a full touch target. */
   .listFlat .row:has(.ed), .listFlat .row[data-clickable] { min-height: 44px; }
   .row.rowControls { row-gap: 6px; padding-block: 8px; }
   .rowControls + .rowControls { box-shadow: 0 -1px 0 var(--line-soft); }
@@ -1444,7 +1304,6 @@ button.actHead { cursor: pointer; }
   .cellDetailMobile, .cellDetailTight { display: block; }
   .cellTwoLineTight { padding-block: 4px; }
   .day { padding: 0 16px; }
-  /* A band action keeps its 44px target inside the list's clip. */
   .day:has(.btn) { height: 44px; }
   .lfoot { height: 44px; }
   .day .btn::before { inset: -11px 0; }
@@ -1454,7 +1313,6 @@ button.actHead { cursor: pointer; }
   .toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
   :global(html[data-bulk-open="true"]) .toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
   .split { position: relative; margin-bottom: 0; }
-  /* The peek covers the list, which stays laid out so Back returns to the same scroll position. */
   .peekOpen .splitMain { visibility: hidden; }
   .peekOpen .peek { position: absolute; inset: 0; margin: 0; }
   .peekOpen .split { margin-top: 8px; }
@@ -1467,7 +1325,6 @@ button.actHead { cursor: pointer; }
   .pkBack::before { content: ""; position: absolute; inset: 0 -8px; }
   .settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .snav { position: relative; display: flex; gap: 2px; overflow: auto; padding: 4px 3px; scrollbar-width: none; }
-  /* Section links grow to 44px targets inside the strip's clip. */
   .snav .nav { position: relative; height: 36px; }
   .snav .nav::before { content: ""; position: absolute; inset: -4px 0; }
   .snavGroup { display: none; }
@@ -1477,7 +1334,6 @@ button.actHead { cursor: pointer; }
   .peekOpen .snav { display: none; }
   .form { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
   .form .fl { margin-top: 8px; }
-  /* A term in a stacked label takes its 44px target from the space above it, clear of its field below. */
   .form .fl:has(> .term) { margin-top: 0; padding-top: 21px; }
   .form .fl > .term::before { top: auto; bottom: -3px; }
   .full, .fullTx { grid-template-columns: minmax(0, 1fr); }
@@ -1493,42 +1349,29 @@ button.actHead { cursor: pointer; }
   .scrim[data-state="open"] { animation: fadeIn 240ms var(--ease-drawer); }
   .scrim[data-state="closed"] { animation: fadeOut 200ms var(--ease-drawer); }
   .dgFoot { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
-  /* Compact controls keep their look and reach 44px touch targets through hit areas.
-     The view row is 44px tall because it scrolls sideways and clips anything beyond it. */
   .viewrow { min-height: 44px; }
   .tplRow { flex-wrap: nowrap; overflow: auto; padding-bottom: 9px; }
   .dgChips { row-gap: 18px; }
   .ib::before { inset: -8px; }
   .term::before { top: calc(50% - 22px); height: 44px; left: min(0px, calc(50% - 22px)); right: min(0px, calc(50% - 22px)); }
-  /* Below the line: a card header's controls can sit just above it, and a lead that opens with
-     the link keeps clear of their hit areas. */
   .jumpLink::after { inset: 0 0 -28px; }
   .chartLead:has(> :first-child > .jumpLink) { padding-top: 8px; }
-  /* A lead that ends with the link keeps the chart below clear of its hit area. */
   .chartLead:has(> :last-child > .jumpLink) { padding-bottom: 28px; }
-  /* In a summary card's lead, the link's target is centred on its line, clear of the figures' labels below. */
   .summary .jumpLink::after { inset: -14px 0; }
   .summary > div:first-child:has(.jumpLink) { padding-bottom: 8px; }
-  /* The input reaches past its 30px frame to a 44px target. */
   .input input, .input select { height: calc(100% + 14px); margin-block: -7px; }
   .viewrow .input input { height: calc(100% + 18px); margin-block: -9px; }
-  /* Two 44px hit areas need 16px between their 28px boxes. */
   .barActions, .pkBar, .ch, .acts, .msgActions, .vwBar, .rcap, .lfoot { column-gap: 16px; }
-  /* The title and its meta are text, so they keep the desktop gap. */
   .ch h2 + .meta { margin-left: -8px; }
-  /* A long range control moves under the title and spans the card. */
-  /* 18px between the rows keeps the ⋯ and segment hit areas apart. */
   .chControlsBelow { height: auto; flex-wrap: wrap; row-gap: 18px; padding-top: 8px; padding-bottom: 8px; }
   .chControlsBelow > .chEnd { display: contents; }
   .chControlsBelow > .chEnd > .chControls { display: flex; order: 1; flex: 1 0 100%; }
   .chControlsBelow > .chEnd > .chControls > .seg { flex: 1; }
   .chControlsBelow > .chEnd > .chControls .segItem { flex: 1 1 0; min-width: max-content; justify-content: center; }
-  /* One option per 44px row. */
   .checks { flex-direction: column; align-items: flex-start; row-gap: 0; padding: 0; }
   .checks > .chk { min-height: 44px; }
   .checks .cbx::before { inset: -15px -16px; }
   .row .cbx::before { inset: -16px; }
-  /* Room between a field's and a button's touch targets. */
   .locked, .authCard { gap: 16px; }
   .sw::before { inset: -14px -9px; }
   .radio::before { inset: -15px; }
@@ -1538,26 +1381,20 @@ button.actHead { cursor: pointer; }
   .paletteSwatch[data-state="checked"]::after { inset: 10px; }
   .pkTitle.ed { position: relative; }
   .pkTitle.ed::before { content: ""; position: absolute; inset: -8px 0 -10px; }
-  /* An editable note reaches its 44px target through a hit area; a filled one is taller already. */
   .notes.ed { position: relative; }
   .notes.ed::before { content: ""; position: absolute; inset: -8px 0; }
   .dgName { min-height: 44px; }
-  /* The one-line composer field reaches past its 28px line to a 44px target. */
   .cmp textarea { margin-block: -8px; padding-block: 13px; }
   .btn::before { content: ""; position: absolute; inset: -8px 0; }
   .btnSmall::before { inset: -11px 0; }
   .ibSmall::before { inset: -11px; }
   button.pill::before, .pillInner::before { content: ""; position: absolute; inset: -9px 0; }
   .pillInner { position: relative; align-self: stretch; }
-  /* The ✕ box reaches the pill's edge; its hit area takes the 6px gap and part of the label. */
   .pillX { position: relative; align-self: stretch; margin: 0 -8px 0 -5px; padding: 0 8px 0 7px; }
   .pillX::before { content: ""; position: absolute; inset: -9px -6px -9px -11px; }
-  /* Step arrows widen, and their hit areas grow outward so they never cover the label. */
   .pillStep { width: 40px; }
   .pillStep::before { content: ""; position: absolute; inset: -11px 0 -11px -4px; }
   .pillInner ~ .pillStep::before { inset: -11px -4px -11px 0; }
-  /* Beside a set filter pill, the period takes its label's own width and narrower arrows, whose
-     hit areas reach further out, so the filter's name has room. */
   .viewrow:has(> .pillSet:not(.pillStepper)) .pillStepper .pillLabel[data-sizer]::after { display: none; }
   .viewrow:has(> .pillSet:not(.pillStepper)) .pillStepper .pillInner { padding: 0 2px; }
   .viewrow:has(> .pillSet:not(.pillStepper)) .pillStep { width: 36px; }
@@ -1565,7 +1402,6 @@ button.actHead { cursor: pointer; }
   .viewrow:has(> .pillSet:not(.pillStepper)) .pillInner ~ .pillStep::before { inset: -11px -8px -11px 0; }
   .segItem { position: relative; min-width: 44px; justify-content: center; padding: 0 7px; }
   .segItem::before { content: ""; position: absolute; inset: -11px 0; }
-  /* The grip's hit area takes the row's left padding and the column gap. */
   .grip { position: relative; }
   .grip::before { content: ""; position: absolute; inset: -10px -12px -10px -16px; }
   .props { row-gap: 0; }
@@ -1575,26 +1411,20 @@ button.actHead { cursor: pointer; }
   .dlRow > span { min-height: 44px; display: flex; align-items: center; }
   .dlAmount, .dlShare { justify-content: flex-end; }
   .dlName button { min-height: 44px; }
-  /* The composer takes the conversation's insets, so cards and bubbles span its width. */
   .composer { padding: 0 16px 8px; }
-  /* An open keyboard covers the home indicator, so the safe-area gap shrinks by its height. */
   .frame[data-bottom-layer] .composer { padding-bottom: calc(8px + max(0px, env(safe-area-inset-bottom) - (100dvh - var(--vvh, 100dvh)))); }
   .send::before, .toLatest::before { content: ""; position: absolute; inset: -8px; }
-  /* The activity line reaches 44px; a reasoning step's toggle takes the gaps to its neighbours. */
   .actHead::before { content: ""; position: absolute; inset: -10px 0; }
   .stepToggle { position: relative; }
   .stepToggle::before { content: ""; position: absolute; inset: -3px 0; }
   .crumb a { position: relative; }
   .crumb a::before { content: ""; position: absolute; inset: -13px -4px; }
-  /* The map clips its corner control, so the attribution link's hit area grows upward. */
   .map :global(.leaflet-control-attribution a) { position: relative; }
   .map :global(.leaflet-control-attribution a)::before { content: ""; position: absolute; right: -4px; bottom: 0; left: -4px; height: 44px; }
 }
-/* Below 360px equal tabs would cut "Transactions"; tabs take their labels' widths, each still a 44px target. */
 @media (min-width: 220px) and (max-width: 359px) {
   .tabbar { grid-template-columns: repeat(5, minmax(44px, auto)); }
 }
-/* Three summary tiles leave no room for a long amount on a phone, so they take two columns, as the metric strip does. */
 @media (max-width: 430px) {
   .summaryRow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .summaryRow > div:nth-child(odd) { border-left: 0; }
@@ -1602,16 +1432,14 @@ button.actHead { cursor: pointer; }
   .summaryRow > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 @media (max-width: 359px) {
-  /* A card title keeps its line; controls that no longer fit move below it, still on the right. */
   .ch { flex-wrap: wrap; height: auto; min-height: 44px; padding-block: 8px; row-gap: 4px; }
 }
 @keyframes sheetIn { from { transform: translateY(100%); } }
 @keyframes sheetOut { to { transform: translateY(100%); } }
 
-/* iOS Safari zooms the page into any field under 16px when it gets focus. */
 @media (pointer: coarse) {
   .input input, .input select, .textarea textarea, .comboQuery input, .dgName, .dgNotes, .cmp textarea, .notesSource,
-  .notes.inlineInput, .notesEditing :global(.ProseMirror) { font-size: var(--text-16); }
+  .notes.inlineInput, .notesEditing :global(.ProseMirror) { font-size: var(--text-nozoom); }
 }
 @media (prefers-reduced-motion: reduce) {
   .menu[data-state], .popover[data-state], .toast, .bulk { animation-name: fadeIn; }
@@ -1630,7 +1458,6 @@ button.actHead { cursor: pointer; }
   .sendStop, .send[data-busy="true"] .sendGo, .send[data-busy="true"] .sendStop { transform: none; }
 }
 
-/* Selection and in-place editing must stay visible when the system replaces or strengthens colors. */
 @media (forced-colors: active) {
   .row[aria-selected="true"], .row[data-selected] { outline: 2px solid Highlight; outline-offset: -2px; }
   .inlineInput, .notesEditing, .input:focus-within, .textarea:focus-within, .cmp:focus-within { outline: 2px solid Highlight; outline-offset: -1px; }
@@ -1641,9 +1468,6 @@ button.actHead { cursor: pointer; }
   .inlineInput, .notesEditing { box-shadow: inset 0 0 0 2px var(--focus); }
 }
 
-/* Printing Transactions. The ledger shows only in print, and while it is mounted printing
-   shows nothing else. Paper is always light, so text and rules use fixed colors; the
-   category dots keep the current theme's palette. */
 .print { display: none; }
 @media print {
   body:has(> .print) > :not(.print) { display: none; }
@@ -1670,7 +1494,6 @@ button.actHead { cursor: pointer; }
   .printTotals div { display: flex; justify-content: space-between; padding: 2pt 0; }
   .printTotals dt { color: #55554f; }
   .printTotals dd { margin: 0; }
-  /* The bookkeeper's double rule under the closing total. */
   .printTotals .printNetTotal { margin-top: 4pt; padding-top: 4pt; border-top: 1px solid #111; border-bottom: 3px double #111; font-weight: 600; }
   .printNetTotal dt { color: #111; }
   .printCount { margin: 8pt 0 0; color: #6b6b65; font-size: var(--print-text-small); text-align: right; }

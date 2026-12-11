@@ -97,7 +97,6 @@ test.describe("Navigation", () => {
     await page.goto("/settings/modules")
     await expenses.click()
     await expect(expenses).not.toBeChecked()
-    // One module always stays on.
     await expect(portfolio).toBeDisabled()
     await expect(page.getByRole("link", { name: "Depots" })).toBeVisible()
     await expect(page.getByRole("link", { name: "Categorization" })).toHaveCount(0)

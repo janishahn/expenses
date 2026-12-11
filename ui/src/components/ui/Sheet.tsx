@@ -9,7 +9,6 @@ import { Menu } from "./Menu"
 import { Term } from "./Term"
 import s from "./kit.module.css"
 
-// A card: the sheet surface with an optional 44px header (plain-noun title, meta, controls, ⋯).
 export function Sheet({
   title,
   meta,
@@ -20,14 +19,10 @@ export function Sheet({
   children,
 }: {
   title?: ReactNode
-  // Muted text after the title, such as a total or "likely 31.690 € in Apr".
   meta?: ReactNode
   actions?: ReactNode
-  // Menu items for the ⋯ menu at the right end of the header.
   menu?: ReactNode
-  // "padded" for text and charts, "flush" for rows and lists that span the width.
   body?: "padded" | "flush"
-  // A sheet's sub-list inside a peek: no surface of its own.
   flat?: boolean
   children: ReactNode
 }) {
@@ -56,7 +51,6 @@ export function Sheet({
   )
 }
 
-// An editor inline at the top of a card's body, above its rows; it ends with PopoverActions.
 export function CardForm({ onSubmit, children }: { onSubmit: () => void; children: ReactNode }) {
   return (
     <form
@@ -71,8 +65,6 @@ export function CardForm({ onSubmit, children }: { onSubmit: () => void; childre
   )
 }
 
-// A page-width form in one card. From 720px of card width, `main` sits left and `side` right, with `top`
-// and `wide` across; narrower, the groups stack in that order.
 export function FormCard({ top, main, side, wide }: { top?: ReactNode; main: ReactNode; side?: ReactNode; wide?: ReactNode }) {
   return (
     <section className={clsx(s.card, s.formCard)}>
@@ -86,7 +78,6 @@ export function FormCard({ top, main, side, wide }: { top?: ReactNode; main: Rea
   )
 }
 
-// One file the page produced, such as a generated report: its name, a muted note, and an action.
 export function FileRow({ icon: IconComponent, name, meta, action }: { icon: Icon; name: string; meta?: ReactNode; action?: ReactNode }) {
   return (
     <div className={s.fileRow}>
@@ -99,7 +90,6 @@ export function FileRow({ icon: IconComponent, name, meta, action }: { icon: Ico
   )
 }
 
-// Preformatted text such as a captured request body or a log payload; it scrolls inside its own box.
 export function CodeBlock({ label, children }: { label: string; children: string }) {
   return (
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- A scrollable region takes focus so the keyboard can scroll it.
@@ -111,10 +101,8 @@ export function CodeBlock({ label, children }: { label: string; children: string
 
 export type Metric = {
   label: string
-  // A Glossary term's definition, opened from the label.
   definition?: string
   value: ReactNode
-  // One muted line under the value: a comparison, range, or share.
   detail?: ReactNode
 }
 
@@ -151,7 +139,6 @@ export type SummaryBudget = {
   projectionOver?: boolean
 }
 
-// The metric strip on a phone: one lead figure, an optional budget, and the other figures in a row.
 export function SummaryCard({
   lead,
   budget,
@@ -161,7 +148,6 @@ export function SummaryCard({
   lead: Metric
   budget?: SummaryBudget
   metrics: Metric[]
-  // The row figures keep their detail lines too, where a figure needs its basis (a percent, a window).
   details?: boolean
 }) {
   return (

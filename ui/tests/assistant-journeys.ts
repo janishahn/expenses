@@ -1,16 +1,11 @@
 import { expect, type Page } from "@playwright/test"
 import { createTransaction, ensureCategory, getCsrfToken } from "./helpers"
 
-// Assistant journeys shared by assistant.spec.ts and assistant.mobile.spec.ts. The AI
-// backend is tests/e2e_ai_provider.py, which scripts each turn from the question.
-
 export const thread = (page: Page) => page.getByRole("log", { name: "Conversation" })
 export const assistantTurns = (page: Page) => page.getByRole("article", { name: "Assistant" })
 export const userTurns = (page: Page) => page.getByRole("article", { name: "You" })
 export const composer = (page: Page) => page.getByRole("textbox", { name: "Message the Assistant" })
 
-// Chats and data from earlier tests in the worker stay, so each question and record is
-// unique. Write scenarios find their records by the question's last word.
 const newToken = () => Math.random().toString(36).slice(2, 8)
 export const unique = (text: string) => `${text} ${newToken()}`
 
@@ -31,7 +26,6 @@ export async function stopJourney(page: Page) {
   await page.goto("/assistant")
   await sendQuestion(page, unique("Give me a slow answer"))
 
-  // Words render as they stream, before the answer ends.
   const assistant = assistantTurns(page).last()
   await expect(assistant.locator("p")).toContainText("Word30")
   await expect(assistant).not.toContainText("Word399")
@@ -41,7 +35,6 @@ export async function stopJourney(page: Page) {
   await expect(assistant).toContainText("Stopped")
   await expect(assistant.getByRole("button", { name: "Retry" })).toBeVisible()
 
-  // The server saves the stopped turn once its run has wound down.
   const chatId = chatIdFrom(page)
   await expect
     .poll(async () => {
@@ -53,7 +46,6 @@ export async function stopJourney(page: Page) {
   await expect(assistantTurns(page).last()).toContainText("Word30")
   await expect(assistantTurns(page).last()).toContainText("Stopped")
 
-  // The answer runs on the server, so a reloaded page follows it as it streams.
   await page.getByRole("button", { name: "New chat" }).click()
   await sendQuestion(page, unique("Give me a slow answer"))
   await expect(assistantTurns(page).last().locator("p")).toContainText("Word30")
@@ -95,7 +87,6 @@ export async function editAndUndoJourney(page: Page) {
   await expect(assistantTurns(page).last()).toContainText("Done: Updated 2 transactions.")
   await expect.poll(tags).toEqual([["work"], ["work"]])
 
-  // The undo card names the change it reverses and keeps its outcome after a reload.
   await sendQuestion(page, "Undo that")
   const undo = assistantTurns(page).last().getByRole("region", { name: "Undo: Updated 2 transactions" })
   await expect(undo.getByText(`Coffee ${token}`, { exact: true })).toHaveCount(2)

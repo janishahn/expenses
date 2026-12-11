@@ -80,7 +80,6 @@ const germanLabels: Readonly<Record<string, string>> | null = language === "de"
   ? (await import("./categoryIconLabels.de.json")).default
   : null
 
-// Match the longest phrase first, so icon variants can share the same translated name.
 export function iconLabel(iconKey: string): string {
   if (germanLabels) {
     const parts = iconKey.split("-")
@@ -105,7 +104,6 @@ export function iconLabel(iconKey: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-// The default key lets the glyph follow the category name.
 export function categoryIconName(iconKey: string | null): string {
   return !iconKey || iconKey === DEFAULT_CATEGORY_ICON_KEY ? t("Automatic") : iconLabel(iconKey)
 }

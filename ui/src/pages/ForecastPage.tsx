@@ -41,7 +41,6 @@ const OUTLOOK_COLUMNS: Columns = {
   columns: "minmax(0, 1fr) 130px 130px 140px 180px",
   narrowColumns: "minmax(0, 1fr) 140px",
 }
-// Without a forecast range, the range column goes.
 const OUTLOOK_COLUMNS_NO_RANGE: Columns = {
   columns: "minmax(0, 1fr) 130px 130px 140px",
   narrowColumns: "minmax(0, 1fr) 140px",
@@ -52,7 +51,6 @@ function monthDate(month: string): Date {
   return new Date(`${month}-01T00:00:00Z`)
 }
 
-// The month a "months until negative" count points at: 0 is this month, n is the nth forecast month.
 function monthAt(months: ForecastMonth[], count: number): string {
   return count === 0 ? t("This month") : MONTH_YEAR.format(monthDate(months[count - 1].month))
 }
@@ -82,7 +80,6 @@ function ForecastPage() {
   })
 
   const update = (values: Record<string, string | null>) => setSearchParams(buildSearchParams(searchParams, values))
-  // The header and view row stay in every state, so the page does not move when the forecast arrives.
   const actions = (
     <LinkButton variant="ghost" icon={FlaskIcon} to={`/scenarios?horizon=${horizon}&mode=${mode}`}>{t("What If")}</LinkButton>
   )
@@ -138,7 +135,6 @@ function ForecastPage() {
   const reference = mode === "full" ? recurringReference.data : undefined
   const outlookColumns = interval ? OUTLOOK_COLUMNS : OUTLOOK_COLUMNS_NO_RANGE
 
-  // The year where it changes; phones show month names only.
   const labels = [
     t("Today"),
     ...months.map((row, index) =>
@@ -319,7 +315,6 @@ function ForecastPage() {
             <ChartCard
               title={t("Balance")}
               controls={
-                // A click or tap opens the model's description, so touch reaches it too.
                 <Popover note align="end" label={t("Forecast model")} trigger={<IconButton icon={InfoIcon} label={t("Forecast model")} />}>
                   {modelNote}
                 </Popover>
@@ -371,7 +366,6 @@ function ForecastPage() {
                   idle={0}
                   focus={focus}
                   series={[
-                    // A thin solid line, so it never reads as the dashed likely projection of other balance charts.
                     ...(recurringOnly ? [{ key: "recurring", values: recurringOnly, color: "var(--ink-3)", width: 1.25 }] : []),
                     { key: "expected", values: expected },
                   ]}

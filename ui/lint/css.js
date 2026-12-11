@@ -1,4 +1,3 @@
-// CSS rules from DESIGN.md "Enforcement" that oxlint cannot see. Run by `npm run lint`.
 import { readFileSync, readdirSync } from "node:fs"
 import { join, relative } from "node:path"
 import postcss from "postcss"
@@ -9,7 +8,6 @@ const WEIGHTS = new Set(["400", "500", "600", "inherit"])
 const STATE = /\[aria-(current|selected|pressed|checked)|\[data-state="?(checked|active|on)|\[data-selected|:checked/
 const HOVER_MEDIA = /hover:\s*hover/
 const MOTION_PROPS = new Set(["transform", "opacity", "none"])
-// The Assistant's working highlight is the one gradient and the one animated background (DESIGN.md, Banned).
 const GRADIENT_RULE = ".working"
 const GRADIENT_KEYFRAMES = "shimmer"
 const KEYFRAME_PROPS = new Set(["transform", "opacity", "animation-timing-function"])
@@ -18,7 +16,6 @@ const REMOTE = /(url\(|["'])\s*["']?\s*(https?:)?\/\//i
 const files = readdirSync(SRC, { recursive: true }).filter((file) => file.endsWith(".css"))
 const problems = []
 
-// The innermost class names of each selector part: what a rule styles, rather than its context.
 function targets(selector) {
   return selector.split(",").flatMap((part) => {
     const compound = part.trim().split(/[\s>+~]+/).pop() ?? ""
@@ -32,7 +29,6 @@ function inHoverMedia(node) {
   return false
 }
 
-// Splits on commas and spaces that sit outside parentheses.
 function splitTopLevel(value, separator) {
   const parts = [""]
   let depth = 0
@@ -47,8 +43,6 @@ function splitTopLevel(value, separator) {
 
 const LENGTH = /^-?[\d.]+[a-z%]*$/i
 
-// A shadow layer with a nonzero or variable blur radius. A var() at either end of a layer
-// is its color; elsewhere it stands for a length.
 function blurredShadow(value) {
   return splitTopLevel(value, /,/).some((layer) => {
     const tokens = splitTopLevel(layer, /\s/).filter((token) => token !== "inset")
@@ -62,7 +56,6 @@ function blurredShadow(value) {
 
 const TIMING = /^(-?[\d.]+m?s|ease|ease-in|ease-out|ease-in-out|linear|step-start|step-end|initial|inherit|unset|allow-discrete|normal)$|^(var|calc|cubic-bezier|steps|linear)\(/
 
-// The property each transition layer animates, wherever it sits in the shorthand.
 function transitionedProperties(value) {
   return splitTopLevel(value, /,/).map((layer) => splitTopLevel(layer, /\s/).find((token) => !TIMING.test(token)) ?? "all")
 }
@@ -128,12 +121,15 @@ for (const file of files) {
     })
   })
 
+  root.walkComments((comment) => {
+    report(comment, "Comment: put the knowledge in a class or custom property name, or a lint rule message, or delete it.")
+  })
+
   root.walkRules((rule) => {
     if (rule.selector.includes(":hover") && !inHoverMedia(rule))
       report(rule, `${rule.selector}: put :hover rules inside @media (hover: hover) and (pointer: fine).`)
   })
 
-  // Content revealed on hover hides only where hover exists, so touch screens always show it.
   for (const { decl, selector } of hiddenAtRest)
     if (targets(selector).some((name) => revealed.has(name)))
       report(decl, `${selector}: hover reveals this, so hide it inside @media (hover: hover) and (pointer: fine); touch screens must always show it.`)

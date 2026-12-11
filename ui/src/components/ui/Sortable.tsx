@@ -26,8 +26,6 @@ const SORTABLE_ACCESSIBILITY: DndContextProps["accessibility"] = {
   },
 }
 
-// Rows the user drags into order by their grip, with the pointer or the keyboard
-// (Space to lift, arrows to move, Space to drop). The grip stays focused after a move.
 export function SortableList({
   ids,
   onReorder,
@@ -67,7 +65,6 @@ export function SortableList({
   )
 }
 
-// A row of a SortableList; its first column is the grip.
 export function SortableRow({
   id,
   disabled = false,
@@ -78,11 +75,8 @@ export function SortableRow({
   id: number
   label: string
   disabled?: boolean
-  // Desktop right-click menu items, as on a Row.
   contextMenu?: ReactNode
 }) {
-  // The new order arrives a render after the drop, so a layout animation would replay the move from the wrong place;
-  // the rows already stand where they land.
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id,
     disabled,
@@ -103,7 +97,6 @@ export function SortableRow({
         className={s.grip}
         aria-label={t("Reorder {label}", { label: props.label })}
         data-sort-id={id}
-        // useSortable sets aria-disabled and drops the listeners; a disabled button would lose focus mid-reorder.
         {...attributes}
         {...listeners}
       >

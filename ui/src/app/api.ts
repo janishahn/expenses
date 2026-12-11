@@ -5,6 +5,7 @@ import type {
   AssistantChatSummary,
   AssistantStreamEvent,
 } from "./api-types"
+import type { components } from "./api-schema"
 
 let csrfToken: string | null = null
 let csrfPromise: Promise<string> | null = null
@@ -21,10 +22,6 @@ export class ApiError extends Error {
   }
 }
 
-// Whether the server is down: the last API request got no answer, or a proxy such as
-// Tailscale Serve answered 502 or 504 and the server does not answer a probe either. A proxy
-// also answers 504 when one slow request times out, and the app sends 502s of its own.
-// Any other response, errors included, means the server answered.
 const PROXY_DOWN_STATUSES = new Set([502, 504])
 const PROBE_PATH = "/api/auth/bootstrap-status"
 let serverUnreachable = false
@@ -45,7 +42,6 @@ export function subscribeServerReachability(listener: () => void): () => void {
   return () => reachabilityListeners.delete(listener)
 }
 
-// Asks the server whether it is up. Only whether it answered matters, not what it answered.
 export async function serverAnswers(): Promise<boolean> {
   await apiFetch(PROBE_PATH).catch(() => null)
   return !serverUnreachable
@@ -94,7 +90,6 @@ export function getApiErrorMessage(error: unknown, fallback: string): string {
       throw parseError
     }
   }
-  // A server body that is not JSON is a raw error page such as "Internal Server Error".
   return error instanceof ApiError ? fallback : message
 }
 
@@ -126,7 +121,7 @@ export async function getCsrfToken(forceRefresh = false): Promise<string> {
         if (!response.ok) {
           throw new Error(t("Failed to fetch CSRF token"))
         }
-        return response.json() as Promise<{ token: string }>
+        return response.json() as Promise<components["schemas"]["CsrfTokenOut"]>
       })
       .then((payload) => {
         csrfToken = payload.token
@@ -244,8 +239,8 @@ function streamErrorMessage(text: string, status: number): string {
       if (typeof parsed.detail === "string" && parsed.detail.trim()) {
         return parsed.detail
       }
-    } catch {
-      // Non-JSON error body; surface the raw text below.
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error
     }
     return trimmed
   }
@@ -273,7 +268,6 @@ async function openAssistantStream(path: string, body: FormData | object | undef
     const response = await fetch(path, {
       method: "POST",
       headers: {
-        // The browser sets a form's content type with its boundary.
         ...(body instanceof FormData ? {} : { "Content-Type": "application/json" }),
         Accept: "application/x-ndjson",
         "Accept-Language": language,
@@ -328,8 +322,6 @@ async function* readAssistantStream(response: Response): AsyncGenerator<Assistan
   }
 }
 
-// Sends a message, starting a chat when chatId is null. The answer runs on the server
-// whether or not the stream is read; aborting the signal only stops reading it.
 export async function* streamAssistantMessage(
   chatId: string | null,
   message: string,
@@ -344,14 +336,11 @@ export async function* streamAssistantMessage(
   yield* readAssistantStream(response)
 }
 
-// Answers the chat's last message again, replacing its last turn.
 export async function* streamAssistantRetry(chatId: string, signal: AbortSignal): AsyncGenerator<AssistantStreamEvent> {
   const response = await openAssistantStream(`/api/assistant/chats/${chatId}/retry/stream`, undefined, signal)
   yield* readAssistantStream(response)
 }
 
-// Follows the chat's running answer from what it has so far. Yields nothing when no
-// answer is running.
 export async function* followAssistantTurn(chatId: string, signal: AbortSignal): AsyncGenerator<AssistantStreamEvent> {
   const response = await fetch(`/api/assistant/chats/${chatId}/stream`, { headers: { Accept: "application/x-ndjson", "Accept-Language": language }, signal })
   if (!response.ok) throw new Error(streamErrorMessage(await response.text().catch(() => ""), response.status))
@@ -359,7 +348,6 @@ export async function* followAssistantTurn(chatId: string, signal: AbortSignal):
   yield* readAssistantStream(response)
 }
 
-// Stops the chat's running answer; its stream then ends as stopped.
 export function stopAssistantTurn(chatId: string): Promise<void> {
   return apiRequest(`/api/assistant/chats/${chatId}/stop`, { method: "POST" }, async () => {}, {
     includeCsrfHeader: true,
@@ -367,7 +355,6 @@ export function stopAssistantTurn(chatId: string): Promise<void> {
   })
 }
 
-// Approves or dismisses a proposed change; the turn then continues.
 export async function* streamAssistantDecision(
   chatId: string,
   itemId: string,

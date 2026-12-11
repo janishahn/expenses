@@ -13,14 +13,11 @@ export function Checkbox({
   rowSelect = false,
 }: {
   checked: boolean | "indeterminate"
-  // `shiftKey`: Shift was held, such as to select a range of rows.
   onCheckedChange: (checked: boolean, toggle: { shiftKey: boolean }) => void
   label: string
   disabled?: boolean
-  // Row selection boxes stay hidden until the row is hovered or a selection exists.
   rowSelect?: boolean
 }) {
-  // The click that toggles the box runs before Radix reports the new state.
   const shiftKey = useRef(false)
   return (
     <CheckboxPrimitive.Root
@@ -41,7 +38,6 @@ export function Checkbox({
   )
 }
 
-// A checkbox with a visible label, for option groups.
 export function CheckboxField({
   checked,
   onCheckedChange,
@@ -70,7 +66,6 @@ export function CheckboxField({
   )
 }
 
-// Labeled checkboxes that wrap onto as many lines as they need.
 export function CheckGroup({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div role="group" aria-label={label} className={s.checks}>

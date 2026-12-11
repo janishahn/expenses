@@ -13,12 +13,8 @@ import s from "./kit.module.css"
 
 export type Crumb = { label: string; to: string }
 
-// Scroll offsets of page content by history entry, so Back returns to the same place.
 const savedScrolls = new Map<string, number>()
 
-// A page: the 44px header bar (title or breadcrumb, contextual actions), an optional
-// view row, then content. "scroll" content is a padded grid of cards; "fill" content
-// manages its own layout (a list with its peek, the settings shell, the assistant).
 export function Panel({
   title,
   parents,
@@ -29,12 +25,10 @@ export function Panel({
   children,
 }: {
   title: ReactNode
-  // Parent pages before the title, shown as a breadcrumb.
   parents?: Crumb[]
   actions?: ReactNode
   viewRow?: ReactNode
   layout?: "scroll" | "fill"
-  // On mobile an open peek replaces the page, including the header bar.
   peekOpen?: boolean
   children: ReactNode
 }) {
@@ -100,7 +94,6 @@ export function Panel({
   )
 }
 
-// Left to right: page views, the period control, filter pills; `end` holds Filter and sort.
 export function ViewRow({ children, end }: { children?: ReactNode; end?: ReactNode }) {
   return (
     <div className={s.viewrow}>
@@ -110,10 +103,6 @@ export function ViewRow({ children, end }: { children?: ReactNode; end?: ReactNo
   )
 }
 
-// A page whose data is still loading: the header at once, placeholder rows only after
-// 250 ms so fast loads never flash. The rows are static, which keeps Pi-class hosts calm.
-// Pages that keep header controls while loading render Panel with LoadingBody or ErrorBody
-// themselves, so the controls stay mounted, and an open period menu stays open, when the data arrives.
 export function PanelLoading({ title, parents, label }: { title: ReactNode; parents?: Crumb[]; label: string }) {
   return (
     <Panel title={title} parents={parents}>
@@ -122,7 +111,6 @@ export function PanelLoading({ title, parents, label }: { title: ReactNode; pare
   )
 }
 
-// The placeholder rows of a loading page, for parts of a page that load on their own.
 export function LoadingBody({ label }: { label: string }) {
   const visible = useLoadingDelayElapsed()
   if (!visible) return null
@@ -140,7 +128,6 @@ export function LoadingBody({ label }: { label: string }) {
   )
 }
 
-// A page whose data failed to load: the reason and one way forward.
 export function PanelError({
   title,
   parents,
@@ -150,7 +137,6 @@ export function PanelError({
   title: ReactNode
   parents?: Crumb[]
   message: string
-  // Where to go instead of retrying, for records that no longer exist.
   returnTo?: Crumb
 }) {
   return (
@@ -163,8 +149,6 @@ export function PanelError({
 export function ErrorBody({ message, returnTo }: { message: string; returnTo?: Crumb }) {
   const queryClient = useQueryClient()
   const unreachable = useSyncExternalStore(subscribeServerReachability, isServerUnreachable)
-  // The receipt stays after the server answers its retries, until the failed loads have run
-  // again. If the server is gone again by then, a new receipt starts.
   const [receipt, setReceipt] = useState<number | null>(null)
   if (unreachable && receipt === null) setReceipt(0)
   const reload = useCallback(async () => {

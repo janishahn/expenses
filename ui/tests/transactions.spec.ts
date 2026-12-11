@@ -47,7 +47,6 @@ async function fetchTransaction(request: APIRequestContext, id: number) {
   }
 }
 
-// Row checkboxes appear on hover, so hover the row before checking its box.
 async function selectRow(page: Page, title: string) {
   await page.getByRole("listitem", { name: title }).hover()
   await page.getByRole("checkbox", { name: `Select ${title}` }).check()
@@ -103,7 +102,6 @@ test.describe("Transactions Page", () => {
       title: `${marker} salary`,
       tags: [],
     })
-    // Pages of two rows, so the printout has to gather a second page.
     let printPages = 0
     await page.route(/\/api\/transactions\?/, (route) => {
       const url = route.request().url()
@@ -139,7 +137,6 @@ test.describe("Transactions Page", () => {
     ]) {
       await expect(page.getByRole("term").filter({ hasText: term }).locator("..")).toContainText(amount)
     }
-    // The ledger footer, hidden while printing, shows the same count.
     await expect(page.getByRole("paragraph").filter({ hasText: /^3 transactions$/ })).toBeVisible()
 
     await page.evaluate(() => window.dispatchEvent(new Event("afterprint")))
@@ -212,11 +209,9 @@ test.describe("Transactions Page", () => {
     await expect(peek.getByRole("button", { name: /^Durable 2 years/ })).toBeVisible()
     expect((await fetchTransaction(request, transactionId)).durable_purchase?.expected_lifespan_days).toBe(730)
 
-    // Once it ends, the property shows what it cost per day it was owned.
     await peek.getByRole("button", { name: /^Durable/ }).click()
     const editor = page.getByRole("dialog", { name: "Durable purchase" })
     await editor.getByLabel("Acquired").fill("2026-01-01")
-    // An end date still to come keeps the planned cost per day.
     await editor.getByLabel("Ended").fill("2099-01-01")
     await expect(editor).toContainText("1,64 € per day")
     await editor.getByLabel("Ended").fill("2026-04-11")
@@ -280,7 +275,6 @@ test.describe("Transactions Page", () => {
     const peek = page.getByRole("complementary", { name: title })
     await peek.getByRole("button", { name: "Add reimbursement" }).click()
     const popover = page.getByRole("dialog", { name: "Add reimbursement" })
-    // 30,00 € left holds a third of the expense but not half.
     await popover.getByRole("listitem", { name: `E2E small share ${stamp}` }).click()
     await expect(popover.getByRole("textbox", { name: "Amount" })).toHaveValue("30,00")
     await expect(popover.getByRole("button", { name: "½" })).toBeDisabled()
@@ -294,7 +288,6 @@ test.describe("Transactions Page", () => {
     await expect(popover).toBeHidden()
     await expect(peek.getByRole("link", { name: new RegExp(reimbursementTitle) })).toContainText("40,00")
     await expect(peek.getByText("Net", { exact: true })).toBeVisible()
-    // The row shows what the expense cost after the reimbursement, after its struck charge.
     const row = page.getByRole("listitem", { name: title })
     await expect(row.locator("s")).toHaveText(/80,00/)
     await expect(row).toContainText("40,00")
@@ -305,7 +298,6 @@ test.describe("Transactions Page", () => {
   test("keeps one band per booking date when a row's time falls on another day", async ({ page, request }) => {
     const token = await getCsrfToken(request)
     const expenseId = await ensureCategory(request, token, "expense", "E2E Bands")
-    // Letters only: fuzzy search would join two markers that share a timestamp's digits.
     const marker = `daybands${Math.random().toString(36).slice(2).replace(/[0-9]/g, "")}`
     const day = new Date()
     const localToday = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`
@@ -320,7 +312,6 @@ test.describe("Transactions Page", () => {
         tags: [],
       })
     await add("late", localToday, `${localToday}T13:00:00`, 100)
-    // Booked on 11 March, but its time today sorts it between today's rows.
     await add("backdated", "2026-03-11", `${localToday}T12:30:00`, 1000)
     await add("early", localToday, `${localToday}T12:00:00`, 300)
     await add("march", "2026-03-11", "2026-03-11T09:00:00", 500)
@@ -350,7 +341,6 @@ test.describe("Transactions Page", () => {
     const bar = page.getByRole("toolbar", { name: "Selected rows" })
     await expect(bar).toContainText("2 selected")
 
-    // Moving a row to another category in its peek takes it out of this filtered list.
     const moved = page.getByRole("listitem", { name: `${marker} moved` })
     await moved.click()
     const peek = page.getByRole("complementary", { name: `${marker} moved` })

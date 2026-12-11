@@ -8,9 +8,6 @@ import {
 
 test.describe.configure({ mode: "parallel" })
 
-// Explicit lookup keyed on the month number of a YYYY-MM key so expected
-// labels never depend on the timezone of the process computing them.
-// en-US short month names as rendered by the dashboard's Intl formatter.
 const SHORT_MONTHS: Record<string, string> = {
   "01": "Jan",
   "02": "Feb",
@@ -32,7 +29,6 @@ function monthKey(offsetMonths: number): string {
   return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, "0")}`
 }
 
-// Today's local date, or the date a number of days before it.
 function localToday(daysBack = 0): string {
   const now = new Date()
   now.setDate(now.getDate() - daysBack)
@@ -43,12 +39,10 @@ function localToday(daysBack = 0): string {
   ].join("-")
 }
 
-// Amounts group thousands with a narrow space, so tests write them with a dot.
 function eur(text: string): RegExp {
   return new RegExp(text.replace("+", "\\+").replace(/\./g, "[\\s.]").replace(/ /g, "\\s"))
 }
 
-// The label text of a metric in the strip, with its value and detail beneath.
 function metric(page: Page, label: string) {
   return page.getByText(label, { exact: true }).first().locator("..")
 }
@@ -105,7 +99,6 @@ test.describe("Dashboard Page", () => {
     await expect(page).toHaveURL(/period=this_month/)
     await expect(metric(page, "Income")).toContainText("0,00 €")
     await expect(metric(page, "Spent")).toContainText("120,00 €")
-    // This month is in progress, so it compares with as many days of last month.
     await expect(metric(page, "Spent")).toContainText(/vs \d+(–\d+)? [A-Z][a-z]{2}/)
     await expect(metric(page, "Balance")).toContainText(eur("1.380,00 €"))
     await expect(metric(page, "Balance")).toContainText("as of today")

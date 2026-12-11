@@ -5,11 +5,6 @@ import { apiFetch, getApiErrorMessage } from "./api"
 
 type Entered<Payload> = { changes: Partial<Payload>; saved: boolean }
 
-// Saves one record's edits at once with the full PUT body. Saves run one after another, each
-// building on the last saved body, so quick edits to different fields do not undo each other.
-// Errors are kept per field. `view` is the record with entered values applied: shown while they
-// save, kept with the error when they fail, and replaced once the record reloads. Fields whose
-// editors keep their own draft stay as stored, so the draft is compared with the stored value.
 export function useQueuedSave<Source, Payload extends Partial<Source>, Field extends string>({
   url,
   source,
@@ -19,19 +14,14 @@ export function useQueuedSave<Source, Payload extends Partial<Source>, Field ext
   draftFields = [],
 }: {
   url: string
-  // The record as last loaded; a refetch replaces the saved body.
   source: Source
   toPayload: (source: Source) => Payload
   onSaved: () => void
-  // The record as stored after a save, for records whose server derives fields from the
-  // saved ones. Later queued saves build on it instead of the body that was sent.
   reload?: () => Promise<Source>
   draftFields?: readonly Field[]
 }) {
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({})
   const [entered, setEntered] = useState<ReadonlyMap<Field, Entered<Payload>>>(new Map())
-  // The last saved body, and the record as loaded when it was set. A record loaded since then
-  // replaces it. `stale`: a failed reload left it without the fields the server derived.
   const latestSource = useLatest(source)
   const known = useRef({ source, payload: toPayload(source), stale: false })
   const setKnown = (payload: Payload, stale: boolean) => {
@@ -42,7 +32,6 @@ export function useQueuedSave<Source, Payload extends Partial<Source>, Field ext
     return known.current
   }
   const queue = useRef<Promise<unknown>>(Promise.resolve())
-  // A reload shows the saved values itself.
   const [loaded, setLoaded] = useState(source)
   if (loaded !== source) {
     setLoaded(source)
@@ -82,7 +71,6 @@ export function useQueuedSave<Source, Payload extends Partial<Source>, Field ext
           setKnown(payload, true)
         }
       }
-      // Saves run in order, so this one supersedes an earlier failure of the field.
       setError(field, null)
       if (shown) {
         setEntered((current) =>

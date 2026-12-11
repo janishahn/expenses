@@ -13,9 +13,6 @@ import { restoreRowFocus } from "./row-focus"
 import { Status } from "./EmptyState"
 import s from "./kit.module.css"
 
-// The list and its docked peek, side by side. On mobile the peek replaces the list.
-// `scroll` mains hold cards (a strip, a chart, a list) and scroll as one column.
-// `flush` mains run to the panel's edges, as the Assistant's conversation does.
 export function PeekLayout({
   main,
   peek,
@@ -35,8 +32,6 @@ export function PeekLayout({
   )
 }
 
-// Cards beside a fixed-width side card, such as What If's adjustments; both scroll together.
-// On mobile the side card follows the cards.
 export function AsideLayout({ main, aside }: { main: ReactNode; aside: ReactNode }) {
   return (
     <div className={clsx(s.split, s.splitAside)}>
@@ -50,7 +45,6 @@ const FOCUSABLE = "button:not([disabled]), a[href], input:not([disabled]), selec
 
 const FLOATING_LAYER = "[data-radix-popper-content-wrapper], [role='dialog'], [role='alertdialog']"
 
-// A dialog that unmounts as it closes is gone before this listener runs, so the key's target counts too.
 function floatingLayerOpen(event: KeyboardEvent): boolean {
   return Boolean(
     (event.target instanceof Element && event.target.closest(FLOATING_LAYER)) ||
@@ -69,16 +63,13 @@ export function Peek({
   footerEnd,
   children,
 }: {
-  // The list's name, shown in the breadcrumb and on the mobile back button.
   parent: string
   title: string
   onClose: () => void
   fullViewTo?: string
-  // Router state for the full view, such as where its breadcrumb returns to.
   fullViewState?: unknown
   menu?: ReactNode
   footer?: ReactNode
-  // Right end of the footer, such as Ignore in a triage peek.
   footerEnd?: ReactNode
   children: ReactNode
 }) {
@@ -86,7 +77,6 @@ export function Peek({
   const peekRef = useRef<HTMLElement>(null)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      // F6 moves focus between the list and the peek: into the peek's body, or back to the last row used.
       if (event.key === "F6" && !floatingLayerOpen(event)) {
         const peek = peekRef.current
         if (!peek) return
@@ -103,7 +93,6 @@ export function Peek({
         }
         return
       }
-      // Esc first closes menus, pickers, and dialogs; only then the peek.
       if (event.key !== "Escape" || floatingLayerOpen(event)) return
       onClose()
     }
@@ -155,7 +144,6 @@ export function Peek({
   )
 }
 
-// A titled section inside a peek or full view; `action` sits at the right (Upload, a link to the full list).
 export function PeekSection({
   title,
   action,
@@ -177,8 +165,6 @@ export function PeekSection({
   )
 }
 
-// The name and headline figure of a record that is not renamed in place, such as a budget:
-// its glyph and name, then any figure with its limit ("249,00 € of 250,00 €").
 export function PeekHeadline({
   glyph,
   title,
@@ -186,7 +172,6 @@ export function PeekHeadline({
   detail,
 }: {
   glyph?: ReactNode
-  // Left out when an InlineText above edits the title.
   title?: ReactNode
   figure?: ReactNode
   detail?: ReactNode
@@ -209,13 +194,10 @@ export function PeekHeadline({
   )
 }
 
-// Under the headline amount: its cadence, limit, or usual amount, in ink-2.
 export function PeekSubline({ children }: { children: ReactNode }) {
   return <div className={s.pkSub}>{children}</div>
 }
 
-// The peek's content at page width: a main column and a side column (320px; 360px for
-// transactions, which keep location and receipts there).
 export function FullView({
   main,
   side,
@@ -253,7 +235,6 @@ class PeekErrorBoundary extends Component<
   }
 }
 
-// Keeps a closable peek shell mounted while a lazy peek chunk loads, and contains load failures.
 export function PeekLoader({
   parent,
   title,

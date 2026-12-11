@@ -32,7 +32,6 @@ const THINKING: Array<{ value: Thinking; label: string }> = [
   { value: "high", label: t("High") },
 ]
 const FEATURE_COLUMNS: Columns = {
-  // Backend and Thinking keep room for "Choose a backend" and "Model default".
   columns: "180px minmax(150px, 1fr) minmax(0, 1.4fr) minmax(136px, 1fr) 52px",
   mobileColumns: "minmax(0, 1fr) minmax(0, 1fr)",
 }
@@ -40,7 +39,6 @@ const errorText = (error: unknown) => getApiErrorMessage(error, t("Unable to upd
 const choicesOf = (features: Feature[]): Record<string, Choice> =>
   Object.fromEntries(features.map(({ id, enabled, backend, model, thinking }) => [id, { enabled, backend, model, thinking }]))
 
-// Server-wide switches for each AI feature. The host defines the backends in EXPENSES_AI_BACKENDS.
 export default function AISettingsPanel() {
   const settings = useQuery({ queryKey: settingsKey, queryFn: () => apiFetch<AISettings>("/api/admin/ai/settings") })
   if (settings.isPending) return <LoadingBody label={t("Loading AI settings…")} />
@@ -53,7 +51,6 @@ function FeatureSettings({ settings }: { settings: AISettings }) {
   const { refreshAuthState } = useAuth()
   const isDesktop = useIsDesktop()
   const [choices, setChoices] = useState(() => choicesOf(settings.features))
-  // Stored settings replace the local choices when they change, without remounting the focused select.
   const [stored, setStored] = useState(settings.features)
   if (stored !== settings.features) {
     setStored(settings.features)
@@ -73,13 +70,11 @@ function FeatureSettings({ settings }: { settings: AISettings }) {
     })),
   })
   const catalogs = Object.fromEntries(settings.backends.map((backend, index) => [backend.name, catalogQueries[index]]))
-  // Every complete change saves at once. A failed save keeps the choices on screen next to the error.
   const save = useMutation({
     mutationFn: (features: Record<string, Choice>) =>
       apiFetch<AISettings>("/api/admin/ai/settings", { method: "PUT", body: JSON.stringify({ features }) }),
     onSuccess: (value) => {
       queryClient.setQueryData(settingsKey, value)
-      // Another model may take images or not.
       void queryClient.invalidateQueries({ queryKey: ["assistant", "capabilities"] })
       void refreshAuthState()
     },
@@ -88,7 +83,6 @@ function FeatureSettings({ settings }: { settings: AISettings }) {
     const next = { ...choices, [id]: { ...choices[id], ...update } }
     setChoices(next)
     save.reset()
-    // A feature that is on needs a model; wait for one before saving.
     if (!next[id].enabled || next[id].model.trim()) save.mutate(next)
   }
 
@@ -111,7 +105,6 @@ function FeatureSettings({ settings }: { settings: AISettings }) {
         />
       ) : null}
       <List flat label={t("AI features")}>
-        {/* On mobile each row wraps to two lines, so the controls' own names stand in for column labels. */}
         {isDesktop ? (
           <ListHead {...FEATURE_COLUMNS}>
             <span>{t("Feature")}</span>
@@ -126,7 +119,6 @@ function FeatureSettings({ settings }: { settings: AISettings }) {
           const catalog = catalogs[selected.backend]
           const models = catalog?.data?.models ?? []
           const listed = models.some((model) => model.id === selected.model)
-          // Typing a model ID covers backends that cannot list their models.
           const custom = customModels[feature.id] || catalog?.isError || (selected.model !== "" && !listed && catalog?.isSuccess)
           const disabled = save.isPending || settings.backends.length === 0
           const modelSelect = (

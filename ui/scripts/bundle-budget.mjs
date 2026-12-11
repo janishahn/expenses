@@ -3,7 +3,6 @@ import { gzipSync } from "node:zlib"
 
 const FIRST_LOAD_GZIP_KB = 280
 const CHUNK_GZIP_KB = 200
-// A cold visit loads the app shell and preloads the dashboard, the landing route.
 const FIRST_LOAD_ENTRIES = ["index.html", "src/pages/DashboardPage.tsx"]
 
 const dist = new URL("../dist/", import.meta.url)

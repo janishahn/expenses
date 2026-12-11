@@ -165,7 +165,6 @@ test.describe("Reconcile", () => {
     await peek.getByRole("radio", { name: "Physio visit" }).check()
     await peek.getByRole("button", { name: "Match", exact: true }).click()
     await expect(toast(page)).toContainText("Matched with Physio visit")
-    // Another tab edits the amount while the Undo toast is up.
     const edited = await user.request.put(`/api/transactions/${id}`, {
       headers: { "X-CSRF-Token": user.csrfToken },
       data: {

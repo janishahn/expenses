@@ -63,7 +63,6 @@ test.describe("Transaction peek and full view", () => {
     page,
     request,
   }) => {
-    // Notes can quote imported bank text, so an image they name is never loaded.
     const image = "https://example.invalid/tracker.png"
     const { title, id } = await seedExpense(request, "Inline Edit", {
       description: `Paid **in cash**.\n\n![tracker](${image})`,
@@ -102,7 +101,6 @@ test.describe("Transaction peek and full view", () => {
     await peek.getByRole("textbox", { name: "Title" }).fill("Discarded title")
     await peek.getByRole("textbox", { name: "Title" }).press("Escape")
     await expect(peek.getByRole("button", { name: "Edit Title" })).toContainText(newTitle)
-    // Esc leaves the editor first; the peek stays open.
     await expect(peek).toBeVisible()
     expect((await fetchTransaction(request, id)).title).toBe(newTitle)
   })
@@ -173,7 +171,6 @@ test.describe("Transaction peek and full view", () => {
     const peek = page.getByRole("complementary", { name: title })
     await expect(peek.getByRole("button", { name: "Edit Amount" })).toContainText("10,00")
 
-    // Another tab changes the amount after this one loaded the record.
     const stored = await fetchTransaction(request, id)
     const elsewhere = await request.put(`/api/transactions/${id}`, {
       headers: { "X-CSRF-Token": token },
@@ -197,12 +194,10 @@ test.describe("Transaction peek and full view", () => {
     await titleField.press("Enter")
     await expect(peek.getByRole("alert")).toBeVisible()
     await expect(titleField).toHaveValue(`${title} stale`)
-    // The newer version loads under the kept entry.
     await expect(peek.getByRole("button", { name: "Edit Amount" })).toContainText("12,00")
     expect((await fetchTransaction(request, id)).title).toBe(title)
     expect((await fetchTransaction(request, id)).amount_cents).toBe(1200)
 
-    // Leaving the field does not send the refused entry again.
     await titleField.press("Tab")
     await expect(titleField).not.toBeFocused()
     expect((await fetchTransaction(request, id)).title).toBe(title)
@@ -255,14 +250,12 @@ test.describe("Transaction peek and full view", () => {
     await amount.press("Tab")
     release()
 
-    // The refused save is over once the newer version shows.
     await expect(peek.getByText("Changed elsewhere")).toBeVisible()
     await expect(peek.getByRole("alert")).toBeVisible()
     await expect(amount).toHaveValue("15,00")
     expect((await fetchTransaction(request, id)).amount_cents).toBe(1200)
     expect(puts).toBe(1)
 
-    // Entered again and left, the field sends the kept amount.
     await amount.focus()
     await amount.press("Tab")
     await expect.poll(async () => (await fetchTransaction(request, id)).amount_cents).toBe(1500)

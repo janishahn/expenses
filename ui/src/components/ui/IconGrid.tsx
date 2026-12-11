@@ -1,7 +1,6 @@
 import type { ReactNode } from "react"
 import s from "./kit.module.css"
 
-// A grid of icon choices, such as a category's icon.
 export function IconGrid({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div role="group" aria-label={label} className={s.iconGrid}>

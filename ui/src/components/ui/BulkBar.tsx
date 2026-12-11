@@ -8,7 +8,6 @@ import { useBottomLayer } from "./layout-state"
 import { Menu } from "./Menu"
 import s from "./kit.module.css"
 
-// Floating actions for the selected rows. On mobile it replaces the tab bar.
 export function BulkBar({
   count,
   active = false,
@@ -17,16 +16,13 @@ export function BulkBar({
   children,
 }: {
   count: number
-  // Mobile selection mode shows the bar before the first row is picked.
   active?: boolean
   onClear: () => void
-  // Items behind the count, such as "Select all 214 matching".
   selectionMenu?: ReactNode
   children: ReactNode
 }) {
   const shown = active || count > 0
   useBottomLayer(shown)
-  // The desktop toast lifts above the bar while it shows.
   useEffect(() => {
     if (!shown) return
     document.documentElement.dataset.bulkOpen = "true"

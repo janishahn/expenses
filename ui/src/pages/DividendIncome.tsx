@@ -17,13 +17,9 @@ const yieldText = (ratio: number | null) => (ratio != null ? formatPercent(ratio
 
 const DAY = 86_400_000
 
-// The last 12 months' dividends before tax, and the next 12 months at the same rate per share for
-// the shares held now: an estimate from the broker's bookings, not a forecast of payouts. Yield (on
-// the current value; none without a current price) and yield on cost follow the estimate.
 export function DividendIncome({ data }: { data: PortfolioDividendIncome }) {
   const navigate = useNavigate()
   if (!data.gross_cents && !data.holdings.length) return null
-  // The window starts the day after `start`.
   const sold = data.gross_cents - data.holdings.reduce((sum, holding) => sum + holding.received_gross_cents, 0)
   const from = new Date(Date.parse(`${data.start}T00:00:00Z`) + DAY).toISOString().slice(0, 10)
   return (

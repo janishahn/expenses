@@ -34,14 +34,12 @@ const FEE_COLUMNS: Columns = {
   mobileColumns: "minmax(0, 1fr) auto minmax(88px, auto)",
 }
 
-// Currencies a margin can be kept in; each needs a rate to euros on Yahoo.
 const MARGIN_CURRENCIES = ["USD", "EUR", "GBP", "CHF"]
 
 function cfdName(cfd: PortfolioCfd | PortfolioCfdFee): string {
   return cfd.series.name ?? cfd.series.symbol
 }
 
-// "Long 2×", "Short 2×": the direction and the exposure at opening over the margin.
 function positionLabel(cfd: PortfolioCfd): string {
   const direction = cfd.direction === "long" ? t("Long") : t("Short")
   if (cfd.leverage === null || cfd.leverage === undefined) return direction
@@ -49,7 +47,6 @@ function positionLabel(cfd: PortfolioCfd): string {
   return `${direction} ${leverage}×`
 }
 
-// The result over the margin, as a broker shows it.
 function resultPercent(cfd: PortfolioCfd): number | null {
   if (cfd.gain_cents == null || !cfd.margin_eur_cents) return null
   return (cfd.gain_cents / cfd.margin_eur_cents) * 100
@@ -57,8 +54,6 @@ function resultPercent(cfd: PortfolioCfd): number | null {
 
 type CfdView = "open" | "closed"
 
-// A paper depot's CFDs below its holdings: each position with its result and value, and the depot's
-// CFD fees, which lower its value.
 export function CfdsCard({ depotId }: { depotId: number }) {
   const [view, setView] = useState<CfdView>("open")
   const [editing, setEditing] = useState<PortfolioCfd | "new" | null>(null)
@@ -86,7 +81,6 @@ export function CfdsCard({ depotId }: { depotId: number }) {
             ]}
             onChange={setView}
           />
-          {/* A phone's header has room for the control and an icon. */}
           {isDesktop ? (
             <Button onClick={() => setEditing("new")}>{t("Add CFD")}</Button>
           ) : (
@@ -214,7 +208,6 @@ function initialForm(cfd: PortfolioCfd | null): CfdForm {
   }
 }
 
-// The request body, or the fields' errors.
 function readForm(form: CfdForm, depotId: number, note: string | null): { body: Record<string, unknown> } | { errors: Record<string, string> } {
   const unitsE8 = parseScaled(form.units, 8)
   const openMicros = parseScaled(form.openPrice, 6)
@@ -244,15 +237,12 @@ function readForm(form: CfdForm, depotId: number, note: string | null): { body: 
   }
 }
 
-// Add a CFD, or change, close or remove one, with the figures the broker shows.
 function CfdDialog({ depotId, cfd, onClose }: { depotId: number; cfd: PortfolioCfd | null; onClose: () => void }) {
   const queryClient = useQueryClient()
   const formId = useId()
   const [form, setForm] = useState(() => initialForm(cfd))
   const set = <K extends keyof CfdForm>(key: K, value: CfdForm[K]) => setForm((current) => ({ ...current, [key]: value }))
   const [errors, setErrors] = useState<Record<string, string>>({})
-  // The underlying as Yahoo knows it, checked once a new symbol is entered; an edited CFD's own
-  // symbol needs no lookup.
   const [checked, setChecked] = useState("")
   const lookup = useQuery({
     queryKey: [...PORTFOLIO_KEY, "cfd-lookup", checked],
@@ -417,8 +407,6 @@ function CfdDialog({ depotId, cfd, onClose }: { depotId: number; cfd: PortfolioC
   )
 }
 
-// A charge on the depot's CFDs of one underlying, such as overnight financing, as the broker
-// reports it. A booked fee can only be removed.
 function CfdFeeDialog({
   depotId,
   cfds,

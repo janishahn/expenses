@@ -11,7 +11,6 @@ export function Switch({
 }: {
   checked: boolean
   onCheckedChange: (checked: boolean) => void
-  // Accessible name when no visible label is linked by id.
   label?: string
   labelledBy?: string
   disabled?: boolean

@@ -1,10 +1,6 @@
 @import "tailwindcss";
 
-/* Tailwind supplies the reset and the sr-only utility. Colors, type and motion come from
-   theme/tokens.css; everything visual lives in the kit (components/ui). */
 @layer base {
-  /* The frame is fixed and the document never scrolls, so a vertical drag past an edge
-     neither bounces the whole app nor pulls to refresh. Horizontal stays for swipe-back. */
   html,
   body {
     overscroll-behavior-y: none;
@@ -29,7 +25,6 @@
     cursor: pointer;
   }
 
-  /* A tap acts at once instead of waiting to see whether it is a double-tap zoom. */
   a[href],
   button,
   label,

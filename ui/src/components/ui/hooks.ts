@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
-// The kit's lifecycle and browser adapters, so pages need no effects of their own.
-
-// The latest callback, for listeners that subscribe once.
 export function useLatest<T>(value: T) {
   const latest = useRef(value)
   useLayoutEffect(() => {
@@ -11,7 +8,6 @@ export function useLatest<T>(value: T) {
   return latest
 }
 
-// `value` once it has held still for `delay` milliseconds.
 export function useDebouncedValue<T>(value: T, delay: number): T {
   const [settled, setSettled] = useState(value)
   useEffect(() => {
@@ -21,7 +17,6 @@ export function useDebouncedValue<T>(value: T, delay: number): T {
   return settled
 }
 
-// Key presses anywhere on the page while `enabled`.
 export function useWindowKeyDown(onKeyDown: (event: KeyboardEvent) => void, enabled = true) {
   const latest = useLatest(onKeyDown)
   useEffect(() => {
@@ -34,7 +29,6 @@ export function useWindowKeyDown(onKeyDown: (event: KeyboardEvent) => void, enab
 
 const OPEN_LAYER = "[role='dialog'][data-state='open'], [role='alertdialog'], [data-radix-popper-content-wrapper]"
 
-// / opens the page's search from anywhere outside a field, dialog, or menu.
 export function useSearchKey(onOpen: () => void) {
   useWindowKeyDown((event) => {
     if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return
@@ -50,7 +44,6 @@ export function useSearchKey(onOpen: () => void) {
   })
 }
 
-// Calls `onVisible` each time the page is shown again, such as when a phone returns to the browser.
 export function useOnVisible(onVisible: () => void) {
   const latest = useLatest(onVisible)
   useEffect(() => {
@@ -62,7 +55,6 @@ export function useOnVisible(onVisible: () => void) {
   }, [latest])
 }
 
-// One pending timer; starting it again replaces it, and closing the component clears it.
 export function useTimeout() {
   const timer = useRef(0)
   useEffect(() => () => window.clearTimeout(timer.current), [])
@@ -80,7 +72,6 @@ export function useTimeout() {
   )
 }
 
-// Object URLs for files the component shows; the ones still held are released when it closes.
 export function useObjectUrls() {
   const [urls] = useState(() => new Set<string>())
   useEffect(
@@ -106,13 +97,11 @@ export function useObjectUrls() {
   )
 }
 
-// Calls `onUnmount` when the component closes.
 export function useUnmount(onUnmount: () => void) {
   const latest = useLatest(onUnmount)
   useEffect(() => () => latest.current(), [latest])
 }
 
-// Whether the component is still open, for work that may finish after it closed.
 export function useIsMounted(): () => boolean {
   const mounted = useRef(true)
   useEffect(() => {
@@ -124,8 +113,6 @@ export function useIsMounted(): () => boolean {
   return useCallback(() => mounted.current, [])
 }
 
-// Starts `task` when the component opens; `signal` aborts when it closes. Work that outlives the
-// component checks the signal before it changes anything.
 export function useMountTask(task: (signal: AbortSignal) => void) {
   const latest = useLatest(task)
   useEffect(() => {
@@ -135,7 +122,6 @@ export function useMountTask(task: (signal: AbortSignal) => void) {
   }, [latest])
 }
 
-// Runs `task` once, the first time `ready` is true.
 export function useOnce(ready: boolean, task: () => void) {
   const done = useRef(false)
   const latest = useLatest(task)

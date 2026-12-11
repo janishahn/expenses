@@ -45,7 +45,6 @@ test.describe("Admin Page", () => {
       headers: { "X-CSRF-Token": csrfToken },
     })
     expect(deleted.ok()).toBeTruthy()
-    // The app cannot back-date a deletion, so age it in the worker's database.
     const aged = spawnSync(
       "uv",
       [
@@ -63,7 +62,6 @@ test.describe("Admin Page", () => {
     await openSection(page, "Maintenance", "/admin/maintenance")
     const purgeCard = page.getByRole("region", { name: "Purge deleted transactions" })
     const days = purgeCard.getByLabel("Older than")
-    // The button counts what it would purge, and says when there is nothing to purge.
     const purge = purgeCard.getByRole("button")
 
     await expect(days).toHaveValue("30")

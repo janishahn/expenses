@@ -21,7 +21,6 @@ for (const theme of THEMES) {
     })
 
     test(`Dashboard keeps its desktop ${theme} look @visual`, async ({ page }) => {
-      // The page scrolls inside the shell, so a tall viewport shows the whole dashboard.
       await page.setViewportSize({ width: 1280, height: 1180 })
       await mockDashboardApi(page)
       await page.goto("/")

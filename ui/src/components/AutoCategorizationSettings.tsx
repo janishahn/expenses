@@ -22,7 +22,6 @@ export type AutoCategorizationSettingsData = {
   min_history: number
 }
 
-// toPrecision drops float noise such as 0.07 * 100 = 7.000000000000001 without rounding stored values.
 const toPercent = (threshold: number) => String(Number((threshold * 100).toPrecision(12)))
 
 function TrainingStatus({ settings }: { settings: AutoCategorizationSettingsData }) {
@@ -49,7 +48,6 @@ function TrainingStatus({ settings }: { settings: AutoCategorizationSettingsData
   }
 }
 
-// Both settings save as soon as they change. A failed save keeps the entered threshold next to the error.
 export default function AutoCategorizationSettings({
   settings,
   onSaved,

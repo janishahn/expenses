@@ -7,7 +7,6 @@ import s from "./kit.module.css"
 
 const GRAB_AREA = { touchAction: "none", margin: "-12px -12px 0", padding: "16px 12px 8px" } as const
 
-// A mobile sheet anchored to the bottom edge. Menus and popovers use it below the desktop breakpoint.
 export function BottomSheet({
   open,
   onOpenChange,
@@ -44,13 +43,11 @@ export function BottomSheet({
           className={clsx(s.floatLayer, s.dialog, s.dialogNarrow)}
           onCloseAutoFocus={onCloseAutoFocus}
           onOpenAutoFocus={(event) => {
-            // On touch, focusing a picker's search field would open the keyboard over the list; the sheet takes focus instead.
             if (!window.matchMedia("(pointer: coarse)").matches || !dragRef.current?.querySelector("input[role='combobox']")) return
             event.preventDefault()
             dragRef.current?.focus()
           }}
         >
-          {/* The grab area spans the sheet's top edge and is 36px tall, so it is easy to catch. */}
           <div {...dragHandleProps} style={GRAB_AREA}>
             <div className={s.grabber} />
             <DialogPrimitive.Title className="sr-only">{title}</DialogPrimitive.Title>

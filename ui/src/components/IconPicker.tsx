@@ -85,8 +85,6 @@ function PickerIconGlyph({ iconKey }: { iconKey: string }) {
   return <CurrencyCircleDollarIcon aria-hidden="true" />
 }
 
-// Loaded on demand: searching every Phosphor icon needs the full icon metadata.
-// An empty search shows recent picks, then the curated category icons.
 export default function IconPicker({ value, onPick }: { value: string | null; onPick: (iconKey: string) => void }) {
   const [query, setQuery] = useState("")
   const debouncedQuery = useDebouncedValue(query, 120)

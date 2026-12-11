@@ -8,21 +8,10 @@ import type { components } from "../app/api-schema"
 
 export type DateRange = { start: string; end: string }
 
-// The fields the Tags list and the tag page both show and edit.
-export type TagRecord = {
-  id: number
-  name: string
-  color: string | null
-  is_hidden_from_budget: boolean
-  is_hidden_from_filters: boolean
-  auto_attach_period: DateRange | null
-  archived_at: string | null
-  created_at: string
-}
+export type TagRecord = components["schemas"]["TagMutationOut"]
 
 export type TagField = "name" | "budgets" | "filters" | "auto"
 
-// The body of PUT /api/tags/{id}.
 type TagPayload = {
   name: string
   color: string | null
@@ -41,7 +30,6 @@ function tagPayload(tag: TagRecord): TagPayload {
   } satisfies components["schemas"]["TagIn"]
 }
 
-// Tag changes reach every view that filters or totals by tags.
 function invalidateTagViews(queryClient: ReturnType<typeof useQueryClient>) {
   for (const key of ["tags", "tag", "transactions", "dashboard", "insights", "rules"]) {
     void queryClient.invalidateQueries({ queryKey: [key] })
@@ -59,7 +47,6 @@ export function useTagSave(tag: TagRecord, draftFields?: readonly TagField[]) {
   })
 }
 
-// Archive offers Undo; delete asks first and then leaves the tag's views.
 export function useTagLifecycle(tag: TagRecord, onDeleted: () => void) {
   const queryClient = useQueryClient()
   const restore = useMutation({

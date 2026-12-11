@@ -6,17 +6,14 @@ test.describe.configure({ mode: "parallel" })
 
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
-// "YYYY-MM" as the month label of the tables, e.g. "Sep 2026".
 function monthLabel(key: string): string {
   return `${SHORT_MONTHS[Number(key.slice(5)) - 1]} ${key.slice(0, 4)}`
 }
 
-// Amounts group thousands with a narrow space, so tests write them with a dot.
 function eur(text: string): RegExp {
   return new RegExp(text.replace("+", "\\+").replace(/\./g, "[\\s.]").replace(/ /g, "\\s"))
 }
 
-// The label of a strip metric with its value and detail beneath.
 function metric(page: Page, label: string) {
   return page.getByText(label, { exact: true }).first().locator("..")
 }
@@ -62,7 +59,6 @@ test.describe("Insights Page", () => {
     await expect(metric(page, "Spent")).toContainText("500,00 €")
     await expect(metric(page, "Saved")).toContainText(eur("1.500,00 €"))
     await expect(metric(page, "Saved")).toContainText("75 % of income")
-    // One month draws no line; the strip holds its figures.
     await expect(flow).toContainText("Choose a longer period to compare months")
 
     await page.getByRole("button", { name: /^Period:/ }).click()

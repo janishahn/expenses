@@ -18,7 +18,7 @@ import { apiFetch } from "../app/api"
 import type { components } from "../app/api-schema"
 import { formatAmount, formatAmountPrivate } from "../app/format"
 import { parseAmountCents } from "../app/transactions"
-import { usePrivacy } from "../app/privacy"
+import { useRedrawOnPrivacyChange } from "../app/privacy"
 import { Amount } from "../components/ui/Amount"
 import { Button, IconButton } from "../components/ui/Button"
 import { IconGlyph } from "../components/ui/CategoryGlyph"
@@ -37,6 +37,7 @@ import { CardForm, MetricStrip, Sheet, type Metric } from "../components/ui/Shee
 import { Field, FieldError, FieldGrid, Select, TextField } from "../components/ui/TextField"
 import { buildSearchParams } from "../lib/searchParams"
 import type { Currency } from "./recurring-rule"
+import { trySetStorageItem } from "../lib/storage"
 
 type ForecastProjection = components["schemas"]["ForecastProjectionOut"]
 
@@ -79,7 +80,6 @@ const KINDS: Array<{ type: ModificationType; label: string; icon: Icon }> = [
 ]
 const KIND_ICON = Object.fromEntries(KINDS.map((kind) => [kind.type, kind.icon])) as Record<ModificationType, Icon>
 const CURRENCY_SYMBOL: Record<Currency, string> = { EUR: "€", USD: "$" }
-// The server calculates at most this many adjustments.
 const MAX_ADJUSTMENTS = 50
 const INTERVAL_TEXT: Record<Interval, string> = { monthly: t("per month"), yearly: t("per year"), weekly: t("per week") }
 
@@ -87,7 +87,6 @@ const SHORT_MONTH = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "sho
 const MONTH_YEAR = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "short", year: "numeric", timeZone: "UTC" })
 
 const ADJUSTMENT_COLUMNS = "18px minmax(0, 1fr) 28px"
-// The adjustments last as long as the browser tab, so leaving What If and coming back keeps them.
 const ADJUSTMENTS_KEY = "ew.whatIf.adjustments"
 
 function readAdjustments(): ScenarioModification[] {
@@ -100,11 +99,7 @@ function readAdjustments(): ScenarioModification[] {
 }
 
 function storeAdjustments(modifications: ScenarioModification[]) {
-  try {
-    window.sessionStorage.setItem(ADJUSTMENTS_KEY, JSON.stringify(modifications))
-  } catch {
-    // Storage can be unavailable (private windows); the adjustments still apply until the page is left.
-  }
+  trySetStorageItem("sessionStorage", ADJUSTMENTS_KEY, JSON.stringify(modifications))
 }
 
 function monthDate(month: string): Date {
@@ -136,7 +131,6 @@ function requestModification(mod: ScenarioModification) {
   }
 }
 
-// Per-month change from the cumulative end-balance difference, so the months add up to the total.
 function monthlyChange(deltas: MonthlyDelta): number[] {
   return deltas.map((row, index) => row.delta_end_balance_cents - (index ? deltas[index - 1].delta_end_balance_cents : 0))
 }
@@ -166,7 +160,7 @@ function AdjustmentForm({
   onAdd: (modification: ScenarioModification) => void
   onCancel: () => void
 }) {
-  usePrivacy()
+  useRedrawOnPrivacyChange()
   const [ruleId, setRuleId] = useState("")
   const [categoryId, setCategoryId] = useState("")
   const [name, setName] = useState("")
@@ -175,7 +169,6 @@ function AdjustmentForm({
   const [amount, setAmount] = useState("")
   const [month, setMonth] = useState(nextMonthValue)
   const [error, setError] = useState("")
-  // The form opens from the sheet header, often below the fold, and takes focus from the Add menu.
   const typeSelect = useCallback((select: HTMLSelectElement | null) => {
     select?.closest("form")?.scrollIntoView({ block: "nearest" })
     select?.focus({ preventScroll: true })
@@ -216,7 +209,6 @@ function AdjustmentForm({
       ))}
     </Select>
   )
-  // A rule change is entered in the rule's own currency; everything else in euros.
   const currency = type === "modify_rule" ? (rules.find((rule) => String(rule.id) === ruleId)?.currency_code ?? "EUR") : "EUR"
   const amountField = (label: string) => (
     <Field label={label}>
@@ -342,7 +334,6 @@ function ScenariosPage() {
     queryFn: () => apiFetch<ForecastProjection>(`/api/forecast?horizon=${horizon}&mode=${mode}`),
   })
   const requested = modifications.map(requestModification)
-  // The adjustments travel with their result, so rows keep their labels while a newer result loads.
   const scenario = useQuery({
     queryKey: ["forecast", "scenario", Number(horizon), mode, JSON.stringify(requested)],
     queryFn: async () => ({
@@ -357,7 +348,6 @@ function ScenariosPage() {
   })
 
   const update = (values: Record<string, string | null>) => setSearchParams(buildSearchParams(searchParams, values))
-  // The header and view row stay in every state, so the page does not move when the baseline arrives.
   const actions = (
     <Menu label={t("More actions")} trigger={<IconButton icon={DotsThreeIcon} label={t("More actions")} />}>
       <MenuItem
@@ -463,7 +453,6 @@ function ScenariosPage() {
     ),
   ]
   const monthName = (index: number) => (index === 0 ? t("Today") : MONTH_YEAR.format(monthDate(months[index - 1].month)))
-  // The first forecast month's change also holds the rest of this month ("Dec–Jan").
   const impactMonth = (month: string, index: number) => {
     const date = monthDate(month)
     if (index) return SHORT_MONTH.format(date)
@@ -504,8 +493,6 @@ function ScenariosPage() {
     : [{ key: "baseline", label: t("Baseline"), color: "var(--ink)", mark: "line" }]
 
   const impact = result?.result.impact
-  // A year of month columns cannot fit beside the adjustment, so that table scrolls sideways
-  // (row padding and the 12px column gaps included) rather than cutting an amount.
   const wideImpact = months.length > 6
   const impactColumns: Columns = {
     columns: wideImpact

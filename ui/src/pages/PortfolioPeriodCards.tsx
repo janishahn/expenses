@@ -22,21 +22,14 @@ import { Sheet } from "../components/ui/Sheet"
 import { Term } from "../components/ui/Term"
 import { Field, FieldError, FieldGrid, TextField } from "../components/ui/TextField"
 
-// Gains are in the income tone (Gain); losses in ink.
 const GAIN_COLOR = "var(--income)"
 const MONTH_YEAR = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "short", year: "numeric", timeZone: "UTC" })
 const MONTH = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "short", timeZone: "UTC" })
-// The chart shows this many months; its table lists them all.
 const MONTHS_SHOWN = 12
 const MONTH_HEADS = Array.from({ length: 12 }, (_, index) => MONTH.format(new Date(Date.UTC(2000, index, 1))))
 
 const percent = (ratio: number | null) => (ratio === null ? "–" : formatPercent(ratio * 100, { signed: true, tenths: true }))
 
-// The figures only the range has: what the depots held at its start, the money paid in or out
-// during it, its gain split into price, dividends before tax, taxes and fees (they add up to the
-// headline's gain), the money-weighted return, and the deepest fall, beside the comparison's. The
-// headline gives its gain and time-weighted return. A preset range names its base close as Gain
-// does (`since`); a custom one its first and last day. `note` follows the figures.
 export function PeriodCard({
   performance,
   since,
@@ -71,7 +64,6 @@ export function PeriodCard({
         <Property label={t("Dividends")}>
           <Gain cents={performance.dividends_cents} />
         </Property>
-        {/* Paid, so negative; a net refund shows positive. */}
         <Property label={t("Taxes")}>
           <Gain cents={-performance.taxes_cents} />
         </Property>
@@ -97,7 +89,6 @@ export function PeriodCard({
 
 type Period = PortfolioReturns["months"][number]
 
-// Every month's return in a row per year, newest year first, with the year's own return.
 function returnRows(returns: PortfolioReturns): ReturnGridRow[] {
   const latest = returns.months.at(-1)
   return [...new Set(returns.months.map((period) => period.year))].reverse().map((year) => {
@@ -118,8 +109,6 @@ function periodLabel(period: Period): string {
   return period.month === null ? String(period.year) : MONTH_YEAR.format(new Date(Date.UTC(period.year, period.month - 1, 1)))
 }
 
-// Gain and time-weighted return per month or year as columns, the latest in progress; the table
-// lists every period, newest first. On desktop, months read as a grid of every year instead.
 export function ReturnsCard({ depotId }: { depotId: number | null }) {
   const isDesktop = useIsDesktop()
   const [by, setBy] = useState<"month" | "year">("month")
@@ -128,7 +117,6 @@ export function ReturnsCard({ depotId }: { depotId: number | null }) {
     queryFn: () => apiFetch<PortfolioReturns>(`/api/portfolio/returns${depotId === null ? "" : `?depot_id=${depotId}`}`),
     placeholderData: undefined,
   })
-  // Oldest first; the last period is the one in progress.
   const periods = (by === "month" ? returns.data?.months : returns.data?.years) ?? []
   const shown = by === "month" ? periods.slice(-MONTHS_SHOWN) : periods
   const label = (period: Period, index: number) => (index === shown.length - 1 ? t("{value}, in progress", { value: periodLabel(period) }) : periodLabel(period))
@@ -177,7 +165,6 @@ export function ReturnsCard({ depotId }: { depotId: number | null }) {
           shortLabels={by === "month" ? shown.map((period) => MONTH.format(new Date(Date.UTC(period.year, (period.month ?? 1) - 1, 1))).slice(0, 1)) : undefined}
           series={[{ key: "return", values: shown.map((period) => (period.ttwror === null ? null : period.ttwror * 100)), color: GAIN_COLOR }]}
           negativeColor="var(--ink-2)"
-          // At least 2 percentage points, so ticks in tenths of a percent never repeat.
           minSpan={2}
           partial={shown.length - 1}
           height={isDesktop ? 160 : 140}
@@ -203,8 +190,6 @@ export function ReturnsCard({ depotId }: { depotId: number | null }) {
   )
 }
 
-// Saves the ETF the value chart compares with, or none. The server fetches its prices back to the
-// first booking after it answers.
 function useSaveComparison(onSaved?: () => void) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -218,7 +203,6 @@ function useSaveComparison(onSaved?: () => void) {
   })
 }
 
-// Picks the comparison: a preset, none, or Other ISIN…, which alone asks for more.
 export function CompareMenu({ current, onOther }: { current: PortfolioInstrument | null; onOther: () => void }) {
   const save = useSaveComparison()
   const known = BENCHMARK_PRESETS.some((preset) => preset.isin === current?.isin)
@@ -244,7 +228,6 @@ export function CompareMenu({ current, onOther }: { current: PortfolioInstrument
   )
 }
 
-// Compares with an ETF by its ISIN.
 export function CompareDialog({ current, onClose }: { current: PortfolioInstrument | null; onClose: () => void }) {
   const known = BENCHMARK_PRESETS.some((preset) => preset.isin === current?.isin)
   const [isin, setIsin] = useState(current && !known ? current.isin : "")

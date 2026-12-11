@@ -76,7 +76,6 @@ const THEME_OPTIONS: Array<{ value: ThemePreference; label: string }> = [
   { value: "light", label: t("Light") },
   { value: "dark", label: t("Dark") },
 ]
-// The note sits under the date, so the amount lines up with the current balance above.
 const SNAPSHOT_COLUMNS: Columns = { columns: "minmax(0, 1fr) auto 28px" }
 const PREVIEW_COLUMNS: Columns = {
   columns: "96px minmax(0, 1fr) minmax(0, 160px) 110px",
@@ -84,7 +83,6 @@ const PREVIEW_COLUMNS: Columns = {
 }
 const PREVIEW_ROWS = 15
 
-// A balance may be negative, written with "-" or the "−" the app displays.
 function parseBalance(raw: string): number | null {
   return parseSignedAmountCents(raw)
 }
@@ -190,7 +188,6 @@ function IngestTokenCard({ token }: { token: IngestTokenMetadata | null }) {
                 showToast({ message: t("Token copied.") })
                 return
               }
-              // Selected, so it can be copied by hand.
               tokenField.current?.focus()
               tokenField.current?.select()
               showToast({ message: t("Could not copy the token. Copy it from the field.") })
@@ -230,7 +227,6 @@ function AppearanceCard() {
 
 type AssistantSettings = components["schemas"]["AssistantSettingsOut"]
 
-// The server deletes chats this long after their last message.
 function AssistantCard() {
   const queryClient = useQueryClient()
   const { data, isLoading, error } = useQuery({
@@ -255,7 +251,6 @@ function AssistantCard() {
   )
 }
 
-// Snapshots set the balances that Dashboard, Forecast and the portfolio's net worth show.
 function invalidateSnapshotViews(queryClient: QueryClient) {
   for (const key of ["settings", "dashboard", "forecast"]) {
     void queryClient.invalidateQueries({ queryKey: [key] })
@@ -328,7 +323,6 @@ function AddSnapshotDialog({ onClose }: { onClose: () => void }) {
       pending={create.isPending}
       error={create.error ? getApiErrorMessage(create.error, t("Unable to save the snapshot.")) : null}
     >
-      {/* A balance may be negative, and the decimal keypad has no minus. */}
       <EntryAmount
         autoFocus
         inputMode="text"
@@ -346,7 +340,6 @@ function AddSnapshotDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
-// In the page header, like every other create action.
 function AddSnapshotAction() {
   const isDesktop = useIsDesktop()
   const [adding, setAdding] = useState(false)
@@ -600,7 +593,6 @@ function CsvImportCard() {
   )
 }
 
-// A section's create action, in the page header.
 const SECTION_ACTIONS: Partial<Record<SettingsSectionKey, ReactNode>> = {
   snapshots: <AddSnapshotAction />,
   depots: <AddDepotAction />,
@@ -619,7 +611,6 @@ function SettingsPage() {
         ? 2000
         : false,
   })
-  // Sections of a module that is off, or of an AI feature that is off, are not listed.
   const listed = groups.some((group) => group.sections.some((entry) => entry.key === section))
   if (!SETTINGS_SECTIONS.includes(section as SettingsSectionKey) || !listed) return <Navigate to="/settings" replace />
   const key = section as SettingsSectionKey
@@ -653,7 +644,6 @@ function SettingsPage() {
           settings={data.auto_categorization}
           onSaved={(auto_categorization) => {
             queryClient.setQueryData<SettingsPayload>(["settings"], (previous) => (previous ? { ...previous, auto_categorization } : previous))
-            // The inbox shows model suggestions only while categorization is on.
             void queryClient.invalidateQueries({ queryKey: ["transactions", "uncategorized"] })
           }}
         />

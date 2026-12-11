@@ -75,7 +75,6 @@ function DayChip({ value, onChange }: { value: string; onChange: (value: string)
   )
 }
 
-// The add dialog filled from a bank row. The amount and type come from the row.
 export function CreateFromRowDialog({
   row,
   pending,
@@ -249,7 +248,6 @@ export function IgnoreReasonDialog({
   )
 }
 
-// Reopening a row that created a transaction asks what happens to that transaction.
 export function ReopenCreatedDialog({
   transactionTitle,
   pending,
@@ -289,8 +287,6 @@ const PREVIEW_ERRORS = 5
 
 
 
-// Choose an account, drop a Commerzbank CSV, check the preview, then import the new rows.
-// A file with an invalid row imports nothing.
 // oxlint-disable-next-line complexity
 export function ImportStatementDialog({
   accounts,

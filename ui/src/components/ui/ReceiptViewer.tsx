@@ -22,7 +22,6 @@ const MAX_SCALE = 8
 
 type Zoom = { mode: "fit" } | { mode: "scale"; scale: number; width: number }
 
-// The original file at a large size: images zoom and pan, PDFs use the browser's viewer.
 export function ReceiptViewer({
   files,
   index,
@@ -42,9 +41,7 @@ export function ReceiptViewer({
   const [zoom, setZoom] = useState<Zoom>({ mode: "fit" })
   const [natural, setNatural] = useState<{ width: number; height: number } | null>(null)
   const [stage, setStage] = useState<HTMLDivElement | null>(null)
-  // A file stored as an image that the browser cannot show.
   const [broken, setBroken] = useState<number | null>(null)
-  // Focus returns to whatever had it as the viewer opened, as in Dialog.
   const [opener, setOpener] = useState(() => ({ open, element: open ? document.activeElement : null }))
   if (opener.open !== open) setOpener({ open, element: open ? document.activeElement : opener.element })
   const file = files[index] ?? files[0]
@@ -56,7 +53,6 @@ export function ReceiptViewer({
     setNatural(null)
     onIndexChange((next + files.length) % files.length)
   }
-  // The scale at which the whole image fits the stage with its 12px inset.
   const fitScale = () => {
     if (!natural || !stage) return 1
     return Math.min((stage.clientWidth - 24) / natural.width, (stage.clientHeight - 24) / natural.height, 1)
@@ -95,7 +91,6 @@ export function ReceiptViewer({
           aria-describedby={undefined}
           className={clsx(s.floatLayer, s.viewer)}
           onKeyDown={onKeyDown}
-          // Focus starts on the viewer itself, so Esc closes it rather than a toolbar tooltip.
           onOpenAutoFocus={(event) => {
             event.preventDefault()
             const content = event.currentTarget as HTMLElement

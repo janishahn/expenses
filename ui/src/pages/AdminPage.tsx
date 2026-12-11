@@ -112,11 +112,9 @@ function fileSize(bytes: number): string {
 }
 const levelLabel = (level: string) =>
   level === "ERROR" || level === "CRITICAL" ? t("Error") : level === "WARNING" ? t("Warning") : level === "INFO" ? t("Info") : level
-// "12 Oct 14:32"; the peek shows the full timestamp.
 const logTime = (iso: string) => `${formatShortDate(iso).replace(/ \d{4}$/, "")} ${iso.slice(11, 16)}`
 const sameEntry = (a: LogEntry, b: LogEntry) => a.timestamp === b.timestamp && a.event === b.event && a.request_id === b.request_id
 
-// Health polls its readings; System reads them once.
 function useSystemHealth(refetchInterval: number | false) {
   return useQuery({
     queryKey: ["admin", "system-health"],
@@ -419,7 +417,6 @@ function SystemSection() {
     queryKey: ["admin", "info"],
     queryFn: () => apiFetch<AdminInfo>("/api/admin/info"),
   })
-  // The info rounds the database size to 0.01 MB; Health's exact bytes keep both sections equal.
   const health = useSystemHealth(false)
   if (error || health.error) return <ErrorBody message={t("Unable to load admin info.")} />
   if (!data || !health.data) return <LoadingBody label={t("Loading admin info…")} />

@@ -26,8 +26,6 @@ export const authenticatedSurfaces = [
   },
 ] as const
 
-// These need the portfolio module and its data, which the ui-shots demo user has; the portfolio
-// specs check them for their own users.
 export const portfolioSurfaces = [
   { name: "Portfolio", path: "/portfolio" },
   { name: "Holding", path: "/portfolio/holdings/1" },

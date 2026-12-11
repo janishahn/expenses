@@ -17,25 +17,20 @@ const LINES = [
   { key: "balance", label: t("Balance"), color: "var(--cat-5)" },
 ] as const
 
-// The bank balance plus the value of all depots (paper ones left out), from the first booking. On
-// the Dashboard while both modules are on; hidden until there is a booking.
 export function NetWorthCard({ onHide }: { onHide: () => void }) {
   const isDesktop = useIsDesktop()
   const netWorth = useQuery({
     queryKey: [...PORTFOLIO_KEY, "net-worth"],
     queryFn: () => apiFetch<PortfolioNetWorth>("/api/portfolio/net-worth"),
   })
-  // Before the first booking in a real depot the series is the balance alone.
   const data = netWorth.data
   if (data && !data.unpriced.length && !data.points.some((point) => point.portfolio_cents !== 0)) return null
   const points = thinned(netWorth.data?.points ?? [])
   const axis = dayAxis(points.map((point) => point.date))
   const last = points[points.length - 1]
-  // Holdings without any price count as nothing, so say they are missing.
   const unpriced = netWorth.data?.unpriced.length ?? 0
   const value = (key: (typeof LINES)[number]["key"], index: number) =>
     key === "total" ? points[index].total_cents : key === "portfolio" ? points[index].portfolio_cents : points[index].balance_cents
-  // Today, a portfolio held only unpriced is unknown, not zero.
   const unknown = (key: (typeof LINES)[number]["key"], index: number) =>
     key === "portfolio" && unpriced > 0 && index === points.length - 1 && points[index].portfolio_cents === 0
   const lineValue = (key: (typeof LINES)[number]["key"], index: number) => (unknown(key, index) ? "–" : <Amount cents={value(key, index)} />)

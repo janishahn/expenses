@@ -2,17 +2,13 @@ import { useRef, type PointerEvent } from "react"
 
 type Drag = { id: number; startY: number; base: number; samples: { y: number; t: number }[] }
 
-// Release velocity is measured over this window, so a drag that slows before release does not fling.
 const VELOCITY_WINDOW = 80
 
-// The sheet's current vertical offset, mid-animation or mid-transition included.
 function visualOffset(el: HTMLElement) {
   const transform = getComputedStyle(el).transform
   return transform === "none" ? 0 : new DOMMatrix(transform).m42
 }
 
-// Mobile sheets dismiss on a downward flick or a long drag from their top row. Grabbing a sheet
-// while it opens or springs back continues from where it is.
 export function useSheetDrag(enabled: boolean, onDismiss: () => void) {
   const ref = useRef<HTMLDivElement | null>(null)
   const overlayRef = useRef<HTMLDivElement | null>(null)
@@ -21,7 +17,6 @@ export function useSheetDrag(enabled: boolean, onDismiss: () => void) {
   const reset = () => {
     const el = ref.current
     if (el) {
-      // Reduced motion drops the spring back; the scrim still fades.
       el.style.transition = matchMedia("(prefers-reduced-motion: reduce)").matches ? "none" : "transform 200ms var(--ease-drawer)"
       el.style.transform = ""
     }
@@ -32,7 +27,6 @@ export function useSheetDrag(enabled: boolean, onDismiss: () => void) {
     }
   }
 
-  // Stops the sheet and scrim where they are, mid-open included, and returns the sheet's offset.
   const hold = (el: HTMLElement) => {
     const base = visualOffset(el)
     el.getAnimations().forEach((animation) => animation.cancel())
@@ -48,13 +42,11 @@ export function useSheetDrag(enabled: boolean, onDismiss: () => void) {
     return base
   }
 
-  // A sheet that stays open after a close, such as an edited entry asking before it discards, springs back.
   const springBackIfOpen = () =>
     requestAnimationFrame(() => {
       if (ref.current?.dataset.state === "open") reset()
     })
 
-  // Call before closing: a sheet closed while it is still moving leaves from where it is instead of jumping open first.
   const beforeClose = () => {
     const el = ref.current
     if (!enabled || !el || el.dataset.state !== "open" || !el.getAnimations().length) return
@@ -66,7 +58,6 @@ export function useSheetDrag(enabled: boolean, onDismiss: () => void) {
     ? {
         onPointerDown: (event: PointerEvent<HTMLElement>) => {
           const el = ref.current
-          // A closing sheet is left to finish its exit.
           if (!el || el.dataset.state === "closed" || drag.current || (event.target as HTMLElement).closest("button, input, a")) return
           const base = hold(el)
           drag.current = { id: event.pointerId, startY: event.clientY, base, samples: [{ y: event.clientY, t: event.timeStamp }] }
@@ -79,7 +70,6 @@ export function useSheetDrag(enabled: boolean, onDismiss: () => void) {
           current.samples.push({ y: event.clientY, t: event.timeStamp })
           while (current.samples.length > 2 && event.timeStamp - current.samples[0].t > VELOCITY_WINDOW) current.samples.shift()
           const dy = current.base + event.clientY - current.startY
-          // Dragging up is damped instead of stopped.
           const offset = dy > 0 ? dy : -Math.sqrt(-dy) * 2
           el.style.transform = `translateY(${offset}px)`
           if (overlayRef.current) overlayRef.current.style.opacity = String(Math.max(0, 1 - Math.max(offset, 0) / el.offsetHeight))
@@ -88,7 +78,6 @@ export function useSheetDrag(enabled: boolean, onDismiss: () => void) {
           const current = drag.current
           if (!current || event.pointerId !== current.id) return
           drag.current = null
-          // A sheet caught mid-open and released without moving opens fully.
           const moved = event.clientY - current.startY
           const dy = moved > 4 ? current.base + moved : moved
           const recent = current.samples.filter((sample) => event.timeStamp - sample.t <= VELOCITY_WINDOW)

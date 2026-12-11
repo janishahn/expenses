@@ -39,7 +39,6 @@ test.describe("Digest Page", () => {
     const groceriesId = await createCategory(request, token, "expense", groceries)
     const diningId = await createCategory(request, token, "expense", dining)
     const unusualTitle = `Digest big shop ${stamp}`
-    // The week is 4-10 March 2019; one earlier groceries purchase sets its usual size.
     await expense(request, token, groceriesId, "2019-02-20", 1_000, `Digest usual ${stamp}`)
     await expense(request, token, groceriesId, "2019-03-05", 5_000, unusualTitle)
     await expense(request, token, diningId, "2019-03-06", 1_200, `Digest dinner ${stamp}`)

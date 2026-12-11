@@ -5,8 +5,6 @@ const FIXED_NOW = new Date("2026-07-16T12:00:00Z")
 export const THEMES = ["light", "dark"] as const
 export type Theme = (typeof THEMES)[number]
 
-// Browser state shared by every baseline: a fixed clock, time zone and locale,
-// reduced motion, and a stored theme so the app never follows the OS.
 export const visualContext = { timezoneId: "Europe/Berlin", locale: "en-US" }
 
 export async function prepareVisualPage(page: Page, theme: Theme) {
@@ -18,7 +16,6 @@ export async function prepareVisualPage(page: Page, theme: Theme) {
 export async function settle(page: Page) {
   await page.waitForLoadState("networkidle")
   await page.evaluate(() => document.fonts.ready)
-  // Signing in leaves the pointer over the page; move it off so no row shows its hover state.
   await page.mouse.move(0, 0)
 }
 
@@ -32,7 +29,6 @@ type Entry = {
   tags?: string[]
 }
 
-// Explicit palette slots, so the colors never depend on what the database held before.
 const CATEGORIES = [
   { name: "Salary", type: "income", color: 2 },
   { name: "Freelance", type: "income", color: 3 },
@@ -47,7 +43,6 @@ const INCOME = new Set(["Salary", "Freelance"])
 
 const PEEK_TITLE = "Dinner at Trattoria"
 
-// July 2026 is the month under test; June gives the ledger a second month.
 const LEDGER: Entry[] = [
   { date: "2026-06-01", time: "08:00", category: "Salary", title: "Salary June", cents: 320_000 },
   { date: "2026-06-01", time: "09:00", category: "Rent", title: "Rent June", cents: 105_000 },
@@ -87,7 +82,6 @@ const BUDGETS = [
   { category: "Leisure", cents: 120_000, frequency: "yearly" },
 ]
 
-// Seeds the categories and transactions, and returns the id of the transaction to peek at.
 export async function seedLedger(request: APIRequestContext, csrfToken: string): Promise<number> {
   const ids = new Map<string, number>()
   for (const category of CATEGORIES) {
@@ -130,8 +124,6 @@ export async function seedBudgets(request: APIRequestContext, csrfToken: string)
   }
 }
 
-// Dashboard payloads. The server resolves "this month" and month ranges from its own
-// clock, so these endpoints are mocked; totals derive from the ledger above.
 const JULY = LEDGER.filter((entry) => entry.date.startsWith("2026-07"))
 const categoryId = (name: string) => CATEGORIES.findIndex((category) => category.name === name) + 1
 const categorySummary = (name: string) => {
@@ -188,7 +180,6 @@ export async function mockDashboardApi(page: Page) {
       json({
         period: { slug: "this_month", start: "2026-07-01", end: "2026-07-31" },
         kpis: { income: sum(incomes(JULY)), expenses: spent, balance: balances.at(-1) },
-        // The deltas compare with all of June.
         comparison_period: { start: "2026-06-01", end: "2026-06-30" },
         deltas: {
           income: sum(incomes(JULY)) - sum(incomes(JUNE)),
@@ -247,7 +238,6 @@ export async function mockDashboardApi(page: Page) {
       }),
     ),
   )
-  // The charts look category colors up by the mocked ids.
   await page.route((url) => url.pathname === "/api/categories/options", (route) =>
     route.fulfill(json({ categories: CATEGORIES.map((category) => ({ ...categorySummary(category.name), order: 0, archived_at: null })) })),
   )

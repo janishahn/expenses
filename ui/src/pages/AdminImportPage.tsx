@@ -76,7 +76,6 @@ const MAPPING_COLUMNS: Columns = {
   columns: "minmax(0, 1fr) 72px 110px minmax(0, 260px)",
   mobileColumns: "minmax(0, 1fr) minmax(0, 1fr)",
 }
-// The settings column is narrower than a list's narrow breakpoint, so cells drop only on mobile.
 const RECURRING_COLUMNS: Columns = {
   columns: "minmax(0, 1fr) minmax(0, 120px) 84px 96px 96px 100px",
   mobileColumns: "minmax(0, 1fr) auto",
@@ -86,7 +85,6 @@ const transactionCount = (count: number) => (count === 1 ? t("{count} transactio
 const recurringRuleCount = (count: number) => (count === 1 ? t("{count} recurring rule", { count: count }) : t("{count} recurring rules", { count: count }))
 const importList = new Intl.ListFormat(language, { type: "conjunction" })
 
-// "Imported 2 transactions and 1 recurring rule.", then what was left out, only when something was.
 function importSummary(result: Record<string, number>): string {
   const count = (key: string) => result[key] ?? 0
   const rules = count("imported_recurring_rules")
@@ -94,7 +92,6 @@ function importSummary(result: Record<string, number>): string {
   const imported = t("Imported {value}.", {
     value: rules ? importList.format([importedTransactions, recurringRuleCount(rules)]) : importedTransactions,
   })
-  // Transactions left out because their category was discarded or a recurring rule already covers them.
   const skippedTransactions = count("discarded_transactions") + count("skipped_recurring_duplicates")
   const skippedRules = count("discarded_recurring_rules")
   if (!skippedTransactions && !skippedRules) return imported

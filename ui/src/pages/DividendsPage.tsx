@@ -31,7 +31,6 @@ import { DividendIncome } from "./DividendIncome"
 
 type Grouping = "month" | "year"
 
-// Charts name the seven largest securities and fold the rest into Other.
 const NAMED = 7
 const SHORT_MONTH = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "short", timeZone: "UTC" })
 const LONG_MONTH = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "long", timeZone: "UTC" })
@@ -43,9 +42,6 @@ const PAYMENT_COLUMNS: Columns = {
 
 const amountTick = (cents: number) => formatAmount(cents, "balance", false)
 
-// The same window a year earlier: all of the previous year, or as many days of it while this one runs.
-// The years the stepper reaches: from the first with data through this one, or a later one that
-// holds a booked payment.
 function yearBounds(thisYear: number, dividends: PortfolioDividends | undefined, feesTaxes: PortfolioFeesTaxes | undefined) {
   const years = [thisYear, ...(dividends?.months ?? []).map((month) => month.year), ...(feesTaxes?.years ?? []).map((entry) => entry.year)]
   return { firstYear: Math.min(...years), lastYear: Math.max(...years) }
@@ -55,7 +51,6 @@ function previousWindow(year: number, today: string): { start: string; end: stri
   const start = `${year - 1}-01-01`
   if (year !== Number(today.slice(0, 4))) return { start, end: `${year - 1}-12-31` }
   const end = new Date(Date.UTC(year - 1, Number(today.slice(5, 7)) - 1, Number(today.slice(8, 10))))
-  // 29 Feb has no day a year earlier; the window ends on 28 Feb.
   if (end.getUTCMonth() !== Number(today.slice(5, 7)) - 1) end.setUTCDate(0)
   return { start, end: end.toISOString().slice(0, 10) }
 }
@@ -64,15 +59,11 @@ type Breakdown = {
   keys: number[]
   labels: string[]
   shortLabels?: string[]
-  // From the API, so the chart's columns and the table's totals are the server's figures.
   totals: number[]
   partial?: number
-  // Every security that paid in the range, largest first, with its amount per period.
   rows: Array<{ instrument: PortfolioInstrument; values: number[]; total: number }>
 }
 
-// Dividends per period and security. The per-security amounts come from the dividend bookings, which
-// are the bookings the API sums into its months.
 function breakdown(
   grouping: Grouping,
   year: number,
@@ -82,7 +73,6 @@ function breakdown(
 ): Breakdown {
   const thisYear = Number(today.slice(0, 4))
   const firstYear = Math.min(...months.map((month) => month.year), thisYear)
-  // Through the last year with a payment, so one booked for a later year has its own column.
   const lastYear = Math.max(...months.map((month) => month.year), thisYear)
   const keys =
     grouping === "month"
@@ -128,18 +118,15 @@ function DividendChart({
 }) {
   const named = data.rows.slice(0, NAMED)
   const rest = data.rows.slice(NAMED)
-  // Named securities take palette slots by size, so they never share a color.
   const color = (row: (typeof named)[number]) => categoryColor(named.indexOf(row) + 1)
   const other = data.keys.map((_, index) => rest.reduce((sum, row) => sum + row.values[index], 0))
   const legend: LegendEntry[] = [
     ...named.map((row) => ({ key: String(row.instrument.id), label: instrumentName(row.instrument), color: color(row) })),
     ...(rest.length ? [{ key: "other", label: t("Other"), color: categoryColor(null) }] : []),
-    // An empty period in progress draws no outline, so the legend leaves it out.
     ...(data.partial !== undefined && data.totals[data.partial]
       ? [{ key: "partial", label: t("In progress"), color: "var(--ink-2)", mark: "partial" as const }]
       : []),
   ]
-  // Series stack top to bottom: Other on top, the largest at the base.
   const series: ColumnSeries[] = [
     ...(rest.length ? [{ key: "other", values: other, color: categoryColor(null) }] : []),
     ...[...named].reverse().map((row) => ({
@@ -218,7 +205,6 @@ function DividendChart({
   )
 }
 
-// The year's dividends newest first, by month with each month's total.
 function Payments({
   year,
   payments,
@@ -349,7 +335,6 @@ function DividendsPage() {
     )
   }
 
-  // The real depots' bookings, as the server's totals count them.
   const real = new Set(depots.data.filter((depot) => depot.kind === "real").map((depot) => depot.id))
   const realBookings = bookings.data.filter((booking) => real.has(booking.account_id))
   const inYear = realBookings.filter((booking) => booking.occurred_on.startsWith(String(year)))
@@ -360,24 +345,20 @@ function DividendsPage() {
   const netBetween = (start: string, end: string) =>
     allDividends.filter((booking) => booking.occurred_on >= start && booking.occurred_on <= end).reduce((sum, booking) => sum + booking.net_cents, 0)
   const previous = netBetween(compared.start, compared.end)
-  // The change compares equal windows, so a payment booked ahead of today stays out of it.
   const current = netBetween(`${year}-01-01`, year === Number(today.slice(0, 4)) ? today : `${year}-12-31`)
   const dividendsMetric: Metric = {
     label: t("Dividends"),
     value: <Amount cents={net} />,
-    // Nothing in either window has no change to show.
     detail:
       current || previous ? (
         <>
           <Amount cents={current - previous} kind="signed" decimals={false} /> {t("vs")}{" "}
-          {/* A whole year names just the year, as a whole month names just the month. */}
           {compared.start.endsWith("-01-01") && compared.end.endsWith("-12-31")
             ? compared.start.slice(0, 4)
             : formatComparisonWindow(compared.start, compared.end, year)}
         </>
       ) : undefined,
   }
-  // The tax taken from the year's dividends only; the year's other taxes are on Year summary.
   const yearDividends = inYear.filter((booking) => booking.kind === "dividend")
   const dividendTax = yearMonths.reduce((sum, month) => sum + month.tax_cents, 0)
   const grossMetric: Metric = {
@@ -388,7 +369,6 @@ function DividendsPage() {
       </>
     ),
   }
-  // From today, whatever year the stepper shows.
   const estimateMetric: Metric = {
     ...term("Next 12 months, estimate"),
     value: income.data ? <Amount cents={income.data.projected_gross_cents} /> : "–",

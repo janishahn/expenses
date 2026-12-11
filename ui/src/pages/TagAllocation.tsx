@@ -18,8 +18,6 @@ import { Sheet } from "../components/ui/Sheet"
 import { Term } from "../components/ui/Term"
 import { Field, FieldError, FieldGrid, TextField } from "../components/ui/TextField"
 
-// Phones drop the value and the target: the deviation says how far the share is from it. Each row
-// starts with the disclosure of its holdings.
 const COLUMNS: Columns = {
   columns: "28px minmax(0, 1fr) 130px 64px 64px 80px",
   mobileColumns: "28px minmax(0, 1fr) 56px 72px",
@@ -28,7 +26,6 @@ const INVEST_COLUMNS: Columns = {
   columns: "28px minmax(0, 1fr) 130px 64px 64px 80px 130px",
   mobileColumns: "28px minmax(0, 1fr) 56px 72px auto",
 }
-// A tag's holding keeps its value on phones too, under the share and deviation.
 const MEMBER_COLUMNS: Columns = {
   columns: "28px 18px minmax(0, 1fr) 130px 64px 64px 80px",
   mobileColumns: "28px 18px minmax(0, 1fr) auto",
@@ -37,7 +34,6 @@ const INVEST_MEMBER_COLUMNS: Columns = { ...MEMBER_COLUMNS, columns: "28px 18px 
 
 function TargetsDialog({ tags, targets, onClose }: { tags: string[]; targets: PortfolioTagTargets["targets"]; onClose: () => void }) {
   const queryClient = useQueryClient()
-  // Edited fields; the others show the saved target.
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const draftOf = (tag: string) =>
     Object.hasOwn(drafts, tag) ? drafts[tag] : decimalUnitsInput(targets.find((target) => target.tag === tag)?.target_bp ?? 0, 2)
@@ -90,9 +86,6 @@ function TargetsDialog({ tags, targets, onClose }: { tags: string[]; targets: Po
   )
 }
 
-// The real depots' value by the user's tags, each against its target, and where an amount to
-// invest would go: to the largest shortfalls first. A tag opens to its holdings, valued from
-// `holdings`, the real depots' holdings.
 export function TagAllocation({ holdings }: { holdings: PortfolioHoldings }) {
   const openHolding = useOpenHolding()
   const [investInput, setInvestInput] = useState("")
@@ -113,7 +106,6 @@ export function TagAllocation({ holdings }: { holdings: PortfolioHoldings }) {
   if (!data || !tags.length) return null
   const investing = invest > 0 && data.invest_cents === invest
   const columns = investing ? INVEST_COLUMNS : COLUMNS
-  // The share of all depots' value, in percent.
   const shareOf = (row: (typeof data.rows)[number]) => (data.value_cents ? (row.value_cents / data.value_cents) * 100 : null)
   const valueOf = new Map(holdings.holdings.map((holding) => [holding.instrument.id, holding.value_cents]))
   const memberColumns = investing ? INVEST_MEMBER_COLUMNS : MEMBER_COLUMNS
@@ -155,7 +147,6 @@ export function TagAllocation({ holdings }: { holdings: PortfolioHoldings }) {
       </ListHead>
       <List flat label={t("Value by tag")}>
         {data.rows.map((row) => {
-          // Named tags never take the key of No tag.
           const key = row.tag === null ? "none" : `tag:${row.tag}`
           const open = expanded.has(key)
           const members = [...row.instruments].sort((a, b) => (valueOf.get(b.id) ?? 0) - (valueOf.get(a.id) ?? 0))
@@ -185,7 +176,6 @@ export function TagAllocation({ holdings }: { holdings: PortfolioHoldings }) {
                 <Cell align="right" tone="muted" hide="mobile">
                   {row.target_bp != null ? formatPercent(row.target_bp / 100) : "–"}
                 </Cell>
-                {/* In percentage points: the share less the target. */}
                 <Cell align="right">
                   {row.target_bp != null && shareOf(row) !== null ? formatPoints((shareOf(row) ?? 0) - row.target_bp / 100) : "–"}
                 </Cell>

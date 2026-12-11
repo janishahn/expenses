@@ -7,13 +7,11 @@ export const languagePreference: LanguagePreference = saved === "de" || saved ==
 const preferred = navigator.languages.find((tag) => /^(de|en)(-|$)/i.test(tag))
 export const language = languagePreference === "system" ? (preferred?.toLowerCase().startsWith("de") ? "de" : "en") : languagePreference
 
-// Only German sessions download the translated messages.
 const german = language === "de" ? (await import("./de.json")).default : null
 
 export function setLanguagePreference(value: LanguagePreference) {
   if (value === languagePreference) return
   localStorage.setItem(storageKey, value)
-  // Recreate module-level navigation labels and date formatters in the selected language.
   window.location.reload()
 }
 

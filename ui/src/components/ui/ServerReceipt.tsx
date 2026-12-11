@@ -16,8 +16,6 @@ function prefersReducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches
 }
 
-// A thermal printer's feed: each line advances quickly, then the paper rests while the next
-// line prints. The steps end at `end` of the animation.
 function feedFrames(from: number, to: number, steps: number, end = 1): Keyframe[] {
   const frames: Keyframe[] = [{ transform: `translateY(${from}px)`, offset: 0, easing: FEED_EASE }]
   for (let step = 1; step <= steps; step++) {
@@ -29,19 +27,14 @@ function feedFrames(from: number, to: number, steps: number, end = 1): Keyframe[
   return frames
 }
 
-// Shown instead of an error message while the server does not answer, for example while it
-// restarts after an update. A receipt prints a dot for each retry (2 s, 4 s, 8 s, up to 30 s).
-// When the server answers, it prints BACK ONLINE and tears off, then `onAnswered` reloads the page's data.
 export function ServerReceipt({ onAnswered }: { onAnswered: () => void }) {
   const [printedAt] = useState(() => occurredLabel(currentLocalDateTime()))
   const [attempts, setAttempts] = useState(0)
-  // "14:20", once the server answers.
   const [answeredAt, setAnsweredAt] = useState<string | null>(null)
   const [torn, setTorn] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const paperRef = useRef<HTMLDivElement>(null)
   const backRef = useRef<HTMLDivElement>(null)
-  // How far the paper sits in the slot while BACK ONLINE is still unprinted.
   const waitOffset = useRef(0)
 
   const retry = useCallback(() => {

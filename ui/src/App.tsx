@@ -147,8 +147,6 @@ function ProtectedRoute() {
   return <Outlet />
 }
 
-// The admin shell of the section being opened while access is checked or the page's code
-// loads, so the sidebar shows the section list throughout.
 function AdminLoading({ label }: { label: string }) {
   const groups = useSettingsGroups()
   const { pathname } = useLocation()
@@ -181,7 +179,6 @@ function AdminRoute() {
   const { user, ensureAdminElevation } = useAuth()
   const location = useLocation()
   const outletContext = useOutletContext<AppShellOutletContext>()
-  // Access is checked again on every navigation; the last answer stays while the next one loads.
   const access = useQuery({
     queryKey: ["auth", "admin-access", user?.id, location.pathname, location.search, location.hash],
     queryFn: ({ signal }) => ensureAdminElevation(true, signal).catch(() => "required" as const),
@@ -198,7 +195,6 @@ function AdminRoute() {
     return <AdminLoading label={t("Checking admin access…")} />
   }
 
-  // The shell stays while the password page loads; navigations wait for it in a transition.
   if (access.data !== "elevated") {
     return (
       <>
@@ -214,7 +210,6 @@ function AdminRoute() {
   return <Outlet context={outletContext} />
 }
 
-// A module that is off hides its pages: they lead to the other module's start page.
 function ModuleRoute({ module }: { module: "expenses" | "portfolio" }) {
   const modules = useModules()
   const outletContext = useOutletContext<AppShellOutletContext>()
@@ -222,13 +217,11 @@ function ModuleRoute({ module }: { module: "expenses" | "portfolio" }) {
   return <Outlet context={outletContext} />
 }
 
-// Without expenses, the portfolio is the start page.
 function HomeRoute() {
   const modules = useModules()
   return modules.expenses ? <DashboardPage /> : <Navigate to="/portfolio" replace />
 }
 
-// The edit page became inline editing in the full view; old links land there.
 function TransactionEditRedirect() {
   const { transactionId } = useParams()
   return <Navigate to={`/transactions/${transactionId}`} replace />

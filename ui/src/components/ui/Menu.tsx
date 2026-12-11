@@ -11,7 +11,6 @@ import s from "./kit.module.css"
 type MenuMode = { sheet: boolean; context: boolean; close: () => void }
 const MenuModeContext = createContext<MenuMode>({ sheet: false, context: false, close: () => {} })
 
-// Desktop: a dropdown from the trigger. Mobile: the same items in a bottom sheet.
 export function Menu({
   trigger,
   label,
@@ -19,7 +18,6 @@ export function Menu({
   children,
 }: {
   trigger: ReactElement
-  // Accessible name of the sheet on mobile.
   label: string
   align?: "start" | "end"
   children: ReactNode
@@ -45,8 +43,6 @@ export function Menu({
           collisionPadding={8}
           className={clsx(s.floatLayer, s.menu)}
           onCloseAutoFocus={keepItemFocus}
-          // Radix can ignore Esc for a few hundred milliseconds after the menu opens on a busy page,
-          // so the focused menu closes itself. Stopping the event keeps an open peek open.
           onKeyDown={(event) => {
             if (event.key !== "Escape") return
             event.stopPropagation()
@@ -62,8 +58,6 @@ export function Menu({
   )
 }
 
-// Right-click on desktop opens the same items as a menu at the pointer. Touch layouts keep their
-// visible menu buttons, so the trigger is passed through unchanged there.
 export function ContextMenu({ items, children }: { items: ReactNode; children: ReactElement }) {
   const isDesktop = useIsDesktop()
   if (!isDesktop) return children
@@ -75,7 +69,6 @@ export function ContextMenu({ items, children }: { items: ReactNode; children: R
           collisionPadding={8}
           className={clsx(s.floatLayer, s.menu)}
           onCloseAutoFocus={keepItemFocus}
-          // Keys bubble through the portal to the row; Esc closing this menu must not also close a peek.
           onKeyDown={(event) => {
             if (event.key === "Escape") event.stopPropagation()
           }}
@@ -93,16 +86,12 @@ type MenuItemProps = {
   onSelect?: () => void
   danger?: boolean
   disabled?: boolean
-  // Right-aligned secondary text, such as a count or shortcut.
   end?: ReactNode
-  // Present for toggles and single-choice lists; shows a check when true.
   checked?: boolean
 }
 
 const OPEN_DIALOG = "[role='dialog'][data-state='open'], [role='alertdialog']"
 
-// Opening a dialog or focusing a form hands focus away from the menu. Preserve that focus
-// both when the pointer leaves the item and when Radix closes the menu.
 function keepItemFocus(event: Event | PointerEvent<HTMLDivElement>) {
   if (document.querySelector(OPEN_DIALOG) || document.activeElement?.matches("input, select, textarea")) event.preventDefault()
 }

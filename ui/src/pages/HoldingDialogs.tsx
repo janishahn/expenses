@@ -8,7 +8,6 @@ import { Button } from "../components/ui/Button"
 import { Dialog } from "../components/ui/Dialog"
 import { Field, FieldError, FieldGrid, TextField } from "../components/ui/TextField"
 
-// The user's own price for a date, for a security without a working listing or to correct one.
 export function ManualPriceDialog({ instrument, onClose }: { instrument: PortfolioInstrument; onClose: () => void }) {
   const queryClient = useQueryClient()
   const formId = useId()
@@ -80,7 +79,6 @@ export function ManualPriceDialog({ instrument, onClose }: { instrument: Portfol
   )
 }
 
-// The Yahoo listing a security's prices come from. It is shared by everyone holding the security.
 export function SymbolDialog({ instrument, onClose }: { instrument: PortfolioInstrument; onClose: () => void }) {
   const queryClient = useQueryClient()
   const formId = useId()

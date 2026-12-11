@@ -6,12 +6,6 @@ import { useChartTip, useInlineSize } from "./chart-pointer"
 import { PointerTip } from "./Charts"
 import s from "./kit.module.css"
 
-// Month-by-row grids and the day calendar, drawn inside a ChartCard whose table holds
-// the exact values. Cells under the pointer show a tooltip; selectable cells open
-// the records behind them. The tooltip's `move` and `tap` stay the same functions, so a
-// grid keeps its cells while only the tooltip follows the pointer.
-
-// Short month labels once the full ones (such as "Nov 2025") would run into each other.
 function useShortMonths(root: RefObject<HTMLDivElement | null>, months: string[], shortMonths?: string[]) {
   const width = useInlineSize(root)
   return shortMonths && width > 0 && (width - 300) / months.length < 48 ? shortMonths : undefined
@@ -35,14 +29,10 @@ export type MonthGridRow = {
   values: number[]
   color: string
   total: ReactNode
-  // The latest full month against the row's average, or a dash for irregular rows.
   change?: ReactNode
-  // False for rows with no records to open, such as uncategorized spending.
   selectable?: boolean
 }
 
-// One row per category or tag, one cell per month, shaded from the row's lowest to its
-// highest month. The last month is in progress: outlined and left out of the scale.
 export function MonthGrid({
   months,
   shortMonths,
@@ -125,7 +115,6 @@ export function MonthGrid({
 export type BudgetGridCell = { state: "within" | "over" | "none"; current: boolean }
 export type BudgetGridRow = { key: string; label: ReactNode; cells: BudgetGridCell[]; total: ReactNode }
 
-// One row per budget, one mark per month: within, over, or no budget yet.
 export function BudgetGrid({
   months,
   shortMonths,
@@ -207,9 +196,6 @@ export function BudgetGrid({
 export type ReturnGridCell = { percent: number | null; current: boolean } | null
 export type ReturnGridRow = { key: string; label: ReactNode; cells: ReturnGridCell[]; total: number | null }
 
-// One row per year, one figure per month in percent, and the year's own at the end: gains in
-// `income`, losses in `ink-2`, the period in progress outlined. Empty months stay blank. The figures
-// leave out the percent sign, which the corner gives once, so twelve fit half a laptop screen.
 export function ReturnGrid({ months, rows, totalLabel }: { months: string[]; rows: ReturnGridRow[]; totalLabel: string }) {
   const figure = (percent: number | null) => {
     if (percent === null) return { text: "–", tone: s.faint }
@@ -248,15 +234,12 @@ export type CalendarLevel = 0 | 1 | 2 | 3 | 4
 const WEEKDAY_LABELS = [t("Mon"), "", t("Wed"), "", t("Fri"), "", ""]
 const LEVEL_CLASS = [s.calL0, s.calL1, s.calL2, s.calL3, s.calL4]
 
-// Each week fills in after the one before it, top to bottom.
 function entranceDelay(index: number): CSSProperties {
   const week = Math.floor(index / 7)
   const day = index % 7
   return { "--d": `${250 + week * 65 + day * 22}ms`, "--t": `${2.6 + week * 0.37}s` } as CSSProperties
 }
 
-// Days in week columns, Monday first, each in one of five ink levels; null days lie ahead.
-// Narrow screens scroll the weeks and start at the latest one.
 export function DayCalendar({
   days,
   months,
@@ -268,17 +251,11 @@ export function DayCalendar({
   tooltip,
   onSelect,
 }: {
-  // Column by column: seven days per week.
   days: Array<CalendarLevel | null>
-  // Month names over the week where each month starts.
   months?: Array<{ week: number; label: string }>
-  // Names of the five levels, shown as the legend.
   scale?: string[]
-  // The two ends of a legend without level names, such as "Less" and "More".
   legend?: [string, string]
-  // The outlined day.
   today?: number
-  // The 404 page only: shaded days fill in week by week once; `twinkle` days then fade in and out.
   entrance?: boolean
   twinkle?: number[]
   tooltip?: (index: number) => ReactNode

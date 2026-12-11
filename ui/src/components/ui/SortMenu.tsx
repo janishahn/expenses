@@ -10,14 +10,10 @@ export type SortDirection = "asc" | "desc"
 export type SortKey<K extends string> = {
   key: K
   label: string
-  // Direction names for this key, e.g. ["Lowest first", "Highest first"] for amounts.
   directions: { asc: string; desc: string }
-  // Direction used the first time the key is chosen.
   defaultDirection: SortDirection
 }
 
-// Keys first, then two direction items named for the active key. Each key keeps its own
-// direction. The pill shows the key and a direction arrow.
 export function SortMenu<K extends string>({
   keys,
   value,

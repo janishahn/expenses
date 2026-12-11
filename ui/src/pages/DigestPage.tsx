@@ -31,13 +31,11 @@ const TOP_COLUMNS: Columns = {
 }
 const BUDGET_COLUMNS: Columns = {
   columns: "18px minmax(110px, 1fr) minmax(80px, 1fr) 110px",
-  // A narrow card keeps the whole amount; the bar gives way.
   tightColumns: "18px minmax(0, 1fr) minmax(40px, 80px) auto",
   mobileColumns: "18px minmax(0, 2fr) minmax(40px, 1fr) 104px",
 }
 const ROW_COLUMNS = "18px minmax(0, 1fr) auto auto"
 const WEEKDAY = new Intl.DateTimeFormat(formatLocale("en-GB"), { weekday: "short", timeZone: "UTC" })
-// en-US, because en-GB writes September as "Sept".
 const SHORT_MONTH = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "short", timeZone: "UTC" })
 const ABOVE_AVERAGE = t("More than {percent} above its average", { percent: formatPercent(50) })
 
@@ -47,7 +45,6 @@ function shiftDays(isoDate: string, days: number): string {
   return date.toISOString().slice(0, 10)
 }
 
-// The Monday that starts the week holding the date, as the server counts weeks.
 function weekStartOf(isoDate: string): string {
   return shiftDays(isoDate, -((new Date(`${isoDate}T00:00:00Z`).getUTCDay() + 6) % 7))
 }
@@ -67,13 +64,11 @@ function DigestPage() {
     queryKey: ["digest", weekOf ?? ""],
     queryFn: () => apiFetch<DigestResponse>(weekOf ? `/api/digest?week_of=${weekOf}` : "/api/digest"),
   })
-  // Budget rows carry no icon, so their glyphs come from the category list.
   const categories = useQuery({
     queryKey: ["categories", "options"],
     queryFn: () => apiFetch<CategoriesResponse>("/api/categories/options"),
   })
 
-  // The week shown comes from the request, so the stepper changes at the click; it stays busy while the previous week's figures are still on screen.
   const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())).toISOString().slice(0, 10)
   const requested = weekOf && !Number.isNaN(Date.parse(`${weekOf}T00:00:00Z`)) ? weekOf : null
   const weekStart = weekStartOf(requested ?? (data && !isPlaceholderData ? data.week_start : today))
@@ -82,7 +77,6 @@ function DigestPage() {
       <WeekStepper
         label={formatDateRange(weekStart, shiftDays(weekStart, 6))}
         loading={isPlaceholderData}
-        // Weeks after the current one have no spending yet.
         nextDisabled={weekStart >= weekStartOf(today)}
         onStep={(direction) => {
           const params = new URLSearchParams(searchParams)
@@ -120,12 +114,9 @@ function DigestPage() {
     navigate(`/transactions?${params.toString()}`)
   }
 
-  // Categories with nothing spent this week are not part of it. The server sends the five
-  // largest; the rest of the week's spending follows as Other, so the list adds up to Spent.
   const spentCategories = data.top_categories.filter((category) => category.amount_cents > 0)
   const otherCents = headline.total_spent_cents - spentCategories.reduce((sum, category) => sum + category.amount_cents, 0)
 
-  // Budgets of the month the week ends in, with even pace as of the week's last day.
   const weekEnd = new Date(`${data.week_end}T00:00:00Z`)
   const pace = weekEnd.getUTCDate() / new Date(Date.UTC(weekEnd.getUTCFullYear(), weekEnd.getUTCMonth() + 1, 0)).getUTCDate()
   const overPace = data.budget_pulse.filter((budget) => budget.pace_state === "over").length
@@ -141,7 +132,6 @@ function DigestPage() {
             detail: headline.transaction_count === 1 ? "1 transaction" : t("{transactionCount} transactions", { transactionCount: headline.transaction_count }),
           },
           {
-            // A week in progress compares with the same days of the week before.
             label: t("Change vs {comparisonwindow}", { comparisonwindow: formatComparisonWindow(headline.comparison_period.start, headline.comparison_period.end, Number(data.week_end.slice(0, 4))) }),
             value: <Amount cents={headline.vs_last_week_cents} kind="signed" />,
             detail: (
@@ -206,7 +196,6 @@ function DigestPage() {
         </Sheet>
         <Sheet
           title={t("Budgets")}
-         
           actions={<IconButton icon={ArrowRightIcon} label={t("Open budgets")} onClick={() => navigate("/budgets")} />}
         >
           {data.budget_pulse.length ? (

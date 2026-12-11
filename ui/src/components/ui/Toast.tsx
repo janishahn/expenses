@@ -10,10 +10,8 @@ function runAction(toast: ActiveToast) {
   toast.action?.onClick()
 }
 
-// Mounted once by the app frame; shows the latest toast from showToast().
 export function ToastHost() {
   const toast = useSyncExternalStore(subscribeToasts, currentToast, currentToast)
-  // Pointer or focus on the toast holds its timer, so there is time to read it and reach Undo.
   const [hold, setHold] = useState({ id: 0, hover: false, focus: false })
   const paused = toast !== null && hold.id === toast.id && (hold.hover || hold.focus)
   const remaining = useRef({ id: 0, ms: 0 })
@@ -30,7 +28,6 @@ export function ToastHost() {
     }
   }, [toast, paused])
 
-  // ⌘Z or Ctrl+Z runs the toast's Undo, unless a text field has focus and owns the shortcut.
   useEffect(() => {
     if (toast?.action?.label !== t("Undo")) return
     const onKeyDown = (event: KeyboardEvent) => {
@@ -50,7 +47,6 @@ export function ToastHost() {
     setHold((current) => ({ ...(current.id === toast.id ? current : { hover: false, focus: false }), id: toast.id, [key]: value }))
   }
 
-  // The live region stays mounted so screen readers announce each new message.
   return (
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Hover and focus only pause the timer.
     <div

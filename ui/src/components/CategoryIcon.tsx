@@ -6,7 +6,6 @@ import {
 } from "./categoryIconsCatalog"
 
 function DynamicCategoryIcon({ iconKey }: { iconKey: string }) {
-  // An icon module never changes while the app runs; one that fails to load shows the fallback.
   const { data: Icon } = useQuery({
     queryKey: ["category-icon", iconKey],
     queryFn: () => import("./phosphorRuntime").then(({ loadRuntimeCsrIcon }) => loadRuntimeCsrIcon(iconKey)),
