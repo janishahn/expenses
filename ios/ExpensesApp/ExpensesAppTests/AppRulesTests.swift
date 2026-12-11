@@ -1,9 +1,53 @@
+import SwiftUI
 import XCTest
 @testable import ExpensesApp
 
 final class AppRulesTests: XCTestCase {
     private let nbsp = "\u{00A0}"
     private let minus = "\u{2212}"
+
+    func testTheLockReturnsOnlyAfterTheGracePeriodAndNeverLoopsAfterACancel() {
+        let protectedAt = Date(timeIntervalSince1970: 1_000)
+        let grace: TimeInterval = 20
+        let afterGrace = protectedAt.addingTimeInterval(grace + 1)
+        let rows: [(LocalUnlockStatus, ScenePhase, Date, LocalUnlockStatus, Bool)] = [
+            (
+                LocalUnlockStatus(state: .failed(nil), lastProtectedAt: protectedAt, coversProtectedContent: true),
+                .active, afterGrace,
+                LocalUnlockStatus(state: .failed(nil), lastProtectedAt: protectedAt, coversProtectedContent: false),
+                false
+            ),
+            (
+                LocalUnlockStatus(state: .unlocked, lastProtectedAt: protectedAt, coversProtectedContent: true),
+                .active, afterGrace,
+                LocalUnlockStatus(state: .locked, lastProtectedAt: protectedAt, coversProtectedContent: false),
+                true
+            ),
+            (
+                LocalUnlockStatus(state: .unlocked, lastProtectedAt: protectedAt, coversProtectedContent: true),
+                .active, protectedAt.addingTimeInterval(grace - 1),
+                LocalUnlockStatus(state: .unlocked, lastProtectedAt: nil, coversProtectedContent: false),
+                false
+            ),
+            (
+                LocalUnlockStatus(state: .failed(nil), lastProtectedAt: protectedAt, coversProtectedContent: false),
+                .background, afterGrace,
+                LocalUnlockStatus(state: .locked, lastProtectedAt: protectedAt, coversProtectedContent: false),
+                false
+            ),
+            (
+                LocalUnlockStatus(state: .unlocked, lastProtectedAt: nil, coversProtectedContent: false),
+                .inactive, protectedAt,
+                LocalUnlockStatus(state: .unlocked, lastProtectedAt: protectedAt, coversProtectedContent: true),
+                false
+            ),
+        ]
+        for (status, phase, now, expected, dismisses) in rows {
+            let (next, dismissesPresentedContent) = status.after(phase, now: now, grace: grace)
+            XCTAssertEqual(next, expected, "\(status.state) on \(phase)")
+            XCTAssertEqual(dismissesPresentedContent, dismisses, "\(status.state) on \(phase)")
+        }
+    }
 
     func testFiguresReadAsTheWebWritesThem() {
         let rows: [(String, String)] = [

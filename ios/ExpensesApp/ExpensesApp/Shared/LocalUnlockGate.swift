@@ -144,33 +144,21 @@ struct LocalUnlockGate<Content: View>: View {
             return
         }
 
-        switch phase {
-        case .active:
-            coversProtectedContent = false
-            guard let lastProtectedAt, isUnlocked else {
-                return
-            }
-            if Date().timeIntervalSince(lastProtectedAt) >= unlockGraceInterval {
-                concealPresentedContent()
-                unlockState = .locked
-            } else if isUnlocked {
-                self.lastProtectedAt = nil
-            }
-        case .inactive, .background:
-            if isUnlocked {
-                if lastProtectedAt == nil {
-                    lastProtectedAt = Date()
-                }
-                coversProtectedContent = true
-            } else if phase == .background, !isAuthenticating {
-                unlockState = .locked
-            }
-        @unknown default:
-            break
+        let current = LocalUnlockStatus(
+            state: unlockState,
+            lastProtectedAt: lastProtectedAt,
+            coversProtectedContent: coversProtectedContent
+        )
+        let (next, dismissesPresentedContent) = current.after(phase, now: Date(), grace: unlockGraceInterval)
+        if dismissesPresentedContent {
+            dismissPresentedSheetsAndKeyboard()
         }
+        unlockState = next.state
+        lastProtectedAt = next.lastProtectedAt
+        coversProtectedContent = next.coversProtectedContent
     }
 
-    private func concealPresentedContent() {
+    private func dismissPresentedSheetsAndKeyboard() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         let root = UIApplication.shared.connectedScenes
             .compactMap { ($0 as? UIWindowScene)?.keyWindow }
@@ -247,12 +235,44 @@ private final class PrivacyCoverWindow {
     }
 }
 
-private enum LocalUnlockState: Equatable {
+enum LocalUnlockState: Equatable {
     case locked
     case authenticating
     case unlocked
     case failed(String?)
     case unavailable
+}
+
+struct LocalUnlockStatus: Equatable {
+    var state: LocalUnlockState
+    var lastProtectedAt: Date?
+    var coversProtectedContent: Bool
+
+    func after(_ phase: ScenePhase, now: Date, grace: TimeInterval) -> (LocalUnlockStatus, dismissesPresentedContent: Bool) {
+        var next = self
+        switch phase {
+        case .active:
+            next.coversProtectedContent = false
+            guard let lastProtectedAt, state == .unlocked else {
+                return (next, false)
+            }
+            if now.timeIntervalSince(lastProtectedAt) >= grace {
+                next.state = .locked
+                return (next, true)
+            }
+            next.lastProtectedAt = nil
+        case .inactive, .background:
+            if state == .unlocked {
+                next.lastProtectedAt = lastProtectedAt ?? now
+                next.coversProtectedContent = true
+            } else if phase == .background, state != .authenticating {
+                next.state = .locked
+            }
+        @unknown default:
+            break
+        }
+        return (next, false)
+    }
 }
 
 private struct LockedSignInView: View {
