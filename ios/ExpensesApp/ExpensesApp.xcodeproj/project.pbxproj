@@ -106,6 +106,7 @@
 		001000000000000000000071 /* BankRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000071 /* BankRowView.swift */; };
 		001000000000000000000072 /* BankStatementSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000072 /* BankStatementSheets.swift */; };
 		0A0000000000000000000003 /* APIContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000001 /* APIContractTests.swift */; };
+		0A0000000000000000000011 /* AppRulesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000010 /* AppRulesTests.swift */; };
 		0A000000000000000000000F /* Fixtures in Resources */ = {isa = PBXBuildFile; fileRef = 0A000000000000000000000E /* Fixtures */; };
 /* End PBXBuildFile section */
 
@@ -222,6 +223,7 @@
 		002000000000000000000072 /* BankStatementSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BankStatementSheets.swift; sourceTree = "<group>"; };
 		002000000000000000000074 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 		0A0000000000000000000001 /* APIContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIContractTests.swift; sourceTree = "<group>"; };
+		0A0000000000000000000010 /* AppRulesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRulesTests.swift; sourceTree = "<group>"; };
 		0A0000000000000000000002 /* ExpensesAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ExpensesAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		0A000000000000000000000E /* Fixtures */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Fixtures; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -582,6 +584,7 @@
 			isa = PBXGroup;
 			children = (
 				0A0000000000000000000001 /* APIContractTests.swift */,
+				0A0000000000000000000010 /* AppRulesTests.swift */,
 			);
 			path = ExpensesAppTests;
 			sourceTree = "<group>";
@@ -792,6 +795,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				0A0000000000000000000003 /* APIContractTests.swift in Sources */,
+				0A0000000000000000000011 /* AppRulesTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

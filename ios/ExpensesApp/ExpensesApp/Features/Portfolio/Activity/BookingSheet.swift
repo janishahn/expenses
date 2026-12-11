@@ -859,7 +859,7 @@ private struct BookingFields: Equatable {
     }
 }
 
-private func bookingCents(_ raw: String) -> Int? {
+func bookingCents(_ raw: String) -> Int? {
     var token = raw.filter { !$0.isWhitespace }
     if token.hasSuffix("€") {
         token.removeLast()
@@ -901,7 +901,7 @@ private func bookingCents(_ raw: String) -> Int? {
     return (Int(digits) ?? 0) * 100 + cents
 }
 
-private func bookingSignedCents(_ raw: String) -> Int? {
+func bookingSignedCents(_ raw: String) -> Int? {
     let trimmed = raw.trimmingCharacters(in: .whitespaces)
     if let first = trimmed.first, first == "-" || first == "\u{2212}" {
         return bookingCents(String(trimmed.dropFirst())).map { -$0 }

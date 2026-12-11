@@ -1392,7 +1392,7 @@ private struct AssistantMarkdownText: View, Equatable {
     }
 }
 
-private enum MarkdownBlock {
+enum MarkdownBlock {
     case paragraph(AttributedString)
     case heading(level: Int, AttributedString)
     case list(rows: [ListRow])
@@ -1436,7 +1436,7 @@ private enum MarkdownBlock {
         }
 
         for rawLine in content.split(separator: "\n", omittingEmptySubsequences: false) {
-            let line = String(rawLine).replacing(#/!\[[^\]]*\]\([^)]*\)/#, with: "").trimmingCharacters(in: .whitespaces)
+            let line = withoutImages(String(rawLine)).trimmingCharacters(in: .whitespaces)
 
             if let code = codeLines {
                 if line.count >= 3, line.allSatisfy({ $0 == "`" }) {
@@ -1492,6 +1492,10 @@ private enum MarkdownBlock {
         flushTable()
         flushQuote()
         return blocks
+    }
+
+    private static func withoutImages(_ line: String) -> String {
+        line.replacing(#/!\[[^\]]*\]\([^)]*\)/#, with: "")
     }
 
     static func plainText(_ content: String) -> String {
