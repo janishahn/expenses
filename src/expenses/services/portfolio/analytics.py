@@ -706,7 +706,173 @@ def _transfer_pairs(ledger: Ledger) -> dict[int, PortfolioTransaction]:
     return pairs
 
 
-def value_series(  # noqa: C901
+@dataclass
+class _DayFlows:
+    measured: int = 0
+    bought: int = 0
+    received: int = 0
+    charged: int = 0
+    at_close: int = 0
+
+
+def _sold_when_first_counted(
+    ledger: Ledger,
+    bookings: list[PortfolioTransaction],
+    counted_from: dict[int, date | None],
+    day: date,
+) -> dict[tuple[int, int], int]:
+    sold: dict[tuple[int, int], int] = defaultdict(int)
+    for txn in bookings:
+        if txn.kind == "sell" and counted_from.get(txn.instrument_id) == day:
+            assert txn.instrument_id is not None
+            assert txn.quantity_e8 is not None
+            ratio = ledger.units(
+                txn.instrument_id, day - timedelta(days=1), txn.account_id
+            ) / ledger.units(txn.instrument_id, day, txn.account_id)
+            sold[(txn.account_id, txn.instrument_id)] += (
+                txn.quantity_e8 * ratio.numerator // ratio.denominator
+            )
+    return sold
+
+
+def _measure_newly_counted(
+    ledger: Ledger,
+    held: dict[tuple[int, int], int],
+    sold: dict[tuple[int, int], int],
+    counted_from: dict[int, date | None],
+    quotes: dict[int, Quote],
+    day: date,
+) -> tuple[int, dict[tuple[int, int], Decimal]]:
+    measured = 0
+    unmeasured_share: dict[tuple[int, int], Decimal] = {}
+    for position, quantity in held.items():
+        if counted_from[position[1]] == day:
+            old_sold = min(quantity, sold.get(position, 0))
+            if old_sold:
+                unmeasured_share[position] = Decimal(old_sold) / sold[position]
+            measured += _worth(
+                ledger,
+                quotes[position[1]],
+                *position,
+                quantity - old_sold,
+                day - timedelta(days=1),
+            )
+    return measured, unmeasured_share
+
+
+def _apply_counted_booking(
+    flows: _DayFlows,
+    txn: PortfolioTransaction,
+    amount: int,
+    unmeasured_share: dict[tuple[int, int], Decimal],
+    exposed: set[tuple[int, int]],
+    at_close_left: dict[tuple[int, int], int],
+) -> None:
+    if (
+        txn.instrument_id is not None
+        and txn.kind in ("dividend", "fee", "tax")
+        and (txn.account_id, txn.instrument_id) not in exposed
+    ):
+        return
+    if txn.kind == "sell":
+        share = unmeasured_share.get((txn.account_id, txn.instrument_id))
+        if share is not None:
+            amount -= int(
+                (amount * share).quantize(Decimal(1), rounding=ROUND_HALF_EVEN)
+            )
+    flows.measured += amount
+    if txn.kind == "buy":
+        flows.bought += amount
+    elif txn.kind == "transfer_in" and txn.sale_id is None:
+        assert txn.quantity_e8 is not None
+        assert txn.instrument_id is not None
+        position = (txn.account_id, txn.instrument_id)
+        kept = min(txn.quantity_e8, at_close_left.get(position, 0))
+        at_close_left[position] = at_close_left.get(position, 0) - kept
+        gone = txn.quantity_e8 - kept
+        early = amount * gone // txn.quantity_e8
+        flows.bought += early
+        flows.at_close += amount - early
+    elif txn.kind in _TRANSFERS:
+        flows.at_close += amount
+    elif amount < 0:
+        flows.received -= amount
+    else:
+        flows.charged += amount
+
+
+def _instrument_worth(
+    ledger: Ledger,
+    held: dict[tuple[int, int], int],
+    transit: dict[int, PortfolioTransaction],
+    quotes: dict[int, Quote],
+    day: date,
+) -> dict[int, int]:
+    worth: dict[int, int] = defaultdict(int)
+    for (account_id, instrument_id), quantity in held.items():
+        if instrument_id in quotes:
+            worth[instrument_id] += _worth(
+                ledger,
+                quotes[instrument_id],
+                account_id,
+                instrument_id,
+                quantity,
+                day,
+            )
+    for out in transit.values():
+        assert out.instrument_id is not None
+        assert out.quantity_e8 is not None
+        if out.instrument_id in quotes:
+            worth[out.instrument_id] += _worth(
+                ledger,
+                quotes[out.instrument_id],
+                out.account_id,
+                out.instrument_id,
+                out.quantity_e8,
+                out.occurred_on,
+            )
+    return worth
+
+
+def _cfd_day(
+    cfds: Cfds, cfds_counted: set[int], flows: _DayFlows, day: date
+) -> tuple[int, int]:
+    cfd_value = -cfds.fees_through(day)
+    cfd_flow = 0
+    for cfd in cfds.positions:
+        if cfd.opened_on > day or (cfd.closed_on is not None and cfd.closed_on < day):
+            continue
+        cfd_worth = cfds.value_cents(cfd, day)
+        if cfd.id not in cfds_counted:
+            margin = cfds.margin_cents(cfd)
+            if cfd_worth is None or margin is None:
+                continue
+            cfds_counted.add(cfd.id)
+            cfd_flow += margin
+            flows.bought += margin
+        assert cfd_worth is not None
+        if cfd.closed_on == day:
+            cfd_flow -= cfd_worth
+            flows.received += cfd_worth
+        else:
+            cfd_value += cfd_worth
+    return cfd_value, cfd_flow
+
+
+def _counted_transfer_pairs(
+    ledger: Ledger, counted_from: dict[int, date | None]
+) -> dict[int, PortfolioTransaction]:
+    left_on = {txn.id: txn.occurred_on for txn in ledger.transactions}
+    return {
+        out_id: arrival
+        for out_id, arrival in _transfer_pairs(ledger).items()
+        if arrival.instrument_id is not None
+        and (first := counted_from[arrival.instrument_id]) is not None
+        and first <= left_on[out_id]
+    }
+
+
+def value_series(
     ledger: Ledger,
     book: PriceBook,
     end: date,
@@ -728,18 +894,11 @@ def value_series(  # noqa: C901
         instrument_id: book.first_on(instrument_id)
         for instrument_id in ledger.instrument_ids
     }
-    left_on = {txn.id: txn.occurred_on for txn in ledger.transactions}
-    pairs = {
-        out_id: arrival
-        for out_id, arrival in _transfer_pairs(ledger).items()
-        if arrival.instrument_id is not None
-        and (first := counted_from[arrival.instrument_id]) is not None
-        and first <= left_on[out_id]
-    }
+    pairs = _counted_transfer_pairs(ledger, counted_from)
     arrived = {arrival.id: out_id for out_id, arrival in pairs.items()}
     transit: dict[int, PortfolioTransaction] = {}
 
-    def paid_in(txn: PortfolioTransaction) -> int:
+    def paid_in(txn: PortfolioTransaction, quotes: dict[int, Quote]) -> int:
         if txn.id in pairs or txn.id in arrived:
             return 0
         return _paid_in(ledger, txn, quotes, sales)
@@ -764,37 +923,18 @@ def value_series(  # noqa: C901
             and (quote := book.quote(instrument_id, day)) is not None
         }
         counted_bookings: list[tuple[PortfolioTransaction, int]] = []
-        measured = 0
-        bought = received = charged = at_close = 0
-        sold: dict[tuple[int, int], int] = defaultdict(int)
-        for txn in bookings.get(day, []):
-            if txn.kind == "sell" and counted_from.get(txn.instrument_id) == day:
-                assert txn.instrument_id is not None
-                assert txn.quantity_e8 is not None
-                ratio = ledger.units(
-                    txn.instrument_id, day - timedelta(days=1), txn.account_id
-                ) / ledger.units(txn.instrument_id, day, txn.account_id)
-                sold[(txn.account_id, txn.instrument_id)] += (
-                    txn.quantity_e8 * ratio.numerator // ratio.denominator
-                )
-        unmeasured_share: dict[tuple[int, int], Decimal] = {}
-        for position, quantity in held.items():
-            if counted_from[position[1]] == day:
-                old_sold = min(quantity, sold.get(position, 0))
-                if old_sold:
-                    unmeasured_share[position] = Decimal(old_sold) / sold[position]
-                entry = _worth(
-                    ledger,
-                    quotes[position[1]],
-                    *position,
-                    quantity - old_sold,
-                    day - timedelta(days=1),
-                )
-                measured += entry
-                at_close += entry
+        flows = _DayFlows()
+        sold = _sold_when_first_counted(
+            ledger, bookings.get(day, []), counted_from, day
+        )
+        newly_measured, unmeasured_share = _measure_newly_counted(
+            ledger, held, sold, counted_from, quotes, day
+        )
+        flows.measured += newly_measured
+        flows.at_close += newly_measured
         for position, waited in list(waiting.items()):
             if counted_from[position[1]] == day:
-                counted_bookings += [(txn, paid_in(txn)) for txn in waited]
+                counted_bookings += [(txn, paid_in(txn, quotes)) for txn in waited]
                 del waiting[position]
         for account_id, instrument_id, quantity in moves.get(day, []):
             held[(account_id, instrument_id)] = quantity
@@ -810,41 +950,11 @@ def value_series(  # noqa: C901
             if txn.id in arrived:
                 transit.pop(arrived[txn.id], None)
             if counted(txn.instrument_id, day):
-                amount = paid_in(txn)
+                amount = paid_in(txn, quotes)
                 counted_bookings.append((txn, amount))
-                if (
-                    txn.instrument_id is not None
-                    and txn.kind in ("dividend", "fee", "tax")
-                    and (txn.account_id, txn.instrument_id) not in exposed
-                ):
-                    continue
-                if txn.kind == "sell":
-                    share = unmeasured_share.get((txn.account_id, txn.instrument_id))
-                    if share is not None:
-                        amount -= int(
-                            (amount * share).quantize(
-                                Decimal(1), rounding=ROUND_HALF_EVEN
-                            )
-                        )
-                measured += amount
-                if txn.kind == "buy":
-                    bought += amount
-                elif txn.kind == "transfer_in" and txn.sale_id is None:
-                    assert txn.quantity_e8 is not None
-                    assert txn.instrument_id is not None
-                    position = (txn.account_id, txn.instrument_id)
-                    kept = min(txn.quantity_e8, at_close_left.get(position, 0))
-                    at_close_left[position] = at_close_left.get(position, 0) - kept
-                    gone = txn.quantity_e8 - kept
-                    early = amount * gone // txn.quantity_e8
-                    bought += early
-                    at_close += amount - early
-                elif txn.kind in _TRANSFERS:
-                    at_close += amount
-                elif amount < 0:
-                    received -= amount
-                else:
-                    charged += amount
+                _apply_counted_booking(
+                    flows, txn, amount, unmeasured_share, exposed, at_close_left
+                )
             else:
                 assert txn.instrument_id is not None
                 waiting[(txn.account_id, txn.instrument_id)].append(txn)
@@ -852,57 +962,16 @@ def value_series(  # noqa: C901
             if held.get(position) == 0 and not any(
                 txn.kind in _TRANSFERS and txn.sale_id not in sales for txn in waited
             ):
-                counted_bookings += [(txn, paid_in(txn)) for txn in waited]
+                counted_bookings += [(txn, paid_in(txn, quotes)) for txn in waited]
                 del waiting[position]
-        worth: dict[int, int] = defaultdict(int)
-        for (account_id, instrument_id), quantity in held.items():
-            if instrument_id in quotes:
-                worth[instrument_id] += _worth(
-                    ledger,
-                    quotes[instrument_id],
-                    account_id,
-                    instrument_id,
-                    quantity,
-                    day,
-                )
-        for out in transit.values():
-            assert out.instrument_id is not None
-            assert out.quantity_e8 is not None
-            if out.instrument_id in quotes:
-                worth[out.instrument_id] += _worth(
-                    ledger,
-                    quotes[out.instrument_id],
-                    out.account_id,
-                    out.instrument_id,
-                    out.quantity_e8,
-                    out.occurred_on,
-                )
-        cfd_value = -cfds.fees_through(day)
-        cfd_flow = 0
-        for cfd in cfds.positions:
-            if cfd.opened_on > day or (
-                cfd.closed_on is not None and cfd.closed_on < day
-            ):
-                continue
-            cfd_worth = cfds.value_cents(cfd, day)
-            if cfd.id not in cfds_counted:
-                margin = cfds.margin_cents(cfd)
-                if cfd_worth is None or margin is None:
-                    continue
-                cfds_counted.add(cfd.id)
-                cfd_flow += margin
-                bought += margin
-            assert cfd_worth is not None
-            if cfd.closed_on == day:
-                cfd_flow -= cfd_worth
-                received += cfd_worth
-            else:
-                cfd_value += cfd_worth
-        measured += cfd_flow
+        worth = _instrument_worth(ledger, held, transit, quotes, day)
+        cfd_value, cfd_flow = _cfd_day(cfds, cfds_counted, flows, day)
+        flows.measured += cfd_flow
         value = sum(worth.values()) + cfd_value
-        base = previous_value + bought
+        base = previous_value + flows.bought
         day_return = (
-            Decimal(value - at_close + received) / (base + charged) - 1
+            Decimal(value - flows.at_close + flows.received) / (base + flows.charged)
+            - 1
             if base > 0
             else None
         )
@@ -911,7 +980,7 @@ def value_series(  # noqa: C901
                 day,
                 value,
                 sum(amount for _, amount in counted_bookings) + cfd_flow,
-                measured,
+                flows.measured,
                 day_return,
                 tuple(counted_bookings),
                 dict(worth) if day in instrument_values_on else None,
