@@ -64,8 +64,6 @@ def test_every_json_response_declares_its_fields() -> None:
 
 
 def test_export_ios_fixtures_covers_every_ios_api_path(tmp_path) -> None:
-    # The exporter seeds its own backend, so it runs apart from this process's app.
-    # It fails on an unexpected status and on an iOS path with no fixture or reason.
     output_dir = tmp_path / "fixtures"
     result = subprocess.run(
         [sys.executable, "-m", "expenses.cli.export_ios_fixtures"]

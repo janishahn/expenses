@@ -1,14 +1,3 @@
-"""Capture the JSON the iOS app decodes, from a seeded throwaway backend.
-
-Usage:
-    uv run export-ios-fixtures [--output-dir DIR]
-
-The backend runs in this process against a temporary data directory seeded with
-`uv run mock-db`'s data, the offline market data, and the stub AI backend that
-the browser tests use. The iOS tests decode every file it writes. Every API path
-in the iOS client gets a fixture or a reason in NO_FIXTURE.
-"""
-
 import argparse
 import json
 import os
@@ -72,7 +61,6 @@ STUB_AI_FEATURE = {
 
 
 def ios_api_paths() -> set[str]:
-    """The iOS client's API paths, with each interpolation as `{}`."""
     paths = set()
     for source in IOS_API_DIR.glob("*.swift"):
         for literal in re.findall(r'"(/api/[^"]*)"', source.read_text()):
@@ -101,7 +89,6 @@ class Capture:
         status: int | None = None,
         **kwargs: Any,
     ) -> Any:
-        """Calls `path` (a route template filled from `kwargs["path"]`) as iOS does."""
         path_args = kwargs.pop("path_args", {})
         response = self.client.request(
             method, path.format(**path_args), headers=self.headers, **kwargs
@@ -947,8 +934,7 @@ def _capture_portfolio(c: Capture, today: date) -> None:
     )
 
 
-def _seed_rule_suggestions() -> None:
-    """Mining needs corrections the seed lacks, so its answers are stored directly."""
+def _store_rule_suggestions_mining_cannot_derive_from_the_seed() -> None:
     from sqlalchemy import select
 
     from expenses.db.models import Category, RuleLLMSuggestion
@@ -1009,7 +995,7 @@ def export_ios_fixtures(output_dir: Path = DEFAULT_OUTPUT_DIR) -> Path:
             raise RuntimeError(f"refusing to seed {get_settings().database_url}")
         if seed(yes=True) != 0:
             raise RuntimeError("seeding failed")
-        _seed_rule_suggestions()
+        _store_rule_suggestions_mining_cannot_derive_from_the_seed()
 
         from fastapi.testclient import TestClient
 
@@ -1037,7 +1023,9 @@ def export_ios_fixtures(output_dir: Path = DEFAULT_OUTPUT_DIR) -> Path:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(
+        description="Capture the JSON the iOS app decodes, from a seeded throwaway backend."
+    )
     parser.add_argument(
         "--output-dir",
         type=Path,
