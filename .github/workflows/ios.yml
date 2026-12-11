@@ -70,15 +70,10 @@ jobs:
         if: steps.changes.outputs.relevant == 'true'
         id: simulator
         run: |
-          udid=$(xcrun simctl list devices available --json | python3 -c '
-          import json, sys
-          devices = json.load(sys.stdin)["devices"]
-          runtimes = sorted(
-              (key for key in devices if ".iOS-" in key),
-              key=lambda key: [int(part) for part in key.rsplit("iOS-", 1)[1].split("-")],
-              reverse=True,
-          )
-          print(next(d["udid"] for key in runtimes for d in devices[key] if d["name"].startswith("iPhone")))
+          udid=$(xcodebuild -showdestinations -project ios/ExpensesApp/ExpensesApp.xcodeproj -scheme ExpensesApp 2>/dev/null | python3 -c '
+          import re, sys
+          found = re.findall(r"platform:iOS Simulator,.*?id:([0-9A-F-]+), OS:([\d.]+), name:iPhone", sys.stdin.read())
+          print(max(found, key=lambda d: [int(p) for p in d[1].split(".")])[0])
           ')
           xcrun simctl list devices | grep "$udid"
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
