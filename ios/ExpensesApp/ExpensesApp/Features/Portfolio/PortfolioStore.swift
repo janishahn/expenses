@@ -20,15 +20,24 @@ final class PortfolioState {
         revision += 1
     }
 
-    fileprivate func watchRefresh(_ refreshing: @escaping @MainActor () async -> Bool) {
+    fileprivate func watchRefresh(_ refreshing: @escaping @MainActor () async -> Bool?) {
         refreshWatch?.cancel()
         refreshWatch = Task { [weak self] in
+            var failures = 0
             repeat {
                 try? await Task.sleep(for: .seconds(2))
                 guard !Task.isCancelled, self != nil else {
                     return
                 }
-            } while await refreshing()
+                guard let busy = await refreshing() else {
+                    failures += 1
+                    continue
+                }
+                guard busy else {
+                    break
+                }
+                failures = 0
+            } while failures < 5
             self?.revision += 1
         }
     }
@@ -114,10 +123,10 @@ extension AppModel {
             return
         }
         portfolio.watchRefresh { [weak self] in
-            guard let self, case .success(true) = await chart({ try await $0.portfolioRefreshing(token: $1) }) else {
-                return false
+            guard let self, case .success(let busy) = await chart({ try await $0.portfolioRefreshing(token: $1) }) else {
+                return nil
             }
-            return true
+            return busy
         }
     }
 

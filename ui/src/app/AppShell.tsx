@@ -9,6 +9,7 @@ import { ServerReceipt } from "../components/ui/ServerReceipt"
 import { showToast } from "../components/ui/toast-store"
 import { apiFetch, serverAnswers } from "./api"
 import { useAuth, useModules } from "./auth"
+import { usePortfolioRefresh } from "./portfolio"
 
 const AddTransactionDialog = lazy(() => import("./AddTransactionDialog"))
 
@@ -79,6 +80,7 @@ function AppShell() {
   }
 
   const modules = useModules()
+  usePortfolioRefresh(modules.portfolio)
   const uncategorizedQuery = useQuery({
     queryKey: ["transactions", "uncategorized", "count"],
     queryFn: () => apiFetch<{ total: number }>("/api/transactions/uncategorized?period=all&limit=1"),

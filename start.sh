@@ -8,6 +8,7 @@ export PATH="$HOME/.local/bin:$PATH"
 export EXPENSES_ENV="${EXPENSES_ENV:-Production}"
 
 exec uv run --no-dev uvicorn expenses.app:app \
+  --workers 1 \
   --host 0.0.0.0 \
   --port "${EXPENSES_HTTP_PORT:-8000}" \
   --proxy-headers \

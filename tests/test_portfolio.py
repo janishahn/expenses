@@ -26,6 +26,7 @@ from expenses.db.models import (
     Instrument,
     InstrumentSplit,
     PortfolioAccount,
+    PortfolioPreference,
     PortfolioTransaction,
     PriceDaily,
     Transaction,
@@ -1348,7 +1349,7 @@ def test_a_security_added_by_isin_is_valued_from_yahoo(
 
 
 def test_the_refresh_status_stays_on_until_the_price_fetch_ends(
-    api_client: TestClient, csrf_headers: dict[str, str], monkeypatch
+    api_client: TestClient, csrf_headers: dict[str, str], db_session, monkeypatch
 ) -> None:
     client, headers = api_client, csrf_headers
     seen: list[bool] = []
@@ -1385,6 +1386,18 @@ def test_the_refresh_status_stays_on_until_the_price_fetch_ends(
     assert client.get("/api/portfolio/refresh-status").json() == {"refreshing": False}
     with pytest.raises(RuntimeError, match="Yahoo broke"):
         book(_OTHER_ISIN)
+    assert client.get("/api/portfolio/refresh-status").json() == {"refreshing": False}
+    assert seen == [True, True]
+
+    client.put("/api/portfolio/preferences", headers=headers, json={"phone_tabs": None})
+    db_session.scalars(select(PortfolioPreference)).one().phone_tabs_json = "{"
+    db_session.commit()
+    with pytest.raises(json.JSONDecodeError):
+        client.put(
+            "/api/portfolio/preferences",
+            headers=headers,
+            json={"benchmark_isin": "IE00B5BMR087"},
+        )
     assert client.get("/api/portfolio/refresh-status").json() == {"refreshing": False}
     assert seen == [True, True]
 

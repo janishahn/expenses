@@ -31,7 +31,7 @@ export function watchPortfolioRefresh(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: REFRESH_KEY })
 }
 
-export function usePortfolioRefresh(): void {
+export function usePortfolioRefresh(enabled: boolean): void {
   const queryClient = useQueryClient()
   useQuery({
     queryKey: REFRESH_KEY,
@@ -42,7 +42,8 @@ export function usePortfolioRefresh(): void {
       }
       return status
     },
-    refetchInterval: (query) => (query.state.data?.refreshing ? 2_000 : false),
+    enabled,
+    refetchInterval: (query) => (query.state.status !== "error" && query.state.data?.refreshing ? 2_000 : false),
   })
 }
 

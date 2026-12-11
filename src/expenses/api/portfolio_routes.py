@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import threading
-from collections import Counter
+import time
 from datetime import date, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Literal, Optional
@@ -104,8 +104,9 @@ _HISTORY_LEAD = timedelta(days=7)
 _WKN_LOOKUP_TIMEOUT = 2.0
 _WKN_LOOKUP_BUDGET = 20.0
 _WKN_ISINS = TypeAdapter(dict[str, str])
-_refreshing: Counter[int] = Counter()
-_refreshing_lock = threading.Lock()
+_REFRESH_STALL_SECONDS = 300.0
+_refreshes: dict[object, tuple[int, float]] = {}
+_refreshes_lock = threading.Lock()
 
 
 def current_user_id(request: Request, db: Session = Depends(get_db)) -> int:
@@ -171,8 +172,9 @@ def update_preferences(
             PortfolioTransaction.user_id == user_id
         )
     )
+    saved = _preferences_out(db, preference)
     _fetch_history_later(db, user_id, [(benchmark, first_booked)], background_tasks)
-    return _preferences_out(db, preference)
+    return saved
 
 
 def _preferences_out(
@@ -378,9 +380,17 @@ def _fetch_history_later(
     ]
     if not instrument_ids:
         return
-    with _refreshing_lock:
-        _refreshing[user_id] += 1
-    background_tasks.add_task(_fetch_histories, db.get_bind(), user_id, instrument_ids)
+    job = object()
+    with _refreshes_lock:
+        now = time.monotonic()
+        for stalled in [
+            key
+            for key, (_, seen) in _refreshes.items()
+            if now - seen > _REFRESH_STALL_SECONDS
+        ]:
+            del _refreshes[stalled]
+        _refreshes[job] = (user_id, now)
+    background_tasks.add_task(_fetch_histories, db.get_bind(), job, instrument_ids)
 
 
 def _needs_history(db: Session, instrument: Instrument, booked_on: date) -> bool:
@@ -399,16 +409,17 @@ def _needs_history(db: Session, instrument: Instrument, booked_on: date) -> bool
 
 
 def _fetch_histories(
-    bind: Engine | Connection, user_id: int, instrument_ids: list[int]
+    bind: Engine | Connection, job: object, instrument_ids: list[int]
 ) -> None:
     try:
         for instrument_id in instrument_ids:
+            with _refreshes_lock:
+                user_id, _ = _refreshes[job]
+                _refreshes[job] = (user_id, time.monotonic())
             _fetch_history(bind, instrument_id)
     finally:
-        with _refreshing_lock:
-            _refreshing[user_id] -= 1
-            if _refreshing[user_id] == 0:
-                del _refreshing[user_id]
+        with _refreshes_lock:
+            _refreshes.pop(job, None)
 
 
 def _fetch_history(bind: Engine | Connection, instrument_id: int) -> None:
@@ -437,8 +448,14 @@ def _fetch_history(bind: Engine | Connection, instrument_id: int) -> None:
 
 @router.get("/refresh-status", response_model=PortfolioRefreshStatusOut)
 def get_refresh_status(user_id: int = Depends(current_user_id)):
-    with _refreshing_lock:
-        return PortfolioRefreshStatusOut(refreshing=user_id in _refreshing)
+    now = time.monotonic()
+    with _refreshes_lock:
+        return PortfolioRefreshStatusOut(
+            refreshing=any(
+                owner == user_id and now - seen <= _REFRESH_STALL_SECONDS
+                for owner, seen in _refreshes.values()
+            )
+        )
 
 
 @router.post("/transactions", response_model=PortfolioTransactionOut)
@@ -1234,17 +1251,6 @@ def commit_portfolio_import(
         for isin in result.holdings:
             day = parsed.holdings.taken_on
             first_booked[isin] = min(first_booked.get(isin, day), day)
-    _fetch_history_later(
-        db,
-        user_id,
-        [
-            (instrument, first_booked[instrument.isin])
-            for instrument in db.scalars(
-                select(Instrument).where(Instrument.isin.in_(first_booked))
-            )
-        ],
-        background_tasks,
-    )
     log_event(
         logger,
         20,
@@ -1254,7 +1260,7 @@ def commit_portfolio_import(
         matched=result.matched_count,
         skipped=len(result.skipped),
     )
-    return PortfolioImportResultOut(
+    committed = PortfolioImportResultOut(
         account_id=account.id,
         imported_count=result.imported_count,
         holdings_imported=result.holdings is not None,
@@ -1266,6 +1272,18 @@ def commit_portfolio_import(
         depot_created=target.account_id is None,
         depot_number_set=number_set,
     )
+    _fetch_history_later(
+        db,
+        user_id,
+        [
+            (instrument, first_booked[instrument.isin])
+            for instrument in db.scalars(
+                select(Instrument).where(Instrument.isin.in_(first_booked))
+            )
+        ],
+        background_tasks,
+    )
+    return committed
 
 
 @router.post("/imports/undo", response_model=StatusOut)
