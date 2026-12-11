@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -63,14 +64,44 @@ def test_every_json_response_declares_its_fields() -> None:
     assert untyped == []
 
 
-def test_export_ios_fixtures_covers_every_ios_api_path(tmp_path) -> None:
-    output_dir = tmp_path / "fixtures"
-    result = subprocess.run(
+def _export_ios_fixtures(output_dir: Path, **env: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
         [sys.executable, "-m", "expenses.cli.export_ios_fixtures"]
         + ["--output-dir", str(output_dir)],
         capture_output=True,
         text=True,
+        env={**os.environ, **env},
+    )
+
+
+def test_export_ios_fixtures_covers_every_ios_api_path_in_isolation(tmp_path) -> None:
+    developer = tmp_path / "developer"
+    kept = developer / "receipts" / "mock" / "receipt.jpg"
+    kept.parent.mkdir(parents=True)
+    kept.write_bytes(b"real receipt")
+    output_dir = tmp_path / "fixtures"
+
+    result = _export_ios_fixtures(
+        output_dir,
+        EXPENSES_DATABASE_URL=f"sqlite:///{developer / 'expenses.db'}",
+        EXPENSES_RECEIPTS_DIR=str(developer / "receipts"),
+        EXPENSES_SQLITE_IMPORT_DIR=str(developer / "imports"),
+        EXPENSES_CSRF_SECRET_FILE=str(developer / "csrf_secret"),
+        EXPENSES_LOG_DIR=str(developer / "logs"),
     )
 
     assert result.returncode == 0, result.stderr[-4000:]
     assert len(list(output_dir.glob("*.json"))) > 100
+    assert [path for path in developer.rglob("*") if path.is_file()] == [kept]
+
+
+def test_export_ios_fixtures_refuses_a_non_empty_output_dir(tmp_path) -> None:
+    output_dir = tmp_path / "fixtures"
+    output_dir.mkdir()
+    (output_dir / "keep.json").write_text("{}")
+
+    result = _export_ios_fixtures(output_dir)
+
+    assert result.returncode != 0
+    assert "refusing to write into the non-empty" in result.stderr
+    assert [path.name for path in output_dir.iterdir()] == ["keep.json"]

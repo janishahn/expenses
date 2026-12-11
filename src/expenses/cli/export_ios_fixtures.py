@@ -3,8 +3,11 @@ import json
 import os
 import re
 import runpy
+import shutil
 import sqlite3
 import tempfile
+import threading
+import time
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -42,6 +45,7 @@ NO_FIXTURE = {
     "/api/portfolio/snapshots/{}": "no body",
     "/api/portfolio/year-summary.csv": "a CSV file",
     "/api/reconciliation/bank-rows/ignore-open": "no body",
+    "/api/reimbursements/allocations/{}": "no body",
     "/api/reports/pdf": "a PDF file",
     "/api/tags/{}/archive": "no body",
     "/api/tags/{}/restore": "no body",
@@ -98,7 +102,6 @@ class Capture:
                 f"{method} {path} answered {response.status_code}: "
                 f"{response.text[:800]}"
             )
-        self.covered.add(_template(path))
         if response.status_code == 204 or not response.content:
             return None
         body = (
@@ -116,6 +119,7 @@ class Capture:
                 json.dumps(body, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
                 encoding="utf-8",
             )
+            self.covered.add(_template(path))
         return body
 
     def get(self, path: str, fixture: str | None = None, **kwargs: Any) -> Any:
@@ -141,6 +145,8 @@ def _legacy_sqlite(path: Path) -> bytes:
             create table recurring_transactions (id integer primary key, amount text not null, category text not null, description text not null, start_date text not null, recurrence_type text not null, interval integer not null, transaction_type text not null, last_processed_date text);
             insert into transactions (amount, category, description, transaction_date, transaction_type)
                 values ('42.50', 'Legacy Food', 'Legacy lunch', '2025-01-03 08:15:00', 'expense');
+            insert into recurring_transactions (amount, category, description, start_date, recurrence_type, interval, transaction_type, last_processed_date)
+                values ('9.99', 'Legacy Food', 'Legacy subscription', '2025-01-01', 'monthly', 1, 'expense', '2025-02-01');
             """
         )
         con.commit()
@@ -203,6 +209,16 @@ def _capture_all(c: Capture, scratch: Path) -> None:
     c.get("/api/admin/ai/models", "admin_ai_models", params={"backend": "local"})
 
     c.get("/api/settings", "settings")
+    c.post(
+        "/api/transactions",
+        json={
+            "date": str(today),
+            "occurred_at": f"{today}T10:00:00",
+            "type": "expense",
+            "amount_cents": 1250,
+            "title": "Fixture kiosk",
+        },
+    )
     c.put(
         "/api/settings/auto-categorization",
         "save_auto_categorization",
@@ -216,6 +232,7 @@ def _capture_all(c: Capture, scratch: Path) -> None:
     )
     c.put(
         "/api/settings/balance-anchors/{id}",
+        "update_balance_anchor",
         path_args={"id": anchor["id"]},
         json={"as_of_at": f"{today}T09:00:00", "balance_cents": 123400},
     )
@@ -313,6 +330,15 @@ def _capture_all(c: Capture, scratch: Path) -> None:
         path_args={"id": suggestions[1]["id"]},
     )
 
+    c.post(
+        "/api/budgets/templates",
+        json={
+            "frequency": "yearly",
+            "category_id": expense_category["id"],
+            "amount_cents": 120000,
+            "starts_on": str(today.replace(month=1, day=1)),
+        },
+    )
     c.get(
         "/api/budgets",
         "budgets",
@@ -629,6 +655,16 @@ def _capture_all(c: Capture, scratch: Path) -> None:
         json={"transaction_id": expense["id"]},
     )
     c.post(
+        "/api/transactions/{id}/durable",
+        path_args={"id": expense["id"]},
+        json={"expected_lifespan_days": 730},
+    )
+    c.get(
+        "/api/transactions/{id}",
+        "transaction_detail_with_bank_row",
+        path_args={"id": expense["id"]},
+    )
+    c.post(
         "/api/reconciliation/bank-rows/{id}/create-transaction",
         "create_transaction_from_bank_row",
         path_args={"id": fixture_rows[1]["id"]},
@@ -655,9 +691,28 @@ def _capture_assistant(c: Capture) -> None:
         "assistant_retry_stream",
         path_args={"id": chat_id},
     )
-    c.call(
-        "GET", "/api/assistant/chats/{id}/stream", status=204, path_args={"id": chat_id}
+    slow_turn = threading.Thread(
+        target=c.post,
+        args=("/api/assistant/messages/stream",),
+        kwargs={"data": {"chat_id": chat_id, "message": "Answer slow"}},
     )
+    slow_turn.start()
+    while not c.get("/api/assistant/chats/{id}", path_args={"id": chat_id})["running"]:
+        time.sleep(0.05)
+    stop = threading.Timer(
+        1.0,
+        c.post,
+        args=("/api/assistant/chats/{id}/stop",),
+        kwargs={"path_args": {"id": chat_id}},
+    )
+    stop.start()
+    c.get(
+        "/api/assistant/chats/{id}/stream",
+        "assistant_follow_stream",
+        path_args={"id": chat_id},
+    )
+    stop.join()
+    slow_turn.join()
     proposal = c.post(
         "/api/assistant/messages/stream",
         "assistant_proposal_stream",
@@ -748,12 +803,15 @@ def _capture_portfolio(c: Capture, today: date) -> None:
     )
     c.put(
         "/api/portfolio/accounts/{id}",
+        "update_portfolio_account",
         path_args={"id": account["id"]},
         json={"name": "Fixture depot 2", "kind": "real"},
     )
     for step in ("archive", "restore"):
         c.post(
-            f"/api/portfolio/accounts/{{id}}/{step}", path_args={"id": account["id"]}
+            f"/api/portfolio/accounts/{{id}}/{step}",
+            f"{step}_portfolio_account",
+            path_args={"id": account["id"]},
         )
     with_snapshots = next(
         (
@@ -799,6 +857,7 @@ def _capture_portfolio(c: Capture, today: date) -> None:
     )
     c.put(
         "/api/portfolio/transactions/{id}",
+        "update_portfolio_transaction",
         path_args={"id": created["id"]},
         json={**booking, "fee_cents": 0, "net_cents": -5000},
     )
@@ -828,6 +887,7 @@ def _capture_portfolio(c: Capture, today: date) -> None:
     cfd = c.post("/api/portfolio/cfds", "portfolio_cfd", json=cfd_body)
     c.put(
         "/api/portfolio/cfds/{id}",
+        "update_portfolio_cfd",
         path_args={"id": cfd["id"]},
         json={**cfd_body, "units_e8": 200_000_000},
     )
@@ -962,6 +1022,38 @@ def _store_rule_suggestions_mining_cannot_derive_from_the_seed() -> None:
         session.commit()
 
 
+def _install_market_with_intraday(market: dict[str, Any]) -> None:
+    import httpx
+
+    from expenses.api import portfolio_cfd_routes, portfolio_routes
+    from expenses.cli.mock_db import demo_close
+    from expenses.core.clock import local_today
+    from expenses.services import market_data
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path != "/v8/finance/spark":
+            return market["_handle"](request)
+        now = int(time.time())
+        series = {}
+        for symbol in request.url.params["symbols"].split(","):
+            security = market["_BY_SYMBOL"].get(symbol)
+            if security is not None:
+                close = float(demo_close(security, local_today()))
+                series[symbol] = {
+                    "timestamp": [now - 1800, now - 900],
+                    "close": [close, round(close * 1.01, 4)],
+                    "previousClose": close,
+                }
+        return httpx.Response(200, json=series)
+
+    def client(**_: float) -> httpx.Client:
+        return httpx.Client(transport=httpx.MockTransport(answer))
+
+    market_data.new_client = client
+    portfolio_routes.new_client = client
+    portfolio_cfd_routes.new_client = client
+
+
 def _png() -> bytes:
     from expenses.cli.mock_db import demo_logo_png
 
@@ -970,11 +1062,21 @@ def _png() -> bytes:
 
 def export_ios_fixtures(output_dir: Path = DEFAULT_OUTPUT_DIR) -> Path:
     output_dir = output_dir.resolve()
+    if (
+        output_dir != DEFAULT_OUTPUT_DIR
+        and output_dir.exists()
+        and any(output_dir.iterdir())
+    ):
+        raise RuntimeError(f"refusing to write into the non-empty {output_dir}")
     with tempfile.TemporaryDirectory(prefix="expenses-ios-fixtures-") as tmp:
         scratch = Path(tmp).resolve()
         data_dir = scratch / "data"
         os.environ.update(
             EXPENSES_DATA_DIR=str(data_dir),
+            EXPENSES_DATABASE_URL=f"sqlite:///{data_dir / 'expenses.db'}",
+            EXPENSES_RECEIPTS_DIR=str(data_dir / "receipts"),
+            EXPENSES_SQLITE_IMPORT_DIR=str(data_dir / "imports"),
+            EXPENSES_CSRF_SECRET_FILE=str(data_dir / "secrets" / "csrf_secret"),
             EXPENSES_LOG_DIR=str(scratch / "logs"),
             EXPENSES_ENV="test",
             EXPENSES_LOG_LEVEL_STDOUT="ERROR",
@@ -983,16 +1085,24 @@ def export_ios_fixtures(output_dir: Path = DEFAULT_OUTPUT_DIR) -> Path:
             EXPENSES_AI_BACKENDS="local",
             EXPENSES_AI_LOCAL_KIND="openai-compatible",
         )
-        os.environ.pop("EXPENSES_DATABASE_URL", None)
         runpy.run_path(str(ROOT / "tests" / "e2e_ai_provider.py"))["install"]()
-        runpy.run_path(str(ROOT / "tests" / "e2e_market_provider.py"))["install"]()
+        _install_market_with_intraday(
+            runpy.run_path(str(ROOT / "tests" / "e2e_market_provider.py"))
+        )
 
         from expenses.cli.mock_db import db_path_from_url, seed
         from expenses.core.config import get_settings
 
-        db_path = db_path_from_url(get_settings().database_url)
-        if db_path is None or not db_path.resolve().is_relative_to(scratch):
-            raise RuntimeError(f"refusing to seed {get_settings().database_url}")
+        settings = get_settings()
+        for path in (
+            db_path_from_url(settings.database_url),
+            settings.data_dir,
+            settings.receipts_dir,
+            settings.sqlite_import_dir,
+            settings.log_dir,
+        ):
+            if path is None or not path.resolve().is_relative_to(scratch):
+                raise RuntimeError(f"refusing to export with {path} outside {scratch}")
         if seed(yes=True) != 0:
             raise RuntimeError("seeding failed")
         _store_rule_suggestions_mining_cannot_derive_from_the_seed()
@@ -1001,24 +1111,29 @@ def export_ios_fixtures(output_dir: Path = DEFAULT_OUTPUT_DIR) -> Path:
 
         import expenses.app as app_main
 
-        output_dir.mkdir(parents=True, exist_ok=True)
-        for stale in output_dir.glob("*.json"):
-            stale.unlink()
+        captured = scratch / "fixtures"
+        captured.mkdir()
         app_main.scheduler_manager.start = lambda: None
         with TestClient(app_main.app) as client:
-            capture = Capture(client, output_dir)
+            capture = Capture(client, captured)
             _capture_all(capture, scratch)
 
-    ios_paths = ios_api_paths()
-    missing = sorted(ios_paths - capture.covered - NO_FIXTURE.keys())
-    if missing:
-        raise RuntimeError(
-            "iOS calls these paths, which have no fixture and no reason in "
-            f"NO_FIXTURE: {missing}"
-        )
-    stale = sorted(NO_FIXTURE.keys() - ios_paths)
-    if stale:
-        raise RuntimeError(f"iOS no longer calls these NO_FIXTURE paths: {stale}")
+        ios_paths = ios_api_paths()
+        missing = sorted(ios_paths - capture.covered - NO_FIXTURE.keys())
+        if missing:
+            raise RuntimeError(
+                "iOS calls these paths, which have no fixture and no reason in "
+                f"NO_FIXTURE: {missing}"
+            )
+        stale = sorted(NO_FIXTURE.keys() - ios_paths)
+        if stale:
+            raise RuntimeError(f"iOS no longer calls these NO_FIXTURE paths: {stale}")
+
+        output_dir.mkdir(parents=True, exist_ok=True)
+        for old in output_dir.glob("*.json"):
+            old.unlink()
+        for fixture in captured.glob("*.json"):
+            shutil.move(fixture, output_dir / fixture.name)
     return output_dir
 
 
