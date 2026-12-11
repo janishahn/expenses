@@ -121,6 +121,47 @@ function fittingLabels(candidates: number[], labels: string[], at: (index: numbe
   return shown
 }
 
+function spacedTicks(ticks: number[], plotWidth: number, n: number) {
+  const gap = plotWidth > 0 && n > 1 ? (40 * (n - 1)) / plotWidth : 0
+  const shown = new Set<number>()
+  let last = -Infinity
+  for (const tick of ticks) {
+    if (tick - last >= gap) {
+      shown.add(tick)
+      last = tick
+    }
+  }
+  return shown
+}
+
+function labelCandidates(n: number, plotWidth: number, xTicks: number[] | undefined, xEvery: number, mark: number | undefined) {
+  const every = plotWidth > 0 && n > 1 ? Math.max(xEvery, Math.ceil((40 * (n - 1)) / plotWidth)) : xEvery
+  const shownTicks = xTicks ? spacedTicks(xTicks, plotWidth, n) : new Set<number>()
+  const labelled = (index: number) => {
+    if (xTicks) return shownTicks.has(index)
+    const offset = (((index - (mark ?? 0)) % every) + every) % every
+    return offset === 0 || (index === n - 1 && offset >= every / 2)
+  }
+  return Array.from({ length: n }, (_, index) => index).filter(labelled)
+}
+
+function paddedRange(values: number[], zero: boolean) {
+  let lo = Math.min(...values)
+  let hi = Math.max(...values)
+  if (zero) {
+    lo = Math.min(lo, 0)
+    hi = Math.max(hi, 0)
+  }
+  const pad = (hi - lo) * 0.08 || Math.max(Math.abs(hi) * 0.08, 1)
+  return { lo: lo - pad, hi: hi + pad }
+}
+
+function xLabelStyle(index: number, n: number, at: number) {
+  if (index === 0) return { left: 0 }
+  if (index === n - 1) return { right: 0 }
+  return { left: `${(at / W) * 100}%`, transform: "translateX(-50%)" }
+}
+
 export type LineSeries = {
   key: string
   values: Array<number | null>
@@ -141,7 +182,6 @@ export type LineBand = {
   stepLo?: boolean
 }
 
-// oxlint-disable-next-line complexity
 export function LineChart({
   labels,
   series,
@@ -189,27 +229,7 @@ export function LineChart({
   const width = useInlineSize(root, n > 0 && values.length > 0)
   if (!n || !values.length) return null
   const plotWidth = width
-  const every = plotWidth > 0 && n > 1 ? Math.max(xEvery, Math.ceil((40 * (n - 1)) / plotWidth)) : xEvery
-  const shownTicks = new Set<number>()
-  if (xTicks) {
-    const gap = plotWidth > 0 && n > 1 ? (40 * (n - 1)) / plotWidth : 0
-    let last = -Infinity
-    for (const tick of xTicks) {
-      if (tick - last >= gap) {
-        shownTicks.add(tick)
-        last = tick
-      }
-    }
-  }
-  let lo = Math.min(...values)
-  let hi = Math.max(...values)
-  if (zero) {
-    lo = Math.min(lo, 0)
-    hi = Math.max(hi, 0)
-  }
-  const pad = (hi - lo) * 0.08 || Math.max(Math.abs(hi) * 0.08, 1)
-  lo -= pad
-  hi += pad
+  const { lo, hi } = paddedRange(values, zero)
   const x = (index: number) => (n > 1 ? 8 + (index / (n - 1)) * (W - 16) : W / 2)
   const y = (value: number) => 6 + (1 - (value - lo) / (hi - lo)) * (H - 12)
   const { ticks, yLabels } = labelTicks(niceTicks(lo, hi, 3), hidden, formatY)
@@ -226,12 +246,7 @@ export function LineChart({
     move(String(index), index, event, true, selectAt(index))
   }
   const active = hover?.item ?? idle
-  const labelled = (index: number) => {
-    if (xTicks) return shownTicks.has(index)
-    const offset = (((index - (mark ?? 0)) % every) + every) % every
-    return offset === 0 || (index === n - 1 && offset >= every / 2)
-  }
-  const candidates = labels.map((_, index) => index).filter(labelled)
+  const candidates = labelCandidates(n, plotWidth, xTicks, xEvery, mark)
   const shownLabels =
     plotWidth > 0
       ? fittingLabels(candidates, labels, (index) => (x(index) / W) * plotWidth, plotWidth, axisFont())
@@ -383,16 +398,7 @@ export function LineChart({
       <div className={s.xlab} aria-hidden="true">
         {labels.map((label, index) =>
           shownLabels.has(index) ? (
-            <span
-              key={index}
-              style={
-                index === 0
-                  ? { left: 0 }
-                  : index === n - 1
-                    ? { right: 0 }
-                    : { left: `${(x(index) / W) * 100}%`, transform: "translateX(-50%)" }
-              }
-            >
+            <span key={index} style={xLabelStyle(index, n, x(index))}>
               {label}
             </span>
           ) : null

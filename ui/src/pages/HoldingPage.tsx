@@ -656,9 +656,88 @@ function holdingMetrics(
 
 type HoldingDialog = { kind: "booking"; booking?: PortfolioTransaction; draft?: BookingDraft } | { kind: "price" } | { kind: "symbol" } | null
 
-// oxlint-disable-next-line complexity
-function HoldingPage() {
+function PendingSplitSheet({
+  split,
+  isin,
+  onBook,
+}: {
+  split: NonNullable<PortfolioHolding["pending_split"]>
+  isin: string
+  onBook: (draft: BookingDraft) => void
+}) {
+  return (
+    <Sheet body="flush">
+      <SettingRow
+        label={
+          <Status icon={WarningIcon} wrap>{t("A {ratio} split on {shortdate} is not booked", { ratio: split.ratio, shortdate: formatShortDate(split.on) })}</Status>
+        }
+      >
+        <Button
+          variant="quiet"
+          onClick={() => {
+            const [numerator, denominator] = split.ratio.split(":").map(Number)
+            onBook({
+              isin,
+              account_id: split.account_ids[0] ?? null,
+              kind: "split",
+              occurred_on: split.on,
+              split_numerator: numerator,
+              split_denominator: denominator,
+            })
+          }}
+        >{t("Book split")}</Button>
+      </SettingRow>
+    </Sheet>
+  )
+}
+
+function UnpricedSheet({ instrument, onOpen }: { instrument: PortfolioInstrument; onOpen: (kind: "price" | "symbol") => void }) {
+  return (
+    <Sheet body="flush">
+      <SettingRow
+        label={
+          <Status icon={WarningIcon} wrap>{t("No price for this security yet")}</Status>
+        }
+      >
+        <Button variant="quiet" onClick={() => onOpen("symbol")}>
+          {instrument.yahoo_symbol ? t("Change symbol") : t("Set symbol")}
+        </Button>
+        <Button variant="quiet" onClick={() => onOpen("price")}>{t("Set price")}</Button>
+      </SettingRow>
+    </Sheet>
+  )
+}
+
+function HoldingMetrics({ metrics }: { metrics: Metric[] }) {
   const isDesktop = useIsDesktop()
+  return isDesktop || metrics.length === 1 ? (
+    <MetricStrip metrics={metrics} />
+  ) : (
+    <SummaryCard lead={metrics[0]} metrics={metrics.slice(1)} details />
+  )
+}
+
+function HoldingDialogs({
+  dialog,
+  instrument,
+  depotId,
+  onClose,
+}: {
+  dialog: HoldingDialog
+  instrument: PortfolioInstrument
+  depotId: number | null
+  onClose: () => void
+}) {
+  return (
+    <>
+      {dialog?.kind === "booking" ? <BookingDialog booking={dialog.booking} draft={dialog.draft} preferredDepot={depotId} onClose={onClose} /> : null}
+      {dialog?.kind === "price" ? <ManualPriceDialog instrument={instrument} onClose={onClose} /> : null}
+      {dialog?.kind === "symbol" ? <SymbolDialog instrument={instrument} onClose={onClose} /> : null}
+    </>
+  )
+}
+
+function HoldingPage() {
   const instrumentId = Number(useParams().instrumentId)
   const [dialog, setDialog] = useState<HoldingDialog>(null)
   const { depotId, setDepotId } = useDepotScope()
@@ -700,7 +779,7 @@ function HoldingPage() {
   if (!Number.isInteger(instrumentId) || isApiErrorStatus(history.error, 404)) {
     return <PanelError title={t("Security")} parents={crumbs} message={t("This security is not in your portfolio.")} returnTo={crumbs[0]} />
   }
-  const loading = history.isLoading || holdings.isLoading || allBookings.isLoading || depots.isLoading || realized.isLoading || dividends.isLoading
+  const loading = [history, holdings, allBookings, depots, realized, dividends].some((query) => query.isLoading)
   if (loading) {
     return (
       <Panel title={t("Security")} parents={crumbs}>
@@ -743,52 +822,9 @@ function HoldingPage() {
         </Menu>
       }
     >
-      {split ? (
-        <Sheet body="flush">
-          <SettingRow
-            label={
-              <Status icon={WarningIcon} wrap>{t("A {ratio} split on {shortdate} is not booked", { ratio: split.ratio, shortdate: formatShortDate(split.on) })}</Status>
-            }
-          >
-            <Button
-              variant="quiet"
-              onClick={() => {
-                const [numerator, denominator] = split.ratio.split(":").map(Number)
-                setDialog({
-                  kind: "booking",
-                  draft: {
-                    isin: instrument.isin,
-                    account_id: split.account_ids[0] ?? null,
-                    kind: "split",
-                    occurred_on: split.on,
-                    split_numerator: numerator,
-                    split_denominator: denominator,
-                  },
-                })
-              }}
-            >{t("Book split")}</Button>
-          </SettingRow>
-        </Sheet>
-      ) : null}
-      {unpriced ? (
-        <Sheet body="flush">
-          <SettingRow
-            label={
-              <Status icon={WarningIcon} wrap>{t("No price for this security yet")}</Status>
-            }
-          >
-            <Button variant="quiet" onClick={() => setDialog({ kind: "symbol" })}>
-              {instrument.yahoo_symbol ? t("Change symbol") : t("Set symbol")}
-            </Button>
-            <Button variant="quiet" onClick={() => setDialog({ kind: "price" })}>{t("Set price")}</Button>
-          </SettingRow>
-        </Sheet>
-      ) : null}
-      {isDesktop || metrics.length === 1 ? (
-        <MetricStrip metrics={metrics} />
-      ) : (
-        <SummaryCard lead={metrics[0]} metrics={metrics.slice(1)} details />
-      )}
+      {split ? <PendingSplitSheet split={split} isin={instrument.isin} onBook={(draft) => setDialog({ kind: "booking", draft })} /> : null}
+      {unpriced ? <UnpricedSheet instrument={instrument} onOpen={(kind) => setDialog({ kind })} /> : null}
+      <HoldingMetrics metrics={metrics} />
       <PriceCard
         instrumentId={instrumentId}
         holding={holding}
@@ -815,9 +851,7 @@ function HoldingPage() {
           onChangeSymbol={() => setDialog({ kind: "symbol" })}
         />
       </CardRow>
-      {dialog?.kind === "booking" ? <BookingDialog booking={dialog.booking} draft={dialog.draft} preferredDepot={depotId} onClose={() => setDialog(null)} /> : null}
-      {dialog?.kind === "price" ? <ManualPriceDialog instrument={instrument} onClose={() => setDialog(null)} /> : null}
-      {dialog?.kind === "symbol" ? <SymbolDialog instrument={instrument} onClose={() => setDialog(null)} /> : null}
+      <HoldingDialogs dialog={dialog} instrument={instrument} depotId={depotId} onClose={() => setDialog(null)} />
     </Panel>
   )
 }

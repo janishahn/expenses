@@ -19,7 +19,63 @@ import { RECEIPT_ACCEPT, downloadFile, type ReceiptFile } from "./receipt-file"
 import { ReceiptViewer } from "./ReceiptViewer"
 import s from "./kit.module.css"
 
-// oxlint-disable-next-line complexity
+function ReceiptSectionAction({
+  count,
+  index,
+  uploading,
+  onAdd,
+}: {
+  count: number
+  index: number
+  uploading: boolean
+  onAdd: () => void
+}) {
+  return (
+    <>
+      {uploading ? (
+        <span className={s.muted}>{t("Uploading…")}</span>
+      ) : count > 1 ? (
+        <span className={clsx(s.muted, s.tab)}>{t("{value} of {length}", { value: index + 1, length: count })}</span>
+      ) : null}
+      <IconButton
+        icon={UploadSimpleIcon}
+        label={uploading ? t("Uploading receipt") : t("Add receipt")}
+        size="small"
+        disabled={uploading}
+        onClick={onAdd}
+      />
+    </>
+  )
+}
+
+function ReceiptDropButton({
+  dragging,
+  uploading,
+  onClick,
+}: {
+  dragging: boolean
+  uploading: boolean
+  onClick: () => void
+}) {
+  const isDesktop = useIsDesktop()
+  return (
+    <button
+      type="button"
+      className={clsx(s.drop, s.dropSmall, dragging && s.dropActive)}
+      disabled={uploading}
+      onClick={onClick}
+    >
+      {isDesktop ? <UploadSimpleIcon aria-hidden="true" /> : <CameraIcon aria-hidden="true" />}
+      {uploading ? t("Uploading…") : isDesktop ? (
+        <span>{t("Drop a receipt or")} <span className={s.link}>{t("choose a file")}</span>
+        </span>
+      ) : (
+        t("Add a receipt")
+      )}
+    </button>
+  )
+}
+
 export function ReceiptSection({
   files,
   onUpload,
@@ -37,7 +93,6 @@ export function ReceiptSection({
   uploading?: boolean
   error?: string | null
 }) {
-  const isDesktop = useIsDesktop()
   const inputRef = useRef<HTMLInputElement | null>(null)
   const replaceTarget = useRef<ReceiptFile | null>(null)
   const [selected, setSelected] = useState(0)
@@ -115,20 +170,7 @@ export function ReceiptSection({
         title={t("Receipts")}
         action={
           files.length ? (
-            <>
-              {uploading ? (
-                <span className={s.muted}>{t("Uploading…")}</span>
-              ) : files.length > 1 ? (
-                <span className={clsx(s.muted, s.tab)}>{t("{value} of {length}", { value: index + 1, length: files.length })}</span>
-              ) : null}
-              <IconButton
-                icon={UploadSimpleIcon}
-                label={uploading ? t("Uploading receipt") : t("Add receipt")}
-                size="small"
-                disabled={uploading}
-                onClick={() => choose(null)}
-              />
-            </>
+            <ReceiptSectionAction count={files.length} index={index} uploading={uploading} onAdd={() => choose(null)} />
           ) : null
         }
       >
@@ -184,20 +226,7 @@ export function ReceiptSection({
             ) : null}
           </>
         ) : (
-          <button
-            type="button"
-            className={clsx(s.drop, s.dropSmall, dragging && s.dropActive)}
-            disabled={uploading}
-            onClick={() => choose(null)}
-          >
-            {isDesktop ? <UploadSimpleIcon aria-hidden="true" /> : <CameraIcon aria-hidden="true" />}
-            {uploading ? t("Uploading…") : isDesktop ? (
-              <span>{t("Drop a receipt or")} <span className={s.link}>{t("choose a file")}</span>
-              </span>
-            ) : (
-              t("Add a receipt")
-            )}
-          </button>
+          <ReceiptDropButton dragging={dragging} uploading={uploading} onClick={() => choose(null)} />
         )}
         {error ? (
           <span role="alert" className={s.errText}>

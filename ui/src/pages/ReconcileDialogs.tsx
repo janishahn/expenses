@@ -287,7 +287,68 @@ const PREVIEW_ERRORS = 5
 
 
 
-// oxlint-disable-next-line complexity
+function StatementPreview({
+  data,
+  file,
+  fresh,
+}: {
+  data: BankStatementPreviewResponse
+  file: File
+  fresh: BankStatementPreviewResponse["rows"]
+}) {
+  const dates = data.rows.map((row) => row.booking_date).sort()
+  return (
+    <>
+      <PropertyList>
+        <Property label={t("Account")}>{data.account_label}</Property>
+        <Property label={t("File")}>{file.name}</Property>
+        {data.errors.length ? null : (
+          <>
+            <Property label={t("Rows")}>{data.rows.length}</Property>
+            {dates.length ? <Property label={t("Dates")}>{formatDateRange(dates[0], dates[dates.length - 1])}</Property> : null}
+            <Property label={t("New")}>{data.new_count}</Property>
+            {data.duplicate_count ? <Property label={t("Already imported")}>{data.duplicate_count}</Property> : null}
+          </>
+        )}
+      </PropertyList>
+      {data.errors.length ? (
+        <>
+          {data.errors.slice(0, PREVIEW_ERRORS).map((message) => (
+            <Status key={message} icon={WarningIcon} tone="bad" wrap>
+              {message}
+            </Status>
+          ))}
+          {data.errors.length > PREVIEW_ERRORS ? (
+            <Status>{((data.errors.length - PREVIEW_ERRORS) === 1 ? t("{count} more problem", { count: (data.errors.length - PREVIEW_ERRORS) }) : t("{count} more problems", { count: (data.errors.length - PREVIEW_ERRORS) }))}</Status>
+          ) : null}
+        </>
+      ) : fresh.length ? (
+        <List
+          flat
+          label={t("New rows")}
+          footer={fresh.length > PREVIEW_ROWS ? <ListFooter>{((fresh.length - PREVIEW_ROWS) === 1 ? t("{count} more row", { count: (fresh.length - PREVIEW_ROWS) }) : t("{count} more rows", { count: (fresh.length - PREVIEW_ROWS) }))}</ListFooter> : null}
+        >
+          {fresh.slice(0, PREVIEW_ROWS).map((row, index) => (
+            <Row key={index} {...PREVIEW_COLUMNS}>
+              <Cell tone="muted">{shortDateLabel(row.booking_date)}</Cell>
+              <Cell>{bankRowTitle(row)}</Cell>
+              <AmountCell>
+                <Amount
+                  cents={Math.abs(row.amount_cents)}
+                  kind={row.amount_cents > 0 ? "income" : "expense"}
+                  currency={row.currency}
+                />
+              </AmountCell>
+            </Row>
+          ))}
+        </List>
+      ) : (
+        <Status>{t("Every row in this file was imported before.")}</Status>
+      )}
+    </>
+  )
+}
+
 export function ImportStatementDialog({
   accounts,
   onClose,
@@ -320,7 +381,6 @@ export function ImportStatementDialog({
   const pending = preview.isPending || commit.isPending
   const data = file ? preview.data : undefined
   const fresh = data ? data.rows.filter((row) => !row.duplicate) : []
-  const dates = data?.rows.map((row) => row.booking_date).sort() ?? []
 
   const chooseFile = (chosen: File) => {
     if (!accountLabel) {
@@ -374,54 +434,7 @@ export function ImportStatementDialog({
       }
     >
       {data && file ? (
-        <>
-          <PropertyList>
-            <Property label={t("Account")}>{data.account_label}</Property>
-            <Property label={t("File")}>{file.name}</Property>
-            {data.errors.length ? null : (
-              <>
-                <Property label={t("Rows")}>{data.rows.length}</Property>
-                {dates.length ? <Property label={t("Dates")}>{formatDateRange(dates[0], dates[dates.length - 1])}</Property> : null}
-                <Property label={t("New")}>{data.new_count}</Property>
-                {data.duplicate_count ? <Property label={t("Already imported")}>{data.duplicate_count}</Property> : null}
-              </>
-            )}
-          </PropertyList>
-          {data.errors.length ? (
-            <>
-              {data.errors.slice(0, PREVIEW_ERRORS).map((message) => (
-                <Status key={message} icon={WarningIcon} tone="bad" wrap>
-                  {message}
-                </Status>
-              ))}
-              {data.errors.length > PREVIEW_ERRORS ? (
-                <Status>{((data.errors.length - PREVIEW_ERRORS) === 1 ? t("{count} more problem", { count: (data.errors.length - PREVIEW_ERRORS) }) : t("{count} more problems", { count: (data.errors.length - PREVIEW_ERRORS) }))}</Status>
-              ) : null}
-            </>
-          ) : fresh.length ? (
-            <List
-              flat
-              label={t("New rows")}
-              footer={fresh.length > PREVIEW_ROWS ? <ListFooter>{((fresh.length - PREVIEW_ROWS) === 1 ? t("{count} more row", { count: (fresh.length - PREVIEW_ROWS) }) : t("{count} more rows", { count: (fresh.length - PREVIEW_ROWS) }))}</ListFooter> : null}
-            >
-              {fresh.slice(0, PREVIEW_ROWS).map((row, index) => (
-                <Row key={index} {...PREVIEW_COLUMNS}>
-                  <Cell tone="muted">{shortDateLabel(row.booking_date)}</Cell>
-                  <Cell>{bankRowTitle(row)}</Cell>
-                  <AmountCell>
-                    <Amount
-                      cents={Math.abs(row.amount_cents)}
-                      kind={row.amount_cents > 0 ? "income" : "expense"}
-                      currency={row.currency}
-                    />
-                  </AmountCell>
-                </Row>
-              ))}
-            </List>
-          ) : (
-            <Status>{t("Every row in this file was imported before.")}</Status>
-          )}
-        </>
+        <StatementPreview data={data} file={file} fresh={fresh} />
       ) : (
         <FieldGrid narrow>
           <Field label={t("Account")}>

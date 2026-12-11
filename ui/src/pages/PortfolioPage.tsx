@@ -313,13 +313,76 @@ function returnTable(performance: PortfolioPerformance) {
   )
 }
 
+function valueTable(plot: Plot, pointValue: (index: number) => ReactNode) {
+  return (
+    <ChartTable
+      label={t("Portfolio value")}
+      columns={plot.invested ? [t("Date"), t("Value"), t("Invested")] : [t("Time"), t("Value")]}
+      rows={plot.values.map((_, index) => ({
+        key: String(index),
+        cells: [plot.pointLabel(index), pointValue(index), ...(plot.invested ? [<Amount cents={plot.invested[index]} />] : [])],
+      }))}
+    />
+  )
+}
+
+function intradayRangeFor(asReturn: boolean, range: ValueRange): "1d" | "5d" | null {
+  if (asReturn) return null
+  if (range === "1d") return "1d"
+  return range === "1w" ? "5d" : null
+}
+
+function returnPointCount(daily: PortfolioPerformance | null): number {
+  return daily && (daily.ttwror !== null || daily.benchmark?.points.length) ? daily.points.length : 0
+}
+
+function valueEmptyText(showsReturn: boolean, waiting: boolean, failed: boolean, range: ValueRange): string {
+  if (showsReturn) return t("No return in this range")
+  if (waiting) return t("Loading…")
+  if (failed) return t("Values are unavailable")
+  return range === "1d" ? t("No prices today yet") : t("No values in this range")
+}
+
+function returnLegend(benchmark: string | null): LegendEntry[] {
+  return [
+    { key: "portfolio", label: <Term {...term("Time-weighted return")} />, color: "var(--ink)", mark: "line" },
+    ...(benchmark
+      ? [{ key: "benchmark", label: <Term label={t("{benchmark}, price", { benchmark })} definition={TERMS.Comparison} />, color: BENCHMARK_COLOR, mark: "line" as const }]
+      : []),
+  ]
+}
+
+function returnLead(daily: PortfolioPerformance, benchmark: string | null) {
+  const benchmarkEnd = benchmark ? returnPlot(daily).benchmark.at(-1) : null
+  return {
+    value: daily.ttwror === null ? "–" : signedPercent(daily.ttwror * 100),
+    detail: benchmark !== null && benchmarkEnd != null ? t("against {change} for {benchmark}, price", { change: signedPercent(benchmarkEnd), benchmark }) : undefined,
+  }
+}
+
+function valueChartData(
+  range: ValueRange,
+  asReturn: boolean,
+  intradayRange: "1d" | "5d" | null,
+  intraday: UseQueryResult<PortfolioIntraday>,
+  performance: UseQueryResult<PortfolioPerformance>,
+) {
+  const intradayPoints = intradayRange ? intraday.data?.points : undefined
+  const daily = performance.data && range !== "1d" ? performance.data : null
+  const plot = intradayPoints?.length ? intradayPlot(thinned(intradayPoints)) : daily && !asReturn ? dailyPlot(thinned(daily.points)) : null
+  const source = intradayRange === "1d" || intradayPoints?.length ? intraday : performance
+  const waiting = intraday.isLoading || performance.isLoading
+  const points = asReturn ? returnPointCount(daily) : (plot?.values.length ?? 0)
+  const empty = points ? undefined : valueEmptyText(asReturn && daily !== null, waiting, source.isError, range)
+  return { daily, plot, points, empty }
+}
+
 const CHART_OPTIONS = (range: ValueRange) =>
   [
     { value: "value", label: t("Value") },
     { value: "return", label: t("Return"), disabled: range === "1d" },
   ] as const
 
-// oxlint-disable-next-line complexity
 function ValueCard({
   holdings,
   depotId,
@@ -341,7 +404,7 @@ function ValueCard({
 }) {
   const isDesktop = useIsDesktop()
   const asReturn = wantsReturn && range !== "1d"
-  const intradayRange = asReturn ? null : range === "1d" ? "1d" : range === "1w" ? "5d" : null
+  const intradayRange = intradayRangeFor(asReturn, range)
   const intraday = useQuery({
     queryKey: [...PORTFOLIO_KEY, "intraday", intradayRange, depotId],
     queryFn: () => apiFetch<PortfolioIntraday>(`/api/portfolio/intraday?${query({ range: intradayRange, depot_id: depotId })}`),
@@ -349,48 +412,15 @@ function ValueCard({
     placeholderData: undefined,
   })
 
-  const intradayPoints = intradayRange ? intraday.data?.points : undefined
-  const daily = performance.data && range !== "1d" ? performance.data : null
-  const plot = intradayPoints?.length ? intradayPlot(thinned(intradayPoints)) : daily && !asReturn ? dailyPlot(thinned(daily.points)) : null
-  const source = intradayRange === "1d" || intradayPoints?.length ? intraday : performance
-  const waiting = intraday.isLoading || performance.isLoading
-  const points = asReturn
-    ? daily && (daily.ttwror !== null || daily.benchmark?.points.length)
-      ? daily.points.length
-      : 0
-    : (plot?.values.length ?? 0)
-  const empty = points
-    ? undefined
-    : asReturn && daily
-      ? t("No return in this range")
-      : waiting
-      ? t("Loading…")
-      : source.isError
-        ? t("Values are unavailable")
-        : range === "1d"
-          ? t("No prices today yet")
-          : t("No values in this range")
+  const { daily, plot, points, empty } = valueChartData(range, asReturn, intradayRange, intraday, performance)
 
   const pointValue = (index: number) => (plot ? <PointValue plot={plot} index={index} holdings={holdings} /> : null)
   const benchmark = daily?.benchmark ? benchmarkName(daily.benchmark.instrument) : null
-  const legend: LegendEntry[] = asReturn
-    ? [
-        { key: "portfolio", label: <Term {...term("Time-weighted return")} />, color: "var(--ink)", mark: "line" },
-        ...(benchmark
-          ? [{ key: "benchmark", label: <Term label={t("{benchmark}, price", { benchmark })} definition={TERMS.Comparison} />, color: BENCHMARK_COLOR, mark: "line" as const }]
-          : []),
-      ]
-    : plot?.invested
-      ? valueLegend(plot.values, plot.invested)
-      : []
-  const benchmarkEnd = asReturn && daily && benchmark ? returnPlot(daily).benchmark.at(-1) : null
+  const legend = asReturn ? returnLegend(benchmark) : plot?.invested ? valueLegend(plot.values, plot.invested) : []
   const invested = !asReturn && plot?.invested?.length ? <>{t("Invested")} <Amount cents={plot.invested[plot.invested.length - 1]} /></> : null
   const lead =
     asReturn && daily && points
-      ? {
-          value: daily.ttwror === null ? "–" : signedPercent(daily.ttwror * 100),
-          detail: benchmark !== null && benchmarkEnd != null ? t("against {change} for {benchmark}, price", { change: signedPercent(benchmarkEnd), benchmark }) : undefined,
-        }
+      ? returnLead(daily, benchmark)
       : invested && !isDesktop
         ? { note: invested }
         : undefined
@@ -412,20 +442,7 @@ function ValueCard({
       legend={legend}
       legendAction={asReturn ? compare : undefined}
       empty={empty}
-      table={
-        asReturn && daily ? (
-          returnTable(daily)
-        ) : plot ? (
-          <ChartTable
-            label={t("Portfolio value")}
-            columns={plot.invested ? [t("Date"), t("Value"), t("Invested")] : [t("Time"), t("Value")]}
-            rows={plot.values.map((_, index) => ({
-              key: String(index),
-              cells: [plot.pointLabel(index), pointValue(index), ...(plot.invested ? [<Amount cents={plot.invested[index]} />] : [])],
-            }))}
-          />
-        ) : null
-      }
+      table={asReturn && daily ? returnTable(daily) : plot ? valueTable(plot, pointValue) : null}
     >
       {(focus) =>
         asReturn && daily ? (

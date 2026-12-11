@@ -1,7 +1,7 @@
 import { formatLocale, t } from "../i18n/messages"
 import { categoryLabel } from "../app/categories"
-import { useState, type FormEvent } from "react"
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useState, type FormEvent, type ReactNode } from "react"
+import { useMutation, useQuery, useQueryClient, type QueryClient, type UseQueryResult } from "@tanstack/react-query"
 import type { Icon } from "@phosphor-icons/react"
 import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react/ArrowCounterClockwise"
 import { CalendarBlankIcon } from "@phosphor-icons/react/CalendarBlank"
@@ -616,7 +616,511 @@ function LeftOrOver({ remaining }: { remaining: number }) {
   )
 }
 
-// oxlint-disable-next-line complexity
+function budgetRequest(kind: Kind, row: BudgetRow, data: BudgetResponse, cents: number, range: "period" | "later"): BudgetRequest {
+  return kind === "month" && range === "period"
+    ? {
+        path: "/api/budgets/overrides",
+        body: {
+          year: Number(data.month_value.slice(0, 4)),
+          month: Number(data.month_value.slice(5, 7)),
+          category_id: row.scope_category_id,
+          amount_cents: cents,
+        },
+      }
+    : {
+        path: "/api/budgets/templates/apply-from",
+        body: {
+          frequency: kind === "month" ? "monthly" : "yearly",
+          category_id: row.scope_category_id,
+          amount_cents: cents,
+          starts_on: kind === "month" ? `${data.month_value}-01` : `${data.year_value}-01-01`,
+        },
+      }
+}
+
+function BudgetPeekMenu({
+  kind,
+  row,
+  template,
+  monthLabel,
+  compare,
+  onCompareChange,
+  onRemove,
+  onRemoveTemplate,
+  onClose,
+}: {
+  kind: Kind
+  row: BudgetRow
+  template: BudgetTemplateRow | null
+  monthLabel: string
+  compare: boolean
+  onCompareChange: (compare: boolean) => void
+  onRemove: (path: string, onSuccess?: () => void) => void
+  onRemoveTemplate: (id: number) => void
+  onClose: () => void
+}) {
+  return (
+    <>
+      {kind === "month" ? (
+        <>
+          <MenuItem icon={ClockCounterClockwiseIcon} checked={compare} onSelect={() => onCompareChange(!compare)}>{t("Compare previous month")}</MenuItem>
+          <MenuSeparator />
+        </>
+      ) : null}
+      {row.source === "override" ? (
+        template ? (
+          <MenuItem icon={ArrowCounterClockwiseIcon} onSelect={() => onRemove(`/api/budgets/overrides/${row.source_id}`)}>{t("Reset to usual")} <Amount cents={template.amount_cents} />
+          </MenuItem>
+        ) : (
+          <MenuItem
+            icon={TrashIcon}
+            danger
+            onSelect={() => onRemove(`/api/budgets/overrides/${row.source_id}`, onClose)}
+          >{t("Remove {monthLabel} budget", { monthLabel })}</MenuItem>
+        )
+      ) : (
+        <MenuItem icon={TrashIcon} danger onSelect={() => onRemoveTemplate(row.source_id)}>{t("Remove budget")}</MenuItem>
+      )}
+    </>
+  )
+}
+
+function BudgetPeekProperties({
+  kind,
+  row,
+  template,
+  progress,
+  inProgress,
+  rowSpent,
+  peekKey,
+  periodLabel,
+  monthLabel,
+  request,
+}: {
+  kind: Kind
+  row: BudgetRow
+  template: BudgetTemplateRow | null
+  progress: BudgetProgressRow | undefined
+  inProgress: boolean
+  rowSpent: number
+  peekKey: string | null
+  periodLabel: string
+  monthLabel: string
+  request: (cents: number, range: "period" | "later") => BudgetRequest
+}) {
+  return (
+    <PropertyList>
+      <Property label={t("Amount")} editable>
+        <AmountEditor
+          key={`${peekKey}-${row.amount_cents}`}
+          kind={kind}
+          row={row}
+          periodLabel={periodLabel}
+          request={request}
+        />
+      </Property>
+      {template && row.source === "override" ? (
+        <Property label={t("Usually")}>
+          <Amount cents={template.amount_cents} />
+        </Property>
+      ) : null}
+      <Property label={t("Repeats")}>
+        {kind === "year" ? t("Every year") : row.source === "override" && !template ? t("Only {monthLabel}", { monthLabel }) : t("Every month")}
+      </Property>
+      {template ? (
+        <Property label={t("Started")}>
+          {kind === "year" ? template.starts_on.slice(0, 4) : MONTH_SHORT.format(monthDate(template.starts_on.slice(0, 7)))}
+        </Property>
+      ) : null}
+      {template?.ends_on ? (
+        <Property label={t("Ends")}>
+          {kind === "year" ? template.ends_on.slice(0, 4) : MONTH_SHORT.format(monthDate(template.ends_on.slice(0, 7)))}
+        </Property>
+      ) : null}
+      {progress && inProgress ? (
+        <Property label={t("Projected")}>
+          <Amount cents={progress.projected_total_cents} tone={overPace(progress.projected_total_cents, row.amount_cents) ? "over" : undefined} />
+        </Property>
+      ) : null}
+      {progress && progress.remaining_cents > 0 && progress.days_remaining > 0 ? (
+        <Property label={t("Allowance")}>
+          <span>
+            <Amount cents={progress.daily_remaining_cents} decimals={false} /> {t("per day")}</span>
+        </Property>
+      ) : null}
+      {kind === "year" ? (
+        <Property label={row.amount_cents - rowSpent < 0 ? t("Over") : t("Left")}>
+          <Amount cents={Math.abs(row.amount_cents - rowSpent)} tone={row.amount_cents - rowSpent < 0 ? "over" : undefined} />
+        </Property>
+      ) : null}
+    </PropertyList>
+  )
+}
+
+function BudgetPaceSections({
+  burndown,
+  month,
+  elapsed,
+  projected,
+}: {
+  burndown: UseQueryResult<BurndownResponse>
+  month: string
+  elapsed: number
+  projected: number | null
+}) {
+  const data = burndown.data
+  return (
+    <>
+      <PeekSection title={t("Pace")}>
+        {data ? (
+          <PaceChart
+            data={data}
+            month={month}
+            elapsed={elapsed}
+            projected={projected}
+            height={110}
+            xEvery={10}
+          />
+        ) : burndown.isError ? (
+          <EmptyState inline>{t("The pace chart is unavailable")}</EmptyState>
+        ) : (
+          <ChartLoading height={110} />
+        )}
+      </PeekSection>
+      <PeekSection title={t("Top spending days")}>
+        {data?.top_spending_days.length ? (
+          <List flat label={t("Top spending days")}>
+            {data.top_spending_days.map((day) => (
+              <Row key={day.day} columns={TOP_DAY_COLUMNS}>
+                <Cell tone="muted">
+                  {dayLabel(`${month.slice(0, 7)}-${String(day.day).padStart(2, "0")}`)}
+                </Cell>
+                <Cell>{day.transactions.map((transaction) => transaction.title || t("Untitled")).join(", ")}</Cell>
+                <Cell align="right">
+                  <Amount cents={day.total_cents} kind="expense" />
+                </Cell>
+              </Row>
+            ))}
+          </List>
+        ) : data ? (
+          <EmptyState inline>{t("No spending yet")}</EmptyState>
+        ) : null}
+      </PeekSection>
+    </>
+  )
+}
+
+function BudgetPeek({
+  kind,
+  row,
+  data,
+  peekKey,
+  monthLabel,
+  templates,
+  progressByScope,
+  yearlySpent,
+  monthSpent,
+  categoriesById,
+  elapsed,
+  inProgress,
+  compare,
+  onCompareChange,
+  burndown,
+  onRemove,
+  onClose,
+}: {
+  kind: Kind
+  row: BudgetRow
+  data: BudgetResponse
+  peekKey: string | null
+  monthLabel: string
+  templates: Map<string, BudgetTemplateRow>
+  progressByScope: Map<string, BudgetProgressRow>
+  yearlySpent: Map<string, number>
+  monthSpent: number
+  categoriesById: Map<number, BudgetCategory>
+  elapsed: number
+  inProgress: boolean
+  compare: boolean
+  onCompareChange: (compare: boolean) => void
+  burndown: UseQueryResult<BurndownResponse>
+  onRemove: (path: string, onSuccess?: () => void) => void
+  onClose: () => void
+}) {
+  const scope = scopeKey(row.scope_category_id)
+  const category = row.scope_category_id === null ? undefined : categoriesById.get(row.scope_category_id)
+  const template = templates.get(scope) ?? null
+  const progress = kind === "month" ? progressByScope.get(scope) : undefined
+  const rowSpent = kind === "month" ? monthSpent : (yearlySpent.get(scope) ?? 0)
+  const removeTemplate = async (id: number) => {
+    if (
+      await confirmDialog({
+        title: t("Remove the {scopeLabel} budget?", { scopeLabel: categoryLabel(row.scope_label) }),
+        description: t("It is removed from every period it applies to."),
+        confirmLabel: t("Remove"),
+        tone: "danger",
+      })
+    ) {
+      onRemove(`/api/budgets/templates/${id}`, onClose)
+    }
+  }
+  return (
+    <Peek
+      parent={t("Budgets")}
+      title={categoryLabel(row.scope_label)}
+      onClose={onClose}
+      menu={
+        <BudgetPeekMenu
+          kind={kind}
+          row={row}
+          template={template}
+          monthLabel={monthLabel}
+          compare={compare}
+          onCompareChange={onCompareChange}
+          onRemove={onRemove}
+          onRemoveTemplate={(id) => void removeTemplate(id)}
+          onClose={onClose}
+        />
+      }
+    >
+      <PeekHeadline
+        glyph={
+          row.scope_category_id === null ? undefined : (
+            <CategoryGlyph color={category?.color} icon={category?.icon} name={row.scope_label} />
+          )
+        }
+        title={categoryLabel(row.scope_label)}
+        figure={<Amount cents={rowSpent} />}
+        detail={
+          <>{t("of")} <Amount cents={row.amount_cents} />
+          </>
+        }
+      />
+      <BudgetPeekProperties
+        kind={kind}
+        row={row}
+        template={template}
+        progress={progress}
+        inProgress={inProgress}
+        rowSpent={rowSpent}
+        peekKey={peekKey}
+        periodLabel={kind === "month" ? monthLabel : String(data.year_value)}
+        monthLabel={monthLabel}
+        request={(cents, range) => budgetRequest(kind, row, data, cents, range)}
+      />
+      {kind === "month" ? (
+        <BudgetPaceSections
+          burndown={burndown}
+          month={data.month_value}
+          elapsed={elapsed}
+          projected={progress && inProgress ? progress.projected_total_cents : null}
+        />
+      ) : null}
+    </Peek>
+  )
+}
+
+function monthPeekScope(target: { kind: Kind; row: BudgetRow } | null): string | null {
+  return target?.kind === "month" ? scopeKey(target.row.scope_category_id) : null
+}
+
+function elapsedDays(data: BudgetResponse, now: Date): number {
+  return data.progress[0]?.days_elapsed ?? daysElapsed(data.month_value, now)
+}
+
+function fallbackMonth(data: BudgetResponse | undefined, now: Date): string {
+  return data?.month_value ?? currentMonth(now)
+}
+
+function sum(rows: BudgetRow[], value: (row: BudgetRow) => number): number {
+  return rows.reduce((total, row) => total + value(row), 0)
+}
+
+function budgetTotals(
+  overall: BudgetRow | undefined,
+  overallProgress: BudgetProgressRow | undefined,
+  categoryBudgets: BudgetRow[],
+  progressByScope: Map<string, BudgetProgressRow>,
+  spentFor: (row: BudgetRow) => number,
+) {
+  const allocation = overall?.amount_cents ?? sum(categoryBudgets, (row) => row.amount_cents)
+  const spent = overallProgress?.spent_cents ?? sum(categoryBudgets, spentFor)
+  const remaining = overallProgress?.remaining_cents ?? allocation - spent
+  const projected =
+    overallProgress?.projected_total_cents ??
+    sum(categoryBudgets, (row) => progressByScope.get(scopeKey(row.scope_category_id))?.projected_total_cents ?? 0)
+  return { allocation, spent, remaining, projected }
+}
+
+function budgetMetrics({
+  overall,
+  excludedTags,
+  categoryCount,
+  allocation,
+  spent,
+  remaining,
+  projected,
+  daysRemaining,
+  inProgress,
+}: {
+  overall: boolean
+  excludedTags: TagsResponse["tags"]
+  categoryCount: number
+  allocation: number
+  spent: number
+  remaining: number
+  projected: number
+  daysRemaining: number
+  inProgress: boolean
+}): Metric[] {
+  return [
+    {
+      label: overall ? t("Overall budget") : t("Category budgets"),
+      value: <Amount cents={allocation} />,
+      detail: overall
+        ? excludedTags.length === 0
+          ? t("All expense categories")
+          : excludedTags.length === 1
+            ? t("Excludes {value}", { value: excludedTags[0].name })
+            : t("Excludes {length} tags", { length: excludedTags.length })
+        : `${categoryCount} ${categoryCount === 1 ? "category" : "categories"}`,
+    },
+    {
+      label: t("Spent"),
+      value: <Amount cents={spent} />,
+      detail: allocation ? t("{share} used", { share: formatPercent((100 * spent) / allocation) }) : undefined,
+    },
+    {
+      label: remaining < 0 ? t("Over") : t("Left"),
+      value: <Amount cents={Math.abs(remaining)} tone={remaining < 0 ? "over" : undefined} />,
+      detail:
+        remaining > 0 && daysRemaining > 0 ? (
+          <>
+            <Amount cents={Math.round(remaining / daysRemaining)} decimals={false} /> {t("per day")}</>
+        ) : undefined,
+    },
+    ...(inProgress
+      ? [
+          {
+            label: t("Projected"),
+            value: <Amount cents={projected} tone={overPace(projected, allocation) ? "over" : undefined} />,
+            detail: overPace(projected, allocation) ? t("Over pace") : t("On pace"),
+          },
+        ]
+      : []),
+  ]
+}
+
+function BudgetList({
+  categoryBudgets,
+  yearlyBudgets,
+  annualTotals,
+  spentFor,
+  yearlySpent,
+  monthLabel,
+  yearValue,
+  inactiveTemplates,
+  budgetRow,
+  onRemoveTemplate,
+}: {
+  categoryBudgets: BudgetRow[]
+  yearlyBudgets: BudgetRow[]
+  annualTotals: BudgetRow[]
+  spentFor: (row: BudgetRow) => number
+  yearlySpent: Map<string, number>
+  monthLabel: string
+  yearValue: number
+  inactiveTemplates: BudgetTemplateRow[]
+  budgetRow: (kind: Kind, row: BudgetRow) => ReactNode
+  onRemoveTemplate: (id: number) => void
+}) {
+  return (
+    <List scroll={false} label={t("Budgets")}>
+      <DayBand
+        label={t("Monthly")}
+        end={
+          categoryBudgets.length ? (
+            <SpentAgainst spent={sum(categoryBudgets, spentFor)} amount={sum(categoryBudgets, (row) => row.amount_cents)} />
+          ) : undefined
+        }
+      />
+      {categoryBudgets.length ? (
+        categoryBudgets.map((row) => budgetRow("month", row))
+      ) : (
+        <Row columns={EMPTY_BAND_COLUMNS}>
+          <span />
+          <Cell tone="muted">{t("No category budgets for {monthLabel}", { monthLabel })}</Cell>
+        </Row>
+      )}
+      <DayBand
+        label={t("Annual")}
+        end={
+          yearlyBudgets.length ? (
+            <SpentAgainst
+              spent={sum(annualTotals, (row) => yearlySpent.get(scopeKey(row.scope_category_id)) ?? 0)}
+              amount={sum(annualTotals, (row) => row.amount_cents)}
+            />
+          ) : undefined
+        }
+      />
+      {yearlyBudgets.length ? (
+        yearlyBudgets.map((row) => budgetRow("year", row))
+      ) : (
+        <Row columns={EMPTY_BAND_COLUMNS}>
+          <span />
+          <Cell tone="muted">{t("No annual budgets for {yearValue}", { yearValue })}</Cell>
+        </Row>
+      )}
+      {inactiveTemplates.length ? (
+        <>
+          <DayBand label={t("Ended and future")} />
+          {inactiveTemplates.map((template) => {
+            const label = categoryLabel(template.category?.name) ?? t("All expense categories")
+            const yearlyTemplate = template.frequency === "yearly"
+            const period = (date: string) =>
+              yearlyTemplate ? date.slice(0, 4) : MONTH_SHORT.format(monthDate(date.slice(0, 7)))
+            return (
+              <Row key={template.id} {...INACTIVE_COLUMNS} dim label={label}>
+                <CategoryGlyph color={template.category?.color} icon={template.category?.icon} name={label} />
+                <Cell
+                  detail={
+                    <>
+                      <Amount cents={template.amount_cents} decimals={false} /> {yearlyTemplate ? t("per year") : t("per month")}{" "}
+                      {template.ends_on
+                        ? t("from {start} to {end}", { start: period(template.starts_on), end: period(template.ends_on) })
+                        : t("from {start}", { start: period(template.starts_on) })}
+                    </>
+                  }
+                >
+                  {label}
+                </Cell>
+                <RowActions>
+                  <IconButton
+                    icon={TrashIcon}
+                    size="small"
+                    label={t("Remove the {label} budget", { label })}
+                    onClick={async () => {
+                      if (
+                        await confirmDialog({
+                          title: t("Remove the {label} budget?", { label }),
+                          confirmLabel: t("Remove"),
+                          tone: "danger",
+                        })
+                      ) {
+                        onRemoveTemplate(template.id)
+                      }
+                    }}
+                  />
+                </RowActions>
+              </Row>
+            )
+          })}
+        </>
+      ) : null}
+    </List>
+  )
+}
+
 function BudgetsPage() {
   useRedrawOnPrivacyChange()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -647,7 +1151,7 @@ function BudgetsPage() {
     const row = rows.find((entry) => scopeKey(entry.scope_category_id) === scope)
     return row ? { kind: kind as Kind, row } : null
   })()
-  const peekScope = peekTarget?.kind === "month" ? scopeKey(peekTarget.row.scope_category_id) : null
+  const peekScope = monthPeekScope(peekTarget)
   const peekBurndown = useBurndown(month, peekScope, compareInPeek)
 
   const remove = useMutation({
@@ -656,7 +1160,7 @@ function BudgetsPage() {
   })
 
   const setMonth = (next: string) => setSearchParams(buildSearchParams(searchParams, { month: next, peek: null }))
-  const shownMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : (data?.month_value ?? currentMonth(now))
+  const shownMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : fallbackMonth(data, now)
   const viewRow = (
     <ViewRow>
       <MonthPicker value={shownMonth} onChange={setMonth} loading={isPlaceholderData} />
@@ -683,7 +1187,7 @@ function BudgetsPage() {
 
   const monthLabel = MONTH_LONG.format(monthDate(data.month_value))
   const daysInMonth = monthDays(data.month_value)
-  const elapsed = data.progress[0]?.days_elapsed ?? daysElapsed(data.month_value, now)
+  const elapsed = elapsedDays(data, now)
   const inProgress = elapsed > 0 && elapsed < daysInMonth
   const categoriesById = new Map(data.categories.map((category) => [category.id, category]))
   const progressByScope = new Map(data.progress.map((row) => [scopeKey(row.scope_category_id), row]))
@@ -699,52 +1203,21 @@ function BudgetsPage() {
   const annualTotals = overallYearly ? [overallYearly] : data.yearly_budgets
   const overallProgress = progressByScope.get("overall")
   const spentFor = (row: BudgetRow) => progressByScope.get(scopeKey(row.scope_category_id))?.spent_cents ?? 0
-  const sum = (rows: BudgetRow[], value: (row: BudgetRow) => number) => rows.reduce((total, row) => total + value(row), 0)
-  const allocation = overall?.amount_cents ?? sum(categoryBudgets, (row) => row.amount_cents)
-  const spent = overallProgress?.spent_cents ?? sum(categoryBudgets, spentFor)
-  const remaining = overallProgress?.remaining_cents ?? allocation - spent
-  const projected =
-    overallProgress?.projected_total_cents ??
-    sum(categoryBudgets, (row) => progressByScope.get(scopeKey(row.scope_category_id))?.projected_total_cents ?? 0)
+  const { allocation, spent, remaining, projected } = budgetTotals(overall, overallProgress, categoryBudgets, progressByScope, spentFor)
   const daysRemaining = daysInMonth - elapsed
   const hasBudgets = data.budgets.length > 0 || data.yearly_budgets.length > 0
 
-  const metrics: Metric[] = [
-    {
-      label: overall ? t("Overall budget") : t("Category budgets"),
-      value: <Amount cents={allocation} />,
-      detail: overall
-        ? excludedTags.length === 0
-          ? t("All expense categories")
-          : excludedTags.length === 1
-            ? t("Excludes {value}", { value: excludedTags[0].name })
-            : t("Excludes {length} tags", { length: excludedTags.length })
-        : `${categoryBudgets.length} ${categoryBudgets.length === 1 ? "category" : "categories"}`,
-    },
-    {
-      label: t("Spent"),
-      value: <Amount cents={spent} />,
-      detail: allocation ? t("{share} used", { share: formatPercent((100 * spent) / allocation) }) : undefined,
-    },
-    {
-      label: remaining < 0 ? t("Over") : t("Left"),
-      value: <Amount cents={Math.abs(remaining)} tone={remaining < 0 ? "over" : undefined} />,
-      detail:
-        remaining > 0 && daysRemaining > 0 ? (
-          <>
-            <Amount cents={Math.round(remaining / daysRemaining)} decimals={false} /> {t("per day")}</>
-        ) : undefined,
-    },
-    ...(inProgress
-      ? [
-          {
-            label: t("Projected"),
-            value: <Amount cents={projected} tone={overPace(projected, allocation) ? "over" : undefined} />,
-            detail: overPace(projected, allocation) ? t("Over pace") : t("On pace"),
-          },
-        ]
-      : []),
-  ]
+  const metrics = budgetMetrics({
+    overall: overall !== undefined,
+    excludedTags,
+    categoryCount: categoryBudgets.length,
+    allocation,
+    spent,
+    remaining,
+    projected,
+    daysRemaining,
+    inProgress,
+  })
 
   const budgetRow = (kind: Kind, row: BudgetRow) => {
     const rowSpent = kind === "month" ? spentFor(row) : (yearlySpent.get(scopeKey(row.scope_category_id)) ?? 0)
@@ -790,179 +1263,27 @@ function BudgetsPage() {
     )
   }
 
-  // oxlint-disable-next-line complexity
-  const peek = (() => {
-    if (!peekTarget) return null
-    const { kind, row } = peekTarget
-    const scope = scopeKey(row.scope_category_id)
-    const category = row.scope_category_id === null ? undefined : categoriesById.get(row.scope_category_id)
-    const template = (kind === "month" ? monthlyTemplates : yearlyTemplates).get(scope) ?? null
-    const progress = kind === "month" ? progressByScope.get(scope) : undefined
-    const rowSpent = kind === "month" ? spentFor(row) : (yearlySpent.get(scope) ?? 0)
-    const periodLabel = kind === "month" ? monthLabel : String(data.year_value)
-    const request = (cents: number, range: "period" | "later"): BudgetRequest =>
-      kind === "month" && range === "period"
-        ? {
-            path: "/api/budgets/overrides",
-            body: {
-              year: Number(data.month_value.slice(0, 4)),
-              month: Number(data.month_value.slice(5, 7)),
-              category_id: row.scope_category_id,
-              amount_cents: cents,
-            },
-          }
-        : {
-            path: "/api/budgets/templates/apply-from",
-            body: {
-              frequency: kind === "month" ? "monthly" : "yearly",
-              category_id: row.scope_category_id,
-              amount_cents: cents,
-              starts_on: kind === "month" ? `${data.month_value}-01` : `${data.year_value}-01-01`,
-            },
-          }
-    const removeTemplate = async (id: number) => {
-      if (
-        await confirmDialog({
-          title: t("Remove the {scopeLabel} budget?", { scopeLabel: categoryLabel(row.scope_label) }),
-          description: t("It is removed from every period it applies to."),
-          confirmLabel: t("Remove"),
-          tone: "danger",
-        })
-      ) {
-        remove.mutate(`/api/budgets/templates/${id}`, { onSuccess: closePeek })
-      }
-    }
-    const burndown = peekBurndown.data
-    return (
-      <Peek
-        parent={t("Budgets")}
-        title={categoryLabel(row.scope_label)}
-        onClose={closePeek}
-        menu={
-          <>
-            {kind === "month" ? (
-              <>
-                <MenuItem icon={ClockCounterClockwiseIcon} checked={compareInPeek} onSelect={() => setCompareInPeek(!compareInPeek)}>{t("Compare previous month")}</MenuItem>
-                <MenuSeparator />
-              </>
-            ) : null}
-            {row.source === "override" ? (
-              template ? (
-                <MenuItem icon={ArrowCounterClockwiseIcon} onSelect={() => remove.mutate(`/api/budgets/overrides/${row.source_id}`)}>{t("Reset to usual")} <Amount cents={template.amount_cents} />
-                </MenuItem>
-              ) : (
-                <MenuItem
-                  icon={TrashIcon}
-                  danger
-                  onSelect={() => remove.mutate(`/api/budgets/overrides/${row.source_id}`, { onSuccess: closePeek })}
-                >{t("Remove {monthLabel} budget", { monthLabel })}</MenuItem>
-              )
-            ) : (
-              <MenuItem icon={TrashIcon} danger onSelect={() => void removeTemplate(row.source_id)}>{t("Remove budget")}</MenuItem>
-            )}
-          </>
-        }
-      >
-        <PeekHeadline
-          glyph={
-            row.scope_category_id === null ? undefined : (
-              <CategoryGlyph color={category?.color} icon={category?.icon} name={row.scope_label} />
-            )
-          }
-          title={categoryLabel(row.scope_label)}
-          figure={<Amount cents={rowSpent} />}
-          detail={
-            <>{t("of")} <Amount cents={row.amount_cents} />
-            </>
-          }
-        />
-        <PropertyList>
-          <Property label={t("Amount")} editable>
-            <AmountEditor
-              key={`${peekKey}-${row.amount_cents}`}
-              kind={kind}
-              row={row}
-              periodLabel={periodLabel}
-              request={request}
-            />
-          </Property>
-          {template && row.source === "override" ? (
-            <Property label={t("Usually")}>
-              <Amount cents={template.amount_cents} />
-            </Property>
-          ) : null}
-          <Property label={t("Repeats")}>
-            {kind === "year" ? t("Every year") : row.source === "override" && !template ? t("Only {monthLabel}", { monthLabel }) : t("Every month")}
-          </Property>
-          {template ? (
-            <Property label={t("Started")}>
-              {kind === "year" ? template.starts_on.slice(0, 4) : MONTH_SHORT.format(monthDate(template.starts_on.slice(0, 7)))}
-            </Property>
-          ) : null}
-          {template?.ends_on ? (
-            <Property label={t("Ends")}>
-              {kind === "year" ? template.ends_on.slice(0, 4) : MONTH_SHORT.format(monthDate(template.ends_on.slice(0, 7)))}
-            </Property>
-          ) : null}
-          {progress && inProgress ? (
-            <Property label={t("Projected")}>
-              <Amount cents={progress.projected_total_cents} tone={overPace(progress.projected_total_cents, row.amount_cents) ? "over" : undefined} />
-            </Property>
-          ) : null}
-          {progress && progress.remaining_cents > 0 && progress.days_remaining > 0 ? (
-            <Property label={t("Allowance")}>
-              <span>
-                <Amount cents={progress.daily_remaining_cents} decimals={false} /> {t("per day")}</span>
-            </Property>
-          ) : null}
-          {kind === "year" ? (
-            <Property label={row.amount_cents - rowSpent < 0 ? t("Over") : t("Left")}>
-              <Amount cents={Math.abs(row.amount_cents - rowSpent)} tone={row.amount_cents - rowSpent < 0 ? "over" : undefined} />
-            </Property>
-          ) : null}
-        </PropertyList>
-        {kind === "month" ? (
-          <>
-            <PeekSection title={t("Pace")}>
-              {burndown ? (
-                <PaceChart
-                  data={burndown}
-                  month={data.month_value}
-                  elapsed={elapsed}
-                  projected={progress && inProgress ? progress.projected_total_cents : null}
-                  height={110}
-                  xEvery={10}
-                />
-              ) : peekBurndown.isError ? (
-                <EmptyState inline>{t("The pace chart is unavailable")}</EmptyState>
-              ) : (
-                <ChartLoading height={110} />
-              )}
-            </PeekSection>
-            <PeekSection title={t("Top spending days")}>
-              {burndown?.top_spending_days.length ? (
-                <List flat label={t("Top spending days")}>
-                  {burndown.top_spending_days.map((day) => (
-                    <Row key={day.day} columns={TOP_DAY_COLUMNS}>
-                      <Cell tone="muted">
-                        {dayLabel(`${data.month_value.slice(0, 7)}-${String(day.day).padStart(2, "0")}`)}
-                      </Cell>
-                      <Cell>{day.transactions.map((transaction) => transaction.title || t("Untitled")).join(", ")}</Cell>
-                      <Cell align="right">
-                        <Amount cents={day.total_cents} kind="expense" />
-                      </Cell>
-                    </Row>
-                  ))}
-                </List>
-              ) : burndown ? (
-                <EmptyState inline>{t("No spending yet")}</EmptyState>
-              ) : null}
-            </PeekSection>
-          </>
-        ) : null}
-      </Peek>
-    )
-  })()
+  const peek = peekTarget ? (
+    <BudgetPeek
+      kind={peekTarget.kind}
+      row={peekTarget.row}
+      data={data}
+      peekKey={peekKey}
+      monthLabel={monthLabel}
+      templates={peekTarget.kind === "month" ? monthlyTemplates : yearlyTemplates}
+      progressByScope={progressByScope}
+      yearlySpent={yearlySpent}
+      monthSpent={spentFor(peekTarget.row)}
+      categoriesById={categoriesById}
+      elapsed={elapsed}
+      inProgress={inProgress}
+      compare={compareInPeek}
+      onCompareChange={setCompareInPeek}
+      burndown={peekBurndown}
+      onRemove={(path, onSuccess) => remove.mutate(path, { onSuccess })}
+      onClose={closePeek}
+    />
+  ) : null
 
   const showList = hasBudgets || (showInactive && inactiveTemplates.length > 0)
 
@@ -1002,89 +1323,18 @@ function BudgetsPage() {
               />
             ) : null}
             {showList ? (
-              <List scroll={false} label={t("Budgets")}>
-                <DayBand
-                  label={t("Monthly")}
-                  end={
-                    categoryBudgets.length ? (
-                      <SpentAgainst spent={sum(categoryBudgets, spentFor)} amount={sum(categoryBudgets, (row) => row.amount_cents)} />
-                    ) : undefined
-                  }
-                />
-                {categoryBudgets.length ? (
-                  categoryBudgets.map((row) => budgetRow("month", row))
-                ) : (
-                  <Row columns={EMPTY_BAND_COLUMNS}>
-                    <span />
-                    <Cell tone="muted">{t("No category budgets for {monthLabel}", { monthLabel })}</Cell>
-                  </Row>
-                )}
-                <DayBand
-                  label={t("Annual")}
-                  end={
-                    data.yearly_budgets.length ? (
-                      <SpentAgainst
-                        spent={sum(annualTotals, (row) => yearlySpent.get(scopeKey(row.scope_category_id)) ?? 0)}
-                        amount={sum(annualTotals, (row) => row.amount_cents)}
-                      />
-                    ) : undefined
-                  }
-                />
-                {data.yearly_budgets.length ? (
-                  data.yearly_budgets.map((row) => budgetRow("year", row))
-                ) : (
-                  <Row columns={EMPTY_BAND_COLUMNS}>
-                    <span />
-                    <Cell tone="muted">{t("No annual budgets for {yearValue}", { yearValue: data.year_value })}</Cell>
-                  </Row>
-                )}
-                {showInactive && inactiveTemplates.length ? (
-                  <>
-                    <DayBand label={t("Ended and future")} />
-                    {inactiveTemplates.map((template) => {
-                      const label = categoryLabel(template.category?.name) ?? t("All expense categories")
-                      const yearlyTemplate = template.frequency === "yearly"
-                      const period = (date: string) =>
-                        yearlyTemplate ? date.slice(0, 4) : MONTH_SHORT.format(monthDate(date.slice(0, 7)))
-                      return (
-                        <Row key={template.id} {...INACTIVE_COLUMNS} dim label={label}>
-                          <CategoryGlyph color={template.category?.color} icon={template.category?.icon} name={label} />
-                          <Cell
-                            detail={
-                              <>
-                                <Amount cents={template.amount_cents} decimals={false} /> {yearlyTemplate ? t("per year") : t("per month")}{" "}
-                                {template.ends_on
-                                  ? t("from {start} to {end}", { start: period(template.starts_on), end: period(template.ends_on) })
-                                  : t("from {start}", { start: period(template.starts_on) })}
-                              </>
-                            }
-                          >
-                            {label}
-                          </Cell>
-                          <RowActions>
-                            <IconButton
-                              icon={TrashIcon}
-                              size="small"
-                              label={t("Remove the {label} budget", { label })}
-                              onClick={async () => {
-                                if (
-                                  await confirmDialog({
-                                    title: t("Remove the {label} budget?", { label }),
-                                    confirmLabel: t("Remove"),
-                                    tone: "danger",
-                                  })
-                                ) {
-                                  remove.mutate(`/api/budgets/templates/${template.id}`)
-                                }
-                              }}
-                            />
-                          </RowActions>
-                        </Row>
-                      )
-                    })}
-                  </>
-                ) : null}
-              </List>
+              <BudgetList
+                categoryBudgets={categoryBudgets}
+                yearlyBudgets={data.yearly_budgets}
+                annualTotals={annualTotals}
+                spentFor={spentFor}
+                yearlySpent={yearlySpent}
+                monthLabel={monthLabel}
+                yearValue={data.year_value}
+                inactiveTemplates={showInactive ? inactiveTemplates : []}
+                budgetRow={budgetRow}
+                onRemoveTemplate={(id) => remove.mutate(`/api/budgets/templates/${id}`)}
+              />
             ) : (
               <Sheet>
                 <EmptyState

@@ -1,6 +1,6 @@
 import { t } from "../i18n/messages"
 import { categoryLabel } from "../app/categories"
-import { lazy, useMemo, useState } from "react"
+import { lazy, useMemo, useState, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { CaretLeftIcon } from "@phosphor-icons/react/CaretLeft"
 import { CaretRightIcon } from "@phosphor-icons/react/CaretRight"
@@ -83,7 +83,276 @@ function countLabel(count: number): string {
   return (count === 1 ? t("{count} transaction", { count }) : t("{count} transactions", { count }))
 }
 
-// oxlint-disable-next-line complexity
+function isQueueEmpty(settled: InboxResponse | undefined, searchQuery: string): boolean {
+  return settled !== undefined && settled.total === 0 && !settled.filters.query && settled.period.slug === "all" && !searchQuery
+}
+
+function pastLastPage(data: InboxResponse, isPlaceholderData: boolean): boolean {
+  return !data.items.length && data.page > 1 && data.total > 0 && !isPlaceholderData
+}
+
+function pathWithSearch(pathname: string, search: URLSearchParams): string {
+  return `${pathname}${search.toString() ? `?${search.toString()}` : ""}`
+}
+
+function InboxViewRow({
+  period,
+  loading,
+  showSearch,
+  search,
+  onPeriod,
+  onSearch,
+}: {
+  period: PeriodSelection
+  loading: boolean
+  showSearch: boolean
+  search: string
+  onPeriod: (next: PeriodSelection) => void
+  onSearch: (value: string) => void
+}) {
+  return (
+    <ViewRow>
+      <PeriodControl value={period} onChange={onPeriod} loading={loading} />
+      {showSearch ? (
+        <TextField
+          type="search"
+          icon={MagnifyingGlassIcon}
+          aria-label={t("Search uncategorized transactions")}
+          placeholder={t("Search")}
+          value={search}
+          onChange={(event) => onSearch(event.target.value)}
+          onClear={() => onSearch("")}
+        />
+      ) : null}
+    </ViewRow>
+  )
+}
+
+function inboxFooter(
+  data: InboxResponse,
+  isPlaceholderData: boolean,
+  searchQuery: string,
+  period: PeriodSelection,
+  onPage: (page: number) => void,
+  onClearSearch: () => void,
+  onShowAll: () => void,
+): ReactNode {
+  if (data.items.length) {
+    return <InboxPager page={data.page} hasMore={data.has_more} limit={data.limit} count={data.items.length} total={data.total} onPage={onPage} />
+  }
+  if (isPlaceholderData) return null
+  return (
+    <InboxEmpty
+      searched={Boolean(searchQuery)}
+      filtered={Boolean(searchQuery) || period.slug !== "all"}
+      onClearSearch={onClearSearch}
+      onShowAll={onShowAll}
+    />
+  )
+}
+
+function InboxPager({
+  page,
+  hasMore,
+  limit,
+  count,
+  total,
+  onPage,
+}: {
+  page: number
+  hasMore: boolean
+  limit: number
+  count: number
+  total: number
+  onPage: (page: number) => void
+}) {
+  const first = (page - 1) * limit + 1
+  return (
+    <ListFooter>
+      {page > 1 || hasMore ? (
+        <>
+          {first}–{first + count - 1} {t("of")} {total}
+          <IconButton icon={CaretLeftIcon} label={t("Previous page")} disabled={page <= 1} onClick={() => onPage(page - 1)} />
+          <IconButton icon={CaretRightIcon} label={t("Next page")} disabled={!hasMore} onClick={() => onPage(page + 1)} />
+        </>
+      ) : (
+        countLabel(total)
+      )}
+    </ListFooter>
+  )
+}
+
+function InboxEmpty({
+  searched,
+  filtered,
+  onClearSearch,
+  onShowAll,
+}: {
+  searched: boolean
+  filtered: boolean
+  onClearSearch: () => void
+  onShowAll: () => void
+}) {
+  return filtered ? (
+    <EmptyState
+      action={
+        searched ? (
+          <Button variant="quiet" onClick={onClearSearch}>{t("Clear search")}</Button>
+        ) : (
+          <Button variant="quiet" onClick={onShowAll}>{t("Show all time")}</Button>
+        )
+      }
+    >{t("No matching transactions")}</EmptyState>
+  ) : (
+    <EmptyState
+      action={
+        <LinkButton variant="quiet" to="/transactions">{t("Open transactions")}</LinkButton>
+      }
+    >{t("No uncategorized transactions")}</EmptyState>
+  )
+}
+
+function InboxListHead({ columns, suggestionsOn }: { columns: Columns; suggestionsOn: boolean }) {
+  return (
+    <ListHead {...columns}>
+      <Cell hide="mobile" />
+      <span />
+      <span>{t("Title")}</span>
+      <Cell hide="narrow">{t("Date")}</Cell>
+      <Cell hide="narrow">{suggestionsOn ? t("Suggestion") : t("Category")}</Cell>
+      {suggestionsOn ? (
+        <>
+          <Cell align="right">{t("Confidence")}</Cell>
+          <Cell hide="mobile" />
+        </>
+      ) : null}
+      <Cell align="right">{t("Amount")}</Cell>
+    </ListHead>
+  )
+}
+
+type InboxSuggestion = { category: CategorySummary; confidence: number }
+
+function InboxPeek({
+  peekId,
+  row,
+  suggestion,
+  pendingIds,
+  linkTo,
+  listHref,
+  onAccept,
+  onReject,
+  onClose,
+}: {
+  peekId: number
+  row: InboxItem | undefined
+  suggestion: InboxSuggestion | null
+  pendingIds: ReadonlySet<number>
+  linkTo: (id: number) => string
+  listHref: string
+  onAccept: (row: InboxItem, category: CategorySummary) => void
+  onReject: (row: InboxItem, category: CategorySummary) => void
+  onClose: () => void
+}) {
+  return (
+    <PeekLoader parent={t("Uncategorized")} title={row ? rowTitle(row) : t("Transaction")} onClose={onClose}>
+      <TransactionPeek
+        key={peekId}
+        id={peekId}
+        seed={row ? { title: rowTitle(row), amount_cents: row.amount_cents, type: row.type } : undefined}
+        parent={t("Uncategorized")}
+        onClose={onClose}
+        linkTo={linkTo}
+        fullViewTo={`/transactions/${peekId}`}
+        fullViewState={{ returnTo: listHref, returnLabel: t("Uncategorized") }}
+        lead={
+          row && suggestion ? (
+            <SuggestionBox
+              leading={
+                <CategoryGlyph
+                  color={suggestion.category.color}
+                  icon={suggestion.category.icon}
+                  name={suggestion.category.name}
+                />
+              }
+              name={categoryLabel(suggestion.category.name)}
+              confidence={suggestion.confidence}
+            >
+              <Button
+                variant="primary"
+                icon={CheckIcon}
+                disabled={pendingIds.has(row.id)}
+                onClick={() => onAccept(row, suggestion.category)}
+              >
+                {t("Accept")}
+              </Button>
+              <Button
+                variant="quiet"
+                disabled={pendingIds.has(row.id)}
+                onClick={() => onReject(row, suggestion.category)}
+              >{t("Reject")}</Button>
+            </SuggestionBox>
+          ) : null
+        }
+      />
+    </PeekLoader>
+  )
+}
+
+function InboxBulkBar({
+  count,
+  total,
+  canSelectAll,
+  settled,
+  selecting,
+  pending,
+  targets,
+  onSelectAll,
+  onClear,
+  onCategory,
+}: {
+  count: number
+  total: number
+  canSelectAll: boolean
+  settled: boolean
+  selecting: boolean
+  pending: boolean
+  targets: CategorySummary[]
+  onSelectAll: () => void
+  onClear: () => void
+  onCategory: (categoryId: number | null) => void
+}) {
+  const isDesktop = useIsDesktop()
+  return (
+    <BulkBar
+      count={count}
+      active={selecting}
+      onClear={onClear}
+      selectionMenu={
+        <>
+          {canSelectAll ? (
+            <MenuItem icon={ChecksIcon} disabled={!settled} onSelect={onSelectAll}>{t("Select all {total} matching", { total })}</MenuItem>
+          ) : null}
+          <MenuItem icon={XIcon} onSelect={onClear}>{t("Clear selection")}</MenuItem>
+        </>
+      }
+    >
+      <CategoryPicker
+        grouped
+        label={t("Set category")}
+        categories={targets}
+        selectedId={undefined}
+        onSelect={onCategory}
+        trigger={
+          <Button icon={ShapesIcon} aria-label={t("Category")} disabled={pending || count === 0}>
+            {isDesktop ? t("Category") : null}
+          </Button>
+        }
+      />
+    </BulkBar>
+  )
+}
+
 function UncategorizedInboxPage() {
   const queryClient = useQueryClient()
   const location = useLocation()
@@ -92,7 +361,7 @@ function UncategorizedInboxPage() {
   const peekId = Number(searchParams.get("peek")) || null
   const searchQuery = searchParams.get("q") ?? ""
   const [searchDraft, setSearchDraft] = useState<string | null>(null)
-  if (searchDraft !== null && searchDraft === searchQuery) setSearchDraft(null)
+  if (searchDraft === searchQuery) setSearchDraft(null)
   const [bulkPending, setBulkPending] = useState(false)
   const [pendingIds, setPendingIds] = useState<ReadonlySet<number>>(new Set())
 
@@ -142,24 +411,17 @@ function UncategorizedInboxPage() {
     setSearchDraft(value)
     updateList({ q: value || null }, true)
   }
-  const queueEmpty =
-    settled !== undefined && settled.total === 0 && !settled.filters.query && settled.period.slug === "all" && !searchQuery
+  const queueEmpty = isQueueEmpty(settled, searchQuery)
   const parents = [{ label: t("Transactions"), to: "/transactions" }]
   const viewRow = (
-    <ViewRow>
-      <PeriodControl value={period} onChange={setPeriod} loading={isPlaceholderData} />
-      {queueEmpty ? null : (
-        <TextField
-          type="search"
-          icon={MagnifyingGlassIcon}
-          aria-label={t("Search uncategorized transactions")}
-          placeholder={t("Search")}
-          value={searchDraft ?? searchQuery}
-          onChange={(event) => setSearch(event.target.value)}
-          onClear={() => setSearch("")}
-        />
-      )}
-    </ViewRow>
+    <InboxViewRow
+      period={period}
+      loading={isPlaceholderData}
+      showSearch={!queueEmpty}
+      search={searchDraft ?? searchQuery}
+      onPeriod={setPeriod}
+      onSearch={setSearch}
+    />
   )
   const loadingPanel = (
     <Panel title={t("Uncategorized")} parents={parents} viewRow={viewRow}>
@@ -176,8 +438,8 @@ function UncategorizedInboxPage() {
     )
   }
 
-  const { items, has_more, page, limit, total, categories, definition } = data
-  if (!items.length && page > 1 && total > 0 && !isPlaceholderData) {
+  const { items, limit, total, categories, definition } = data
+  if (pastLastPage(data, isPlaceholderData)) {
     return (
       <>
         <Navigate replace to={{ search: buildSearchParams(searchParams, { page: String(Math.ceil(total / limit)) }).toString() }} />
@@ -189,7 +451,7 @@ function UncategorizedInboxPage() {
   const columns = suggestionsOn ? SUGGESTION_COLUMNS : CATEGORY_COLUMNS
   const targets = categories.filter((category) => !definition.matched_category_ids.includes(category.id))
   const targetsFor = (row: InboxItem) => targets.filter((category) => category.type === row.type)
-  const suggestionFor = (row: InboxItem): { category: CategorySummary; confidence: number } | null => {
+  const suggestionFor = (row: InboxItem): InboxSuggestion | null => {
     const category = row.suggestion ? targets.find((entry) => entry.id === row.suggestion?.category_id) : undefined
     return row.suggestion && category ? { category, confidence: row.suggestion.confidence } : null
   }
@@ -212,7 +474,7 @@ function UncategorizedInboxPage() {
   }
   const listSearch = new URLSearchParams(searchParams)
   listSearch.delete("peek")
-  const listHref = `${location.pathname}${listSearch.toString() ? `?${listSearch.toString()}` : ""}`
+  const listHref = pathWithSearch(location.pathname, listSearch)
 
   const setRowPending = (id: number, pending: boolean) =>
     setPendingIds((current) => {
@@ -408,8 +670,6 @@ function UncategorizedInboxPage() {
 
   const peekRow = items.find((row) => row.id === peekId)
   const peekSuggestion = peekRow && suggestionsOn ? suggestionFor(peekRow) : null
-  const first = (page - 1) * limit + 1
-  const filtered = Boolean(searchQuery) || period.slug !== "all"
 
   return (
     <Panel
@@ -432,54 +692,9 @@ function UncategorizedInboxPage() {
             label={t("Uncategorized transactions")}
             restoreScroll
             hasSelection={selectionCount > 0 || selecting}
-            footer={
-              items.length ? (
-                <ListFooter>
-                  {page > 1 || has_more ? (
-                    <>
-                      {first}–{first + items.length - 1} {t("of")} {total}
-                      <IconButton icon={CaretLeftIcon} label={t("Previous page")} disabled={page <= 1} onClick={() => changePage(page - 1)} />
-                      <IconButton icon={CaretRightIcon} label={t("Next page")} disabled={!has_more} onClick={() => changePage(page + 1)} />
-                    </>
-                  ) : (
-                    countLabel(total)
-                  )}
-                </ListFooter>
-              ) : isPlaceholderData ? null : filtered ? (
-                <EmptyState
-                  action={
-                    searchQuery ? (
-                      <Button variant="quiet" onClick={() => setSearch("")}>{t("Clear search")}</Button>
-                    ) : (
-                      <Button variant="quiet" onClick={() => setPeriod(DEFAULT_PERIOD)}>{t("Show all time")}</Button>
-                    )
-                  }
-                >{t("No matching transactions")}</EmptyState>
-              ) : (
-                <EmptyState
-                  action={
-                    <LinkButton variant="quiet" to="/transactions">{t("Open transactions")}</LinkButton>
-                  }
-                >{t("No uncategorized transactions")}</EmptyState>
-              )
-            }
+            footer={inboxFooter(data, isPlaceholderData, searchQuery, period, changePage, () => setSearch(""), () => setPeriod(DEFAULT_PERIOD))}
           >
-            {items.length ? (
-              <ListHead {...columns}>
-                <Cell hide="mobile" />
-                <span />
-                <span>{t("Title")}</span>
-                <Cell hide="narrow">{t("Date")}</Cell>
-                <Cell hide="narrow">{suggestionsOn ? t("Suggestion") : t("Category")}</Cell>
-                {suggestionsOn ? (
-                  <>
-                    <Cell align="right">{t("Confidence")}</Cell>
-                    <Cell hide="mobile" />
-                  </>
-                ) : null}
-                <Cell align="right">{t("Amount")}</Cell>
-              </ListHead>
-            ) : null}
+            {items.length ? <InboxListHead columns={columns} suggestionsOn={suggestionsOn} /> : null}
             {items.map((row) => {
               const suggestion = suggestionsOn ? suggestionFor(row) : null
               const title = rowTitle(row)
@@ -546,76 +761,32 @@ function UncategorizedInboxPage() {
         }
         peek={
           peekId ? (
-            <PeekLoader parent={t("Uncategorized")} title={peekRow ? rowTitle(peekRow) : t("Transaction")} onClose={closePeek}>
-              <TransactionPeek
-                key={peekId}
-                id={peekId}
-                seed={peekRow ? { title: rowTitle(peekRow), amount_cents: peekRow.amount_cents, type: peekRow.type } : undefined}
-                parent={t("Uncategorized")}
-                onClose={closePeek}
-                linkTo={peekLink}
-                fullViewTo={`/transactions/${peekId}`}
-                fullViewState={{ returnTo: listHref, returnLabel: t("Uncategorized") }}
-                lead={
-                  peekRow && peekSuggestion ? (
-                    <SuggestionBox
-                      leading={
-                        <CategoryGlyph
-                          color={peekSuggestion.category.color}
-                          icon={peekSuggestion.category.icon}
-                          name={peekSuggestion.category.name}
-                        />
-                      }
-                      name={categoryLabel(peekSuggestion.category.name)}
-                      confidence={peekSuggestion.confidence}
-                    >
-                      <Button
-                        variant="primary"
-                        icon={CheckIcon}
-                        disabled={pendingIds.has(peekRow.id)}
-                        onClick={() => void categorize(peekRow, peekSuggestion.category)}
-                      >
-                        {t("Accept")}
-                      </Button>
-                      <Button
-                        variant="quiet"
-                        disabled={pendingIds.has(peekRow.id)}
-                        onClick={() => void reject(peekRow, peekSuggestion.category)}
-                      >{t("Reject")}</Button>
-                    </SuggestionBox>
-                  ) : null
-                }
-              />
-            </PeekLoader>
+            <InboxPeek
+              peekId={peekId}
+              row={peekRow}
+              suggestion={peekSuggestion}
+              pendingIds={pendingIds}
+              linkTo={peekLink}
+              listHref={listHref}
+              onAccept={(row, category) => void categorize(row, category)}
+              onReject={(row, category) => void reject(row, category)}
+              onClose={closePeek}
+            />
           ) : null
         }
       />
-      <BulkBar
+      <InboxBulkBar
         count={selectionCount}
-        active={selecting}
+        total={total}
+        canSelectAll={selection.mode === "ids" && total > selectionCount}
+        settled={settled !== undefined}
+        selecting={selecting}
+        pending={bulkPending}
+        targets={targets}
+        onSelectAll={() => setSelection({ mode: "query" })}
         onClear={clearSelection}
-        selectionMenu={
-          <>
-            {selection.mode === "ids" && total > selectionCount ? (
-              <MenuItem icon={ChecksIcon} disabled={!settled} onSelect={() => setSelection({ mode: "query" })}>{t("Select all {total} matching", { total })}</MenuItem>
-            ) : null}
-            <MenuItem icon={XIcon} onSelect={clearSelection}>{t("Clear selection")}</MenuItem>
-          </>
-        }
-      >
-        <CategoryPicker
-          grouped
-          label={t("Set category")}
-          categories={targets}
-          selectedId={undefined}
-          onSelect={(categoryId) => void bulkCategory(categoryId)}
-          trigger={
-            <Button icon={ShapesIcon} aria-label={t("Category")} disabled={bulkPending || selectionCount === 0}>
-              {isDesktop ? t("Category") : null}
-            </Button>
-          }
-        />
-      </BulkBar>
+        onCategory={(categoryId) => void bulkCategory(categoryId)}
+      />
     </Panel>
   )
 }
