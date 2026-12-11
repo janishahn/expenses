@@ -2,6 +2,7 @@ name: iOS
 
 on:
   pull_request:
+  merge_group:
   push:
     branches:
       - main
@@ -10,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -30,7 +31,7 @@ jobs:
       - name: Check for changes the iOS app depends on
         id: changes
         env:
-          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: |
           if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             echo "Cannot diff against '$BASE'; running the tests."
@@ -38,7 +39,7 @@ jobs:
             exit 0
           fi
           changed=$(git diff --name-only "$BASE" HEAD)
-          if echo "$changed" | grep -qE '^(ios/|src/expenses/|alembic/|pyproject\.toml$|uv\.lock$|tests/e2e_(ai|market)_provider\.py$|\.github/workflows/ios\.yml$)'; then
+          if echo "$changed" | grep -qE '^(ios/|src/expenses/|alembic/|alembic\.ini$|pyproject\.toml$|uv\.lock$|tests/e2e_(ai|market)_provider\.py$|\.github/workflows/ios\.yml$)'; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
           else
             echo "No iOS, backend, or workflow changes; skipping the iOS tests."
