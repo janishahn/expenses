@@ -10,7 +10,7 @@ async function openImportPage(page: Page): Promise<void> {
   await ensureElevatedAdmin(page)
   await page.goto("/admin/import")
   await expect(page).toHaveURL("/admin/import")
-  await expect(page.locator("main h1")).toHaveText("Legacy SQLite import")
+  await expect(page.locator("main").getByRole("heading", { level: 1 })).toHaveText("Legacy SQLite import")
 }
 
 function createLegacyDatabase(path: string, category: string): void {
