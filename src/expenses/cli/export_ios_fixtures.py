@@ -691,13 +691,27 @@ def _capture_assistant(c: Capture) -> None:
         "assistant_retry_stream",
         path_args={"id": chat_id},
     )
-    slow_turn = threading.Thread(
-        target=c.post,
-        args=("/api/assistant/messages/stream",),
-        kwargs={"data": {"chat_id": chat_id, "message": "Answer slow"}},
-    )
+    slow_turn_errors: list[RuntimeError] = []
+
+    def run_slow_turn() -> None:
+        try:
+            c.post(
+                "/api/assistant/messages/stream",
+                data={"chat_id": chat_id, "message": "Answer slow"},
+            )
+        except RuntimeError as error:
+            slow_turn_errors.append(error)
+
+    slow_turn = threading.Thread(target=run_slow_turn)
     slow_turn.start()
+    deadline = time.monotonic() + 30
     while not c.get("/api/assistant/chats/{id}", path_args={"id": chat_id})["running"]:
+        if slow_turn_errors or not slow_turn.is_alive():
+            raise RuntimeError("the slow Assistant turn ended before it ran") from (
+                slow_turn_errors[0] if slow_turn_errors else None
+            )
+        if time.monotonic() > deadline:
+            raise RuntimeError("the slow Assistant turn never started running")
         time.sleep(0.05)
     stop = threading.Timer(
         1.0,
@@ -1129,8 +1143,9 @@ def export_ios_fixtures(output_dir: Path = DEFAULT_OUTPUT_DIR) -> Path:
             raise RuntimeError(f"iOS no longer calls these NO_FIXTURE paths: {stale}")
 
         output_dir.mkdir(parents=True, exist_ok=True)
-        for old in output_dir.glob("*.json"):
-            old.unlink()
+        if output_dir == DEFAULT_OUTPUT_DIR:
+            for old in output_dir.glob("*.json"):
+                old.unlink()
         for fixture in captured.glob("*.json"):
             shutil.move(fixture, output_dir / fixture.name)
     return output_dir

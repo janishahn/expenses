@@ -38,7 +38,7 @@ jobs:
             echo "relevant=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          changed=$(git diff --name-only "$BASE" HEAD)
+          changed=$(git diff --name-only --no-renames "$BASE" HEAD)
           if echo "$changed" | grep -qE '^(ios/|src/expenses/|alembic/|alembic\.ini$|pyproject\.toml$|uv\.lock$|tests/e2e_(ai|market)_provider\.py$|\.github/workflows/ios\.yml$)'; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
           else
