@@ -16,7 +16,7 @@ struct InsightsView: View {
     @State private var insights: (query: TransactionQuery, result: Result<InsightsResponse, APIErrorInfo>)?
     @State private var grids: [GridKind: Result<InsightsMonthGridResponse, APIErrorInfo>] = [:]
     @State private var split: Result<InsightsRecurringSplitResponse, APIErrorInfo>?
-    @State private var calendar: Result<InsightsDayCalendarResponse, APIErrorInfo>?
+    @State private var calendar: Result<DayGrid, APIErrorInfo>?
     @State private var budgetHistory: Result<InsightsBudgetHistoryResponse, APIErrorInfo>?
     @State private var revision: Int?
 
@@ -138,7 +138,7 @@ struct InsightsView: View {
     private func loadWindows() async {
         let spreadDurables = spreadDurables
         async let split = model.chart { try await $0.insightsRecurringSplit(spreadDurables: spreadDurables, token: $1) }
-        async let calendar = model.chart { try await $0.insightsDayCalendar(spreadDurables: spreadDurables, token: $1) }
+        async let calendar = model.chart { DayGrid(try await $0.insightsDayCalendar(spreadDurables: spreadDurables, token: $1)) }
         async let budgetHistory = model.chart { try await $0.insightsBudgetHistory(token: $1) }
         let results = await (split, calendar, budgetHistory)
         guard !Task.isCancelled, spreadDurables == self.spreadDurables else {
@@ -653,7 +653,7 @@ private struct DailySpendingSection: View {
     @Environment(\.colorScheme) private var scheme
     @State private var selected: Date?
 
-    let calendar: Result<InsightsDayCalendarResponse, APIErrorInfo>?
+    let calendar: Result<DayGrid, APIErrorInfo>?
     let openTransactions: (TransactionQuery) -> Void
 
     private static let cell: CGFloat = 12
@@ -668,14 +668,13 @@ private struct DailySpendingSection: View {
                 ChartMessage(text: AppLanguage.text("Loading…"))
             case .failure:
                 ChartMessage(text: AppLanguage.text("Daily spending is unavailable."))
-            case .success(let data):
-                let days = DayGrid(data)
+            case .success(let days):
                 let index = days.dates.indices.first { days.dates[$0] == selected && days.amounts[$0] != nil } ?? days.today
                 grid(days, selected: index)
                     .padding(.vertical, Spacing.s)
                 dayRow(days, index: index)
                 levelLegend
-                weekdays(data)
+                weekdays(days)
             }
         } header: {
             AdaptiveRow(alignment: .firstTextBaseline) {
@@ -830,7 +829,7 @@ private struct DailySpendingSection: View {
         .accessibilityHidden(true)
     }
 
-    private func weekdays(_ data: InsightsDayCalendarResponse) -> some View {
+    private func weekdays(_ data: DayGrid) -> some View {
         let symbols = Calendar.current.standaloneWeekdaySymbols
         let names = Array(symbols[1...] + symbols[..<1])
         return VStack(alignment: .leading, spacing: Spacing.m) {
@@ -886,6 +885,8 @@ private struct DayGrid {
     let dates: [Date]
     let amounts: [Int?]
     let monthLabels: [String?]
+    let weekdayAvgCents: [Int]
+    let weekendShare: Double
     let today: Int
 
     var weeks: Int {
@@ -916,6 +917,8 @@ private struct DayGrid {
         self.dates = dates
         self.amounts = amounts
         self.monthLabels = labels
+        weekdayAvgCents = data.weekdayAvgCents
+        weekendShare = data.weekendShare
         today = span
     }
 }

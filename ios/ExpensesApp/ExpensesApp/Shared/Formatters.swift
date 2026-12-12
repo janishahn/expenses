@@ -51,13 +51,20 @@ enum AppFormatters {
     }
 
     static func percent(_ fraction: Double, decimals: Int = 0) -> String {
+        let formatter = percentFormatters.indices.contains(decimals) ? percentFormatters[decimals] : percentFormatter(decimals)
+        return (formatter.string(from: NSNumber(value: fraction * 100)) ?? "\(Int((fraction * 100).rounded()))") + "\u{00A0}%"
+    }
+
+    private static let percentFormatters = (0...2).map(percentFormatter)
+
+    private static func percentFormatter(_ decimals: Int) -> NumberFormatter {
         let formatter = NumberFormatter()
         formatter.locale = Locale(identifier: "de_DE")
         formatter.numberStyle = .decimal
         formatter.minusSign = "\u{2212}"
         formatter.maximumFractionDigits = decimals
         formatter.minimumFractionDigits = 0
-        return (formatter.string(from: NSNumber(value: fraction * 100)) ?? "\(Int((fraction * 100).rounded()))") + "\u{00A0}%"
+        return formatter
     }
 
     static func percent(_ part: Int, of whole: Int) -> String {
@@ -349,23 +356,25 @@ extension AppFormatters {
         Int((Int128(quantityE8) * Int128(priceMicros) + 500_000_000_000) / 1_000_000_000_000)
     }
 
-    private static func groupedInteger(_ value: Int) -> String {
+    private static let integerFormatter = groupedFormatter(decimals: 0)
+    private static let tenthsFormatter = groupedFormatter(decimals: 1)
+
+    private static func groupedFormatter(decimals: Int) -> NumberFormatter {
         let formatter = NumberFormatter()
         formatter.locale = Locale(identifier: "de_DE")
         formatter.numberStyle = .decimal
         formatter.groupingSeparator = "\u{00A0}"
-        formatter.maximumFractionDigits = 0
-        return formatter.string(from: NSNumber(value: value)) ?? String(value)
+        formatter.maximumFractionDigits = decimals
+        formatter.minimumFractionDigits = decimals
+        return formatter
+    }
+
+    private static func groupedInteger(_ value: Int) -> String {
+        integerFormatter.string(from: NSNumber(value: value)) ?? String(value)
     }
 
     private static func tenths(_ value: Double) -> String {
-        let formatter = NumberFormatter()
-        formatter.locale = Locale(identifier: "de_DE")
-        formatter.numberStyle = .decimal
-        formatter.groupingSeparator = "\u{00A0}"
-        formatter.minimumFractionDigits = 1
-        formatter.maximumFractionDigits = 1
-        return formatter.string(from: NSNumber(value: value)) ?? String(value)
+        tenthsFormatter.string(from: NSNumber(value: value)) ?? String(value)
     }
 
     private static func sign(_ value: Double) -> String {

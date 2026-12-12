@@ -748,6 +748,10 @@ def test_api_transaction_detail_payload_includes_location_attachments_and_metada
     )
     assert upload_response.status_code == 200
 
+    listing = api_client.get("/api/transactions?period=all").json()
+    listed = next(item for item in listing["items"] if item["id"] == transaction_id)
+    assert listed["has_attachments"] is True
+
     detail_response = api_client.get(f"/api/transactions/{transaction_id}")
     assert detail_response.status_code == 200
     payload = detail_response.json()
@@ -1352,6 +1356,10 @@ def test_transactions_list_total_counts_every_filtered_row(
 
     page = api_client.get("/api/transactions?limit=2").json()
     assert (len(page["items"]), page["has_more"], page["total"]) == (2, True, 3)
+    last = api_client.get("/api/transactions?limit=2&page=2").json()
+    assert (len(last["items"]), last["has_more"], last["total"]) == (1, False, 3)
+    empty = api_client.get("/api/transactions?limit=2&page=3").json()
+    assert (empty["items"], empty["has_more"], empty["total"]) == ([], False, 3)
     assert api_client.get("/api/transactions?q=coffee").json()["total"] == 2
     assert api_client.get("/api/transactions/uncategorized").json()["total"] == 3
 

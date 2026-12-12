@@ -89,84 +89,47 @@ class BalanceAnchorService:
             .order_by(BalanceAnchor.as_of_at.asc(), BalanceAnchor.id.asc())
         ).all()
 
-        checkpoints: list[tuple[int, int, datetime, datetime]] = []
+        changes = []
+        checkpoints: list[tuple[int, int | None]] = []
+        signed_amount = case(
+            (Transaction.type == TransactionType.income, Transaction.amount_cents),
+            else_=-Transaction.amount_cents,
+        )
+        start = earliest
         anchor_index = 0
-        active_anchor: BalanceAnchor | None = None
-        for original_index, target in sorted(
-            enumerate(targets), key=lambda item: item[1]
-        ):
+        for index, target in sorted(enumerate(targets), key=lambda item: item[1]):
             if target < earliest:
-                checkpoints.append((original_index, 0, earliest, target))
                 continue
+            reset_to = None
             while (
                 anchor_index < len(anchors) and anchors[anchor_index].as_of_at <= target
             ):
-                active_anchor = anchors[anchor_index]
+                anchor = anchors[anchor_index]
+                reset_to = anchor.balance_cents
+                start = anchor.as_of_at
                 anchor_index += 1
-            checkpoints.append(
-                (
-                    original_index,
-                    int(active_anchor.balance_cents) if active_anchor else 0,
-                    active_anchor.as_of_at if active_anchor else earliest,
-                    target,
+            checkpoints.append((index, reset_to))
+            changes.append(
+                select(func.sum(signed_amount))
+                .where(
+                    Transaction.user_id == self.user_id,
+                    Transaction.deleted_at.is_(None),
+                    Transaction.occurred_at > start,
+                    Transaction.occurred_at <= target,
                 )
+                .scalar_subquery()
             )
+            start = target
 
-        expressions = []
-        for index, (_, _, start, target) in enumerate(checkpoints):
-            in_window = (Transaction.occurred_at > start) & (
-                Transaction.occurred_at <= target
-            )
-            expressions.extend(
-                [
-                    func.coalesce(
-                        func.sum(
-                            case(
-                                (
-                                    in_window
-                                    & (Transaction.type == TransactionType.income),
-                                    Transaction.amount_cents,
-                                ),
-                                else_=0,
-                            )
-                        ),
-                        0,
-                    ).label(f"income_{index}"),
-                    func.coalesce(
-                        func.sum(
-                            case(
-                                (
-                                    in_window
-                                    & (Transaction.type == TransactionType.expense),
-                                    Transaction.amount_cents,
-                                ),
-                                else_=0,
-                            )
-                        ),
-                        0,
-                    ).label(f"expenses_{index}"),
-                ]
-            )
-
-        row = self.session.execute(
-            select(*expressions).where(
-                Transaction.user_id == self.user_id,
-                Transaction.deleted_at.is_(None),
-            )
-        ).one()
         balances = [0] * len(targets)
-        for expression_index, (
-            original_index,
-            baseline,
-            _,
-            target,
-        ) in enumerate(checkpoints):
-            if target >= earliest:
-                balances[original_index] = (
-                    baseline
-                    + int(row[expression_index * 2])
-                    - int(row[expression_index * 2 + 1])
-                )
+        if changes:
+            deltas = self.session.execute(select(*changes)).one()
+            balance = 0
+            for (index, reset_to), delta in zip(checkpoints, deltas, strict=True):
+                if reset_to is not None:
+                    balance = reset_to
+                balance += int(delta or 0)
+                balances[index] = balance
         return balances
 
     def month_end_history(
@@ -192,9 +155,9 @@ class BalanceAnchorService:
         )
         if first_data_at is None:
             return []
-        balances = self.balances_as_of(targets)
+        known_targets = [target for target in targets if target >= first_data_at]
+        balances = self.balances_as_of(known_targets)
         return [
-            (start, balance)
-            for start, target, balance in zip(starts, targets, balances, strict=True)
-            if target >= first_data_at
+            (target.date().replace(day=1), balance)
+            for target, balance in zip(known_targets, balances, strict=True)
         ]

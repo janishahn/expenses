@@ -270,9 +270,9 @@ function returnPlot(performance: PortfolioPerformance) {
 
 const percentOrDash = (value: number | null | undefined) => (value == null ? "–" : formatPercent(value, { signed: true, tenths: true }))
 
-function ReturnChart({ performance, focus, height }: { performance: PortfolioPerformance; focus: ChartFocus; height: number }) {
-  const plot = returnPlot(performance)
-  const name = performance.benchmark ? benchmarkName(performance.benchmark.instrument) : null
+type ReturnPlot = ReturnType<typeof returnPlot>
+
+function ReturnChart({ plot, name, focus, height }: { plot: ReturnPlot; name: string | null; focus: ChartFocus; height: number }) {
   return (
     <LineChart
       formatY={formatPercentTick}
@@ -299,9 +299,7 @@ function ReturnChart({ performance, focus, height }: { performance: PortfolioPer
   )
 }
 
-function returnTable(performance: PortfolioPerformance) {
-  const plot = returnPlot(performance)
-  const name = performance.benchmark ? benchmarkName(performance.benchmark.instrument) : null
+function returnTable(plot: ReturnPlot, name: string | null) {
   return (
     <ChartTable
       label={t("Portfolio return")}
@@ -353,8 +351,8 @@ function returnLegend(benchmark: string | null): LegendEntry[] {
   ]
 }
 
-function returnLead(daily: PortfolioPerformance, benchmark: string | null) {
-  const benchmarkEnd = benchmark ? returnPlot(daily).benchmark.at(-1) : null
+function returnLead(daily: PortfolioPerformance, benchmark: string | null, plot: ReturnPlot) {
+  const benchmarkEnd = plot.benchmark.at(-1)
   return {
     value: daily.ttwror === null ? "–" : signedPercent(daily.ttwror * 100),
     detail: benchmark !== null && benchmarkEnd != null ? t("against {change} for {benchmark}, price", { change: signedPercent(benchmarkEnd), benchmark }) : undefined,
@@ -416,12 +414,13 @@ function ValueCard({
   const { daily, plot, points, empty } = valueChartData(range, asReturn, intradayRange, intraday, performance)
 
   const pointValue = (index: number) => (plot ? <PointValue plot={plot} index={index} holdings={holdings} /> : null)
+  const returns = asReturn && daily ? returnPlot(daily) : null
   const benchmark = daily?.benchmark ? benchmarkName(daily.benchmark.instrument) : null
   const legend = asReturn ? returnLegend(benchmark) : plot?.invested ? valueLegend(plot.values, plot.invested) : []
   const invested = !asReturn && plot?.invested?.length ? <>{t("Invested")} <Amount cents={plot.invested[plot.invested.length - 1]} /></> : null
   const lead =
-    asReturn && daily && points
-      ? returnLead(daily, benchmark)
+    returns && daily && points
+      ? returnLead(daily, benchmark, returns)
       : invested && !isDesktop
         ? { note: invested }
         : undefined
@@ -443,11 +442,11 @@ function ValueCard({
       legend={legend}
       legendAction={asReturn ? compare : undefined}
       empty={empty}
-      table={asReturn && daily ? returnTable(daily) : plot ? valueTable(plot, pointValue) : null}
+      table={() => (returns ? returnTable(returns, benchmark) : plot ? valueTable(plot, pointValue) : null)}
     >
       {(focus) =>
-        asReturn && daily ? (
-          <ReturnChart performance={daily} focus={focus} height={isDesktop ? 200 : 160} />
+        returns ? (
+          <ReturnChart plot={returns} name={benchmark} focus={focus} height={isDesktop ? 200 : 160} />
         ) : plot ? (
           <LineChart
             formatY={formatAmountTick}
@@ -559,13 +558,13 @@ function AllocationCard({
         />
       }
       empty={total > 0 ? undefined : t("No priced holdings")}
-      table={
+      table={() => (
         <ChartTable
           label={{ holding: t("Allocation by holding"), kind: t("Allocation by kind"), depot: t("Allocation by depot") }[by]}
           columns={[byLabel[by], t("Value"), t("Share")]}
           rows={slices.map((slice) => ({ key: slice.key, cells: [slice.label, <Amount cents={slice.value} />, share(slice.value)] }))}
         />
-      }
+      )}
     >
       {(focus) => (
         <Donut

@@ -1,6 +1,6 @@
 import { t } from "../i18n/messages"
 import { categoryLabel } from "../app/categories"
-import { Fragment, lazy, useCallback, useMemo, useRef, useState, type ReactNode } from "react"
+import { Fragment, lazy, memo, useCallback, useMemo, useRef, useState, type ReactNode, type MutableRefObject } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowsDownUpIcon } from "@phosphor-icons/react/ArrowsDownUp"
 import { ArrowsOutSimpleIcon } from "@phosphor-icons/react/ArrowsOutSimple"
@@ -54,7 +54,7 @@ import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { TagChip } from "../components/ui/TagChip"
 import { Field, FieldGrid, TextField } from "../components/ui/TextField"
 import { showToast } from "../components/ui/toast-store"
-import { useSearchKey, useTimeout, useWindowKeyDown } from "../components/ui/hooks"
+import { useLatest, useSearchKey, useTimeout, useWindowKeyDown } from "../components/ui/hooks"
 import { buildSearchParams } from "../lib/searchParams"
 import { canonicalizeTagScope, parseTagIds, serializeTagIds } from "../lib/tagFilters"
 import { transactionDetailQuery, trashTransaction } from "./transaction-record"
@@ -414,6 +414,91 @@ function transactionsFooter({
   ) : (
     <EmptyState>{t("No transactions yet")}</EmptyState>
   )
+}
+
+type TransactionActions = {
+  setChecked: (id: number, checked: boolean, shiftKey: boolean) => void
+  openPeek: (id: number) => void
+  warmPeekSoon: (id: number) => void
+  warmPeek: (id: number) => void
+  openFullView: (id: number) => void
+  deleteRow: (id: number) => void
+}
+
+const TransactionRow = memo(function TransactionRow({
+  row,
+  selected,
+  checked,
+  selecting,
+  actions,
+}: {
+  row: TransactionsResponse["items"][number]
+  selected: boolean
+  checked: boolean
+  selecting: boolean
+  actions: MutableRefObject<TransactionActions>
+}) {
+  return (
+    <LedgerRow
+      glyph={<CategoryGlyph color={row.category?.color} icon={row.category?.icon} name={row.category?.name} />}
+      title={rowTitle(row)}
+      category={categoryLabel(row.category?.name) ?? t("Uncategorized")}
+      tags={row.tags.map((tag) => tag.name)}
+      receipt={Boolean(row.has_attachments)}
+      location={row.latitude != null && row.longitude != null}
+      reimbursement={reimbursementOf(row)}
+      amount={<TransactionAmount row={row} markerColumn />}
+      selected={selected}
+      checked={checked}
+      selecting={selecting}
+      onCheckedChange={(checked, { shiftKey }) => actions.current.setChecked(row.id, checked, shiftKey)}
+      onOpen={() => actions.current.openPeek(row.id)}
+      onPointerEnter={() => actions.current.warmPeekSoon(row.id)}
+      onPointerDown={() => actions.current.warmPeek(row.id)}
+      contextMenu={
+        <>
+          <MenuItem
+            icon={ArrowsOutSimpleIcon}
+            onSelect={() => actions.current.openFullView(row.id)}
+          >{t("Open in full view")}</MenuItem>
+          <MenuSeparator />
+          <MenuItem icon={TrashIcon} danger onSelect={() => actions.current.deleteRow(row.id)}>{t("Delete")}</MenuItem>
+        </>
+      }
+    />
+  )
+})
+
+function TransactionRows({
+  groups,
+  peekId,
+  selecting,
+  isChecked,
+  bandNet,
+  ...handlers
+}: TransactionActions & {
+  groups: ReturnType<typeof groupByDay>
+  peekId: number | null
+  selecting: boolean
+  isChecked: (id: number) => boolean
+  bandNet: (index: number) => ReactNode
+}) {
+  const actions = useLatest(handlers)
+  return groups.map((group, index) => (
+    <Fragment key={`${group.date}-${index}`}>
+      <DayBand ledger label={relativeDayLabel(group.date)} end={bandNet(index)} />
+      {group.rows.map((row) => (
+        <TransactionRow
+          key={row.id}
+          row={row}
+          selected={row.id === peekId}
+          checked={isChecked(row.id)}
+          selecting={selecting}
+          actions={actions}
+        />
+      ))}
+    </Fragment>
+  ))
 }
 
 function TransactionsPeek({
@@ -1037,41 +1122,19 @@ function TransactionsPage() {
               onShowAll: () => setPeriod(DEFAULT_PERIOD),
             })}
           >
-            {groups.map((group, index) => (
-              <Fragment key={`${group.date}-${index}`}>
-                <DayBand ledger label={relativeDayLabel(group.date)} end={bandNet(index)} />
-                {group.rows.map((row) => (
-                  <LedgerRow
-                    key={row.id}
-                    glyph={<CategoryGlyph color={row.category?.color} icon={row.category?.icon} name={row.category?.name} />}
-                    title={rowTitle(row)}
-                    category={categoryLabel(row.category?.name) ?? t("Uncategorized")}
-                    tags={row.tags.map((tag) => tag.name)}
-                    receipt={Boolean(row.has_attachments)}
-                    location={row.latitude != null && row.longitude != null}
-                    reimbursement={reimbursementOf(row)}
-                    amount={<TransactionAmount row={row} markerColumn />}
-                    selected={row.id === peekId}
-                    checked={isChecked(row.id)}
-                    selecting={selecting}
-                    onCheckedChange={(checked, { shiftKey }) => setChecked(row.id, checked, shiftKey)}
-                    onOpen={() => openPeek(row.id)}
-                    onPointerEnter={() => warmPeekSoon(row.id)}
-                    onPointerDown={() => warmPeek(row.id)}
-                    contextMenu={
-                      <>
-                        <MenuItem
-                          icon={ArrowsOutSimpleIcon}
-                          onSelect={() => navigate(`/transactions/${row.id}`, { state: { returnTo: listHref } })}
-                        >{t("Open in full view")}</MenuItem>
-                        <MenuSeparator />
-                        <MenuItem icon={TrashIcon} danger onSelect={() => void deleteRow(row.id)}>{t("Delete")}</MenuItem>
-                      </>
-                    }
-                  />
-                ))}
-              </Fragment>
-            ))}
+            <TransactionRows
+              groups={groups}
+              peekId={peekId}
+              selecting={selecting}
+              isChecked={isChecked}
+              bandNet={bandNet}
+              setChecked={setChecked}
+              openPeek={openPeek}
+              warmPeekSoon={warmPeekSoon}
+              warmPeek={warmPeek}
+              openFullView={(id) => navigate(`/transactions/${id}`, { state: { returnTo: listHref } })}
+              deleteRow={(id) => void deleteRow(id)}
+            />
           </List>
         }
         peek={

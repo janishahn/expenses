@@ -187,7 +187,7 @@ function FlowCard({ data, thisMonth, onOpen }: { data: InsightsResponse; thisMon
       meta={income > 0 ? savingsShare(saved, income) : undefined}
       legend={flowLegend}
       empty={flowEmpty ? t("No transactions in this period") : series.length < 2 ? t("Choose a longer period to compare months") : undefined}
-      table={
+      table={() => (
         <ChartTable
           label={t("Income and expenses by month")}
           columns={[t("Month"), t("Income"), t("Expenses"), t("Saved")]}
@@ -201,7 +201,7 @@ function FlowCard({ data, thisMonth, onOpen }: { data: InsightsResponse; thisMon
             ],
           }))}
         />
-      }
+      )}
     >
       {(focus) => (
         <LineChart
@@ -265,7 +265,7 @@ function SplitCard({ split, thisMonth, onOpen }: { split: UseQueryResult<Recurri
       meta={t("last 12 months")}
       legend={split.data ? splitLegend : SPLIT_LOADING_LEGEND}
       empty={split.isError ? t("Recurring spending is unavailable") : undefined}
-      table={
+      table={() => (
         <ChartTable
           label={t("Recurring and other spending by month")}
           columns={[t("Month"), t("Recurring"), t("Other")]}
@@ -278,7 +278,7 @@ function SplitCard({ split, thisMonth, onOpen }: { split: UseQueryResult<Recurri
             ],
           }))}
         />
-      }
+      )}
     >
       {(focus) =>
         split.data ? (
@@ -384,7 +384,7 @@ function MonthGridCard({
                 ? t("No tagged spending in these months.")
                 : t("Nothing in these months.")
       }
-      table={
+      table={() => (
         <ChartTable
           label={t("Amounts by month")}
           columns={[
@@ -414,7 +414,7 @@ function MonthGridCard({
             ],
           }))}
         />
-      }
+      )}
     >
       {() => (
         <MonthGrid
@@ -478,7 +478,7 @@ function DailySpendingCard({ calendar, onOpen }: { calendar: UseQueryResult<DayC
       meta={t("last 12 months")}
       lead={{ note: t("Without recurring") }}
       empty={calendar.isError ? t("Daily spending is unavailable") : undefined}
-      table={
+      table={() => (
         calendar.data && days ? (
           <>
             <ChartTable
@@ -504,7 +504,7 @@ function DailySpendingCard({ calendar, onOpen }: { calendar: UseQueryResult<DayC
             />
           </>
         ) : null
-      }
+      )}
     >
       {() =>
         calendar.data && days ? (
@@ -610,7 +610,7 @@ function BudgetHistoryCard({
       empty={
         budgets.isError ? t("Budget history is unavailable.") : !budgets.data ? t("Loading…") : budgetRows.length ? undefined : t("No budgets yet.")
       }
-      table={
+      table={() => (
         <ChartTable
           label={t("Budget history by month")}
           columns={[t("Budget"), ...budgetMonths.map((month) => MONTH_YEAR.format(monthDate(month))), t("Past months within")]}
@@ -631,7 +631,7 @@ function BudgetHistoryCard({
             ],
           }))}
         />
-      }
+      )}
     >
       {() => (
         <BudgetGrid

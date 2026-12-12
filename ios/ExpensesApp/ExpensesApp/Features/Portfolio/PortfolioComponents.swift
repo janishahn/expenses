@@ -301,18 +301,20 @@ func portfolioDateTicks(_ dates: [Date], daily: Bool) -> [(index: Int, label: St
     } else {
         Set(dates.map { calendar.startOfDay(for: $0) }).count > 1 ? .weekday : .hour
     }
-    let crossesYear = Set(dates.map { calendar.component(.year, from: $0) }).count > 1
+    let crossesYear = unit == .month && Set(dates.map { calendar.component(.year, from: $0) }).count > 1
+    lazy var weekdays: [String] = DateFormatter.localizedSymbols.shortWeekdaySymbols
+    lazy var months: [String] = DateFormatter.localizedSymbols.shortMonthSymbols
     func label(_ date: Date) -> String {
         let parts = calendar.dateComponents([.year, .month, .day, .weekday], from: date)
         switch unit {
         case .hour:
             return AppFormatters.clockTime(date)
         case .weekday:
-            return DateFormatter.localizedSymbols.shortWeekdaySymbols[parts.weekday! - 1]
+            return weekdays[parts.weekday! - 1]
         case .day:
-            return "\(parts.day!) \(DateFormatter.localizedSymbols.shortMonthSymbols[parts.month! - 1])"
+            return "\(parts.day!) \(months[parts.month! - 1])"
         case .month:
-            return crossesYear && parts.month == 1 ? String(parts.year!) : DateFormatter.localizedSymbols.shortMonthSymbols[parts.month! - 1]
+            return crossesYear && parts.month == 1 ? String(parts.year!) : months[parts.month! - 1]
         case .year:
             return String(parts.year!)
         }

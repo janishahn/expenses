@@ -396,7 +396,7 @@ struct CreateFromBankRowSheet: View {
         }
         .interactiveDismissDisabled(hasInput || pending)
         .task {
-            await model.loadOrganizeData()
+            await model.loadTransactionOptions()
         }
     }
 
@@ -418,7 +418,7 @@ struct CreateFromBankRowSheet: View {
         pending = true
         defer { pending = false }
         let trimmedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
-        let tagIDs = (model.tags?.tags ?? [])
+        let tagIDs = (model.tagOptions ?? [])
             .filter { tag in tags.contains { $0.caseInsensitiveCompare(tag.name) == .orderedSame } }
             .map(\.id)
         let body = BankTransactionCreateRequest(

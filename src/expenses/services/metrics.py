@@ -48,108 +48,116 @@ class MetricsService:
         tag_ids: Optional[list[int]] = None,
         excluded_tag_ids: Optional[list[int] | tuple[int, ...]] = None,
     ) -> dict[str, int]:
-        def kpis_from_transactions(start: date, end: date) -> tuple[int, int]:
-            income_stmt = select(
-                func.coalesce(
-                    func.sum(
-                        case(
-                            (
-                                (Transaction.type == TransactionType.income)
-                                & (Transaction.is_reimbursement.is_(False)),
-                                Transaction.amount_cents,
-                            ),
-                            else_=0,
-                        )
-                    ),
-                    0,
-                ).label("income")
-            ).where(
-                Transaction.user_id == self.user_id,
-                Transaction.deleted_at.is_(None),
-                Transaction.date.between(start, end),
+        totals = self.totals(period, tag_ids=tag_ids, excluded_tag_ids=excluded_tag_ids)
+        totals["balance"] = (
+            totals["income"] - totals["expenses"]
+            if tag_ids
+            else BalanceAnchorService(self.session, self.user_id).balance_as_of(
+                datetime.combine(period.end, time.max)
             )
-            expense_stmt = select(
-                func.coalesce(
-                    func.sum(
-                        case(
-                            (
-                                Transaction.type == TransactionType.expense,
-                                Transaction.amount_cents,
-                            ),
-                            else_=0,
-                        )
-                    ),
-                    0,
-                ).label("expenses")
-            ).where(
-                Transaction.user_id == self.user_id,
-                Transaction.deleted_at.is_(None),
-                Transaction.date.between(start, end),
-            )
-            income_stmt = _apply_transaction_tag_scope(
-                income_stmt,
-                Transaction,
-                tag_ids=tag_ids,
-                excluded_tag_ids=excluded_tag_ids,
-            )
-            expense_stmt = _apply_transaction_tag_scope(
-                expense_stmt,
-                Transaction,
-                tag_ids=tag_ids,
-                excluded_tag_ids=excluded_tag_ids,
-            )
+        )
+        return totals
 
-            income = int(self.session.execute(income_stmt).scalar_one() or 0)
-            expense_gross = int(self.session.execute(expense_stmt).scalar_one() or 0)
+    def _transaction_totals(
+        self,
+        start: date,
+        end: date,
+        *,
+        tag_ids: Optional[list[int]] = None,
+        excluded_tag_ids: Optional[list[int] | tuple[int, ...]] = None,
+    ) -> tuple[int, int]:
+        totals_stmt = select(
+            func.coalesce(
+                func.sum(
+                    case(
+                        (
+                            (Transaction.type == TransactionType.income)
+                            & (Transaction.is_reimbursement.is_(False)),
+                            Transaction.amount_cents,
+                        ),
+                        else_=0,
+                    )
+                ),
+                0,
+            ).label("income"),
+            func.coalesce(
+                func.sum(
+                    case(
+                        (
+                            Transaction.type == TransactionType.expense,
+                            Transaction.amount_cents,
+                        ),
+                        else_=0,
+                    )
+                ),
+                0,
+            ).label("expenses"),
+        ).where(
+            Transaction.user_id == self.user_id,
+            Transaction.deleted_at.is_(None),
+            Transaction.date.between(start, end),
+        )
+        totals_stmt = _apply_transaction_tag_scope(
+            totals_stmt,
+            Transaction,
+            tag_ids=tag_ids,
+            excluded_tag_ids=excluded_tag_ids,
+        )
+        income, expense_gross = self.session.execute(totals_stmt).one()
 
-            ExpenseTxn = aliased(Transaction)
-            ReimbursementTxn = aliased(Transaction)
-            reimbursed_stmt = (
-                select(func.coalesce(func.sum(ReimbursementAllocation.amount_cents), 0))
-                .join(
-                    ExpenseTxn,
-                    ReimbursementAllocation.expense_transaction_id == ExpenseTxn.id,
-                )
-                .join(
-                    ReimbursementTxn,
-                    ReimbursementAllocation.reimbursement_transaction_id
-                    == ReimbursementTxn.id,
-                )
-                .where(
-                    ReimbursementAllocation.user_id == self.user_id,
-                    ExpenseTxn.user_id == self.user_id,
-                    ReimbursementTxn.user_id == self.user_id,
-                    ExpenseTxn.deleted_at.is_(None),
-                    ExpenseTxn.type == TransactionType.expense,
-                    ExpenseTxn.date.between(start, end),
-                    ReimbursementTxn.deleted_at.is_(None),
-                    ReimbursementTxn.type == TransactionType.income,
-                    ReimbursementTxn.is_reimbursement.is_(True),
-                )
-            )
-            reimbursed_stmt = _apply_transaction_tag_scope(
-                reimbursed_stmt,
+        ExpenseTxn = aliased(Transaction)
+        ReimbursementTxn = aliased(Transaction)
+        reimbursed_stmt = (
+            select(func.coalesce(func.sum(ReimbursementAllocation.amount_cents), 0))
+            .join(
                 ExpenseTxn,
+                ReimbursementAllocation.expense_transaction_id == ExpenseTxn.id,
+            )
+            .join(
+                ReimbursementTxn,
+                ReimbursementAllocation.reimbursement_transaction_id
+                == ReimbursementTxn.id,
+            )
+            .where(
+                ReimbursementAllocation.user_id == self.user_id,
+                ExpenseTxn.user_id == self.user_id,
+                ReimbursementTxn.user_id == self.user_id,
+                ExpenseTxn.deleted_at.is_(None),
+                ExpenseTxn.type == TransactionType.expense,
+                ExpenseTxn.date.between(start, end),
+                ReimbursementTxn.deleted_at.is_(None),
+                ReimbursementTxn.type == TransactionType.income,
+                ReimbursementTxn.is_reimbursement.is_(True),
+            )
+        )
+        reimbursed_stmt = _apply_transaction_tag_scope(
+            reimbursed_stmt,
+            ExpenseTxn,
+            tag_ids=tag_ids,
+            excluded_tag_ids=excluded_tag_ids,
+        )
+        reimbursed = int(self.session.execute(reimbursed_stmt).scalar_one() or 0)
+
+        expenses = max(0, expense_gross - reimbursed)
+        return income, expenses
+
+    def totals(
+        self,
+        period: Period,
+        *,
+        tag_ids: Optional[list[int]] = None,
+        excluded_tag_ids: Optional[list[int] | tuple[int, ...]] = None,
+    ) -> dict[str, int]:
+        if tag_ids or excluded_tag_ids:
+            income, expenses = self._transaction_totals(
+                period.start,
+                period.end,
                 tag_ids=tag_ids,
                 excluded_tag_ids=excluded_tag_ids,
             )
-            reimbursed = int(self.session.execute(reimbursed_stmt).scalar_one() or 0)
-
-            expenses = max(0, expense_gross - reimbursed)
-            return income, expenses
-
-        balance_at_end = 0
-        if not tag_ids:
-            balance_at_end = BalanceAnchorService(
-                self.session, self.user_id
-            ).balance_as_of(datetime.combine(period.end, time.max))
-
-        if tag_ids or excluded_tag_ids:
-            income, expenses = kpis_from_transactions(period.start, period.end)
             return {
                 "income": income,
                 "expenses": expenses,
-                "balance": balance_at_end if not tag_ids else (income - expenses),
             }
 
         is_single_full_month = (
@@ -171,27 +179,25 @@ class MetricsService:
             return {
                 "income": income,
                 "expenses": expenses,
-                "balance": balance_at_end,
             }
 
         if (
             period.start.year == period.end.year
             and period.start.month == period.end.month
         ):
-            income, expenses = kpis_from_transactions(period.start, period.end)
+            income, expenses = self._transaction_totals(period.start, period.end)
             return {
                 "income": income,
                 "expenses": expenses,
-                "balance": balance_at_end,
             }
 
         start_month_end = month_end(period.start.year, period.start.month)
         end_month_start = month_start(period.end.year, period.end.month)
 
-        start_income, start_expenses = kpis_from_transactions(
+        start_income, start_expenses = self._transaction_totals(
             period.start, start_month_end
         )
-        end_income, end_expenses = kpis_from_transactions(end_month_start, period.end)
+        end_income, end_expenses = self._transaction_totals(end_month_start, period.end)
 
         full_months_start = add_months(
             month_start(period.start.year, period.start.month), 1
@@ -222,8 +228,27 @@ class MetricsService:
         return {
             "income": income,
             "expenses": expenses,
-            "balance": balance_at_end,
         }
+
+    @staticmethod
+    def sparkline_targets(period: Period, max_points: int = 12) -> list[datetime]:
+        end_month = period.end.replace(day=1)
+        month_count = (
+            (period.end.year - period.start.year) * 12
+            + period.end.month
+            - period.start.month
+            + 1
+        )
+        months = [
+            add_months(end_month, offset)
+            for offset in range(1 - min(month_count, max_points), 1)
+        ]
+        return [
+            datetime.combine(
+                min(month_end(month.year, month.month), period.end), time.max
+            )
+            for month in months
+        ]
 
     def kpi_sparklines(
         self,
@@ -233,97 +258,8 @@ class MetricsService:
         tag_ids: Optional[list[int]] = None,
         excluded_tag_ids: Optional[list[int] | tuple[int, ...]] = None,
         include_balance: bool = True,
+        actual_balances: list[int] | None = None,
     ) -> dict[str, str]:
-        def income_expense_between(start: date, end: date) -> tuple[int, int]:
-            income_stmt = select(
-                func.coalesce(
-                    func.sum(
-                        case(
-                            (
-                                (Transaction.type == TransactionType.income)
-                                & (Transaction.is_reimbursement.is_(False)),
-                                Transaction.amount_cents,
-                            ),
-                            else_=0,
-                        )
-                    ),
-                    0,
-                ).label("income")
-            ).where(
-                Transaction.user_id == self.user_id,
-                Transaction.deleted_at.is_(None),
-                Transaction.date.between(start, end),
-            )
-            expense_stmt = select(
-                func.coalesce(
-                    func.sum(
-                        case(
-                            (
-                                Transaction.type == TransactionType.expense,
-                                Transaction.amount_cents,
-                            ),
-                            else_=0,
-                        )
-                    ),
-                    0,
-                ).label("expenses")
-            ).where(
-                Transaction.user_id == self.user_id,
-                Transaction.deleted_at.is_(None),
-                Transaction.date.between(start, end),
-            )
-            income_stmt = _apply_transaction_tag_scope(
-                income_stmt,
-                Transaction,
-                tag_ids=tag_ids,
-                excluded_tag_ids=excluded_tag_ids,
-            )
-            expense_stmt = _apply_transaction_tag_scope(
-                expense_stmt,
-                Transaction,
-                tag_ids=tag_ids,
-                excluded_tag_ids=excluded_tag_ids,
-            )
-
-            income = int(self.session.execute(income_stmt).scalar_one() or 0)
-            expense_gross = int(self.session.execute(expense_stmt).scalar_one() or 0)
-
-            ExpenseTxn = aliased(Transaction)
-            ReimbursementTxn = aliased(Transaction)
-            reimbursed_stmt = (
-                select(func.coalesce(func.sum(ReimbursementAllocation.amount_cents), 0))
-                .join(
-                    ExpenseTxn,
-                    ReimbursementAllocation.expense_transaction_id == ExpenseTxn.id,
-                )
-                .join(
-                    ReimbursementTxn,
-                    ReimbursementAllocation.reimbursement_transaction_id
-                    == ReimbursementTxn.id,
-                )
-                .where(
-                    ReimbursementAllocation.user_id == self.user_id,
-                    ExpenseTxn.user_id == self.user_id,
-                    ReimbursementTxn.user_id == self.user_id,
-                    ExpenseTxn.deleted_at.is_(None),
-                    ExpenseTxn.type == TransactionType.expense,
-                    ExpenseTxn.date.between(start, end),
-                    ReimbursementTxn.deleted_at.is_(None),
-                    ReimbursementTxn.type == TransactionType.income,
-                    ReimbursementTxn.is_reimbursement.is_(True),
-                )
-            )
-            reimbursed_stmt = _apply_transaction_tag_scope(
-                reimbursed_stmt,
-                ExpenseTxn,
-                tag_ids=tag_ids,
-                excluded_tag_ids=excluded_tag_ids,
-            )
-            reimbursed = int(self.session.execute(reimbursed_stmt).scalar_one() or 0)
-
-            expenses = max(0, expense_gross - reimbursed)
-            return income, expenses
-
         def build_points(values: list[int]) -> str:
             if not values:
                 return ""
@@ -348,16 +284,8 @@ class MetricsService:
                 points.append(f"{x:.2f},{y:.2f}")
             return " ".join(points)
 
-        start_month = month_start(period.start.year, period.start.month)
-        end_month = month_start(period.end.year, period.end.month)
-        months: list[date] = []
-        current = start_month
-        while current <= end_month:
-            months.append(current)
-            current = add_months(current, 1)
-
-        if len(months) > max_points:
-            months = months[-max_points:]
+        targets = self.sparkline_targets(period, max_points)
+        months = [target.date().replace(day=1) for target in targets]
 
         filtered_monthly_totals: dict[tuple[int, int], tuple[int, int]] = {}
         if months and (tag_ids or excluded_tag_ids):
@@ -469,25 +397,14 @@ class MetricsService:
 
         income_series: list[int] = []
         expense_series: list[int] = []
-        balance_series: list[int] = []
-        actual_balances: list[int] = []
-        if include_balance and not tag_ids:
-            actual_balances = BalanceAnchorService(
+        balance_series = actual_balances if actual_balances is not None else []
+        if include_balance and not tag_ids and actual_balances is None:
+            balance_series = BalanceAnchorService(
                 self.session, self.user_id
-            ).balances_as_of(
-                [
-                    datetime.combine(
-                        min(month_end(month.year, month.month), period.end), time.max
-                    )
-                    for month in months
-                ]
-            )
+            ).balances_as_of(targets)
 
         current_balance_offset = 0
-        if tag_ids:
-            current_balance_offset = 0
-
-        for index, month in enumerate(months):
+        for month in months:
             bucket_start = month
             bucket_end = month_end(month.year, month.month)
             bucket_start = max(bucket_start, period.start)
@@ -510,20 +427,18 @@ class MetricsService:
                     income = rollup.income_cents
                     expenses = rollup.expense_cents
                 else:
-                    income, expenses = income_expense_between(bucket_start, bucket_end)
+                    income, expenses = self._transaction_totals(
+                        bucket_start, bucket_end
+                    )
             else:
-                income, expenses = income_expense_between(bucket_start, bucket_end)
+                income, expenses = self._transaction_totals(bucket_start, bucket_end)
 
             income_series.append(income)
             expense_series.append(expenses)
 
-            if not include_balance:
-                continue
-            if tag_ids:
+            if include_balance and tag_ids and actual_balances is None:
                 current_balance_offset += income - expenses
                 balance_series.append(current_balance_offset)
-            else:
-                balance_series.append(actual_balances[index])
 
         return {
             "income": build_points(income_series),

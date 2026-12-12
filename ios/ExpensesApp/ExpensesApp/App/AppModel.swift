@@ -62,10 +62,28 @@ final class AppModel {
     var uncategorizedCount = 0
     var deletedTransactions: DeletedTransactionsResponse?
     var categoriesPeriod = PeriodSelection.all
-    var categories: CategoriesResponse?
-    var categoryOptions: [CategoryOption]?
+    var categories: CategoriesResponse? {
+        didSet {
+            categoryOptions = categories?.categories.map {
+                CategorySummary(id: $0.id, name: $0.name, type: $0.type.rawValue, icon: $0.icon, color: $0.color, archivedAt: $0.archivedAt)
+            }
+        }
+    }
+    private var categoryOptions: [CategorySummary]? {
+        didSet {
+            categoryColors = categoryOptions.map { Dictionary(uniqueKeysWithValues: $0.map { ($0.id, $0.color) }) }
+        }
+    }
+    private var categoryColors: [Int: Int]?
     var tagsPeriod = PeriodSelection.all
-    var tags: TagsResponse?
+    var tags: TagsResponse? {
+        didSet {
+            tagOptions = tags?.tags.map {
+                TagOption(id: $0.id, name: $0.name, autoAttachPeriod: $0.autoAttachPeriod, archivedAt: $0.archivedAt)
+            }
+        }
+    }
+    private(set) var tagOptions: [TagOption]?
     var templates: TemplatesResponse?
     var rules: RulesResponse?
     var ruleSuggestions: [RuleSuggestion] = []
@@ -142,44 +160,31 @@ final class AppModel {
     }
 
     var knownCategories: [CategorySummary] {
-        if let categories {
-            return categories.categories.map {
-                CategorySummary(id: $0.id, name: $0.name, type: $0.type.rawValue, icon: $0.icon, color: $0.color)
-            }
-        }
-        if let transactions {
-            return transactions.categories
-        }
-        return dashboard?.categories ?? []
+        categoryOptions ?? transactions?.categories ?? dashboard?.categories ?? []
     }
 
     var activeKnownCategories: [CategorySummary] {
-        if let categories {
-            return categories.categories
-                .filter { $0.archivedAt == nil }
-                .map { CategorySummary(id: $0.id, name: $0.name, type: $0.type.rawValue, icon: $0.icon, color: $0.color) }
-        }
-        return knownCategories
+        knownCategories.filter { $0.archivedAt == nil }
     }
 
     func categoryColor(_ id: Int?) -> Int? {
         guard let id else {
             return nil
         }
-        return categoryOptions?.first { $0.id == id }?.color ?? knownCategories.first { $0.id == id }?.color
+        return categoryColors?[id] ?? knownCategories.first { $0.id == id }?.color
     }
 
     func loadCategoryOptions() async {
         guard let token else {
             return
         }
-        if let options = try? await apiClient.categoryOptions(token: token) {
-            categoryOptions = options.categories
+        if let options = try? await apiClient.categoryOptions(token: token), categoryColors == nil, self.token == token {
+            categoryColors = Dictionary(uniqueKeysWithValues: options.categories.map { ($0.id, $0.color) })
         }
     }
 
-    var activeTags: [TagRow] {
-        tags?.tags.filter { $0.archivedAt == nil } ?? []
+    var activeTags: [TagOption] {
+        tagOptions?.filter { $0.archivedAt == nil } ?? []
     }
 
     var showsDashboardInitialLoading: Bool {
@@ -1211,12 +1216,24 @@ final class AppModel {
     }
 
     @discardableResult
-    func loadOrganizeData() async -> Bool {
+    func loadTransactionOptions(includingTemplates: Bool = false) async -> Bool {
         guard let token else {
             return false
         }
         return await runRequestReturningSuccess {
-            try await reloadOrganizeData(token: token)
+            let client = apiClient
+            async let loadedTags = client.tagOptions(token: token)
+            async let loadedTemplates = includingTemplates ? client.templates(token: token) : nil
+            let options = try await client.categoryOptions(token: token)
+            guard self.token == token else { throw CancellationError() }
+            categoryOptions = options.categories
+            let tags = try await loadedTags
+            guard self.token == token else { throw CancellationError() }
+            tagOptions = tags.tags
+            if let presets = try await loadedTemplates {
+                guard self.token == token else { throw CancellationError() }
+                templates = presets
+            }
         }
     }
 
@@ -1243,13 +1260,18 @@ final class AppModel {
             return false
         }
         return await runRequestReturningSuccess {
-            templates = try await apiClient.templates(token: token)
-            if categories == nil {
-                categories = try await apiClient.categories(period: categoriesPeriod, token: token)
-            }
-            if tags == nil {
-                tags = try await apiClient.tags(period: tagsPeriod, token: token)
-            }
+            let client = apiClient
+            async let loadedCategories = categoryOptions == nil ? client.categoryOptions(token: token) : nil
+            async let loadedTags = tagOptions == nil ? client.tagOptions(token: token) : nil
+            let presets = try await client.templates(token: token)
+            guard self.token == token else { throw CancellationError() }
+            templates = presets
+            let options = try await loadedCategories
+            guard self.token == token else { throw CancellationError() }
+            if let options, categoryOptions == nil { categoryOptions = options.categories }
+            let tags = try await loadedTags
+            guard self.token == token else { throw CancellationError() }
+            if let tags, tagOptions == nil { tagOptions = tags.tags }
         }
     }
 
@@ -2308,13 +2330,13 @@ final class AppModel {
         guard identity?.authenticated == true, modules.expenses else {
             return
         }
-        if categoryOptions == nil {
+        if categoryColors == nil {
             await loadCategoryOptions()
         }
-        if dashboard == nil {
+        if dashboard == nil, dashboardLoadState != .loading {
             await loadDashboard(period: dashboardPeriod)
         }
-        if transactions == nil {
+        if transactions == nil, transactionsLoadState != .loading {
             await loadTransactions()
         }
     }
@@ -2370,11 +2392,12 @@ final class AppModel {
             return
         }
         var response = responses[0]
+        var items = response.items
         for page in responses.dropFirst() where response.hasMore {
-            var next = page
-            next.items = response.items + next.items
-            response = next
+            items.append(contentsOf: page.items)
+            response = page
         }
+        response.items = items
         transactions = response
         loadedTransactionQuery = query
         transactionsLoadState = .loaded
@@ -2386,13 +2409,11 @@ final class AppModel {
         let tagsPeriod = tagsPeriod
         let ruleMining = aiFeatures.contains("rule_mining")
         async let loadedCategories = client.categories(period: categoriesPeriod, token: token)
-        async let loadedOptions = client.categoryOptions(token: token)
         async let loadedTags = client.tags(period: tagsPeriod, token: token)
         async let loadedTemplates = client.templates(token: token)
         async let loadedRules = client.rules(token: token)
         async let loadedSuggestions = ruleMining ? client.ruleSuggestions(token: token) : []
         categories = try await loadedCategories
-        categoryOptions = try await loadedOptions.categories
         tags = try await loadedTags
         templates = try await loadedTemplates
         rules = try await loadedRules
@@ -2454,7 +2475,6 @@ final class AppModel {
         deletedTransactions = nil
         categoriesPeriod = .all
         categories = nil
-        categoryOptions = nil
         tagsPeriod = .all
         tags = nil
         templates = nil

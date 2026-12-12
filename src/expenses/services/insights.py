@@ -279,21 +279,30 @@ class InsightsService:
                 BalanceAnchor.user_id == self.user_id
             )
         )
-        for month in months:
+        targets = [
+            datetime.combine(min(end, month_end(month.year, month.month)), time.max)
+            for month in months
+        ]
+        known_targets = [
+            target
+            for target in targets
+            if first_anchor_at is None or target >= first_anchor_at
+        ]
+        balances = dict(
+            zip(
+                known_targets,
+                balance_service.balances_as_of(known_targets),
+                strict=True,
+            )
+        )
+        for month, target in zip(months, targets, strict=True):
             key = (month.year, month.month)
             segments = monthly_segments[key]
             segments.sort(key=lambda item: category_order[item["category_id"]])
-            balance_date = min(end, month_end(month.year, month.month))
-            balance_target = datetime.combine(balance_date, time.max)
             result.append(
                 {
                     "month": f"{month.year:04d}-{month.month:02d}",
-                    "balance_cents": (
-                        None
-                        if first_anchor_at is not None
-                        and balance_target < first_anchor_at
-                        else balance_service.balance_as_of(balance_target)
-                    ),
+                    "balance_cents": balances.get(target),
                     "total_cents": sum(int(item["amount_cents"]) for item in segments),
                     "segments": segments,
                 }
@@ -308,10 +317,14 @@ class InsightsService:
         excluded_tag_ids: Optional[list[int] | tuple[int, ...]] = None,
         spread_durables: bool = False,
     ) -> list[dict[str, object]]:
+        dates = select(Transaction.date).where(
+            Transaction.user_id == self.user_id,
+            Transaction.deleted_at.is_(None),
+        )
         first_date, last_date = self.session.execute(
-            select(func.min(Transaction.date), func.max(Transaction.date)).where(
-                Transaction.user_id == self.user_id,
-                Transaction.deleted_at.is_(None),
+            select(
+                dates.order_by(Transaction.date).limit(1).scalar_subquery(),
+                dates.order_by(Transaction.date.desc()).limit(1).scalar_subquery(),
             )
         ).one()
         if first_date is None:

@@ -256,7 +256,7 @@ struct AddTransactionSheet: View {
         .interactiveDismissDisabled(hasInput || pending)
         .task {
             focus = .amount
-            tagsLoaded = await model.loadOrganizeData()
+            tagsLoaded = await model.loadTransactionOptions(includingTemplates: true)
         }
     }
 
@@ -352,7 +352,7 @@ struct AddTransactionSheet: View {
         titleError = trimmedTitle.isEmpty ? AppLanguage.text("Enter a title.") : nil
         formError = tagsLoaded ? nil : AppLanguage.text("Wait for tags to load before adding the transaction")
         if !tagsLoaded {
-            Task { tagsLoaded = await model.loadOrganizeData() }
+            Task { tagsLoaded = await model.loadTransactionOptions(includingTemplates: true) }
         }
         guard let cents, amountError == nil, titleError == nil, formError == nil else {
             return

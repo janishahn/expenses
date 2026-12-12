@@ -3,16 +3,12 @@ import SwiftUI
 
 struct HoldingPriceSection: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.colorScheme) private var scheme
 
     let facts: HoldingFacts
     let refreshes: Int
 
     @State private var selection = PortfolioRangeSelection(.oneYear)
     @State private var intraday: (range: IntradayRange, result: Result<PortfolioInstrumentIntraday, APIErrorInfo>)?
-    @State private var selected: Int?
-
-    private static let chartHeight: CGFloat = 170
 
     private struct IntradayKey: Hashable {
         let range: IntradayRange?
@@ -32,21 +28,18 @@ struct HoldingPriceSection: View {
                     PortfolioRangePicker(selection: $selection, ranges: PortfolioRange.chartRanges)
                 }
                 if let plot {
-                    chart(plot, cost: cost)
+                    HoldingPriceChart(plot: plot, cost: cost, range: selection.range)
                     legend(plot, cost: cost)
                 } else if neverPriced {
                     Text(emptyText(neverPriced: true))
                         .foregroundStyle(.secondary)
                 } else {
-                    ChartMessage(text: emptyText(neverPriced: neverPriced), minHeight: Self.chartHeight)
+                    ChartMessage(text: emptyText(neverPriced: neverPriced), minHeight: HoldingPriceChart.height)
                 }
             }
             .padding(.vertical, Spacing.s)
         }
         .expensesRowBackground()
-        .onChange(of: selection.range) {
-            selected = nil
-        }
         .task(id: IntradayKey(range: selection.range.intraday, revision: model.portfolio.revision, refreshes: refreshes)) {
             guard let range = selection.range.intraday else {
                 return
@@ -116,11 +109,39 @@ struct HoldingPriceSection: View {
         return level.count { $0 != nil } > 1 ? level : nil
     }
 
-    private func chart(_ plot: PricePlot, cost: [Int?]?) -> some View {
+    @ViewBuilder
+    private func legend(_ plot: PricePlot, cost: [Int?]?) -> some View {
+        let buys = plot.markers.contains { !$0.sell }
+        let sells = plot.markers.contains(where: \.sell)
+        ChartLegend {
+            ChartLegendItem(title: AppLanguage.text("Price"), color: .primary, mark: .line)
+            if cost != nil {
+                ChartLegendItem(title: AppLanguage.text("Average cost"), color: .secondary, mark: .dash)
+            }
+            if buys {
+                BookingLegendItem(title: AppLanguage.text("Buy"), sell: false)
+            }
+            if sells {
+                BookingLegendItem(title: AppLanguage.text("Sell"), sell: true)
+            }
+        }
+    }
+}
+
+private struct HoldingPriceChart: View {
+    @Environment(AppModel.self) private var model
+    @State private var selected: Int?
+
+    static let height: CGFloat = 170
+    let plot: PricePlot
+    let cost: [Int?]?
+    let range: PortfolioRange
+
+    var body: some View {
         let last = plot.values.count - 1
         let shown = selected.map { min(max($0, 0), last) }
         let hidden = model.amountsHidden
-        let domain = priceDomain(plot)
+        let domain = priceDomain
         let costLevel = cost?.compactMap(\.self).first
         let pinnedCost = costLevel.map { min(max(euros($0), domain.lowerBound), domain.upperBound) }
         let costPinned = costLevel.map { !domain.contains(euros($0)) } ?? false
@@ -131,28 +152,32 @@ struct HoldingPriceSection: View {
         }
         let costLabelLeading = clearance(costIndexes.prefix(labelSpan)) > clearance(costIndexes.suffix(labelSpan))
         let costLabelAt = costLabelLeading ? costIndexes.first : costIndexes.last
+        let pointLabel = AppLanguage.text("Point")
+        let priceLabel = AppLanguage.text("Price")
+        let seriesLabel = AppLanguage.text("Series")
+        let averageCostLabel = AppLanguage.text("Average cost")
         return Chart {
             ForEach(plot.values.indices, id: \.self) { index in
-                LineMark(x: .value(AppLanguage.text("Point"), index), y: .value(AppLanguage.text("Price"), euros(plot.values[index])), series: .value(AppLanguage.text("Series"), AppLanguage.text("Price")))
+                LineMark(x: .value(pointLabel, index), y: .value(priceLabel, euros(plot.values[index])), series: .value(seriesLabel, priceLabel))
                     .foregroundStyle(Color.primary)
                     .accessibilityLabel(plot.labels[index])
-                    .accessibilityValue(accessibleValue(plot, cost: cost, index))
+                    .accessibilityValue(accessibleValue(index))
             }
             if plot.values.count == 1 {
-                PointMark(x: .value(AppLanguage.text("Point"), 0), y: .value(AppLanguage.text("Price"), euros(plot.values[0])))
+                PointMark(x: .value(pointLabel, 0), y: .value(priceLabel, euros(plot.values[0])))
                     .foregroundStyle(Color.primary)
                     .symbolSize(30)
                     .accessibilityHidden(true)
             }
-            if let cost, let pinnedCost, let costLevel {
-                ForEach(cost.indices.filter { cost[$0] != nil }, id: \.self) { index in
-                    LineMark(x: .value(AppLanguage.text("Point"), index), y: .value(AppLanguage.text("Price"), pinnedCost), series: .value(AppLanguage.text("Series"), AppLanguage.text("Average cost")))
+            if let pinnedCost, let costLevel {
+                ForEach(costIndexes, id: \.self) { index in
+                    LineMark(x: .value(pointLabel, index), y: .value(priceLabel, pinnedCost), series: .value(seriesLabel, averageCostLabel))
                         .foregroundStyle(Color.secondary)
                         .lineStyle(StrokeStyle(lineWidth: 1.25, dash: [4, 3]))
                         .accessibilityHidden(true)
                 }
                 if costPinned, let costLabelAt {
-                    PointMark(x: .value(AppLanguage.text("Point"), costLabelAt), y: .value(AppLanguage.text("Price"), pinnedCost))
+                    PointMark(x: .value(pointLabel, costLabelAt), y: .value(priceLabel, pinnedCost))
                         .symbolSize(0)
                         .accessibilityHidden(true)
                         .annotation(position: pinnedCost >= domain.upperBound ? .bottom : .top, alignment: costLabelLeading ? .leading : .trailing,
@@ -165,14 +190,14 @@ struct HoldingPriceSection: View {
                 }
             }
             ForEach(plot.markers, id: \.self) { marker in
-                PointMark(x: .value(AppLanguage.text("Point"), marker.index), y: .value(AppLanguage.text("Price"), euros(plot.values[marker.index])))
+                PointMark(x: .value(pointLabel, marker.index), y: .value(priceLabel, euros(plot.values[marker.index])))
                     .symbol {
                         BookingMark(sell: marker.sell)
                     }
                     .accessibilityHidden(true)
             }
             if let shown {
-                RuleMark(x: .value(AppLanguage.text("Point"), shown))
+                RuleMark(x: .value(pointLabel, shown))
                     .foregroundStyle(Color.secondary.opacity(0.5))
                     .lineStyle(StrokeStyle(lineWidth: 1))
                     .accessibilityHidden(true)
@@ -181,7 +206,7 @@ struct HoldingPriceSection: View {
         .chartXSelection(value: $selected)
         .chartTooltip(at: shown) {
             if let shown {
-                tooltip(plot, cost: cost, shown)
+                tooltip(shown)
             }
         }
         .chartXScale(domain: 0...max(last, 1), range: .plotDimension(padding: Spacing.l))
@@ -201,16 +226,19 @@ struct HoldingPriceSection: View {
                 AxisGridLine()
                 if !hidden, let euros = value.as(Double.self) {
                     AxisValueLabel {
-                        Text(axisPrice(euros, plot: plot))
+                        Text(axisPrice(euros))
                     }
                 }
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-        .frame(height: Self.chartHeight)
+        .frame(height: Self.height)
+        .onChange(of: range) {
+            selected = nil
+        }
     }
 
-    private func tooltip(_ plot: PricePlot, cost: [Int?]?, _ index: Int) -> some View {
+    private func tooltip(_ index: Int) -> some View {
         ChartTooltip(title: plot.labels[index]) {
             TooltipRow(label: AppLanguage.text("Price"), color: .primary) {
                 PriceText(plot.values[index])
@@ -221,7 +249,7 @@ struct HoldingPriceSection: View {
                 }
             }
             ForEach(plot.bookingsAt[index] ?? []) { booking in
-                TooltipRow(label: bookingLabel(booking, plot: plot, index), color: nil) {
+                TooltipRow(label: bookingLabel(booking, index), color: nil) {
                     Text(bookingDetail(booking, hidden: model.amountsHidden) ?? "")
                         .monospacedDigit()
                 }
@@ -229,40 +257,22 @@ struct HoldingPriceSection: View {
         }
     }
 
-    @ViewBuilder
-    private func legend(_ plot: PricePlot, cost: [Int?]?) -> some View {
-        let buys = plot.markers.contains { !$0.sell }
-        let sells = plot.markers.contains(where: \.sell)
-        ChartLegend {
-            ChartLegendItem(title: AppLanguage.text("Price"), color: .primary, mark: .line)
-            if cost != nil {
-                ChartLegendItem(title: AppLanguage.text("Average cost"), color: .secondary, mark: .dash)
-            }
-            if buys {
-                BookingLegendItem(title: AppLanguage.text("Buy"), sell: false)
-            }
-            if sells {
-                BookingLegendItem(title: AppLanguage.text("Sell"), sell: true)
-            }
-        }
-    }
-
-    private func bookingLabel(_ booking: PortfolioTransaction, plot: PricePlot, _ index: Int) -> String {
+    private func bookingLabel(_ booking: PortfolioTransaction, _ index: Int) -> String {
         booking.occurredOn == plot.days[index] ? booking.kind.label : "\(booking.kind.label) on \(AppFormatters.portfolioShortDate(booking.occurredOn))"
     }
 
-    private func accessibleValue(_ plot: PricePlot, cost: [Int?]?, _ index: Int) -> String {
+    private func accessibleValue(_ index: Int) -> String {
         var parts = [model.priceString(plot.values[index])]
         if let level = cost?[index] {
             parts.append(AppLanguage.text("average cost \(model.priceString(level))"))
         }
         for booking in plot.bookingsAt[index] ?? [] {
-            parts.append([bookingLabel(booking, plot: plot, index), bookingDetail(booking, hidden: model.amountsHidden)].compactMap(\.self).joined(separator: " "))
+            parts.append([bookingLabel(booking, index), bookingDetail(booking, hidden: model.amountsHidden)].compactMap(\.self).joined(separator: " "))
         }
         return parts.joined(separator: ", ")
     }
 
-    private func priceDomain(_ plot: PricePlot) -> ClosedRange<Double> {
+    private var priceDomain: ClosedRange<Double> {
         let low = euros(plot.values.min() ?? 0)
         let high = euros(plot.values.max() ?? 0)
         let room = high > low ? (high - low) * 0.1 : max(high * 0.01, 0.01)
@@ -273,7 +283,7 @@ struct HoldingPriceSection: View {
         Double(micros) / 1_000_000
     }
 
-    private func axisPrice(_ euros: Double, plot: PricePlot) -> String {
+    private func axisPrice(_ euros: Double) -> String {
         let span = Double((plot.values.max() ?? 0) - (plot.values.min() ?? 0)) / 1_000_000
         return span < 10 ? AppFormatters.price(Int((euros * 1_000_000).rounded())) : AppFormatters.euros(Int((euros * 100).rounded()), decimals: false)
     }

@@ -62,12 +62,18 @@ const noRawVisualClasses = {
 const iconSize = {
   meta: {
     type: "problem",
-    docs: { description: "Size Phosphor icons with the ICON_SIZE constants." },
+    docs: { description: "Use the bundled Phosphor weights and ICON_SIZE constants." },
   },
   create(context) {
     return {
       JSXAttribute(node) {
-        if (node.name.type !== "JSXIdentifier" || node.name.name !== "size") return
+        if (node.name.type !== "JSXIdentifier") return
+        if (node.name.name === "weight") {
+          if (!["regular", "bold", "fill"].includes(node.value?.value))
+            context.report({ node, message: "Use a bundled icon weight (regular, bold, fill) or update iconWeights in vite.config.ts." })
+          return
+        }
+        if (node.name.name !== "size") return
         const element = node.parent.name
         if (element?.type !== "JSXIdentifier" || !/^[A-Z]\w*Icon$/.test(element.name)) return
         const value = node.value?.type === "JSXExpressionContainer" ? node.value.expression : null

@@ -12,8 +12,8 @@ import {
 import {
   CURATED_CATEGORY_ICONS,
   DEFAULT_CATEGORY_ICON_KEY,
-  iconLabel,
 } from "./categoryIconsCatalog"
+import { iconLabel } from "./categoryIconLabels"
 import { Button } from "./ui/Button"
 import { EmptyState } from "./ui/EmptyState"
 import { useDebouncedValue } from "./ui/hooks"

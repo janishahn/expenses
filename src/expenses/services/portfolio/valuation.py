@@ -1,4 +1,5 @@
 from bisect import bisect_left, bisect_right
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Literal
@@ -14,7 +15,7 @@ PriceSource = Literal["manual", "close", "intraday"]
 _SAME_DAY_RANK: dict[str, int] = {"intraday": 0, "close": 1, "manual": 2}
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Quote:
     price_micros: int
     on: date
@@ -50,7 +51,7 @@ def _observations(
     micros: InstrumentedAttribute[int],
     where: list,
     since: date | None,
-) -> list[tuple[int, date, int]]:
+) -> Iterable[tuple[int, date, int]]:
     query = select(instrument, day, micros).where(*where)
     if since is not None:
         second_latest = (
@@ -68,7 +69,7 @@ def _observations(
         query = query.join(
             starts, and_(starts.c.id == instrument, day >= starts.c.start)
         )
-    return list(db.execute(query).tuples())
+    return db.execute(query.execution_options(yield_per=500)).tuples()
 
 
 class PriceBook:

@@ -5,6 +5,10 @@ import { BottomSheet } from "./BottomSheet"
 import { useIsDesktop } from "./layout-state"
 import s from "./kit.module.css"
 
+function PopoverContent({ render, close }: { render: (close: () => void) => ReactNode; close: () => void }) {
+  return render(close)
+}
+
 export function Popover({
   trigger,
   label,
@@ -37,7 +41,7 @@ export function Popover({
     setUncontrolledOpen(next)
     onOpenChange?.(next)
   }
-  const content = typeof children === "function" ? children(() => setOpen(false)) : children
+  const content = typeof children === "function" ? <PopoverContent render={children} close={() => setOpen(false)} /> : children
   if (!isDesktop && !note) {
     return (
       <BottomSheet open={open} onOpenChange={setOpen} title={label} trigger={trigger} form={form}>

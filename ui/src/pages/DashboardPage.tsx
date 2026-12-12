@@ -256,7 +256,7 @@ function BalanceCard({
       }
       legend={balanceLegend}
       empty={history.isError ? t("Balance history is unavailable") : actual.length || history.isLoading ? undefined : t("No balance history yet")}
-      table={
+      table={() => (
         <ChartTable
           label={t("Balance by month")}
           columns={[t("Month"), t("Actual"), t("Likely"), RANGE_LABEL]}
@@ -276,7 +276,7 @@ function BalanceCard({
             ],
           }))}
         />
-      }
+      )}
     >
       {(focus) =>
         history.isLoading ? (
@@ -409,7 +409,7 @@ function SpendingCard({
       menu={menu}
       legend={bandLegend}
       empty={bands.isError ? t("Spending is unavailable") : bandData.some((month) => month.total_cents > 0) || bands.isLoading ? undefined : t("No spending in these months")}
-      table={
+      table={() => (
         <ChartTable
           label={t("Spending by category and month")}
           columns={[t("Month"), ...bandOrder.map(([, entry]) => entry.label), t("Total")]}
@@ -432,7 +432,7 @@ function SpendingCard({
             ],
           }))}
         />
-      }
+      )}
     >
       {(focus) =>
         bands.isLoading ? (
@@ -500,7 +500,7 @@ function ShareCard({
       }
       menu={menu}
       empty={shareItems.length ? undefined : shareType === "expense" ? t("No spending in this period") : t("No income in this period")}
-      table={
+      table={() => (
         <ChartTable
           label={t("Category share")}
           columns={[t("Category"), t("Amount"), t("Share")]}
@@ -519,7 +519,7 @@ function ShareCard({
             ],
           }))}
         />
-      }
+      )}
     >
       {(focus) => (
         <Donut

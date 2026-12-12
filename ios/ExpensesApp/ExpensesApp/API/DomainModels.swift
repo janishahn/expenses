@@ -17,6 +17,12 @@ struct CategorySummary: Codable, Equatable, Identifiable {
     let type: String?
     let icon: String?
     let color: Int
+    let archivedAt: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, type, icon, color
+        case archivedAt = "archived_at"
+    }
 }
 
 struct CategoryListItem: Codable, Equatable, Identifiable {
@@ -50,14 +56,8 @@ struct CategoriesResponse: Codable, Equatable {
     let categories: [CategoryListItem]
 }
 
-struct CategoryOption: Codable, Equatable, Identifiable {
-    let id: Int
-    let name: String
-    let color: Int
-}
-
 struct CategoryOptionsResponse: Codable, Equatable {
-    let categories: [CategoryOption]
+    let categories: [CategorySummary]
 }
 
 struct TransactionTag: Codable, Equatable, Identifiable {
@@ -68,6 +68,23 @@ struct TransactionTag: Codable, Equatable, Identifiable {
 struct TagAutoAttachPeriod: Codable, Equatable {
     let start: String
     let end: String
+}
+
+struct TagOption: Decodable, Equatable, Identifiable {
+    let id: Int
+    let name: String
+    let autoAttachPeriod: TagAutoAttachPeriod?
+    let archivedAt: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case id, name
+        case autoAttachPeriod = "auto_attach_period"
+        case archivedAt = "archived_at"
+    }
+}
+
+struct TagOptionsResponse: Decodable {
+    let tags: [TagOption]
 }
 
 struct TagRow: Codable, Equatable, Identifiable {

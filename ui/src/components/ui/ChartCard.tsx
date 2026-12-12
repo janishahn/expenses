@@ -59,7 +59,7 @@ export function ChartCard({
   controlsBelow?: boolean
   lead?: { value?: ReactNode; detail?: ReactNode; note?: ReactNode }
   menu?: ReactNode
-  table: ReactNode
+  table: ReactNode | (() => ReactNode)
   legend?: LegendEntry[]
   legendAction?: ReactNode
   empty?: ReactNode
@@ -99,7 +99,7 @@ export function ChartCard({
           </>
         ) : asTable ? (
           <>
-            <div className={s.tableScroll}>{table}</div>
+            <div className={s.tableScroll}>{typeof table === "function" ? table() : table}</div>
             {legendAction != null ? <div className={s.legend}>{legendAction}</div> : null}
           </>
         ) : (

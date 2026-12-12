@@ -122,15 +122,24 @@ function bookingIndexes(dates: string[], bookings: PortfolioTransaction[], intra
   const today = localIsoDate()
   for (const booking of bookings) {
     if ((booking.kind !== "buy" && booking.kind !== "sell") || booking.occurred_on > today) continue
-    let index = -1
-    if (intraday) index = dates.indexOf(booking.occurred_on)
-    else {
-      for (let candidate = 0; candidate < dates.length && dates[candidate] <= booking.occurred_on; candidate += 1) index = candidate
-    }
+    const index = intraday ? dates.indexOf(booking.occurred_on) : closeOnOrBefore(dates, booking.occurred_on)
     if (index < 0) continue
-    at.set(index, [...(at.get(index) ?? []), booking])
+    const existing = at.get(index)
+    if (existing) existing.push(booking)
+    else at.set(index, [booking])
   }
   return at
+}
+
+function closeOnOrBefore(dates: string[], day: string): number {
+  let low = 0
+  let high = dates.length
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2)
+    if (dates[mid] <= day) low = mid + 1
+    else high = mid
+  }
+  return low - 1
 }
 
 function pricePlot(
@@ -271,7 +280,7 @@ function PriceCard({
                 ? t("No prices today yet")
                 : t("No prices in this range")
       }
-      table={
+      table={() => (
         plot ? (
           <ChartTable
             label={t("Prices")}
@@ -287,7 +296,7 @@ function PriceCard({
             }))}
           />
         ) : null
-      }
+      )}
     >
       {(focus) =>
         plot ? (

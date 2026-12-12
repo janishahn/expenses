@@ -1,6 +1,6 @@
 import json
 import logging
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Optional
@@ -15,6 +15,7 @@ from expenses.core.periods import Period
 from expenses.db.models import (
     Category,
     DurablePurchase,
+    ReceiptAttachment,
     ReimbursementAllocation,
     Tag,
     Transaction,
@@ -75,11 +76,15 @@ class TransactionService:
         self.user_id = user_id or get_current_user_id()
 
     def has_any(self) -> bool:
-        stmt = select(func.count(Transaction.id)).where(
-            Transaction.user_id == self.user_id,
-            Transaction.deleted_at.is_(None),
+        stmt = (
+            select(Transaction.id)
+            .where(
+                Transaction.user_id == self.user_id,
+                Transaction.deleted_at.is_(None),
+            )
+            .limit(1)
         )
-        return (self.session.execute(stmt).scalar_one() or 0) > 0
+        return self.session.scalar(stmt) is not None
 
     def create(
         self,
@@ -474,30 +479,52 @@ class TransactionService:
         limit: int = 50,
         offset: int = 0,
         order_by_amount: bool = False,
+        *,
+        include_attachments: bool = False,
     ) -> list[Transaction]:
         stmt = self._build_period_query(
             period,
+            filters,
             include_deleted=False,
             order_desc=True,
             order_by_amount=order_by_amount,
-        )
-        stmt = self._apply_filters(stmt, filters)
+        ).options(selectinload(Transaction.tags))
+        if include_attachments:
+            stmt = stmt.options(
+                selectinload(
+                    Transaction.attachments.and_(
+                        ReceiptAttachment.user_id == self.user_id
+                    )
+                ).load_only(ReceiptAttachment.id)
+            )
         stmt = stmt.offset(offset).limit(limit)
-        transactions = list(self.session.scalars(stmt).unique().all())
+        transactions = list(self.session.scalars(stmt))
         self.hydrate_reimbursement_totals(transactions)
         return transactions
 
-    def all_for_period(
-        self, period: Period, filters: Optional[TransactionFilters] = None
-    ) -> list[Transaction]:
-        filters = filters or TransactionFilters()
+    def page_for_period(
+        self, period: Period, filters: TransactionFilters, *, limit: int, offset: int
+    ) -> tuple[list[Transaction], bool, int]:
+        items = self.list_for_period(
+            period, filters, limit=limit + 1, offset=offset, include_attachments=True
+        )
+        has_more = len(items) > limit
+        if has_more or (offset and not items):
+            total = self.count_for_period(period, filters)
+        else:
+            total = offset + len(items)
+        return items[:limit], has_more, total
+
+    def iter_for_export(
+        self, period: Period, filters: TransactionFilters
+    ) -> Iterator[Transaction]:
         stmt = self._build_period_query(
             period,
+            filters,
             include_deleted=False,
             order_desc=False,
         )
-        stmt = self._apply_filters(stmt, filters)
-        return list(self.session.scalars(stmt).unique().all())
+        return iter(self.session.scalars(stmt.execution_options(yield_per=500)))
 
     def list_deleted_for_period(
         self,
@@ -509,11 +536,11 @@ class TransactionService:
     ) -> list[Transaction]:
         stmt = self._build_period_query(
             period,
+            filters,
             include_deleted=True,
             order_desc=True,
-        )
-        stmt = self._apply_filters(stmt, filters).offset(offset).limit(limit)
-        transactions = list(self.session.scalars(stmt).unique().all())
+        ).options(selectinload(Transaction.tags))
+        transactions = list(self.session.scalars(stmt.offset(offset).limit(limit)))
         self.hydrate_reimbursement_totals(transactions)
         return transactions
 
@@ -720,11 +747,7 @@ class TransactionService:
     def deleted(self, limit: int = 200, offset: int = 0) -> list[Transaction]:
         stmt = (
             select(Transaction)
-            .options(
-                joinedload(Transaction.category),
-                joinedload(Transaction.tags),
-                joinedload(Transaction.attachments),
-            )
+            .options(joinedload(Transaction.category))
             .where(
                 Transaction.user_id == self.user_id, Transaction.deleted_at.isnot(None)
             )
@@ -732,11 +755,12 @@ class TransactionService:
             .offset(offset)
             .limit(limit)
         )
-        return list(self.session.scalars(stmt).unique().all())
+        return list(self.session.scalars(stmt))
 
     def _build_period_query(
         self,
         period: Period,
+        filters: TransactionFilters,
         *,
         include_deleted: bool,
         order_desc: bool,
@@ -744,11 +768,7 @@ class TransactionService:
     ):
         stmt = (
             select(Transaction)
-            .options(
-                joinedload(Transaction.category),
-                selectinload(Transaction.tags),
-                selectinload(Transaction.attachments),
-            )
+            .options(joinedload(Transaction.category))
             .where(Transaction.user_id == self.user_id)
         )
         if include_deleted:
@@ -762,10 +782,18 @@ class TransactionService:
         else:
             stmt = stmt.order_by(Transaction.occurred_at.asc(), Transaction.id.asc())
         if period.slug == "all":
-            stmt = stmt.where(Transaction.date >= period.start)
+            lower_bound = Transaction.date >= period.start
+            if (
+                not filters.category_id
+                and filters.matched_category_ids is None
+                and self.session.get_bind().dialect.name == "sqlite"
+            ):
+                stmt = stmt.where(func.likely(lower_bound))
+            else:
+                stmt = stmt.where(lower_bound)
         else:
             stmt = stmt.where(Transaction.date.between(period.start, period.end))
-        return stmt
+        return self._apply_filters(stmt, filters)
 
     def _apply_filters(self, stmt, filters: TransactionFilters):
         if filters.type:

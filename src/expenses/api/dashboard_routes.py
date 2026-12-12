@@ -123,60 +123,59 @@ def api_dashboard(request: Request, db: Session = Depends(get_db)):
                 ),
             }
         )
-    kpis = metrics_service.kpis(
+    kpis = metrics_service.totals(
         period,
         tag_ids=included_tag_ids,
         excluded_tag_ids=filters.excluded_tag_ids,
-    )
-    sparklines = metrics_service.kpi_sparklines(
-        period,
-        tag_ids=included_tag_ids,
-        excluded_tag_ids=filters.excluded_tag_ids,
-        include_balance=not has_tag_scope,
     )
     balance_target = min(
         datetime.combine(period.end, datetime.max.time()),
         datetime.now(ZoneInfo(get_settings().timezone)).replace(tzinfo=None),
     )
-    if has_tag_scope or period.end >= local_today():
-        kpis["balance"] = BalanceAnchorService(db, user_id=user_id).balance_as_of(
-            balance_target
-        )
-    if has_tag_scope:
-        actual_sparklines = metrics_service.kpi_sparklines(period)
-        sparklines["balance"] = actual_sparklines["balance"]
+    targets = [balance_target, *metrics_service.sparkline_targets(period)]
+    duration_days = (period.end - period.start).days + 1
+    comparison = None
+    if period.slug != "all" and duration_days <= 370:
+        comparison = comparison_windows(period, local_today())
+        targets.append(datetime.combine(comparison[1].end, datetime.max.time()))
+    balance, *sparkline_balances = BalanceAnchorService(
+        db, user_id=user_id
+    ).balances_as_of(targets)
+    kpis["balance"] = balance
     deltas = None
     comparison_period = None
-    duration_days = (period.end - period.start).days + 1
-    if period.slug != "all" and duration_days <= 370:
-        current_window, prev_period = comparison_windows(period, local_today())
+    if comparison:
+        current_window, prev_period = comparison
+        previous_balance = sparkline_balances.pop()
         current = (
             kpis
             if current_window == period
-            else metrics_service.kpis(
+            else metrics_service.totals(
                 current_window,
                 tag_ids=included_tag_ids,
                 excluded_tag_ids=filters.excluded_tag_ids,
             )
         )
-        prev = metrics_service.kpis(
+        prev = metrics_service.totals(
             prev_period,
             tag_ids=included_tag_ids,
             excluded_tag_ids=filters.excluded_tag_ids,
         )
-        if has_tag_scope:
-            prev["balance"] = BalanceAnchorService(db, user_id=user_id).balance_as_of(
-                datetime.combine(prev_period.end, datetime.max.time())
-            )
         deltas = {
             "income": current["income"] - prev["income"],
             "expenses": current["expenses"] - prev["expenses"],
-            "balance": kpis["balance"] - prev["balance"],
+            "balance": kpis["balance"] - previous_balance,
         }
         comparison_period = {
             "start": prev_period.start.isoformat(),
             "end": prev_period.end.isoformat(),
         }
+    sparklines = metrics_service.kpi_sparklines(
+        period,
+        tag_ids=included_tag_ids,
+        excluded_tag_ids=filters.excluded_tag_ids,
+        actual_balances=sparkline_balances,
+    )
     recent = txn_service.list_for_period(period, filters, limit=10)
     durable_items = DurablePurchaseService(db, user_id=user_id).list_computed(
         tag_ids=filters.included_tag_ids, excluded_tag_ids=filters.excluded_tag_ids

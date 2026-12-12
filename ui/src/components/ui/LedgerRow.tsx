@@ -19,6 +19,15 @@ export type { Columns }
 
 const savedScrolls = new Map<string, number>()
 
+function updateTabStops(list: HTMLElement, last: HTMLElement | undefined) {
+  const rows = [...list.querySelectorAll<HTMLElement>(CLICKABLE_ROW)]
+  const active = last && rows.includes(last) ? last : rows[0]
+  for (const row of rows) {
+    const tabIndex = row === active ? 0 : -1
+    if (row.tabIndex !== tabIndex) row.tabIndex = tabIndex
+  }
+}
+
 export function List({
   children,
   head,
@@ -92,20 +101,14 @@ export function List({
   })
   useLayoutEffect(() => {
     const list = listRef.current
-    if (!list) return
-    const rows = [...list.querySelectorAll<HTMLElement>(CLICKABLE_ROW)]
-    const last = lastRow.current?.row
-    const active = last && rows.includes(last) ? last : rows[0]
-    for (const row of rows) row.tabIndex = row === active ? 0 : -1
+    if (list) updateTabStops(list, lastRow.current?.row)
   })
   const onFocus = (event: FocusEvent<HTMLDivElement>) => {
     const row = (event.target as HTMLElement).closest<HTMLElement>(ROW)
     if (!row) return
     lastRow.current = { row, index: [...event.currentTarget.querySelectorAll(ROW)].indexOf(row) }
     setRowFocusRestorer(restore.current)
-    if (row.matches(CLICKABLE_ROW)) {
-      for (const other of event.currentTarget.querySelectorAll<HTMLElement>(CLICKABLE_ROW)) other.tabIndex = other === row ? 0 : -1
-    }
+    if (row.matches(CLICKABLE_ROW)) updateTabStops(event.currentTarget, row)
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const row = event.target as HTMLElement

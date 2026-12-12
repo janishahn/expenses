@@ -212,8 +212,8 @@ struct TransactionDetailView: View {
             async let zone = model.loadServerTimeZone()
             await reload()
             zoneUnavailable = await zone == nil
-            if model.tags == nil {
-                await model.loadOrganizeData()
+            if model.tagOptions == nil {
+                await model.loadTransactionOptions()
             }
         }
     }

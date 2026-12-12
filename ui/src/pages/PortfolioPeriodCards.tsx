@@ -139,7 +139,7 @@ export function ReturnsCard({ depotId }: { depotId: number | null }) {
         { key: "partial", label: t("In progress"), color: "var(--ink-2)", mark: "partial" },
       ]}
       empty={returns.isLoading ? t("Loading…") : !returns.data ? t("Returns are unavailable") : !periods.length ? t("No returns yet") : undefined}
-      table={
+      table={() => (
         <ChartTable
           label={by === "month" ? t("Returns by month") : t("Returns by year")}
           columns={[by === "month" ? t("Month") : t("Year"), t("Gain"), t("Return")]}
@@ -154,7 +154,7 @@ export function ReturnsCard({ depotId }: { depotId: number | null }) {
             }))
             .reverse()}
         />
-      }
+      )}
     >
       {(focus) =>
         isDesktop && by === "month" && returns.data ? (

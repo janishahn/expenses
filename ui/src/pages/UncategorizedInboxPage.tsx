@@ -21,6 +21,7 @@ import { Amount } from "../components/ui/Amount"
 import { BulkBar } from "../components/ui/BulkBar"
 import { Button, IconButton, LinkButton } from "../components/ui/Button"
 import { CategoryGlyph, UnknownGlyph } from "../components/ui/CategoryGlyph"
+import { Combobox } from "../components/ui/Combobox"
 import { EmptyState } from "../components/ui/EmptyState"
 import { useIsDesktop } from "../components/ui/layout-state"
 import {
@@ -450,7 +451,12 @@ function UncategorizedInboxPage() {
   const suggestionsOn = autoCategorization.data?.enabled === true
   const columns = suggestionsOn ? SUGGESTION_COLUMNS : CATEGORY_COLUMNS
   const targets = categories.filter((category) => !definition.matched_category_ids.includes(category.id))
-  const targetsFor = (row: InboxItem) => targets.filter((category) => category.type === row.type)
+  const optionsFor = (type: InboxItem["type"]) => targets.filter((category) => category.type === type).map((category) => ({
+    value: category.id,
+    label: categoryLabel(category.name),
+    leading: <CategoryGlyph color={category.color} icon={category.icon} name={category.name} />,
+  }))
+  const options = { expense: optionsFor("expense"), income: optionsFor("income") }
   const suggestionFor = (row: InboxItem): InboxSuggestion | null => {
     const category = row.suggestion ? targets.find((entry) => entry.id === row.suggestion?.category_id) : undefined
     return row.suggestion && category ? { category, confidence: row.suggestion.confidence } : null
@@ -645,10 +651,10 @@ function UncategorizedInboxPage() {
   }
 
   const categoryPill = (row: InboxItem, suggested: CategorySummary | null) => (
-    <CategoryPicker
-      grouped={false}
-      categories={targetsFor(row)}
-      selectedId={undefined}
+    <Combobox
+      label={t("Category")}
+      options={options[row.type]}
+      selected={[]}
       onSelect={(categoryId) => {
         const category = targets.find((entry) => entry.id === categoryId)
         if (category) void categorize(row, category)

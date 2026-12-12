@@ -303,13 +303,19 @@ def _instrument_out(instrument: Instrument) -> PortfolioInstrumentOut:
     return PortfolioInstrumentOut.model_validate(instrument)
 
 
-def held_positions(ledger: Ledger, day: date) -> dict[tuple[int, int], int]:
-    return {
-        (account_id, instrument_id): quantity
-        for account_id, replay in ledger.replays(day).items()
-        for instrument_id, lots in replay.lots.items()
-        if (quantity := sum(lot.quantity_e8 for lot in lots)) > 0
-    }
+def _held_positions(
+    replays: dict[int, DepotReplay], day: date
+) -> dict[tuple[int, int], int]:
+    held = {}
+    for account_id, replay in replays.items():
+        for moved_on, instrument_id, quantity in replay.quantities:
+            if moved_on > day:
+                break
+            if quantity > 0:
+                held[account_id, instrument_id] = quantity
+            else:
+                held.pop((account_id, instrument_id), None)
+    return held
 
 
 def _symbols(ledger: Ledger, instrument_ids: set[int]) -> dict[str, list[int]]:
@@ -325,7 +331,12 @@ def _symbols(ledger: Ledger, instrument_ids: set[int]) -> dict[str, list[int]]:
 
 
 def live_quotes(ledger: Ledger, today: date) -> dict[int, Quote]:
-    held = {instrument_id for _, instrument_id in held_positions(ledger, today)}
+    held = {
+        instrument_id
+        for replay in ledger.replays(today).values()
+        for instrument_id, lots in replay.lots.items()
+        if any(lot.quantity_e8 for lot in lots)
+    }
     symbols = _symbols(ledger, held)
     if not symbols:
         return {}
@@ -347,15 +358,16 @@ def intraday(
     ledger: Ledger, book: PriceBook, today: date, range_: Literal["1d", "5d"]
 ) -> PortfolioIntradayOut:
     since = today - INTRADAY_WINDOW
+    replays = ledger.replays()
     held = {
         instrument_id
-        for _, instrument_id in held_positions(ledger, since - timedelta(days=1))
+        for _, instrument_id in _held_positions(replays, since - timedelta(days=1))
     }
     held.update(
         instrument_id
-        for replay in ledger.replays(today).values()
+        for replay in replays.values()
         for day, instrument_id, quantity in replay.quantities
-        if day >= since and quantity > 0
+        if since <= day <= today and quantity > 0
     )
     symbols = _symbols(ledger, held)
     fetched = market_data.intraday_series(symbols, range_)
@@ -380,7 +392,7 @@ def intraday(
 
     def value_at(at: datetime | None, day: date) -> int:
         if day not in positions_by_day:
-            positions_by_day[day] = held_positions(ledger, day)
+            positions_by_day[day] = _held_positions(replays, day)
         value = ledger.cfds.value_on(day if at is not None else day - timedelta(days=1))
         for (account_id, instrument_id), quantity in positions_by_day[day].items():
             times, prices = sessions.get((instrument_id, day), ([], []))
@@ -431,7 +443,8 @@ def intraday(
 
 def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsOut:
     positions: dict[int, list[tuple[int, int, int, list[Lot]]]] = defaultdict(list)
-    for account_id, replay in sorted(ledger.replays(as_of).items()):
+    replays = ledger.replays(as_of)
+    for account_id, replay in sorted(replays.items()):
         for instrument_id, lots in replay.lots.items():
             quantity = sum(lot.quantity_e8 for lot in lots)
             if quantity > 0:
@@ -449,7 +462,7 @@ def holdings(ledger: Ledger, book: PriceBook, as_of: date) -> PortfolioHoldingsO
                 continue
             before = split.on - timedelta(days=1)
             if before not in held_by_day:
-                held_by_day[before] = held_positions(ledger, before)
+                held_by_day[before] = _held_positions(replays, before)
             unbooked = [
                 account_id
                 for account_id in account_ids
@@ -872,6 +885,22 @@ def _counted_transfer_pairs(
     }
 
 
+def _closing_quantities(ledger: Ledger) -> dict[date, dict[tuple[int, int], int]]:
+    moves: dict[date, dict[tuple[int, int], int]] = defaultdict(dict)
+    for account_id, replay in ledger.replays().items():
+        for day, instrument_id, quantity in replay.quantities:
+            moves[day][account_id, instrument_id] = quantity
+    return moves
+
+
+def _quotes_on(ledger: Ledger, book: PriceBook, day: date) -> dict[int, Quote]:
+    return {
+        instrument_id: quote
+        for instrument_id in ledger.instruments
+        if (quote := book.quote(instrument_id, day)) is not None
+    }
+
+
 def value_series(
     ledger: Ledger,
     book: PriceBook,
@@ -886,14 +915,8 @@ def value_series(
         bookings[txn.occurred_on].append(txn)
     cfds_counted: set[int] = set()
     sales = {txn.id: txn for txn in ledger.transactions if txn.kind == "sell"}
-    moves: dict[date, list[tuple[int, int, int]]] = defaultdict(list)
-    for account_id, replay in ledger.replays().items():
-        for day, instrument_id, quantity in replay.quantities:
-            moves[day].append((account_id, instrument_id, quantity))
-    counted_from = {
-        instrument_id: book.first_on(instrument_id)
-        for instrument_id in ledger.instrument_ids
-    }
+    moves = _closing_quantities(ledger)
+    counted_from = {i: book.first_on(i) for i in ledger.instruments}
     pairs = _counted_transfer_pairs(ledger, counted_from)
     arrived = {arrival.id: out_id for out_id, arrival in pairs.items()}
     transit: dict[int, PortfolioTransaction] = {}
@@ -916,12 +939,7 @@ def value_series(
     previous_value = 0
     day = min(list(bookings) + ([cfds.first_day] if cfds.first_day else []))
     while day <= end:
-        quotes = {
-            instrument_id: quote
-            for instrument_id in ledger.instrument_ids
-            if counted(instrument_id, day)
-            and (quote := book.quote(instrument_id, day)) is not None
-        }
+        quotes = _quotes_on(ledger, book, day)
         counted_bookings: list[tuple[PortfolioTransaction, int]] = []
         flows = _DayFlows()
         sold = _sold_when_first_counted(
@@ -936,13 +954,11 @@ def value_series(
             if counted_from[position[1]] == day:
                 counted_bookings += [(txn, paid_in(txn, quotes)) for txn in waited]
                 del waiting[position]
-        for account_id, instrument_id, quantity in moves.get(day, []):
-            held[(account_id, instrument_id)] = quantity
-        exposed.update(
-            (account_id, instrument_id)
-            for account_id, instrument_id, _ in moves.get(day, [])
-            if held[(account_id, instrument_id)] > 0
-        )
+        if day in moves:
+            held.update(moves[day])
+            exposed.update(
+                position for position, quantity in moves[day].items() if quantity > 0
+            )
         at_close_left = dict(held)
         for txn in bookings.get(day, []):
             if txn.id in pairs and pairs[txn.id].occurred_on > day:
@@ -1440,6 +1456,32 @@ def expense_balances(
     return balances
 
 
+def _portfolio_values(
+    ledger: Ledger, book: PriceBook, days: list[date]
+) -> dict[date, int]:
+    moves = _closing_quantities(ledger)
+    counted_from = {i: book.first_on(i) for i in ledger.instruments}
+    pairs = _counted_transfer_pairs(ledger, counted_from)
+    departures = [txn for txn in ledger.transactions if txn.id in pairs]
+    held: dict[tuple[int, int], int] = {}
+    values = {}
+    requested = set(days)
+    for day in sorted(moves.keys() | requested):
+        if day in moves:
+            held.update(moves[day])
+        if day in requested:
+            transit = {
+                txn.id: txn
+                for txn in departures
+                if txn.occurred_on <= day < pairs[txn.id].occurred_on
+            }
+            worth = _instrument_worth(
+                ledger, held, transit, _quotes_on(ledger, book, day), day
+            )
+            values[day] = sum(worth.values()) + ledger.cfds.value_on(day)
+    return values
+
+
 def net_worth(
     db: Session,
     user_id: int,
@@ -1450,10 +1492,10 @@ def net_worth(
 ) -> PortfolioNetWorthOut:
     days = net_worth_dates(start, end)
     balances = expense_balances(db, user_id, days, now=local_now().replace(tzinfo=None))
-    values = {point.day: point.value_cents for point in value_series(ledger, book, end)}
+    values = _portfolio_values(ledger, book, days)
     points = []
     for day, balance in zip(days, balances, strict=True):
-        portfolio = values.get(day, 0)
+        portfolio = values[day]
         points.append(
             PortfolioNetWorthPointOut(
                 date=day,

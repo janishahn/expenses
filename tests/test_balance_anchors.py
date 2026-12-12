@@ -137,6 +137,16 @@ def test_multiple_anchors_per_day_last_anchor_wins() -> None:
     assert anchors.balance_as_of(datetime(2025, 1, 1, 17, 0)) == 10_000
     assert anchors.balance_as_of(datetime(2025, 1, 1, 19, 0)) == 20_000
     assert anchors.balance_as_of(datetime(2025, 1, 1, 23, 59, 59)) == 19_500
+    assert anchors.balances_as_of(
+        [
+            datetime(2025, 1, 1, 20, 0),
+            datetime(2025, 1, 1, 9, 0),
+            datetime(2025, 1, 1, 12, 0),
+            datetime(2025, 1, 1, 9, 30),
+            datetime(1969, 12, 31),
+            datetime(2025, 1, 1, 20, 0),
+        ]
+    ) == [19_500, 3_000, 10_000, 2_000, 0, 19_500]
 
     metrics = MetricsService(session).kpis(
         Period("custom", date(2025, 1, 1), date(2025, 1, 1))
