@@ -17,7 +17,7 @@ import type {
   PortfolioRealizedGains,
   PortfolioUnpriced,
 } from "../app/api-types"
-import { formatAmountTick, formatCount, formatFromTo, formatPercent, formatQuantity, formatShortDate, formatUnbrokenDate } from "../app/format"
+import { formatAmountTick, formatCount, formatFromTo, formatPercent, formatPercentTick, formatQuantity, formatShortDate, formatUnbrokenDate } from "../app/format"
 import {
   INSTRUMENT_KIND_LABEL,
   PORTFOLIO_KEY,
@@ -275,7 +275,7 @@ function ReturnChart({ performance, focus, height }: { performance: PortfolioPer
   const name = performance.benchmark ? benchmarkName(performance.benchmark.instrument) : null
   return (
     <LineChart
-      formatY={(value) => formatPercent(value, { signed: value !== 0, tenths: true })}
+      formatY={formatPercentTick}
       labels={plot.labels}
       ticks={plot.ticks}
       height={height}
