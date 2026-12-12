@@ -62,6 +62,22 @@ function today() {
 }
 
 test.describe("Mobile interaction audit", () => {
+  test("repeated taps on Next month keep working with a transaction filter", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 })
+    await page.goto("/transactions?type=expense&period=custom&start=2024-08-01&end=2024-08-31")
+    await expect(page.getByRole("button", { name: "Clear type filter" })).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    const next = page.getByRole("button", { name: "Next month" })
+    const { x, y } = await next.evaluate((button) => {
+      const rect = button.getBoundingClientRect()
+      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+    })
+    await page.touchscreen.tap(x, y)
+    await expect(page.getByRole("button", { name: "Period: September 2024" })).toBeVisible()
+    await page.touchscreen.tap(x, y)
+    await expect(page.getByRole("button", { name: "Period: October 2024" })).toBeVisible()
+  })
+
   test("navigation, header actions, and view-row controls reach 44px and the period sheet restores month navigation", async ({ page }) => {
     await useAuditTheme(page)
     await page.goto("/transactions")

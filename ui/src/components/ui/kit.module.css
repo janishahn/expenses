@@ -1396,11 +1396,6 @@ button.actHead { cursor: pointer; }
   .pillStep { width: 40px; }
   .pillStep::before { content: ""; position: absolute; inset: -11px 0 -11px -4px; }
   .pillInner ~ .pillStep::before { inset: -11px -4px -11px 0; }
-  .viewrow:has(> .pillSet:not(.pillStepper, [aria-pressed])) .pillStepper .pillLabel[data-sizer]::after { display: none; }
-  .viewrow:has(> .pillSet:not(.pillStepper, [aria-pressed])) .pillStepper .pillInner { padding: 0 2px; }
-  .viewrow:has(> .pillSet:not(.pillStepper, [aria-pressed])) .pillStep { width: 36px; }
-  .viewrow:has(> .pillSet:not(.pillStepper, [aria-pressed])) .pillStep::before { inset: -11px 0 -11px -8px; }
-  .viewrow:has(> .pillSet:not(.pillStepper, [aria-pressed])) .pillInner ~ .pillStep::before { inset: -11px -8px -11px 0; }
   .segItem { position: relative; min-width: 44px; justify-content: center; padding: 0 7px; }
   .segItem::before { content: ""; position: absolute; inset: -11px 0; }
   .grip { position: relative; }
