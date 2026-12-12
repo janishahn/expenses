@@ -35,7 +35,7 @@ npm run test:e2e:ui
 npm run test:e2e:headed
 ```
 
-Visual baselines exist for macOS (`darwin`) and Linux. Regenerate the macOS files locally with `--update-snapshots`. For the Linux files, run the **Full tests** workflow on the branch with `update_snapshots` checked, then copy the files from its `visual-baselines-linux` artifact into `ui/tests/`.
+Visual baselines exist for macOS (`darwin`) and Linux. On macOS, screenshot tests hide scrollbars so the system scrollbar preference cannot change the captured content width. Layout and interaction tests use the browser defaults. Regenerate the macOS files locally with `--update-snapshots`. For the Linux files, run the **Full tests** workflow on the branch with `update_snapshots` checked, then copy the files from its `visual-baselines-linux` artifact into `ui/tests/`.
 
 ## iOS contract
 
@@ -60,7 +60,7 @@ Expenses keeps a small test suite. A check that a static tool can make belongs i
 - ast-grep checks project rules from `lint-rules/` that the other linters cannot express, such as dividing cents with `/`.
 - ast-grep, Oxlint, and the CSS check reject comments and docstrings in Python, Swift, and the web app; only tool directives stay, and docstrings that code reads at runtime, such as Assistant tool descriptions, carry `# ast-grep-ignore: no-docstrings`.
 - `lint-imports` orders every backend package in layers, from top to bottom: `cli`; `app`; `api` and the `recurrence` scheduler; `ai`, `exporters`, `importers`, and `reports`; `services`; `auth`, `infra`, and `schemas`; `db`; `core`. A module never imports from a layer above it, and packages that share a layer never import each other.
-- Oxlint, TypeScript strict mode, and the local design rules check the web app. Lint warnings fail the gate like errors. Oxlint runs with type information, so it also flags unhandled promises and switches that miss a case. It also checks keyboard access, import cycles, and branching; the same limit of 25 applies, and older components above it carry a disable comment.
+- Oxlint, TypeScript strict mode, and the local design rules check the web app. The build also type-checks the Playwright configuration, specs, and helpers. Lint warnings fail the gate like errors. Oxlint runs with type information, so it also flags unhandled promises and switches that miss a case. It also checks keyboard access, import cycles, and branching; the same limit of 25 applies, and older components above it carry a disable comment.
 - Localization checks require German entries for literal backend `translate()` calls, HTTP error details, and registered iOS catalog keys, and check that web, backend, and iOS translations preserve placeholders. TypeScript checks web message keys and variables, and Oxlint checks literal JSX copy in visible text and named accessible or display props. The Linux gate also checks simple iOS UI literals in `AppLanguage.text`, `Text`, `Label`, `Button`, `navigationTitle`, and `accessibilityLabel` against the catalog. Build iOS in Xcode to register new keys, including interpolated and other complex Swift expressions.
 - Ruff and Oxlint reject skipped, expected-to-fail, and focused tests. Fix a failing test, or delete it when the policy below no longer keeps it.
 - Do not write a test that only repeats what these checks enforce, such as response shapes, argument wiring, or that a removed feature stays removed. Write a test for a removed feature only when the application keeps a live route or code path that blocks it.

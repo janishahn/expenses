@@ -314,10 +314,16 @@ extension AppFormatters {
         var text = raw.filter { !$0.isWhitespace && $0 != "€" }
         let comma = text.lastIndex(of: ",")
         let dot = text.lastIndex(of: ".")
-        if let comma, let dot, dot > comma {
-            text = text.replacingOccurrences(of: ",", with: "")
+        if let comma, let dot {
+            if dot > comma {
+                guard text.wholeMatch(of: /\d{1,3}(,\d{3})+\.\d*/) != nil else { return nil }
+                text = text.replacingOccurrences(of: ",", with: "")
+            } else {
+                guard text.wholeMatch(of: /\d{1,3}(\.\d{3})+,\d*/) != nil else { return nil }
+                text = text.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".")
+            }
         } else if comma != nil {
-            text = text.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".")
+            text = text.replacingOccurrences(of: ",", with: ".")
         } else if text.wholeMatch(of: /\d{1,3}(\.\d{3})+/) != nil {
             return nil
         }

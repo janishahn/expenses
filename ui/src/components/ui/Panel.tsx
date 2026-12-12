@@ -113,7 +113,7 @@ export function PanelLoading({ title, parents, label }: { title: ReactNode; pare
 
 export function LoadingBody({ label }: { label: string }) {
   const visible = useLoadingDelayElapsed()
-  if (!visible) return null
+  if (!visible) return <div data-testid="route-loading" hidden />
   return (
     <div data-testid="route-loading">
       <div aria-busy="true" className={clsx(s.card, s.cbody, s.skeleton)}>

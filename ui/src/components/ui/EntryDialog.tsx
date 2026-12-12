@@ -63,7 +63,8 @@ export function EntryDialog({
         else if (!pending) void dismiss()
       }}
       title={title}
-      header={direction}
+      closable={!pending}
+      header={direction ? <fieldset className={s.entryFields} disabled={pending}>{direction}</fieldset> : null}
       footer={
         <>
           <Button variant="ghost" disabled={pending} onClick={() => onOpenChange(false)}>{t("Cancel")}</Button>
@@ -74,8 +75,10 @@ export function EntryDialog({
       }
     >
       <form id={formId} noValidate onSubmit={submit} onInput={() => (edited.current = true)}>
-        {templates ? <div className={s.tplRow}>{templates}</div> : null}
-        {children}
+        <fieldset className={s.entryFields} disabled={pending}>
+          {templates ? <div className={s.tplRow}>{templates}</div> : null}
+          {children}
+        </fieldset>
         {error ? <ErrorText>{error}</ErrorText> : null}
       </form>
     </Dialog>

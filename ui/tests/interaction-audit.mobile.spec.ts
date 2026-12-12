@@ -117,10 +117,10 @@ test.describe("Mobile interaction audit", () => {
 
     const period = page.getByRole("button", { name: /^Period:/ })
     await period.tap()
-    await page.getByRole("menuitemcheckbox", { name: "All time" }).tap()
+    await page.getByRole("button", { name: "All time" }).tap()
     await expect(period).toHaveAccessibleName("Period: All time")
     await period.tap()
-    await page.getByRole("menuitemcheckbox", { name: "This month" }).tap()
+    await page.getByRole("button", { name: "This month" }).tap()
     await page.getByRole("button", { name: "Previous month" }).tap()
     await expect(page).toHaveURL(/period=last_month/)
 
@@ -189,7 +189,7 @@ test.describe("Mobile interaction audit", () => {
       const row = page.getByRole("listitem", { name: title })
       await expectTouchTargets([["Transaction row", row]])
       await page.getByRole("main").locator("header").getByRole("button", { name: "More actions" }).tap()
-      await page.getByRole("menuitem", { name: "Select" }).tap()
+      await page.getByRole("button", { name: "Select" }).tap()
       await row.tap()
       await expect(row.getByRole("checkbox", { name: `Select ${title}` })).toBeChecked()
       await expectTouchTargets([
@@ -204,7 +204,7 @@ test.describe("Mobile interaction audit", () => {
       await createUncategorizedExpense(request, token, inboxTitle)
       await page.goto("/transactions/inbox?period=all")
       await page.getByRole("main").locator("header").getByRole("button", { name: "More actions" }).tap()
-      await page.getByRole("menuitem", { name: "Select" }).tap()
+      await page.getByRole("button", { name: "Select" }).tap()
       const inboxRow = page.getByRole("listitem", { name: inboxTitle })
       await expectTouchTargets([
         ["Uncategorized row", inboxRow],

@@ -14,6 +14,8 @@ export function layoutViolations(page: Page, minTarget: 24 | 44): Promise<string
       "[role=switch]",
       "[role=tab]",
       "[role=menuitem]",
+      "[role=menuitemcheckbox]",
+      "[data-clickable]",
       "[role=option]",
       "[role=link]",
     ].join(",")
@@ -80,7 +82,7 @@ export function layoutViolations(page: Page, minTarget: 24 | 44): Promise<string
 
     const truncated = (element: Element) =>
       !hidden(element) &&
-      Boolean(element.textContent?.includes("€")) &&
+      /[€$]/.test(element.textContent ?? "") &&
       ["hidden", "clip"].includes(getComputedStyle(element).overflowX) &&
       element.scrollWidth > element.clientWidth + 1
     for (const element of document.body.querySelectorAll("*"))

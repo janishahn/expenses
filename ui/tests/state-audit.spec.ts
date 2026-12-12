@@ -4,7 +4,7 @@ import {
   ensureCategory,
   getCsrfToken,
 } from "./helpers"
-import { useAuditTheme } from "./state-audit.helpers"
+import { expectSavingEntry, useAuditTheme } from "./state-audit.helpers"
 
 test.describe("State audit", () => {
   test("a failed add keeps the entered values, shows the API detail, and saves on retry", async ({
@@ -19,9 +19,10 @@ test.describe("State audit", () => {
 
     let failNext = true
     await page.route("**/api/transactions", async (route) => {
-      if (route.request().method() !== "POST" || !failNext) return route.continue()
+      if (route.request().method() !== "POST") return route.continue()
+      await expectSavingEntry(dialog)
+      if (!failNext) return route.continue()
       failNext = false
-      await new Promise((resolve) => setTimeout(resolve, 1_000))
       await route.fulfill({
         status: 422,
         contentType: "application/json",
@@ -40,18 +41,18 @@ test.describe("State audit", () => {
     await dialog.getByLabel("Amount").fill("56.78")
     await dialog.getByLabel("Title").fill(title)
     await submit.click()
-    await expect(submit).toBeDisabled()
     await expect(dialog.getByText("Audit amount must be positive.")).toBeVisible()
     await expect(submit).toBeEnabled()
     await expect(dialog.getByLabel("Amount")).toHaveValue("56.78")
     await expect(dialog.getByLabel("Title")).toHaveValue(title)
+    await expect(dialog.getByLabel("Title")).toBeEditable()
 
     await submit.click()
     await expect(dialog).toBeHidden()
     await expect(page.getByRole("status")).toContainText("Transaction added")
   })
 
-  test("a failed list load shows the reason and Retry recovers the rows", async ({
+  test("a failed list load shows an error and Retry recovers the rows", async ({
     page,
     request,
   }) => {

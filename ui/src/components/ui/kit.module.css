@@ -127,6 +127,7 @@
   display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 0; border: 0;
   background: none; color: inherit; font: inherit; cursor: pointer;
 }
+.pillSet:has(> .pillX) .pillInner { align-self: stretch; min-width: 24px; }
 .pillInner > svg { width: var(--icon-16); height: var(--icon-16); color: var(--ink-3); flex: none; }
 .pillX { position: relative; margin-left: 2px; display: inline-grid; place-items: center; padding: 0; border: 0; background: none; color: var(--ink-2); cursor: pointer; }
 .pillX::before { content: ""; position: absolute; inset: -6px -8px -6px -4px; }
@@ -369,6 +370,8 @@
 .dialogWide { width: min(760px, calc(100vw - 32px)); }
 .dgTop { display: flex; align-items: center; gap: 8px; min-height: 28px; }
 .dgTitle { margin: 0; padding-left: 4px; font-size: var(--text-13); font-weight: 600; }
+.entryFields { display: contents; }
+.entryFields:disabled { pointer-events: none; }
 .dgBody { padding: 8px 4px 16px; }
 .dgFoot {
   position: sticky; bottom: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: 0 -12px; padding: 10px 12px;
@@ -458,7 +461,7 @@
 .strip > div { min-width: 0; padding: 12px 16px 14px; border-left: 1px solid var(--line-soft); container-type: inline-size; }
 .strip > div:first-child { border-left: 0; }
 .lab { color: var(--ink-2); font-size: var(--text-12); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.strip .lab { white-space: normal; }
+.strip .lab, .summaryRow .lab:has(> .term) { white-space: normal; }
 .num { margin: 2px 0; font-size: clamp(var(--text-16), 12cqi, var(--text-22)); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; white-space: nowrap; }
 .delta { color: var(--ink-3); font-size: var(--text-12); font-variant-numeric: tabular-nums; }
 @container (max-width: 600px) {
@@ -863,6 +866,7 @@
 .dlRow { display: contents; }
 .dlRow > span { padding: 4px 0; font-variant-numeric: tabular-nums; transition: opacity 120ms ease; }
 .dlName { display: flex; align-items: center; min-width: 0; white-space: nowrap; overflow: hidden; }
+.dlName button { min-width: 24px; }
 .dlLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dlAmount, .dlShare { text-align: right; white-space: nowrap; }
 .dlShare { color: var(--ink-3); }
@@ -1362,13 +1366,18 @@ button.actHead { cursor: pointer; }
   .summary > div:first-child:has(.jumpLink) { padding-bottom: 8px; }
   .input input, .input select { height: calc(100% + 14px); margin-block: -7px; }
   .viewrow .input input { height: calc(100% + 18px); margin-block: -9px; }
+  .viewrow > .input:has(> input[type="search"]) { min-width: 160px; }
+  .viewrow > .input:has(> input[type="date"]) { min-width: 120px; }
   .barActions, .pkBar, .ch, .acts, .msgActions, .vwBar, .rcap, .lfoot { column-gap: 16px; }
   .ch h2 + .meta { margin-left: -8px; }
   .chControlsBelow { height: auto; flex-wrap: wrap; row-gap: 18px; padding-top: 8px; padding-bottom: 8px; }
   .chControlsBelow > .chEnd { display: contents; }
   .chControlsBelow > .chEnd > .chControls { display: flex; order: 1; flex: 1 0 100%; }
   .chControlsBelow > .chEnd > .chControls > .seg { flex: 1; }
-  .chControlsBelow > .chEnd > .chControls .segItem { flex: 1 1 0; min-width: max-content; justify-content: center; }
+  .chControlsBelow > .chEnd > .chControls > .seg .segItem { flex: 1 1 0; min-width: max-content; justify-content: center; }
+  .chartRange { flex: 1; min-width: 0; }
+  .chartRange .segItem { min-width: 44px; padding: 0; }
+  .rangeTrigger { width: 100%; padding: 0 8px 0 0; }
   .checks { flex-direction: column; align-items: flex-start; row-gap: 0; padding: 0; }
   .checks > .chk { min-height: 44px; }
   .checks .cbx::before { inset: -15px -16px; }
@@ -1389,10 +1398,14 @@ button.actHead { cursor: pointer; }
   .btn::before { content: ""; position: absolute; inset: -8px 0; }
   .btnSmall::before { inset: -11px 0; }
   .ibSmall::before { inset: -11px; }
+  .input > .ibSmall { margin-left: 5px; }
   button.pill::before, .pillInner::before { content: ""; position: absolute; inset: -9px 0; }
   .pillInner { position: relative; align-self: stretch; }
-  .pillX { position: relative; align-self: stretch; margin: 0 -8px 0 -5px; padding: 0 8px 0 7px; }
-  .pillX::before { content: ""; position: absolute; inset: -9px -6px -9px -11px; }
+  .pillSet:has(> .pillX) { gap: 0; padding: 0; }
+  .viewrow > .pill.pillSet:has(> .pillX) { flex: none; min-width: 88px; max-width: 100%; }
+  .pillSet:has(> .pillX) .pillInner { min-width: 44px; padding-left: 8px; }
+  .pillX { align-self: stretch; flex: none; width: 44px; margin: 0; }
+  .pillX::before { inset: -9px 0; }
   .pillStep { width: 40px; }
   .pillStep::before { content: ""; position: absolute; inset: -11px 0 -11px -4px; }
   .pillInner ~ .pillStep::before { inset: -11px -4px -11px 0; }
@@ -1406,7 +1419,7 @@ button.actHead { cursor: pointer; }
   .recentRow { height: 44px; font-size: var(--text-14); }
   .dlRow > span { min-height: 44px; display: flex; align-items: center; }
   .dlAmount, .dlShare { justify-content: flex-end; }
-  .dlName button { min-height: 44px; }
+  .dlName button { min-width: 44px; min-height: 44px; }
   .composer { padding: 0 16px 8px; }
   .frame[data-bottom-layer] .composer { padding-bottom: calc(8px + max(0px, env(safe-area-inset-bottom) - (100dvh - var(--vvh, 100dvh)))); }
   .send::before, .toLatest::before { content: ""; position: absolute; inset: -8px; }
@@ -1426,9 +1439,13 @@ button.actHead { cursor: pointer; }
   .summaryRow > div:nth-child(odd) { border-left: 0; }
   .summaryRow > div:nth-child(n + 3) { box-shadow: 0 -1px 0 var(--line-soft); }
   .summaryRow > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .viewrow:has(> .input > input[type="date"]) {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 18px; padding-block: 9px;
+  }
+  .viewrow:has(> .input > input[type="date"]) > .pill { grid-column: 1 / -1; justify-self: start; }
 }
 @media (max-width: 359px) {
-  .ch { flex-wrap: wrap; height: auto; min-height: 44px; padding-block: 8px; row-gap: 4px; }
+  .ch { flex-wrap: wrap; height: auto; min-height: 44px; padding-block: 8px; row-gap: 18px; }
 }
 @keyframes sheetIn { from { transform: translateY(100%); } }
 @keyframes sheetOut { to { transform: translateY(100%); } }

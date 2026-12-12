@@ -271,7 +271,7 @@ struct TransactionsView: View {
                         }
                 } trailing: {
                     if !(transactions.hasMore && day.id == days.last?.id) {
-                        AmountText(day.net, signed: true)
+                        AmountText(day.net, signed: true, fitsWidth: true)
                     }
                 }
             }

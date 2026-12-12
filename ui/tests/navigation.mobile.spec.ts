@@ -3,7 +3,7 @@ import { expect, test, type Page } from "./fixtures"
 test.describe.configure({ mode: "parallel" })
 
 function tabBar(page: Page) {
-  return page.getByRole("navigation", { name: "Tabs" })
+  return page.getByRole("navigation", { name: "Tabs", includeHidden: true })
 }
 
 async function chooseMoreDestination(page: Page, label: string) {
@@ -25,6 +25,7 @@ test.describe("Navigation (mobile)", () => {
     await page.getByRole("button", { name: "Add transaction" }).click()
     const addDialog = page.getByRole("dialog", { name: "Add transaction" })
     await expect(addDialog).toBeVisible()
+    await expect(tabs).toBeHidden()
     await addDialog.getByRole("button", { name: "Close" }).click()
     await expect(addDialog).toBeHidden()
     await expect(tabs).toBeVisible()

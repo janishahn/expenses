@@ -1,5 +1,6 @@
 from calendar import monthrange
 from datetime import date, timedelta
+from decimal import Decimal
 
 from hypothesis import example, given
 from hypothesis import strategies as st
@@ -17,7 +18,33 @@ from expenses.db.models import (
     TransactionType,
 )
 from expenses.db.session import Base
-from expenses.services.recurrence import RecurringEngine, calculate_next_date
+from expenses.schemas.common import MAX_AMOUNT_CENTS
+from expenses.schemas.recurring import MAX_RECURRING_INTERVAL_COUNT
+from expenses.services.recurrence import (
+    RecurringEngine,
+    calculate_next_date,
+    monthly_equivalent_cents,
+)
+
+
+@given(
+    st.integers(0, MAX_AMOUNT_CENTS),
+    st.sampled_from(IntervalUnit),
+    st.integers(1, MAX_RECURRING_INTERVAL_COUNT),
+)
+@example(100, IntervalUnit.week, 1)
+def test_monthly_equivalent_truncates_only_fractional_cents(amount, unit, count):
+    per_month = {
+        IntervalUnit.day: Decimal("30.44"),
+        IntervalUnit.week: Decimal("4.35"),
+        IntervalUnit.month: Decimal(1),
+    }
+    expected = (
+        Decimal(amount) / (12 * count)
+        if unit == IntervalUnit.year
+        else amount * per_month[unit] / count
+    )
+    assert monthly_equivalent_cents(amount, unit, count) == int(expected)
 
 
 def test_recurring_engine_idempotent_posts():

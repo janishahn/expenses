@@ -374,10 +374,21 @@ struct SpentAgainst: View {
     var decimals = false
 
     var body: some View {
-        HStack(spacing: Spacing.xs) {
-            AmountText(spentCents, decimals: decimals)
-            Text("of")
-            AmountText(budgetCents, decimals: decimals)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Spacing.xs) {
+                AmountText(spentCents, decimals: decimals)
+                Text("of")
+                AmountText(budgetCents, decimals: decimals)
+            }
+            FittingAmount {
+                VStack(alignment: .leading, spacing: Spacing.xxs) {
+                    AmountText(spentCents, decimals: decimals)
+                    HStack(spacing: Spacing.xs) {
+                        Text("of")
+                        AmountText(budgetCents, decimals: decimals)
+                    }
+                }
+            }
         }
     }
 }

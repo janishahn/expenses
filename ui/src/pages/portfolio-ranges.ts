@@ -1,16 +1,18 @@
+import { CalendarDotsIcon } from "@phosphor-icons/react/CalendarDots"
 import { formatDayOfMonth } from "../app/format"
+import type { RangeOption } from "../components/ui/SegmentedControl"
 import { formatLocale, t } from "../i18n/messages"
 import { localIsoDate } from "../app/portfolio"
 
 export type ChartRange = "1d" | "1w" | "1m" | "ytd" | "1y" | "max"
 
-export const RANGE_OPTIONS: Array<{ value: ChartRange; label: string }> = [
-  { value: "1d", label: t("1D") },
-  { value: "1w", label: t("1W") },
-  { value: "1m", label: t("1M") },
-  { value: "ytd", label: t("YTD") },
-  { value: "1y", label: t("1Y") },
-  { value: "max", label: t("Max") },
+export const RANGE_OPTIONS: RangeOption<ChartRange>[] = [
+  { value: "1d", label: t("1D"), menuLabel: t("1 day") },
+  { value: "1w", label: t("1W"), menuLabel: t("1 week") },
+  { value: "1m", label: t("1M"), menuLabel: t("1 month") },
+  { value: "ytd", label: t("YTD"), menuLabel: t("Year to date"), compact: { label: "YTD", accessibleLabel: t("YTD (year to date)") } },
+  { value: "1y", label: t("1Y"), menuLabel: t("1 year") },
+  { value: "max", label: t("Max"), menuLabel: t("All time") },
 ]
 
 export function parseRange(value: string | null, fallback: ChartRange): ChartRange {
@@ -18,7 +20,10 @@ export function parseRange(value: string | null, fallback: ChartRange): ChartRan
 }
 
 export type ValueRange = ChartRange | "custom"
-export const VALUE_RANGE_OPTIONS: Array<{ value: ValueRange; label: string }> = [...RANGE_OPTIONS, { value: "custom", label: t("Custom") }]
+export const VALUE_RANGE_OPTIONS: RangeOption<ValueRange>[] = [
+  ...RANGE_OPTIONS,
+  { value: "custom", label: t("Custom"), menuLabel: t("Custom"), compact: { icon: CalendarDotsIcon, iconOnly: true } },
+]
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 

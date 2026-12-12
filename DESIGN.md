@@ -286,9 +286,10 @@ Every chart is a `ChartCard`:
   order: a view segmented control that changes how the chart draws (Value |
   Return), the range segmented control, then ⋯ (Show as table, Open in
   Insights, Hide from dashboard, plus chart-specific toggles).
-  On mobile, and in a card too narrow for every control beside the title, a
-  range control with more than four options takes its own full-width row below
-  the title; the view control stays beside the title.
+  On mobile or in narrow cards, ranges with more than four options take one
+  compact row below the title. The view control stays beside the title.
+  If the ranges cannot fit with full touch targets, the selected range opens
+  a menu of all options.
 - A quiet button may end the legend when it sets up what the legend shows
   (Compare with… on the portfolio return).
 - An optional lead line under the header holds the card's figure with its

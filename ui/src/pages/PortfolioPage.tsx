@@ -51,7 +51,7 @@ import { EmptyState, Status } from "../components/ui/EmptyState"
 import { useIsDesktop } from "../components/ui/layout-state"
 import { AmountCell, AmountPrefix, Cell, HeadToggle, List, ListHead, Row, type Columns } from "../components/ui/LedgerRow"
 import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
-import { SegmentedControl } from "../components/ui/SegmentedControl"
+import { ChartRangeControl, SegmentedControl } from "../components/ui/SegmentedControl"
 import { MetricStrip, Sheet, SummaryCard, type Metric } from "../components/ui/Sheet"
 import { Term } from "../components/ui/Term"
 import { TextField } from "../components/ui/TextField"
@@ -438,7 +438,7 @@ function ValueCard({
           onChange={(next) => onAsReturn(next === "return")}
         />
       }
-      controls={<SegmentedControl label={t("Range")} value={range} options={VALUE_RANGE_OPTIONS} onChange={onRange} fullWidth={!isDesktop} />}
+      controls={<ChartRangeControl value={range} options={VALUE_RANGE_OPTIONS} onChange={onRange} />}
       controlsBelow
       legend={legend}
       legendAction={asReturn ? compare : undefined}
@@ -1100,8 +1100,10 @@ function Overview({
     }
     setSearchParams(params, { replace: true })
   }
-  const setRange = (next: ValueRange) =>
+  const setRange = (next: ValueRange) => {
+    if (next === range) return
     setParams({ range: next, from: next === "custom" ? (start ?? performance.data?.start ?? null) : null, to: null })
+  }
   const holdingsView: HoldingsView = searchParams.get("holdings") === "closed" ? "closed" : "open"
   const setHoldingsView = (next: HoldingsView) => setParam("holdings", next === "closed" ? next : null)
   const showUnpriced = () => setHoldingsView("open")

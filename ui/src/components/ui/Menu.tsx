@@ -115,8 +115,8 @@ export function MenuItem(props: MenuItemProps) {
     return (
       <button
         type="button"
-        role={props.checked === undefined ? "menuitem" : "menuitemcheckbox"}
-        aria-checked={props.checked}
+        data-sheet-item=""
+        aria-pressed={props.checked}
         className={className}
         disabled={props.disabled}
         onClick={() => {

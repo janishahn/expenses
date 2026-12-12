@@ -343,7 +343,7 @@ private struct LockedSignInView: View {
                 }
             }
         } actions: {
-            AuthPrimaryButton(AppLanguage.text("Sign in")) {
+            AuthPrimaryButton(AppLanguage.text("Sign In")) {
                 Task { await signIn() }
             }
             .disabled(!canSubmit)

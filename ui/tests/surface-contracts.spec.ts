@@ -30,11 +30,13 @@ test.describe("Desktop surface contracts", () => {
         runtimeErrors.push(`${response.status()} ${path}`)
       })
 
-      await page.goto(surface.path)
+      await page.goto(surface.path, { waitUntil: "networkidle" })
       await expect(page.getByRole("main").first()).toBeVisible()
       await expect(page.getByTestId("app-loading-fallback")).toHaveCount(0, {
         timeout: 10_000,
       })
+      await expect(page.getByTestId("route-loading")).toHaveCount(0, { timeout: 10_000 })
+      await expect(page).toHaveURL(surface.path)
 
       const accessibility = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])

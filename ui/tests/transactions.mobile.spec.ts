@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures"
+import { layoutViolations } from "./layout-invariants"
 import type { APIRequestContext, Page } from "@playwright/test"
 import { createTransaction, getCsrfToken } from "./helpers"
 
@@ -115,6 +116,7 @@ test.describe("Transactions Page (mobile)", () => {
     await expect(page.getByRole("button", { name: "Clear category filter" })).toBeVisible()
     await expect(page.getByRole("button", { name: "Clear tag filter" })).toBeVisible()
     await expectNoHorizontalOverflow(page)
+    expect(await layoutViolations(page, 44)).toEqual([])
 
     await page.getByRole("button", { name: "Clear tag filter" }).tap()
     await expect(page).not.toHaveURL(/tags=/)
@@ -150,7 +152,7 @@ test.describe("Transactions Page (mobile)", () => {
     const tabs = page.getByRole("navigation", { name: "Tabs" })
     await expect(tabs).toBeVisible()
     await page.getByRole("button", { name: "More actions" }).tap()
-    await page.getByRole("menuitem", { name: "Select" }).tap()
+    await page.getByRole("button", { name: "Select" }).tap()
 
     const bulk = page.getByRole("toolbar", { name: "Selected rows" })
     await expect(bulk).toBeVisible()
@@ -264,7 +266,7 @@ test.describe("Transactions Page (mobile)", () => {
     await expectNoHorizontalOverflow(page)
 
     await peek.getByRole("button", { name: "More actions" }).tap()
-    await page.getByRole("menuitem", { name: "Track as durable…" }).tap()
+    await page.getByRole("button", { name: "Track as durable…" }).tap()
     await page.getByRole("dialog", { name: "Durable purchase" }).getByRole("button", { name: "Track" }).tap()
     await expect(peek.getByRole("button", { name: /^Durable / })).toBeVisible()
     await expect(peek).toContainText(/Per day\s*0,11\s?€/)
@@ -305,7 +307,7 @@ test.describe("Transactions Page (mobile)", () => {
       .getByRole("complementary", { name: title })
       .getByRole("button", { name: "More actions" })
       .tap()
-    await page.getByRole("menuitem", { name: "Delete" }).tap()
+    await page.getByRole("button", { name: "Delete" }).tap()
     await page
       .getByRole("dialog", { name: "Delete this transaction?" })
       .getByRole("button", { name: "Delete", exact: true })

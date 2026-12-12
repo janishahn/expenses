@@ -190,6 +190,7 @@ struct AddTransactionSheet: View {
                         }
                     }
                     .padding(Spacing.xl)
+                    .disabled(pending)
                 }
                 .scrollDismissesKeyboard(.interactively)
             }
@@ -198,6 +199,7 @@ struct AddTransactionSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     DiscardButton(hasChanges: hasInput)
+                        .disabled(pending)
                 }
                 ToolbarItem(placement: .principal) {
                     Picker("Type", selection: typeSelection) {
@@ -205,6 +207,7 @@ struct AddTransactionSheet: View {
                         Text("Income").tag(TransactionKind.income)
                     }
                     .pickerStyle(.segmented)
+                    .disabled(pending)
                     .fixedSize()
                 }
                 ToolbarItem(placement: .confirmationAction) {
@@ -340,6 +343,7 @@ struct AddTransactionSheet: View {
     }
 
     private func submit() async {
+        guard !pending else { return }
         let cents = AppFormatters.parseAmountCents(amount)
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         amountError = amount.trimmingCharacters(in: .whitespaces).isEmpty

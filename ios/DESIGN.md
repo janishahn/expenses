@@ -66,7 +66,8 @@ API contracts, and tests for those facts.
   optional line or bar below. The glyph and value sit on the title's first line;
   the title truncates at the value, and the value never truncates.
 - Head and summary figures scale down to fit their place (`FittingAmount`) rather
-  than truncate; rows keep `AmountText`'s rule.
+  than truncate. In stacked rows, use `AmountText` with `fitsWidth` when a
+  value can exceed the available line width.
 - Actions inside a warning or notice row are small bordered capsule buttons.
 - No inline explanation, as on the web: an explanation sits behind an
   `InfoButton` beside its label, with the web's definition from `Glossary`.
@@ -153,5 +154,7 @@ position, and controls stay where the user expects.
 - No "·" between facts; each row's line says one thing.
 - Buttons, menu items, and titles use Title Case; headers and body use sentence case.
 - Light and dark mode both read well, including card edges in dark mode.
-- The screen still works at the largest accessibility text size.
+- The screen still works at the largest accessibility text size. Check the
+  rendered figures with ordinary and large amounts. Accessibility labels
+  can stay intact when the screen clips a digit.
 - `ast-grep scan` reports nothing.

@@ -292,12 +292,21 @@ private struct DashboardSummary: View {
             Text("Spent")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            AmountText(kpis.expenses)
-                .font(.title.weight(.semibold))
+            FittingAmount {
+                AmountText(kpis.expenses)
+            }
+            .font(.title.weight(.semibold))
             if let deltas = dashboard.deltas, let window = dashboard.comparisonPeriod {
-                HStack(spacing: Spacing.xs) {
-                    AmountText(deltas.expenses, signed: true)
-                    Text("vs \(AppFormatters.comparisonWindow(start: window.start, end: window.end))")
+                let comparison = Text("vs \(AppFormatters.comparisonWindow(start: window.start, end: window.end))")
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Spacing.xs) {
+                        AmountText(deltas.expenses, signed: true)
+                        comparison
+                    }
+                    VStack(alignment: .leading, spacing: Spacing.xxs) {
+                        AmountText(deltas.expenses, signed: true, fitsWidth: true)
+                        comparison
+                    }
                 }
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -351,7 +360,7 @@ private struct DashboardSummary: View {
             Text(label)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-            value
+            FittingAmount { value }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(color)
         }

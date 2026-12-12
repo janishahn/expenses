@@ -1,7 +1,7 @@
-import { expect, test } from "./fixtures"
+import { expect, test, type Page } from "./fixtures"
 
 test.describe("Budgets Page Mobile", () => {
-  async function findOverflowingElements(page: Parameters<typeof test>[0]["page"]) {
+  async function findOverflowingElements(page: Page) {
     return page.evaluate(() => {
       const vw = document.documentElement.clientWidth
       const results: Array<{
@@ -27,7 +27,7 @@ test.describe("Budgets Page Mobile", () => {
   }
 
   async function assertNoHorizontalOverflow(
-    page: Parameters<typeof test>[0]["page"],
+    page: Page,
     label: string,
   ) {
     const { scrollWidth, clientWidth } = await page.evaluate(() => ({
