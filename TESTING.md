@@ -73,6 +73,7 @@ Add or keep a test only when it protects one of these:
 - Access: authentication, admin elevation, and isolation between users.
 - Stored data: migrations, imports, exports, backups, and reconciliation.
 - Assistant changes: the Assistant changes data only through a card that the user approves.
+- Interactions where a regression can lose input, move the reader unexpectedly, or make an action hard to reach.
 
 In backend tests, prefer one Hypothesis property across many inputs (pinning known failures with `@example`) over many example tests. Extend an existing test or spec file; add a file only when none fits.
 
@@ -82,7 +83,8 @@ A bug fix does not add a test for its one case by default.
 
 - First make the class of bug impossible where a type, a lint rule, or a schema can do it.
 - If the bug breaks one of the rules above, extend the test that checks that rule so it would have failed. Add a test only when no test checks that rule yet.
-- Otherwise, make the intended behavior clear through names and types, and rely on review.
+- For a recurring UI issue, check other uses of the same pattern and correct any guidance that led to it. Prefer a shared component or type over a new rule.
+- Leave subjective choices to review. Use the cheapest check that can expose the failure, such as an app rule test for a scroll decision and a simulator gesture for keyboard dismissal.
 - Delete a test when the code path it guarded no longer exists.
 
 ### Browser tests
