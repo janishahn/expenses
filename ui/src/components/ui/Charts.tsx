@@ -32,10 +32,10 @@ function niceTicks(lo: number, hi: number, count: number): number[] {
   )
 }
 
-function labelTicks(all: number[], hidden: boolean, formatY?: (value: number) => string) {
+function labelTicks(all: number[], hidden: boolean, formatY: (value: number) => string) {
   const kept: Array<{ tick: number; text: string }> = []
   for (const tick of all) {
-    const text = formatY ? formatY(tick) : String(tick)
+    const text = formatY(tick)
     const last = kept.at(-1)
     if (last?.text !== text) kept.push({ tick, text })
     else if (Math.abs(tick) < Math.abs(last.tick)) last.tick = tick
@@ -191,7 +191,6 @@ export function LineChart({
   mark,
   partial,
   idle,
-  yAxis = false,
   formatY,
   xEvery = 1,
   ticks: xTicks,
@@ -208,8 +207,7 @@ export function LineChart({
   mark?: number
   partial?: number
   idle?: number
-  yAxis?: boolean
-  formatY?: (value: number) => string
+  formatY: (value: number) => string
   xEvery?: number
   ticks?: number[]
   markers?: LineMarker[]
@@ -255,19 +253,17 @@ export function LineChart({
   return (
     <div
       ref={root}
-      className={clsx(s.chartWrap, yAxis && s.chartWrapY)}
-      style={yAxis ? yAxisStyle(yLabels) : undefined}
+      className={clsx(s.chartWrap, s.chartWrapY)}
+      style={yAxisStyle(yLabels)}
       onPointerDownCapture={down}
     >
-      {yAxis ? (
-        <div className={s.yax} style={{ height: H }} aria-hidden="true">
-          {ticks.map((tick, index) => (
-            <span key={tick} className={s.ylab} style={{ top: `${(y(tick) / H) * 100}%` }}>
-              {yLabels[index]}
-            </span>
-          ))}
-        </div>
-      ) : null}
+      <div className={s.yax} style={{ height: H }} aria-hidden="true">
+        {ticks.map((tick, index) => (
+          <span key={tick} className={s.ylab} style={{ top: `${(y(tick) / H) * 100}%` }}>
+            {yLabels[index]}
+          </span>
+        ))}
+      </div>
       <div
         className={s.plot}
         data-clickable={onSelect ? "" : undefined}
@@ -705,7 +701,7 @@ export function ColumnChart({
   series: ColumnSeries[]
   height?: number
   partial?: number
-  formatY?: (value: number) => string
+  formatY: (value: number) => string
   focus?: ChartFocus
   negativeColor?: string
   minSpan?: number

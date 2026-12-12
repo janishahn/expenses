@@ -135,6 +135,10 @@ export function formatAmount(cents: number, kind: AmountKind = "balance", decima
   return amount
 }
 
+export function formatAmountTick(cents: number): string {
+  return formatAmount(cents, "balance", false)
+}
+
 export function formatAmountPrivate(cents: number, kind: AmountKind = "balance", decimals = true, symbol = "€"): string {
   return isPrivacyOn() ? `••••${NBSP}${symbol}` : formatAmount(cents, kind, decimals, symbol)
 }

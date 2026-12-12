@@ -8,7 +8,7 @@ import { useSearchParams } from "react-router-dom"
 import { apiFetch } from "../app/api"
 import type { components } from "../app/api-schema"
 import type { CategoriesResponse } from "../app/api-types"
-import { RANGE_LABEL, formatAmount } from "../app/format"
+import { RANGE_LABEL, formatAmountTick } from "../app/format"
 import { useCategoryColors } from "../app/category-colors"
 import { Amount, AmountRange } from "../components/ui/Amount"
 import { IconButton, LinkButton } from "../components/ui/Button"
@@ -403,8 +403,7 @@ function ForecastPage() {
                 <LineChart
                   labels={labels}
                   height={220}
-                  yAxis
-                  formatY={(cents) => formatAmount(cents, "balance", false)}
+                  formatY={formatAmountTick}
                   xEvery={isDesktop || labels.length <= 7 ? 1 : 2}
                   mark={0}
                   idle={0}

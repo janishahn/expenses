@@ -18,7 +18,7 @@ import { useSearchParams } from "react-router-dom"
 import { apiFetch, getApiErrorMessage } from "../app/api"
 import type { components } from "../app/api-schema"
 import type { TagsResponse } from "../app/api-types"
-import { formatAmountPrivate, formatPercent } from "../app/format"
+import { formatAmountPrivate, formatAmountTick, formatPercent } from "../app/format"
 import { amountInput, dayLabel, parseAmountCents, shortDateLabel } from "../app/transactions"
 import { useRedrawOnPrivacyChange } from "../app/privacy"
 import { confirmDialog } from "../components/confirm"
@@ -226,6 +226,7 @@ function PaceChart({
   const last = data.days_in_month - 1
   return (
     <LineChart
+      formatY={formatAmountTick}
       labels={lines.days.map(String)}
       height={height}
       xEvery={xEvery}

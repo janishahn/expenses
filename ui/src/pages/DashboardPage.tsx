@@ -11,7 +11,7 @@ import { useNavigate, useSearchParams, type NavigateFunction } from "react-route
 import { apiFetch } from "../app/api"
 import { useModules } from "../app/auth"
 import type { components } from "../app/api-schema"
-import { RANGE_LABEL, formatComparisonWindow, formatCount, formatPercent } from "../app/format"
+import { RANGE_LABEL, formatAmountTick, formatComparisonWindow, formatCount, formatPercent } from "../app/format"
 import { setPrivacy, usePrivacy } from "../app/privacy"
 import { foldCategories, useCategoryColors } from "../app/category-colors"
 import { TagFilterOptions, type TagMode } from "../components/TagFilterOptions"
@@ -283,6 +283,7 @@ function BalanceCard({
           <ChartLoading height={isDesktop ? 180 : 120} />
         ) : (
           <LineChart
+            formatY={formatAmountTick}
             labels={balanceLabels}
             height={isDesktop ? 180 : 120}
             xEvery={isDesktop ? 1 : 3}

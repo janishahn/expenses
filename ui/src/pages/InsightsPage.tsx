@@ -8,7 +8,7 @@ import { PackageIcon } from "@phosphor-icons/react/Package"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch } from "../app/api"
 import type { components } from "../app/api-schema"
-import { formatAmount, formatPercent } from "../app/format"
+import { formatAmountTick, formatPercent } from "../app/format"
 import { dayLabel } from "../app/transactions"
 import { useCategoryColors } from "../app/category-colors"
 import { TagFilterOptions, type TagMode } from "../components/TagFilterOptions"
@@ -122,8 +122,6 @@ function sum(values: number[]): number {
 
 type OpenLedger = (range: { start: string; end: string }, scope?: { key: "category" | "tags"; id: number }) => void
 
-const amountTick = (cents: number) => formatAmount(cents, "balance", false)
-
 function insightsMetrics(data: InsightsResponse): Metric[] {
   const income = data.income_cents
   const spent = data.expense_cents
@@ -209,9 +207,8 @@ function FlowCard({ data, thisMonth, onOpen }: { data: InsightsResponse; thisMon
         <LineChart
           labels={seriesLabels}
           height={150}
-          yAxis
           zero
-          formatY={amountTick}
+          formatY={formatAmountTick}
           xEvery={flowEvery}
           ticks={flowTicks}
           partial={seriesPartial}
@@ -288,7 +285,7 @@ function SplitCard({ split, thisMonth, onOpen }: { split: UseQueryResult<Recurri
           <ColumnChart
             labels={splitLabels}
             shortLabels={splitShort}
-            formatY={amountTick}
+            formatY={formatAmountTick}
             focus={focus}
             partial={splitPartial}
             series={[

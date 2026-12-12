@@ -2,7 +2,7 @@ import { t } from "../i18n/messages"
 import { useQuery } from "@tanstack/react-query"
 import { apiFetch } from "../app/api"
 import type { PortfolioNetWorth } from "../app/api-types"
-import { formatShortDate } from "../app/format"
+import { formatAmountTick, formatShortDate } from "../app/format"
 import { PORTFOLIO_KEY, unpricedText } from "../app/portfolio"
 import { Amount } from "../components/ui/Amount"
 import { ChartCard, ChartTable, ChartTooltip } from "../components/ui/ChartCard"
@@ -62,6 +62,7 @@ export function NetWorthCard({ onHide }: { onHide: () => void }) {
     >
       {(focus) => (
         <LineChart
+          formatY={formatAmountTick}
           labels={axis.labels}
           ticks={axis.ticks}
           height={isDesktop ? 180 : 140}

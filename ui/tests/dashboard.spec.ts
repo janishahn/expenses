@@ -94,7 +94,16 @@ test.describe("Dashboard Page", () => {
       `as of ${SHORT_MONTHS[lastMonth.slice(5)]} ${lastMonth.slice(0, 4)}`,
     )
 
-    await page.getByRole("button", { name: /^Period:/ }).click()
+    const period = page.getByRole("button", { name: /^Period:/ })
+    const monthBox = await period.boundingBox()
+    await period.click()
+    await page.getByRole("menuitemcheckbox", { name: "All time" }).click()
+    await expect(period).toHaveAccessibleName("Period: All time")
+    await expect(metric(page, "Spent")).toContainText("620,00 €")
+    expect(await period.boundingBox(), "Keep the period menu in place when month stepping is unavailable").toEqual(monthBox)
+    await expect(page.getByRole("button", { name: "Previous month" })).toBeDisabled()
+    await expect(page.getByRole("button", { name: "Next month" })).toBeDisabled()
+    await period.click()
     await page.getByRole("menuitemcheckbox", { name: "This month" }).click()
     await expect(page).toHaveURL(/period=this_month/)
     await expect(metric(page, "Income")).toContainText("0,00 €")

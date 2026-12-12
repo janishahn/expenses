@@ -158,6 +158,8 @@ These tokens, the money colors, and number formatting are shared with iOS.
   Assistant change card has its own.
 - Secondary controls: ghost or `sheet` with the `edge` ring. Never colored.
 - Segmented controls and active nav use the `selected` tone.
+- Period and month labels have a caret to show they open a picker. Keep the
+  month arrows in place and disable them outside a single calendar month.
 - Sort menus list the sort keys, then a separator and two direction items
   named for the active key: Highest first and Lowest first, A to Z and Z to A,
   Oldest first and Newest first. Each key keeps its own direction. The pill
@@ -361,7 +363,7 @@ Chart styles:
   row, starting as the range shown before it. The view control Value | Return
   (kept in the URL) draws Return as the time-weighted return in `ink` and the
   comparison's price return in a category color ("MSCI World (EUNL), price" in
-  the legend). Without a y-axis, its lead gives the range's time-weighted
+  the legend). Its lead gives the range's time-weighted
   return and the comparison's ("+5,0 %", "against +7,2 % for MSCI World
   (EUNL), price"); its legend ends in Compare with…, a menu of five ETF presets,
   None, and Other ISIN…, which alone opens a dialog for the ISIN. Value's meta names the money
@@ -392,9 +394,8 @@ Chart styles:
   from the first booking, on the Dashboard while both modules are on. Holdings
   without a price count as nothing, so the lead names them ("Excludes 1
   unpriced holding").
-- Y-axis labels appear on full-page analysis charts (Insights, Forecast, What
-  If), on column charts, and on a holding's price chart on desktop. Dashboard, portfolio, and
-  peek charts omit them; the tooltip and title carry values.
+- Line and column charts label their vertical scale in the plotted unit.
+  Hide amounts masks those labels too.
 
 Data integrity:
 
@@ -954,8 +955,8 @@ movement; the working highlight becomes a slow fade.
 
 ## Review checklist
 
-Before a web change lands, check each affected surface at desktop and mobile
-widths, light and dark:
+Use the relevant checks in the states, layouts, and themes the change affects.
+Can someone find the next action and keep their place as the view updates?
 
 1. Every amount is whole, untruncated, and formatted by `format.ts`.
 2. Signs touch their figures; percents carry a no-break space.
@@ -971,7 +972,8 @@ widths, light and dark:
     narrates, justifies, or instructs.
 11. No label joins two facts with "·", and only icons carry tooltips.
 
-`uv run ui-shots` saves every route in each layout and scheme for this pass.
+`uv run ui-shots --routes Dashboard` captures one page in both layouts and
+themes. Omit `--routes` for all pages.
 
 ## Enforcement
 

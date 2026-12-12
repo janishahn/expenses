@@ -62,7 +62,7 @@ function today() {
 }
 
 test.describe("Mobile interaction audit", () => {
-  test("navigation, header actions, and view-row controls reach 44px", async ({ page }) => {
+  test("navigation, header actions, and view-row controls reach 44px and the period sheet restores month navigation", async ({ page }) => {
     await useAuditTheme(page)
     await page.goto("/transactions")
     await expectCoarsePointer(page)
@@ -99,7 +99,17 @@ test.describe("Mobile interaction audit", () => {
       ],
     ])
 
+    const period = page.getByRole("button", { name: /^Period:/ })
+    await period.tap()
+    await page.getByRole("menuitemcheckbox", { name: "All time" }).tap()
+    await expect(period).toHaveAccessibleName("Period: All time")
+    await period.tap()
+    await page.getByRole("menuitemcheckbox", { name: "This month" }).tap()
+    await page.getByRole("button", { name: "Previous month" }).tap()
+    await expect(page).toHaveURL(/period=last_month/)
+
     await page.goto("/insights")
+    await expect(page.getByRole("button", { name: "Filter", exact: true })).toBeInViewport({ ratio: 1 })
     await expectTouchTargets([
       ["Insights Filter", page.getByRole("button", { name: "Filter", exact: true })],
       [

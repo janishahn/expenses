@@ -297,7 +297,6 @@ function PriceCard({
             labels={plot.labels}
             ticks={plot.ticks}
             height={isDesktop ? 230 : 170}
-            yAxis={isDesktop}
             formatY={(value) => formatAmount(Math.round(value / 10_000), "balance", value % 1_000_000 !== 0)}
             focus={focus}
             series={[
