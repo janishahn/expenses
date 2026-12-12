@@ -3,7 +3,7 @@ import { expect, test, type Page } from "./fixtures"
 test.describe.configure({ mode: "parallel" })
 
 function tabBar(page: Page) {
-  return page.getByRole("navigation", { name: "Tabs" })
+  return page.getByRole("navigation", { name: "Tabs", includeHidden: true })
 }
 
 async function chooseMoreDestination(page: Page, label: string) {

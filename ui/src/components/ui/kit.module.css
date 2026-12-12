@@ -371,6 +371,7 @@
 .dgTop { display: flex; align-items: center; gap: 8px; min-height: 28px; }
 .dgTitle { margin: 0; padding-left: 4px; font-size: var(--text-13); font-weight: 600; }
 .entryFields { display: contents; }
+.entryFields:disabled { pointer-events: none; }
 .dgBody { padding: 8px 4px 16px; }
 .dgFoot {
   position: sticky; bottom: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: 0 -12px; padding: 10px 12px;
