@@ -1259,13 +1259,16 @@ final class AppModel {
         }
         return await runRequestReturningSuccess {
             let client = apiClient
-            async let loadedTemplates = client.templates(token: token)
             async let loadedCategories = categoryOptions == nil ? client.categoryOptions(token: token) : nil
             async let loadedTags = tagOptions == nil ? client.tagOptions(token: token) : nil
-            let (presets, options, tags) = try await (loadedTemplates, loadedCategories, loadedTags)
+            let presets = try await client.templates(token: token)
             guard self.token == token else { throw CancellationError() }
             templates = presets
+            let options = try await loadedCategories
+            guard self.token == token else { throw CancellationError() }
             if let options, categoryOptions == nil { categoryOptions = options.categories }
+            let tags = try await loadedTags
+            guard self.token == token else { throw CancellationError() }
             if let tags, tagOptions == nil { tagOptions = tags.tags }
         }
     }
