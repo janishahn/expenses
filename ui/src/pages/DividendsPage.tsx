@@ -6,7 +6,7 @@ import { EyeSlashIcon } from "@phosphor-icons/react/EyeSlash"
 import { useSearchParams } from "react-router-dom"
 import { apiFetch } from "../app/api"
 import type { PortfolioAccount, PortfolioDividendIncome, PortfolioDividends, PortfolioFeesTaxes, PortfolioInstrument, PortfolioTransaction } from "../app/api-types"
-import { formatAmount, formatComparisonWindow, formatCount } from "../app/format"
+import { formatAmountTick, formatComparisonWindow, formatCount } from "../app/format"
 import { setPrivacy, usePrivacy } from "../app/privacy"
 import { term } from "../app/terms"
 import { PORTFOLIO_KEY, depotName, instrumentName, localIsoDate, useBookings, useDepots } from "../app/portfolio"
@@ -39,8 +39,6 @@ const PAYMENT_COLUMNS: Columns = {
   columns: "18px minmax(0, 1fr) 120px 64px 120px 120px",
   mobileColumns: "18px minmax(0, 1fr) auto",
 }
-
-const amountTick = (cents: number) => formatAmount(cents, "balance", false)
 
 function yearBounds(thisYear: number, dividends: PortfolioDividends | undefined, feesTaxes: PortfolioFeesTaxes | undefined) {
   const years = [thisYear, ...(dividends?.months ?? []).map((month) => month.year), ...(feesTaxes?.years ?? []).map((entry) => entry.year)]
@@ -179,7 +177,7 @@ function DividendChart({
           labels={data.labels}
           shortLabels={data.shortLabels}
           series={series}
-          formatY={amountTick}
+          formatY={formatAmountTick}
           focus={focus}
           partial={data.partial}
           tooltip={(index) => (

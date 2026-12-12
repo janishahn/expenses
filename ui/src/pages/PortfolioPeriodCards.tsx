@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiFetch, getApiErrorMessage } from "../app/api"
 import type { PortfolioInstrument, PortfolioPerformance, PortfolioPreferences, PortfolioReturns } from "../app/api-types"
-import { formatDateRange, formatFromTo, formatPercent, formatUnbrokenDate } from "../app/format"
+import { formatDateRange, formatFromTo, formatPercent, formatPercentTick, formatUnbrokenDate } from "../app/format"
 import { BENCHMARK_PRESETS, PORTFOLIO_KEY, benchmarkName, invalidatePortfolio, watchPortfolioRefresh } from "../app/portfolio"
 import { term } from "../app/terms"
 import { Amount, Gain, PercentChange } from "../components/ui/Amount"
@@ -168,7 +168,7 @@ export function ReturnsCard({ depotId }: { depotId: number | null }) {
           minSpan={2}
           partial={shown.length - 1}
           height={isDesktop ? 160 : 140}
-          formatY={(value) => formatPercent(value, { signed: value !== 0, tenths: true })}
+          formatY={formatPercentTick}
           focus={focus}
           tooltip={(index) => (
             <ChartTooltip

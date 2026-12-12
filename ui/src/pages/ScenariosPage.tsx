@@ -16,7 +16,7 @@ import { XIcon } from "@phosphor-icons/react/X"
 import { useSearchParams } from "react-router-dom"
 import { apiFetch } from "../app/api"
 import type { components } from "../app/api-schema"
-import { formatAmount, formatAmountPrivate } from "../app/format"
+import { formatAmountPrivate, formatAmountTick } from "../app/format"
 import { parseAmountCents } from "../app/transactions"
 import { useRedrawOnPrivacyChange } from "../app/privacy"
 import { Amount } from "../components/ui/Amount"
@@ -708,8 +708,7 @@ function ScenariosPage() {
                 <LineChart
                   labels={labels}
                   height={220}
-                  yAxis
-                  formatY={(cents) => formatAmount(cents, "balance", false)}
+                  formatY={formatAmountTick}
                   xEvery={isDesktop || labels.length <= 7 ? 1 : 2}
                   mark={0}
                   idle={0}

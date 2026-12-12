@@ -13,6 +13,17 @@ extension EnvironmentValues {
     @Entry var openAppPage = OpenAppPage { _ in false }
 }
 
+struct AssistantScrollVisibility: Equatable {
+    let atEnd: Bool
+    let showsJumpButton: Bool
+
+    init(geometry: ScrollGeometry, answerEnd: CGFloat) {
+        let visibleBottom = geometry.contentOffset.y + geometry.containerSize.height - geometry.contentInsets.bottom
+        atEnd = geometry.contentSize.height - visibleBottom <= questionGap
+        showsJumpButton = answerEnd - visibleBottom > 48
+    }
+}
+
 struct AssistantView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openAppPage) private var openAppPage
@@ -20,7 +31,8 @@ struct AssistantView: View {
     @State private var input = ""
     @State private var attachments: [AssistantAttachment] = []
     @State private var sendTick = 0
-    @State private var scrollRequest = 0
+    @State private var pendingQuestionID: String?
+    @State private var pinnedQuestionID: String?
     @State private var followsDecision = false
     @State private var scrollPosition = ScrollPosition(edge: .bottom)
     @State private var viewportHeight: CGFloat = 0
@@ -189,47 +201,48 @@ struct AssistantView: View {
             .scrollPosition($scrollPosition)
             .contentMargins(.top, model.assistantTurns.isEmpty ? 0 : questionGap, for: .scrollContent)
             .defaultScrollAnchor(showsEnd && (!model.isAssistantStreaming || followsDecision) ? .bottom : nil, for: .sizeChanges)
-            .onScrollGeometryChange(for: Bool.self) { geometry in
-                geometry.contentOffset.y + geometry.contentInsets.top + geometry.containerSize.height
-                    >= geometry.contentSize.height - 18
-            } action: { _, atEnd in
-                showsEnd = atEnd
+            .onScrollGeometryChange(for: AssistantScrollVisibility.self) { geometry in
+                AssistantScrollVisibility(geometry: geometry, answerEnd: latestEnd)
+            } action: { _, visibility in
+                showsEnd = visibility.atEnd
+                latestBelow = visibility.showsJumpButton
             }
             .scrollDismissesKeyboard(.interactively)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                DispatchQueue.main.async {
-                    if !keyboardShown {
-                        viewportHeight = height
-                    }
-                }
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom
+            } action: { _, height in
+                viewportHeight = height
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
                 keyboardShown = true
+                pendingQuestionID = nil
+                pinnedQuestionID = nil
             }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
                 keyboardShown = false
             }
-            .onScrollGeometryChange(for: Bool.self) { geometry in
-                latestEnd - (geometry.visibleRect.maxY - geometry.contentInsets.bottom) > 48
-            } action: { _, below in
-                latestBelow = below
-            }
             .onScrollGeometryChange(for: EdgeInsets.self) { $0.contentInsets } action: { _, _ in
-                if scrollRequest == 0, !scrollPosition.isPositionedByUser {
+                if showsEnd, model.assistantTurns.last?.live == false, !scrollPosition.isPositionedByUser {
                     scrollPosition.scrollTo(edge: .bottom)
                 }
             }
-            .onChange(of: scrollRequest) {
-                guard let last = model.assistantTurns.last else { return }
-                Task {
-                    try? await Task.sleep(for: .milliseconds(100))
-                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
-                        proxy.scrollTo("\(last.id)-q", anchor: .top)
-                    }
+            .onScrollPhaseChange { _, phase in
+                if phase == .interacting, pendingQuestionID != nil {
+                    pendingQuestionID = nil
+                    pinnedQuestionID = nil
+                }
+            }
+            .onChange(of: keyboardShown ? nil : pendingQuestionID) { _, id in
+                guard let id, id == model.assistantTurns.last?.id else { return }
+                pendingQuestionID = nil
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+                    proxy.scrollTo("\(id)-q", anchor: .top)
                 }
             }
             .onChange(of: model.assistantTurns.isEmpty) { _, empty in
                 if empty {
+                    pinnedQuestionID = nil
+                    pendingQuestionID = nil
                     scrollPosition.scrollTo(edge: .top)
                 }
             }
@@ -249,9 +262,9 @@ struct AssistantView: View {
                 AssistantQuestion(text: turn.userText, images: turn.images)
                     .id("\(turn.id)-q")
                 AssistantAnswer(turn: turn, isLast: isLast) {
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                     model.retryLastAssistantTurn()
-                    followsDecision = false
-                    scrollRequest += 1
+                    pinQuestion()
                 } decide: { itemID, approve in
                     followsDecision = true
                     model.decideAssistantApproval(itemID: itemID, approve: approve)
@@ -263,7 +276,7 @@ struct AssistantView: View {
                     }
                 }
             }
-            .frame(minHeight: isLast && turn.live ? max(0, viewportHeight - 18) : nil, alignment: .top)
+            .frame(minHeight: isLast && turn.id == pinnedQuestionID ? max(0, viewportHeight - Spacing.l) : nil, alignment: .top)
             .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 6)))
         }
     }
@@ -317,8 +330,13 @@ struct AssistantView: View {
         }
         input = ""
         attachments = []
+        pinQuestion()
+    }
+
+    private func pinQuestion() {
         followsDecision = false
-        scrollRequest += 1
+        pinnedQuestionID = model.assistantTurns.last?.id
+        pendingQuestionID = pinnedQuestionID
     }
 
     private func open(_ id: String) {

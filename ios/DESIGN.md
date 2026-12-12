@@ -139,7 +139,9 @@ API contracts, and tests for those facts.
 
 ## Review Checklist
 
-Check simulator screenshots before calling iOS UI work done:
+Use the relevant checks for the change. For keyboard or gesture changes, try
+interrupting the interaction in the simulator. Check that the draft, reading
+position, and controls stay where the user expects.
 
 - The last row of every list with the add button scrolls clear of it.
 - No amount truncates; titles truncate at the value instead.

@@ -45,16 +45,16 @@ unnecessary background work.
   and code changes prepared for a pull request.
 - When web behavior or layout changes, also run focused Playwright specs for
   each affected web layout.
-- Before calling web or iOS UI work done, look at the affected screens in light
-  and dark on each layout (`uv run ui-shots` for web, the simulator for iOS) and
-  go through the review checklist in `DESIGN.md` or `ios/DESIGN.md`.
+- Match UI review to the risk. Check that actions are easy to find and behave
+  consistently. Try the flow, including likely interruptions, when a still
+  screen can't show what might go wrong.
 - To build, sign, and install the iOS app on the user's iPhone, run
   `uv run run-ios-device` (`--main` builds the latest `origin/main`). For other
   device builds, pass `-allowProvisioningUpdates` only while the Mac is
   unlocked. On a locked Mac, Xcode drops the signed-in Apple ID, so build from
   a cached profile instead.
-- Shut down iOS simulators once you no longer need them
-  (`xcrun simctl shutdown <udid>`), so none keep running in the background.
+- Leave other sessions' simulators alone. Shut down any you started when done
+  (`xcrun simctl shutdown <udid>`).
 - Use `uv run full-tests` for release candidates, shared browser or startup
   infrastructure, or an explicit request. It includes `fast-tests`.
 - After checks pass, repeat or broaden them only for relevant changes,

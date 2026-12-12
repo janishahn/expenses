@@ -116,7 +116,7 @@
 .pill > svg { width: var(--icon-16); height: var(--icon-16); color: var(--ink-3); flex: none; }
 .pill:has(> svg:first-child) { padding-left: 7px; }
 .pillSet { background: var(--selected); box-shadow: none; }
-.viewrow > .pillSet:not(.pillStepper) { flex: 1 1 0; min-width: 64px; max-width: max-content; }
+.viewrow > .pillSet:not(.pillStepper, [aria-pressed]) { flex: 1 1 0; min-width: 64px; max-width: max-content; }
 .pillLabel { overflow: hidden; text-overflow: ellipsis; }
 .pillCount {
   min-width: 18px; height: 18px; display: inline-grid; place-items: center; padding: 0 5px; margin-right: -3px;
@@ -133,7 +133,9 @@
 .pillX svg { width: var(--icon-12); height: var(--icon-12); }
 .pill.pillStepper { gap: 0; padding: 0 2px; cursor: default; }
 .pill.pillStepper:active { transform: none; }
-.pillStepper .pillInner { height: 100%; padding: 0 4px; }
+.pillStepper .pillInner { height: 100%; padding: 0 4px; border-radius: calc(var(--r-ctl) - 2px); }
+.pillStepper .pillLabel svg { display: inline-block; width: var(--icon-12); height: var(--icon-12); margin-left: 4px; vertical-align: -1px; color: var(--ink-3); }
+.pillStepper .pillLabel:has(svg)::after { padding-right: calc(var(--icon-12) + 4px); }
 .pillStepper .pillLabel { text-align: center; font-variant-numeric: tabular-nums; }
 .pillStepper .pillLabel[data-sizer]::after { content: attr(data-sizer); display: block; height: 0; overflow: hidden; visibility: hidden; white-space: pre; }
 .pillStepper[aria-busy="true"] .pillLabel { opacity: 0.5; transition: opacity 150ms var(--ease-out) 150ms; }
@@ -145,9 +147,6 @@
 .pillInner ~ .pillStep::before { inset: -1px -2px -1px 0; }
 .pillStep svg { width: var(--icon-16); height: var(--icon-16); }
 .pillStep:disabled { opacity: 0.45; cursor: default; }
-@media (hover: hover) and (pointer: fine) {
-  .pillStep:disabled:hover { background: none; }
-}
 .seg { display: inline-flex; flex: none; gap: 2px; padding: 2px; border-radius: var(--r-ctl); background: var(--seg-bg); }
 .segItem {
   position: relative; height: 22px; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: calc(var(--r-ctl) - 2px);
@@ -245,7 +244,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .nav:hover, .brand:hover, .ib:hover, .btnGhost:hover, .btnDanger:hover, .btnPlain:hover,
-  .row[data-clickable]:hover, .rrow:hover, .recLink:hover, .navGroup:hover, .ed:hover, .legendItem:hover, .pillStep:hover, .mpGrid button:hover:not(:disabled) {
+  .row[data-clickable]:hover, .rrow:hover, .recLink:hover, .navGroup:hover, .ed:hover, .legendItem:hover, .pillStep:not(:disabled):hover, .pillStepper button.pillInner:hover, .mpGrid button:hover:not(:disabled) {
     background: var(--hover);
   }
   .cb, .rowHover { opacity: 0; }
@@ -260,7 +259,7 @@
   .tag:hover .tagRemove, .tag:focus-within .tagRemove { opacity: 1; }
 }
 .nav:active, .brand:active, .ib:active:not(:disabled), .btnGhost:active:not(:disabled), .btnDanger:active:not(:disabled),
-.row[data-clickable]:active, .rrow:active, .recLink:active, .navGroup:active, .ed:active, .legendItem:active, .pillStep:active,
+.row[data-clickable]:active, .rrow:active, .recLink:active, .navGroup:active, .ed:active, .legendItem:active, .pillStep:active:not(:disabled), .pillStepper button.pillInner:active,
 .mpGrid button:active:not(:disabled), .iconChoice:active, .recentRow:active, .mi:active:not(:disabled, [data-disabled]) {
   background: var(--hover);
 }
@@ -1350,6 +1349,8 @@ button.actHead { cursor: pointer; }
   .scrim[data-state="closed"] { animation: fadeOut 200ms var(--ease-drawer); }
   .dgFoot { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
   .viewrow { min-height: 44px; }
+  .viewrow:has(> .pillStepper) { flex-wrap: wrap; row-gap: 18px; padding-block: 9px; }
+  .viewrow > .pillStepper ~ .pill:is([aria-pressed], .pillSet) { order: 1; flex: none; max-width: 100%; }
   .tplRow { flex-wrap: nowrap; overflow: auto; padding-bottom: 9px; }
   .dgChips { row-gap: 18px; }
   .ib::before { inset: -8px; }
@@ -1395,11 +1396,6 @@ button.actHead { cursor: pointer; }
   .pillStep { width: 40px; }
   .pillStep::before { content: ""; position: absolute; inset: -11px 0 -11px -4px; }
   .pillInner ~ .pillStep::before { inset: -11px -4px -11px 0; }
-  .viewrow:has(> .pillSet:not(.pillStepper)) .pillStepper .pillLabel[data-sizer]::after { display: none; }
-  .viewrow:has(> .pillSet:not(.pillStepper)) .pillStepper .pillInner { padding: 0 2px; }
-  .viewrow:has(> .pillSet:not(.pillStepper)) .pillStep { width: 36px; }
-  .viewrow:has(> .pillSet:not(.pillStepper)) .pillStep::before { inset: -11px 0 -11px -8px; }
-  .viewrow:has(> .pillSet:not(.pillStepper)) .pillInner ~ .pillStep::before { inset: -11px -8px -11px 0; }
   .segItem { position: relative; min-width: 44px; justify-content: center; padding: 0 7px; }
   .segItem::before { content: ""; position: absolute; inset: -11px 0; }
   .grip { position: relative; }

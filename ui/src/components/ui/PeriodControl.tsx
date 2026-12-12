@@ -1,6 +1,7 @@
 import { formatLocale, t } from "../../i18n/messages"
 import { useState } from "react"
 import { CalendarBlankIcon } from "@phosphor-icons/react/CalendarBlank"
+import { CaretDownIcon } from "@phosphor-icons/react/CaretDown"
 import { CaretLeftIcon } from "@phosphor-icons/react/CaretLeft"
 import { CaretRightIcon } from "@phosphor-icons/react/CaretRight"
 import clsx from "clsx"
@@ -59,18 +60,22 @@ export function PeriodControl({
 
   return (
     <span role="group" aria-label={t("Period")} aria-busy={loading || undefined} className={clsx(s.pill, s.pillStepper)}>
-      {previous ? (
-        <button type="button" className={s.pillStep} aria-label={t("Previous month")} onClick={() => onChange(previous)}>
-          <CaretLeftIcon aria-hidden="true" />
-        </button>
-      ) : null}
+      <button
+        type="button"
+        className={s.pillStep}
+        aria-label={t("Previous month")}
+        disabled={!previous}
+        onClick={() => previous && onChange(previous)}
+      >
+        <CaretLeftIcon aria-hidden="true" />
+      </button>
       <Menu
         label={t("Period")}
         align="start"
         trigger={
           <button type="button" className={s.pillInner} aria-label={t("Period: {label}", { label })}>
-            <span className={s.pillLabel} data-sizer={previous || next ? MONTH_SIZER : undefined}>
-              {label}
+            <span className={s.pillLabel} data-sizer={MONTH_SIZER}>
+              {label}<CaretDownIcon aria-hidden="true" />
             </span>
           </button>
         }
@@ -87,11 +92,15 @@ export function PeriodControl({
         <MenuSeparator />
         <MenuItem icon={CalendarBlankIcon} onSelect={openCustom}>{t("Custom range…")}</MenuItem>
       </Menu>
-      {next ? (
-        <button type="button" className={s.pillStep} aria-label={t("Next month")} onClick={() => onChange(next)}>
-          <CaretRightIcon aria-hidden="true" />
-        </button>
-      ) : null}
+      <button
+        type="button"
+        className={s.pillStep}
+        aria-label={t("Next month")}
+        disabled={!next}
+        onClick={() => next && onChange(next)}
+      >
+        <CaretRightIcon aria-hidden="true" />
+      </button>
       <Dialog
         open={draft !== null}
         onOpenChange={(open) => {
@@ -167,7 +176,7 @@ export function MonthPicker({
         trigger={
           <button type="button" className={s.pillInner} aria-label={t("Month: {label}", { label })}>
             <span className={s.pillLabel} data-sizer={MONTH_SIZER}>
-              {label}
+              {label}<CaretDownIcon aria-hidden="true" />
             </span>
           </button>
         }

@@ -135,6 +135,20 @@ export function formatAmount(cents: number, kind: AmountKind = "balance", decima
   return amount
 }
 
+const AMOUNT_TICK = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 8 })
+const PERCENT_TICK = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 8 })
+
+export function formatPercentTick(percent: number): string {
+  const value = PERCENT_TICK.format(Math.abs(percent)).replace(/\./g, GROUP)
+  return formatSigned(percent, `${value}${NBSP}%`)
+}
+
+export function formatAmountTick(cents: number): string {
+  if (cents % 100 === 0) return formatAmount(cents, "balance", false)
+  const value = AMOUNT_TICK.format(Math.abs(cents) / 100).replace(/\./g, GROUP)
+  return formatSigned(Math.min(cents, 0), `${value}${NBSP}€`)
+}
+
 export function formatAmountPrivate(cents: number, kind: AmountKind = "balance", decimals = true, symbol = "€"): string {
   return isPrivacyOn() ? `••••${NBSP}${symbol}` : formatAmount(cents, kind, decimals, symbol)
 }

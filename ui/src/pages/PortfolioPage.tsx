@@ -17,7 +17,7 @@ import type {
   PortfolioRealizedGains,
   PortfolioUnpriced,
 } from "../app/api-types"
-import { formatCount, formatFromTo, formatPercent, formatQuantity, formatShortDate, formatUnbrokenDate } from "../app/format"
+import { formatAmountTick, formatCount, formatFromTo, formatPercent, formatPercentTick, formatQuantity, formatShortDate, formatUnbrokenDate } from "../app/format"
 import {
   INSTRUMENT_KIND_LABEL,
   PORTFOLIO_KEY,
@@ -275,6 +275,7 @@ function ReturnChart({ performance, focus, height }: { performance: PortfolioPer
   const name = performance.benchmark ? benchmarkName(performance.benchmark.instrument) : null
   return (
     <LineChart
+      formatY={formatPercentTick}
       labels={plot.labels}
       ticks={plot.ticks}
       height={height}
@@ -449,6 +450,7 @@ function ValueCard({
           <ReturnChart performance={daily} focus={focus} height={isDesktop ? 200 : 160} />
         ) : plot ? (
           <LineChart
+            formatY={formatAmountTick}
             labels={plot.labels}
             ticks={plot.ticks}
             height={isDesktop ? 200 : 160}

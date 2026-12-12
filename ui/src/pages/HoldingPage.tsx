@@ -17,7 +17,7 @@ import type {
   PortfolioTransaction,
   PortfolioUnpriced,
 } from "../app/api-types"
-import { formatAmount, formatClockTime, formatCount, formatPercent, formatPricePrivate, formatQuantity, formatShortDate } from "../app/format"
+import { formatAmountTick, formatClockTime, formatCount, formatPercent, formatPricePrivate, formatQuantity, formatShortDate } from "../app/format"
 import {
   BOOKING_KIND_LABEL,
   DERIVED_LABEL,
@@ -297,8 +297,7 @@ function PriceCard({
             labels={plot.labels}
             ticks={plot.ticks}
             height={isDesktop ? 230 : 170}
-            yAxis={isDesktop}
-            formatY={(value) => formatAmount(Math.round(value / 10_000), "balance", value % 1_000_000 !== 0)}
+            formatY={(value) => formatAmountTick(value / 10_000)}
             focus={focus}
             series={[
               { key: "close", values: plot.values },

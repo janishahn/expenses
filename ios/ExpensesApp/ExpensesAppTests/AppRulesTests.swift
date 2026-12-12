@@ -6,6 +6,26 @@ final class AppRulesTests: XCTestCase {
     private let nbsp = "\u{00A0}"
     private let minus = "\u{2212}"
 
+    func testAssistantKeepsHistorySeparateFromTheEndAsTheKeyboardMoves() {
+        for bottom: CGFloat in [390, 240, 90] {
+            func visibility(pointsBack: CGFloat, answerEnd: CGFloat = 1_584) -> AssistantScrollVisibility {
+                let geometry = ScrollGeometry(
+                    contentOffset: CGPoint(x: 0, y: 800 + bottom - pointsBack),
+                    contentSize: CGSize(width: 400, height: 1_600),
+                    contentInsets: EdgeInsets(top: 100, leading: 0, bottom: bottom, trailing: 0),
+                    containerSize: CGSize(width: 400, height: 800)
+                )
+                return AssistantScrollVisibility(geometry: geometry, answerEnd: answerEnd)
+            }
+
+            XCTAssertTrue(visibility(pointsBack: 0).atEnd)
+            XCTAssertTrue(visibility(pointsBack: -30).atEnd)
+            XCTAssertFalse(visibility(pointsBack: 120).atEnd)
+            XCTAssertTrue(visibility(pointsBack: 120).showsJumpButton)
+            XCTAssertFalse(visibility(pointsBack: 120, answerEnd: 1_400).showsJumpButton)
+        }
+    }
+
     func testTheLockReturnsOnlyAfterTheGracePeriodAndNeverLoopsAfterACancel() {
         let protectedAt = Date(timeIntervalSince1970: 1_000)
         let grace: TimeInterval = 20
