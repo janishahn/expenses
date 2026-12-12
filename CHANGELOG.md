@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-12
+
+### Changed
+- Dashboards, transactions and portfolio charts load faster on the web and iPhone. Web charts respond faster as you move across data points, and large CSV exports use less server memory.
+
+### Fixed
+- Portfolio date ranges fit on small screens, and amounts stay readable on iPhone.
+- Recurring payment estimates preserve cents.
+
 ## [0.11.1] - 2026-12-12
 
 ### Changed
@@ -860,7 +869,8 @@ Initial public source-available release.
 - Optional, disabled-by-default LLM assistance through an OpenAI-compatible endpoint.
 - Docker and bare-metal deployment paths, with a recommended Tailscale tailnet serving model.
 
-[Unreleased]: https://github.com/janishahn/expenses/compare/v0.11.1...HEAD
+[Unreleased]: https://github.com/janishahn/expenses/compare/v0.11.2...HEAD
+[0.11.2]: https://github.com/janishahn/expenses/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/janishahn/expenses/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/janishahn/expenses/compare/v0.10.7...v0.11.0
 [0.10.7]: https://github.com/janishahn/expenses/compare/v0.10.6...v0.10.7
