@@ -1350,7 +1350,7 @@ button.actHead { cursor: pointer; }
   .dgFoot { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
   .viewrow { min-height: 44px; }
   .viewrow:has(> .pillStepper) { flex-wrap: wrap; row-gap: 18px; padding-block: 9px; }
-  .viewrow > .pillStepper ~ .pill[aria-pressed] { order: 1; }
+  .viewrow > .pillStepper ~ .pill:is([aria-pressed], .pillSet) { order: 1; flex: none; max-width: 100%; }
   .tplRow { flex-wrap: nowrap; overflow: auto; padding-bottom: 9px; }
   .dgChips { row-gap: 18px; }
   .ib::before { inset: -8px; }

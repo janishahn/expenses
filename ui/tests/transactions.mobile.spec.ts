@@ -118,6 +118,10 @@ test.describe("Transactions Page (mobile)", () => {
 
     await page.getByRole("button", { name: "Clear tag filter" }).tap()
     await expect(page).not.toHaveURL(/tags=/)
+    for (const label of ["Expense", categoryName]) {
+      const text = page.getByRole("button", { name: label, exact: true }).getByText(label, { exact: true })
+      expect(await text.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
+    }
     await page.getByRole("button", { name: "Clear category filter" }).tap()
     await expect(page).not.toHaveURL(/category=/)
     await expect(list.getByRole("listitem", { name: `${marker} other` })).toBeVisible()
