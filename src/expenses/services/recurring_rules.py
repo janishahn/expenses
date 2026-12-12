@@ -22,6 +22,7 @@ from expenses.services.common import get_current_user_id, logger
 from expenses.services.recurrence import (
     RecurringEngine,
     _unshifted_date,
+    monthly_equivalent_cents,
     next_date_in_range,
 )
 
@@ -55,19 +56,6 @@ class RecurringRuleService:
             .order_by(RecurringRule.next_occurrence)
         )
         return list(self.session.scalars(stmt).all())
-
-    def _monthly_equivalent_amount(
-        self, amount_cents: int, interval_unit: IntervalUnit, interval_count: int
-    ) -> int:
-        if interval_unit == IntervalUnit.day:
-            return int(amount_cents * 30.44 / interval_count)
-        if interval_unit == IntervalUnit.week:
-            return int(amount_cents * 4.35 / interval_count)
-        if interval_unit == IntervalUnit.month:
-            return amount_cents // interval_count
-        if interval_unit == IntervalUnit.year:
-            return amount_cents // (12 * interval_count)
-        return amount_cents
 
     @staticmethod
     def has_ended(rule: RecurringRule, today: date) -> bool:
@@ -158,7 +146,7 @@ class RecurringRuleService:
                         rounding=ROUND_HALF_UP,
                     )
                 )
-            monthly = self._monthly_equivalent_amount(
+            monthly = monthly_equivalent_cents(
                 amount, rule.interval_unit, rule.interval_count
             )
             ended = self.has_ended(rule, today)

@@ -561,7 +561,6 @@ export function Donut({
 const shareButton: CSSProperties = {
   display: "flex",
   alignItems: "center",
-  minWidth: 0,
   maxWidth: "100%",
   margin: "-3px 0",
   padding: "3px 0",

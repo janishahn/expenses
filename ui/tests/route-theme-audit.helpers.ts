@@ -118,6 +118,7 @@ export async function runRouteThemeAudit(
   const dynamic = await seedDynamicSurfaces(request)
   const surfaces = [
     ...authenticatedSurfaces,
+    { name: "Transactions with type filter", path: "/transactions?type=expense" },
     {
       name: "Transaction detail populated",
       path: `/transactions/${dynamic.transactionId}`,
@@ -143,6 +144,10 @@ export async function runRouteThemeAudit(
   const depotName = `Audit depot ${Date.now()}`
   const depotId = await createDepot(request, csrfToken, depotName)
   try {
+    await checkIsolatedSurface("Portfolio", "/portfolio")
+    await checkIsolatedSurface("Portfolio activity", "/portfolio/activity")
+    await checkIsolatedSurface("Dividends", "/portfolio/dividends")
+    await checkIsolatedSurface("Year summary", "/portfolio/year")
     await checkIsolatedSurface("Depot settings populated", "/settings/depots", depotName)
   } finally {
     const deleted = await request.delete(`/api/portfolio/accounts/${depotId}`, { headers: { "X-CSRF-Token": csrfToken } })

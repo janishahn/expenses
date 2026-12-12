@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures"
 import { loginAsIsolatedUser } from "./helpers"
-import { useAuditTheme } from "./state-audit.helpers"
+import { expectSavingEntry, useAuditTheme } from "./state-audit.helpers"
 
 test.describe("Mobile state audit", () => {
   test("a failed add keeps the entered values and its actions reachable at short height", async ({
@@ -16,9 +16,10 @@ test.describe("Mobile state audit", () => {
 
     let failNext = true
     await page.route("**/api/transactions", async (route) => {
-      if (route.request().method() !== "POST" || !failNext) return route.continue()
+      if (route.request().method() !== "POST") return route.continue()
+      await expectSavingEntry(dialog)
+      if (!failNext) return route.continue()
       failNext = false
-      await new Promise((resolve) => setTimeout(resolve, 1_000))
       await route.fulfill({
         status: 503,
         contentType: "application/json",
@@ -30,12 +31,12 @@ test.describe("Mobile state audit", () => {
     await dialog.getByLabel("Title").fill(title)
     await submit.scrollIntoViewIfNeeded()
     await submit.tap()
-    await expect(submit).toBeDisabled()
     const failure = dialog.getByText("Audit mobile save unavailable")
     await failure.scrollIntoViewIfNeeded()
     await expect(failure).toBeVisible()
     await expect(dialog.getByLabel("Amount")).toHaveValue("56.78")
     await expect(dialog.getByLabel("Title")).toHaveValue(title)
+    await expect(dialog.getByLabel("Title")).toBeEditable()
 
     const cancel = dialog.getByRole("button", { name: "Cancel" })
     await cancel.scrollIntoViewIfNeeded()

@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures"
+import { layoutViolations } from "./layout-invariants"
 import type { APIRequestContext, Page } from "@playwright/test"
 import { createTransaction, getCsrfToken } from "./helpers"
 
@@ -115,6 +116,7 @@ test.describe("Transactions Page (mobile)", () => {
     await expect(page.getByRole("button", { name: "Clear category filter" })).toBeVisible()
     await expect(page.getByRole("button", { name: "Clear tag filter" })).toBeVisible()
     await expectNoHorizontalOverflow(page)
+    expect(await layoutViolations(page, 44)).toEqual([])
 
     await page.getByRole("button", { name: "Clear tag filter" }).tap()
     await expect(page).not.toHaveURL(/tags=/)

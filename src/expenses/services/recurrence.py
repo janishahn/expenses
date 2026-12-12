@@ -21,6 +21,16 @@ from expenses.services.rollups import recompute_monthly_rollup_for_date
 logger = get_logger("expenses.recurrence")
 
 
+def monthly_equivalent_cents(amount_cents: int, unit: IntervalUnit, count: int) -> int:
+    if unit == IntervalUnit.day:
+        return amount_cents * 3044 // (100 * count)
+    if unit == IntervalUnit.week:
+        return amount_cents * 435 // (100 * count)
+    if unit == IntervalUnit.year:
+        return amount_cents // (12 * count)
+    return amount_cents // count
+
+
 def days_in_month(year: int, month: int) -> int:
     next_month = date(year + 1, 1, 1) if month == 12 else date(year, month + 1, 1)
     return (next_month - date(year, month, 1)).days

@@ -50,7 +50,7 @@ import { AmountCell, Cell, List, ListFooter, ListHead, Row, type Columns } from 
 import { Menu, MenuItem } from "../components/ui/Menu"
 import { ErrorBody, LoadingBody, Panel, PanelError, ViewRow } from "../components/ui/Panel"
 import { Property, PropertyList } from "../components/ui/PropertyList"
-import { SegmentedControl } from "../components/ui/SegmentedControl"
+import { ChartRangeControl } from "../components/ui/SegmentedControl"
 import { SettingRow } from "../components/ui/SettingsShell"
 import { MetricStrip, Sheet, SummaryCard, type Metric } from "../components/ui/Sheet"
 import { showToast } from "../components/ui/toast-store"
@@ -253,9 +253,7 @@ function PriceCard({
     <ChartCard
       title={t("Price")}
       meta={meta}
-      controls={
-        neverPriced ? undefined : <SegmentedControl label={t("Range")} value={range} options={RANGE_OPTIONS} onChange={setRange} fullWidth={!isDesktop} />
-      }
+      controls={neverPriced ? undefined : <ChartRangeControl value={range} options={RANGE_OPTIONS} onChange={setRange} />}
       controlsBelow
       legend={[
         PRICE_ENTRY,

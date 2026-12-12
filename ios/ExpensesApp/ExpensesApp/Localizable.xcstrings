@@ -4771,7 +4771,7 @@
         }
       }
     },
-    "Create account": {
+    "Create Account": {
       "localizations": {
         "de": {
           "stringUnit": {
@@ -4781,7 +4781,7 @@
         }
       }
     },
-    "Create the admin account": {
+    "Create the Admin Account": {
       "localizations": {
         "de": {
           "stringUnit": {
@@ -12731,7 +12731,7 @@
         }
       }
     },
-    "Sign in": {
+    "Sign In": {
       "localizations": {
         "de": {
           "stringUnit": {
@@ -12741,7 +12741,7 @@
         }
       }
     },
-    "Sign in instead": {
+    "Sign In Instead": {
       "localizations": {
         "de": {
           "stringUnit": {

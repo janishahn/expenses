@@ -53,8 +53,8 @@ async function startBackend(): Promise<Backend> {
     stdio: ["ignore", "pipe", "pipe"],
   })
   const output: Buffer[] = []
-  child.stdout!.on("data", (chunk: Buffer) => output.push(chunk))
-  child.stderr!.on("data", (chunk: Buffer) => output.push(chunk))
+  child.stdout.on("data", (chunk: Buffer) => output.push(chunk))
+  child.stderr.on("data", (chunk: Buffer) => output.push(chunk))
 
   const deadline = Date.now() + 120_000
   let url: string | undefined

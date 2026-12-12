@@ -15,6 +15,7 @@ export async function prepareVisualPage(page: Page, theme: Theme) {
 
 export async function settle(page: Page) {
   await page.waitForLoadState("networkidle")
+  if (process.platform === "darwin") await page.addStyleTag({ content: "* { scrollbar-width: none; }" })
   await page.evaluate(() => document.fonts.ready)
   await page.mouse.move(0, 0)
 }

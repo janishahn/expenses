@@ -16,7 +16,9 @@ constraints:
   LEFT:
     any:
       - regex: _cents$
-      - kind: parenthesized_expression
+      - any:
+          - kind: binary_operator
+          - kind: parenthesized_expression
         has:
           regex: _cents$
           any:

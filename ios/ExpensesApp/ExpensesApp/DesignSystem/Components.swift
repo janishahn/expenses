@@ -89,16 +89,19 @@ struct AmountText: View {
     @Environment(AppModel.self) private var model
 
     private let text: String
+    private let fitsWidth: Bool
     private let decimals: Bool
     private let currencyCode: String?
 
-    init(_ cents: Int, decimals: Bool = true, signed: Bool = false) {
+    init(_ cents: Int, decimals: Bool = true, signed: Bool = false, fitsWidth: Bool = false) {
+        self.fitsWidth = fitsWidth
         text = signed ? AppFormatters.signedEuros(cents, decimals: decimals) : AppFormatters.euros(cents, decimals: decimals)
         self.decimals = decimals
         currencyCode = nil
     }
 
     init(_ cents: Int, currencyCode: String, signed: Bool = false) {
+        fitsWidth = false
         text = signed
             ? AppFormatters.sign(cents) + AppFormatters.amount(abs(cents), currencyCode: currencyCode)
             : AppFormatters.amount(cents, currencyCode: currencyCode)
@@ -117,7 +120,9 @@ struct AmountText: View {
             }
         }
         .monospacedDigit()
-        .fixedSize()
+        .lineLimit(1)
+        .minimumScaleFactor(0.3)
+        .fixedSize(horizontal: !fitsWidth, vertical: true)
         .transition(.blurReplace)
     }
 }
@@ -493,7 +498,7 @@ struct LedgerRow: View {
                     .foregroundStyle(.secondary)
                     .accessibilityLabel(markLabel(reimbursement))
             }
-            AmountText(amountCents, signed: income)
+            AmountText(amountCents, signed: income, fitsWidth: true)
                 .foregroundStyle(amountStyle)
         }
     }

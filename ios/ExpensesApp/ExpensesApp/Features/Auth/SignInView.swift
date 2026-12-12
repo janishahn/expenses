@@ -58,11 +58,11 @@ struct SignInView: View {
     private var title: String {
         switch mode {
         case .signIn:
-            AppLanguage.text("Sign in")
+            AppLanguage.text("Sign In")
         case .createAccount:
-            AppLanguage.text("Create account")
+            AppLanguage.text("Create Account")
         case .setup:
-            AppLanguage.text("Create the admin account")
+            AppLanguage.text("Create the Admin Account")
         }
     }
 
@@ -166,7 +166,7 @@ struct SignInView: View {
                 AuthTextButton {
                     createsAccount.toggle()
                 } label: {
-                    Text(createsAccount ? AppLanguage.text("Sign in instead") : AppLanguage.text("Create account"))
+                    Text(createsAccount ? AppLanguage.text("Sign In Instead") : AppLanguage.text("Create Account"))
                 }
             }
         }

@@ -25,6 +25,7 @@ test.describe("Navigation (mobile)", () => {
     await page.getByRole("button", { name: "Add transaction" }).click()
     const addDialog = page.getByRole("dialog", { name: "Add transaction" })
     await expect(addDialog).toBeVisible()
+    await expect(tabs).toBeHidden()
     await addDialog.getByRole("button", { name: "Close" }).click()
     await expect(addDialog).toBeHidden()
     await expect(tabs).toBeVisible()

@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright"
 import { expect, test, type Page } from "./fixtures"
-import { createBooking, createDepot, holdingsFile, isoDaysAgo, loginAsIsolatedUser, seedHoldingsFile, setModules, waitForPricedHolding } from "./helpers"
+import { createBooking, createDepot, createDepotWithHolding, holdingsFile, isoDaysAgo, loginAsIsolatedUser, seedHoldingsFile, setModules, waitForPricedHolding } from "./helpers"
 import { layoutViolations } from "./layout-invariants"
 
 test.describe.configure({ mode: "parallel" })
@@ -25,6 +25,40 @@ async function expectFitsThePhone(page: Page) {
 }
 
 test.describe("Portfolio (mobile)", () => {
+  test("the narrow range sheet keeps custom dates on re-selection and switches back to presets", async ({ page }) => {
+    await page.goto("/")
+    const { request, csrfToken } = await loginAsIsolatedUser(page)
+    await setModules(request, csrfToken, { portfolio_enabled: true })
+    await createDepotWithHolding(request, csrfToken)
+    await page.setViewportSize({ width: 320, height: 780 })
+    await page.goto("/portfolio")
+    const trigger = page.getByRole("button", { name: /^Range/ })
+    await trigger.evaluate((button) => button.scrollIntoView({ block: "start" }))
+    await trigger.tap()
+    const sheet = page.getByRole("dialog", { name: "Range" })
+    await expect(sheet.getByRole("menuitemcheckbox")).toHaveCount(7)
+    const custom = sheet.getByRole("menuitemcheckbox", { name: "Custom" })
+    await custom.tap()
+    await expect(sheet).toBeHidden()
+    const from = page.getByLabel("From", { exact: true })
+    const to = page.getByLabel("To", { exact: true })
+    await expect(from).toBeInViewport({ ratio: 1 })
+    await expect(to).toBeInViewport({ ratio: 1 })
+    await from.fill(isoDaysAgo(14))
+    await to.fill(isoDaysAgo(2))
+    await expect(trigger).toContainText("Custom")
+    await trigger.tap()
+    await expect(custom).toBeChecked()
+    await custom.tap()
+    await expect(sheet).toBeHidden()
+    await expect(from).toHaveValue(isoDaysAgo(14))
+    await expect(to).toHaveValue(isoDaysAgo(2))
+    await trigger.tap()
+    await sheet.getByRole("menuitemcheckbox", { name: "1 month" }).tap()
+    await expect(page).toHaveURL(/range=1m/)
+    await expect(from).toBeHidden()
+  })
+
   test("puts the chosen pages in the phone tab bar and resets it", async ({ page }) => {
     await page.goto("/")
     const { request, csrfToken } = await loginAsIsolatedUser(page)
@@ -64,16 +98,7 @@ test.describe("Portfolio (mobile)", () => {
     await page.goto("/")
     const { request, csrfToken } = await loginAsIsolatedUser(page)
     await setModules(request, csrfToken, { portfolio_enabled: true })
-    const depot = await createDepot(request, csrfToken, "Broker")
-    await createBooking(request, csrfToken, {
-      account_id: depot,
-      kind: "transfer_in",
-      occurred_on: isoDaysAgo(30),
-      isin: "XXDEMO000015",
-      quantity_e8: 10e8,
-      carried_cost_cents: 100_000,
-      carried_acquired_on: isoDaysAgo(60),
-    })
+    const depot = await createDepotWithHolding(request, csrfToken)
     await createBooking(request, csrfToken, {
       account_id: depot,
       kind: "transfer_in",
@@ -188,6 +213,7 @@ test.describe("Portfolio (mobile)", () => {
     await page.getByRole("button", { name: "All depots" }).click()
     await page.getByRole("menuitemcheckbox", { name: "Ideas (paper)" }).click()
     await expect(page.getByRole("list", { name: "Holdings" }).getByRole("listitem")).toHaveCount(1)
+    await expectFitsThePhone(page)
 
     for (const path of ["/portfolio/activity", "/portfolio/dividends", "/portfolio/year", "/settings/depots"]) {
       await page.goto(path)
@@ -195,6 +221,13 @@ test.describe("Portfolio (mobile)", () => {
       await expect(page.getByTestId("route-loading")).toHaveCount(0)
       await expectFitsThePhone(page)
     }
+  })
+
+  test("the booking import sheet fits the phone when a file needs an ISIN", async ({ page }) => {
+    await page.goto("/")
+    const { request, csrfToken } = await loginAsIsolatedUser(page)
+    await setModules(request, csrfToken, { portfolio_enabled: true })
+    await createDepot(request, csrfToken, "Broker")
     await page.goto("/portfolio/activity")
     await page.getByRole("button", { name: "Import", exact: true }).click()
     const importing = page.getByRole("dialog", { name: "Import bookings" })
@@ -217,13 +250,20 @@ test.describe("Portfolio (mobile)", () => {
     await expect(importing.getByText("Consorsbank doesn't know 1 WKN. Enter its ISIN from a statement.")).toBeVisible()
     expect((await isin.boundingBox())?.width).toBeGreaterThan(120)
     await expectFitsThePhone(page)
+  })
 
+  test("opens and removes a holdings file from the phone activity list", async ({ page, backend }) => {
+    await page.goto("/")
+    const { request, csrfToken } = await loginAsIsolatedUser(page)
+    await setModules(request, csrfToken, { portfolio_enabled: true })
+    await createDepotWithHolding(request, csrfToken)
     const bank = await createDepot(request, csrfToken, "Bank")
     seedHoldingsFile(backend.dataDir, {
       accountId: bank,
       takenOn: isoDaysAgo(15),
       positions: [{ isin: "XXDEMO000015", quantity_e8: 4e8, cost_cents: 40_000 }],
     })
+    const holding = await waitForPricedHolding(request, "XXDEMO000015")
     await page.goto(`/portfolio/holdings/${holding.instrument.id}?depot=${bank}`)
     await expect(page.getByRole("region", { name: "Lots" }).getByText("Starting balance")).toBeVisible()
     await page.goto(`/portfolio/activity?depot=${bank}`)

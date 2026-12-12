@@ -207,8 +207,15 @@ export function parseScaled(raw: string, places: number): number | null {
   let text = raw.replace(/[\s€]/g, "")
   const comma = text.lastIndexOf(",")
   const dot = text.lastIndexOf(".")
-  if (comma >= 0 && dot > comma) text = text.replace(/,/g, "")
-  else if (comma >= 0) text = text.replace(/\./g, "").replace(",", ".")
+  if (comma >= 0 && dot >= 0) {
+    if (dot > comma) {
+      if (!/^\d{1,3}(,\d{3})+\.\d*$/.test(text)) return null
+      text = text.replace(/,/g, "")
+    } else {
+      if (!/^\d{1,3}(\.\d{3})+,\d*$/.test(text)) return null
+      text = text.replace(/\./g, "").replace(",", ".")
+    }
+  } else if (comma >= 0) text = text.replace(",", ".")
   else if (/^\d{1,3}(\.\d{3})+$/.test(text)) return null
   const match = /^(\d+)(?:\.(\d*))?$/.exec(text)
   if (!match) return null

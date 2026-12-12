@@ -247,6 +247,20 @@ export async function createDepot(
   return ((await response.json()) as { id: number }).id
 }
 
+export async function createDepotWithHolding(request: APIRequestContext, csrfToken: string): Promise<number> {
+  const depot = await createDepot(request, csrfToken, "Broker")
+  await createBooking(request, csrfToken, {
+    account_id: depot,
+    kind: "transfer_in",
+    occurred_on: isoDaysAgo(30),
+    isin: "XXDEMO000015",
+    quantity_e8: 10e8,
+    carried_cost_cents: 100_000,
+    carried_acquired_on: isoDaysAgo(60),
+  })
+  return depot
+}
+
 export async function createBooking(
   request: APIRequestContext,
   csrfToken: string,

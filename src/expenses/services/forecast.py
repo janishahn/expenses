@@ -34,7 +34,7 @@ from expenses.schemas.forecast import (
 from expenses.services.categories import CategoryService
 from expenses.services.common import get_current_user_id
 from expenses.services.metrics import MetricsService
-from expenses.services.recurrence import next_date_in_range
+from expenses.services.recurrence import monthly_equivalent_cents, next_date_in_range
 
 
 class ForecastRecurringRow(TypedDict):
@@ -479,10 +479,12 @@ class ForecastService:
                     )
                 )
             interval_count = int(rule.interval_count)
-            if rule.interval_unit == IntervalUnit.day and interval_count <= 31:
-                monthly = int(amount * 30.44 / interval_count)
-            elif rule.interval_unit == IntervalUnit.week and interval_count <= 4:
-                monthly = int(amount * 4.35 / interval_count)
+            if (rule.interval_unit == IntervalUnit.day and interval_count <= 31) or (
+                rule.interval_unit == IntervalUnit.week and interval_count <= 4
+            ):
+                monthly = monthly_equivalent_cents(
+                    amount, rule.interval_unit, interval_count
+                )
             elif rule.interval_unit == IntervalUnit.month and interval_count == 1:
                 monthly = amount
             else:

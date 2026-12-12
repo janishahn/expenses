@@ -45,9 +45,10 @@ unnecessary background work.
   and code changes prepared for a pull request.
 - When web behavior or layout changes, also run focused Playwright specs for
   each affected web layout.
-- Match UI review to the risk. Check that actions are easy to find and behave
-  consistently. Try the flow, including likely interruptions, when a still
-  screen can't show what might go wrong.
+- Match UI review to the risk. Inspect rendered changes in context and critically
+  assess their visual quality. For substantial layout changes, obtain an independent
+  screenshot review from a fresh agent. Try interactions and likely interruptions
+  that screenshots cannot capture.
 - To build, sign, and install the iOS app on the user's iPhone, run
   `uv run run-ios-device` (`--main` builds the latest `origin/main`). For other
   device builds, pass `-allowProvisioningUpdates` only while the Mac is
