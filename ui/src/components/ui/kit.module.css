@@ -1365,6 +1365,8 @@ button.actHead { cursor: pointer; }
   .summary > div:first-child:has(.jumpLink) { padding-bottom: 8px; }
   .input input, .input select { height: calc(100% + 14px); margin-block: -7px; }
   .viewrow .input input { height: calc(100% + 18px); margin-block: -9px; }
+  .viewrow > .input:has(> input[type="search"]) { min-width: 160px; }
+  .viewrow > .input:has(> input[type="date"]) { min-width: 120px; }
   .barActions, .pkBar, .ch, .acts, .msgActions, .vwBar, .rcap, .lfoot { column-gap: 16px; }
   .ch h2 + .meta { margin-left: -8px; }
   .chControlsBelow { height: auto; flex-wrap: wrap; row-gap: 18px; padding-top: 8px; padding-bottom: 8px; }
@@ -1399,7 +1401,7 @@ button.actHead { cursor: pointer; }
   button.pill::before, .pillInner::before { content: ""; position: absolute; inset: -9px 0; }
   .pillInner { position: relative; align-self: stretch; }
   .pillSet:has(> .pillX) { gap: 0; padding: 0; }
-  .viewrow > .pill.pillSet:has(> .pillX) { min-width: 88px; }
+  .viewrow > .pill.pillSet:has(> .pillX) { flex: none; min-width: 88px; max-width: 100%; }
   .pillSet:has(> .pillX) .pillInner { min-width: 44px; padding-left: 8px; }
   .pillX { align-self: stretch; flex: none; width: 44px; margin: 0; }
   .pillX::before { inset: -9px 0; }
@@ -1436,12 +1438,12 @@ button.actHead { cursor: pointer; }
   .summaryRow > div:nth-child(odd) { border-left: 0; }
   .summaryRow > div:nth-child(n + 3) { box-shadow: 0 -1px 0 var(--line-soft); }
   .summaryRow > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
-}
-@media (max-width: 359px) {
   .viewrow:has(> .input > input[type="date"]) {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 18px; padding-block: 9px;
   }
   .viewrow:has(> .input > input[type="date"]) > .pill { grid-column: 1 / -1; justify-self: start; }
+}
+@media (max-width: 359px) {
   .ch { flex-wrap: wrap; height: auto; min-height: 44px; padding-block: 8px; row-gap: 18px; }
 }
 @keyframes sheetIn { from { transform: translateY(100%); } }

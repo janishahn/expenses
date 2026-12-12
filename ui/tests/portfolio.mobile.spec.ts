@@ -215,7 +215,16 @@ test.describe("Portfolio (mobile)", () => {
     await expect(page.getByRole("list", { name: "Holdings" }).getByRole("listitem")).toHaveCount(1)
     await expectFitsThePhone(page)
 
-    for (const path of ["/portfolio/activity", "/portfolio/dividends", "/portfolio/year", "/settings/depots"]) {
+    await page.goto("/portfolio/activity?year=2026&kind=sell&q=ETF")
+    await expect(page.getByRole("searchbox", { name: "Search bookings" })).toBeVisible()
+    await expect(page.getByTestId("route-loading")).toHaveCount(0)
+    for (const label of ["2026", "Sell"]) {
+      const text = page.getByRole("button", { name: label, exact: true }).getByText(label, { exact: true })
+      expect(await text.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
+    }
+    await expectFitsThePhone(page)
+
+    for (const path of ["/portfolio/dividends", "/portfolio/year", "/settings/depots"]) {
       await page.goto(path)
       await page.waitForLoadState("networkidle")
       await expect(page.getByTestId("route-loading")).toHaveCount(0)
